@@ -922,7 +922,7 @@ and a Seal that touch the same number multiply.
 | NINE OF PENTACLES (`r_pent_9`) | Every chest holds two items. Foes have a fifth more health | Deed THE LONG HARVEST | FOUR-LEAF RUNE; the satchel | new | U B C |
 | TEN OF PENTACLES (`r_pent_10`) | The run is played at the next step's numbers and rule, and pays double crystals | Deed THE LAST LICH (the first win) | The ladder: a look at the next step before it is open | new | U B C |
 
-THE READER'S FAVOUR (§ 45) deals the three again once a run, then deals four. The Daily Draw (§ 49) deals one card
+THE READER'S FAVOUR (§ 45) deals again once a run (as built, job R3: a button at the table, any seat; three cards at level 1, four at level 2). The table, the vote, the reveal and the HUD card are built (docs/systems.md, job R3). The Daily Draw (§ 49) deals one card
 and nobody chooses.
 
 ## 43. The ladder and the reversed Seals

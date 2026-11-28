@@ -37,6 +37,7 @@ static func _draw_hud(a: Arena) -> void:
 		Sprites.draw_at(ci, "coin", Vector2(gx - 5, 23))
 		PixelFont.draw(ci, gold_text, Vector2(gx, 17), 1, Color("ffd23d"), dark)
 	centre(a, ci, dark)
+	reading_card(a, ci, dark)
 	_draw_party_bar(a, ci, dark)
 	ArenaDrawBoss.bar(a, ci, dark)
 	ArenaDrawBoss.word(a, ci, dark)
@@ -63,6 +64,7 @@ static func _draw_hud(a: Arena) -> void:
 			PixelFont.draw_gradient(ci, a.banner.text, Vector2(240 - tw / 2.0 + slide, y), 3,
 				Color.WHITE, a.banner.color, a.time * 6.0, 1.5)
 			PixelFont.draw_centered(ci, a.banner.sub, 240 + slide, y + 25, 1, Color("fff6e0"), dark)
+	reading_reveal(a, ci, dark)
 	ArenaTalk.draw(a, ci, dark)
 	# The level-up cards go over the banners and the act card, so a banner never hides a tray's last row.
 	if not a.game_over and not a.paused:
@@ -77,6 +79,98 @@ static func _draw_hud(a: Arena) -> void:
 		ArenaResultsView._draw_game_over(a, ci)
 	elif a.paused:
 		ArenaResultsView._draw_pause(a, ci)
+
+
+## The Reading's card on the HUD (the run's Reading from the header's W_READING, on every seat's screen): a small card
+## (the suit's mark and the number) with the number's word and the suit's word beside it, the block centred in the
+## strip's free middle column (206..262, between the two inner panels, 4 players).
+const READING_MID := 234.0
+const READING_AT_Y := 3.0
+const READING_GAP := 3
+## The reveal at the run's start (it waits for the act banner to leave): seconds before the card pops in, how long it
+## pops, how long it is held large, how long it flies to the strip. The big card stands at the left, off the
+## wizards at the spawn and the banner, with its words at twice the size beside it.
+const REVEAL_POP := 0.3
+const REVEAL_HOLD := 2.2
+const REVEAL_FLY := 0.65
+const REVEAL_AT := Vector2(14, 34)
+const REVEAL_TEXT_X := 138.0
+const REVEAL_DIM := 0.35
+
+
+## The run's Reading as a key, "" for none (or a header too short to say).
+static func reading_key(a: Arena) -> String:
+	if a.vw.size() <= World.W_READING:
+		return ""
+	var i := int(a.vw[World.W_READING])
+	return Readings.ROWS[i][Readings.KEY] if i >= 0 and i < Readings.ROWS.size() else ""
+
+
+## Seconds since the reveal began, -1 while the act banner still holds the screen.
+static func reveal_t(a: Arena) -> float:
+	if not a.has_meta("reading_t0"):
+		if a.banner.t > 0.0 or not a._banner_queue.is_empty():
+			return -1.0
+		a.set_meta("reading_t0", a.time)
+	return a.time - float(a.get_meta("reading_t0"))
+
+
+static func reading_card(a: Arena, ci: CanvasItem, dark: Color) -> void:
+	var key := reading_key(a)
+	if key == "" or a.game_over:
+		return
+	var t := reveal_t(a)
+	if t < REVEAL_POP + REVEAL_HOLD + REVEAL_FLY * 0.8:
+		return
+	var light: Color = (ReadingCard.SUITS[ReadingCard.suit_of(key)] as Array)[1]
+	var lines := ReadingCard.label_of(key)
+	var lw := maxi(PixelFont.text_width(lines[0]), PixelFont.text_width(lines[1]))
+	var x := floorf(READING_MID - (ReadingCard.MINI_W + READING_GAP + lw) / 2.0)
+	ReadingCard.mini(ci, Vector2(x, READING_AT_Y), key)
+	PixelFont.draw(ci, lines[0], Vector2(x + ReadingCard.MINI_W + READING_GAP, 5), 1, light, dark)
+	PixelFont.draw(ci, lines[1], Vector2(x + ReadingCard.MINI_W + READING_GAP, 14), 1, Color("c9b8ff"), dark)
+
+
+## The kept card shown large at the left with "YOUR READING", its name and words at twice the size beside it, then
+## flown to its place in the strip. The card drops in at its own size (a pixel font stays whole only at whole scales).
+static func reading_reveal(a: Arena, ci: CanvasItem, dark: Color) -> void:
+	var key := reading_key(a)
+	if key == "" or a.game_over:
+		return
+	var t := reveal_t(a)
+	var fly_at := REVEAL_POP + REVEAL_HOLD
+	if t < 0.0 or t > fly_at + REVEAL_FLY * 0.8:
+		return
+	var size := Vector2(ReadingCard.W, ReadingCard.H)
+	var home := Vector2(READING_MID, READING_AT_Y) + Vector2(ReadingCard.MINI_W, ReadingCard.MINI_H) / 2.0
+	var mid := REVEAL_AT + size / 2.0
+	var s := 1.0
+	var dim := REVEAL_DIM
+	var words := 1.0
+	if t < REVEAL_POP:
+		var k := t / REVEAL_POP
+		mid.y -= (1.0 - pow(k, 0.5)) * 60.0
+		dim *= k
+		words = 0.0
+	elif t > fly_at:
+		var k := clampf((t - fly_at) / REVEAL_FLY, 0.0, 1.0)
+		k = k * k * (3.0 - 2.0 * k)
+		mid = mid.lerp(home, k)
+		s = lerpf(1.0, ReadingCard.MINI_W / size.x, k)
+		dim *= 1.0 - k
+		words = 0.0
+	ci.draw_rect(Rect2(0, 32, G.SCREEN.x, G.SCREEN.y - 32), Color(dark, dim))
+	ci.draw_set_transform(mid, 0.0, Vector2(s, s))
+	ReadingCard.face(ci, -size / 2.0, key, 1.0 if t < fly_at else 0.0, false)
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if words > 0.0:
+		var light: Color = (ReadingCard.SUITS[ReadingCard.suit_of(key)] as Array)[1]
+		var y := REVEAL_AT.y + 4.0
+		PixelFont.draw(ci, "YOUR READING", Vector2(REVEAL_TEXT_X, y), 2, Color("ffd94d"), dark)
+		y += 22.0
+		for line: String in ReadingCard.words_of(key):
+			PixelFont.draw(ci, line, Vector2(REVEAL_TEXT_X, y), 2, Color("fff6e0"), dark)
+			y += 16.0
 
 
 ## What a seat's panel is headed with: P1 for a human's, A1 for an apprentice's, nothing for an empty seat (seats are

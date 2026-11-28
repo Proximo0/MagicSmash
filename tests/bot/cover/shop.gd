@@ -21,8 +21,13 @@ func keys() -> Array[String]:
 	return out
 
 
+## THE READER'S FAVOUR is built, but at the lobby's table (ReadingTable, proven by test_reading_table): a run in the
+## sim has no table to deal again, so the robot plans it as it plans an unbuilt row.
+const TABLE_ROWS: Array[String] = ["favour"]
+
+
 func unbuilt(key: String) -> bool:
-	return Profile.UNBUILT.has(key)
+	return Profile.UNBUILT.has(key) or TABLE_ROWS.has(key)
 
 
 ## True once run `w` has taken its first step: a shop row reaches a run only through apply_meta before it

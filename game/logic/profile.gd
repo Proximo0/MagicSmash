@@ -59,10 +59,11 @@ const GATES := {
 }
 
 ## META keys whose effect is not in the game yet: off the shelf (shelf, closed_why "NOT YET"). Each job that builds
-## a row takes its key off (redraw, banish and start_level are built: WorldLevels._shop_start); respec stays until the
-## shop screen can draw a row without levels. The three decks are on sale: THE WITCH'S (deck_hex), THE DUELLIST'S
-## (deck_blades) and THE VEILED DECK (deck_priestess, since THE HIGH PRIESTESS was built: job C3).
-const UNBUILT: Array[String] = ["satchel", "favour", "respec"]
+## a row takes its key off (redraw, banish and start_level are built: WorldLevels._shop_start; favour is built: the
+## Reading's table deals again, ReadingTable.favour); respec stays until the shop screen can draw a row without
+## levels. The three decks are on sale: THE WITCH'S (deck_hex), THE DUELLIST'S (deck_blades) and THE VEILED DECK
+## (deck_priestess, since THE HIGH PRIESTESS was built: job C3).
+const UNBUILT: Array[String] = ["satchel", "respec"]
 ## closed_why's words: maxed, not built yet, a Seal win to come ("WIN " + Seals.title), no points to give back.
 const WHY_MAX := "MAX"
 const WHY_UNBUILT := "NOT YET"
