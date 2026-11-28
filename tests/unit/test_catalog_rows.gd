@@ -193,9 +193,10 @@ func test_unbuilt_rows_are_never_dealt() -> void:
 	var want: Array[int] = []
 	for i: int in range(32, 44):
 		if i != Upgrades.EMPRESS and i != Upgrades.STAR and i != Upgrades.DEVIL and i != Upgrades.W_HEX \
-				and i != Upgrades.E_HEX and i != Upgrades.E_GREEK and i != Upgrades.E_VEIL: # built: § 4.5, C1, C4
+				and i != Upgrades.E_HEX and i != Upgrades.E_GREEK and i != Upgrades.E_VEIL and i != Upgrades.W_BLADES \
+				and i != Upgrades.E_BLADES: # built: § 4.5, C1, C4, C2
 			want.append(i)
-	assert_eq(Upgrades.UNBUILT, want, "the five new rows still unbuilt")
+	assert_eq(Upgrades.UNBUILT, want, "the three new rows still unbuilt")
 	# Every requirement met, nothing banned, no cap: still refused.
 	var all := {}
 	for i: int in range(Upgrades.count()):
@@ -239,9 +240,11 @@ func test_an_unbuilt_spell_given_by_force_casts_nothing() -> void:
 	for _i: int in range(300):
 		p.invuln = 999.0
 		w.step(DT, {})
+	# No spell on the shelf deals damage (none is left on it since jobs C1 and C2; the rule waits for the next).
 	var by: Dictionary = w.record.slot_source_damage.get(0, {})
-	assert_eq(float(by.get(World.SP_HEX, 0.0)), 0.0, "HEX cast")
-	assert_eq(float(by.get(World.SP_BLADES, 0.0)), 0.0, "SPIRIT BLADES cast")
+	for sp: int in by:
+		if sp >= 0 and sp < Spells.COUNT:
+			assert_false(Upgrades.UNBUILT.has(Upgrades.weapon_entry(sp)), Spells.spell_name(sp) + " cast while unbuilt")
 
 
 func test_the_tower_and_judgement_are_held() -> void:

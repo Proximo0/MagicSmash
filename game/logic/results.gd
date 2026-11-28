@@ -54,8 +54,8 @@ const TEAM_PLAYER := "TEAM PLAYER"
 
 var stats := {} # slot -> {stat key -> number}
 var moments: Array = [] # [t, kind, slot, value]
-## Damage dealt by source: a World.SP_* spell, or SRC_NOVA / SRC_ORBIT / SRC_JUSTICE. Travels in to_dict() for the results
-## screen's damage by spell.
+## Damage dealt by source: a World.SP_* spell, or SRC_NOVA / SRC_JUSTICE. Travels in to_dict() for the results screen's
+## damage by spell.
 var source_damage := {}
 ## The same per wizard, for the results screen's damage by spell: slot -> {source -> damage}.
 var slot_source_damage := {}
@@ -70,10 +70,10 @@ var uses_by := {}
 
 ## Damage sources that are not spells (spells use their World.SP_* index).
 const SRC_NOVA := 100
-const SRC_ORBIT := 101
+const SRC_ORBIT := 101 # retired: an ORBIT lends spirit blades now, whose cuts are SPIRIT BLADES' (WorldCastBlades)
 const SRC_JUSTICE := 102 # JUSTICE's bursts
 ## The non-spell sources' names on the damage page.
-const SOURCE_NAMES := {SRC_NOVA: "NOVA", SRC_ORBIT: "ORBIT", SRC_JUSTICE: "JUSTICE"}
+const SOURCE_NAMES := {SRC_NOVA: "NOVA", SRC_JUSTICE: "JUSTICE"}
 ## The damage page's rows per wizard, and the smallest share (whole percent) worth a row.
 const DAMAGE_ROWS := 6
 const MIN_SHARE_PCT := 1
@@ -103,7 +103,7 @@ func add_source(src: int, amount: float) -> void:
 	source_damage[src] = float(source_damage.get(src, 0.0)) + amount
 
 
-## Adds damage `slot` dealt with source `src` (a World.SP_* spell, SRC_NOVA or SRC_ORBIT).
+## Adds damage `slot` dealt with source `src` (a World.SP_* spell, SRC_NOVA or SRC_JUSTICE).
 func add_slot_source(slot: int, src: int, amount: float) -> void:
 	var row: Dictionary = slot_source_damage.get(slot, {})
 	row[src] = float(row.get(src, 0.0)) + amount

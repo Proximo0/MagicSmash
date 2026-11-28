@@ -89,15 +89,15 @@ func test_missiles_and_area_follow_the_levels() -> void:
 	assert_eq(Upgrades.max_level(Upgrades.EMPRESS), EMPRESS_LEVELS.size())
 
 
-func test_the_two_cards_are_dealt_like_any_arcana_and_complete_no_pair_yet() -> void:
+func test_the_two_cards_are_dealt_like_any_arcana_and_only_the_empress_pairs_yet() -> void:
 	for idx: int in [Upgrades.STAR, Upgrades.EMPRESS]:
 		assert_false(Upgrades.UNBUILT.has(idx), Upgrades.key(idx) + " still on the shelf")
 		assert_true(Upgrades.available({Upgrades.W_ARCANE: 1}, idx, Upgrades.SLOTS_EARLY), Upgrades.key(idx))
 		assert_true(Upgrades.take({Upgrades.W_ARCANE: 1}, idx), Upgrades.key(idx))
-	# Their evolutions are still unbuilt: neither card completes a pair.
-	assert_true(Upgrades.UNBUILT.has(Upgrades.E_LODESTAR) and Upgrades.UNBUILT.has(Upgrades.E_BLADES))
+	# THE STAR's evolution is still unbuilt, so it completes no pair; THE EMPRESS completes DANSE MACABRE (job C2).
+	assert_true(Upgrades.UNBUILT.has(Upgrades.E_LODESTAR) and not Upgrades.UNBUILT.has(Upgrades.E_BLADES))
 	assert_false(Upgrades.pairs_with({Upgrades.W_ARCANE: 5}, Upgrades.STAR), "THE STAR pairs with LODESTAR, unbuilt")
-	assert_false(Upgrades.pairs_with({Upgrades.W_BLADES: 5}, Upgrades.EMPRESS), "THE EMPRESS pairs with DANSE MACABRE")
+	assert_true(Upgrades.pairs_with({Upgrades.W_BLADES: 5}, Upgrades.EMPRESS), "THE EMPRESS pairs with DANSE MACABRE")
 	# A wizard rolls them: both show up in a thousand hands.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
