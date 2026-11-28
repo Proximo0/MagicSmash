@@ -231,8 +231,11 @@ const STATUS_TURN := 1 << 21
 ## Enemy.status bits (docs/stage3_brief.md § 4.6; bits 1 to 7 are free): a hex holds it (WorldCastHex, while hex_t runs).
 const ST_HEXED := 1 << 0
 
-## Floats per spell object in snapshot()["o"]: kind, owner, x, y, a, b, t, evolved. None exist yet.
+## Floats per spell object in snapshot()["o"] (World.objects, WorldCastBlades.snapshot_objects): kind, owner, x, y,
+## a, b, t, evolved. A blade (O_BLADE): a its angle (rad), b its ring's radius (px), t seconds since it last cut a foe
+## (-1: none since it was made), evolved its ring's evolution id.
 const O_FLOATS := 8
+const O_BLADE := 0
 
 ## How long a wraith stays solid and faded, s; how long a gargoyle sits as stone and swoops, s; and the share of
 ## damage stone takes.
@@ -282,6 +285,7 @@ var players := {} # slot -> Player
 var enemies: Array[Enemy] = []
 var shots: Array[Shot] = []
 var runes: Array[Rune] = []
+var objects: Array[WorldEntities.SpellObject] = [] # every spell object (a wizard's spirit blades), in the order made
 var eshots: Array[EShot] = []
 var pickups: Array[Pickup] = []
 var cards_found: Array[int] = [] # Cards indices picked up this run, in order
@@ -923,11 +927,18 @@ func state_hash() -> int:
 	# The hexes on foes (WorldCastHex): the snapshot carries only ST_HEXED, so their clocks, shares, throwers, jumps
 	# and roads are hashed here, only while one holds.
 	var hexes := []
+	# The rest each seat's spirit blades owe a foe they cut (WorldCastBlades, `Enemy.blade_next`), in no snapshot:
+	# hashed only for foes a blade has cut.
+	var rests := []
 	for e: Enemy in enemies:
 		if e.hex_t > 0.0:
 			hexes.append([e.id, e.hex_t, e.hex_mul, e.hex_slot, e.hex_jumps, e.hex_evo])
+		if not e.blade_next.is_empty():
+			rests.append([e.id, e.blade_next])
 	if not hexes.is_empty():
 		h.append(hexes)
+	if not rests.is_empty():
+		h.append(rests)
 	return hash(h)
 
 # ============================================================ SNAPSHOT ===
@@ -1024,7 +1035,7 @@ func snapshot() -> Dictionary:
 	for r: Array in WorldShrines.snapshot_shrines(self):
 		shr.append_array(r)
 	var snap := {
-		"p": pl, "e": en, "s": sh, "r": rn, "es": es, "k": pk, "sh": shr, "u": _snapshot_urns(), "o": PackedFloat32Array(),
+		"p": pl, "e": en, "s": sh, "r": rn, "es": es, "k": pk, "sh": shr, "u": _snapshot_urns(), "o": WorldCastBlades.snapshot_objects(self),
 		"hz": Hazards.pack(hazards), "lk": _snapshot_locked(),
 		"w": PackedFloat32Array([wave, phase, phase_t, bf, door_open[0], door_open[1], door_open[2], door_open[3], wave_time,
 			1.0 if boss != null and boss.final else 0.0, lull_left, seal, slots.x, slots.y,

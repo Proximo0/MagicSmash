@@ -39,6 +39,8 @@ static func _auto_cast(w: World, p: World.Player, dt: float, aim: Vector2) -> vo
 			continue
 		var cast_dir := dir
 		var evo := Upgrades.evo_of(p.upgrades, sp)
+		if ALWAYS_OUT.has(Spells.cast_kind(sp)):
+			continue # never cast and no cooldown spent: out each step she stands (WorldCastBlades._update_blades)
 		if Spells.cast_kind(sp) == "sweep":
 			# A sweep waits, ready, until a foe is within its reach, and swings at the nearest one (or along the aim).
 			cast_dir = WorldCastSweep._sweep_dir(w, p, sp, aim, evo)
@@ -133,6 +135,10 @@ static var CASTS := {
 	"sweep": WorldCastSweep._cast_sweep,
 	"hex": WorldCastHex._cast_hex,
 }
+
+## Kinds that are never cast: no caster in CASTS, no cooldown spent, out every step she stands. SPIRIT BLADES' ring
+## (WorldCastBlades._update_blades, called from WorldPlayers._update_player).
+const ALWAYS_OUT: Array[String] = ["blades"]
 
 
 ## A cast kind with no caster in CASTS yet (a row on Upgrades.UNBUILT, given by force) casts nothing. Every kind

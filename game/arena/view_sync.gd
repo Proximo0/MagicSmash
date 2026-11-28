@@ -27,7 +27,10 @@ static func _apply_snapshot(a: Arena, snap: Dictionary, instant: bool) -> void:
 		p.score = int(pl[i + World.P_SCORE])
 		p.combo = int(pl[i + World.P_COMBO])
 		p.haste = pl[i + World.P_HASTE]
-		p.orbit = pl[i + World.P_ORBIT]
+		# An ORBIT lends spirit blades now (ArenaDrawObjects: they blink as the lend ends): the rune shield's orbs and
+		# the tags raised over them are gone, so the view's `orbit` stays 0.
+		p.lend = pl[i + World.P_ORBIT]
+		p.orbit = 0.0
 		p.orbit_ang = pl[i + World.P_ORBIT_ANG]
 		p.flash = pl[i + World.P_FLASH]
 		p.moving = pl[i + World.P_MOVING] > 0.5
@@ -144,6 +147,7 @@ static func _apply_snapshot(a: Arena, snap: Dictionary, instant: bool) -> void:
 	while i + World.O_FLOATS <= ob.size():
 		a.vo.append(ob.slice(i, i + World.O_FLOATS))
 		i += World.O_FLOATS
+	ArenaDrawObjects.sync(a) # a blade's cut flashes; the turn rate for drawing between snapshots
 	a.ves.clear()
 	var es: PackedFloat32Array = snap.es
 	i = 0

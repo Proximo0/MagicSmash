@@ -74,6 +74,8 @@ class Player:
 	var vigil := 0.0 # s left of a vigil candle's cast speed (she stood in a light)
 	var light_heal_t := 0.0 # s her lights have burned towards their next heal (HOLY LIGHT, CONSECRATION)
 	var swift_moved := false # THE CHARIOT's credit: she moved in this game second (WorldPlayers._update_player)
+	## Her spirit blades (WorldCastBlades): the same objects as her run of World.objects, first ring then second.
+	var blades: Array[SpellObject] = []
 
 class Enemy:
 	var id := 0
@@ -113,6 +115,9 @@ class Enemy:
 	var hex_slot := -1 # the seat of the wizard who threw it
 	var hex_jumps := 0 # foes it may still jump to when this one dies
 	var hex_evo := 0 # its evolution id (Spells.evo_row): 1 is EVIL EYE, whose hexed foes burst
+	## Per seat (G.MAX_PLAYERS long once a wizard's spirit blades first cut it, empty before): the World.time before
+	## which that seat's blades cut it no more (WorldCastBlades). Not in the snapshot or the hash.
+	var blade_next := PackedFloat64Array()
 
 class Shot:
 	var pos := Vector2.ZERO
@@ -171,3 +176,18 @@ class Pickup:
 	var vel := Vector2.ZERO
 	var life := 10.0
 	var moon := -1 # the seat whose THE MOON began this gem's pull from beyond her plain reach (the magnet credit)
+
+## A thing a spell keeps in the World that is neither a shot nor a circle (docs/stage3_brief.md § 4.7). Today every
+## one is a spirit blade (World.O_BLADE) circling its wizard (WorldCastBlades). The first seven fields are its row of
+## snapshot()["o"] (World.O_FLOATS: kind, owner, x, y, a, b, t, evolved); the rest the World keeps for itself.
+class SpellObject:
+	var kind := 0 # World.O_*
+	var owner := 0 # the seat whose spell it is
+	var pos := Vector2.ZERO # a blade: where it stood when this step's cuts were found
+	var a := 0.0 # a blade: its angle round its ring's centre, rad in [0, TAU)
+	var b := 0.0 # a blade: its ring's radius, px (THE EMPRESS's area in it)
+	var t := -1.0 # a blade: seconds since it last cut a foe; -1 while it has cut none since it was made
+	var evo := 0 # its ring's evolution id (1: DANSE MACABRE's rings, a lent blade in them too)
+	var ring := 1 # a blade: 1, or 2 for DANSE MACABRE's outer ring
+	var star := false # a blade THE STAR added
+	var lent := false # a blade an ORBIT lent

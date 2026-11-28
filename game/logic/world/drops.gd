@@ -344,7 +344,7 @@ static func _collect(w: World, p: World.Player, k: World.Pickup) -> void:
 		World.PK_BOOTS:
 			p.haste = 10.0
 		World.PK_ORBIT:
-			p.orbit = 12.0
+			WorldCastBlades._lend_orbit(w, p)
 	p.score += pts
 	w.emit(World.EV_PICKUP, k.pos.x, k.pos.y, k.kind, p.slot)
 	if pts > 0:

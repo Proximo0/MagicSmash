@@ -86,8 +86,9 @@ const PICKUP_VALUE: Array[float] = [0.5, 1.0, 0.0, 2.0, 2.0, 2.0, 2.0, 1.0, 1.5,
 ## spells before the single bolt), then the stat upgrades.
 const PICK_PRIORITY: Array[int] = [Upgrades.E_ARCANE, Upgrades.E_FIRE, Upgrades.E_GREEK, Upgrades.E_FROST, Upgrades.E_VEIL,
 	Upgrades.E_STORM, Upgrades.E_STAR, Upgrades.E_RUNE, Upgrades.E_BONE, Upgrades.E_CANDLE, Upgrades.E_HEX, Upgrades.E_CLEAVE,
+	Upgrades.E_BLADES,
 	Upgrades.W_FIRE, Upgrades.W_STORM, Upgrades.W_STAR, Upgrades.W_RUNE, Upgrades.W_BONE, Upgrades.W_FROST,
-	Upgrades.W_CANDLE, Upgrades.W_HEX, Upgrades.W_ARCANE,
+	Upgrades.W_CANDLE, Upgrades.W_HEX, Upgrades.W_BLADES, Upgrades.W_ARCANE,
 	Upgrades.POWER, Upgrades.QUICK, Upgrades.SWIFT, Upgrades.MAGNET,
 	Upgrades.WISDOM, Upgrades.REGEN, Upgrades.LIFE, Upgrades.NOVA]
 

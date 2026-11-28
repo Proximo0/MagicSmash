@@ -9,7 +9,7 @@ constant); `none` if no file does. Part 2's Test column is explained in § 36.
 
 ## Part 1. As built on 28 Nov 2026
 
-Counts (table rows, each checked against the code): Spells 10 (HEX added by job C1) · Evolutions 12 (EVIL EYE, job C1; GREEK FIRE and WINTER VEIL, job C4) · Passives 11 (THE EMPRESS and THE STAR added by job A4, THE DEVIL by job C1) · Instant picks 2 · Minor
+Counts (table rows, each checked against the code): Spells 11 (HEX added by job C1, SPIRIT BLADES by job C2) · Evolutions 13 (EVIL EYE, job C1; GREEK FIRE and WINTER VEIL, job C4; DANSE MACABRE, job C2) · Passives 11 (THE EMPRESS and THE STAR added by job A4, THE DEVIL by job C1) · Instant picks 2 · Minor
 Arcana 4 · Wizards 4 · Classes 5 · Class weapon skins 5 · Skills 5 · Races 4 · Race traits 4 · Team fates 8 · Solo
 shrine outcomes 5 · Rarity tiers 5 · Chest items 10 · Pickups 16 · Monster cards 12 · Seal cards 8 · Enemy kinds 22 ·
 Horde rows 18 · Formations 3 · Omens 3 · Bosses 3 · Boss attack names 20 · Hazard kinds 9 · Difficulty steps 11 · Seal
@@ -20,7 +20,7 @@ banners 15 · Elite epithets 12
 ## 1. Spells
 
 Per-level arrays read level 1/2/3/4/5 (`Spells.MAX_LEVEL` 5). Order is the `World.SP_*` index. `n` is bolts, jumps,
-stars or circles per cast.
+stars or circles per cast, or the blades of a ring.
 
 | Name (code key) | What it does | Obtained / unlocked | Pairs with | Source | Test |
 |---|---|---|---|---|---|
@@ -34,6 +34,7 @@ stars or circles per cast.
 | VIGIL CANDLE (`w_candle`) | cast candle; cd 2/2/2/2/2 s; dmg 0.8/0.85/0.9/0.95/1; n 1/1/1/1/1; r 32; life 3.5 | Level-up card `w_candle`, weight 9; the PRIEST's class weapon (skin HOLY LIGHT) | CONSECRATION (with passive THE LOVERS) | game/logic/spells.gd:40; game/logic/upgrades.gd:111 | sim/sim_horde.gd, test_classes.gd, test_world_fallen.gd +1 |
 | CLEAVE (`w_cleave`) | cast sweep; cd 0.9/0.85/0.8/0.75/0.7 s; dmg 9/11/13.5/16.5/20; n 1/1/1/1/1; r 34; arc 1.745 | The KNIGHT's class weapon; its card `w_cleave` requires itself, so only a knight is ever offered it | WHIRLWIND (with passive STRENGTH) | game/logic/spells.gd:42; game/logic/upgrades.gd:118 | sim/sim_horde.gd, test_classes.gd, test_smash_bot.gd +4 |
 | HEX (`w_hex`) | cast hex; cd 1.6/1.45/1.3/1.15/1 s; dmg 5/5.5/6/6.5/7 on the throw, at the toughest foe within range 160 px; n 2/3/4/5/6 (jumps: when the foe dies the hex jumps to the nearest unhexed foe within jump 70 px); life 4; taken 0.25/0.3/0.35/0.4/0.45 (more damage from every wizard; big_share 0.5 of it on an elite or a boss) | Level-up card `w_hex`, weight 9; opens with THE WITCH'S DECK (`deck_hex`, still on `Profile.UNBUILT`, so every real profile locks it; scripted runs deal it) | EVIL EYE (with passive THE DEVIL) | game/logic/spells.gd:50; game/logic/upgrades.gd:151 | test_cast_hex.gd, test_catalog_rows.gd, test_spell_dps.gd +2 |
+| SPIRIT BLADES (`w_blades`) | never cast, always out (`WorldCasting.ALWAYS_OUT`); n 2/2/3/3/4 blades (+ THE STAR's) at r 30 (x THE EMPRESS's area) round a centre lift 6 px above her feet, one turn each spin 1.6 s (x her cooldown multiplier); a blade within edge 6 px of a foe cuts it for dmg 1.2/1.45/1.7/1.95/2.2 and pushes it knock 80 px/s away; cd 0.5 s: one foe is cut by one wizard's blades at most once in it (`Enemy.blade_next`) | Level-up card `w_blades`, weight 9; opens with THE DUELLIST'S DECK (`deck_blades`, still on `Profile.UNBUILT`, so every real profile locks it; scripted runs deal it); the ORBIT pickup lends 3 | DANSE MACABRE (with passive THE EMPRESS) | game/logic/spells.gd:56; game/logic/upgrades.gd:152; game/logic/world/cast_blades.gd:19 | test_cast_blades.gd |
 
 Spell tuning constants shared by all rows (spells.gd:77-121): CAST_FLOOR 0.35 (least a cooldown can fall to),
 BOLT_KNOCK 70, BLAST_KNOCK 160, CHAIN_FIRST_RANGE 140, CHAIN_JUMP_RANGE 70, CHAIN_FALLOFF 0.85, RUNE_TICK 0.5,
@@ -59,6 +60,7 @@ An evolution replaces its spell's level-5 numbers. It is offered when the spell 
 | CONSECRATION (`e_candle`) | HEALING LIGHT; cd 1.8 s; dmg 1.8; n 2; r 32; life 3.5; heal_every 10 | Base spell VIGIL CANDLE at level 5 + passive THE LOVERS (`lovers`) at level 1+; card `e_candle`, weight 40 | passive THE LOVERS | game/logic/spells.gd:70; game/logic/upgrades.gd:117 | test_world_wave3.gd |
 | WHIRLWIND (`e_cleave`) | A FULL CIRCLE; cd 0.55 s; dmg 36; n 1; r 60; arc TAU (full circle); most 3 | Base spell CLEAVE at level 5 + passive STRENGTH (`power`) at level 1+; card `e_cleave`, weight 40; knight only | passive STRENGTH | game/logic/spells.gd:72; game/logic/upgrades.gd:119 | sim/sim_horde.gd, test_smash_bot.gd, test_world_wave3.gd |
 | EVIL EYE (`e_hex`) | HEXED BURST; cd 0.9 s; dmg 8; n 6; taken 0.5; a foe it hexed bursts when it dies: burst_share 0.5 of its full health, at most burst_max 40, to every foe within burst_r 26 px | Base spell HEX at level 5 + passive THE DEVIL (`devil`) at level 1+; card `e_hex`, weight 40 | passive THE DEVIL | game/logic/spells.gd:87; game/logic/upgrades.gd:157 | test_cast_hex.gd, test_catalog_rows.gd, test_evo_id.gd +2 |
+| DANSE MACABRE (`e_blades`) | A SECOND RING; cd 0.5 s; dmg 3; n 4 blades at r 30 and n2 4 more at r2 52 turning the other way (THE STAR adds to each ring, THE EMPRESS widens both) | Base spell SPIRIT BLADES at level 5 + passive THE EMPRESS (`empress`) at level 1+; card `e_blades`, weight 40 | passive THE EMPRESS | game/logic/spells.gd:93; game/logic/upgrades.gd:158 | test_cast_blades.gd |
 
 ## 3. Passives (Major Arcana), level-up picks
 
@@ -75,7 +77,7 @@ A passive takes a passive slot (3 until the first boss falls, 4 after: `Upgrades
 | THE HERMIT (`wisdom`) | XP gained x1.15/1.3/1.5; card text "MORE XP" | Level-up card, weight 7, max level 3 | none | game/logic/upgrades.gd:90 | none |
 | JUSTICE (`justice`) | chance 0.06/0.12/0.18 that a slain foe bursts for 0.6 of its max health within 30 px (JUSTICE_SHARE, JUSTICE_RADIUS); card text "FOES BURST" | Level-up card, weight 7, max level 3 | evolution OSSUARY LANCE (with BONE SPEAR) | game/logic/upgrades.gd:113 | test_world_wave3.gd |
 | THE LOVERS (`lovers`) | cast speed +0.08/0.16/0.24 within 60 px of an ally (an apprentice counts); half of it when alone (LOVERS_ALONE 0.5); card text "HASTE TOGETHER" | Level-up card, weight 7, max level 3 | evolution CONSECRATION (with VIGIL CANDLE) | game/logic/upgrades.gd:115 | test_world_wave3.gd |
-| THE EMPRESS (`empress`) | areas x1.1/1.2/1.3 (`WorldCasting._area`): a blast's radius and its bonus reach, COMET RAIN's frost burst, a rune circle's and a candle light's radius, a sweep's reach, a splinter's flight; card text "WIDER AREAS" | Level-up card, weight 7, max level 3; opens with THE DUELLIST'S DECK (`deck_blades`, still on `Profile.UNBUILT`, so every real profile locks her; scripted runs deal her) | evolution DANSE MACABRE (with SPIRIT BLADES), not built yet | game/logic/upgrades.gd:145 | test_cast_hooks.gd, test_catalog_rows.gd, test_tarot_art.gd +1 |
+| THE EMPRESS (`empress`) | areas x1.1/1.2/1.3 (`WorldCasting._area`): a blast's radius and its bonus reach, COMET RAIN's frost burst, a rune circle's and a candle light's radius, a sweep's reach, a splinter's flight, the spirit blades' rings; card text "WIDER AREAS" | Level-up card, weight 7, max level 3; opens with THE DUELLIST'S DECK (`deck_blades`, still on `Profile.UNBUILT`, so every real profile locks her; scripted runs deal her) | evolution DANSE MACABRE (with SPIRIT BLADES) | game/logic/upgrades.gd:145 | test_cast_hooks.gd, test_catalog_rows.gd, test_tarot_art.gd +1 |
 | THE STAR (`star`) | +1/+2 missiles for every spell (`WorldCasting._missiles`): bolts, the jumps of each chain, rune circles, candle lights; a sweep's half arc grows by `Tuning.star_sweep_arc` 0.5 of itself a missile instead; card text "MORE MISSILES" | Level-up card, weight 5, max level 2; opens with the deed LEVEL_5 (not in `Achievements.LIST` yet, so every profile has her) | evolution LODESTAR (with ARCANE BOLT), not built yet | game/logic/upgrades.gd:150 | test_cast_hooks.gd, test_catalog_rows.gd, test_tarot_art.gd +1 |
 | THE DEVIL (`devil`) | damage x(1 + 0.12/0.18/0.24 for each heart she is missing), at most `devil_hearts` 4 hearts counted (`WorldEnemies._devil_mul`); card text "PAIN IS POWER" | Level-up card, weight 6, max level 3; opens with THE WITCH'S DECK (`deck_hex`, still on `Profile.UNBUILT`, so every real profile locks it; scripted runs deal it) | evolution EVIL EYE (with HEX) | game/logic/upgrades.gd:147; game/debug/tuning.gd:19 | test_cast_hex.gd, test_catalog_rows.gd, test_tarot_art.gd +1 |
 
@@ -233,7 +235,7 @@ is never rolled at LEGENDARY or above.
 | SPELL TOME (storm) (`World.PK_TOME_STORM`) | grants or levels CHAIN LIGHTNING, else 500 points | Does not drop at default tuning (tuning.gd:49 `floor_tomes` 0; the party tome replaces them) | none | game/logic/world.gd:39 | none |
 | SPELL TOME (star) (`World.PK_TOME_STAR`) | grants or levels STARFALL, else 500 points | Does not drop at default tuning (tuning.gd:49 `floor_tomes` 0; the party tome replaces them) | none | game/logic/world.gd:40 | none |
 | BOOTS (`World.PK_BOOTS`) | haste for 10 s | Rare kill drop (0.007 band); timed floor powerup | none | game/logic/world.gd:41 | none |
-| ORBIT (`World.PK_ORBIT`) | orbiting damage for 12 s (damage source ORBIT) | Rare kill drop (0.008 band); timed floor powerup | none | game/logic/world.gd:42 | none |
+| ORBIT (`World.PK_ORBIT`) | lends `orbit_blades` 3 spirit blades for `orbit_time` 12 s: in her first ring at her own numbers, or without the spell a ring of their own at SPIRIT BLADES' level 1; their cuts are SPIRIT BLADES' damage; another ORBIT starts the time again | Rare kill drop (0.008 band); timed floor powerup | none | game/logic/world.gd:44; game/logic/world/cast_blades.gd:149 | test_cast_blades.gd |
 | XP GEM (`World.PK_XP`) | experience | Kill drop (every kill) | none | game/logic/world.gd:43 | test_fate.gd, test_kinds_crypt.gd, test_smash_bot.gd +1 |
 | CHEST (`World.PK_CHEST`) | opens at once: a tier from luck, then an item (Loot) | Elite, Lich, solo JACKPOT / TREASURE, THE EMPEROR | none | game/logic/world.gd:44 | test_fate.gd, test_world.gd, test_world_apprentice.gd +2 |
 | SPELL TOME (rune) (`World.PK_TOME_RUNE`) | grants or levels RUNE CIRCLE, else 500 points | Does not drop at default tuning (tuning.gd:49 `floor_tomes` 0; the party tome replaces them) | none | game/logic/world.gd:45 | test_world.gd, test_world_apprentice.gd |
@@ -633,7 +635,7 @@ left without one is a TEAM PLAYER.
 | TEAM PLAYER | Given in a party to a wizard with no other award | Computed from the run's stats | none | game/logic/results.gd:53 | test_results.gd |
 
 Results stats kept per wizard (results.gd:40): damage, kills, elites, best_combo, chests, best_tier, gold, bets,
-deaths, level, downs, revives. Damage-by-spell page also names the sources NOVA, ORBIT, JUSTICE.
+deaths, level, downs, revives. Damage-by-spell page also names the sources NOVA, JUSTICE (an ORBIT's lent blades are SPIRIT BLADES').
 
 ## 32. Talk lines
 

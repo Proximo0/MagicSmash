@@ -21,7 +21,6 @@ static func _update_player(w: World, p: World.Player, dt: float, inp: PackedFloa
 	p.haste = maxf(0.0, p.haste - dt)
 	p.vigil = maxf(0.0, p.vigil - dt)
 	p.orbit = maxf(0.0, p.orbit - dt)
-	p.orbit_ang += dt * 5.5
 	if p.combo_t > 0.0:
 		p.combo_t -= dt
 		if p.combo_t <= 0.0:
@@ -90,15 +89,7 @@ static func _update_player(w: World, p: World.Player, dt: float, inp: PackedFloa
 			p.last_bomb = bomb_count
 			if p.bombs > 0 and w.nova_sealed <= 0.0: # THE HANGED MAN: a press while sealed is spent, not kept
 				_skill(w, p)
-	if p.orbit > 0.0:
-		w.stat_src = Results.SRC_ORBIT
-		for i in 3:
-			var a := p.orbit_ang + i * TAU / 3.0
-			var op := p.pos + Vector2(0, -6) + Vector2(cos(a), sin(a)) * 22.0
-			for e in w._query(op, 14.0):
-				if e.orbit_cd <= 0.0 and op.distance_to(e.pos) < e.r + 6.0:
-					e.orbit_cd = 0.3
-					WorldEnemies._damage_enemy(w, e, 1.5, p.slot, (e.pos - p.pos).normalized() * 80.0)
+	WorldCastBlades._update_blades(w, p, dt) # SPIRIT BLADES and an ORBIT's lend: never cast, out while she stands
 
 
 ## True when every number of an input packet is finite.
@@ -253,6 +244,7 @@ static func hurt_player(w: World, p: World.Player, dmg: int) -> void:
 		p.respawn = 2.5
 		p.haste = 0.0
 		p.orbit = 0.0
+		WorldCastBlades._drop_blades(w, p.slot)
 		p.combo = 0
 		w.record.add(p.slot, "deaths", 1)
 		w.emit(World.EV_PDIE, p.pos.x, p.pos.y - 6, p.slot, p.lives)
@@ -270,6 +262,7 @@ static func _fall(w: World, p: World.Player) -> void:
 	p.down_left = w.tune.down_time if p.lives > 1 else -1.0
 	p.haste = 0.0
 	p.orbit = 0.0
+	WorldCastBlades._drop_blades(w, p.slot)
 	p.combo = 0
 	w.record.add(p.slot, "downs", 1)
 	w.emit(World.EV_DOWN, p.pos.x, p.pos.y, p.slot, 0)

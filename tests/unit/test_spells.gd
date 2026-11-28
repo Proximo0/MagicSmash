@@ -114,7 +114,8 @@ func test_rune_circle_trades_focus_for_area() -> void:
 func test_every_spell_has_a_cast_kind() -> void:
 	for sp: int in range(Spells.COUNT):
 		if not Upgrades.UNBUILT.has(Upgrades.weapon_entry(sp)): # an unbuilt spell's caster comes with its row
-			assert_true(WorldCasting.CASTS.has(Spells.cast_kind(sp)), Spells.spell_name(sp) + " has no caster")
+			assert_true(WorldCasting.CASTS.has(Spells.cast_kind(sp)) or WorldCasting.ALWAYS_OUT.has(Spells.cast_kind(sp)),
+				Spells.spell_name(sp) + " has no caster")
 		if Spells.cast_kind(sp) != "bolt":
 			for key: String in ["jitter", "home", "blast", "slow"]:
 				assert_eq(Spells.bolt_value(sp, key, 0, 0.0), 0.0, "%s %s" % [Spells.spell_name(sp), key])

@@ -677,7 +677,7 @@ func test_the_bots_know_hex_and_the_devil() -> void:
 			assert_true(e_at < i, "EVIL EYE before every spell")
 		if Upgrades.is_evolution(pri[i]):
 			last_evo = i
-	assert_eq(pri[last_evo], Upgrades.E_CLEAVE, "WHIRLWIND stays the last evolution")
+	assert_eq(pri[last_evo], Upgrades.E_BLADES, "DANSE MACABRE the last evolution (job C2)")
 	assert_true(w_at < pri.find(Upgrades.W_ARCANE), "the support spells before the single bolt")
 	var near := {Upgrades.W_HEX: SmashBot.PAIR_FROM_LEVEL}
 	var low := {Upgrades.W_HEX: SmashBot.PAIR_FROM_LEVEL - 1}

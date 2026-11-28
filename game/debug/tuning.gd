@@ -55,6 +55,8 @@ const FIELDS: Array = [
 	["tome_drop_chance", 0.005, 0.0, 0.2, 0.001, "Loot", "Chance a kill (not an orc or a mage) drops a spell tome (grants or levels that spell)."],
 	["big_tome_chance", 0.15, 0.0, 1.0, 0.01, "Loot", "Chance an orc or a mage drops a spell tome beside its gem."],
 	["potion_drop_chance", 0.05, 0.0, 0.5, 0.005, "Loot", "Chance a kill (not an orc or a mage) drops a healing potion."],
+	["orbit_blades", 3.0, 0.0, 8.0, 1.0, "Loot", "Spirit blades an ORBIT pickup lends a wizard while it lasts (WorldCastBlades): more of her SPIRIT BLADES ring, or a ring of their own at the spell's level 1."],
+	["orbit_time", 12.0, 1.0, 60.0, 1.0, "Loot", "Seconds an ORBIT pickup's lent blades circle her; another ORBIT starts the time again."],
 	["shrine_first", 40.0, 0.0, 600.0, 5.0, "Shrines", "Seconds of fighting before the first gamble shrine."],
 	["shrine_interval", 25.0, 5.0, 600.0, 5.0, "Shrines", "Seconds between gamble shrines."],
 	["shrine_life", 50.0, 5.0, 120.0, 1.0, "Shrines", "Seconds a shrine waits for a bet before it fades."],
@@ -173,6 +175,8 @@ var coin_drop_chance: float
 var tome_drop_chance: float
 var big_tome_chance: float
 var potion_drop_chance: float
+var orbit_blades: float
+var orbit_time: float
 var urn_count: float
 var urn_rare_chance: float
 var floor_tomes: float

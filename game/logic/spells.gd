@@ -50,8 +50,12 @@ const STATS: Array = [
 	{"name": "HEX", "cast": "hex", "cd": [1.6, 1.45, 1.3, 1.15, 1.0], "dmg": [5.0, 5.5, 6.0, 6.5, 7.0],
 		"n": [2, 3, 4, 5, 6], "speed": 0.0, "r": 0.0, "life": 4.0, "spread": 0.0, "range": 160.0,
 		"taken": [0.25, 0.30, 0.35, 0.40, 0.45], "big_share": 0.5, "jump": 70.0},
+	# SPIRIT BLADES (WorldCastBlades): cd is a foe's rest from one wizard's blades, not a cast (cast speed turns the
+	# ring faster instead). knock: px/s a cut pushes the foe away from the ring's centre. edge: px a blade reaches
+	# past a foe's body. lift: px the ring's centre sits above her feet. One number each (level_value).
 	{"name": "SPIRIT BLADES", "cast": "blades", "cd": [0.5, 0.5, 0.5, 0.5, 0.5], "dmg": [1.2, 1.45, 1.7, 1.95, 2.2],
-		"n": [2, 2, 3, 3, 4], "speed": 0.0, "r": 30.0, "life": 0.0, "spread": 0.0, "spin": 1.6},
+		"n": [2, 2, 3, 3, 4], "speed": 0.0, "r": 30.0, "life": 0.0, "spread": 0.0, "spin": 1.6,
+		"knock": 80.0, "edge": 6.0, "lift": 6.0},
 ]
 
 ## First evolutions (id 1), per base spell. passive: the Upgrades key of the arcana it pairs with (the catalog's

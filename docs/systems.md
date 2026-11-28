@@ -838,6 +838,59 @@ the deeds parts of `profile.gd`, `Sanctum.DEEDS` and `sanctum_view.gd`, `results
   patch lies where her fireballs burst and the mist goes with her. Tests: `tests/unit/test_cast_greek_veil.gd`;
   `test_spells.gd` reads both evolution ids of every spell.
 
+## SPIRIT BLADES, DANSE MACABRE, the ORBIT pickup and spell objects (stage 3, job C2)
+- The rule (`WorldCastBlades`, `game/logic/world/cast_blades.gd`). The blades are never cast: the kind `"blades"` is
+  on `WorldCasting.ALWAYS_OUT` (no caster in `CASTS`, no cooldown spent, `_auto_cast` skips it), and every step she
+  stands `WorldPlayers._update_player` calls `_update_blades` after her casts and her nova. Her first ring holds the
+  spell's `n` (2/2/3/3/4), then THE STAR's missiles, then an ORBIT's lent blades, evenly spaced at `r` (30) x THE
+  EMPRESS's area round a centre `lift` (6) px above her feet; DANSE MACABRE (evolution 1) adds a second ring of `n2`
+  (4) plus THE STAR's at `r2` (52) x area, turning the other way. Both turn once each `spin` (1.6) s times what her
+  cooldowns are multiplied by (`_turn_mul`: haste, focus, the cast-speed bonuses, THE MAGICIAN, the cast floor,
+  `tune.spell_cd_mul`, as `_auto_cast` makes it; a test holds the two equal) times the class skin's `cd_mul`.
+- A cut. A blade touches a foe within its body plus `edge` (6) px. A touched foe that is not dead, entering or faded
+  is cut for the spell's damage (x the skin's `dmg_mul`) and pushed `knock` (80) px/s away from the ring's centre
+  (x the skin's `knock_mul`; `_damage_enemy` caps it by heft), unless that seat's blades cut it less than `cd` (0.5) s
+  ago: `Enemy.blade_next` holds one `World.time` a seat (`G.MAX_PLAYERS` long once a seat first cuts the foe; not in
+  the snapshot or the hash), for both rings and the lend. The timer starts at the touch even when the foe's brain lets
+  nothing through. Cost: the grid's cells round her rings are walked in place (no copy of the crowd a step), a foe
+  still resting from her blades is passed over first, the hole inside the first ring is skipped (a body is at most
+  half a cell), and only the blade of each ring nearest the foe's angle is tested: about 90 us a wizard at a 260-foe
+  crowd, DANSE MACABRE with THE STAR II and THE EMPRESS III (`sim_horde`'s budget is 4000 us a step). Nothing is cut at
+  the game over. `cd` in `test_spells::test_evolution_beats_max_level` reads as the rest a foe gets, `n` as the
+  first ring's blades: level 5 is 2.2 x 4 / 0.5 = 17.6, DANSE MACABRE 3 x 4 / 0.5 = 24 before its second ring.
+- Credit: every cut is SPIRIT BLADES' damage (`stat_src` `SP_BLADES`, a lent blade's too), so the damage page and the
+  coverage robot (`w_blades`, then `e_blades` once evolved) read it as any spell's. `star` by the cuts of blades THE
+  STAR added, `empress` by the cuts on a ring she widened, `quick` by the cuts while THE MAGICIAN turns the ring
+  faster than it would turn without him (the floor aside), `lovers` by the cuts with an ally near: once a step, at the
+  step's cuts, never in a loop over every foe.
+- The ORBIT pickup lends `tune.orbit_blades` (3) blades while `p.orbit` runs (`tune.orbit_time`, 12 s;
+  `_lend_orbit`): in her first ring at her own numbers, or without the spell a ring of its own at the spell's level 1
+  numbers (THE STAR adds none to a lend; THE EMPRESS widens it). Another ORBIT starts the time again and lends no
+  more. The rune shield's orbs, their loop, their literals and `Results.SRC_ORBIT`'s damage are gone; the constant
+  stays, retired, while `test_results.gd` and `tools/playtest_lib.gd` name it.
+- Spell objects (`docs/stage3_brief.md` § 4.7): `World.objects` of `WorldEntities.SpellObject`, kind `World.O_BLADE`
+  (0). A wizard's blades are the same objects as her run of `World.objects` (`Player.blades`, first ring then second),
+  made anew when a ring's count changes. A fall, a death, or a lend's end without the spell takes them out
+  (`_drop_blades`); a seat that leaves shows none in the snapshot and its objects go at the next step (`_drop_left`,
+  one sum a step). `snapshot()["o"]`: `World.O_FLOATS` (8) floats an object, in `World.objects`' order: kind, owner,
+  x, y, a (its angle round the ring's centre, rad), b (its ring's radius, px), t (s since it last cut, -1 none since
+  made), evolved (its ring's evolution id). The hash hashes the snapshot, so the objects are in it; the World has no
+  copy or restore. The wizard row keeps its width: `P_ORBIT` is the lend's seconds left and `P_ORBIT_ANG` the first
+  ring's phase (it turns only while she holds blades).
+- The look (`ArenaDrawObjects`, `game/arena/draw_objects.gd`, on the wizards' layer under the wizards, over the
+  room's dark): each blade a small spectral sword, point first along its ring, its outer edge white, guard and pommel
+  in her seat's colour, a glow that breathes, a fading wake along the ring and a faint dotted path for each ring;
+  DANSE MACABRE's blades are longer, its outer ring paler. A lent blade blinks in the lend's last 2 s. A cut (a row's
+  `t` starts again; `ArenaDrawObjects.sync`, from `ArenaViewSync`) shines the blade and its wake white, throws sparks
+  along its path and plays `orbit` high and quiet (one each 0.08 s at most) over the spark and the hit of the World's
+  `EV_HIT`. A client draws the rings turning between snapshots at the rate measured from them, centred on her
+  smoothed position. The view's `orbit` stays 0, so the rune shield's orbs and the tags raised over them stay off.
+- Bots: `SmashBot.PICK_PRIORITY` holds DANSE MACABRE after WHIRLWIND and SPIRIT BLADES after HEX; the pair
+  rules and the veteran's plan (`_plan_open`) work for SPIRIT BLADES + THE EMPRESS as built. No movement rule: the
+  ring is a close defence, and a kiting bot meets every chaser at the ring's edge, where the blades cut it.
+- A real profile still locks SPIRIT BLADES and THE EMPRESS (THE DUELLIST'S DECK, `deck_blades`, is on
+  `Profile.UNBUILT`); scripted runs, bots and tools deal them. Tests: `tests/unit/test_cast_blades.gd`.
+
 ## The Reading (stage 3, job R1: the rows and the values path)
 - `Readings` (`game/logic/readings.gd`, pure, the data file for the Reading's numbers): `ROWS` is the sixteen Minor Arcana of `docs/content_list.md` § 42 as `[key, name, words, party only, values]`. `deal(rng, open, seats, n)` draws n different open rows with its own rng (a PARTY card only for two seats or more, never a row of `UNBUILT`); `vote(votes, seats)` gives the hand index a table keeps (most votes, seat 1 breaks a tie, -1 abstains, nobody keeps 0).
 - `World.apply_reading(key)` runs once after `apply_seal` (`arena.gd` passes `Net.reading`, the host's; tools take `--reading=<key>`). A value named in `Readings.MERGE_MUL` (`hp`, `horde`, `boss`, `speed`, `potions`) multiplies the Seal's `seal_<key>`, `hearts` is added to every wizard, and any other value sets `World.read_<key>` for the row's rule (job R2). `World.reading` holds the key and the snapshot header carries its index (`W_READING`, -1 for none), so every seat can show the card.
