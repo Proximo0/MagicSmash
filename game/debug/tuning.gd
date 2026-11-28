@@ -126,6 +126,9 @@ const FIELDS: Array = [
 	["fate_hierophant_secs", 90.0, 5.0, 300.0, 5.0, "Fate", "Seconds THE HIEROPHANT stops potions dropping."],
 	["fate_wheel_draws", 2.0, 1.0, 4.0, 1.0, "Fate", "More fates WHEEL OF FORTUNE draws at once (never itself again in that chain)."],
 	["fate_chain_gap", 1.6, 1.6, 5.0, 0.1, "Fate", "Seconds between a fate landing and the next card of its chain being turned (at least the arena's reel show, Arena.REEL_SHOW)."],
+	["seal_fate_wait", 5.5, 0.0, 10.0, 0.5, "Fate", "MISFORTUNE (SEAL VI): seconds after an act boss arrives before its cruel fate is turned (the boss's banner and picture first, 2.6 s and 2.5 s)."],
+	["reading_swords_share", 0.25, 0.0, 1.0, 0.05, "Readings", "TEN OF SWORDS: the share of the horde's rolls that are a group of its foes from its minute on (the bestiary row's size and cap)."],
+	["reading_door_shrine", 100.0, 0.0, 200.0, 4.0, "Readings", "ACE OF PENTACLES: px east of the party's start (toward the east door) where the gamble shrine at the door stands: off the ring the party starts in, in view."],
 	["new_kinds", 1.0, 0.0, 3.0, 0.1, "Spawning", "Multiplier on the act weights of the eight bestiary kinds (bloat to ten of swords) and their formations; 0: they never roll and the horde is exactly the old one."],
 	["apprentice_damage", 0.7, 0.0, 1.0, 0.05, "Apprentices", "Multiplier on all damage an apprentice (computer wizard) deals."],
 	["apprentice_potion_hp", 2.0, 0.0, 10.0, 1.0, "Apprentices", "An apprentice takes a potion only at this many hearts or fewer, and only when no standing human is hurt."],
@@ -255,6 +258,9 @@ var fate_hanged_secs: float
 var fate_hierophant_secs: float
 var fate_wheel_draws: float
 var fate_chain_gap: float
+var seal_fate_wait: float
+var reading_swords_share: float
+var reading_door_shrine: float
 var new_kinds: float
 
 

@@ -67,6 +67,72 @@ func test_rules_are_cumulative() -> void:
 	assert_eq(int(top.cap), 325)
 
 
+## § 43's numbers: ARCHMAGE x1.20 health and x1.25 boss health, each Seal +0.08 health, +0.05 horde and +0.10 boss;
+## SEAL II's omens warn half as long (omen), SEAL VI draws a fate at each act boss (boss_fate); rules pile up.
+func test_the_ladder_plays_section_43s_numbers() -> void:
+	var hp := [1.20, 1.28, 1.36, 1.44, 1.52, 1.60, 1.68, 1.76, 1.84]
+	var horde := [1.0, 1.05, 1.10, 1.15, 1.20, 1.25, 1.30, 1.35, 1.40]
+	var boss := [1.25, 1.35, 1.45, 1.55, 1.65, 1.75, 1.85, 1.95, 2.05]
+	for level: int in range(1, Seals.MAX + 1):
+		var v := Seals.values(level)
+		assert_near(float(v.hp), float(hp[level - 1]), 0.0001, Seals.title(level) + " health")
+		assert_near(float(v.horde), float(horde[level - 1]), 0.0001, Seals.title(level) + " horde")
+		assert_near(float(v.boss), float(boss[level - 1]), 0.0001, Seals.title(level) + " boss health")
+	assert_near(float(Seals.values(2).omen), 1.0)
+	assert_near(float(Seals.values(3).omen), 0.5, 0.0001, "SEAL II: rifts and omens warn half as long")
+	assert_near(float(Seals.values(3).rift), 0.5)
+	assert_false(bool(Seals.values(6).boss_fate))
+	assert_true(bool(Seals.values(7).boss_fate), "SEAL VI: a cruel fate at each act boss")
+	assert_true(bool(Seals.values(Seals.MAX).boss_fate) and float(Seals.values(Seals.MAX).omen) == 0.5, "rules pile up")
+
+
+## ARCHMAGE is locked on a new profile (START_UNLOCKED 0) and the WIZARD win opens it. A profile the build before
+## wrote (this exact file: a fresh profile after two runs, saved by main 6e4d3dad3) keeps ARCHMAGE open.
+func test_archmage_is_won_on_a_new_profile_and_kept_on_an_old_one() -> void:
+	assert_eq(Seals.START_UNLOCKED, 0)
+	var p := Profile.new()
+	assert_true(p.seal_open(Seals.MIN) and p.seal_open(0), "APPRENTICE and WIZARD are open")
+	assert_false(p.seal_open(1), "ARCHMAGE is locked on a new profile")
+	assert_eq(p.playable_seal(1), 0, "a lobby asking for it plays WIZARD")
+	p.finish_run({"won": false, "seal": 0})
+	assert_false(p.seal_open(1), "a loss opens nothing")
+	p.finish_run({"won": true, "seal": 0})
+	assert_true(p.seal_open(1), "the WIZARD win opens ARCHMAGE")
+	assert_false(p.seal_open(2))
+	var old: Variant = JSON.parse_string('{"best_time":640.0,"cards":{},"crystals":50,"deeds":[],"hero":0,' +
+		'"heroes":[{"cls":"mage","level":1,"look":0,"name":"HERO","points":[0,0,0,0,0,0],"race":"human","school":0,' +
+		'"sockets":["","",""],"xp":0}],"high_score":52000,"kills_total":2600,"pots_mask":0,"pots_run":-1,' +
+		'"revives_total":0,"runs":2,"seal_best":-2,"seal_prizes":[],"seal_unlocked":1,"secrets":[],' +
+		'"sockets":["","",""],"talked":[],"unlocks":{},"urns":0,"version":2,"wins":0,"wishes":0}')
+	var q := Profile.from_dict(old)
+	assert_true(q.seal_open(1), "an old profile keeps ARCHMAGE open")
+	assert_false(q.seal_open(2))
+	assert_eq(q.playable_seal(1), 1)
+	assert_eq(q.crystals, 50)
+	assert_eq(q.runs, 2)
+	var back := Profile.from_dict(JSON.parse_string(JSON.stringify(q.to_dict())))
+	assert_true(back.seal_open(1), "and still has it once saved again")
+
+
+## TEN OF PENTACLES's step: the next one up (next_step, next_values); from SEAL VIII, SEAL VIII with PER_SEAL once
+## more. The gold rim (rim) belongs to a profile that has won SEAL VIII.
+func test_next_step_and_the_rim() -> void:
+	for level: int in range(Seals.MIN, Seals.MAX):
+		assert_eq(Seals.next_step(level), level + 1)
+		assert_eq(Seals.next_values(level), Seals.values(level + 1), Seals.title(level))
+	assert_eq(Seals.next_step(Seals.MAX), Seals.MAX, "none above SEAL VIII")
+	var top := Seals.values(Seals.MAX)
+	var more := Seals.next_values(Seals.MAX)
+	for k: String in top:
+		if Seals.PER_SEAL.has(k):
+			assert_near(float(more[k]), float(top[k]) + float(Seals.PER_SEAL[k]), 0.0001, "one more step of " + k)
+		else:
+			assert_eq(more[k], top[k], "SEAL VIII's own " + k)
+	assert_true(Seals.rim(Seals.MAX), "a SEAL VIII win wears the rim")
+	assert_false(Seals.rim(Seals.MAX - 1))
+	assert_false(Seals.rim(Seals.MIN - 1), "no win yet")
+
+
 func test_rewards() -> void:
 	assert_near(Seals.crystal_mul(-1), 0.5)
 	assert_near(Seals.crystal_mul(0), 1.0)
@@ -120,5 +186,7 @@ func test_lobby_taps_on_the_seal_row_step_and_never_start() -> void:
 func test_the_results_line_fits() -> void:
 	for level: int in range(Seals.MIN, Seals.MAX + 1):
 		var pay := {"seal": level, "mul": Seals.crystal_mul(level), "bounty": 9999, "prize": Seals.prize(level), "card": Seals.card(level)}
+		assert_true(PixelFont.text_width(Seals.pay_line(pay), 1) <= 470, Seals.pay_line(pay))
+		pay["reading"] = 2.0 # TEN OF PENTACLES
 		assert_true(PixelFont.text_width(Seals.pay_line(pay), 1) <= 470, Seals.pay_line(pay))
 	assert_eq(Seals.pay_line({"seal": 0, "mul": 1.0, "bounty": 0, "prize": 0, "card": -1}), "WIZARD  BOUNTIES X1")

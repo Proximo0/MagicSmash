@@ -24,7 +24,8 @@ func test_a_table_with_nothing_built_open_has_no_reading() -> void:
 
 
 func test_only_open_built_rows_are_dealt() -> void:
-	var t := ReadingTable.make(1, {"r_cups_1": true, "r_pent_1": true}, 1)
+	var shelf: Array[String] = ["r_pent_1"] # every row is built now: a shelf of one stands for Readings.UNBUILT
+	var t := ReadingTable.make(1, {"r_cups_1": true, "r_pent_1": true}, 1, 0, shelf)
 	assert_eq(t.hand, ["r_cups_1"] as Array[String], "r_pent_1 is on the shelf, so only one card is dealt")
 
 

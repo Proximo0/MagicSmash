@@ -228,26 +228,38 @@ static func _draw_tray(a: Arena, ci: CanvasItem, slot: int, dark: Color) -> void
 			TarotArt.draw_back_icon(ci, Rect2(Vector2(fx + 1, fy - 1), Vector2(5, 7)), col)
 			PixelFont.draw(ci, "+%d" % (_draws(a, slot) - 1), Vector2(fx + 8, fy), 1, Color("ffd94d"), dark)
 			fx += 22
-		_draw_build_tools(ci, Vector2(fx, fy), fam, p, dark)
+		var tools_end := _draw_build_tools(ci, Vector2(fx, fy), fam, p, dark, ArenaReadingFx.footer_redraw_word(a, slot, &""))
 		var hx := r.end.x - 2 - PixelFont.text_width("HIDE")
-		PixelFont.draw(ci, "HIDE", Vector2(hx, fy), 1, Color("8a7aa8"), dark)
+		if tools_end + 4.0 + Glyphs.width(&"cards", fam) + 4.0 > hx: # NINE OF CUPS's REDRAW FREE behind a +N: the button alone
+			hx = r.end.x - 2 + 4
+		else:
+			PixelFont.draw(ci, "HIDE", Vector2(hx, fy), 1, Color("8a7aa8"), dark)
 		Glyphs.draw(ci, Vector2(hx - 4 - Glyphs.width(&"cards", fam), fy - 1), &"cards", fam)
 	ArenaLessonView.draw_pip_frames(a, ci, slot)
 
 
 ## The tray footer's redraws and banishes left: the redraw button (the picture of the seat's own device, `fam`) and
-## its count, then a struck-out card and the banishes' count (hold a card's button to banish it). Spent ones dim.
-static func _draw_build_tools(ci: CanvasItem, at: Vector2, fam: int, p: Dictionary, dark: Color) -> void:
+## its count (`count`: ArenaReadingFx.footer_redraw_word; NINE OF CUPS's free hand spells out REDRAW FREE, the verb in
+## the redraw's green, FREE in the Cups' blue, set apart from what follows), then a struck-out card and the banishes'
+## count (hold a card's button to banish it). Spent ones dim. Returns the x its last pixel ends at.
+static func _draw_build_tools(ci: CanvasItem, at: Vector2, fam: int, p: Dictionary, dark: Color, count: String) -> float:
 	var redraws := int(p.get("redraws", 0))
 	var banishes := int(p.get("banishes", 0))
 	var x := at.x + Glyphs.draw(ci, at + Vector2(0, -1), &"redraw", fam) + 2
-	PixelFont.draw(ci, str(redraws), Vector2(x, at.y), 1, Color("8bff9e") if redraws > 0 else Color("5a4f70"), dark)
-	x += PixelFont.text_width(str(redraws)) + 5
+	if count == ArenaReadingFx.FREE_REDRAW:
+		var verb := ArenaReadingFx.FREE_REDRAW.trim_suffix(ArenaReadingFx.FREE_WORD)
+		PixelFont.draw(ci, verb, Vector2(x, at.y), 1, Color("8bff9e"), dark)
+		PixelFont.draw(ci, ArenaReadingFx.FREE_WORD, Vector2(x + PixelFont.text_width(verb) + 1, at.y), 1, ArenaReadingFx.CUPS_BLUE, dark)
+		x += PixelFont.text_width(count) + ArenaReadingFx.FREE_GAP
+	else:
+		PixelFont.draw(ci, count, Vector2(x, at.y), 1, Color("8bff9e") if redraws > 0 else Color("5a4f70"), dark)
+		x += PixelFont.text_width(count) + 5
 	var icon := Rect2(Vector2(x, at.y - 1), Vector2(5, 7))
 	TarotArt.draw_back_icon(ci, icon, Color("ff4d6a") if banishes > 0 else Color("5a4f70"))
 	for d in 5:
 		ci.draw_rect(Rect2(icon.position + Vector2(d, 1 + d), Vector2(1, 1)), Color("ff4d6a") if banishes > 0 else Color("5a4f70"))
 	PixelFont.draw(ci, str(banishes), Vector2(x + 8, at.y), 1, Color("ff8a9a") if banishes > 0 else Color("5a4f70"), dark)
+	return x + 8 + PixelFont.text_width(str(banishes))
 
 
 ## The actions that take the first, second and third card (PlayerInput.BINDINGS rows).
@@ -316,7 +328,7 @@ static func _redraw_rect(a: Arena, slot: int) -> Rect2:
 	var fy := _tray_rect(a, slot).end.y - 8.0
 	var x := float(TRAY_X[slot] + 3 + (22 if _draws(a, slot) > 1 else 0))
 	var kw := button_width(a, &"redraw", slot)
-	var count_end := ArenaLessonView.footer_count_x(form, x, kw) + PixelFont.text_width(str(int(a.vp[slot].get("redraws", 0))))
+	var count_end := ArenaLessonView.footer_count_x(form, x, kw) + PixelFont.text_width(ArenaReadingFx.footer_redraw_word(a, slot, form))
 	return Rect2(x - 1.0, fy - 2.0, count_end + 1.0 - (x - 1.0), 11.0)
 
 
@@ -355,8 +367,9 @@ static func _tray_input(a: Arena, event: InputEvent) -> bool:
 				_press_card(a, ks, c)
 				on_row = true
 		if not on_row and _redraw_rect(a, ks).has_point(pos):
-			# The footer's redraw: a mouse-only or touch player's way to redraw (a spent count does nothing).
-			if int(a.vp[ks].get("redraws", 0)) > 0:
+			# The footer's redraw: a mouse-only or touch player's way to redraw (a spent count does nothing, but a
+			# NINE OF CUPS hand redraws for free).
+			if int(a.vp[ks].get("redraws", 0)) > 0 or ArenaReadingFx.free_hand_redraw(a, ks):
 				_send_pick(a, ks, Upgrades.REDRAW_INPUT)
 			return true
 		if pos.y >= _tray_row_rect(a, ks, n - 1).end.y:
@@ -408,7 +421,7 @@ static func _tray_input(a: Arena, event: InputEvent) -> bool:
 		if released >= 0 and _release_hold(a, slot, released):
 			return true
 		if redraw and _tray_shown(a, slot) and not _tray_covered(a):
-			if int(a.vp[slot].get("redraws", 0)) > 0:
+			if int(a.vp[slot].get("redraws", 0)) > 0 or ArenaReadingFx.free_hand_redraw(a, slot):
 				_send_pick(a, slot, Upgrades.REDRAW_INPUT)
 			return true
 		elif dev != G.DEV_KBM and event is InputEventJoypadMotion and event.device == dev \

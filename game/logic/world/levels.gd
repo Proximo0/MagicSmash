@@ -16,6 +16,7 @@ const PARTY_TOME := World.PK_TOME_PARTY
 static func _update_levelups(w: World, inputs: Dictionary) -> void:
 	if w._tick == 0:
 		_shop_start(w)
+		_reading_start(w)
 	_update_slots(w)
 	for p: World.Player in w.players.values():
 		if not p.choices.is_empty():
@@ -38,19 +39,31 @@ static func _update_levelups(w: World, inputs: Dictionary) -> void:
 			_offer(w, p)
 
 
-## The slots every wizard has: Upgrades.SLOTS_EARLY until the first boss falls (the Bone Chandelier at 5:00), then SLOTS_LATE. The first call of
-## a run (World._init, before apply_meta) also hands every wizard the run's redraws and banishes; the shop's come on
-## the first step (_shop_start).
+## The slots every wizard has: Upgrades.SLOTS_EARLY until the first boss falls (the Bone Chandelier at 5:00), then SLOTS_LATE;
+## under TEN OF WANDS its own (World.read_slots: 5 and 2) from the run's first step to its last, credited and shown at
+## each wizard as they are set. The first call of a run (World._init, before apply_meta) also hands every wizard the
+## run's redraws and banishes; the shop's come on the first step (_shop_start).
 static func _update_slots(w: World) -> void:
-	var cap := Upgrades.SLOTS_LATE if w.liches_slain > 0 else Upgrades.SLOTS_EARLY
+	var cap := _usual_slots(w)
+	if w.read_slots.size() == 2:
+		cap = Vector2i(int(w.read_slots[0]), int(w.read_slots[1]))
 	if w.slots == cap:
 		return
 	if w.slots == Upgrades.UNCAPPED:
 		for p: World.Player in w.players.values():
 			p.redraws = Upgrades.REDRAWS
 			p.banishes = Upgrades.BANISHES
+	elif w.read_slots.size() == 2:
+		w.record.use("r_wands_10")
+		for p: World.Player in w.players.values():
+			w.emit(World.EV_READING, p.pos.x, p.pos.y - 14, Readings.SHOW_SLOTS, Vector2i(p.slot, 0))
 	w.slots = cap
 	w.emit(World.EV_SLOTS, 0, 0, cap.x, cap.y)
+
+
+## The slots the run would have without TEN OF WANDS: SLOTS_EARLY until the first boss falls, then SLOTS_LATE.
+static func _usual_slots(w: World) -> Vector2i:
+	return Upgrades.SLOTS_LATE if w.liches_slain > 0 else Upgrades.SLOTS_EARLY
 
 
 ## The run's first step hands out what the table bought in the shop (World.apply_meta came before it; every wizard
@@ -72,6 +85,34 @@ static func _shop_start(w: World) -> void:
 	w.record.use("shop_start_level")
 
 
+## The run's first step hands out what the Reading gives every wizard (after the classes: an apprentice's class weapon
+## is hers by then, WorldApprentices.take_class): ACE OF WANDS's second spell at level 1, drawn from the run's seed
+## among the open spells she does not hold (_second_spell), named over her as she gets it, each one credited.
+static func _reading_start(w: World) -> void:
+	if not w.read_spell2:
+		return
+	for p: World.Player in w.players.values():
+		var idx := _second_spell(w, p)
+		if idx < 0 or not Upgrades.take(p.upgrades, idx):
+			continue
+		WorldCasting._refresh_spell(w, p)
+		w.emit(World.EV_READING, p.pos.x, p.pos.y - 14, Readings.SHOW_SPELL, Vector2i(p.slot, idx))
+		w.record.use("r_wands_1", p.slot)
+
+
+## ACE OF WANDS: a spell row `p` does not hold that a hand could offer her now (built, open to the table, not banned,
+## room in her slots), drawn evenly from w.rng; -1 when there is none.
+static func _second_spell(w: World, p: World.Player) -> int:
+	var open: Array[int] = []
+	for sp: int in Spells.COUNT:
+		var idx := Upgrades.weapon_entry(sp)
+		if idx >= 0 and Upgrades.level_of(p.upgrades, idx) == 0 and Upgrades.available(p.upgrades, idx, w.slot_cap(), p.banned):
+			open.append(idx)
+	if open.is_empty():
+		return -1
+	return open[w.rng.randi() % open.size()]
+
+
 ## True while THE HEAD START holds the intro (World.step): the run has one, fewer than tune.head_start_wait seconds
 ## have passed, and a living wizard at her seat still has a card in hand or a draw queued. A fallen wizard, an away
 ## human (her draws wait for her) or one who left holds nothing; whoever has not drawn when the door opens keeps
@@ -89,12 +130,18 @@ static func _intro_held(w: World) -> bool:
 static func _offer(w: World, p: World.Player) -> void:
 	p.pending -= 1
 	_deal(w, p)
+	if _wished(w, p):
+		w.record.use("r_cups_9", p.slot)
+		w.emit(World.EV_READING, p.pos.x, p.pos.y - 14, Readings.SHOW_WISH, p.slot)
 
 
 static func _deal(w: World, p: World.Player) -> void:
 	p.offer += 1
 	var n := w.seal_hand if w.seal_hand > 0 else int(w.tune.level_choices) # SILENCE: a smaller hand
-	p.choices = Upgrades.roll(w.rng, p.upgrades, n, w.slot_cap(), p.banned)
+	if _wished(w, p):
+		p.choices = _wish_roll(w, p, n) # NINE OF CUPS: arcana only
+	else:
+		p.choices = Upgrades.roll(w.rng, p.upgrades, n, w.slot_cap(), p.banned)
 	Upgrades.minor_fill(w.rng, p.choices, n)
 	if p.choices.is_empty():
 		var pts := int(w.tune.maxed_level_score)
@@ -109,14 +156,73 @@ static func _reissue(_w: World, p: World.Player) -> void:
 	p.offer += 1
 
 
-## Swaps the hand for a new one (a new offer id), using up one of the wizard's redraws.
+## Swaps the hand for a new one (a new offer id), using up one of the wizard's redraws; NINE OF CUPS's wish hands are
+## redrawn for nothing, as often as she likes, with none left too (shown and credited each time).
 static func _redraw(w: World, p: World.Player) -> void:
-	if p.redraws <= 0:
+	var free := w.read_free_redraws and _wished(w, p)
+	if p.redraws <= 0 and not free:
 		_reissue(w, p)
 		return
-	p.redraws -= 1
+	if free:
+		w.record.use("r_cups_9", p.slot)
+		w.emit(World.EV_READING, p.pos.x, p.pos.y - 14, Readings.SHOW_FREE, p.slot)
+	else:
+		p.redraws -= 1
 	_deal(w, p)
 	w.emit(World.EV_REDRAW, p.pos.x, p.pos.y - 14, p.slot, 0)
+
+
+## The number of the hand a wizard is dealt or holds, 1 for her first: each party level past the first queued her one
+## draw (THE HEAD START's too) and `waiting` draws are still queued behind it. A seat's view reads the same from the
+## snapshot row (P_LEVEL and P_DRAWS less the hand held: free_redraw), so World and arena agree on every hand.
+static func hand_number(party_level: int, waiting: int) -> int:
+	return party_level - 1 - waiting
+
+
+## True for a hand NINE OF CUPS's wish holds (arcana only, free redraws): one of the first `arcana_hands`.
+static func wish_hand(arcana_hands: int, hand: int) -> bool:
+	return arcana_hands > 0 and hand <= arcana_hands
+
+
+## True while `p`'s hand (dealt, or being dealt) is one of NINE OF CUPS's wish hands.
+static func _wished(w: World, p: World.Player) -> bool:
+	return wish_hand(w.read_arcana_hands, hand_number(w.party_level, p.pending))
+
+
+## True when a seat's hand is redrawn for free under the Reading `reading`, from what every seat sees: the party level
+## and her draws as the snapshot row counts them (World.P_LEVEL, P_DRAWS: the hand she holds and those behind it).
+## The tray says FREE and lets a redraw through with none left (ArenaTray); World._redraw rules the same (_wished).
+static func free_redraw(reading: String, party_level: int, draws: int) -> bool:
+	var v := Readings.values(reading)
+	return bool(v.get("free_redraws", false)) and draws > 0 \
+		and wish_hand(int(v.get("arcana_hands", 0)), hand_number(party_level, draws - 1))
+
+
+## NINE OF CUPS's hand: up to `n` arcana (PASSIVE rows) she can take now, drawn from w.rng by Upgrades.roll's own
+## weights (an arcana that completes a pair weighs Upgrades.PARTNER_WEIGHT times its weight); never a spell.
+static func _wish_roll(w: World, p: World.Player, n: int) -> Array[int]:
+	var pool: Array[int] = []
+	var weights: Array[float] = []
+	for i: int in range(Upgrades.count()):
+		if Upgrades.kind(i) == Upgrades.PASSIVE and Upgrades.available(p.upgrades, i, w.slot_cap(), p.banned):
+			pool.append(i)
+			weights.append(Upgrades.roll_weight(p.upgrades, i, p.banned))
+	var out: Array[int] = []
+	while out.size() < n and not pool.is_empty():
+		var total := 0.0
+		for wt: float in weights:
+			total += wt
+		var r := w.rng.randf() * total
+		var at := pool.size() - 1
+		for k: int in range(pool.size()):
+			r -= weights[k]
+			if r < 0.0:
+				at = k
+				break
+		out.append(pool[at])
+		pool.remove_at(at)
+		weights.remove_at(at)
+	return out
 
 
 ## Card `c` leaves this wizard's pool for the run, using up one banish, and the hand is redrawn for free. Minor
@@ -155,10 +261,22 @@ static func _pick(w: World, p: World.Player, idx: int) -> void:
 			w.record.add(p.slot, "gold", gold)
 	WorldCasting._refresh_spell(w, p)
 	w.emit(World.EV_PICK, p.pos.x, p.pos.y - 14, p.slot, idx)
+	_burden_spell(w, p, idx)
 	if Upgrades.is_evolution(idx):
 		w.record.note(w.wave_time, Results.M_EVOLVE, p.slot, idx)
 	if p.alive:
 		_pick_shock(w, p)
+
+
+## TEN OF WANDS: a new spell taken into a slot the usual cap would not have had (a fourth before the first boss falls,
+## a fifth) shows at her with its number (Readings.SHOW_SLOTS) and credits the Reading.
+static func _burden_spell(w: World, p: World.Player, idx: int) -> void:
+	if w.read_slots.size() != 2 or Upgrades.kind(idx) != Upgrades.SPELL or Upgrades.level_of(p.upgrades, idx) != 1:
+		return
+	var n := Upgrades.slots_used(p.upgrades).x
+	if n > _usual_slots(w).x:
+		w.emit(World.EV_READING, p.pos.x, p.pos.y - 14, Readings.SHOW_SLOTS, Vector2i(p.slot, n))
+		w.record.use("r_wands_10", p.slot)
 
 
 ## Taking a card pushes every enemy near the wizard away at once (no damage), so drawing mid-fight is safe.

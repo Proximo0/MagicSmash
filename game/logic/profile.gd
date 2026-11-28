@@ -479,8 +479,8 @@ func prize_left(level: int) -> int:
 
 
 ## Books a finished run: best score and time, wins, crystals earned. Returns the crystals it paid. `run` holds
-## score, seconds, kills, liches, won, seal, and revives or results (the run's Results, whose rituals are added up);
-## missing keys count 0 / false. The step (seal) scales the bounties; a win opens the next step and, the first
+## score, seconds, kills, liches, won, seal, reading (the Reading's key), and revives or results (the run's Results,
+## whose rituals are added up); missing keys count 0 / false. The step (seal) scales the bounties; a win opens the next step and, the first
 ## time at a step, pays its prize and Seal card. `heroes` (profile hero indices, each counted once) are the
 ## saved heroes this machine's seats played: each earns the run's class XP (last_hero_levels says the levels gained).
 func finish_run(run: Dictionary) -> int:
@@ -504,8 +504,12 @@ func finish_run(run: Dictionary) -> int:
 	best_time = maxf(best_time, seconds)
 	var mul := Seals.crystal_mul(seal)
 	var earned: int = crystals_for_run(seconds, kills, liches, won, mul)
+	# The run's Reading (its key in "reading"): TEN OF PENTACLES pays the run's crystals twice over; a first win's prize
+	# is the step's own.
+	var rmul := float(Readings.values(str(run.get("reading", ""))).get("crystals", 1.0))
+	earned = roundi(earned * rmul)
 	last_pay = {"seal": seal, "mul": mul, "bounty": bounty(liches, won, mul) - bounty(liches, won), "prize": 0, "card": -1,
-		"deeds": [], "deeds_pay": 0}
+		"deeds": [], "deeds_pay": 0, "reading": rmul}
 	if won:
 		seal_best = maxi(seal_best, seal)
 		seal_unlocked = clampi(maxi(seal_unlocked, seal + 1), Seals.START_UNLOCKED, Seals.MAX)

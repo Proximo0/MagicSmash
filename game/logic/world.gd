@@ -93,12 +93,12 @@ const EV_RIFT := 27
 const EV_CHEST := 28
 const EV_WARD := 29
 const EV_SHRINE_UP := 30 # a shrine appeared: a = kind
-const EV_SHRINE := 31 # a wizard paid a shrine: a = slot (+ 8: a card a WHEEL OF FORTUNE dealt, no bet), b = kind * 16 + outcome; the reel starts
+const EV_SHRINE := 31 # a wizard paid a shrine: a = slot (+ 8: a card a WHEEL OF FORTUNE dealt, no bet; + 8 + WorldShrines.SEAL_DEALT: MISFORTUNE's at an act boss), b = kind * 16 + outcome; the reel starts
 const EV_GAMBLE := 32 # the reel ended and the outcome applies: a = slot, b = kind * 16 + outcome
 const EV_VICTORY := 33 # the Archlich fell and the run is won: a = slot of the wizard who slew it
 const EV_RESULTS := 34 # just before EV_GAMEOVER: a = the run's Results.to_dict() for the results screen
 const EV_RAISE := 35 # a bone priest raises the dead: at its position, a = how many
-const EV_OMEN := 36 # a horde omen begins (Lore.OMENS): at its centre, a = omen index, b = ring radius (0: from the doors)
+const EV_OMEN := 36 # a horde omen begins (Lore.OMENS): at its centre, a = omen index, b = Vector2(ring radius (0: from the doors), its warning in s)
 const EV_RUNE := 37 # a circle is laid: at its centre, a = radius, b = slot + Spells.evo_bits(evolution id) + 16 x Spells.CIRCLE_* kind (+ 8 evolved, + 4 more for id 2; + AREA_PLAIN x the radius without THE EMPRESS)
 const EV_CARD := 38 # a wizard picked up a monster card: a = Cards index, b = slot (+ 8 if it came from an urn)
 const EV_URN := 39 # an urn shattered: at its position, a = what fell out (URN_* below)
@@ -123,6 +123,14 @@ const EV_LODE := 56 # a LODESTAR bolt's heavy hit on an elite or a boss: at the 
 const EV_SLAY := 60 # DIES IRAE slays a weak foe: at the foe, a = slot
 const EV_TOWER := 61 # THE TOWER gives a charge back: at the wizard, a = slot, b = the charges she holds now
 const EV_JUDGE := 62 # JUDGEMENT: a wizard rises with a blast: at her feet, a = slot (EV_NOVA follows)
+## A Reading's rule acts (job R2): a = what it shows (a Readings.SHOW_* kind), b = its detail; where, by the kind. The
+## Wands and Cups (R2a) send the kinds below Readings.SHOW_ROW, each with its own b; the Swords and Pentacles (R2b) send
+## SHOW_ROW + the row's Readings index at the place the rule acts, b = Vector3i(the seat, or -1 for the table; a number;
+## READ_START, READ_ACTS or READ_IDLE).
+const EV_READING := 57
+const READ_START := 0 # the rule is given at the start of the run
+const READ_ACTS := 1 # the rule acts in play
+const READ_IDLE := 2 # the rule fires with nothing to change (a FOUR OF PENTACLES heal at full hearts)
 ## What an urn held. A card from an urn is a PK_CARD whose value is the Cards index + URN_CARD.
 const URN_DUST := 0
 const URN_COIN := 1
@@ -333,6 +341,8 @@ var meta_luck := 0
 var meta_redraws := 0
 var meta_banishes := 0
 var meta_start_level := 0
+## The host's meta unlocks as apply_meta got them, for a wizard seated after it (FOUR OF WANDS's apprentice).
+var meta_bonus := {}
 ## The levels THE HEAD START gave the party on the first step (WorldLevels._shop_start). xp_needed never prices them,
 ## so each later level costs what it would without them and the party keeps its lead for the whole run.
 var head_start_levels := 0
@@ -354,6 +364,7 @@ var seal_luck := 0 # chest luck
 var seal_cards := 1.0 # card run odds (Cards.card_run_chance)
 var seal_ultra := true # an ULTRA RARE run (its prismatic chest) can happen
 var seal_rift := 1.0 # AMBUSH: rift warning
+var seal_omen := 1.0 # AMBUSH: the omens' warning (World.OMEN_WARN x this)
 var seal_potion_heal := 2 # FAMINE: hearts a potion heals
 var seal_group := 1.0 # LEGION: group size
 var seal_cap := 0 # LEGION: enemy cap (0: tune.enemy_cap)
@@ -361,6 +372,10 @@ var seal_elite_hp := 1.0 # CHAMPIONS: elite health
 var seal_escort := 0 # CHAMPIONS: plain enemies with each elite
 var seal_hand := 0 # SILENCE: cards a level-up deals (0: tune.level_choices)
 var seal_ritual := 1.0 # DARKNESS: ritual time
+var seal_boss_fate := false # MISFORTUNE: a cruel fate is drawn on the table as each act boss arrives
+## The step the run plays (TEN OF PENTACLES: the next one, Seals.next_step); `seal` stays the step the table chose,
+## which the header carries and the profile books.
+var seal_played := 0
 var seal_card := -1 # the Seal's card, which the Archlich drops when it is a card run's kill (Cards.run_card), -1 none
 ## The run's Reading (apply_reading, Net.reading): a Readings key, "" for none. Its hp, horde, boss, speed and
 ## potions multiply the seal_* fields above and its hearts are added; its own values land in the read_* fields,
@@ -369,6 +384,7 @@ var reading := ""
 var read_spell2 := false # ACE OF WANDS: every wizard starts with a second open spell at level 1
 var read_apprentice := false # FOUR OF WANDS: an apprentice joins the table
 var read_full_hearts := 0 # FOUR OF WANDS: hearts every wizard gains when all four seats are taken
+var read_bower := 0.0 # FOUR OF WANDS: seconds of the run its apprentice stands in its bower (WorldApprentices.in_bower)
 var read_pace := 1.0 # EIGHT OF WANDS: the run's clock: step() plays this many seconds for each second given
 var read_xp := 1.0 # TEN OF SWORDS: XP gained, multiplied
 var read_slots: Array = [] # TEN OF WANDS: [spell slots, arcana slots] from the first second; [] as built
@@ -391,6 +407,14 @@ var read_gold_heal := 0 # FOUR OF PENTACLES: each this much gold a wizard picks 
 var read_chest_items := 0 # NINE OF PENTACLES: items every chest holds, 0 as built
 var read_next_step := false # TEN OF PENTACLES: the run plays at the next step's numbers and rule
 var read_crystals := 1.0 # TEN OF PENTACLES: crystals the run pays, multiplied
+## What the Swords' and Pentacles' rules keep as the run goes (job R2b), empty without them: the nova charges each
+## wizard started with (ACE OF SWORDS refills to it), the gold mark of her next heal (FOUR OF PENTACLES), the XP the
+## TEN OF SWORDS' share has not paid out yet (its x1.3 on gems of 1 and 2), and whether its foes have come yet.
+var read_nova_start := {}
+var read_gold_mark := {}
+var read_xp_carry := 0.0
+var read_swords_came := false
+var reading_seat := -1 # FOUR OF WANDS: the seat its apprentice took for this run (-1 none); it has no roster row, Arena keeps it
 ## Slots each wizard has: (spells, passives). Upgrades.UNCAPPED until the slots job lands.
 var slots := Upgrades.UNCAPPED
 ## The party's shared level and XP pool; every Player.level follows party_level.
@@ -513,25 +537,8 @@ func _init(slots: Array, seed_value: int = 0, tuning: Tuning = null, wizards: Di
 		rng.seed = seed_value
 	loot_rng = Loot.run_stream(rng.seed)
 	run_loot = Loot.run_rolls(loot_rng)
-	var c := G.ARENA.get_center()
-	var offs := [Vector2(-24, -14), Vector2(24, -14), Vector2(-24, 14), Vector2(24, 14)]
 	for s in slots:
-		var p := Player.new()
-		p.slot = s
-		p.pos = c + offs[s % 4]
-		p.wizard = clampi(int(wizards.get(s, s % Wizards.count())), 0, Wizards.count() - 1)
-		var seat: Dictionary = seats.get(s, {})
-		p.ai = bool(seat.get("ai", false))
-		p.away = p.ai and bool(seat.get("away", false))
-		p.race = int(seat.get("race", 0))
-		p.cls = int(seat.get("cls", 0))
-		p.look = int(seat.get("look", 0))
-		p.cls_level = int(seat.get("cls_level", 0))
-		p.cds.resize(Spells.COUNT)
-		p.cds.fill(0.0)
-		p.upgrades[Upgrades.weapon_entry(Wizards.start_spell(p.wizard))] = 1
-		WorldCasting._refresh_spell(self, p)
-		players[s] = p
+		seat_wizard(s, int(wizards.get(s, s % Wizards.count())), seats.get(s, {}))
 	_plist.assign(players.values())
 	WorldLevels._update_slots(self)
 	record = Results.new(slots)
@@ -539,6 +546,31 @@ func _init(slots: Array, seed_value: int = 0, tuning: Tuning = null, wizards: Di
 		if p.ai:
 			record.ai[p.slot] = true
 	events.append([EV_WAVE, 0, 0, wave, 0])
+
+## Where each seat stands as the run starts, by slot: beside the arena's centre.
+const SEAT_OFFSETS: Array[Vector2] = [Vector2(-24, -14), Vector2(24, -14), Vector2(-24, 14), Vector2(24, 14)]
+
+
+## Seats wizard `wizard` (a Wizards index) at `slot` with the roster extras of `seat` (ai, away, race, cls, look,
+## cls_level) and her starting spell, at her place by the centre: World._init's every seat, and FOUR OF WANDS's
+## apprentice (WorldApprentices.join_for_reading). The caller refreshes _plist.
+func seat_wizard(slot: int, wizard: int, seat: Dictionary) -> Player:
+	var p := Player.new()
+	p.slot = slot
+	p.pos = G.ARENA.get_center() + SEAT_OFFSETS[slot % SEAT_OFFSETS.size()]
+	p.wizard = clampi(wizard, 0, Wizards.count() - 1)
+	p.ai = bool(seat.get("ai", false))
+	p.away = p.ai and bool(seat.get("away", false))
+	p.race = int(seat.get("race", 0))
+	p.cls = int(seat.get("cls", 0))
+	p.look = int(seat.get("look", 0))
+	p.cls_level = int(seat.get("cls_level", 0))
+	p.cds.resize(Spells.COUNT)
+	p.cds.fill(0.0)
+	p.upgrades[Upgrades.weapon_entry(Wizards.start_spell(p.wizard))] = 1
+	WorldCasting._refresh_spell(self, p)
+	players[slot] = p
+	return p
 
 ## Starts the run with the host's meta unlocks (Save.run_bonuses()): extra hearts and novas for every wizard,
 ## and damage, XP, gold and chest luck bonuses; "redraws", "banishes" and "start_level" are the shop's run options
@@ -558,16 +590,23 @@ func apply_meta(b: Dictionary) -> void:
 	locked.clear()
 	for r: Variant in b.get("locked", []):
 		locked[int(r)] = true
-	var armor: Array = b.get("armor", [])
+	meta_bonus = b.duplicate(true)
 	for p: Player in players.values():
-		p.max_hp += int(b.get("hearts", 0.0))
-		for st: int in range(mini(armor.size(), Loot.STAT_COUNT)):
-			p.armor[st] = minf(float(p.armor[st]) + float(armor[st]), float(Loot.STAT_CAPS[st]))
-		p.max_hp += int(float(armor[Loot.ST_VIGOR])) if armor.size() > Loot.ST_VIGOR else 0
-		p.hp = p.max_hp
-		p.bombs += int(b.get("novas", 0.0))
-		for r: int in locked:
-			p.banned[r] = true
+		meta_wizard(p)
+
+## One wizard's share of the host's meta unlocks (apply_meta's `b`, kept in meta_bonus): hearts, the armour, novas
+## and the table's mask in her banned. apply_meta gives it to every seat; FOUR OF WANDS's apprentice gets it as it sits.
+func meta_wizard(p: Player) -> void:
+	var b := meta_bonus
+	var armor: Array = b.get("armor", [])
+	p.max_hp += int(b.get("hearts", 0.0))
+	for st: int in range(mini(armor.size(), Loot.STAT_COUNT)):
+		p.armor[st] = minf(float(p.armor[st]) + float(armor[st]), float(Loot.STAT_CAPS[st]))
+	p.max_hp += int(float(armor[Loot.ST_VIGOR])) if armor.size() > Loot.ST_VIGOR else 0
+	p.hp = p.max_hp
+	p.bombs += int(b.get("novas", 0.0))
+	for r: int in locked:
+		p.banned[r] = true
 
 ## Gives wizard `p` a saved hero (Hero.to_dict(); docs/classes_design.md). Call after apply_meta, before the first
 ## step. The class's hearts replace BASE_HEARTS; the hero's stats (race, class, points and its own sockets) add to
@@ -636,7 +675,20 @@ func enemy_cap() -> int:
 ## Level 0 changes nothing.
 func apply_seal(level: int) -> void:
 	seal = clampi(level, SEAL_EASY, SEAL_MAX)
-	var v := Seals.values(seal)
+	seal_played = seal
+	_seal_values(Seals.values(seal), {})
+	seal_card = Seals.card(seal)
+
+## TEN OF PENTACLES: the run plays the next step's numbers and rules (Seals.next_values) in place of the step's own,
+## which apply_seal gave; the hearts the step gave are taken back first. `seal` (the header, the profile's booking and
+## the Seal's card) stays the table's step.
+func _play_next_step() -> void:
+	seal_played = Seals.next_step(seal)
+	_seal_values(Seals.next_values(seal), Seals.values(seal))
+
+## Copies a step's values `v` into the seal_* fields and gives the wizards its hearts, lives and banned cards; `was`
+## is the step given before (its hearts are taken back), {} for none.
+func _seal_values(v: Dictionary, was: Dictionary) -> void:
 	seal_hp = float(v.hp)
 	seal_horde = float(v.horde)
 	seal_boss = float(v.boss)
@@ -646,6 +698,7 @@ func apply_seal(level: int) -> void:
 	seal_cards = 1.0 + Seals.CARD_PER_LUCK * int(v.luck)
 	seal_ultra = bool(v.ultra)
 	seal_rift = float(v.rift)
+	seal_omen = float(v.omen)
 	seal_potion_heal = int(v.potion_heal)
 	seal_group = float(v.group)
 	seal_cap = int(v.cap)
@@ -653,16 +706,23 @@ func apply_seal(level: int) -> void:
 	seal_escort = int(v.escort)
 	seal_hand = int(v.hand)
 	seal_ritual = float(v.ritual)
-	seal_card = Seals.card(seal)
+	seal_boss_fate = bool(v.boss_fate)
 	if float(v.cruel) > 0.0:
 		fate_cruel = float(v.cruel)
+	var hearts := int(v.hearts) - int(was.get("hearts", 0))
 	for p: Player in players.values():
-		p.max_hp += int(v.hearts)
-		p.hp += int(v.hearts)
-		if int(v.lives) > 0:
-			p.lives = int(v.solo_lives) if players.size() == 1 else int(v.lives)
-		if not bool(v.judgement):
-			p.banned[Upgrades.LIFE] = true
+		seal_wizard(p, v, hearts)
+
+## One wizard's share of a step's values `v` (Seals.values): `hearts` of its hearts (a step played in place of the
+## table's gives the difference: _play_next_step), its lives (a solo table's own), and JUDGEMENT banned where the step
+## bans it. _seal_values gives it to every seat; FOUR OF WANDS's apprentice as it sits, all of the step's hearts.
+func seal_wizard(p: Player, v: Dictionary, hearts: int) -> void:
+	p.max_hp += hearts
+	p.hp += hearts
+	if int(v.lives) > 0:
+		p.lives = int(v.solo_lives) if players.size() == 1 else int(v.lives)
+	if not bool(v.judgement):
+		p.banned[Upgrades.LIFE] = true
 
 ## Merges the run's Reading (Net.reading, a Readings key) after the Seal's: call once, after apply_seal and
 ## before the first step. Readings.MERGE_MUL multiply the seal_* fields, hearts are given the way apply_seal gives
@@ -687,6 +747,9 @@ func apply_reading(key: String) -> void:
 			rules += 1
 	if rules == 0:
 		record.use(key)
+	if read_next_step:
+		_play_next_step()
+	WorldDrops.reading_start(self) # the Swords' and Pentacles' rules that are given at the start (job R2b)
 
 func slot_cap() -> Vector2i:
 	return slots
@@ -744,6 +807,7 @@ func take_events() -> Array:
 
 # ================================================================= STEP ===
 func step(dt: float, inputs: Dictionary) -> void:
+	dt = WorldWaves.paced(self, dt) # EIGHT OF WANDS: the run's clock
 	inputs = WorldApprentices.with_inputs(self, inputs)
 	if phase != PH_GAMEOVER:
 		WorldLevels._update_levelups(self, inputs)
@@ -1154,6 +1218,7 @@ func _boss_died(e: Enemy, slot: int) -> void:
 
 func phase_turn(e: Enemy, secs: float) -> void:
 	Bosses.phase_turn(self, e, secs)
+	WorldPlayers.boss_heal(self, e.pos) # FIVE OF CUPS
 
 ## A hazard row (WorldHazards.add_hazard), or null when the floor is full.
 func add_hazard(kind: int, a: Vector2, b: Vector2, r: float, warn: float, hot: float, slot: int = -1, owner: int = 0,

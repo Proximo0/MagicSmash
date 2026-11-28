@@ -11,6 +11,8 @@ extends RefCounted
 
 ## How close a spirit must be to an XP mote to take it, px.
 const SPIRIT_REACH := 11.0
+## TWO OF CUPS: how long the wizard who gives a heart flashes, s (the one hit flashes 0.15 s as ever).
+const BOND_FLASH := 0.15
 
 
 static func _update_player(w: World, p: World.Player, dt: float, inp: PackedFloat32Array) -> void:
@@ -265,7 +267,10 @@ static func hurt_player(w: World, p: World.Player, dmg: int) -> void:
 		p.invuln = 0.5
 		w.emit(World.EV_WARD, p.pos.x, p.pos.y - 6, p.slot, 0)
 		return
-	p.hp -= dmg
+	if w.read_bond:
+		_bond(w, p, dmg) # TWO OF CUPS
+	else:
+		p.hp -= dmg
 	p.flash = 0.15
 	p.invuln = Classes.hurt_safe(p.cls) * p.safe_mul # STURDY: a dwarf's lasts longer
 	w.emit(World.EV_HURT, p.pos.x, p.pos.y - 6, p.slot, 0)
@@ -282,6 +287,49 @@ static func hurt_player(w: World, p: World.Player, dmg: int) -> void:
 		p.combo = 0
 		w.record.add(p.slot, "deaths", 1)
 		w.emit(World.EV_PDIE, p.pos.x, p.pos.y - 6, p.slot, p.lives)
+
+
+
+## TWO OF CUPS, the bond: each heart of a hit on `p` is taken from the standing wizard who holds the most (ties go to
+## `p`, the one hit), asked again for every heart, so a hit spreads over the table and only the one hit can fall of it.
+## A heart that leaves another wizard flies from her to `p` (Readings.SHOW_BOND) and credits the Reading.
+static func _bond(w: World, p: World.Player, dmg: int) -> void:
+	for _h: int in range(dmg):
+		var giver := p
+		for q: World.Player in w._plist:
+			if q.alive and q != p and q.hp > giver.hp:
+				giver = q
+		giver.hp -= 1
+		if giver == p:
+			continue
+		giver.flash = maxf(giver.flash, BOND_FLASH)
+		w.emit(World.EV_READING, giver.pos.x, giver.pos.y - 6, Readings.SHOW_BOND,
+			Vector4(p.pos.x, p.pos.y - 6, giver.slot, p.slot))
+		w.record.use("r_cups_2", giver.slot)
+
+
+## FIVE OF CUPS: a boss's phase turn (World.phase_turn) or its death (raise_fallen) heals every standing wizard to full
+## in one wave from `at`, the boss (Readings.SHOW_HEAL, and SHOW_HEALED at each one it healed). Nothing without it.
+static func boss_heal(w: World, at: Vector2) -> void:
+	if not w.read_boss_heal:
+		return
+	var given := 0
+	for p: World.Player in w.players.values():
+		if p.alive and p.hp < p.max_hp:
+			given += p.max_hp - p.hp
+			w.emit(World.EV_READING, p.pos.x, p.pos.y - 6, Readings.SHOW_HEALED, Vector2i(p.slot, p.max_hp - p.hp))
+			p.hp = p.max_hp
+	w.emit(World.EV_READING, at.x, at.y, Readings.SHOW_HEAL, given)
+	w.record.use("r_cups_5")
+
+
+## Where the boss that just fell lay (World.boss is cleared as it dies; its body is still in the step's enemies), or
+## the party's centre when none is found.
+static func _fallen_boss_at(w: World) -> Vector2:
+	for e: World.Enemy in w.enemies:
+		if e.dead and e.flags & Bestiary.F_BOSS:
+			return e.pos
+	return w.party_center()
 
 
 # ========================================================== THE FALLEN ===
@@ -433,11 +481,12 @@ static func _stand(_w: World, p: World.Player) -> void:
 	p.revive = 0.0
 
 
-## A slain Lich raises every fallen wizard (`slot` slew it).
+## A slain Lich raises every fallen wizard (`slot` slew it); under FIVE OF CUPS every wizard is then healed to full.
 static func raise_fallen(w: World, slot: int) -> void:
 	for p: World.Player in w.players.values():
 		if p.down:
 			_rise(w, p, slot)
+	boss_heal(w, _fallen_boss_at(w))
 
 
 ## With nobody standing, the longest-down wizard with a life to spare gets up within tune.last_stand. Called each step

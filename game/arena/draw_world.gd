@@ -180,6 +180,7 @@ static func _rune_alpha(a: Arena, c: Array) -> float:
 ## The first-run lessons on the HUD (ArenaLessonView.draw_hud), called by ArenaHud under the banners and the trays.
 static func _draw_hint(a: Arena, ci: CanvasItem) -> void:
 	ArenaLessonView.draw_hud(a, ci)
+	ArenaReadingHud.draw_hud(a, ci) # the Swords' and Pentacles' marks on the panels (job R2b)
 
 
 ## The additive floor layer's magic, under the actors: the marks fallen stars leave, and the active rune circles.
@@ -456,6 +457,7 @@ static func _draw_entities(a: Arena) -> void:
 	var xp_twinkle := Sprites.region("xp_1")
 	var coins: Array = [Sprites.region("coin"), Sprites.region("coin_1"), Sprites.region("coin_2"), Sprites.region("coin_3")]
 	var glints: Array = Sprites.strip("fx_spark", 3)
+	var tome_glows := ArenaReadingMarks.tomes_glow(a) # SEVEN OF SWORDS: the party tomes its elites drop
 	for k in a.vk:
 		var kind: int = k[0]
 		var pos: Vector2 = k[1]
@@ -470,6 +472,8 @@ static func _draw_entities(a: Arena) -> void:
 		var chest := kind == World.PK_CHEST or kind == World.PK_CHEST_RARE or kind == World.PK_CHEST_ULTRA
 		if kind >= World.PK_CARD:
 			_draw_treasure_glow(a, ci, kind, pos)
+		if tome_glows and kind == World.PK_TOME_PARTY:
+			ArenaReadingMarks.draw_tome(a, ci, pos)
 		_shadow(a, ci, pos + Vector2(0, 1), 12 if chest else 8)
 		if kind == World.PK_COIN:
 			Sprites.draw_mid_r(ci, coins[int(a.time * 7.0 + pos.x * 0.31) & 3], pos + Vector2(0, -5 + bob))
@@ -531,6 +535,7 @@ static func _draw_wizards(a: Arena) -> void:
 	if a.vp.size() > 1 or Net.is_online():
 		_draw_pips(a, ci, list)
 	EnemyView.draw_marks(a, ci)
+	ArenaReadingMarks.draw_world(a, ci) # the Swords' and Pentacles' marks on the floor and the foes (job R2b)
 	for g: Array in a._ghosts:
 		var k: float = g[1] / a.GHOST_LIFE
 		var gp: Vector2 = g[0] + Vector2(sin(k * 9.0) * 3.0, -40.0 * k)

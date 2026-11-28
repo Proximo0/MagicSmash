@@ -112,6 +112,23 @@ static func _bot_input(a: Arena, slot: int) -> PackedFloat32Array:
 		"party": party / (mates.size() + 1),
 		"arena": Rect2(G.ARENA.position + Vector2(5, 6), G.ARENA.size - Vector2(10, 8)),
 		"leash": Rect2(lo, hi - lo), "boss": boss, "fallen": fallen, "hz": a.vhz,
+		"door_shrine": bool(ArenaReadingMarks.rule(a, "door_shrine")),
 	}
 	var goal := bot.shrine_pick(at, float(me.get("gold", 0)), SmashBot.table_gold_of_views(a.vp.values()), a.vsh, a.time)
+	if goal.is_finite() and ctx.door_shrine and _door_mate_of_view(a, slot, at, goal):
+		goal = Vector2.INF # ACE OF PENTACLES: the wizard nearest a solo shrine bets at it, alone (SmashBot)
 	return bot.decide(slot, at, G.ARENA.get_center(), a.time, en, es, pk, goal, ctx)
+
+
+## SmashBot.solo_shrine_mate on the view: whether the bot in `slot` leaves the solo shrine at `goal` to a mate.
+static func _door_mate_of_view(a: Arena, slot: int, at: Vector2, goal: Vector2) -> bool:
+	for r: Array in a.vsh:
+		if int(r[0]) != Gamble.SOLO or Vector2(r[1], r[2]) != goal:
+			continue
+		var mates: Array = []
+		for q: Dictionary in a.vp.values():
+			if int(q.slot) != slot:
+				var up: bool = q.get("alive", true) and not q.get("down", false)
+				mates.append([q.get("target", q.pos), int(q.slot), float(q.get("gold", 0)), up, q.get("ai", false)])
+		return SmashBot.solo_shrine_mate(at, slot, goal, float(r[5]), mates)
+	return false

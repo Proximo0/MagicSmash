@@ -21,15 +21,29 @@ const MERGE_MUL := ["hp", "horde", "boss", "speed", "potions"]
 const MERGE_ADD := ["hearts"]
 ## Readings with a rule that is not on main yet (job R2; a key leaves the list in the change that builds its rule).
 ## `deal` never deals one and the coverage robot plans it as unbuilt; the stage's gate asserts the list is empty.
-const UNBUILT: Array[String] = ["r_wands_1", "r_wands_4", "r_wands_8", "r_wands_10", "r_cups_2", "r_cups_5", "r_cups_9",
-	"r_swords_1", "r_swords_3", "r_swords_7", "r_swords_10", "r_pent_1", "r_pent_4", "r_pent_9", "r_pent_10"]
+const UNBUILT: Array[String] = []
+
+## What a Reading's rule did, World.EV_READING's a (its b and where it is, by kind). The arena draws each one.
+const SHOW_SPELL := 0 # ACE OF WANDS gave a wizard her second spell: at her, b = Vector2i(slot, Upgrades row)
+const SHOW_JOIN := 1 # FOUR OF WANDS seated its apprentice: at it, b = its slot
+const SHOW_HEART := 2 # FOUR OF WANDS, a full table: a wizard's heart more, at her, b = her slot
+const SHOW_SLOTS := 3 # TEN OF WANDS: at a wizard, b = Vector2i(slot, 0) as its slots are set, Vector2i(slot, n) as she takes spell n past the usual cap
+const SHOW_BOND := 4 # TWO OF CUPS: a heart taken from the giver for the one hit: at the giver, b = Vector4(hit x, hit y, giver slot, hit slot)
+const SHOW_HEAL := 5 # FIVE OF CUPS: a boss's phase or death heals the table: at the boss, b = the hearts it gave back
+const SHOW_HEALED := 6 # FIVE OF CUPS: one wizard healed by it: at her, b = Vector2i(slot, hearts)
+const SHOW_DRY := 7 # FIVE OF CUPS kept a potion off the floor: where it would have fallen, b = 0
+const SHOW_WISH := 8 # NINE OF CUPS dealt a wizard a hand of arcana only: at her, b = her slot
+const SHOW_FREE := 9 # NINE OF CUPS: a wizard redrew such a hand for free: at her, b = her slot
+## The Swords and Pentacles (job R2b) show from this kind on: a = SHOW_ROW + the row's index in ROWS, at the place its
+## rule acts, b = Vector3i(the seat, or -1 for the table; a number; World.READ_*) (ArenaReadingMarks.on_event).
+const SHOW_ROW := 10
 
 ## [key, name, words, party only, values], in § 42's order.
 const ROWS: Array = [
 	["r_wands_1", "ACE OF WANDS", "START WITH A\nSECOND SPELL", false,
 		{"spell2": true}],
 	["r_wands_4", "FOUR OF WANDS", "AN APPRENTICE\nJOINS. FULL TABLE:\n+1 HEART EACH", false,
-		{"apprentice": true, "full_hearts": 1}],
+		{"apprentice": true, "full_hearts": 1, "bower": 5.5}],
 	["r_wands_8", "EIGHT OF WANDS", "ALL IS A FIFTH\nFASTER, XP TOO", false,
 		{"pace": 1.2}],
 	["r_wands_10", "TEN OF WANDS", "5 SPELL SLOTS AND\n2 ARCANA SLOTS\nFROM THE START", false,

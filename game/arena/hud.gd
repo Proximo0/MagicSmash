@@ -82,8 +82,9 @@ static func _draw_hud(a: Arena) -> void:
 
 
 ## The Reading's card on the HUD (the run's Reading from the header's W_READING, on every seat's screen): a small card
-## (the suit's mark and the number) with the number's word and the suit's word beside it, the block centred in the
-## strip's free middle column (206..262, between the two inner panels, 4 players).
+## (the suit's mark and the number) with the number's word and the suit's word beside it, the block centred at
+## READING_MID. The second seat's panel ends where the middle column (CENTRE, 218..262) starts: while it is shown the
+## words have no room, and the card stands alone at READING_MID, inside the column, where the reveal flies it.
 const READING_MID := 234.0
 const READING_AT_Y := 3.0
 const READING_GAP := 3
@@ -122,13 +123,29 @@ static func reading_card(a: Arena, ci: CanvasItem, dark: Color) -> void:
 	var t := reveal_t(a)
 	if t < REVEAL_POP + REVEAL_HOLD + REVEAL_FLY * 0.8:
 		return
+	var x := reading_card_x(a, key)
+	ReadingCard.mini(ci, Vector2(x, READING_AT_Y), key)
+	if not reading_card_labelled(a):
+		return
 	var light: Color = (ReadingCard.SUITS[ReadingCard.suit_of(key)] as Array)[1]
 	var lines := ReadingCard.label_of(key)
-	var lw := maxi(PixelFont.text_width(lines[0]), PixelFont.text_width(lines[1]))
-	var x := floorf(READING_MID - (ReadingCard.MINI_W + READING_GAP + lw) / 2.0)
-	ReadingCard.mini(ci, Vector2(x, READING_AT_Y), key)
 	PixelFont.draw(ci, lines[0], Vector2(x + ReadingCard.MINI_W + READING_GAP, 5), 1, light, dark)
 	PixelFont.draw(ci, lines[1], Vector2(x + ReadingCard.MINI_W + READING_GAP, 14), 1, Color("c9b8ff"), dark)
+
+
+## True when the HUD card's words have room beside it: the second seat's panel is not shown.
+static func reading_card_labelled(a: Arena) -> bool:
+	return seat_tag(a.vp, 1) == ""
+
+
+## The HUD card's left edge for Reading `key`: its block (the card, READING_GAP, the wider of its two words) centred at
+## READING_MID, or READING_MID itself for the card alone (reading_card_labelled).
+static func reading_card_x(a: Arena, key: String) -> float:
+	if not reading_card_labelled(a):
+		return READING_MID
+	var lines := ReadingCard.label_of(key)
+	var lw := maxi(PixelFont.text_width(lines[0]), PixelFont.text_width(lines[1]))
+	return floorf(READING_MID - (ReadingCard.MINI_W + READING_GAP + lw) / 2.0)
 
 
 ## The kept card shown large at the left with "YOUR READING", its name and words at twice the size beside it, then
@@ -145,21 +162,18 @@ static func reading_reveal(a: Arena, ci: CanvasItem, dark: Color) -> void:
 	var home := Vector2(READING_MID, READING_AT_Y) + Vector2(ReadingCard.MINI_W, ReadingCard.MINI_H) / 2.0
 	var mid := REVEAL_AT + size / 2.0
 	var s := 1.0
-	var dim := REVEAL_DIM
 	var words := 1.0
 	if t < REVEAL_POP:
 		var k := t / REVEAL_POP
 		mid.y -= (1.0 - pow(k, 0.5)) * 60.0
-		dim *= k
 		words = 0.0
 	elif t > fly_at:
 		var k := clampf((t - fly_at) / REVEAL_FLY, 0.0, 1.0)
 		k = k * k * (3.0 - 2.0 * k)
 		mid = mid.lerp(home, k)
 		s = lerpf(1.0, ReadingCard.MINI_W / size.x, k)
-		dim *= 1.0 - k
 		words = 0.0
-	ci.draw_rect(Rect2(0, 32, G.SCREEN.x, G.SCREEN.y - 32), Color(dark, dim))
+	ci.draw_rect(Rect2(0, 32, G.SCREEN.x, G.SCREEN.y - 32), Color(dark, reveal_dim(a)))
 	ci.draw_set_transform(mid, 0.0, Vector2(s, s))
 	ReadingCard.face(ci, -size / 2.0, key, 1.0 if t < fly_at else 0.0, false)
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
@@ -171,6 +185,23 @@ static func reading_reveal(a: Arena, ci: CanvasItem, dark: Color) -> void:
 		for line: String in ReadingCard.words_of(key):
 			PixelFont.draw(ci, line, Vector2(REVEAL_TEXT_X, y), 2, Color("fff6e0"), dark)
 			y += 16.0
+
+
+## How dark the reveal lays the room under the strip now: REVEAL_DIM while the card is held, rising as it pops and
+## falling as it flies, 0 with no reveal on the screen (reading_reveal; ArenaReadingFx dims its own plate by it).
+static func reveal_dim(a: Arena) -> float:
+	if reading_key(a) == "" or a.game_over:
+		return 0.0
+	var t := reveal_t(a)
+	var fly_at := REVEAL_POP + REVEAL_HOLD
+	if t < 0.0 or t > fly_at + REVEAL_FLY * 0.8:
+		return 0.0
+	if t < REVEAL_POP:
+		return REVEAL_DIM * (t / REVEAL_POP)
+	if t > fly_at:
+		var k := clampf((t - fly_at) / REVEAL_FLY, 0.0, 1.0)
+		return REVEAL_DIM * (1.0 - k * k * (3.0 - 2.0 * k))
+	return REVEAL_DIM
 
 
 ## What a seat's panel is headed with: P1 for a human's, A1 for an apprentice's, nothing for an empty seat (seats are

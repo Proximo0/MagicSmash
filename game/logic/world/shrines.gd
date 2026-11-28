@@ -4,6 +4,8 @@ extends RefCounted
 
 ## Gold short of the price a pot may be and count as full (float sums of the steps' parts).
 const POT_FULL_EPS: float = 0.0001
+## EV_SHRINE's a for a card no seat drew: + SEAL_DEALT when MISFORTUNE (SEAL VI) dealt it as an act boss arrived.
+const SEAL_DEALT := 16
 
 
 ## Shrines appear on timers. A wizard who can pay stands on a solo shrine for tune.shrine_hold seconds to bet; the
@@ -138,6 +140,13 @@ static func _refund_pot(w: World, sh: World.Shrine) -> void:
 
 
 static func _place_shrine(w: World, kind: int) -> void:
+	if w.read_no_shrines:
+		# FOUR OF PENTACLES, the miser: a shrine was due and none appears; credited, and the arena is told (EV_READING,
+		# seat -1, READ_IDLE, at the party): it says so the first time.
+		w.record.use(w.reading)
+		var c := w.party_center()
+		w.emit(World.EV_READING, c.x, c.y, Readings.SHOW_ROW + Readings.index_of(w.reading), Vector3i(-1, 0, World.READ_IDLE))
+		return
 	var sh := World.Shrine.new()
 	sh.kind = kind
 	sh.pos = WorldWaves._spot_near_party(w, w.tune.shrine_min_dist, w.tune.shrine_min_dist + 120.0, 30.0)
@@ -145,6 +154,31 @@ static func _place_shrine(w: World, kind: int) -> void:
 	sh.cost = Gamble.cost(kind, w.wave, w.tune.shrine_cost_base, w.tune.shrine_cost_per_min, w.tune.team_cost_mul)
 	w.shrines.append(sh)
 	w.emit(World.EV_SHRINE_UP, sh.pos.x, sh.pos.y, kind, sh.cost)
+
+
+## ACE OF PENTACLES: a gamble shrine stands at the door as the run starts, tune.reading_door_shrine px east of the
+## party's start (toward the east door: off the ring the party stands in, in view from the first second), priced for
+## the first minute and lasting as any solo shrine.
+static func door_shrine(w: World) -> void:
+	var sh := World.Shrine.new()
+	sh.kind = Gamble.SOLO
+	var c := w.party_center() + Vector2(w.tune.reading_door_shrine, 0)
+	sh.pos = c.clamp(G.ARENA.position + Vector2(30, 30), G.ARENA.end - Vector2(30, 30))
+	sh.life = w.tune.shrine_life
+	sh.cost = Gamble.cost(Gamble.SOLO, w.wave, w.tune.shrine_cost_base, w.tune.shrine_cost_per_min, w.tune.team_cost_mul)
+	w.shrines.append(sh)
+	w.emit(World.EV_SHRINE_UP, sh.pos.x, sh.pos.y, Gamble.SOLO, sh.cost)
+
+
+## MISFORTUNE (SEAL VI): as act boss `e` arrives, a cruel fate is drawn on the table, solo too: a card of the fate
+## deck's cruel side, dealt with no bet tune.seal_fate_wait s after the arrival (the boss's banner first), its reel
+## spun for everyone and landing as any team fate does (in the first seat's name). Credited (seal_6) as it is drawn.
+static func boss_fate(w: World, e: World.Enemy) -> void:
+	var fate := Gamble.draw_fate(w.rng, 1.0)
+	var first: int = (w.players.keys() as Array).min()
+	_queue_gamble(w, {"t": w.wave_time + w.tune.seal_fate_wait, "slot": first, "kind": Gamble.TEAM, "outcome": fate,
+		"stake": 0, "pos": e.pos, "deal": true, "seal": true})
+	w.record.use("seal_6")
 
 
 ## One wizard pays a shrine's whole price and bets (a solo shrine).
@@ -292,7 +326,8 @@ static func _resolve_gamble(w: World, g: Dictionary) -> void:
 		g.deal = false
 		g.t = w.wave_time + w.tune.team_reel
 		_queue_gamble(w, g)
-		w.emit(World.EV_SHRINE, pos.x, pos.y, int(g.slot) + 8, Gamble.TEAM * 16 + int(g.outcome))
+		w.emit(World.EV_SHRINE, pos.x, pos.y, int(g.slot) + 8 + (SEAL_DEALT if g.get("seal", false) else 0),
+			Gamble.TEAM * 16 + int(g.outcome))
 		return
 	if g.kind == Gamble.TEAM:
 		_land_fate(w, g)

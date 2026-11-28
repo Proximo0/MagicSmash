@@ -224,7 +224,7 @@ func test_a_first_win_names_the_seal_card_already_owned() -> void:
 func test_playable_seal_falls_back_from_a_locked_step() -> void:
 	var p := Profile.new()
 	assert_eq(p.playable_seal(9), Seals.START_UNLOCKED, "stale locked value falls back to the highest open step")
-	assert_eq(p.playable_seal(1), 1, "open value kept")
+	assert_eq(p.playable_seal(1), 0, "ARCHMAGE is locked on a new profile: WIZARD")
 	assert_eq(p.playable_seal(0), 0)
 	assert_eq(p.playable_seal(Seals.MIN), Seals.MIN, "APPRENTICE kept")
 	assert_eq(p.playable_seal(-5), 0, "below the ladder: WIZARD")
@@ -236,7 +236,7 @@ func test_playable_seal_falls_back_from_a_locked_step() -> void:
 func test_wins_unlock_the_ladder_in_order() -> void:
 	var p := Profile.new()
 	for level: int in range(Seals.MIN, Seals.MAX + 1):
-		assert_eq(p.seal_open(level), level <= 1, "a new profile opens APPRENTICE to ARCHMAGE: %d" % level)
+		assert_eq(p.seal_open(level), level <= Seals.START_UNLOCKED, "a new profile opens APPRENTICE and WIZARD: %d" % level)
 	p.finish_run({"won": false, "seal": 1})
 	assert_false(p.seal_open(2), "a loss opens nothing")
 	p.finish_run({"won": true, "seal": -1})
