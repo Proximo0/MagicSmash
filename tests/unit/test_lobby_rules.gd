@@ -70,12 +70,12 @@ func test_the_add_hint_sits_on_the_lowest_free_seat() -> void:
 	assert_eq(LobbyRules.add_hint_slot([] as Array[int], 4), 0)
 
 
-## The hints name the key of P1's own device, and fit a seat (96 px wide, 6 px a letter).
+## The hints say what they do and name an action, no button: the title draws P1's own button for it. Each fits a
+## seat (92 px) at every family.
 func test_the_seat_hints_name_p1s_own_key() -> void:
-	assert_eq(LobbyRules.add_hint(true), "Y: APPRENTICE")
-	assert_eq(LobbyRules.add_hint(false), "+: APPRENTICE")
-	assert_eq(LobbyRules.remove_hint(true), "X: REMOVE")
-	assert_eq(LobbyRules.remove_hint(false), "-: REMOVE")
-	for text: String in [LobbyRules.add_hint(true), LobbyRules.add_hint(false), LobbyRules.remove_hint(true), LobbyRules.remove_hint(false)]:
-		assert_true(PixelFont.text_width(text, 1) <= 92, text + " is wider than a seat")
+	assert_eq(LobbyRules.add_hint(), [&"add_apprentice", "APPRENTICE"])
+	assert_eq(LobbyRules.remove_hint(), [&"remove_apprentice", "REMOVE"])
+	for hint: Array in [LobbyRules.add_hint(), LobbyRules.remove_hint()]:
+		for f in 6:
+			assert_true(Glyphs.hint_width(hint, f) <= 92, "%s is wider than a seat at %s" % [hint, Glyphs.FAMILY_NAMES[f]])
 

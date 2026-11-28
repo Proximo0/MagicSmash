@@ -57,12 +57,11 @@ static func add_hint_slot(taken: Array[int], seats: int) -> int:
 	return -1
 
 
-## P1's hint on that seat, and on the apprentice a removal takes (the last one seated), by P1's device: a pad's
-## button or the keyboard's key (the title's lobby_button).
-static func add_hint(pad: bool) -> String:
-	return "Y: APPRENTICE" if pad else "+: APPRENTICE"
+## P1's hint on that seat, and on the apprentice a removal takes (the last one seated): what it says and the action
+## whose button the title draws for P1's device (Glyphs: [action, words], no button named here).
+static func add_hint() -> Array:
+	return [&"add_apprentice", "APPRENTICE"]
 
 
-static func remove_hint(pad: bool) -> String:
-	return "X: REMOVE" if pad else "-: REMOVE"
-
+static func remove_hint() -> Array:
+	return [&"remove_apprentice", "REMOVE"]

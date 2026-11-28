@@ -29,7 +29,9 @@ How each system works: read only the section for the system you touch (`grep -n 
 - XP is shared: one party level (`World.party_level`, `party_xp`, `xp_needed()`); a level-up queues one draw for
   every wizard. The world never waits: a wizard's draws show as a tab under their HUD column and a marker over
   their head; E / LB / LT opens the tray, 1 2 3 / X Y B takes a card (input fields 6 and 7, [card, offer id]),
-  and taking a card pushes nearby enemies back. After a Lich (not the Archlich) falls, a 20 s lull
+  and taking a card pushes nearby enemies back. The tray's buttons come from `PlayerInput.BINDINGS` (`cards`,
+  `card1`..`card3`, `redraw`, `banish`); the tab and rows show the picture of the seat's own device family
+  (`Glyphs.seat_family`): keycaps on a keyboard, the pad's own face buttons and bumper on a pad. After a Lich (not the Archlich) falls, a 20 s lull
   (`World.lull_left`, `EV_LULL`) stops spawns and opens the trays.
 - One shared screen, every wizard in sight (`ArenaDrawWorld.wanted_camera`, `eased_camera`, `leash_room`;
   `ArenaHud.edge_arrows`; `ArenaTrayArt.tray_hides_wizard`, `hand_hides_wizard`): the camera frames every living human,
@@ -490,6 +492,16 @@ evolve every spell by about 1:40; now the first evolution comes at about 4:00 to
 - Input: keyboard seat 2 (`G.DEV_KB2`): arrows move, right Ctrl fires the way it faces and confirms, Enter is its
   nova, I opens its tray (O redraws, 8, 9, 0 pick); while it is seated the arrows are its own (`PlayerInput.key_device`). Right Ctrl is told from the left by
   key events (`PlayerInput.note_key`, fed by `G._input`).
+- Button pictures (`game/ui/glyphs.gd`, `Glyphs`, static; data in `PlayerInput.BINDINGS`, which every read goes
+  through): every prompt is a hint line of `Glyphs` parts drawn as the device family's own picture (keyboard,
+  keyboard seat 2, Xbox, PlayStation, Switch; touch draws the keyboard's and says TAP). The family is the device that
+  pressed last (`Glyphs.table_family`) unless the screen is told whose it is (`Glyphs.seat_family`). Every lobby
+  prompt is such a line: the footer, the leave question, invite, join, P1's add and remove hints
+  (`LobbyRules.add_hint()` / `remove_hint()` return `[action, words]`, drawn with the family of P1's device), the
+  join board, the tale and the name board. The results page prompt is `[confirm, DAMAGE]` or `[confirm, CONTINUE]`
+  (touch keeps TAP FOR DAMAGE / TAP TO CONTINUE); the pause menu has its own foot line, and the Book of Deeds its key
+  line. Under Steam Input and on a Steam Deck the engine reports `Steam Virtual Gamepad`, so the player gets Xbox
+  pictures; only a `Platform` call can mend that.
 - Lobby (`game/ui/title.gd`; what a press does is `LobbyRules.decide`, pure, tested in `test_lobby_rules`): player 1's
   (the first seat's) Y or + adds an apprentice, X or - removes one, START (or Enter) begins the run, A never starts it.
   An unseated device's A / fire / START joins ("A/ENTER: JOIN"); its back, X and Y do nothing. Back from player 1

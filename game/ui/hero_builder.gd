@@ -315,6 +315,12 @@ static func combined_points(r: int, c: int) -> Array:
 
 
 # ============================================================== DRAW ===
+## The foot line of the race and class steps, of the name board, and of the last step.
+const LOOK_HINT: Array = [&"up_down", "LOOK   ", &"confirm", "CHOOSE   ", &"back", "BACK"]
+const SPELL_HINT: Array = [&"dpad", "+", &"confirm", "SPELL   YES: DONE   NO: RUB OUT   ", &"back", "BACK"]
+const CREATE_HINT: Array = [&"confirm", "CREATE THE HERO   ", &"back", "BACK"]
+
+
 func draw(ci: CanvasItem, t: float) -> void:
 	if not active:
 		return
@@ -346,13 +352,12 @@ func draw(ci: CanvasItem, t: float) -> void:
 		_:
 			_draw_list(ci, t)
 			_draw_detail(ci, t)
-	var key := "ENTER" if _device == -99 or _device == G.DEV_KBM else "A"
-	var hint := "UP/DOWN: LOOK   %s: CHOOSE   ESC/B: BACK" % key
+	var hint: Array = LOOK_HINT
 	if step == S_NAME:
-		hint = "ARROWS + %s: SPELL   YES: DONE   NO: RUB OUT   ESC/B: BACK" % key
+		hint = SPELL_HINT
 	elif step == S_CONFIRM:
-		hint = "%s: CREATE THE HERO   ESC/B: BACK" % key
-	PixelFont.draw_centered(ci, hint, 252, 250, 1, Color(1, 1, 1, 0.5), Occult.INK)
+		hint = CREATE_HINT
+	Glyphs.draw_hint_centered(ci, 252, 250, hint, Glyphs.family_of(_device), Color(1, 1, 1, 0.5), Occult.INK)
 	PixelFont.draw(ci, "< BACK", BACK_RECT.position + Vector2(4, 5), 1, Occult.DIM, Occult.INK)
 	var stp := "STEP %d/%d" % [pos, total]
 	PixelFont.draw(ci, stp, Vector2(468 - PixelFont.text_width(stp), 14), 1, Occult.DIM, Occult.INK)

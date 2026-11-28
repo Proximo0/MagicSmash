@@ -43,6 +43,12 @@ func _cell(i: int) -> Rect2:
 	return Rect2(GRID + Vector2((i % COLS) * (CARD.x + GAP), row * (CARD.y + 8)), CARD)
 
 
+## The picked card's key line: a socketed card, one that can be socketed, and an unknown one.
+const TAKE_OUT_HINT: Array = [&"confirm", "TAKE OUT    ", &"back", "BACK"]
+const SOCKET_HINT: Array = [&"confirm", "SOCKET    ", &"back", "BACK"]
+const BACK_ONLY_HINT: Array = [&"back", "BACK"]
+
+
 func draw(ci: CanvasItem, t: float) -> void:
 	var prof: Profile = Save.profile
 	if not Still.draw_scene(ci, "album"):
@@ -100,15 +106,15 @@ func draw(ci: CanvasItem, t: float) -> void:
 		PixelFont.draw(ci, Cards.bonus_text(sel) + "   (" + Cards.SOCKET_NAMES[Cards.socket(sel)] + ")",
 			info.position + Vector2(8, 18), 1, Color("5dff7a"), Occult.INK)
 		PixelFont.draw(ci, Cards.lore(sel), info.position + Vector2(8, 29), 1, Color("c9b8ff"), Occult.INK)
-		var act := "ENTER/A: TAKE OUT" if socketed.has(sel) else "ENTER/A: SOCKET"
-		PixelFont.draw(ci, act + "    ESC/B: BACK", info.position + Vector2(8, 42), 1, Color(1, 1, 1, 0.5), Occult.INK)
+		var act: Array = TAKE_OUT_HINT if socketed.has(sel) else SOCKET_HINT
+		Glyphs.draw_hint(ci, info.position + Vector2(8, 42), act, Glyphs.table_family(), Color(1, 1, 1, 0.5), Occult.INK)
 	else:
 		PixelFont.draw(ci, "AN UNKNOWN CARD", info.position + Vector2(8, 7), 1, Color(Occult.GOLD, 0.5), Occult.INK)
 		var seal := Seals.of_card(sel)
 		var hint := "SOME MONSTER CARRIES IT. VERY FEW EVER DROP." if seal < Seals.MIN else \
 			"THE ARCHLICH OF %s CARRIES IT. WIN THAT SEAL." % Seals.title(seal)
 		PixelFont.draw(ci, hint, info.position + Vector2(8, 18), 1, Color("c9b8ff"), Occult.INK)
-		PixelFont.draw(ci, "ESC/B: BACK", info.position + Vector2(8, 42), 1, Color(1, 1, 1, 0.5), Occult.INK)
+		Glyphs.draw_hint(ci, info.position + Vector2(8, 42), BACK_ONLY_HINT, Glyphs.table_family(), Color(1, 1, 1, 0.5), Occult.INK)
 	PixelFont.draw(ci, "CARDS DROP FROM", Vector2(14, 200), 1, Color(1, 1, 1, 0.45), Occult.INK)
 	PixelFont.draw(ci, "MONSTERS. ELITES", Vector2(14, 210), 1, Color(1, 1, 1, 0.45), Occult.INK)
 	PixelFont.draw(ci, "AND LICHES DROP", Vector2(14, 220), 1, Color(1, 1, 1, 0.45), Occult.INK)

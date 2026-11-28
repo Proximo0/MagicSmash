@@ -68,6 +68,11 @@ func tick(dt: float) -> void:
 		G.goto_title.call_deferred()
 
 
+## The key line inside the frame: on RESET PROGRESS, and on every other row.
+const RESET_HINT: Array = ["HOLD", &"confirm", "RESET   ", &"back", "BACK"]
+const CHANGE_HINT: Array = [&"left_right", "CHANGE   ", &"back", "BACK"]
+
+
 func draw(ci: CanvasItem, t: float) -> void:
 	if holding:
 		var now := Time.get_ticks_msec()
@@ -114,8 +119,8 @@ func draw(ci: CanvasItem, t: float) -> void:
 			PixelFont.draw(ci, "<", Vector2(vx, y), 1, Occult.GOLD)
 			PixelFont.draw(ci, ">", Vector2(vx + 70, y), 1, Occult.GOLD)
 	# The key hint and the version sit inside the frame: text below it would lie loose over the scene behind.
-	var hint := "HOLD CONFIRM: RESET   ESC/B: BACK" if _selected_row() == Settings.R_RESET else "LEFT/RIGHT: CHANGE   ESC/B: BACK"
-	PixelFont.draw_centered(ci, hint, 240, rect.end.y - 21, 1, Color(1, 1, 1, 0.45), Occult.INK)
+	var hint: Array = RESET_HINT if _selected_row() == Settings.R_RESET else CHANGE_HINT
+	Glyphs.draw_hint_centered(ci, 240, rect.end.y - 21, hint, Glyphs.table_family(), Color(1, 1, 1, 0.45), Occult.INK)
 	PixelFont.draw_centered(ci, "VERSION " + G.VERSION, 240, rect.end.y - 11, 1, Color(1, 1, 1, 0.3), Occult.INK)
 
 
@@ -176,9 +181,10 @@ func handle(event: InputEvent) -> bool:
 ## Whether `event` lets go of a confirm key, button or tap (which cancels a held RESET PROGRESS).
 func _is_release(event: InputEvent) -> bool:
 	if event is InputEventKey and not event.pressed:
-		return event.physical_keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_Z] or PlayerInput.is_kb2_confirm(event)
+		return event.physical_keycode in PlayerInput.binding_list(&"confirm", "keys") \
+			or PlayerInput.is_kb2_confirm_key(event)
 	if event is InputEventJoypadButton and not event.pressed:
-		return event.button_index in [JOY_BUTTON_A, JOY_BUTTON_START]
+		return event.button_index in PlayerInput.binding_list(&"confirm", "pad")
 	if event is InputEventMouseButton and not event.pressed:
 		return true
 	return event is InputEventScreenTouch and not event.pressed

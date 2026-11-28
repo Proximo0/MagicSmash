@@ -205,6 +205,11 @@ func handle(event: InputEvent) -> bool:
 
 
 # ============================================================== DRAW ===
+## The footer's keys, and the line under the DELETE button (the family of the device that opened the list).
+const ROSTER_HINT: Array = [&"up_down", "HERO   ", &"left_right", "ACTION   ", &"confirm", "DO IT   ", &"back", "BACK"]
+const DELETE_HINT: Array = ["HOLD", &"confirm", "TO DELETE"]
+
+
 func draw(ci: CanvasItem, t: float) -> void:
 	if not active:
 		return
@@ -227,9 +232,7 @@ func draw(ci: CanvasItem, t: float) -> void:
 			continue
 		_draw_row(ci, t, row, k)
 	_draw_side(ci, t)
-	var key := "ENTER" if _device == -99 or _device == G.DEV_KBM else "A"
-	PixelFont.draw_centered(ci, "UP/DOWN: HERO   LEFT/RIGHT: ACTION   %s: DO IT   ESC/B: BACK" % key, 240, 250, 1,
-		Color(1, 1, 1, 0.5), Occult.INK)
+	Glyphs.draw_hint_centered(ci, 240, 250, ROSTER_HINT, Glyphs.family_of(_device), Color(1, 1, 1, 0.5), Occult.INK)
 
 
 func _draw_row(ci: CanvasItem, t: float, row: Rect2, k: int) -> void:
@@ -287,9 +290,8 @@ func _draw_side(ci: CanvasItem, t: float) -> void:
 		Occult.DIM, Occult.INK)
 	if h.points_left() > 0:
 		PixelFont.draw(ci, "%d POINT%s TO SPEND" % [h.points_left(), "" if h.points_left() == 1 else "S"], Vector2(x, y + 22), 1, Color("5dff7a"), Occult.INK)
-	var key := "ENTER" if _device == -99 or _device == G.DEV_KBM else "A"
 	if act == A_DELETE and can_delete():
-		PixelFont.draw(ci, "HOLD %s TO DELETE" % key, Vector2(x, y + 36), 1, Occult.BLOOD.lightened(0.4), Occult.INK)
+		Glyphs.draw_hint(ci, Vector2(x, y + 36), DELETE_HINT, Glyphs.family_of(_device), Occult.BLOOD.lightened(0.4), Occult.INK)
 	elif act == A_PICK:
 		PixelFont.draw(ci, "PLAY THIS HERO", Vector2(x, y + 36), 1, Color(1, 1, 1, 0.45), Occult.INK)
 	elif act == A_SHEET:

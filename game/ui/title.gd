@@ -567,6 +567,9 @@ func _visible_menu() -> Array:
 		items.erase("QUIT")
 	return items
 
+## The line under the menu (touch keeps its TAP words).
+const MENU_HINT: Array = [&"up_down", "MOVE  ", &"confirm", "CHOOSE"]
+
 func _draw_menu(ci: CanvasItem) -> void:
 	var items := _visible_menu()
 	menu_items.clear()
@@ -582,8 +585,8 @@ func _draw_menu(ci: CanvasItem) -> void:
 		if s:
 			_draw_menu_mark(ci, y, PixelFont.text_width(label, 1), a)
 		PixelFont.draw_centered(ci, label, MENU_X, y, 1, Color(Occult.GOLD if s else Occult.DIM, a), Color(Occult.INK, a))
-	var hint := "TAP TO SELECT" if G.touch_active else "ARROWS/STICK + ENTER/A"
-	PixelFont.draw_centered(ci, hint, MENU_X, MENU_Y + items.size() * MENU_STEP + 6, 1,
+	var hint: Array = ["TAP TO SELECT"] if G.touch_active else MENU_HINT
+	Glyphs.draw_hint_centered(ci, MENU_X, MENU_Y + items.size() * MENU_STEP + 6, hint, Glyphs.table_family(),
 		Color(1, 1, 1, 0.35 * clampf((t - 2.9) / 0.4, 0.0, 1.0)))
 
 ## The chosen row: a dark band ruled in gold, and a wand either side pointing at the label.
@@ -605,6 +608,9 @@ func _draw_menu_mark(ci: CanvasItem, y: float, w: float, a: float) -> void:
 		ci.draw_rect(Rect2(tip - 1.0, y + 3, 3, 1), Color(Color("fff6c0"), a * spark))
 		ci.draw_rect(Rect2(tip, y + 2, 1, 3), Color(Color("fff6c0"), a * spark))
 		ci.draw_rect(Rect2(tip, y + 3, 1, 1), Color(1, 1, 1, a))
+
+## The shop's line under its rows.
+const UNLOCKS_HINT: Array = [&"confirm", "BUY    ", &"back", "BACK"]
 
 ## Meta unlocks: crystals earned in runs buy permanent head starts for every run (never sold for money). Nine rows,
 ## 11 px apart as on HOW TO PLAY's board, under the two near staffs' heads and between their shafts (TitleArt.STAFFS):
@@ -635,7 +641,7 @@ func _draw_unlocks(ci: CanvasItem) -> void:
 		var pc := Color("8bff9e") if why == Profile.WHY_MAX else (Color("b8a8d8") if why != "" else
 			(Color("8bdcff") if cost <= prof.crystals else Color("ff7a8a")))
 		PixelFont.draw(ci, price, Vector2(436 - PixelFont.text_width(price, 1), y), 1, pc)
-	PixelFont.draw_centered(ci, "ENTER/A: BUY    ESC/B: BACK", 240, 236, 1, Color(1, 1, 1, 0.5))
+	Glyphs.draw_hint_centered(ci, 240, 236, UNLOCKS_HINT, Glyphs.table_family(), Color(1, 1, 1, 0.5))
 
 ## `pos` is a place on the shelf (Profile.shelf), as unlock_sel and menu_items count them.
 func _buy_unlock(pos: int) -> void:
@@ -674,6 +680,11 @@ const NEWER_SAVE_LINE := "THIS SAVE IS FROM A NEWER VERSION. NOTHING WILL BE SAV
 var seal_focus := false # player 1 is on the Seal row (up/down), so left/right steps the ladder
 var seal_view := 0 # the step the row shows; Net.seal unless player 1 has browsed onto a locked one
 
+## The lobby's footer line, and the question that replaces it (answered by P1's device).
+const LOBBY_LEAVE_HINT: Array = ["LEAVE THE LOBBY?  ", &"confirm", "YES  ", &"back", "NO"]
+const LOBBY_FOOT_HINT: Array = [&"left_right", "HERO  ", &"heroes", "HEROES  ", &"up_down", "SEAL  ", &"begin",
+	"BEGIN  ", &"back", "BACK"]
+
 func _draw_lobby(ci: CanvasItem) -> void:
 	var title := "LOCAL PLAY"
 	if Net.mode == Net.Mode.HOST:
@@ -684,35 +695,45 @@ func _draw_lobby(ci: CanvasItem) -> void:
 	PixelFont.draw_centered(ci, title, 240, 135, 1, Color("ffd94d"))
 	_draw_seats(ci)
 	_draw_seal_row(ci)
-	var foot := ""
+	var foot: Array = LOBBY_FOOT_HINT
+	var foot_family := Glyphs.table_family()
 	if Net.mode == Net.Mode.CLIENT:
-		foot = "WAITING FOR HOST TO START..."
+		foot = ["WAITING FOR HOST TO START..."]
 	elif G.touch_active:
-		foot = "TAP HERE TO START"
+		foot = ["TAP HERE TO START"]
 	elif leave_ask:
-		foot = "LEAVE THE LOBBY?  ENTER/A: YES  ESC/B: NO"
-	else:
-		foot = "LEFT/RIGHT: HERO  H/RB: HEROES  UP/DOWN: SEAL  ENTER/START: BEGIN  ESC/B: BACK"
+		foot = LOBBY_LEAVE_HINT
+		foot_family = Glyphs.family_of(_p1_device())
 	var foot_col := Color("8bff9e") if int(t * 2) % 2 == 0 else Color.WHITE
 	if leave_ask:
 		foot_col = Color("ffb347")
-	PixelFont.draw_centered(ci, foot, 240, 236, 1, foot_col)
+	Glyphs.draw_hint_centered(ci, 240, 236, foot, foot_family, foot_col)
 	if Net.mode == Net.Mode.HOST:
 		var ips := Net.local_ips()
 		var ip_text = "YOUR IP: " + (ips[0] if ips.size() > 0 else "?")
 		PixelFont.draw_centered(ci, ip_text, 240, 258, 1, Color("c9b8ff"))
 
+## The invite line at the panel's top right, and an empty seat's join line (the table's family).
+const SEATS_INVITE_HINT: Array = [&"invite", "INVITE"]
+const SEATS_JOIN_HINT: Array = [&"join", "JOIN"]
+## Words' top above a seat's foot: P1's hints (8 px up), an empty seat's join line (16), and the join line over the add
+## hint (18: the 9 px pictures of the two lines keep one clear row between them).
+const SEATS_HINT_UP := 8.0
+const SEATS_JOIN_UP := 16.0
+const SEATS_JOIN_UP_OVER_ADD := 18.0
+
 ## The four seats of the lobby, LOBBY_SEAT_H tall: the seat number and wizard name on the top row, the wizard
 ## drawn at 1x, then the spell it starts with and who plays it.
 func _draw_seats(ci: CanvasItem) -> void:
 	if Platform.ready_ok and Net.mode != Net.Mode.CLIENT:
-		var inv := "I/SELECT: INVITE"
-		PixelFont.draw(ci, inv, Vector2(450 - PixelFont.text_width(inv, 1), 135), 1, Color("8bdcff"))
+		var table := Glyphs.table_family()
+		Glyphs.draw_hint(ci, Vector2(450 - Glyphs.hint_width(SEATS_INVITE_HINT, table), 135), SEATS_INVITE_HINT, table,
+			Color("8bdcff"))
 	# P1's two hints (LobbyRules): on the one empty seat the next apprentice takes, and on the apprentice a removal
 	# takes. A LAN client cannot add or remove one and sees neither.
 	var seated := _lobby_seated()
 	var hints: bool = Net.mode != Net.Mode.CLIENT and not seated.is_empty()
-	var pad: bool = hints and seated[0] != G.DEV_KBM
+	var p1_family: int = Glyphs.family_of(seated[0]) if hints else Glyphs.table_family()
 	var taken: Array[int] = []
 	for e in Net.roster:
 		taken.append(int(e.slot))
@@ -746,18 +767,18 @@ func _draw_seats(ci: CanvasItem) -> void:
 			else:
 				_draw_seat_hero(ci, r, entry, wiz)
 			var cx := r.get_center().x
-			var who := _device_name(entry.device) if entry.peer == Net.my_peer else "LAN PLAYER"
+			var who: Array = [_device_name(entry.device) if entry.peer == Net.my_peer else "LAN PLAYER"]
 			var who_col := Color.WHITE
 			if ai:
-				who = "APPRENTICE"
+				who = ["APPRENTICE"]
 				who_col = Color("8bff9e")
 				if slot == remove_slot and int(t / SEAT_HINT_SWAP) % 2 == 1:
-					who = LobbyRules.remove_hint(pad)
+					who = LobbyRules.remove_hint()
 					who_col = Color(0.55, 1.0, 0.62)
 			elif bool(entry.get("away", false)):
-				who = "AWAY"
+				who = ["AWAY"]
 				who_col = Color("ffb347")
-			PixelFont.draw_centered(ci, who, cx, r.end.y - 8, 1, who_col)
+			Glyphs.draw_hint_centered(ci, cx, r.end.y - SEATS_HINT_UP, who, p1_family, who_col)
 		else:
 			# An empty seat at the coven: the wizard's shadow between two candles, waiting for a player.
 			var seat := r.position + Vector2(48, 38)
@@ -765,9 +786,14 @@ func _draw_seats(ci: CanvasItem) -> void:
 			Occult.candle(ci, seat + Vector2(-26, 0), t, slot * 3, 7)
 			Occult.candle(ci, seat + Vector2(26, 0), t, slot * 3 + 1, 9)
 			var blink := 0.35 + 0.25 * sin(t * 4.0 + slot)
-			PixelFont.draw_centered(ci, "A/ENTER: JOIN", r.get_center().x, r.end.y - 16, 1, Color(1, 1, 1, blink))
+			# On the seat that also shows P1's add hint 8 px below, the join words move up two px so the two lines'
+			# 9 px pictures never touch.
+			var join_y := r.end.y - (SEATS_JOIN_UP_OVER_ADD if slot == add_slot else SEATS_JOIN_UP)
+			Glyphs.draw_hint_centered(ci, r.get_center().x, join_y, SEATS_JOIN_HINT, Glyphs.table_family(),
+				Color(1, 1, 1, blink))
 			if slot == add_slot:
-				PixelFont.draw_centered(ci, LobbyRules.add_hint(pad), r.get_center().x, r.end.y - 8, 1, Color(0.55, 1.0, 0.62, blink))
+				Glyphs.draw_hint_centered(ci, r.get_center().x, r.end.y - SEATS_HINT_UP, LobbyRules.add_hint(), p1_family,
+					Color(0.55, 1.0, 0.62, blink))
 
 ## The hero list closed: the seats re-read their heroes (one may have been made or deleted), then the seat that
 ## opened it takes the one picked when no other local seat holds it.
@@ -936,6 +962,9 @@ static func lobby_button(event: InputEvent) -> int:
 			KEY_H: return 4
 	return 0
 
+## The join board's line under its rows.
+const JOIN_BACK_HINT: Array = [&"back", "BACK"]
+
 func _draw_join(ci: CanvasItem) -> void:
 	_panel(ci, Rect2(80, 140, 320, 112))
 	PixelFont.draw_centered(ci, "JOIN LAN GAME", 240, 145, 1, Color("ffd94d"))
@@ -959,7 +988,7 @@ func _draw_join(ci: CanvasItem) -> void:
 	if manual_sel:
 		Occult.highlight(ci, Rect2(90, my - 3, 300, 13), t)
 	PixelFont.draw_centered(ci, "SPEAK AN ADDRESS ON THE BOARD", 240, my, 1, Color("ffd94d") if manual_sel else Color(1, 1, 1, 0.7))
-	PixelFont.draw_centered(ci, "ESC/B: BACK", 240, 236, 1, Color(1, 1, 1, 0.5))
+	Glyphs.draw_hint_centered(ci, 240, 236, JOIN_BACK_HINT, Glyphs.table_family(), Color(1, 1, 1, 0.5))
 
 func _draw_howto(ci: CanvasItem) -> void:
 	_panel(ci, Rect2(30, 142, 420, 112))
@@ -1300,6 +1329,9 @@ func _end_tale() -> void:
 		Sfx.play("menu_select")
 
 
+## The prologue's line under its panel (the family of the device that opened it).
+const TALE_HINT: Array = [&"next", "NEXT    ", &"skip", "SKIP"]
+
 ## A page of the prologue: an illuminated panel with a scene, the heading and the text, typed in.
 func _draw_tale(ci: CanvasItem) -> void:
 	ci.draw_rect(Rect2(Vector2.ZERO, G.SCREEN), Color(0.02, 0.0, 0.05, 0.85))
@@ -1314,7 +1346,7 @@ func _draw_tale(ci: CanvasItem) -> void:
 	for i in Lore.PROLOGUE.size():
 		ci.draw_rect(Rect2(240 - Lore.PROLOGUE.size() * 5 + i * 10, r.end.y - 14, 6, 2),
 			Occult.GOLD if i == tale_page else Color("3a2f55"))
-	PixelFont.draw_centered(ci, "ENTER/A: NEXT    ESC/B: SKIP", 240, r.end.y + 8, 1, Color(1, 1, 1, 0.45), Occult.INK)
+	Glyphs.draw_hint_centered(ci, 240, r.end.y + 8, TALE_HINT, Glyphs.family_of(tale_dev), Color(1, 1, 1, 0.45), Occult.INK)
 
 
 ## The scene for each prologue page, drawn into `a`.
@@ -1520,6 +1552,9 @@ func _ouija_hit(p: Vector2) -> Vector2i:
 	return Vector2i(-1, -1)
 
 
+## The name board's line under it.
+const OUIJA_HINT: Array = [&"dpad", "+", &"confirm", "  OR TYPE THE NUMBERS   ", &"back", "BACK"]
+
 func _draw_ouija(ci: CanvasItem) -> void:
 	ci.draw_rect(Rect2(Vector2.ZERO, G.SCREEN), Color(0.02, 0.0, 0.05, 0.78))
 	var board := Rect2(52, 30, 376, 214)
@@ -1556,7 +1591,7 @@ func _draw_ouija(ci: CanvasItem) -> void:
 	var shown := ouija.text + ("_" if int(t * 2.0) % 2 == 0 else " ")
 	PixelFont.draw_centered(ci, shown, 240, slate.position.y + 5, 1, Occult.BONE)
 	_draw_planchette(ci, planchette)
-	PixelFont.draw_centered(ci, "MOVE + ENTER/A   OR TYPE THE NUMBERS   ESC/B: BACK", 240, 250, 1, Color(1, 1, 1, 0.5), Occult.INK)
+	Glyphs.draw_hint_centered(ci, 240, 250, OUIJA_HINT, Glyphs.table_family(), Color(1, 1, 1, 0.5), Occult.INK)
 
 
 ## The planchette: a heart-shaped pointer whose glass eye shows the chosen mark.

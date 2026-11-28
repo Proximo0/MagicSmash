@@ -65,6 +65,10 @@ func handle(event: InputEvent) -> bool:
 	return false
 
 
+## The blinking prompt at the box's foot once a line is typed out.
+const NEXT_HINT: Array = [&"next", ">"]
+
+
 func draw(ci: CanvasItem, t: float) -> void:
 	if not active:
 		return
@@ -82,9 +86,9 @@ func draw(ci: CanvasItem, t: float) -> void:
 		left -= row.length()
 		y += ROW_H
 	if is_typed() and int(t * 2.0) % 2 == 0:
-		var key := "ENTER" if G.local_devices.is_empty() or G.local_devices[0] == G.DEV_KBM else "A"
-		var txt := key + " >"
-		PixelFont.draw(ci, txt, Vector2(BOX.end.x - 6 - PixelFont.text_width(txt), BOX.end.y - 11), 1, Color("c9b8ff"))
+		var fam := Glyphs.table_family()
+		Glyphs.draw_hint(ci, Vector2(BOX.end.x - 6 - Glyphs.hint_width(NEXT_HINT, fam), BOX.end.y - 11), NEXT_HINT, fam,
+			Color("c9b8ff"))
 
 
 func _draw_panel(ci: CanvasItem, who: String, key: String) -> void:
