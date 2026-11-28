@@ -91,7 +91,8 @@ const EVOS: Array = [
 ]
 
 ## Second evolutions, per base spell (evolution id 2; EVOS is id 1): the same row shape as EVOS, `{}` for a spell
-## that has none. Read a row of either through evo_row. All four are unbuilt (Upgrades.UNBUILT). LODESTAR: bolts
+## that has none. Read a row of either through evo_row. LODESTAR and DIES IRAE are unbuilt (Upgrades.UNBUILT); GREEK
+## FIRE's patch and WINTER VEIL's mist are circles (CIRCLE_FIRE, CIRCLE_VEIL: WorldCastCircles). LODESTAR: bolts
 ## turn after the toughest foe within `hunt` px and deal `big_mul` times to elites and bosses. GREEK FIRE: each
 ## blast leaves a burning patch of `patch_r` px for `patch_life` s that ticks `patch_dmg` each `patch_tick` s.
 ## WINTER VEIL: the fan keeps its level 5 numbers (cd, dmg, n copied from STATS), and a mist of `veil_r` px stays on
@@ -143,9 +144,12 @@ const PIERCE_ALL := -1
 ## Ossuary Lance: a splinter's share of its spear's damage and its seconds of flight (it flies at the spear's speed).
 const SPLINTER_DMG := 0.5
 const SPLINTER_LIFE := 0.3
-## Circle kinds (World.Rune.kind, the snapshot's R_KIND): the rune circle and the vigil candle's light.
+## Circle kinds (World.Rune.kind, the snapshot's R_KIND): the rune circle, the vigil candle's light, GREEK FIRE's
+## burning patch (it burns, never pulls) and WINTER VEIL's mist (it stays on its wizard and slows as the fan does).
 const CIRCLE_RUNE := 0
 const CIRCLE_CANDLE := 1
+const CIRCLE_FIRE := 2
+const CIRCLE_VEIL := 3
 ## Vigil candle: how far from the caster (px) a light may be set, how far along the aim one goes when no enemy is
 ## that near, the cast speed a hero who stood in a light keeps (added to her other cast-speed bonuses) and for how
 ## many seconds after leaving it.

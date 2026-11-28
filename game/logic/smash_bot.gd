@@ -82,8 +82,9 @@ const BODY: float = 5.0
 const PICKUP_VALUE: Array[float] = [0.5, 1.0, 0.0, 2.0, 2.0, 2.0, 2.0, 1.0, 1.5, 0.8, 3.0, 2.0, 2.5, 3.5, 4.0, 4.0]
 
 ## Level-up pick policy: the first of these the offer contains. Damage and cast rate first, as a player would.
-## Evolutions first, then spell weapons (area spells before the single bolt), then the stat upgrades.
-const PICK_PRIORITY: Array[int] = [Upgrades.E_ARCANE, Upgrades.E_FIRE, Upgrades.E_FROST,
+## Evolutions first (a spell's first road before its second, in a hand that holds both), then spell weapons (area
+## spells before the single bolt), then the stat upgrades.
+const PICK_PRIORITY: Array[int] = [Upgrades.E_ARCANE, Upgrades.E_FIRE, Upgrades.E_GREEK, Upgrades.E_FROST, Upgrades.E_VEIL,
 	Upgrades.E_STORM, Upgrades.E_STAR, Upgrades.E_RUNE, Upgrades.E_BONE, Upgrades.E_CANDLE, Upgrades.E_HEX, Upgrades.E_CLEAVE,
 	Upgrades.W_FIRE, Upgrades.W_STORM, Upgrades.W_STAR, Upgrades.W_RUNE, Upgrades.W_BONE, Upgrades.W_FROST,
 	Upgrades.W_CANDLE, Upgrades.W_HEX, Upgrades.W_ARCANE,

@@ -87,8 +87,13 @@ static func _emit_trails(a: Arena, dt: float) -> void:
 		a._stars_seen.append([s[1], s[2], s[4], _spell_color(a, World.SP_STAR, s[3])])
 	for c: Array in a.vr:
 		if a._fx_rng.randf() < (0.3 if c[5] else 0.18):
-			var at: Vector2 = c[0] + Vector2.from_angle(a._fx_rng.randf() * TAU) * float(c[1])
-			a.fx.spawn(at, Vector2(0, a._fx_rng.randf_range(-22, -8)), 0.5, 1.0, a.RUNE_GOLD, ArenaDrawWorld._circle_color(a, c), true, 1.0)
+			# Motes rise from a circle's edge, gold fading to its colour; WINTER VEIL's rise round her as she is drawn,
+			# white fading to ice, so no gold sparks come off a frost mist.
+			var veil := int(c[6]) == Spells.CIRCLE_VEIL
+			var o: Vector2 = ArenaDrawWorld._veil_at(a, c) if veil else c[0]
+			var at: Vector2 = o + Vector2.from_angle(a._fx_rng.randf() * TAU) * float(c[1])
+			a.fx.spawn(at, Vector2(0, a._fx_rng.randf_range(-22, -8)), 0.5, 1.0, Color.WHITE if veil else a.RUNE_GOLD,
+				ArenaDrawWorld._circle_color(a, c), true, 1.0)
 	for e in a.ve.values():
 		if e.type == World.LICH and a._fx_rng.randf() < 0.4:
 			a.fx.spawn(e.pos + Vector2(a._fx_rng.randf_range(-14, 14), a._fx_rng.randf_range(-24, 0)), Vector2(0, a._fx_rng.randf_range(-30, -10)),

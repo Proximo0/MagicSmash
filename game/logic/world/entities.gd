@@ -129,8 +129,10 @@ class Shot:
 	var dead := false
 	var splinter := false # an Ossuary Lance splinter: it never splinters again
 
-## A rune circle inscribed on the floor: it hurts every enemy standing in it each Spells.RUNE_TICK, and the
-## Seal of Solomon also pulls enemies toward its centre.
+## A circle on the floor (kind Spells.CIRCLE_*): a rune circle, a vigil candle's light, GREEK FIRE's burning patch or
+## WINTER VEIL's mist, which moves with its wizard. Each hurts every enemy standing in it every `tick_every` seconds
+## from Spells.RUNE_ARM after it is laid (the mist slows them too), and the Seal of Solomon pulls enemies toward its
+## centre (WorldCastCircles).
 class Rune:
 	var pos := Vector2.ZERO
 	var r := 20.0
@@ -141,7 +143,8 @@ class Rune:
 	var owner := 0
 	var evo := 0 # evolution id (Spells.evo_row): 0 none
 	var pull := 0.0
-	var kind := 0 # Spells.CIRCLE_*: the rune circle spell or a vigil candle's light
+	var kind := 0 # Spells.CIRCLE_*: the rune circle spell, a vigil candle's light, a fire patch or a veil's mist
+	var tick_every := Spells.RUNE_TICK # seconds between its damage ticks (GREEK FIRE's patch_tick, WINTER VEIL's veil_tick)
 
 class EShot:
 	var pos := Vector2.ZERO

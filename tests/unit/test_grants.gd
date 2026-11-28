@@ -86,7 +86,7 @@ func test_every_evolution_is_held_and_cast() -> void:
 			assert_true(Upgrades.level_of(p.upgrades, int(req[0])) >= int(req[1]), "%s: %s below %d" % [key,
 				Upgrades.key(int(req[0])), int(req[1])])
 		assert_eq(Upgrades.weapon_level(p.upgrades, sp), Spells.MAX_LEVEL, key)
-		assert_eq(WorldCasting._weapon_snap(w, p, sp), Spells.MAX_LEVEL + 1, "%s is not drawn evolved" % key)
+		assert_eq(WorldCasting._weapon_snap(w, p, sp), Spells.MAX_LEVEL + Upgrades.evo_id(idx), "%s is not drawn evolved" % key)
 		var noted := w.record.moments.filter(func(m: Array) -> bool: return int(m[1]) == Results.M_EVOLVE and int(m[3]) == idx)
 		assert_eq(noted.size(), 1, "%s: the evolve moment" % key)
 		_ring(w, p)

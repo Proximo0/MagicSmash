@@ -7,6 +7,28 @@ extends RefCounted
 const PLAY_WINDOW := Rect2(0, G.HUD_H, G.SCREEN.x, G.SCREEN.y - G.HUD_H)
 ## Pixels of floor kept between a wizard's body and the window's edge.
 const VIEW_MARGIN := 2.0
+## GREEK FIRE's patch (_draw_fire): the fireball's four colours, white-hot to dark red; the burnt floor under it; the
+## share of their height its flames lose as it burns down; px between the embers of its edge; px² of patch a tongue
+## of flame; a tongue's least height and how much higher it licks, px; how far a spark rises, px.
+const FIRE_PAL: Array[Color] = [Color("fff6c0"), Color("ffcf5a"), Color("ff9a3c"), Color("c85a1e")]
+const FIRE_SCORCH := Color(0.09, 0.03, 0.01, 0.55)
+const FIRE_BURN_DOWN := 0.45
+const FIRE_EDGE_GAP := 3.0
+const FIRE_TONGUE_AREA := 55.0
+const FIRE_TONGUE_LOW := 2.0
+const FIRE_TONGUE_LICK := 4.0
+const FIRE_SPARK_RISE := 14.0
+## WINTER VEIL's mist (_draw_veil): the rime on the floor under her; its wisps, snowflakes and ice crystals; px between
+## the frost growing in from its edge; how fast the wisps turn round her, rad/s; how far a flake falls, px.
+const VEIL_RIME := Color(0.78, 0.9, 1.0, 0.16)
+const VEIL_WISPS := 5
+const VEIL_FLAKES := 9
+const VEIL_CRYSTALS := 8
+const VEIL_FROST_GAP := 4.0
+const VEIL_TURN := 0.35
+const VEIL_FLAKE_FALL := 7.0
+## The golden angle, rad: points this far apart round a spiral fill a disc evenly.
+const GOLDEN_ANGLE := 2.39996
 
 
 ## Eases the camera toward the living humans (all living wizards when none is human, everyone when none lives).
@@ -102,10 +124,18 @@ static func _draw_decals(a: Arena) -> void:
 static func _draw_env(a: Arena) -> void:
 	var ci := a.env_layer
 	ArenaDrawHazards.draw(a, ci)
-	# Rune circles: a dark scorched disc under the glow, so the ring reads on any floor.
+	# Rune circles: a dark scorched disc under the glow, so the ring reads on any floor. Under GREEK FIRE's patch the
+	# floor is burnt soft brown-black, under WINTER VEIL's mist rimed pale (soft discs from the atlas: they batch).
 	for c: Array in a.vr:
 		var k := _rune_alpha(a, c)
-		ci.draw_circle(c[0], float(c[1]) * _rune_grow(a, c) + 1.0, Color(0.06, 0.0, 0.05, 0.45 * k))
+		var under := float(c[1]) * _rune_grow(a, c) + 1.0
+		match int(c[6]):
+			Spells.CIRCLE_FIRE:
+				Sprites.glow(ci, c[0], under, Color(FIRE_SCORCH, FIRE_SCORCH.a * k))
+			Spells.CIRCLE_VEIL:
+				Sprites.glow(ci, _veil_at(a, c), under, Color(VEIL_RIME, VEIL_RIME.a * k))
+			_:
+				ci.draw_circle(c[0], under, Color(0.06, 0.0, 0.05, 0.45 * k))
 	# Flames on the backdrop's candles and fire bowls. While the backdrop fades to a new act, the old act's
 	# flames fade out with its picture and the new act's fade in.
 	var k := _act_blend(a)
@@ -166,7 +196,8 @@ static func _draw_hint(a: Arena, ci: CanvasItem) -> void:
 ## The additive floor layer's magic, under the actors: the marks fallen stars leave, and the active rune circles.
 ## A circle is a ring with two broken rings turning inside it, as on the Sanctum's portal, a slow wheel of gold
 ## runes between them and a pentagram in the middle (a hexagram for the Seal of Solomon, with motes drawn
-## inward); all of it flares on every damage tick.
+## inward); all of it flares on every damage tick. A light, GREEK FIRE's patch and WINTER VEIL's mist have looks of
+## their own (_draw_candle, _draw_fire, _draw_veil), flaring on their own beat (_circle_tick).
 static func _draw_runes(a: Arena, ci: CanvasItem) -> void:
 	a.fx.draw_floor(ci)
 	var runes: Array = Sprites.strip("fx_rune", Occult.RUNES.size())
@@ -175,10 +206,17 @@ static func _draw_runes(a: Arena, ci: CanvasItem) -> void:
 		var evo: bool = c[5]
 		var r: float = roundf(float(c[1]) * (0.6 + 0.4 * _rune_grow(a, c)))
 		var k := _rune_alpha(a, c)
-		var since := fposmod(float(c[2]) - Spells.RUNE_ARM, Spells.RUNE_TICK)
-		var flare := clampf(1.0 - since / (Spells.RUNE_TICK * 0.5), 0.0, 1.0) if float(c[2]) >= Spells.RUNE_ARM else 0.0
+		var every := _circle_tick(c)
+		var since := fposmod(float(c[2]) - Spells.RUNE_ARM, every)
+		var flare := clampf(1.0 - since / (every * 0.5), 0.0, 1.0) if float(c[2]) >= Spells.RUNE_ARM else 0.0
 		if int(c[6]) == Spells.CIRCLE_CANDLE:
 			_draw_candle(a, ci, c, at, r, k, flare)
+			continue
+		if int(c[6]) == Spells.CIRCLE_FIRE:
+			_draw_fire(a, ci, c, at, r, k, flare)
+			continue
+		if int(c[6]) == Spells.CIRCLE_VEIL:
+			_draw_veil(a, ci, c, r, k, flare)
 			continue
 		var col: Color = a.SEAL_RING if evo else a.SPELL_COLORS[World.SP_RUNE]
 		var glyph: Color = a.SEAL_WHITE if evo else a.RUNE_GOLD
@@ -210,12 +248,130 @@ static func _draw_runes(a: Arena, ci: CanvasItem) -> void:
 			Occult.pentagram(ci, at, inner, Color(col, (0.3 + 0.4 * flare) * k), -turn * 0.5)
 
 
-## The colour of a circle in the snapshot: a rune circle's (the Seal's when evolved) or a light's (VIGIL CANDLE's
-## flame, or the class skin's: the priest's HOLY LIGHT is white).
+## The colour of a circle in the snapshot: a rune circle's (the Seal's when evolved), a light's (VIGIL CANDLE's
+## flame, or the class skin's: the priest's HOLY LIGHT is white), GREEK FIRE's flame or WINTER VEIL's ice (the
+## floor's light and the motes the circles shed take it too).
 static func _circle_color(a: Arena, c: Array) -> Color:
-	if int(c[6]) == Spells.CIRCLE_CANDLE:
-		return ArenaDrawFx._spell_color(a, World.SP_CANDLE, int(c[4]))
+	match int(c[6]):
+		Spells.CIRCLE_CANDLE:
+			return ArenaDrawFx._spell_color(a, World.SP_CANDLE, int(c[4]))
+		Spells.CIRCLE_FIRE:
+			return a.SPELL_COLORS[World.SP_FIRE]
+		Spells.CIRCLE_VEIL:
+			return a.SPELL_COLORS[World.SP_FROST]
 	return a.SEAL_RING if c[5] else a.SPELL_COLORS[World.SP_RUNE]
+
+
+## Seconds between a circle's ticks as the World ticks it (World.Rune.tick_every, which the snapshot does not carry):
+## GREEK FIRE's patch_tick, WINTER VEIL's veil_tick, else Spells.RUNE_TICK. Its flare keeps that beat.
+static func _circle_tick(c: Array) -> float:
+	match int(c[6]):
+		Spells.CIRCLE_FIRE:
+			return Spells.evo_value(World.SP_FIRE, "patch_tick", int(c[7]), Spells.RUNE_TICK)
+		Spells.CIRCLE_VEIL:
+			return Spells.evo_value(World.SP_FROST, "veil_tick", int(c[7]), Spells.RUNE_TICK)
+	return Spells.RUNE_TICK
+
+
+## Where a WINTER VEIL mist is drawn: on its wizard as the view draws her (her place eases toward the snapshot's), so
+## it never trails her; where the snapshot has it when she is not in the view.
+static func _veil_at(a: Arena, c: Array) -> Vector2:
+	var p: Variant = a.vp.get(int(c[4]))
+	return (p.pos as Vector2) if p != null else (c[0] as Vector2)
+
+
+## GREEK FIRE's burning patch, on the additive floor layer over its scorch: a glow of embers, tongues of flame
+## licking up all over it (lower as it burns down), sparks rising off it and flickering embers all round its edge,
+## where it reaches. It flares on every burn. Rects and atlas sprites only, so a floor full of patches batches.
+static func _draw_fire(a: Arena, ci: CanvasItem, c: Array, at: Vector2, r: float, k: float, flare: float) -> void:
+	var o: Vector2 = c[0]
+	var seed := absf(o.x * 7.0 + o.y * 13.0)
+	var heat := 1.0 - FIRE_BURN_DOWN * clampf(float(c[2]) / maxf(float(c[3]), 0.001), 0.0, 1.0)
+	var t := a.time
+	Sprites.glow(ci, at, r, Color(FIRE_PAL[3], (0.32 + 0.3 * flare) * k * heat))
+	Sprites.glow(ci, at, r * 0.55, Color(FIRE_PAL[2], (0.14 + 0.2 * flare) * k * heat))
+	# Its edge: embers a few px apart all round, each flickering on a beat of its own.
+	var dots := maxi(12, int(TAU * r / FIRE_EDGE_GAP))
+	for i in dots:
+		var f := 0.5 + 0.5 * sin(t * 9.0 + float(i) * 2.3 + seed)
+		var p := (at + Vector2.from_angle(TAU * i / dots + seed) * r).floor()
+		Sprites.rect(ci, Rect2(p, Vector2.ONE), Color(FIRE_PAL[1].lerp(FIRE_PAL[3], f), (0.3 + 0.5 * (1.0 - f) + 0.2 * flare) * k))
+	# Tongues of flame over it, on a sunflower spiral so a patch of any size is filled evenly.
+	var n := clampi(int(r * r / FIRE_TONGUE_AREA), 5, 18)
+	for i in n:
+		var rho := r * 0.8 * sqrt((i + 0.5) / n)
+		var foot := (at + Vector2.from_angle(i * GOLDEN_ANGLE + seed) * rho).floor()
+		var f := 0.5 + 0.5 * sin(t * (6.0 + float(i % 3) * 1.7) + float(i) * 1.9 + seed)
+		_flame(ci, foot, roundi((FIRE_TONGUE_LOW + FIRE_TONGUE_LICK * f) * heat + 2.0 * flare), k)
+	# Sparks rising off it and fading as they go.
+	for m in 5:
+		var f := fposmod(t * 0.9 + m * 0.37 + seed * 0.013, 1.0)
+		var from := at + Vector2.from_angle(m * GOLDEN_ANGLE * 2.0 + seed) * r * (0.25 + 0.15 * m)
+		var sp := from + Vector2(sin(t * 3.0 + m) * 1.5, -f * FIRE_SPARK_RISE)
+		Sprites.rect(ci, Rect2(sp.floor(), Vector2.ONE), Color(FIRE_PAL[0], (1.0 - f) * 0.9 * k * heat))
+
+
+## One tongue of flame `h` px tall standing on `foot`: a dark red root three wide, an orange body, a yellow top and,
+## once it is tall, a white-hot tip (the fireball's own four colours, FIRE_PAL).
+static func _flame(ci: CanvasItem, foot: Vector2, h: int, k: float) -> void:
+	if h <= 0:
+		return
+	Sprites.rect(ci, Rect2(foot.x - 1.0, foot.y - 1.0, 3.0, 1.0), Color(FIRE_PAL[3], 0.9 * k))
+	if h < 2:
+		return
+	var body := maxi(1, h / 2)
+	var wide := 2.0 if h >= 5 else 1.0
+	Sprites.rect(ci, Rect2(foot.x - (wide - 1.0), foot.y - 1.0 - body, wide, body), Color(FIRE_PAL[2], 0.85 * k))
+	var top := h - 1 - body
+	if top > 0:
+		Sprites.rect(ci, Rect2(foot.x, foot.y - 1.0 - body - top, 1.0, top), Color(FIRE_PAL[1], 0.9 * k))
+	if h >= 6:
+		Sprites.rect(ci, Rect2(foot.x, foot.y - h, 1.0, 1.0), Color(FIRE_PAL[0], k))
+
+
+## WINTER VEIL's mist on her, on the additive floor layer over its rime: a cold glow, wisps of mist turning slowly
+## round her, snow drifting down inside it, and its edge (where foes are slowed) a thin ring of frost with rime
+## growing in from it and ice crystals turning on it. On every tick a breath of cold runs out to the edge.
+static func _draw_veil(a: Arena, ci: CanvasItem, c: Array, r: float, k: float, flare: float) -> void:
+	var at := _veil_at(a, c).floor() + Vector2(0.5, 0.5)
+	var t := a.time
+	var ice: Color = a.SPELL_COLORS[World.SP_FROST]
+	var dark: Color = Sprites.SPELL_DARK[World.SP_FROST]
+	Sprites.glow(ci, at, r, Color(dark, (0.22 + 0.12 * flare) * k))
+	# Wisps of mist, low and wide, turning round her each on its own ring.
+	for m in VEIL_WISPS:
+		var ang := t * VEIL_TURN + m * TAU / VEIL_WISPS
+		var rho := r * (0.45 + 0.2 * sin(t * 0.7 + m * 1.3))
+		var wp := (at + Vector2(cos(ang), sin(ang) * 0.75) * rho).floor()
+		var wa := (0.10 + 0.05 * sin(t * 1.3 + m)) * k
+		Sprites.rect(ci, Rect2(wp.x - 5.0, wp.y - 1.0, 11.0, 2.0), Color(ice, wa))
+		Sprites.rect(ci, Rect2(wp.x - 3.0, wp.y - 2.0, 6.0, 4.0), Color(ice, wa))
+	# Snow drifting down inside it, twinkling as it goes.
+	for m in VEIL_FLAKES:
+		var f := fposmod(t * 0.45 + m * 0.29, 1.0)
+		var ang := m * GOLDEN_ANGLE
+		var rho := r * 0.85 * sqrt((m + 0.5) / VEIL_FLAKES)
+		var fp := at + Vector2(cos(ang) * rho + sin(t * 1.7 + m) * 2.0, sin(ang) * rho - VEIL_FLAKE_FALL * (1.0 - f))
+		Sprites.rect(ci, Rect2(fp.floor(), Vector2.ONE), Color(Color.WHITE, sin(f * PI) * 0.8 * k))
+	# The edge: a thin ring of frost with rime growing in from it (one to three px deep, fixed round the ring), ice
+	# crystals turning on it, and the breath of each tick running out to it.
+	var segs := 48 if r > 24.0 else 32
+	ci.draw_arc(at, r, 0.0, TAU, segs, Color(ice, (0.38 + 0.3 * flare) * k), 1.0)
+	var frost := maxi(12, int(TAU * r / VEIL_FROST_GAP))
+	for i in frost:
+		var u := Vector2.from_angle(TAU * i / frost + float(c[4]))
+		for d in 1 + (i * 7) % 3:
+			var rp := (at + u * (r - 2.0 - d)).floor()
+			Sprites.rect(ci, Rect2(rp, Vector2.ONE), Color(ice, (0.4 - 0.1 * d + 0.2 * flare) * k))
+	if flare > 0.0:
+		ci.draw_arc(at, r * (1.0 - 0.35 * flare), 0.0, TAU, segs, Color(Color.WHITE, 0.35 * flare * k), 1.0)
+	for m in VEIL_CRYSTALS:
+		var ang := -t * VEIL_TURN * 0.6 + m * TAU / VEIL_CRYSTALS
+		var cp := (at + Vector2.from_angle(ang) * r).floor()
+		var tw := 0.6 + 0.4 * sin(t * 4.0 + m * 2.1)
+		Sprites.rect(ci, Rect2(cp.x - 1.0, cp.y, 3.0, 1.0), Color(ice, tw * k))
+		Sprites.rect(ci, Rect2(cp.x, cp.y - 1.0, 1.0, 3.0), Color(ice, tw * k))
+		Sprites.rect(ci, Rect2(cp, Vector2.ONE), Color(Color.WHITE, tw * k))
 
 
 ## A vigil candle's light: a warm disc with a ring, flaring on each burn, and a candle in the middle; the priest's

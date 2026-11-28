@@ -193,9 +193,9 @@ func test_unbuilt_rows_are_never_dealt() -> void:
 	var want: Array[int] = []
 	for i: int in range(32, 44):
 		if i != Upgrades.EMPRESS and i != Upgrades.STAR and i != Upgrades.DEVIL and i != Upgrades.W_HEX \
-				and i != Upgrades.E_HEX: # built: the cast hooks (docs/stage3_brief.md § 4.5), HEX and its two cards
+				and i != Upgrades.E_HEX and i != Upgrades.E_GREEK and i != Upgrades.E_VEIL: # built: § 4.5, C1, C4
 			want.append(i)
-	assert_eq(Upgrades.UNBUILT, want, "the seven new rows still unbuilt")
+	assert_eq(Upgrades.UNBUILT, want, "the five new rows still unbuilt")
 	# Every requirement met, nothing banned, no cap: still refused.
 	var all := {}
 	for i: int in range(Upgrades.count()):
