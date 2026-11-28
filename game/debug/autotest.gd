@@ -7,6 +7,7 @@ var shots := []
 var out_dir := ""
 var start_wave := 1
 var _chest_shot := false
+var _chest_spin_shot := false
 var _card_shot := false
 var _card_drop_shot := false
 var _team_shot := false
@@ -268,6 +269,14 @@ func _process(delta: float) -> void:
 		_level_shot("lull", delta, cur.lull_left > 0.0, false)
 		_level_shot("arrival", delta, ArenaFateView._arrival_rect(cur).position.x < 400.0 and ArenaFateView._arrival_rect(cur).size.x > 0.0, false)
 		_level_shot("lull_end", delta, cur.banner.t > 0.0 and cur.banner.text == "THE HORDE RETURNS", false)
+	# State-keyed shot: the first chest reel halfway through its spin (the names rolling).
+	if not _chest_spin_shot and cur and "_reveals" in cur:
+		for r: Dictionary in cur._reveals:
+			if r.t > cur.REEL_SPIN * 0.5 and r.t < cur.REEL_SPIN:
+				_chest_spin_shot = true
+				get_viewport().get_texture().get_image().save_png("%s/chest_spin.png" % out_dir)
+				print("shot chest_spin")
+				break
 	# State-keyed shot: the first chest reel, just after it stops on the item.
 	if not _chest_shot and cur and "_reveals" in cur:
 		for r: Dictionary in cur._reveals:
