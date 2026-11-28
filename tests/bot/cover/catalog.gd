@@ -36,7 +36,7 @@ func deal(w: World, p: World.Player, key: String) -> void:
 ## under 4 XP (the first minutes drop 1 and 2): she holds it at its top (x1.5, a 1 XP gem gives 2).
 func _stage_state(w: World, p: World.Player, idx: int) -> void:
 	match idx:
-		Upgrades.REGEN:
+		Upgrades.REGEN, Upgrades.DEVIL: # THE DEVIL acts while she is hurt
 			p.hp = maxi(1, p.max_hp - 1 - w.seal_potion_heal)
 		Upgrades.WISDOM:
 			_deal_to_top(w, p, idx)

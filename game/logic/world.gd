@@ -29,7 +29,7 @@ const SP_RUNE := 5
 const SP_BONE := 6 # wave 3: bone spear (and the archer's LONGBOW)
 const SP_CANDLE := 7 # vigil candle (and the priest's HOLY LIGHT)
 const SP_CLEAVE := 8 # the knight's class weapon
-const SP_HEX := 9 # stage 3: a curse on the toughest foe (unbuilt: Upgrades.UNBUILT)
+const SP_HEX := 9 # stage 3: a curse on the toughest foe (world/cast_hex.gd)
 const SP_BLADES := 10 # stage 3: spirit blades circling the wizard (unbuilt)
 
 # Pickups
@@ -117,6 +117,7 @@ const EV_SKILL := 50 # a hero's class skill (not the NOVA, which is EV_NOVA): at
 const EV_HEAL := 51 # a hero is healed by a skill or a light: at the hero, a = slot, b = hearts
 const EV_BURST := 52 # a JUSTICE burst: at the slain foe, a = radius, b = slot
 const EV_SWEEP := 53 # a CLEAVE: at the hero, a = Vector3(the arc's middle angle in rad, its reach in px, half its arc in rad) as swung (THE EMPRESS, THE STAR), b = slot + Spells.evo_bits(evolution id) (+ 8 evolved: WHIRLWIND)
+const EV_HEX := 54 # a hex (WorldCastHex): at the foe a throw or a jump lands on, or at the slain foe that bursts; a = Vector3(from x, from y, radius): a throw comes from the staff's tip and a jump from the slain foe (radius 0), a burst has its centre and its radius in px as the World hit with it (THE EMPRESS's in it); b = slot + Spells.evo_bits(evolution id) + WorldCastHex.HEX_KIND_STEP x WorldCastHex.HEX_* kind
 ## What an urn held. A card from an urn is a PK_CARD whose value is the Cards index + URN_CARD.
 const URN_DUST := 0
 const URN_COIN := 1
@@ -211,7 +212,7 @@ const SHRINE_FLOATS := 7
 const R_KIND := 7
 
 ## Floats per enemy in snapshot()["e"]: id, type, x, y, flash, state, hp fraction, slow, rank (1 elite, 2 Archlich),
-## status bits.
+## status bits (Enemy.status: ST_HEXED; and the two below).
 const E_ID := 0
 const E_TYPE := 1
 const E_X := 2
@@ -227,6 +228,8 @@ const ENEMY_FLOATS := 10
 ## through, Enemy.cloak) and a boss turning a phase (Enemy.turn > 0).
 const STATUS_CLOAK := 1 << 20
 const STATUS_TURN := 1 << 21
+## Enemy.status bits (docs/stage3_brief.md § 4.6; bits 1 to 7 are free): a hex holds it (WorldCastHex, while hex_t runs).
+const ST_HEXED := 1 << 0
 
 ## Floats per spell object in snapshot()["o"]: kind, owner, x, y, a, b, t, evolved. None exist yet.
 const O_FLOATS := 8
@@ -917,6 +920,14 @@ func state_hash() -> int:
 		h.append(hazards.map(func(z: Hazards.Hazard) -> Array: return [z.owner, z.aux, z.slot, z.fired, z.follow, z.lock, z.boss]))
 	if boss != null and boss.turn > 0.0:
 		h.append(boss.turn)
+	# The hexes on foes (WorldCastHex): the snapshot carries only ST_HEXED, so their clocks, shares, throwers, jumps
+	# and roads are hashed here, only while one holds.
+	var hexes := []
+	for e: Enemy in enemies:
+		if e.hex_t > 0.0:
+			hexes.append([e.id, e.hex_t, e.hex_mul, e.hex_slot, e.hex_jumps, e.hex_evo])
+	if not hexes.is_empty():
+		h.append(hexes)
 	return hash(h)
 
 # ============================================================ SNAPSHOT ===

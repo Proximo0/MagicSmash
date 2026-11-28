@@ -45,6 +45,12 @@ static func _auto_cast(w: World, p: World.Player, dt: float, aim: Vector2) -> vo
 			if cast_dir == Vector2.ZERO:
 				p.cds[sp] = 0.0
 				continue
+		elif Spells.cast_kind(sp) == "hex":
+			# A hex waits, ready, until a foe is within its range, and is thrown at the toughest one (never along the aim).
+			cast_dir = WorldCastHex._hex_dir(w, p, sp, lv, evo)
+			if cast_dir == Vector2.ZERO:
+				p.cds[sp] = 0.0
+				continue
 		p.cds[sp] = Spells.cooldown(sp, lv, evo) * rate_mul * _skin_mul(p, sp, "cd_mul") + (left if running else 0.0)
 		if quicker:
 			w.record.use("quick", p.slot)
@@ -92,6 +98,25 @@ static func _nearest_enemy(w: World, pos: Vector2, radius: float) -> World.Enemy
 	return best
 
 
+## The toughest living enemy inside the arena within `radius` of `pos` (the same foes _nearest_enemy sees): the most
+## health left, a tie to the nearer, a tie on both to the first in w.enemies; null when there is none. HEX aims with
+## it (WorldCastHex), and LODESTAR will.
+static func _toughest_enemy(w: World, pos: Vector2, radius: float) -> World.Enemy:
+	var best: World.Enemy = null
+	var bh := -INF
+	var bd := INF
+	var r2 := radius * radius
+	for e in w.enemies:
+		if e.dead or e.entering or WorldEnemies._faded(w, e):
+			continue
+		var d := e.pos.distance_squared_to(pos)
+		if d < r2 and (e.hp > bh or (e.hp == bh and d < bd)):
+			bh = e.hp
+			bd = d
+			best = e
+	return best
+
+
 ## How far the staff's tip is from its base (the wizard's hand, 7 px above the feet) along the aim, px.
 const STAFF_REACH := 9.0
 
@@ -106,6 +131,7 @@ static var CASTS := {
 	"rune": WorldCastCircles._cast_rune,
 	"candle": WorldCastCircles._cast_candle,
 	"sweep": WorldCastSweep._cast_sweep,
+	"hex": WorldCastHex._cast_hex,
 }
 
 
@@ -126,6 +152,8 @@ static func _cast(w: World, p: World.Player, sp: int, lv: int, evo: int, dir: Ve
 		w.record.use("star", p.slot)
 	if _area(p) > 1.0 and _has_area(sp, evo):
 		w.record.use("empress", p.slot)
+	if WorldEnemies._devil_mul(w, p) > 1.0:
+		w.record.use("devil", p.slot) # THE DEVIL: credited at a cast she makes hurt, never at a hit
 	w.emit(World.EV_CAST, tip.x, tip.y, sp, p.slot)
 
 
@@ -147,11 +175,12 @@ static func _area(p: World.Player) -> float:
 	return Upgrades.value(p.upgrades, Upgrades.EMPRESS, 1.0)
 
 
-## True when a cast of `sp` (evolution `evo`) has an area THE EMPRESS widens: a rune circle, a candle's light or a
-## sweep, or bolts that blast, burst into frost or throw splinters. A chain's jumps and a plain bolt have none.
+## True when a cast of `sp` (evolution `evo`) has an area THE EMPRESS widens: a rune circle, a candle's light, a
+## sweep or a hex (its jump, EVIL EYE's burst), or bolts that blast, burst into frost or throw splinters. A chain's
+## jumps and a plain bolt have none.
 static func _has_area(sp: int, evo: int) -> bool:
 	match Spells.cast_kind(sp):
-		"rune", "candle", "sweep":
+		"rune", "candle", "sweep", "hex":
 			return true
 		"bolt":
 			return Spells.bolt_value(sp, "blast", evo, 0.0) > 0.0 or Spells.evo_value(sp, "burst", evo, 0.0) > 0.0 \

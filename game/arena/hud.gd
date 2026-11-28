@@ -101,8 +101,10 @@ static func vitals(a: Arena, ci: CanvasItem, slot: int, x: float, p: Dictionary,
 	else:
 		var mh: int = p.get("max_hp", World.BASE_HEARTS)
 		var hstep := 7.0 if mh <= World.BASE_HEARTS else 35.0 / mh
+		# The lost hearts THE DEVIL counts burn (the first ones lost, next to her full hearts).
+		var burning := int(p.hp) + ArenaDrawFx.devil_hearts_burning(p)
 		for h in mh:
-			_heart(a, ci, Vector2(x + floorf(h * hstep), 10), h < p.hp)
+			_heart(a, ci, Vector2(x + floorf(h * hstep), 10), h < p.hp, h >= p.hp and h < burning)
 	for l in mini(p.lives, 5):
 		_hat(a, ci, Vector2(x + 38 + l * 6, 10), col)
 	var skill := Still.icon(Still.skill_icon(Classes.skill(int(p.get("cls", 0)))), SKILL_ICON)
@@ -287,8 +289,11 @@ static func _draw_offscreen(a: Arena, ci: CanvasItem) -> void:
 		ci.draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[0]]), Color(Occult.INK, 0.9), 1.0)
 
 
-static func _heart(a: Arena, ci: CanvasItem, p: Vector2, full: bool) -> void:
+## A heart: red when full, dark when lost, and a smouldering ember when lost and THE DEVIL counts it (`burning`).
+static func _heart(a: Arena, ci: CanvasItem, p: Vector2, full: bool, burning: bool = false) -> void:
 	var c := Color("ff3b5c") if full else Color("3a2240")
+	if burning:
+		c = Color("6a1e1a").lerp(ArenaDrawFx.DEVIL_EMBER, 0.25 + 0.2 * sin(a.time * 7.0 + p.x))
 	ci.draw_rect(Rect2(p + Vector2(0, 1), Vector2(5, 2)), c)
 	ci.draw_rect(Rect2(p + Vector2(1, 0), Vector2(1, 1)), c)
 	ci.draw_rect(Rect2(p + Vector2(3, 0), Vector2(1, 1)), c)
@@ -296,6 +301,8 @@ static func _heart(a: Arena, ci: CanvasItem, p: Vector2, full: bool) -> void:
 	ci.draw_rect(Rect2(p + Vector2(2, 4), Vector2(1, 1)), c)
 	if full:
 		ci.draw_rect(Rect2(p + Vector2(1, 1), Vector2(1, 1)), Color("ffc0cc"))
+	elif burning:
+		ci.draw_rect(Rect2(p + Vector2(2, 2), Vector2(1, 1)), ArenaDrawFx.DEVIL_EMBER)
 
 
 static func _hat(a: Arena, ci: CanvasItem, p: Vector2, c: Color) -> void:

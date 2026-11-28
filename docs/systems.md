@@ -683,8 +683,9 @@ the deeds parts of `profile.gd`, `Sanctum.DEEDS` and `sanctum_view.gd`, `results
   caster. `WorldCasting._missiles(p) -> int`: THE STAR's value at her level (1 / 2), 0 without her or with no wizard.
   `WorldCasting._area(p) -> float`: THE EMPRESS's (1.1 / 1.2 / 1.3), 1 without her. `WorldEnemies._dealt_mul(w,
   src) -> float`: STRENGTH and WANDS (`Upgrades.damage_mul`) x (1 + might + the shop's damage + an ORC's fury) x an
-  apprentice's share, in the order of operations it always had; 1 with no wizard. `WorldEnemies._taken_mul(w, e)
-  -> float`: 1 today (HEX, PROVOKE's second effect later). `_damage_enemy` multiplies by both and by nothing else.
+  apprentice's share, in the order of operations it always had, x THE DEVIL's (job C1); 1 with no wizard.
+  `WorldEnemies._taken_mul(w, e) -> float`: a hex's (job C1, § HEX, EVIL EYE and THE DEVIL), 1 on a foe no hex holds
+  (PROVOKE's second effect later). `_damage_enemy` multiplies a wizard's hit by both and by nothing else.
 - Missiles. `WorldCasting._cast` hands every caster the spell's count plus `_missiles` (an evolution's count too):
   bolts (the fan's, the stars, the spears), the jumps of each chain (TEMPEST's two chains each), rune circles and
   candle lights (each on a cluster no circle of the cast covers). A sweep sends none: half its arc grows by
@@ -740,6 +741,56 @@ the deeds parts of `profile.gd`, `Sanctum.DEEDS` and `sanctum_view.gd`, `results
 - The coverage robot credits all twelve (`tests/bot/bot_cover.gd` has no `PENDING` row); `tests/bot/cover/catalog.gd`
   stages two: TEMPERANCE's wizard lacks a heart more than a potion gives back (the card as dealt), THE HERMIT's
   holds it at its top. Tests: `tests/unit/test_cast_hooks.gd`.
+
+## HEX, EVIL EYE and THE DEVIL (stage 3, job C1: the hex caster, the HEXED bit, the missing-hearts bonus)
+- The caster `"hex"` (`WorldCastHex._cast_hex`, `game/logic/world/cast_hex.gd`) throws at the toughest foe within
+  the row's `range` (160 px) of her feet (`WorldCasting._toughest_enemy`: the most health, a tie to the nearest;
+  dead, entering and faded foes passed over). The aim stick never steers it, THE EMPRESS does not widen the range,
+  and with no foe in range the hex waits, ready (`_auto_cast`). The throw lays the hex first and then deals `dmg`
+  with no shove, so its own hex raises it; a throw that slays its foe makes the hex act at once.
+- A hex lives on its foe: `Enemy.hex_t`, `hex_mul`, `hex_slot`, `hex_jumps`, `hex_evo`, with `World.ST_HEXED`
+  (bit 0 of `status`, the snapshot row's `E_STATUS`; the row is no wider) set exactly while `hex_t` runs
+  (`_update_enemy` counts it down, `_lift_hex` clears every field on the step it ends). Shares never add
+  (`_lay_hex`): a hex with a larger share keeps the foe and only its time starts again.
+- `_taken_mul`: 1 + the share (`taken` 0.25 to 0.45 by level, EVIL EYE 0.5), only `big_share` (0.5) of it on an
+  elite or a boss (`Bestiary.F_BOSS`), exactly 1 on a foe no hex holds. `_damage_enemy` applies `_dealt_mul` and
+  `_taken_mul` to a wizard's hit (an apprentice's too) and neither to a hit no wizard made (slot -1, a seat that
+  left): a hex raises what every wizard deals.
+- Its foe's death (`_kill_enemy`, after the card roll, before an elite's or a boss's own death acts: `_hex_died`):
+  the hex is lifted, EVIL EYE's burst goes off (an evolution with a `burst_share`: every other living foe whose body
+  is within `burst_r` 26 px x area takes 0.5 of the slain foe's full health, at most `burst_max` 40, as the owner's
+  hit and HEX's damage; `World.stat_src` is put back after it), then the hex jumps to the nearest living unhexed foe
+  strictly within `jump` 70 px x area, with one jump fewer, the row's full time and the same share, owner and
+  evolution; a jump deals no damage. A burst chains only through foes EVIL EYE hexed, each once. A foe that leaves
+  the field another way (a pop, a hatching, a boss's exit, THE ASCENSION) takes its hex with it.
+- `n` (2 to 6, EVIL EYE 6) is the hex's jumps, THE STAR's added; the caster returns `n` when its hex took the foe
+  (THE STAR is credited for jumps added to a hex that holds) and 0 when a larger share kept it or no foe is in
+  range. THE EMPRESS (the owner's; a seat that left: none) widens the jump and the burst (`_has_area` names "hex").
+- THE DEVIL (`devil`, 3 levels): `_dealt_mul` x `_devil_mul`, 1 + her level's value (0.12 / 0.18 / 0.24) for each
+  heart she is missing, at most `Tuning.devil_hearts` 4 counted, read at the hit as an ORC's fury is; exactly 1
+  without the card or at full hearts. Its look (`ArenaDrawFx.devil_hearts_burning`, the hearts it counts now): a red
+  aura beating round her on the shot layer and orange embers rising off her, three for each heart counted, both
+  growing with the hearts; in her panel the lost hearts it counts smoulder (`ArenaHud._heart`). Nothing at full
+  hearts. Her red staff is job V1's.
+- Credits (§ 4.4): `w_hex` or `e_hex` at each throw and each jump, `devil` at each cast she makes while THE DEVIL
+  raises her damage (`_cast`), the throw's and the burst's damage to source HEX. Bots: `PICK_PRIORITY` (E_HEX after
+  E_CANDLE, W_HEX after W_CANDLE), `PASSIVE_TASTE` devil 20 (alone about THE MOON: a casual drinks a potion as soon
+  as she is hurt); the veteran plans for EVIL EYE (`_plan_open`); no bot seeks to lose hearts.
+- The damage table (`tools/spell_dps.gd`, `SUPPORTS`) measures HEX beside ARCANE BOLT 3: added +11.0 at level 1 on
+  one target, +10.3 sparse, +13.5 at level 5 in the dense crowd, +17.7 on one target; EVIL EYE +17.7 dense, +21.5
+  on one target. It cannot see THE DEVIL (its wizard has every heart), and its orcs (6x health) seldom die, so the
+  jumps and bursts it counts are few.
+- The arena: `World.EV_HEX` (54), `a` = (from x, from y, radius), `b` = slot + `Spells.evo_bits` +
+  `WorldCastHex.HEX_KIND_STEP` x the kind (`HEX_THROW`, `HEX_JUMP`, `HEX_BURST`). A throw is a bow of pale motes from
+  the staff's tip that closes on the foe in a shrinking ring and a spark ("whisper"); a jump hops up from the slain
+  foe ("orbit"); a burst is a flash, two rings the size of its reach, the lids flung open round a white slit and
+  shards ("banish", a shake). A hexed foe wears HEX's card eye over its head (EVIL EYE's open hot eye with rays, for
+  a hex the arena saw EVIL EYE lay: `ArenaDrawEnemies._note_hex`), a ring of motes turning round its feet (the far
+  half under the sprite and the room's dark, the near half over both) and a pulse of violet; the eye blinks, and
+  flickers out in its last 0.8 s.
+- Unlocks: THE WITCH'S DECK (`deck_hex`) is still on `Profile.UNBUILT`, so every real profile locks HEX and THE
+  DEVIL (`locked_rows`), and EVIL EYE with them, until the job that sells the deck; scripted runs, bots and tools
+  deal them. Tests: `tests/unit/test_cast_hex.gd`.
 
 ## The Reading (stage 3, job R1: the rows and the values path)
 - `Readings` (`game/logic/readings.gd`, pure, the data file for the Reading's numbers): `ROWS` is the sixteen Minor Arcana of `docs/content_list.md` § 42 as `[key, name, words, party only, values]`. `deal(rng, open, seats, n)` draws n different open rows with its own rng (a PARTY card only for two seats or more, never a row of `UNBUILT`); `vote(votes, seats)` gives the hand index a table keeps (most votes, seat 1 breaks a tie, -1 abstains, nobody keeps 0).

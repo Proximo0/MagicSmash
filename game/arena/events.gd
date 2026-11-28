@@ -31,6 +31,50 @@ static func _handle_events(a: Arena, evs: Array) -> void:
 				var slot := int(ev[4]) & Spells.EVO_SLOT_MASK
 				var sw: Vector3 = ev[3]
 				a.fx.swing(pos, sw.y, sw.x, sw.z, ArenaDrawFx._spell_color(a, World.SP_CLEAVE, slot))
+			World.EV_HEX:
+				# A hex (WorldCastHex): a throw from the staff's tip or a jump from the slain foe, along a bow of violet
+				# motes that closes on the foe; EVIL EYE's burst, an eye thrown open as wide as the World hit. ev[4]: the
+				# owner's slot + Spells.evo_bits + WorldCastHex.HEX_KIND_STEP x the kind; ev[3]: (from x, from y, radius).
+				var hb := int(ev[4])
+				var hkind := hb / WorldCastHex.HEX_KIND_STEP
+				var hevil := Spells.bits_evo(hb % WorldCastHex.HEX_KIND_STEP) > 0
+				var hv: Vector3 = ev[3]
+				var hot: Color = ArenaDrawEnemies.HEX_HOT if hevil else ArenaDrawEnemies.HEX_VIOLET
+				var body := pos + Vector2(0, -ArenaDrawEnemies.HEX_BODY)
+				if hkind == WorldCastHex.HEX_BURST:
+					var br := hv.z
+					a.fx.flash(body, br * 0.8, hot, 0.14)
+					a.fx.ring(pos, br * 0.25, br, 0.32, hot, 2.0)
+					a.fx.ring(pos, 2.0, br * 0.7, 0.42, ArenaDrawEnemies.HEX_DEEP, 1.0)
+					for k: int in range(16): # the eye's lids, flung open along a flat ring
+						var d := Vector2.from_angle(k * TAU / 16.0)
+						a.fx.spawn(body + Vector2(d.x * 4.0, d.y * 2.0), Vector2(d.x * 3.2, d.y * 1.3) * br, 0.38, 1.0,
+							ArenaDrawEnemies.HEX_PALE, hot, true, 4.0)
+					for k: int in range(-2, 3): # its slit of a pupil
+						a.fx.spawn(body + Vector2(0, k * 2.0), Vector2.ZERO, 0.22, 2.0, Color.WHITE, hot, true, 0.0, 0.0, 0.0, true)
+					a.fx.burst(body, 10, 90.0, 0.45, 1.0, ArenaDrawEnemies.HEX_PALE, ArenaDrawEnemies.HEX_DEEP, true, 60.0)
+					Sfx.play("banish", -3.0, a._fx_rng.randf_range(0.75, 0.9), 0.08)
+					a._add_shake(2.0)
+				else:
+					var jumped := hkind == WorldCastHex.HEX_JUMP
+					var from := Vector2(hv.x, hv.y) + (Vector2(0, -ArenaDrawEnemies.HEX_BODY) if jumped else Vector2.ZERO)
+					var to := body - from
+					# A throw bows to one side; a jump hops up from the corpse. The motes nearest the foe last longest.
+					var bow := Vector2(0, -(to.length() * 0.45 + 6.0)) if jumped \
+						else to.orthogonal().normalized() * to.length() * (0.18 if a._fx_rng.randf() < 0.5 else -0.18)
+					var n := clampi(int(to.length() / 5.0), 4, 24)
+					for k: int in range(n + 1):
+						var u := float(k) / n
+						a.fx.spawn(from + to * u + bow * (4.0 * u * (1.0 - u)), Vector2(0, -6), 0.12 + 0.22 * u, 1.0,
+							ArenaDrawEnemies.HEX_PALE, hot, true, 3.0)
+					a.fx.ring(body, 12.0, 2.0, 0.24, hot, 1.0)
+					a.fx.anim("fx_spark", 3, body, 0.16, ArenaDrawEnemies.HEX_PALE)
+					if jumped:
+						Sfx.play("orbit", -7.0, 0.7, 0.06)
+					else:
+						a.fx.flash(from, 5.0, hot, 0.1)
+						Sfx.play("whisper", -10.0, a._fx_rng.randf_range(1.3, 1.5), 0.25)
+					ArenaDrawEnemies._note_hex(a, pos, hevil)
 			World.EV_BURST: # a JUSTICE burst: a pale ring the size of its reach and bone shards
 				var br := float(ev[3])
 				a.fx.ring(pos, br * 0.3, br, 0.25, Color("fff6e0"), 2.0)

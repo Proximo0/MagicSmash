@@ -34,6 +34,10 @@ static func _update_enemy(w: World, e: World.Enemy, dt: float) -> void:
 			sm = 0.45
 	if e.orbit_cd > 0.0:
 		e.orbit_cd = maxf(0.0, e.orbit_cd - dt)
+	if e.hex_t > 0.0: # a hex (WorldCastHex) is gone, every field of it, on the step its time runs out
+		e.hex_t -= dt
+		if e.hex_t <= 0.0:
+			WorldCastHex._lift_hex(e)
 	if e.entering:
 		e.pos += e.enter_dir * maxf(e.spd, 40.0) * dt
 		if G.ARENA.grow(-10).has_point(e.pos):
@@ -167,23 +171,40 @@ static func _faded(w: World, e: World.Enemy) -> bool:
 
 ## Everything wizard `src` multiplies the damage she deals by (docs/stage3_brief.md § 4.5): STRENGTH and WANDS
 ## (Upgrades.damage_mul), times 1 + her staff and armour's might, the shop's damage and an ORC's fury at
-## Races.FURY_HEARTS hearts or fewer (+ 0.0 for everyone else, exact), times an apprentice's share. 1 with no
-## wizard (a hazard's, or a seat that left).
+## Races.FURY_HEARTS hearts or fewer (+ 0.0 for everyone else, exact), times an apprentice's share, times THE
+## DEVIL's (_devil_mul, exactly 1 without the card). 1 with no wizard (a hazard's, or a seat that left).
 static func _dealt_mul(w: World, src: World.Player) -> float:
 	if src == null:
 		return 1.0
 	return Upgrades.damage_mul(src.upgrades) * (1.0 + src.armor[Loot.ST_MIGHT] + w.meta_damage
-		+ (src.fury if src.hp <= Races.FURY_HEARTS else 0.0)) * (w.tune.apprentice_damage if src.ai else 1.0)
+		+ (src.fury if src.hp <= Races.FURY_HEARTS else 0.0)) * (w.tune.apprentice_damage if src.ai else 1.0) \
+		* _devil_mul(w, src)
 
 
-## Everything foe `e` multiplies the damage it takes by (docs/stage3_brief.md § 4.5): 1 today; a hex and PROVOKE's
-## second effect come with their jobs.
+## THE DEVIL: 1 + her level's share (Upgrades.CATALOG: 0.12 / 0.18 / 0.24) for each heart wizard `src` is missing,
+## at most Tuning.devil_hearts hearts counted; exactly 1 without the card or at full hearts. Her hearts are read at
+## the hit, as an ORC's fury is: a shot or a circle of hers that lands after she fell counts the cap.
+static func _devil_mul(w: World, src: World.Player) -> float:
+	var per := Upgrades.value(src.upgrades, Upgrades.DEVIL, 0.0)
+	if per <= 0.0:
+		return 1.0
+	return 1.0 + per * clampf(float(src.max_hp - src.hp), 0.0, w.tune.devil_hearts)
+
+
+## Everything foe `e` multiplies the damage it takes from a wizard by (docs/stage3_brief.md § 4.5): 1 + its hex's
+## share (WorldCastHex; on an elite or a boss only HEX's `big_share` of it), exactly 1 with no hex. The one place a
+## hex's share is read. PROVOKE's second effect comes with its job.
 static func _taken_mul(w: World, e: World.Enemy) -> float:
-	return 1.0
+	if e.hex_t <= 0.0:
+		return 1.0
+	if e.elite or e.flags & Bestiary.F_BOSS:
+		return 1.0 + e.hex_mul * Spells.level_value(World.SP_HEX, "big_share", Spells.MAX_LEVEL, e.hex_evo)
+	return 1.0 + e.hex_mul
 
 
-## `sure`: a hit that ignores facing and shields (the nova, hazards); see Brains.filter_damage. The damage is
-## multiplied by _dealt_mul and _taken_mul and by nothing else.
+## `sure`: a hit that ignores facing and shields (the nova, hazards); see Brains.filter_damage. A wizard's hit (an
+## apprentice's too) is multiplied by _dealt_mul and _taken_mul and by nothing else; a hit no wizard made (a hazard's
+## or a boss's, slot -1, or a seat that left) by neither: a hex raises what every wizard deals (content list § 38).
 static func _damage_enemy(w: World, e: World.Enemy, dmg: float, slot: int, knock: Vector2, sure: bool = false) -> void:
 	if w.phase == World.PH_GAMEOVER:
 		return # the run is over: no kill may turn it into a victory or add to the score
@@ -192,7 +213,9 @@ static func _damage_enemy(w: World, e: World.Enemy, dmg: float, slot: int, knock
 	dmg = Brains.filter_damage(w, e, dmg, knock, sure)
 	if dmg < 0.0:
 		return
-	dmg *= _dealt_mul(w, w.players.get(slot)) * _taken_mul(w, e)
+	var src: World.Player = w.players.get(slot)
+	if src != null:
+		dmg *= _dealt_mul(w, src) * _taken_mul(w, e)
 	w.record.add(slot, "damage", minf(dmg, maxf(0.0, e.hp)))
 	w.record.add_source(w.stat_src, minf(dmg, maxf(0.0, e.hp)))
 	w.record.add_slot_source(slot, w.stat_src, minf(dmg, maxf(0.0, e.hp)))
@@ -233,6 +256,8 @@ static func _kill_enemy(w: World, e: World.Enemy, slot: int) -> void:
 	WorldCasting._justice(w, e, slot)
 	WorldDrops._drop_xp(w, e.pos, Vector2.from_angle(w.rng.randf() * TAU) * 25.0, Bestiary.KINDS[e.type][Bestiary.K_XP] * (World.ELITE_REWARD if e.elite else 1))
 	WorldDrops._roll_card(w, e)
+	if e.status & World.ST_HEXED:
+		WorldCastHex._hex_died(w, e) # EVIL EYE's burst and the jump, before an elite's or a boss's own death acts
 	if e.elite:
 		for i in World.ELITE_GEMS:
 			WorldDrops._drop(w, World.PK_GEM if i % 2 == 0 else World.PK_COIN, e.pos, Vector2.from_angle(i * TAU / World.ELITE_GEMS) * 70.0)
