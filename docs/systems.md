@@ -445,13 +445,13 @@ evolve every spell by about 1:40; now the first evolution comes at about 4:00 to
   `SWEEP_KNOCK`, `EV_SWEEP` draws a steel arc); its catalogue row requires itself, so only a hero who starts with it is offered it. Its
   evolution WHIRLWIND (job K, `Upgrades.E_CLEAVE`: CLEAVE at level 5 and STRENGTH, the one passive no other
   evolution pairs with, so STRENGTH weighs `PARTNER_WEIGHT` only for a hero holding CLEAVE) swings a full circle
-  (`arc` TAU) reaching 60 px, 36 damage every 0.55 s, and strikes at most `most` 3 foes a swing, the nearest first
-  (without the cap the full circle read 900 dps in `spell_dps`' dense crowd, four times the other evolutions; with
-  it and 48 damage 233, beside ASTRAL LANCE's 234). The damage came down from 48 to 36 once the bot fought at
-  WHIRLWIND's reach (`SmashBot._melee_r` reads the evolved reach) and a sweep reached wide bosses (its search is
-  reach + `World.CELL`): solo knight, 12 casual seeds and 6 veteran: 48 gave 12 and 5 wins, 36 gives 10 and 4
-  (0 wipes; the mage wins 6 and 5). `EV_SWEEP`'s b carries + 8 when evolved (as `EV_RUNE`); the arena draws the
-  same steel flash all the way round (`Fx.swing` takes more arc points for a wider swing). ARCHER: LONGBOW, the BONE SPEAR row as arrows,
+  (`arc` TAU) reaching 60 px, 24 damage every 0.55 s, and strikes every foe in its reach (job C5, § DIES IRAE, WHIRLWIND, THE TOWER and JUDGEMENT).
+  Before C5 it struck at most `most` 3 foes a swing, the nearest first, for 36: without the cap the full circle read
+  900 dps in `spell_dps`' dense crowd, four times the other evolutions; with it and 48 damage 233, beside ASTRAL
+  LANCE's 234. The damage had come down from 48 to 36 once the bot fought at WHIRLWIND's reach (`SmashBot._melee_r`
+  reads the evolved reach) and a sweep reached wide bosses (its search is reach + `World.CELL`): solo knight, 12
+  casual seeds and 6 veteran: 48 gave 12 and 5 wins, 36 gave 10 and 4 (0 wipes; the mage wins 6 and 5). `EV_SWEEP`'s
+  b carries + 8 when evolved (as `EV_RUNE`); the arena draws WHIRLWIND's swing as a burst (`Fx._draw_whirl`). ARCHER: LONGBOW, the BONE SPEAR row as arrows,
   260 px (her VOLLEY's arrows too). PRIEST: HOLY LIGHT, the VIGIL CANDLE row, white with a cross; it heals the most hurt standing hero inside
   one of her lights (her too) 1 heart every 6 s of burning (`EV_HEAL`). PALADIN: SMITE, the STARFALL row as hammers
   of light. Job P's numbers (solo casual bots at WIZARD, 12 seeds: mage 9, priest 8, paladin 8, knight 7, archer 7 wins when
@@ -663,8 +663,8 @@ the deeds parts of `profile.gd`, `Sanctum.DEEDS` and `sanctum_view.gd`, `results
   the job that builds a row takes it off. An arcana of two spells (STRENGTH: WHIRLWIND and GREEK FIRE) completes
   either pair.
 - THE TOWER (`nova`, 3 levels) and JUDGEMENT (`life`, 2 levels) are PASSIVE rows that take an arcana slot; a pick
-  still gives the charge or the life at once, and no row is INSTANT any more. THE TOWER's refill, JUDGEMENT's
-  blast and their new words come with job C5; until then both cards keep their old words.
+  still gives the charge or the life at once, and no row is INSTANT any more. Job C5 built THE TOWER's refill and
+  JUDGEMENT's blast and gave the cards their words, NOVAS REFILL and +1 LIFE, BLAST (§ DIES IRAE, WHIRLWIND, THE TOWER and JUDGEMENT).
 - Shut rows (`docs/stage3_brief.md` § 4.3). `World.locked` is the table's mask, from `apply_meta`'s `"locked"`
   (`Profile.locked_rows` through `Save.run_bonuses()`); it goes into every wizard's `banned`, and `apply_hero`
   takes a hero's own class weapon, that weapon's arcana and its evolution out again (`_open_own_rows`). The
@@ -735,7 +735,9 @@ the deeds parts of `profile.gd`, `Sanctum.DEEDS` and `sanctum_view.gd`, `results
   the reach she would have without it (`_update_pickups`: a gem not yet flying at the magnet's speed; never in a lull
   or a gem rush, when every reach is the floor; marked at the pull's start in `Pickup.moon`, credited when she takes
   it in `_collect`, never when another wizard does), `wisdom` a gem whose rounded XP THE HERMIT raised (`_collect`; at x1.15 no gem under 4 XP is raised), `nova`
-  and `life` the pick of THE TOWER and JUDGEMENT (`WorldLevels._pick` and its twin `WorldGrants._grant_effect`). Each
+  a charge THE TOWER gives back (`WorldPlayers._tower`), `life` a rise JUDGEMENT blasts with (`WorldPlayers._judgement`)
+  and `e_dies` a foe DIES IRAE slays (`WorldCastChain._slay`); until job C5 `nova` and `life` were credited at the pick
+  (`WorldLevels._pick` and its twin `WorldGrants._grant_effect`), which credits neither now. Each
   credit goes to the seat whose card acted (`test_each_credit_goes_to_the_seat_whose_card_acted`).
 - Two credits sit on paths that run every step (Contract 6's cost clause). `swift`: for every wizard, `p.moving`;
   for a moving one who has not moved yet this second (every moving step for one without the card) also
@@ -899,6 +901,49 @@ the deeds parts of `profile.gd`, `Sanctum.DEEDS` and `sanctum_view.gd`, `results
   ring is a close defence, and a kiting bot meets every chaser at the ring's edge, where the blades cut it.
 - A profile locks SPIRIT BLADES and THE EMPRESS until it buys THE DUELLIST'S DECK (`deck_blades`, on sale since
   #321); scripted runs, bots and tools deal them. Tests: `tests/unit/test_cast_blades.gd`.
+
+## DIES IRAE, WHIRLWIND, THE TOWER and JUDGEMENT (stage 3, job C5: the slay, the full circle, the refill, the blast)
+- Rows. DIES IRAE (`Upgrades.E_DIES` 41, `e_dies`) is CHAIN LIGHTNING's second evolution, with JUDGEMENT, and is off
+  `Upgrades.UNBUILT` (left on it: THE HIGH PRIESTESS and LODESTAR); either road of the spell shuts the other
+  (`Upgrades.evo_shut`). Numbers: `Spells.EVOS2`, content list § 2. Its jumps keep their damage (`falloff` 1; every
+  other chain keeps `Spells.CHAIN_FALLOFF` a jump), and a plain foe a jump leaves under `slay` 0.2 of its full health
+  dies at once (`WorldCastChain._slay`: never an elite, a boss or the Archlich; the blow is `SLAY_OVERKILL` x the
+  health it has left, so no multiplier leaves it standing, and the credit is the health it had). `_cast_chain` reads
+  both from the row and passes them and the evolution id after THE STAR's `own` (`_chain_lightning`, `_zap_chain`:
+  trailing defaults, so THUNDERFIRE's fork in `WorldCastBolts` calls as before). `spell_dps` dense crowd / one foe:
+  59.5 / 9.6, CHAIN LIGHTNING 5 38.5 / 8.1.
+- WHIRLWIND (`e_cleave`): 24 damage (was 36) and no `most`, so it strikes every foe in its reach (`WorldCastSweep`
+  keeps the cap's code for a row that has one; none does). `spell_dps`: 799.7 / 21.8 (it was 168.5 / 25.1; CLEAVE 5
+  197.2 / 11.6). `sim_horde`'s `horde_cleave_4p` (WHIRLWIND at the cap) stays inside its budget: 2900 to 3300 us a
+  step on a shared box, where main measured 2900 to 2950.
+- THE TOWER (`nova`). `WorldPlayers._tower`, each step of a standing wizard: with the card and fewer than
+  `Tuning.tower_cap` 3 charges, `Player.tower_t` counts to the card's seconds for her level (75 / 60 / 45) and a
+  charge comes back (`EV_TOWER`, `nova` used). The clock starts again at each charge, holds while she is down (she is
+  not updated then) and waits at 0 while she is full. The pick still gives +1 at once.
+- JUDGEMENT (`life`). `WorldPlayers._judgement`: a wizard who holds the card and spends a life to rise (the respawn in
+  `_update_player`, getting up by herself in `_get_up`) rises with a nova's blast from where she stands that costs
+  no charge (`EV_JUDGE`, then `EV_NOVA`; `life` used). An ally's ritual spends no life and gives no blast. `_nova` is a
+  spent charge and `_blast`, the blast both share. The pick still gives +1 life at once.
+- Credits. The pick no longer credits `nova` or `life` (§ The cast hooks, the use counters). The coverage robot stages
+  both (`tests/bot/cover/catalog.gd`): THE TOWER with no charge and her clock a second short, JUDGEMENT with the whole
+  party fallen, so the last stand raises her.
+- Events. `EV_SLAY` 60 (at the slain foe, a = slot), `EV_TOWER` 61 (at the wizard, a = slot, b = the charges she holds
+  now), `EV_JUDGE` 62 (at her feet, a = slot; `EV_NOVA` follows in the same step). `EV_ZAP`'s b adds `World.ZAP_EVO`
+  (1024) x the chain's evolution id above THE STAR's `ZAP_STAR` x her jumps, so each reads back as itself
+  (`test_the_zap_event_keeps_the_evolution_apart_from_the_star_s_jumps`). No snapshot column changed.
+- Looks (`ArenaDrawArcana`, `game/arena/draw_arcana.gd`). DIES IRAE: a thick gold band with a white core, as bright at
+  its last foe as at its first (`Fx.bolt`'s trailing `bold`), a spark at each foe; THE STAR's jumps at its end are
+  still drawn in her gold over it. A slay: a gold column (a `pillars` entry's optional fifth value is its width, 1
+  when absent, as a level-up's), a ring, gold shards, a toll and a rumble. WHIRLWIND (`Fx._draw_whirl`): a bright ring
+  that opens fast from the knight to her full reach, a second ring inside it and a thick blade that turns once round
+  her (its flash lasts 0.26 s). THE TOWER: a gold bolt over her, a flash, "+NOVA" and her newest HUD pip lit in a
+  closing gold frame (`ArenaHud.vitals` reads `pip_flash`); nothing shows a refill coming. JUDGEMENT: a wide gold
+  column behind her (it starts `Fx.JUDGE_GAP` above her head), rings at her feet, rising sparks and a bell; the nova's
+  screen wash in that step is a faint gold (`nova_wash`).
+- Bots. `SmashBot.PICK_PRIORITY` puts `E_DIES` after `E_STORM`; `PASSIVE_TASTE` `nova` 22 (was 14) and `life` 31 (was
+  30). A wizard holding THE TOWER spends a charge `TOWER_HEARTS` 1 heart sooner, and at the cap whatever her hearts
+  (`_decide_nova`, `_decide_skill`). Tests: `tests/unit/test_cast_dies_tower.gd`; `test_spells.gd`'s worth sums a
+  chain's jumps through its falloff (DIES IRAE would otherwise tie level 5).
 
 ## The Reading (stage 3, job R1: the rows and the values path)
 - `Readings` (`game/logic/readings.gd`, pure, the data file for the Reading's numbers): `ROWS` is the sixteen Minor Arcana of `docs/content_list.md` § 42 as `[key, name, words, party only, values]`. `deal(rng, open, seats, n)` draws n different open rows with its own rng (a PARTY card only for two seats or more, never a row of `UNBUILT`); `vote(votes, seats)` gives the hand index a table keeps (most votes, seat 1 breaks a tie, -1 abstains, nobody keeps 0).

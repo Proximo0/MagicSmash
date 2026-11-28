@@ -47,6 +47,7 @@ static func _update_player(w: World, p: World.Player, dt: float, inp: PackedFloa
 				p.pos = w.party_center() + Vector2(w.rng.randf_range(-20, 20), w.rng.randf_range(-10, 10))
 				p.pos = p.pos.clamp(G.ARENA.position + Vector2(5, 6), G.ARENA.end - Vector2(5, 2))
 				w.emit(World.EV_SPAWN, p.pos.x, p.pos.y, p.slot, 0)
+				_judgement(w, p)
 		return
 	var regen := Upgrades.regen_interval(p.upgrades)
 	if regen > 0.0 and p.hp < p.max_hp:
@@ -57,6 +58,7 @@ static func _update_player(w: World, p: World.Player, dt: float, inp: PackedFloa
 			w.record.use("regen", p.slot)
 	else:
 		p.regen_t = 0.0
+	_tower(w, p, dt)
 	var move := Vector2.ZERO
 	var aim := Vector2.ZERO
 	var bomb_count := -1
@@ -201,9 +203,41 @@ static func _aegis(w: World, p: World.Player) -> void:
 
 
 static func _nova(w: World, p: World.Player) -> void:
-	w.stat_src = Results.SRC_NOVA
 	p.bombs -= 1
 	p.invuln = maxf(p.invuln, 0.8)
+	_blast(w, p)
+
+
+## THE TOWER's refill: while she stands holding the card and fewer than tune.tower_cap charges, a charge comes back
+## after the card's seconds for her level; the clock starts again from its full time at each charge, holds while she
+## is down (she is not updated then) and waits at zero while she is full. Credited to `nova` at each charge.
+static func _tower(w: World, p: World.Player, dt: float) -> void:
+	var every := Upgrades.value(p.upgrades, Upgrades.NOVA, 0.0)
+	if every <= 0.0 or float(p.bombs) >= w.tune.tower_cap:
+		p.tower_t = 0.0
+		return
+	p.tower_t += dt
+	if p.tower_t >= every:
+		p.tower_t = 0.0
+		p.bombs += 1
+		w.record.use("nova", p.slot)
+		w.emit(World.EV_TOWER, p.pos.x, p.pos.y - 6, p.slot, p.bombs)
+
+
+## JUDGEMENT: a wizard who holds the card and has spent a life to rise rises with a nova's blast from where she
+## stands, free (no charge). Credited to `life` at each blast.
+static func _judgement(w: World, p: World.Player) -> void:
+	if Upgrades.level_of(p.upgrades, Upgrades.LIFE) <= 0:
+		return
+	w.record.use("life", p.slot)
+	w.emit(World.EV_JUDGE, p.pos.x, p.pos.y, p.slot, 0)
+	_blast(w, p)
+
+
+## The nova's blast from `p` (what a spent charge does, and what JUDGEMENT's rise does for free), credited to the
+## nova as a damage source.
+static func _blast(w: World, p: World.Player) -> void:
+	w.stat_src = Results.SRC_NOVA
 	w.emit(World.EV_NOVA, p.pos.x, p.pos.y - 6, p.slot, 0)
 	var radius := 150.0
 	for e in w.enemies:
@@ -388,6 +422,7 @@ static func _get_up(w: World, p: World.Player) -> void:
 	p.bombs = maxi(p.bombs, 2)
 	w.emit(World.EV_REVIVE, p.pos.x, p.pos.y, p.slot, -1)
 	w.emit(World.EV_SPAWN, p.pos.x, p.pos.y, p.slot, 0)
+	_judgement(w, p)
 
 
 static func _stand(_w: World, p: World.Player) -> void:

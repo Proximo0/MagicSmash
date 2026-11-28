@@ -19,8 +19,8 @@ func test_levels_get_stronger() -> void:
 
 
 ## Every evolution, of either id, beats its spell's level 5 on worth a second (_worth). A second evolution is checked
-## once its row is built (off Upgrades.UNBUILT: LODESTAR and DIES IRAE tie level 5 until their jobs add their worth
-## to _extra_worth); a first evolution is checked built or not, as it always was.
+## once its row is built (off Upgrades.UNBUILT: LODESTAR ties level 5 until its job adds its worth to _extra_worth); a
+## first evolution is checked built or not, as it always was.
 func test_evolution_beats_max_level() -> void:
 	var checked := 0
 	for sp: int in range(Spells.COUNT):
@@ -38,7 +38,20 @@ func test_evolution_beats_max_level() -> void:
 ## What `sp` deals a second on paper at `lv` (or as evolution `evo`): damage x count / cooldown, plus the worth its
 ## evolution's row adds beyond its casts (_extra_worth).
 static func _worth(sp: int, lv: int, evo: int) -> float:
-	return Spells.damage(sp, lv, evo) * Spells.count(sp, lv, evo) / Spells.cooldown(sp, lv, evo) + _extra_worth(sp, evo)
+	return Spells.damage(sp, lv, evo) * _hits(sp, lv, evo) / Spells.cooldown(sp, lv, evo) + _extra_worth(sp, evo)
+
+
+## The damage multiples a cast of `sp` deals: its count, except a chain, whose jumps each keep `falloff` of the one
+## before (DIES IRAE keeps all of it, the others CHAIN_FALLOFF).
+static func _hits(sp: int, lv: int, evo: int) -> float:
+	var n := Spells.count(sp, lv, evo)
+	if Spells.cast_kind(sp) != "chain":
+		return float(n)
+	var keep := Spells.evo_value(sp, "falloff", evo, Spells.CHAIN_FALLOFF)
+	var sum := 0.0
+	for i: int in range(n):
+		sum += pow(keep, i)
+	return sum
 
 
 ## The worth a second an evolution's row adds that damage x count / cooldown does not see: GREEK FIRE's patches (n a

@@ -800,7 +800,7 @@ func test_the_hermit_is_credited_for_a_gem_whose_xp_it_raised() -> void:
 	assert_eq(w.record.used("wisdom"), 2)
 
 
-func test_the_tower_and_judgement_are_credited_at_the_pick_by_pick_and_by_give() -> void:
+func test_the_tower_and_judgement_give_at_the_pick_by_pick_and_by_give_and_credit_nothing_yet() -> void:
 	for by_give: bool in [false, true]:
 		var w := _world()
 		var p: World.Player = w.players[0]
@@ -820,8 +820,7 @@ func test_the_tower_and_judgement_are_credited_at_the_pick_by_pick_and_by_give()
 				WorldLevels._pick(w, p, idx)
 		assert_eq(p.bombs, bombs + 2, "SWORDS and THE TOWER")
 		assert_eq(p.lives, lives + 1)
-		assert_eq(w.record.used_by(0, "nova"), 1, "THE TOWER's charge (give %s)" % str(by_give))
-		assert_eq(w.record.used_by(0, "life"), 1, "JUDGEMENT's life (give %s)" % str(by_give))
+		assert_eq(w.record.used("nova") + w.record.used("life"), 0, "the pick is not a use: the refill and the blast are (give %s)" % str(by_give))
 
 
 func test_the_star_is_credited_at_a_cast_that_sent_more() -> void:
@@ -935,17 +934,17 @@ func test_each_credit_goes_to_the_seat_whose_card_acted() -> void:
 	for _i: int in range(int((float(Upgrades.CATALOG[Upgrades.REGEN][Upgrades.C_VALUES][2]) + 1.0) / DT)):
 		WorldPlayers._update_player(w, q, DT, PackedFloat32Array())
 	_credited_to_seat_1(w, "regen")
-	# At the pick, by a pick and by a give: THE TOWER and JUDGEMENT.
-	for by_give: bool in [false, true]:
-		w = _world(2)
-		q = w.players[1]
-		for idx: int in [Upgrades.NOVA, Upgrades.LIFE]:
-			if by_give:
-				WorldGrants.give(w, q, idx)
-			else:
-				WorldLevels._pick(w, q, idx)
-		_credited_to_seat_1(w, "nova")
-		_credited_to_seat_1(w, "life")
+	# THE TOWER at a charge it gives back and JUDGEMENT at a rise with a blast, to the seat's own slot.
+	w = _world(2)
+	q = w.players[1]
+	q.upgrades[Upgrades.NOVA] = 1
+	q.upgrades[Upgrades.LIFE] = 1
+	q.bombs = 0
+	q.tower_t = Upgrades.value(q.upgrades, Upgrades.NOVA, 0.0)
+	WorldPlayers._update_player(w, q, DT, PackedFloat32Array())
+	_credited_to_seat_1(w, "nova")
+	WorldPlayers._judgement(w, q)
+	_credited_to_seat_1(w, "life")
 
 
 # ------------------------------------------------------------------------------------------------------- the bots --

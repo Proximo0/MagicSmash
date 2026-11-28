@@ -307,22 +307,20 @@ func test_whirlwind_needs_cleave_at_its_top_and_strength() -> void:
 	assert_true(Upgrades.available({Upgrades.W_CLEAVE: 5, Upgrades.POWER: 1}, Upgrades.E_CLEAVE))
 
 
-## WHIRLWIND strikes at most its `most` foes a swing, the nearest first; CLEAVE has no such cap.
-func test_whirlwind_strikes_only_its_nearest_few() -> void:
+## WHIRLWIND strikes every foe in its reach (its old cap of three went with C5).
+func test_whirlwind_strikes_every_foe_in_its_reach() -> void:
 	var w := _world()
 	var knight := _hero(w, 0, Classes.KNIGHT)
-	var most := int(Spells.evo_value(World.SP_CLEAVE, "most", 1, 0.0))
-	assert_true(most > 0, "WHIRLWIND has no cap")
+	assert_false(Spells.EVOS[World.SP_CLEAVE].has("most"), "WHIRLWIND has no cap (test_cast_dies_tower)")
 	var from := knight.pos + Vector2(0, -4)
 	var orcs: Array[World.Enemy] = []
-	for i: int in range(most + 2):
+	for i: int in range(8):
 		orcs.append(_orc(w, from + Vector2.from_angle(i * 1.3) * (12.0 + 4.0 * i)))
 	w._build_grid()
 	w._cast(knight, World.SP_CLEAVE, Spells.MAX_LEVEL, true, Vector2.RIGHT)
 	for i: int in range(orcs.size()):
-		assert_eq(orcs[i].hp < orcs[i].maxhp, i < most, "orc %d (nearest first)" % i)
-	assert_eq(Spells.evo_value(World.SP_CLEAVE, "most", 1, 0.0), float(most))
-	assert_false(Spells.STATS[World.SP_CLEAVE].has("most"), "CLEAVE itself is capped")
+		assert_true(orcs[i].hp < orcs[i].maxhp, "orc %d is struck" % i)
+	assert_false(Spells.STATS[World.SP_CLEAVE].has("most"), "CLEAVE itself is uncapped too")
 
 
 ## WHIRLWIND swings all the way round with a longer reach and its own numbers, and its event says it is evolved.

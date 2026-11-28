@@ -65,7 +65,7 @@ const STATS: Array = [
 ## r, life: a rune circle's radius and seconds. pull: px/s a circle draws enemies toward its centre.
 ## splinter: splinters a hit throws sideways (Ossuary Lance). heal_every: s between the hearts the light gives the
 ## most hurt hero inside (Consecration). r, arc: a sweep's reach px and width radians (Whirlwind: TAU, a full
-## circle); most: the foes one swing strikes at most, the nearest first. EVIL EYE: `taken` the hex's
+## circle; it strikes every foe in its reach); `most` (none now): the foes one swing strikes at most, the nearest first. EVIL EYE: `taken` the hex's
 ## damage taken, n jumps; a hexed foe bursts when it dies for `burst_share` of its full health within `burst_r` px,
 ## at most `burst_max`. DANSE MACABRE (unbuilt): n blades at `r` px and `n2` more at `r2` px turning the other way.
 ## An empty row: the spell has no evolution.
@@ -87,7 +87,7 @@ const EVOS: Array = [
 	{"name": "CONSECRATION", "desc": "HEALING LIGHT", "passive": "lovers",
 		"cd": 1.8, "dmg": 1.8, "n": 2, "r": 32.0, "life": 3.5, "heal_every": 10.0},
 	{"name": "WHIRLWIND", "desc": "A FULL CIRCLE", "passive": "power",
-		"cd": 0.55, "dmg": 36.0, "n": 1, "r": 60.0, "arc": TAU, "most": 3},
+		"cd": 0.55, "dmg": 24.0, "n": 1, "r": 60.0, "arc": TAU},
 	{"name": "EVIL EYE", "desc": "HEXED BURST", "passive": "devil",
 		"cd": 0.9, "dmg": 8.0, "n": 6, "taken": 0.5, "burst_share": 0.5, "burst_r": 26.0, "burst_max": 40.0},
 	{"name": "DANSE MACABRE", "desc": "A SECOND RING", "passive": "empress",
@@ -95,7 +95,7 @@ const EVOS: Array = [
 ]
 
 ## Second evolutions, per base spell (evolution id 2; EVOS is id 1): the same row shape as EVOS, `{}` for a spell
-## that has none. Read a row of either through evo_row. LODESTAR and DIES IRAE are unbuilt (Upgrades.UNBUILT); GREEK
+## that has none. Read a row of either through evo_row. LODESTAR is unbuilt (Upgrades.UNBUILT); GREEK
 ## FIRE's patch and WINTER VEIL's mist are circles (CIRCLE_FIRE, CIRCLE_VEIL: WorldCastCircles). LODESTAR: bolts
 ## turn after the toughest foe within `hunt` px and deal `big_mul` times to elites and bosses. GREEK FIRE: each
 ## blast leaves a burning patch of `patch_r` px for `patch_life` s that ticks `patch_dmg` each `patch_tick` s.

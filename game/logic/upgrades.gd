@@ -60,7 +60,7 @@ const E_HEX := 42
 const E_BLADES := 43
 ## Rows whose effect is not on main yet: never available (available), never counted in a pair (pairs_with);
 ## WorldGrants.give is the one path past it. Each job that builds a row takes it off this list.
-const UNBUILT: Array[int] = [PRIESTESS, E_LODESTAR, E_DIES]
+const UNBUILT: Array[int] = [PRIESTESS, E_LODESTAR]
 
 ## Row kinds (the `kind` column). A SPELL takes a spell slot and a PASSIVE (an arcana she holds) a passive slot
 ## (World.slot_cap); an INSTANT acts once when taken (no row is one any more: THE TOWER and JUDGEMENT are held); an
@@ -106,11 +106,12 @@ const CATALOG: Array = [
 	["regen", "TEMPERANCE", "HEAL OVER TIME", 6.0, [18.0, 12.0, 8.0], [], PASSIVE, -1],
 	["magnet", "THE MOON", "WIDER XP PULL", 7.0, [1.6, 2.2, 3.0], [], PASSIVE, -1],
 	["wisdom", "THE HERMIT", "MORE XP", 7.0, [1.15, 1.30, 1.50], [], PASSIVE, -1],
-	# THE TOWER: +1 nova charge at each pick (WorldLevels._pick); values are the seconds a charge will take to come
-	# back. The refill and its words NOVAS REFILL come with the job that builds it (docs/stage3_brief.md, C5).
-	["nova", "THE TOWER", "+1 NOVA NOW", 5.0, [75.0, 60.0, 45.0], [], PASSIVE, -1],
-	# JUDGEMENT: +1 life at each pick (WorldLevels._pick). Its blast and its words +1 LIFE, BLAST come with C5.
-	["life", "JUDGEMENT", "+1 LIFE NOW", 4.0, [1.0, 1.0], [], PASSIVE, -1],
+	# THE TOWER: +1 nova charge at each pick (WorldLevels._pick), then a charge comes back after the seconds of its
+	# level while she holds fewer than Tuning's tower_cap (WorldPlayers._tower).
+	["nova", "THE TOWER", "NOVAS REFILL", 5.0, [75.0, 60.0, 45.0], [], PASSIVE, -1],
+	# JUDGEMENT: +1 life at each pick (WorldLevels._pick), and each time she spends a life and rises she rises with a
+	# nova's blast that costs no charge (WorldPlayers._judgement).
+	["life", "JUDGEMENT", "+1 LIFE, BLAST", 4.0, [1.0, 1.0], [], PASSIVE, -1],
 	["w_arcane", "ARCANE BOLT", "AUTO-AIM BOLTS", 9.0, [1.0, 2.0, 3.0, 4.0, 5.0], [], SPELL, 0],
 	["w_fire", "FIREBALL", "BURSTS ON HIT", 9.0, [1.0, 2.0, 3.0, 4.0, 5.0], [], SPELL, 1],
 	["w_frost", "FROST FAN", "SLOWS ENEMIES", 9.0, [1.0, 2.0, 3.0, 4.0, 5.0], [], SPELL, 2],

@@ -43,7 +43,8 @@ static func _handle_events(a: Arena, evs: Array) -> void:
 				# STAR widen them: WorldCastSweep); id 2 flashes as id 1 until a later job gives it a look.
 				var slot := int(ev[4]) & Spells.EVO_SLOT_MASK
 				var sw: Vector3 = ev[3]
-				a.fx.swing(pos, sw.y, sw.x, sw.z, ArenaDrawFx._spell_color(a, World.SP_CLEAVE, slot))
+				var full := sw.z >= PI # WHIRLWIND: the blade turns once round her, a little longer than an arc's flash
+				a.fx.swing(pos, sw.y, sw.x, sw.z, ArenaDrawFx._spell_color(a, World.SP_CLEAVE, slot), 0.26 if full else 0.25)
 				_empress_band(a, pos, int(ev[4]), sw.y, 0.3, sw.x, sw.z) # the gold-green tip of the arc
 			World.EV_HEX:
 				# A hex (WorldCastHex): a throw from the staff's tip or a jump from the slain foe, along a bow of violet
@@ -139,21 +140,34 @@ static func _handle_events(a: Arena, evs: Array) -> void:
 				Sfx.play("explode", -2.0, a._fx_rng.randf_range(0.9, 1.1), 0.05)
 				a._add_shake(3.0)
 				a._decal(pos, Color("1a1020"), BLAST_SCORCH * float(ev[3]) / Spells.stat(World.SP_FIRE, "blast"))
-			World.EV_ZAP:
+			World.EV_ZAP: # ev[4]: the slot, + ZAP_STAR x THE STAR's jumps at the end, + ZAP_EVO x the evolution id
 				var pts: PackedVector2Array = ev[3]
-				a.fx.bolt(pts, a.SPELL_COLORS[World.SP_STORM])
-				var added := mini(int(ev[4]) / World.ZAP_STAR, pts.size() - 1) # the jumps at the end THE STAR added: gold
+				var dies := int(ev[4]) / World.ZAP_EVO == 2 # DIES IRAE: the same white-gold light to the last foe, no fading
+				if dies:
+					ArenaDrawArcana.dies_bolt(a, pts)
+				else:
+					a.fx.bolt(pts, a.SPELL_COLORS[World.SP_STORM])
+				var added := mini((int(ev[4]) % World.ZAP_EVO) / World.ZAP_STAR, pts.size() - 1) # the jumps at the end THE STAR added: gold
 				if added > 0:
 					a.fx.bolt(pts.slice(pts.size() - 1 - added), ArenaDrawFx.STAR_GOLD, 0.2)
+				if dies:
+					continue # its sparks and its sound are dies_bolt's
 				for pt in pts:
 					a.fx.burst(pt, 3, 60.0, 0.2, 1.0, Color.WHITE, Color("ffe84d"), true)
 				Sfx.play("zap", -5.0, a._fx_rng.randf_range(0.9, 1.15), 0.07)
+			World.EV_SLAY:
+				ArenaDrawArcana.dies_slay(a, pos)
+			World.EV_TOWER:
+				ArenaDrawArcana.tower_refill(a, pos, int(ev[3]), int(ev[4]))
+			World.EV_JUDGE:
+				ArenaDrawArcana.judgement_rise(a, pos, int(ev[3]))
 			World.EV_NOVA:
 				var col := G.player_fx(int(ev[3]))
 				a.fx.nova(pos, col)
 				Sfx.play("nova", 0.0, 1.0, 0.1)
 				a._add_shake(9.0)
-				a.screen_flash = Color(col.r, col.g, col.b, 0.55)
+				# JUDGEMENT's rise (EV_JUDGE, same step) keeps the gold column first: a small gold wash, not the nova's
+				a.screen_flash = ArenaDrawArcana.nova_wash(a, col)
 				a._do_hitstop(0.08)
 			World.EV_PICKUP:
 				var k := int(ev[3])
