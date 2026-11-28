@@ -42,6 +42,7 @@ How each system works: read only the section for the system you touch (`grep -n 
   apart) never share a pixel; a tray whose rect a living wizard's body touches fades to `TRAY_GLASS` over `TRAY_FADE` s
   (a layer of its own per seat, hidden while the game is paused or over); the painted hand under a tray is not drawn
   where it would cover any wizard.
+- The shop's list (`TitleScreen._draw_unlocks`) shows `UNLOCK_ROWS_SHOWN` 9 rows of the shelf, scrolls with the cursor (`unlock_top`, `_unlock_window`) and marks hidden rows above and below with a small arrow; mouse picks add `unlock_top`; THE WITCH'S and THE DUELLIST'S DECKs are sold (11 rows).
 - The shop's run options reach every wizard on the run's first step (`World.apply_meta`, `WorldLevels._shop_start`):
   `Upgrades.REDRAWS` and `BANISHES` plus the bought THE SECOND GLANCE and THE BLACK RIBBON, and THE HEAD START's
   `start_level` N: the party starts at level 1 + N (no XP, no stats) and keeps that lead all run, because
@@ -715,8 +716,7 @@ the deeds parts of `profile.gd`, `Sanctum.DEEDS` and `sanctum_view.gd`, `results
   `horde_vigil_star2_4p`). Unlocks
   (content list § 39) are not built: THE STAR opens with the deed LEVEL_5, which is not in `Achievements.LIST` yet,
   so every profile has her; THE EMPRESS opens only with THE DUELLIST'S DECK (`Profile.OPENS` `deck_blades`, on
-  `Profile.UNBUILT`), so every real profile locks her (`locked_rows`, `World.apply_meta`) until the job that sells
-  the deck. Scripted runs, bots and tools have no mask (brief § 4.3) and deal both.
+  sale since job D1), so a profile locks her (`locked_rows`, `World.apply_meta`) until it buys the deck. Scripted runs, bots and tools have no mask (brief § 4.3) and deal both.
 - Use counters (`Results.use`, § 4.4), at the event, never at a hit or once an enemy in a step's loop: `quick` a
   cast whose cooldown THE MAGICIAN shortened (not one the cast floor holds; `_auto_cast`), `lovers` a cast with an
   ally near (`_lovers_near`), `star` a cast that sent more than the spell's own count, `empress` a cast of a spell
@@ -791,9 +791,9 @@ the deeds parts of `profile.gd`, `Sanctum.DEEDS` and `sanctum_view.gd`, `results
   a hex the arena saw EVIL EYE lay: `ArenaDrawEnemies._note_hex`), a ring of motes turning round its feet (the far
   half under the sprite and the room's dark, the near half over both) and a pulse of violet; the eye blinks, and
   flickers out in its last 0.8 s.
-- Unlocks: THE WITCH'S DECK (`deck_hex`) is still on `Profile.UNBUILT`, so every real profile locks HEX and THE
-  DEVIL (`locked_rows`), and EVIL EYE with them, until the job that sells the deck; scripted runs, bots and tools
-  deal them. Tests: `tests/unit/test_cast_hex.gd`.
+- Unlocks: THE WITCH'S DECK (`deck_hex`) is on sale in the shop (job D1; off `Profile.UNBUILT`): bought, it opens HEX
+  and THE DEVIL (`locked_rows`), and EVIL EYE with them; scripted runs, bots and tools deal them regardless. Tests:
+  `tests/unit/test_cast_hex.gd`, `tests/unit/test_unlocks.gd`.
 
 ## GREEK FIRE and WINTER VEIL (stage 3, job C4: the circle kinds FIRE and VEIL)
 - Rows. GREEK FIRE (`Upgrades.E_GREEK` 39, `e_greek`) is FIREBALL's second evolution, with STRENGTH; WINTER VEIL
@@ -888,8 +888,8 @@ the deeds parts of `profile.gd`, `Sanctum.DEEDS` and `sanctum_view.gd`, `results
 - Bots: `SmashBot.PICK_PRIORITY` holds DANSE MACABRE after WHIRLWIND and SPIRIT BLADES after HEX; the pair
   rules and the veteran's plan (`_plan_open`) work for SPIRIT BLADES + THE EMPRESS as built. No movement rule: the
   ring is a close defence, and a kiting bot meets every chaser at the ring's edge, where the blades cut it.
-- A real profile still locks SPIRIT BLADES and THE EMPRESS (THE DUELLIST'S DECK, `deck_blades`, is on
-  `Profile.UNBUILT`); scripted runs, bots and tools deal them. Tests: `tests/unit/test_cast_blades.gd`.
+- A profile locks SPIRIT BLADES and THE EMPRESS until it buys THE DUELLIST'S DECK (`deck_blades`, on sale since
+  job D1); scripted runs, bots and tools deal them. Tests: `tests/unit/test_cast_blades.gd`.
 
 ## The Reading (stage 3, job R1: the rows and the values path)
 - `Readings` (`game/logic/readings.gd`, pure, the data file for the Reading's numbers): `ROWS` is the sixteen Minor Arcana of `docs/content_list.md` § 42 as `[key, name, words, party only, values]`. `deal(rng, open, seats, n)` draws n different open rows with its own rng (a PARTY card only for two seats or more, never a row of `UNBUILT`); `vote(votes, seats)` gives the hand index a table keeps (most votes, seat 1 breaks a tie, -1 abstains, nobody keeps 0).

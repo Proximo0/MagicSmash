@@ -15,6 +15,8 @@ const MENU_STEP := 10
 ## The unlock list's first row and row pitch (_draw_unlocks draws a row there, _buy_unlock bursts on it).
 const UNLOCK_ROW_Y := 135
 const UNLOCK_ROW_STEP := 11
+## How many shop rows fit between the header and the hint; a longer list scrolls with the cursor (_unlock_window).
+const UNLOCK_ROWS_SHOWN := 9
 
 ## The intro, in seconds: the gems light one by one, the lanterns in a wave from the left, the logo is struck
 ## letter by letter and cools to gold, then its own four gems are set. The menu follows at 2.6 as it always has.
@@ -36,6 +38,7 @@ var t := 0.0
 var sel := 0
 var join_sel := 0
 var unlock_sel := 0
+var unlock_top := 0 # the shelf place of the first row shown
 var fx: Fx
 var glow: Node2D
 var fore: Node2D
@@ -98,6 +101,7 @@ func _ready() -> void:
 	if G.title_shop:
 		# From the Sanctum's shopkeeper: straight to the unlocks; back returns to the Sanctum.
 		unlock_sel = 0
+		unlock_top = 0
 		state = S.UNLOCKS
 		t = 4.0
 		dim = 1.0
@@ -621,10 +625,12 @@ func _draw_unlocks(ci: CanvasItem) -> void:
 	PixelFont.draw_centered(ci, "UNLOCKS  -  %d CRYSTALS" % prof.crystals, 240, 122, 1, Color("8bdcff"))
 	menu_items.clear()
 	var shelf := Profile.shelf()
-	for pos in shelf.size():
+	var first := _unlock_window(shelf.size())
+	var last := mini(first + UNLOCK_ROWS_SHOWN, shelf.size())
+	for pos in range(first, last):
 		var i: int = shelf[pos]
 		var row: Array = Profile.META[i]
-		var y := UNLOCK_ROW_Y + pos * UNLOCK_ROW_STEP
+		var y := UNLOCK_ROW_Y + (pos - first) * UNLOCK_ROW_STEP
 		var picked := pos == unlock_sel
 		menu_items.append(Rect2(38, y - 2, 404, 11))
 		if picked:
@@ -632,8 +638,9 @@ func _draw_unlocks(ci: CanvasItem) -> void:
 		var lv := prof.level(row[0])
 		var mx := Profile.max_level(i)
 		PixelFont.draw(ci, row[1], Vector2(44, y), 1, Color("ffd94d") if picked else Color.WHITE)
+		var pips_x := maxi(150, 44 + PixelFont.text_width(row[1], 1) + 5) # a long name (THE DUELLIST'S DECK) pushes them
 		for k in mx:
-			ci.draw_rect(Rect2(150 + k * 7, y + 1, 5, 5), Color("8bdcff") if k < lv else Color("3a2f55"))
+			ci.draw_rect(Rect2(pips_x + k * 7, y + 1, 5, 5), Color("8bdcff") if k < lv else Color("3a2f55"))
 		PixelFont.draw(ci, row[2], Vector2(190, y), 1, Color("b8a8d8"))
 		var why := prof.closed_why(i)
 		var cost := prof.next_cost(i)
@@ -641,7 +648,27 @@ func _draw_unlocks(ci: CanvasItem) -> void:
 		var pc := Color("8bff9e") if why == Profile.WHY_MAX else (Color("b8a8d8") if why != "" else
 			(Color("8bdcff") if cost <= prof.crystals else Color("ff7a8a")))
 		PixelFont.draw(ci, price, Vector2(436 - PixelFont.text_width(price, 1), y), 1, pc)
+	var mark := Color("8bdcff", 0.5 + 0.3 * sin(t * 5.0))
+	if first > 0:
+		_unlock_mark(ci, Vector2(436, 122), -1.0, mark)
+	if last < shelf.size():
+		_unlock_mark(ci, Vector2(436, 238), 1.0, mark)
 	Glyphs.draw_hint_centered(ci, 240, 236, UNLOCKS_HINT, Glyphs.table_family(), Color(1, 1, 1, 0.5))
+
+## The first shelf place shown: unlock_top moves only as far as the cursor needs, so the window scrolls with it.
+func _unlock_window(n: int) -> int:
+	unlock_top = clampi(unlock_top, 0, maxi(0, n - UNLOCK_ROWS_SHOWN))
+	if unlock_sel < unlock_top:
+		unlock_top = unlock_sel
+	elif unlock_sel >= unlock_top + UNLOCK_ROWS_SHOWN:
+		unlock_top = unlock_sel - UNLOCK_ROWS_SHOWN + 1
+	return unlock_top
+
+## A small pixel arrow (5 wide, 3 high) at `at`: up for dir -1, down for 1; rows are hidden that way.
+func _unlock_mark(ci: CanvasItem, at: Vector2, dir: float, c: Color) -> void:
+	for k in 3:
+		var w := 1 + 2 * (k if dir < 0.0 else 2 - k)
+		ci.draw_rect(Rect2(at.x - (w - 1) / 2, at.y + k, w, 1), c)
 
 ## `pos` is a place on the shelf (Profile.shelf), as unlock_sel and menu_items count them.
 func _buy_unlock(pos: int) -> void:
@@ -652,7 +679,7 @@ func _buy_unlock(pos: int) -> void:
 	if Save.profile.buy(i):
 		Save.write()
 		Sfx.play("powerup")
-		fx.burst(Vector2(240, UNLOCK_ROW_Y + pos * UNLOCK_ROW_STEP), 20, 90.0, 0.5, 1.0, Color.WHITE, Color("8bdcff"), true)
+		fx.burst(Vector2(240, UNLOCK_ROW_Y + (pos - unlock_top) * UNLOCK_ROW_STEP), 20, 90.0, 0.5, 1.0, Color.WHITE, Color("8bdcff"), true)
 	else:
 		Sfx.play("hurt", -6.0)
 		var why := Save.profile.closed_why(i)
@@ -1208,8 +1235,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			if tap:
 				for i in menu_items.size():
 					if menu_items[i].has_point(tap_pos):
-						unlock_sel = i
-						_buy_unlock(i)
+						unlock_sel = unlock_top + i
+						_buy_unlock(unlock_sel)
 				return
 			if dev != -99:
 				_buy_unlock(unlock_sel)
@@ -1269,6 +1296,7 @@ func _activate(item: String, dev: int) -> void:
 			state = S.HOWTO
 		"UNLOCKS":
 			unlock_sel = 0
+			unlock_top = 0
 			state = S.UNLOCKS
 		"CARDS":
 			album.open()
