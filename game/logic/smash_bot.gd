@@ -1294,6 +1294,17 @@ func _plan_score(idx: int, lv: int, levels: Dictionary) -> float:
 	return float(PASSIVE_TASTE.get(Upgrades.key(idx), 10.0))
 
 
+## True when row `need`, a requirement of evolution `e`, can still be dealt to a wizard with `levels`: THE EMPRESS
+## comes only to a wizard who holds an area spell (Upgrades.held_needs), which she does now or will once she takes
+## `e`'s own spell, as the plan does. Every other row can.
+static func _dealable(levels: Dictionary, need: int, e: int) -> bool:
+	if Upgrades.held_needs(levels, need):
+		return true
+	var with_spell := levels.duplicate()
+	with_spell[Upgrades.evolves(e)] = maxi(1, Upgrades.level_of(levels, Upgrades.evolves(e)))
+	return Upgrades.held_needs(with_spell, need)
+
+
 ## True if row `e` is an evolution a wizard with `levels` may still plan for: built, and no evolution of its spell
 ## taken (one taken shuts the other).
 static func _plan_open(levels: Dictionary, e: int) -> bool:
@@ -1313,7 +1324,7 @@ func _plan_target(levels: Dictionary) -> int:
 			var need: int = int(r[1])
 			# A row it can never be offered (a class weapon it does not hold: WHIRLWIND's CLEAVE) is out of reach.
 			if Upgrades.max_level(int(r[0])) < need or (Upgrades.level_of(levels, int(r[0])) == 0
-					and not Upgrades._requirements_met(levels, int(r[0]))):
+					and not (Upgrades._requirements_met(levels, int(r[0])) and _dealable(levels, int(r[0]), e))):
 				reachable = false
 				break
 			progress += minf(1.0, float(Upgrades.level_of(levels, int(r[0]))) / float(maxi(1, need)))

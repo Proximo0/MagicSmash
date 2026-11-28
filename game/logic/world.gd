@@ -63,11 +63,11 @@ const PH_FIGHT := 1
 const PH_GAMEOVER := 3
 
 # Events: [code, x, y, a, b]
-const EV_CAST := 0
+const EV_CAST := 0 # a spell leaves a staff: at its tip, a = spell, b = slot (+ CAST_STAR when THE STAR added to the cast)
 const EV_HIT := 1
 const EV_DIE := 2
-const EV_EXPLODE := 3 # a blast: a = its radius in px as the World hit with it (THE EMPRESS widens it), b = slot
-const EV_ZAP := 4
+const EV_EXPLODE := 3 # a blast: a = its radius in px as the World hit with it (THE EMPRESS widens it), b = slot (+ AREA_PLAIN x the radius without her)
+const EV_ZAP := 4 # lightning: a = its points, b = slot (+ ZAP_STAR x the jumps at its end THE STAR added)
 const EV_NOVA := 5
 const EV_PICKUP := 6
 const EV_HURT := 7
@@ -84,7 +84,7 @@ const EV_SPAWN := 18
 const EV_POWERUP := 19
 const EV_BOSSDIE := 20
 const EV_GAMEOVER := 21
-const EV_FROST := 22 # a frost hit: a = 0 for a shard that slowed a foe, else a frost burst's radius in px (COMET RAIN; THE EMPRESS widens it)
+const EV_FROST := 22 # a frost hit: a = 0 for a shard that slowed a foe, else a frost burst's radius in px (COMET RAIN; THE EMPRESS widens it), b = 0 (widened: slot + AREA_PLAIN x the radius without her)
 const EV_SCORE := 23
 const EV_LEVELUP := 24
 const EV_PICK := 25
@@ -99,7 +99,7 @@ const EV_VICTORY := 33 # the Archlich fell and the run is won: a = slot of the w
 const EV_RESULTS := 34 # just before EV_GAMEOVER: a = the run's Results.to_dict() for the results screen
 const EV_RAISE := 35 # a bone priest raises the dead: at its position, a = how many
 const EV_OMEN := 36 # a horde omen begins (Lore.OMENS): at its centre, a = omen index, b = ring radius (0: from the doors)
-const EV_RUNE := 37 # a circle is laid: at its centre, a = radius, b = slot + Spells.evo_bits(evolution id) + 16 x Spells.CIRCLE_* kind (+ 8 evolved, + 4 more for id 2)
+const EV_RUNE := 37 # a circle is laid: at its centre, a = radius, b = slot + Spells.evo_bits(evolution id) + 16 x Spells.CIRCLE_* kind (+ 8 evolved, + 4 more for id 2; + AREA_PLAIN x the radius without THE EMPRESS)
 const EV_CARD := 38 # a wizard picked up a monster card: a = Cards index, b = slot (+ 8 if it came from an urn)
 const EV_URN := 39 # an urn shattered: at its position, a = what fell out (URN_* below)
 const EV_LULL := 40 # a Lich fell and the lull begins: at the party's centre, a = its seconds
@@ -116,7 +116,7 @@ const EV_PHASE := 49 # a boss turns a phase (Bosses.phase_turn): at the boss, a 
 const EV_SKILL := 50 # a hero's class skill (not the NOVA, which is EV_NOVA): at the hero, a = slot, b = Classes.SK_*
 const EV_HEAL := 51 # a hero is healed by a skill or a light: at the hero, a = slot, b = hearts
 const EV_BURST := 52 # a JUSTICE burst: at the slain foe, a = radius, b = slot
-const EV_SWEEP := 53 # a CLEAVE: at the hero, a = Vector3(the arc's middle angle in rad, its reach in px, half its arc in rad) as swung (THE EMPRESS, THE STAR), b = slot + Spells.evo_bits(evolution id) (+ 8 evolved: WHIRLWIND)
+const EV_SWEEP := 53 # a CLEAVE: at the hero, a = Vector3(the arc's middle angle in rad, its reach in px, half its arc in rad) as swung (THE EMPRESS, THE STAR), b = slot + Spells.evo_bits(evolution id) (+ 8 evolved: WHIRLWIND; + AREA_PLAIN x the reach without THE EMPRESS)
 const EV_HEX := 54 # a hex (WorldCastHex): at the foe a throw or a jump lands on, or at the slain foe that bursts; a = Vector3(from x, from y, radius): a throw comes from the staff's tip and a jump from the slain foe (radius 0), a burst has its centre and its radius in px as the World hit with it (THE EMPRESS's in it); b = slot + Spells.evo_bits(evolution id) + WorldCastHex.HEX_KIND_STEP x WorldCastHex.HEX_* kind
 ## What an urn held. A card from an urn is a PK_CARD whose value is the Cards index + URN_CARD.
 const URN_DUST := 0
@@ -204,8 +204,23 @@ const W_BOSS_METER := 18
 const W_READING := 19
 const W_FLOATS := 20
 
-## Floats per rune circle in snapshot()["r"]: x, y, radius, age s, lifetime s, owner slot, evolution id, kind.
+## Floats per rune circle in snapshot()["r"]: x, y, radius, age s, lifetime s, owner slot (+ AREA_PLAIN x its radius
+## without THE EMPRESS when she widened it), evolution id, kind.
 const RUNE_FLOATS := 8
+## A shot row of snapshot()["s"] is kind, x, y, vx, vy and its owner column: the caster's slot (SHOT_SLOT_MASK), +
+## SHOT_STAR for a missile THE STAR added (it flies at a foe of its own: WorldCastBolts._cast_bolts), + SHOT_WIDE while
+## a splinter flies the stretch THE EMPRESS added to its flight (Shot.wide). The width is as it was.
+const SHOT_SLOT_MASK := 3
+const SHOT_STAR := 4
+const SHOT_WIDE := 8
+## THE EMPRESS's band, the reach she adds: an area event (EV_EXPLODE, EV_FROST, EV_RUNE, EV_SWEEP) carries the size
+## with her in its a and adds AREA_PLAIN x the size without her (whole px) to its b, as a circle row adds it to its
+## owner column; nothing is added when she did not widen it, so the event is as it always was (WorldCasting._band_bits).
+const AREA_PLAIN := 1024
+## EV_CAST's b: the caster's slot, + CAST_STAR when THE STAR added to the cast (it sent more than the spell's own
+## count: the staff's star glint). EV_ZAP's b: the caster's slot, + ZAP_STAR x the jumps at the chain's end she added.
+const CAST_STAR := 4
+const ZAP_STAR := 4
 ## Floats per shrine in snapshot()["sh"] (WorldShrines.snapshot_shrines): kind, x, y, life s, charge fraction (a team
 ## shrine: its pot / price), cost, wizards still needed.
 const SHRINE_FLOATS := 7
@@ -1014,10 +1029,10 @@ func snapshot() -> Dictionary:
 			e.status | (STATUS_CLOAK if e.cloak else 0) | (STATUS_TURN if e.turn > 0.0 else 0)])
 	var sh := PackedFloat32Array()
 	for s in shots:
-		sh.append_array([s.kind, s.pos.x, s.pos.y, s.vel.x, s.vel.y, s.owner])
+		sh.append_array([s.kind, s.pos.x, s.pos.y, s.vel.x, s.vel.y, WorldCastBolts._owner_column(s)])
 	var rn := PackedFloat32Array()
 	for c: Rune in runes:
-		rn.append_array([c.pos.x, c.pos.y, c.r, c.age, c.life, c.owner, float(c.evo), c.kind])
+		rn.append_array([c.pos.x, c.pos.y, c.r, c.age, c.life, c.owner + AREA_PLAIN * roundi(c.plain), float(c.evo), c.kind])
 	var es := PackedFloat32Array()
 	for s in eshots:
 		es.append_array([s.kind, s.pos.x, s.pos.y, s.vel.x, s.vel.y])

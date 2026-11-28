@@ -86,8 +86,10 @@ static func _place_circles(w: World, p: World.Player, sp: int, lv: int, evo: int
 		rn.evo = evo
 		rn.pull = Spells.evo_value(sp, "pull", evo, 0.0)
 		rn.kind = kind
+		rn.plain = radius / WorldCasting._area(p) if WorldCasting._area(p) > 1.0 else 0.0 # THE EMPRESS's band: plain..r
 		w.runes.append(rn)
-		w.emit(World.EV_RUNE, rn.pos.x, rn.pos.y, rn.r, p.slot + Spells.evo_bits(evo) + 16 * kind)
+		w.emit(World.EV_RUNE, rn.pos.x, rn.pos.y, rn.r, p.slot + Spells.evo_bits(evo) + 16 * kind
+			+ WorldCasting._band_bits(rn.plain, WorldCasting._area(p)))
 	return centres.size()
 
 

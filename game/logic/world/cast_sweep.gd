@@ -68,5 +68,6 @@ static func _cast_sweep(w: World, p: World.Player, sp: int, lv: int, evo: int, d
 		var e: World.Enemy = h[1]
 		var to := e.pos - from
 		WorldEnemies._damage_enemy(w, e, dmg, p.slot, (to / maxf(to.length(), 0.01)) * Spells.SWEEP_KNOCK * knock)
-	w.emit(World.EV_SWEEP, from.x, from.y, Vector3(dir.angle(), reach, half), p.slot + Spells.evo_bits(evo))
+	w.emit(World.EV_SWEEP, from.x, from.y, Vector3(dir.angle(), reach, half), p.slot + Spells.evo_bits(evo)
+		+ WorldCasting._band_bits(Spells.level_value(sp, "r", lv, evo), WorldCasting._area(p)))
 	return n

@@ -21,12 +21,10 @@ static func _draw_hud(a: Arena) -> void:
 	for slot in 4:
 		var x: float = PANEL_X[slot] + PANEL_PAD
 		var col := G.player_color(slot)
-		if not a.vp.has(slot):
-			if not a.game_over and int(a.time * 2.0) % 2 == 0:
-				PixelFont.draw(ci, "P%d" % (slot + 1), Vector2(x, 2), 1, col.darkened(0.5))
+		if seat_tag(a.vp, slot) == "":
 			continue
 		var p: Dictionary = a.vp[slot]
-		PixelFont.draw(ci, ("A%d" if p.get("ai", false) else "P%d") % (slot + 1), Vector2(x, 2), 1, col, dark) # A: an apprentice
+		PixelFont.draw(ci, seat_tag(a.vp, slot), Vector2(x, 2), 1, col, dark) # A: an apprentice
 		PixelFont.draw(ci, "%07d" % p.score, Vector2(x + 18, 2), 1, Color("fff6e0"), dark)
 		vitals(a, ci, slot, x, p, dark)
 		build(a, ci, slot, x, p, dark)
@@ -79,6 +77,15 @@ static func _draw_hud(a: Arena) -> void:
 		ArenaResultsView._draw_game_over(a, ci)
 	elif a.paused:
 		ArenaResultsView._draw_pause(a, ci)
+
+
+## What a seat's panel is headed with: P1 for a human's, A1 for an apprentice's, nothing for an empty seat (seats are
+## taken in the lobby: none joins a run, so an empty seat stays empty). `seats` is the arena's view of the wizards.
+static func seat_tag(seats: Dictionary, slot: int) -> String:
+	if not seats.has(slot):
+		return ""
+	var p: Dictionary = seats[slot]
+	return ("A%d" if p.get("ai", false) else "P%d") % (slot + 1)
 
 
 ## A seat's vitals in its panel (content from `x`): hearts, lives (small hats) and nova charges (stars) on the

@@ -17,6 +17,9 @@ const FIELDS: Array = [
 	["auto_aim_range", 200.0, 40.0, 480.0, 10.0, "Casting", "Spells auto-aim at the nearest enemy within this range, px, unless the player aims."],
 	["star_sweep_arc", 0.5, 0.0, 2.0, 0.05, "Casting", "THE STAR: a sweep (CLEAVE) sends no missiles; its arc grows by this share of itself for each one instead."],
 	["devil_hearts", 4.0, 0.0, 10.0, 1.0, "Casting", "THE DEVIL: the most missing hearts her damage bonus counts (each adds her level's share, Upgrades.CATALOG)."],
+	["star_seek_range", 200.0, 40.0, 480.0, 10.0, "Casting", "THE STAR: a missile she adds to a bolt cast flies at a foe of its own within this many px of the staff (and within the bolt's flight)."],
+	["star_seek_height", 120.0, 20.0, 300.0, 5.0, "Casting", "THE STAR: her missiles seek only foes within this many px above or below the staff (the screen is 270 tall), so none dives at a foe the player cannot see."],
+	["star_seek_foes", 48.0, 4.0, 300.0, 4.0, "Casting", "THE STAR: the most foes one volley's search looks at for her missiles' foes (nearest rings first)."],
 	["horde_start_budget", 0.0, 0.0, 100.0, 1.0, "Spawning", "Spawn budget the horde starts with, so the first enemies come at once."],
 	["horde_rate_base", 1.5, 0.0, 40.0, 0.1, "Spawning", "Spawn budget earned per second at the start of a run (a goblin costs 1, an orc 9)."],
 	["horde_rate_per_min", 5.0, 0.0, 20.0, 0.1, "Spawning", "Spawn budget per second added for each minute survived."],
@@ -138,6 +141,9 @@ var spell_cd_mul: float
 var auto_aim_range: float
 var star_sweep_arc: float
 var devil_hearts: float
+var star_seek_range: float
+var star_seek_height: float
+var star_seek_foes: float
 var horde_start_budget: float
 var horde_rate_base: float
 var horde_rate_per_min: float

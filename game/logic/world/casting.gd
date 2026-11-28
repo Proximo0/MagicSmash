@@ -160,7 +160,7 @@ static func _cast(w: World, p: World.Player, sp: int, lv: int, evo: int, dir: Ve
 		w.record.use("empress", p.slot)
 	if WorldEnemies._devil_mul(w, p) > 1.0:
 		w.record.use("devil", p.slot) # THE DEVIL: credited at a cast she makes hurt, never at a hit
-	w.emit(World.EV_CAST, tip.x, tip.y, sp, p.slot)
+	w.emit(World.EV_CAST, tip.x, tip.y, sp, p.slot + (World.CAST_STAR if sent > n else 0))
 
 
 ## THE STAR (docs/stage3_brief.md § 4.5): the missiles `p` adds to every cast at her level (Upgrades.CATALOG: 1 / 2),
@@ -181,12 +181,18 @@ static func _area(p: World.Player) -> float:
 	return Upgrades.value(p.upgrades, Upgrades.EMPRESS, 1.0)
 
 
+## What an area event's b (and a circle row's owner column) adds for THE EMPRESS's band: World.AREA_PLAIN x the area's
+## size without her, `plain` px rounded, when her `area` widened it; 0 without her (the event is as it always was).
+static func _band_bits(plain: float, area: float) -> int:
+	return World.AREA_PLAIN * roundi(plain) if area > 1.0 else 0
+
+
 ## True when a cast of `sp` (evolution `evo`) has an area THE EMPRESS widens: a rune circle, a candle's light, a
-## sweep or a hex (its jump, EVIL EYE's burst), or bolts that blast, burst into frost or throw splinters. A chain's
-## jumps and a plain bolt have none.
+## sweep, a hex (its jump, EVIL EYE's burst) or the spirit blades' rings (never cast: Upgrades.AREA_ROWS reads it
+## for her deal), or bolts that blast, burst into frost or throw splinters. A chain's jumps and a plain bolt have none.
 static func _has_area(sp: int, evo: int) -> bool:
 	match Spells.cast_kind(sp):
-		"rune", "candle", "sweep", "hex":
+		"rune", "candle", "sweep", "hex", "blades":
 			return true
 		"bolt":
 			return Spells.bolt_value(sp, "blast", evo, 0.0) > 0.0 or Spells.evo_value(sp, "burst", evo, 0.0) > 0.0 \

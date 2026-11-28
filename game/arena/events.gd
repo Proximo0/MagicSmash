@@ -7,6 +7,16 @@ const HURT_PITCH := [1.0, 1.15, 0.87, 1.3] ## the hurt sound by seat: a table he
 ## The scorch a plain FIREBALL's blast (Spells.STATS "blast") leaves on the floor, px; a blast THE EMPRESS widens
 ## leaves one as much wider (EV_EXPLODE carries the radius the World used).
 const BLAST_SCORCH := 10.0
+## Words that pop (a card that changes how spells look: THE STAR, THE EMPRESS) pop for this many seconds.
+const POP_LIFE := 0.5
+## EV_RUNE's b holds the circle's kind in the bits after its slot and evolution bits (x16) and, past them, THE EMPRESS's
+## band (World.AREA_PLAIN): this masks the kind out.
+const RUNE_KIND_MASK := 63
+## At the pick, an area of hers pulses out this many px past its edge, in this long.
+const PULSE_REACH := 14.0
+const PULSE_LIFE := 0.45
+## THE STAR's and THE EMPRESS's pick words start this many px higher, clear of the wizard walking on.
+const WORDS_LIFT := 12.0
 
 static func _handle_events(a: Arena, evs: Array) -> void:
 	for ev in evs:
@@ -14,8 +24,11 @@ static func _handle_events(a: Arena, evs: Array) -> void:
 		match int(ev[0]):
 			World.EV_CAST:
 				var sp := int(ev[3])
-				var col := ArenaDrawFx._spell_color(a, sp, int(ev[4]))
-				a.fx.cast_flash(pos, col, int(ev[4]))
+				var cslot := int(ev[4]) & World.SHOT_SLOT_MASK # EV_CAST's b: the slot, + CAST_STAR (THE STAR added to the cast)
+				var col := ArenaDrawFx._spell_color(a, sp, cslot)
+				a.fx.cast_flash(pos, col, cslot)
+				if int(ev[4]) & World.CAST_STAR != 0:
+					a.fx.star_glint(pos, cslot)
 				match sp:
 					World.SP_ARCANE: Sfx.play("shoot_arcane", -6.0, 1.0, 0.06)
 					World.SP_FIRE: Sfx.play("shoot_fire", -3.0, 1.0, 0.08)
@@ -31,6 +44,7 @@ static func _handle_events(a: Arena, evs: Array) -> void:
 				var slot := int(ev[4]) & Spells.EVO_SLOT_MASK
 				var sw: Vector3 = ev[3]
 				a.fx.swing(pos, sw.y, sw.x, sw.z, ArenaDrawFx._spell_color(a, World.SP_CLEAVE, slot))
+				_empress_band(a, pos, int(ev[4]), sw.y, 0.3, sw.x, sw.z) # the gold-green tip of the arc
 			World.EV_HEX:
 				# A hex (WorldCastHex): a throw from the staff's tip or a jump from the slain foe, along a bow of violet
 				# motes that closes on the foe; EVIL EYE's burst, an eye thrown open as wide as the World hit. ev[4]: the
@@ -85,7 +99,8 @@ static func _handle_events(a: Arena, evs: Array) -> void:
 				# GREEK FIRE's patch catches with a soft fwoomp: a ring of flame out to its edge and embers thrown up.
 				# WINTER VEIL's mist settles on her with a glassy chime: a ring of frost out to its edge and snow.
 				var evo := Spells.bits_evo(int(ev[4])) > 0
-				var kind := int(ev[4]) >> 4
+				_empress_band(a, pos, int(ev[4]), float(ev[3]), 0.5)
+				var kind := (int(ev[4]) >> 4) & RUNE_KIND_MASK
 				if kind == Spells.CIRCLE_CANDLE:
 					a.fx.ring(pos, float(ev[3]) * 0.4, float(ev[3]), 0.3, ArenaDrawFx._spell_color(a, World.SP_CANDLE, 0), 1.0)
 				elif kind == Spells.CIRCLE_FIRE:
@@ -120,12 +135,16 @@ static func _handle_events(a: Arena, evs: Array) -> void:
 				a._decal(pos + Vector2(0, 4), gc[clampi(t, 0, gc.size() - 1)], 4.0 if t != World.ORC else 7.0)
 			World.EV_EXPLODE: # ev[3]: the blast's radius as the World hit with it (THE EMPRESS widens it)
 				a.fx.explosion(pos, float(ev[3]))
+				_empress_band(a, pos, int(ev[4]), float(ev[3]), 0.55) # blooms out past the old edge
 				Sfx.play("explode", -2.0, a._fx_rng.randf_range(0.9, 1.1), 0.05)
 				a._add_shake(3.0)
 				a._decal(pos, Color("1a1020"), BLAST_SCORCH * float(ev[3]) / Spells.stat(World.SP_FIRE, "blast"))
 			World.EV_ZAP:
 				var pts: PackedVector2Array = ev[3]
 				a.fx.bolt(pts, a.SPELL_COLORS[World.SP_STORM])
+				var added := mini(int(ev[4]) / World.ZAP_STAR, pts.size() - 1) # the jumps at the end THE STAR added: gold
+				if added > 0:
+					a.fx.bolt(pts.slice(pts.size() - 1 - added), ArenaDrawFx.STAR_GOLD, 0.2)
 				for pt in pts:
 					a.fx.burst(pt, 3, 60.0, 0.2, 1.0, Color.WHITE, Color("ffe84d"), true)
 				Sfx.play("zap", -5.0, a._fx_rng.randf_range(0.9, 1.15), 0.07)
@@ -393,7 +412,18 @@ static func _handle_events(a: Arena, evs: Array) -> void:
 				Sfx.play("level_up", -2.0)
 			World.EV_PICK:
 				var col := G.player_fx(int(ev[3]))
-				a.fx.text(pos, Classes.card_name(int(a.vp.get(int(ev[3]), {}).get("cls", 0)), int(ev[4])) + "!", col, 1.4, 1)
+				var pop := POP_LIFE if int(ev[4]) == Upgrades.EMPRESS or int(ev[4]) == Upgrades.STAR else 0.0
+				# THE STAR's words are her gold and THE EMPRESS's her crown's gold: they tie to the shots and bands that follow.
+				if int(ev[4]) == Upgrades.STAR:
+					col = ArenaDrawFx.STAR_GOLD
+				elif int(ev[4]) == Upgrades.EMPRESS:
+					col = ArenaDrawFx.EMPRESS_GOLD
+				a.fx.text(pos - Vector2(0, WORDS_LIFT if pop > 0.0 else 0.0), Classes.card_name(int(a.vp.get(int(ev[3]), {}).get("cls", 0)), int(ev[4])) + "!", col, 1.4, 1, pop)
+				if int(ev[4]) == Upgrades.STAR:
+					a.fx.star_pick[int(ev[3])] = a.fx.clock # her glints are big and bright for the first seconds
+					a.fx.star_glint(pos + Vector2(0, 8), int(ev[3]))
+				elif int(ev[4]) == Upgrades.EMPRESS:
+					_empress_pulse(a, int(ev[3]), pos + Vector2(0, 14))
 				a.fx.sparkle(pos + Vector2(0, 10), col, 16)
 				if a.time - a._pick_sfx_t > 0.12:
 					a._pick_sfx_t = a.time # four wizards picking at once play it once
@@ -416,6 +446,30 @@ static func _handle_events(a: Arena, evs: Array) -> void:
 				a.fx.burst(pos, 6, 70.0, 0.35, 1.0, Color.WHITE, a.SPELL_COLORS[World.SP_FROST], true)
 				if float(ev[3]) > 0.0:
 					a.fx.ring(pos, 0.4, float(ev[3]), 0.3, a.SPELL_COLORS[World.SP_FROST], 2.0)
+					_empress_band(a, pos, int(ev[4]), float(ev[3]), 0.4)
+
+
+## THE EMPRESS's band for an area event whose b is `b`: from the edge without her (b / World.AREA_PLAIN, whole px) out to
+## `reach`, the edge with her; nothing when she did not widen it. `life` s; a sweep gives its arc (`ang`, `half`).
+static func _empress_band(a: Arena, pos: Vector2, b: int, reach: float, life: float, ang := 0.0, half := PI) -> void:
+	var plain := float(b / World.AREA_PLAIN)
+	if plain <= 0.0 or plain >= reach:
+		return
+	a.fx.band(pos, plain, reach, life, ArenaDrawFx.EMPRESS_GREEN, ArenaDrawFx.EMPRESS_GOLD, ang, half)
+
+
+## Taking THE EMPRESS: every area of `slot`'s on the screen (her circles and lights) pulses outward once, from its
+## edge, its band blooming with it.
+static func _empress_pulse(a: Arena, slot: int, feet: Vector2) -> void:
+	# A crown of her colours spreads from the wizard first, so the pick shows even with no area of hers on screen.
+	a.fx.ring(feet, 4.0, PULSE_REACH * 2.5, PULSE_LIFE * 1.5, ArenaDrawFx.EMPRESS_GOLD, 2.0)
+	a.fx.ring(feet, 2.0, PULSE_REACH * 1.8, PULSE_LIFE * 1.8, ArenaDrawFx.EMPRESS_GREEN, 2.0)
+	for c: Array in a.vr:
+		if int(c[4]) != slot:
+			continue
+		var r := float(c[1])
+		a.fx.ring(c[0], r, r + PULSE_REACH, PULSE_LIFE, ArenaDrawFx.EMPRESS_GOLD, 2.0)
+		a.fx.ring(c[0], r * 0.8, r + PULSE_REACH * 0.5, PULSE_LIFE * 1.3, ArenaDrawFx.EMPRESS_GREEN, 1.0)
 
 
 ## Books the run in the profile (and on Steam, on the host) with what it earned: the one path for a game over, a

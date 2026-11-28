@@ -12,6 +12,14 @@ const TEXT_LIFE := 1.2
 const TEXT_LIFE_SCALE := 0.8
 const TEXT_MERGE := 64.0
 const TEXT_RISE := 10.0
+## Words that would land on other words or on a wizard stack above them, TEXT_GAP px clear, trying TEXT_STACK times;
+## they are drawn on a child TEXT_Z above every sprite of the arena (the wizards, the shots), not under them.
+const TEXT_GAP := 1.0
+const TEXT_STACK := 8
+const TEXT_Z := 1
+## Words that pop (a card that changes how areas look: THE EMPRESS): for their first seconds a halo TEXT_POP_HALO px
+## out in their colour, and a flash to white.
+const TEXT_POP_HALO := 2.0
 ## A lightning bolt jumps through this many jagged shapes while it lives.
 const BOLT_SHAPES := 3
 ## Deaths pile up in `_dying` and drain at DEATH_DRAIN a second. Past DEATH_CALM a death is only its puff, so a
@@ -36,12 +44,27 @@ class P:
 var parts: Array[P] = []
 var rings: Array = []    # [pos, r0, r1, life, max, color, width]
 var bolts: Array = []    # [shapes (each an Array of PackedVector2Array), life, max, color, nodes]
-var texts: Array = []    # [pos, text, color, life, max, scale]
+var texts: Array = []    # [pos, text, color, life, max, scale, seconds it pops for]
 var flashes: Array = []  # [pos, radius, life, max, color]
 var anims: Array = []    # sprite effects that play once: [frames (atlas places), pos, vel, life, max, color, additive]
 var marks: Array = []    # glowing marks on the floor, drawn by `draw_floor`: [atlas place, pos, life, max, color]
 var pillars: Array = []  # columns of light: [pos, life, max, color]
 var swings: Array = []   # a CLEAVE's arc flash: [pos, radius, middle angle, half width, life, max, color]
+## THE EMPRESS's bands, the reach she adds to a blast, a burst, a circle's laying or a sweep, blooming out past the old
+## edge: [pos, edge without her, edge with her, life, max, middle angle, half width (PI or more: the whole ring),
+## fill colour, edge colour].
+var bands: Array = []
+## THE STAR's glints at a staff: [pos, life, max, size px, bright]. `clock` counts the seconds the fx has run, and
+## `star_pick` holds when each wizard (by slot) last took THE STAR: her glints are big and bright for STAR_FRESH s after.
+var glints: Array = []
+var clock := 0.0
+var star_pick := {}
+const STAR_FRESH := 4.0
+const GLINT_LIFE := 0.22
+const GLINT_SIZE := 8.0
+const GLINT_SIZE_FRESH := 15.0
+## A band's outer edge runs out from the old edge to the new one over this share of its life, then holds and fades.
+const BAND_BLOOM := 0.45
 ## Points per radian of half width a swing's arcs are drawn with (at least 16).
 const SWING_POINTS := 18.0
 ## Where spells were cast since the arena last looked (it raises the caster's arm and flares the staff):
@@ -57,6 +80,8 @@ var calm := false
 ## ArenaLighting); glowing fx and the floating words keep their own colour.
 var shade := Color.WHITE
 var add_layer: Node2D
+## The floating words' own layer: in the arena (calm) it sits TEXT_Z over every sprite, elsewhere just over the fx.
+var words_layer: Node2D
 var rng := RandomNumberGenerator.new()
 var _dying := 0.0
 
@@ -70,6 +95,10 @@ func _ready() -> void:
 		var t0 := Time.get_ticks_usec()
 		_draw_add()
 		PerfMeter.since("fx_draw_add", t0))
+	words_layer = Node2D.new()
+	words_layer.z_index = TEXT_Z if calm else 0
+	add_child(words_layer)
+	words_layer.draw.connect(_draw_words)
 
 func _process(delta: float) -> void:
 	var t0 := Time.get_ticks_usec()
@@ -77,6 +106,10 @@ func _process(delta: float) -> void:
 	PerfMeter.since("fx_process", t0)
 
 func _step(delta: float) -> void:
+	clock += delta
+	for g in glints:
+		g[1] -= delta
+	glints = glints.filter(func(g: Array) -> bool: return g[1] > 0.0)
 	for p in parts:
 		p.life -= delta
 		p.vel *= maxf(0.0, 1.0 - p.drag * delta)
@@ -109,11 +142,16 @@ func _step(delta: float) -> void:
 	for w in swings:
 		w[4] -= delta
 	swings = swings.filter(func(w: Array) -> bool: return w[4] > 0.0)
+	for b in bands:
+		b[3] -= delta
+	bands = bands.filter(func(b: Array) -> bool: return b[3] > 0.0)
 	if casts.size() > 64:
 		casts.clear()
 	_dying = maxf(0.0, _dying - delta * DEATH_DRAIN)
 	queue_redraw()
 	add_layer.queue_redraw()
+	if words_layer != null:
+		words_layer.queue_redraw()
 
 # ---------------------------------------------------------------- spawn --
 func spawn(pos: Vector2, vel: Vector2, life: float, size: float, c0: Color, c1: Color,
@@ -150,6 +188,20 @@ func ring(pos: Vector2, r0: float, r1: float, life: float, color: Color, width :
 func swing(pos: Vector2, radius: float, ang: float, half: float, color: Color, life := 0.25) -> void:
 	swings.append([pos, radius, ang, half, life, life, color])
 
+## THE EMPRESS's band: the reach she added to an area, from `r0` (its edge without her) out to `r1` (with her), a
+## glow `fill` between them and a bright `edge` that runs out past the old edge (BAND_BLOOM) and fades; `half`
+## radians either side of `ang` (PI or more: the whole ring).
+func band(pos: Vector2, r0: float, r1: float, life: float, fill: Color, edge: Color, ang := 0.0, half := PI) -> void:
+	bands.append([pos, r0, r1, life, life, ang, half, fill, edge])
+
+## THE STAR's glint at a staff `pos` as a volley with her missiles leaves: a small four-point star that flashes and
+## fades; bigger and brighter for STAR_FRESH s after `slot` took her.
+func star_glint(pos: Vector2, slot: int) -> void:
+	var fresh := clock - float(star_pick.get(slot, -99.0)) < STAR_FRESH
+	glints.append([pos, GLINT_LIFE * (1.6 if fresh else 1.0), GLINT_LIFE * (1.6 if fresh else 1.0),
+		GLINT_SIZE_FRESH if fresh else GLINT_SIZE, fresh])
+	flash(pos, GLINT_SIZE_FRESH if fresh else GLINT_SIZE, Color("ffd94d"), 0.1)
+
 ## Lightning through `points`: it keeps BOLT_SHAPES jagged shapes and jumps between them while it lives.
 func bolt(points: PackedVector2Array, color: Color, life := 0.14) -> void:
 	var shapes: Array = []
@@ -167,8 +219,8 @@ func bolt(points: PackedVector2Array, color: Color, life := 0.14) -> void:
 	bolts.append([shapes, life, life, color, points])
 
 ## Floating words. Callers ask for a life and a scale; with `calm` set, `text` keeps them calm (see the constants
-## above).
-func text(pos: Vector2, s: String, color: Color, life := 0.9, scale := 1) -> void:
+## above). `pop`: seconds the words pop for as they come (a halo and a flash, _draw_words), 0 for none.
+func text(pos: Vector2, s: String, color: Color, life := 0.9, scale := 1, pop := 0.0) -> void:
 	if calm:
 		life = minf(life * TEXT_LIFE_SCALE, TEXT_LIFE)
 		if s.length() > 2:
@@ -179,22 +231,9 @@ func text(pos: Vector2, s: String, color: Color, life := 0.9, scale := 1) -> voi
 				t[3] = maxf(t[3], life)
 				t[4] = maxf(t[4], life)
 				t[2] = color
+				t[6] = maxf(float(t[6]), pop)
 				return
-	var half := PixelFont.text_width(s, scale) * 0.5
-	for box: Rect2 in keep_clear:
-		if pos.x + half > box.position.x and pos.x - half < box.end.x and pos.y + PixelFont.H * scale > box.position.y \
-				and pos.y < box.end.y:
-			pos.y = box.position.y - (PixelFont.H + 1.0) * scale
-	# Other words stack above the ones they would land on.
-	for i in 4:
-		var clash := false
-		for t in texts:
-			if absf(t[0].x - pos.x) < 30.0 and absf(t[0].y - pos.y) < 8.0 * t[5]:
-				clash = true
-				break
-		if not clash:
-			break
-		pos.y -= 9.0
+	pos.y = _clear_spot(pos, s, scale)
 	# Past the cap, the words with the least time left make room.
 	while calm and texts.size() >= MAX_TEXTS:
 		var gone := 0
@@ -202,7 +241,34 @@ func text(pos: Vector2, s: String, color: Color, life := 0.9, scale := 1) -> voi
 			if texts[i][3] < texts[gone][3]:
 				gone = i
 		texts.remove_at(gone)
-	texts.append([pos, s, color, life, life, scale])
+	texts.append([pos, s, color, life, life, scale, pop])
+
+
+## Where words `s` at `scale` meant for `pos` go up to (their top's y): above every box of keep_clear (a wizard) and
+## every word already up that they would overlap by their real boxes (word_rect), TEXT_GAP px clear of the words.
+func _clear_spot(pos: Vector2, s: String, scale: int) -> float:
+	for i in TEXT_STACK:
+		var mine := word_rect(pos, s, scale)
+		var top := INF
+		for box: Rect2 in keep_clear:
+			if mine.intersects(box):
+				top = minf(top, box.position.y)
+		for t in texts:
+			var theirs := word_rect(t[0], t[1], t[5]).grow(TEXT_GAP)
+			if mine.intersects(theirs):
+				top = minf(top, theirs.position.y)
+		if top == INF:
+			break
+		pos.y -= ceilf(mine.end.y - top)
+	return pos.y
+
+
+## The box words `s` at `scale` take when drawn centred on `pos.x` from `pos.y` down (PixelFont.draw_centered), their
+## outline included.
+static func word_rect(pos: Vector2, s: String, scale: int) -> Rect2:
+	var w := PixelFont.text_width(s, scale)
+	var at := Vector2(pos.x - w / 2.0, pos.y).floor()
+	return Rect2(at.x - scale, at.y - scale, w + 2 * scale, (PixelFont.H + 2) * scale)
 
 func flash(pos: Vector2, radius: float, color: Color, life := 0.12) -> void:
 	flashes.append([pos, radius, life, life, color])
@@ -368,12 +434,26 @@ func _draw_main() -> void:
 			continue
 		_draw_p(self, p)
 	_draw_anims(self, false)
+
+
+## The floating words, on their own layer over every sprite (words_layer). Words that pop (text's `pop`) flash
+## from white to their colour inside a halo of it, TEXT_POP_HALO px out, for their first seconds.
+func _draw_words() -> void:
+	var ci := words_layer
 	for t in texts:
 		var k: float = t[3] / t[4]
 		var col: Color = t[2]
 		if k < 0.3:
 			col.a = k / 0.3
-		PixelFont.draw_centered(self, t[1], t[0].x, t[0].y, t[5], col, Color(0.05, 0.02, 0.1, col.a))
+		var at: Vector2 = t[0]
+		var age: float = float(t[4]) - float(t[3])
+		if float(t[6]) > age:
+			var f := 1.0 - age / float(t[6])
+			var halo := Color(col, 0.45 * f)
+			for d: Vector2 in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1), Vector2(0, 1)]:
+				PixelFont.draw_centered(ci, t[1], at.x + d.x * TEXT_POP_HALO, at.y + d.y * TEXT_POP_HALO, t[5], halo)
+			col = col.lerp(Color(1, 1, 1, col.a), f)
+		PixelFont.draw_centered(ci, t[1], at.x, at.y, t[5], col, Color(0.05, 0.02, 0.1, col.a))
 
 func _draw_p(ci: CanvasItem, p: P) -> void:
 	var k := p.life / p.max_life
@@ -468,6 +548,10 @@ func _draw_add() -> void:
 		ci.draw_arc(w[0], w[1], from, to, pts, Color(c, 0.9 * k), 1.0 + 2.0 * k)
 		ci.draw_arc(w[0], w[1] - 5.0, from, to, pts - 2, Color(c, 0.45 * k), 1.0)
 		ci.draw_arc(w[0], w[1] - 10.0, from + w[3] * 0.3, to - w[3] * 0.3, pts - 6, Color(Color.WHITE, 0.3 * k), 1.0)
+	for b in bands:
+		_draw_band(ci, b)
+	for g in glints:
+		_draw_glint(ci, g)
 	for r in rings:
 		var k: float = 1.0 - r[3] / r[4]
 		var rad: float = lerpf(r[1], r[2], 1.0 - pow(1.0 - k, 2.0))
@@ -475,3 +559,47 @@ func _draw_add() -> void:
 		c.a = 1.0 - k
 		if rad > 0.5:
 			ci.draw_arc(r[0], rad, 0, TAU, maxi(12, int(rad)), c, r[6])
+
+
+## One of THE EMPRESS's bands (see `band`): the glow between the old edge and the new, its bright outer edge running
+## out over the first BAND_BLOOM of its life, a faint line on the old edge, all fading as it goes.
+func _draw_band(ci: CanvasItem, b: Array) -> void:
+	var k: float = 1.0 - float(b[3]) / float(b[4])
+	var fade := 1.0 - k
+	var r0: float = b[1]
+	var out := lerpf(r0, float(b[2]), 1.0 - pow(1.0 - minf(1.0, k / BAND_BLOOM), 2.0))
+	var half: float = b[6]
+	var from := 0.0 if half >= PI else float(b[5]) - half
+	var to := TAU if half >= PI else float(b[5]) + half
+	var pts := maxi(16, int((to - from) * out * 0.5))
+	var fill: Color = b[7]
+	var edge: Color = b[8]
+	if out - r0 >= 1.0:
+		ci.draw_arc(b[0], (r0 + out) * 0.5, from, to, pts, Color(fill, 0.5 * fade), out - r0)
+	ci.draw_arc(b[0], r0, from, to, pts, Color(edge, 0.7 * fade), 1.0)
+	ci.draw_arc(b[0], out + 1.0, from, to, pts, Color(ArenaDrawFx.EMPRESS_SHADE, 0.7 * fade), 3.0)
+	ci.draw_arc(b[0], out, from, to, pts, Color(edge, 1.0 * fade), 1.0 + fade)
+
+
+## A glint (see `star_glint`): a long four-point star, gold with a cream heart, shrinking as it fades, and a short
+## cross on the diagonals when bright.
+func _draw_glint(ci: CanvasItem, g: Array) -> void:
+	var k: float = float(g[1]) / float(g[2])
+	var size: float = float(g[3]) * (0.5 + 0.5 * k)
+	var at: Vector2 = (g[0] as Vector2).floor()
+	var gold := Color("ffd94d", k)
+	var cream := Color("fff6e0", k)
+	for sgn: float in [-1.0, 1.0]:
+		for ax: Vector2 in [Vector2.RIGHT, Vector2.DOWN]:
+			var tip := at + ax * sgn * size
+			ci.draw_line(at, tip, Color(0.12, 0.05, 0.0, 0.7 * k), 3.0)
+	for sgn: float in [-1.0, 1.0]:
+		for ax: Vector2 in [Vector2.RIGHT, Vector2.DOWN]:
+			var tip := at + ax * sgn * size
+			ci.draw_line(at, tip, gold, 2.0)
+			ci.draw_line(at, at + ax * sgn * size * 0.5, cream, 1.0)
+	if g[4]:
+		var d := size * 0.45
+		for dd: Vector2 in [Vector2(1, 1), Vector2(-1, 1)]:
+			ci.draw_line(at - dd * d, at + dd * d, Color(gold, 0.7 * k), 1.0)
+	ci.draw_circle(at, 2.5, cream)

@@ -198,6 +198,7 @@ static func _draw_runes(a: Arena, ci: CanvasItem) -> void:
 		var every := _circle_tick(c)
 		var since := fposmod(float(c[2]) - Spells.RUNE_ARM, every)
 		var flare := clampf(1.0 - since / (every * 0.5), 0.0, 1.0) if float(c[2]) >= Spells.RUNE_ARM else 0.0
+		_draw_rune_band(a, ci, c, at, r, k)
 		if int(c[6]) == Spells.CIRCLE_CANDLE:
 			_draw_candle(a, ci, c, at, r, k, flare)
 			continue
@@ -602,3 +603,19 @@ static func _draw_staff(a: Arena, ci: CanvasItem, grip: Vector2, tip: Vector2, s
 	Sprites.line(ci, butt, tip, a.STAFF_WOOD)
 	Sprites.line(ci, tip - u * 3.0, tip, a.STAFF_BAND)
 	Sprites.draw_mid(ci, "fx_staff_%d" % G.wizard_of(slot), tip)
+
+
+## THE EMPRESS's reach on a circle or a light: a steady rim from the radius without her to the radius with her, in her
+## green-gold (c[8] is the radius without her, 0 when she did not widen it), drawn in as the circle grows.
+static func _draw_rune_band(a: Arena, ci: CanvasItem, c: Array, at: Vector2, r: float, k: float) -> void:
+	if c.size() <= 8 or float(c[8]) <= 0.0:
+		return
+	var plain := roundf(float(c[8]) * (0.6 + 0.4 * _rune_grow(a, c)))
+	if r - plain < 1.0:
+		return
+	var segs := 48 if r > 24.0 else 32
+	var pulse := 0.85 + 0.15 * sin(a.time * 4.0)
+	ci.draw_arc(at, (r + plain) * 0.5, 0.0, TAU, segs, Color(ArenaDrawFx.EMPRESS_GREEN, 0.5 * k * pulse), r - plain)
+	ci.draw_arc(at, plain, 0.0, TAU, segs, Color(ArenaDrawFx.EMPRESS_GOLD, 0.6 * k), 1.0)
+	ci.draw_arc(at, r + 1.0, 0.0, TAU, segs, Color(ArenaDrawFx.EMPRESS_SHADE, 0.7 * k), 2.0)
+	ci.draw_arc(at, r, 0.0, TAU, segs, Color(ArenaDrawFx.EMPRESS_GOLD, 1.0 * k), 1.0)

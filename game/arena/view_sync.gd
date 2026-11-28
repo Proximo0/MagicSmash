@@ -129,8 +129,8 @@ static func _apply_snapshot(a: Arena, snap: Dictionary, instant: bool) -> void:
 		var sk := int(sh[i])
 		# [4] evolved (either id: id 2 draws as id 1 until a later job gives it a look of its own), [5] the id.
 		var sk_evo := Spells.shot_evo(sk)
-		a.vs.append([Spells.shot_spell(sk), Vector2(sh[i + 1], sh[i + 2]), Vector2(sh[i + 3], sh[i + 4]), int(sh[i + 5]),
-			sk_evo > 0, sk_evo])
+		a.vs.append([Spells.shot_spell(sk), Vector2(sh[i + 1], sh[i + 2]), Vector2(sh[i + 3], sh[i + 4]), int(sh[i + 5]) & World.SHOT_SLOT_MASK,
+			sk_evo > 0, sk_evo, int(sh[i + 5]) & World.SHOT_STAR != 0, int(sh[i + 5]) & World.SHOT_WIDE != 0])
 		i += 6
 	a.vhz = snap.get("hz", PackedFloat32Array())
 	a.vr.clear()
@@ -138,8 +138,8 @@ static func _apply_snapshot(a: Arena, snap: Dictionary, instant: bool) -> void:
 	i = 0
 	while i + World.RUNE_FLOATS <= rn.size():
 		# [5] evolved (either id: id 2 draws as id 1 until a later job gives it a look of its own), [7] the id.
-		a.vr.append([Vector2(rn[i], rn[i + 1]), rn[i + 2], rn[i + 3], rn[i + 4], int(rn[i + 5]), rn[i + 6] > 0.5,
-			int(rn[i + World.R_KIND]), int(rn[i + 6])])
+		a.vr.append([Vector2(rn[i], rn[i + 1]), rn[i + 2], rn[i + 3], rn[i + 4], int(rn[i + 5]) % World.AREA_PLAIN, rn[i + 6] > 0.5,
+			int(rn[i + World.R_KIND]), int(rn[i + 6]), float(int(rn[i + 5]) / World.AREA_PLAIN)])
 		i += World.RUNE_FLOATS
 	a.vo.clear()
 	var ob: PackedFloat32Array = snap.get("o", PackedFloat32Array())
