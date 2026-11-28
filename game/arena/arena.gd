@@ -212,6 +212,7 @@ func _ready() -> void:
 	hud = Node2D.new()
 	hud_layer.add_child(hud)
 	hud.draw.connect(_timed.bind("draw_hud", _draw_hud))
+	ArenaReadingFx.attach_reading_fx(self) # the Reading's looks (job R2a): over the room, and on the HUD under the trays
 	var touch_layer := CanvasLayer.new()
 	touch_layer.layer = 11
 	add_child(touch_layer)
@@ -430,7 +431,7 @@ func _on_roster_changed() -> void:
 			p.ai = played
 			p.away = played and bool(r.get("away", false))
 	for s in world.players.keys():
-		if not live.has(s):
+		if not live.has(s) and s != world.reading_seat: # FOUR OF WANDS's apprentice has no roster row
 			world.remove_player(s) # her score and kills stay in the run
 
 ## A world position on the screen (for HUD things that point at the arena).

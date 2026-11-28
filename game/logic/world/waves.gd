@@ -37,14 +37,18 @@ static func _tick_minute(w: World) -> void:
 		_sort_queue(w)
 
 
-## Starts omen `i`: announces it and queues its horde OMEN_WARN seconds out.
+## Starts omen `i`: announces it and queues its horde OMEN_WARN seconds out (AMBUSH: x seal_omen). EV_OMEN's b is
+## Vector2(the ring's radius, 0 from the doors; the warning in s).
 static func _queue_omen(w: World, i: int) -> void:
 	var o: Array = World.OMENS[i]
 	var type: int = o[1]
 	var n: int = o[2]
-	var t := w.wave_time + World.OMEN_WARN
+	var warn := World.OMEN_WARN * w.seal_omen
+	var t := w.wave_time + warn
+	if w.seal_omen != 1.0:
+		w.record.use("seal_2")
 	if not o[3]:
-		w.emit(World.EV_OMEN, G.ARENA.get_center().x, G.ARENA.get_center().y, i, 0)
+		w.emit(World.EV_OMEN, G.ARENA.get_center().x, G.ARENA.get_center().y, i, Vector2(0.0, warn))
 		for d in World.DOORS.size():
 			_queue_group(w, type, n / World.DOORS.size(), d, t)
 		_sort_queue(w)
@@ -56,7 +60,7 @@ static func _queue_omen(w: World, i: int) -> void:
 			c += p.pos
 			alive += 1
 	c = c / alive if alive > 0 else G.ARENA.get_center()
-	w.emit(World.EV_OMEN, c.x, c.y, i, World.OMEN_RING_R)
+	w.emit(World.EV_OMEN, c.x, c.y, i, Vector2(World.OMEN_RING_R, warn))
 	var inner := G.ARENA.grow(-10.0)
 	for k in n:
 		var at := c + Vector2.from_angle(TAU * k / n) * World.OMEN_RING_R
@@ -69,6 +73,17 @@ static func _queue_omen(w: World, i: int) -> void:
 ## boss visits after it.
 static func final_minute(w: World) -> int:
 	return int(Bosses.final_time(w.schedule) / 60.0) + 1
+
+
+## EIGHT OF WANDS: the seconds one step plays for the `dt` it is given, World.read_pace of them (credited on the run's
+## first step), so the wizards, the foes, the bolts, the horde's clock and the XP all come a fifth sooner; dt as it is
+## without the Reading.
+static func paced(w: World, dt: float) -> float:
+	if w.read_pace == 1.0:
+		return dt
+	if w._tick == 0:
+		w.record.use("r_wands_8")
+	return dt * w.read_pace
 
 
 ## The kind of the schedule's final boss.
@@ -85,10 +100,12 @@ static func _final_type(w: World) -> int:
 static func _direct_horde(w: World, dt: float) -> void:
 	if w.lull_left > 0.0:
 		return # the lull: no groups, elites or rifts, and no budget earned
-	w.elite_t += dt
+	w.elite_t += dt * w.read_elite_rate # SEVEN OF SWORDS: twice as often
 	if w.elite_t >= w.tune.elite_interval:
 		w.elite_t -= w.tune.elite_interval
 		_spawn_elite(w, true)
+		if w.read_elite_rate != 1.0:
+			w.record.use(w.reading)
 	if w.enemies.size() + w.spawn_queue.size() >= w.enemy_cap(): # LEGION
 		return
 	var rate := (w.tune.horde_rate_base + w.tune.horde_rate_per_min * w.wave_time / 60.0) * w.pscale() * w.seal_horde
@@ -158,14 +175,41 @@ static func _spot_near_party(w: World, min_dist: float, max_dist: float, margin:
 	return best
 
 
-## The next group or formation (Bestiary.roll_group): [layout, [[type, count], ...]].
+## The next group or formation (Bestiary.roll_group): [layout, [[type, count], ...]]; from TEN OF SWORDS's minute a
+## share of the rolls is a group of its foes (_swords_group) first.
 static func _roll_group(w: World) -> Array:
+	if w.read_swords_from > 0.0 and w.wave_time >= w.read_swords_from:
+		var swords := _swords_group(w)
+		if not swords.is_empty():
+			return swords
 	var rolled: Array = Bestiary.roll_group(w.rng, w.wave_time, Lore.act_of(w.wave - 1), _fielded(w), w.players.size(), _boss_coming(w),
 		Bestiary.FORMATIONS, w.tune.new_kinds)
 	if w.seal_group != 1.0: # LEGION: bigger groups
 		for part: Array in rolled[1]:
 			part[1] = int(round(int(part[1]) * w.seal_group))
 	return rolled
+
+
+## TEN OF SWORDS: one roll in tune.reading_swords_share is a group of TEN OF SWORDS foes (the bestiary's row: its group
+## size and its cap alive; never while a boss is up or queued, the rule of its kind), else [] and the horde rolls
+## as built. Credited when its foes come; the first group is announced (EV_READING, READ_ACTS) at the door.
+static func _swords_group(w: World) -> Array:
+	if w.rng.randf() >= w.tune.reading_swords_share:
+		return []
+	var row := Bestiary.horde_row(Bestiary.SWORDS)
+	var alive := _fielded(w)
+	var n := w.rng.randi_range(int(row[Bestiary.H_GMIN]), int(row[Bestiary.H_GMAX]))
+	var cap := Bestiary.cap_of(row, w.players.size())
+	if cap > 0:
+		n = mini(n, cap - alive[Bestiary.SWORDS])
+	if n < 1 or not Bestiary.fits([[Bestiary.SWORDS, n]], alive, w.players.size(), _boss_coming(w)):
+		return []
+	w.record.use(w.reading)
+	if not w.read_swords_came:
+		w.read_swords_came = true
+		var c := w.party_center()
+		w.emit(World.EV_READING, c.x, c.y, Readings.SHOW_ROW + Readings.index_of(w.reading), Vector3i(-1, n, World.READ_ACTS))
+	return [Bestiary.GROUP, [[Bestiary.SWORDS, n]]]
 
 
 ## Enemies per Bestiary type on the floor or queued to come (doors, rifts, risers), counted now.
@@ -311,8 +355,27 @@ static func spawn_enemy(w: World, type: int, door: int, at: Variant = null) -> W
 		w.door_open[door] = 1.2
 	if e.flags & Bestiary.F_BOSS:
 		Bosses._arrive(w, e)
+		_boss_comes(w, e)
 	w.enemies.append(e)
 	return e
+
+
+## What a boss's arrival brings beyond itself: ACE OF SWORDS fills each wizard's nova charges back to what she started
+## the run with (credited, EV_READING READ_ACTS with the charges given back, at her; READ_IDLE with 0 for a wizard
+## whose charges were full, so hers flash too); MISFORTUNE (SEAL VI) draws a cruel fate on the table as each act boss
+## (Bosses.ACT_KINDS) arrives, solo too (WorldShrines.boss_fate).
+static func _boss_comes(w: World, e: World.Enemy) -> void:
+	if w.read_nova_refill:
+		for p: World.Player in w.players.values():
+			var back := int(w.read_nova_start.get(p.slot, p.bombs)) - p.bombs
+			if back <= 0:
+				w.emit(World.EV_READING, p.pos.x, p.pos.y, Readings.SHOW_ROW + Readings.index_of(w.reading), Vector3i(p.slot, 0, World.READ_IDLE))
+				continue
+			p.bombs += back
+			w.record.use(w.reading, p.slot)
+			w.emit(World.EV_READING, p.pos.x, p.pos.y, Readings.SHOW_ROW + Readings.index_of(w.reading), Vector3i(p.slot, back, World.READ_ACTS))
+	if w.seal_boss_fate and Bosses.ACT_KINDS.has(e.type):
+		WorldShrines.boss_fate(w, e)
 
 
 static func _spawn_random_powerup(w: World) -> void:

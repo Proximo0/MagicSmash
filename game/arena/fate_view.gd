@@ -32,7 +32,7 @@ static func _update_reveals(a: Arena, dt: float) -> void:
 		if not r.shown and r.t >= a.REEL_SPIN:
 			r.shown = true
 			var col: Color = a.RARITY_COLORS[r.tier]
-			var at: Vector2 = r.pos + Vector2(0, -34)
+			var at: Vector2 = _reveal_at(a, r) + a.cam
 			a.fx.burst(at, 10 + 8 * r.tier, 60.0 + 30.0 * r.tier, 0.6, 1.5, Color.WHITE, col, true)
 			match r.tier:
 				Loot.COMMON:
@@ -287,7 +287,13 @@ static func _draw_bets(a: Arena, ci: CanvasItem, dark: Color) -> void:
 static func _draw_fate(a: Arena, ci: CanvasItem, b: Dictionary, spinning: bool, col: Color, text: String, dark: Color) -> void:
 	var r := Rect2(240 - 34, 40, 68, 90)
 	ci.draw_rect(Rect2(0, 34, 480, 142), Color(0.02, 0.0, 0.05, 0.55))
-	PixelFont.draw_centered(ci, "P%d DRAWS FOR ALL" % (int(b.slot) + 1), 240, r.end.y + 33, 1, G.player_color(b.slot), dark)
+	if b.get("seal", false): # MISFORTUNE (SEAL VI) deals it as an act boss arrives: no seat drew it, the step names itself
+		var line := ArenaReadingMarks.fate_line(a)
+		var lw := PixelFont.text_width(line, 1) + 8
+		ci.draw_rect(Rect2(floorf(240 - lw / 2.0), r.end.y + 31, lw, 11), Color(dark, 0.9))
+		PixelFont.draw_centered(ci, line, 240, r.end.y + 33, 1, Color("ffb347"), dark)
+	else:
+		PixelFont.draw_centered(ci, "P%d DRAWS FOR ALL" % (int(b.slot) + 1), 240, r.end.y + 33, 1, G.player_color(b.slot), dark)
 	if spinning:
 		var k: float = b.t / b.spin
 		var turn := absf(cos(b.t * (6.0 + 10.0 * (1.0 - k))))
@@ -329,8 +335,19 @@ static func _after_reel_music(boss_f: float, act_music: String) -> String:
 	return "music_boss" if boss_f > 0.0 else act_music
 
 
-## A chest item's picture on its reveal box, px (the box is 19 tall).
+## A chest item's picture on its reveal box, px. The box is REVEAL_H tall, its words stand REVEAL_PAD px clear of its
+## sides (both lines and their outlines inside the frame), it floats REVEAL_UP px over the wizard who opened it (clear of
+## her hat), and a second item's box (NINE OF PENTACLES) stacks REVEAL_STACK px over the first, its header (ArenaReadingHud
+## .chest_link) REVEAL_HEAD px over the top box; a stack that would run under the HUD strip hangs REVEAL_DOWN px under her.
 const LOOT_ICON := 16
+const REVEAL_H := 21.0
+const REVEAL_PAD := 5.0
+const REVEAL_UP := 38.0
+const REVEAL_STACK := 27.0
+const REVEAL_HEAD := 12.0
+const REVEAL_DOWN := 28.0
+## A stacked reel spins this much longer than the one under it, s, so the drums stop one after the other.
+const REVEAL_LAG := 0.35
 ## Item names a second on a spinning chest reel.
 const REEL_NAME_RATE := 9.0
 
@@ -343,35 +360,60 @@ static func _widest_item_name() -> float:
 	return w
 
 
+## Where reveal `r`'s box stands on the screen (its centre): REVEAL_UP over her feet, each later item of a NINE OF
+## PENTACLES chest REVEAL_STACK px a row higher; a stack whose header would run under the HUD strip hangs under her feet
+## instead, REVEAL_DOWN px, its later items below the first.
+static func _reveal_at(a: Arena, r: Dictionary) -> Vector2:
+	var more := int(r.get("more", 0))
+	var feet: Vector2 = a._on_screen(r.pos as Vector2)
+	if _reveal_hangs(a, r, feet):
+		return feet + Vector2(0, REVEAL_DOWN + REVEAL_STACK * more)
+	return feet - Vector2(0, REVEAL_UP + REVEAL_STACK * more)
+
+
+## Whether reveal `r` (a chest of more than one item) hangs its stack under her (_reveal_at): from the moment its header
+## would run under the HUD strip (`feet` on the screen), and from then on while it shows, so it moves once at most.
+static func _reveal_hangs(a: Arena, r: Dictionary, feet: Vector2) -> bool:
+	if not bool(r.get("hangs", false)):
+		var n := int(ArenaReadingMarks.rule(a, "chest_items", 1))
+		r.hangs = n > 1 and feet.y - REVEAL_UP - REVEAL_STACK * (n - 1) - REVEAL_H / 2.0 - REVEAL_HEAD < G.HUD_H
+	return bool(r.hangs)
+
+
 ## Chest reels over the wizard who opened them: tier names spin, then the item shows in its tier's colour.
 static func _draw_reveals(a: Arena, ci: CanvasItem, dark: Color) -> void:
 	for r: Dictionary in a._reveals:
-		var at: Vector2 = a._on_screen(r.pos as Vector2) + Vector2(0, -34)
+		# A NINE OF PENTACLES chest's later items stack over its first, REVEAL_STACK px a row, tied by a gold link.
+		var more := int(r.get("more", 0))
+		var at: Vector2 = _reveal_at(a, r)
 		var spinning: bool = r.t < a.REEL_SPIN
-		var tier: int = (int(r.t * 14.0) + r.slot) % a.RARITY_COLORS.size() if spinning else r.tier
+		var tier: int = posmod(int(r.t * 14.0) + r.slot + 5 * more, a.RARITY_COLORS.size()) if spinning else r.tier
 		var col: Color = a.RARITY_COLORS[tier]
 		if tier == Loot.ULTRA and not spinning:
 			col = col.lerp(Color.WHITE, 0.5 + 0.5 * sin(a.time * 12.0))
 		var label: String = Loot.RARITY_NAMES[tier]
 		# While the reel spins, the item names roll past like the tier names (a slot machine's drum, never "?????");
 		# the box keeps the widest name's width so it does not jitter.
-		var title: String = Loot.item_name((int(r.t * REEL_NAME_RATE) + int(r.slot) * 3) % Loot.count()) if spinning \
+		var title: String = Loot.item_name(posmod(int(r.t * REEL_NAME_RATE) + int(r.slot) * 3 + 7 * more, Loot.count())) if spinning \
 				else Loot.item_name(r.item)
 		# The item's own picture (`icons/loot_<key>`) sits at the left of the box once the reel has stopped.
 		var mark: Texture2D = null if spinning else Still.icon(Still.loot_icon(int(r.item)), LOOT_ICON)
 		var pad: float = LOOT_ICON + 3.0 if mark != null else 0.0
 		var title_w: float = _widest_item_name() if spinning else PixelFont.text_width(title, 1)
-		var w: float = maxf(PixelFont.text_width(label, 1), title_w) + 8.0 + pad
+		var w: float = maxf(PixelFont.text_width(label, 1), title_w) + REVEAL_PAD * 2.0 + pad
 		# The box stays on screen: a wizard at the edge opens a chest whose name would run off it.
 		at.x = clampf(at.x, w / 2.0 + 2.0, G.SCREEN.x - w / 2.0 - 2.0)
-		var box := Rect2((at - Vector2(w / 2.0, 9)).floor(), Vector2(w, 19))
+		var box := Rect2((at - Vector2(w / 2.0, REVEAL_H / 2.0)).floor(), Vector2(w, REVEAL_H))
 		ci.draw_rect(box, Color(0.04, 0.0, 0.1, 0.85))
 		ci.draw_rect(box, col, false, 1.0)
+		if more > 0: # the link hangs from the upper box of the two (the later item's, or the first's when they hang)
+			var hangs := _reveal_hangs(a, r, a._on_screen(r.pos as Vector2))
+			ArenaReadingHud.chest_link(a, ci, at - Vector2(0, REVEAL_STACK if hangs else 0.0), REVEAL_STACK)
 		if mark != null:
-			ci.draw_texture(mark, box.position + Vector2(2, 1))
+			ci.draw_texture(mark, box.position + Vector2(2, 2))
 		var tx: float = at.x + pad / 2.0
-		PixelFont.draw_centered(ci, label, tx, box.position.y + 2, 1, col, dark)
-		PixelFont.draw_centered(ci, title, tx, box.position.y + 11, 1, Color.WHITE if spinning else col, dark)
+		PixelFont.draw_centered(ci, label, tx, box.position.y + 3, 1, col, dark)
+		PixelFont.draw_centered(ci, title, tx, box.position.y + 12, 1, Color.WHITE if spinning else col, dark)
 
 
 ## Shows a banner now, or after the one on screen when `wait` is set.

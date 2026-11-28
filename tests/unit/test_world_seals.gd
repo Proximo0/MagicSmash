@@ -37,8 +37,8 @@ func test_seal_zero_leaves_every_field_at_its_default() -> void:
 	var a := World.new([0, 1], 7)
 	var b := _world(0)
 	for f: String in ["seal_hp", "seal_horde", "seal_boss", "seal_speed", "seal_potions", "seal_luck", "seal_cards",
-			"seal_ultra", "seal_rift", "seal_potion_heal", "seal_group", "seal_cap", "seal_elite_hp",
-			"seal_escort", "seal_hand", "seal_ritual", "seal_card", "fate_cruel"]:
+			"seal_ultra", "seal_rift", "seal_omen", "seal_potion_heal", "seal_group", "seal_cap", "seal_elite_hp",
+			"seal_escort", "seal_boss_fate", "seal_hand", "seal_ritual", "seal_card", "fate_cruel", "seal_played"]:
 		assert_eq(b.get(f), a.get(f), f)
 	for s: int in [0, 1]:
 		assert_eq(b.players[s].max_hp, a.players[s].max_hp)
@@ -100,6 +100,65 @@ func test_ambush_halves_the_rift_warning() -> void:
 		assert_eq(rifts.size(), 2)
 		for ev: Array in rifts:
 			assert_near(float(ev[4]), want, 0.0001, "the RISE marker shows as long")
+
+
+## AMBUSH (SEAL II): the three omens warn half as long too (seal_omen): each horde comes OMEN_WARN x 0.5 after its
+## warning, and EV_OMEN's b tells the arena that warning (its ring closes that fast). Credited (seal_2) as it acts.
+func test_ambush_halves_the_omens_warning() -> void:
+	for level: int in [2, 3]:
+		var want := World.OMEN_WARN * (0.5 if level >= 3 else 1.0)
+		for i: int in range(World.OMENS.size()):
+			var w := _world(level)
+			w.phase = World.PH_FIGHT
+			w.spawn_queue.clear()
+			w.events.clear()
+			WorldWaves._queue_omen(w, i)
+			assert_false(w.spawn_queue.is_empty())
+			assert_near(float(w.spawn_queue[0].t) - w.wave_time, want, 0.0001, "%s omen %d" % [Seals.title(level), i])
+			var omens := w.events.filter(func(ev: Array) -> bool: return int(ev[0]) == World.EV_OMEN)
+			assert_eq(omens.size(), 1)
+			var b: Vector2 = omens[0][4]
+			assert_near(b.y, want, 0.0001, "the arena's ring lasts the warning")
+			assert_near(b.x, World.OMEN_RING_R if bool(World.OMENS[i][3]) else 0.0, 0.0001, "and keeps its radius")
+			assert_eq(w.record.used("seal_2"), 1 if level >= 3 else 0)
+
+
+## MISFORTUNE (SEAL VI): as each act boss arrives a cruel fate is drawn on the table, solo too, tune.seal_fate_wait
+## after it; its reel spins for all (EV_SHRINE's a marks it MISFORTUNE's) and it lands as a team fate. Not below
+## SEAL VI, not for the Archlich.
+func test_misfortune_draws_a_cruel_fate_at_each_act_boss() -> void:
+	for slots: Array in [[0], [0, 1]]:
+		var w := _world(7, slots, 5)
+		w.phase = World.PH_FIGHT
+		WorldWaves.spawn_enemy(w, Bestiary.CHANDELIER, 0)
+		assert_eq(w._gambles.size(), 1, "a fate is drawn as the boss arrives: %d wizard(s)" % slots.size())
+		var g: Dictionary = w._gambles[0]
+		assert_eq(int(g.kind), Gamble.TEAM)
+		assert_false(Gamble.is_good(Gamble.TEAM, int(g.outcome)), "from the cruel side")
+		assert_near(float(g.t) - w.wave_time, w.tune.seal_fate_wait, 0.0001, "after the boss's banner")
+		assert_eq(w.record.used("seal_6"), 1)
+		w.events.clear()
+		for i: int in range(roundi((w.tune.seal_fate_wait + w.tune.team_reel + 0.5) / 0.05)):
+			w.wave_time += 0.05
+			WorldShrines._update_shrines(w, 0.05)
+		var reels := w.events.filter(func(ev: Array) -> bool: return int(ev[0]) == World.EV_SHRINE)
+		assert_true(reels.size() >= 1, "its reel spins")
+		assert_eq(int(reels[0][3]), 0 + 8 + WorldShrines.SEAL_DEALT, "marked MISFORTUNE's for the arena")
+		assert_eq(int(reels[0][4]), Gamble.TEAM * 16 + int(g.outcome))
+		var landed := w.events.filter(func(ev: Array) -> bool: return int(ev[0]) == World.EV_FATE)
+		assert_true(landed.size() >= 1, "and it lands")
+		assert_eq(int(landed[0][3]), int(g.outcome))
+		assert_eq(int(w.record.fates[0]), int(g.outcome))
+	var second := _world(7, [0], 5)
+	WorldWaves.spawn_enemy(second, Bestiary.GHOSTWRITER, 0)
+	assert_eq(second._gambles.size(), 1, "the second act boss too")
+	var five := _world(6, [0], 5)
+	WorldWaves.spawn_enemy(five, Bestiary.CHANDELIER, 0)
+	assert_true(five._gambles.is_empty(), "not below SEAL VI")
+	var top := _world(Seals.MAX, [0], 5)
+	Bosses._spawn_boss(top, World.LICH, true)
+	assert_true(top._gambles.is_empty(), "not for the Archlich")
+	assert_eq(top.record.used("seal_6"), 0)
 
 
 func test_famine_potions_heal_one_heart() -> void:

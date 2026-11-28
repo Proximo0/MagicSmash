@@ -291,7 +291,7 @@ As built by P1 (`game/logic/profile.gd`):
 
 | What | Ids |
 |---|---|
-| Events (`World.EV_*`) | 54 `EV_HEX` C1 · 55 `EV_ECHO` C3 · 56 `EV_REFILL` C5 · 57 `EV_EXECUTE` C5 · 58 `EV_REWARD` B1 · 59 `EV_OVERTIME` B1 · 60 `EV_READING` R1 · 61 `EV_OBJECT` C2 · 62 to 69 the lead's |
+| Events (`World.EV_*`) | 54 `EV_HEX` C1 · 55 `EV_ECHO` C3 · 56 `EV_LODE` C3 · 57 `EV_READING` R2 (a: `Readings.SHOW_*`, R2a's 0 to 9, R2b's from `SHOW_ROW` 10) · 58 `EV_REWARD` B1 · 59 `EV_OVERTIME` B1 · 60 `EV_SLAY` C5 · 61 `EV_TOWER` C5 · 62 `EV_JUDGE` C5 · 63 to 69 the lead's |
 | Wizard columns (after `P_CLASS_LEVEL`) | `P_NOVA_T` (seconds to the next refill) C5 · `P_KEEP` (her keepsake's armour row, -1) P2 |
 | Header (after `W_BOSS_METER`) | `W_READING` R1 · `W_OVERTIME` (whole minutes into Overtime, -1) B1 |
 | Snapshot keys | `"o"` C2 · `"lk"` A3 |

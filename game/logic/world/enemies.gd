@@ -178,7 +178,7 @@ static func _dealt_mul(w: World, src: World.Player) -> float:
 		return 1.0
 	return Upgrades.damage_mul(src.upgrades) * (1.0 + src.armor[Loot.ST_MIGHT] + w.meta_damage
 		+ (src.fury if src.hp <= Races.FURY_HEARTS else 0.0)) * (w.tune.apprentice_damage if src.ai else 1.0) \
-		* _devil_mul(w, src)
+		* _devil_mul(w, src) * w.read_damage # THREE OF SWORDS: all damage x1.6
 
 
 ## THE DEVIL: 1 + her level's share (Upgrades.CATALOG: 0.12 / 0.18 / 0.24) for each heart wizard `src` is missing,
@@ -225,6 +225,11 @@ static func _damage_enemy(w: World, e: World.Enemy, dmg: float, slot: int, knock
 	e.knock = (e.knock + knock * heft).limit_length(Bestiary.KNOCK_MAX * heft) # shoves add up, but only to a cap
 	w.emit(World.EV_HIT, e.pos.x, e.pos.y - e.r, e.type, slot)
 	if e.hp <= 0.0:
+		if src != null and w.read_damage != 1.0 and e.hp + dmg - dmg / w.read_damage > 0.0:
+			# THREE OF SWORDS's bite: the hit kills a foe its plain damage would have left; credited, and the arena marks
+			# the kill (EV_READING READ_ACTS at the foe).
+			w.record.use(w.reading, slot)
+			w.emit(World.EV_READING, e.pos.x, e.pos.y, Readings.SHOW_ROW + Readings.index_of(w.reading), Vector3i(slot, 0, World.READ_ACTS))
 		_kill_enemy(w, e, slot)
 
 
@@ -262,7 +267,7 @@ static func _kill_enemy(w: World, e: World.Enemy, slot: int) -> void:
 		for i in World.ELITE_GEMS:
 			WorldDrops._drop(w, World.PK_GEM if i % 2 == 0 else World.PK_COIN, e.pos, Vector2.from_angle(i * TAU / World.ELITE_GEMS) * 70.0)
 		WorldDrops._drop(w, World.PK_CHEST, e.pos, Vector2(0, 30), w.tune.chest_life, int(w.tune.elite_chest_luck))
-		WorldLevels._drop_party_tome(w, e.pos, w.tune.party_tome_elite)
+		WorldDrops.elite_tome(w, e)
 		Brains.on_death(w, e, slot) # its death still acts (a shard's beam ends); the elite's own drops replace the roll
 		return
 	if Brains.on_death(w, e, slot):

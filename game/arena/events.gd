@@ -32,6 +32,7 @@ static var _lode_sound_t := -10.0
 
 
 static func _handle_events(a: Arena, evs: Array) -> void:
+	var bite := ArenaReadingMarks.bites(a) # THREE OF SWORDS: every hit a wizard makes bites
 	for ev in evs:
 		var pos := Vector2(ev[1], ev[2])
 		match int(ev[0]):
@@ -139,6 +140,15 @@ static func _handle_events(a: Arena, evs: Array) -> void:
 			World.EV_HIT:
 				a.fx.hit_spark(pos, Color(1, 1, 1) if int(ev[4]) < 0 else G.player_fx(int(ev[4])))
 				Sfx.play("hit", -8.0, a._fx_rng.randf_range(0.9, 1.2), 0.04)
+				if int(ev[4]) >= 0 and bite:
+					ArenaReadingMarks.on_hit(a, pos)
+			World.EV_READING:
+				# a Reading's rule acts: the Wands' and Cups' kinds (Readings.SHOW_*, under SHOW_ROW) are ArenaReadingFx's,
+				# the Swords' and Pentacles' (SHOW_ROW + the row's index) ArenaReadingMarks'
+				if int(ev[3]) < Readings.SHOW_ROW:
+					ArenaReadingFx.reading_event(a, pos, int(ev[3]), ev[4])
+				else:
+					ArenaReadingMarks.on_event(a, ev)
 			World.EV_DIE:
 				var t := int(ev[3])
 				a.fx.death(pos, t)
@@ -280,6 +290,7 @@ static func _handle_events(a: Arena, evs: Array) -> void:
 				a.fx.ring(pos, float(ev[3]) + 10.0, 3.0, life, Color("c0263a"), 2.0)
 				a.fx.ring(pos, float(ev[3]) + 4.0, 1.0, life, Color("7a1226"), 3.0)
 				a.fx.sparkle(pos, Color("c0263a"), 8)
+				ArenaReadingMarks.on_rift(a, pos, float(ev[3]), life) # AMBUSH (SEAL II): half the warning, marked
 			World.EV_URN:
 				for k: int in range(10):
 					a.fx.spawn(pos + Vector2(0, -4), Vector2.from_angle(a._fx_rng.randf() * TAU) * a._fx_rng.randf_range(30.0, 80.0)
@@ -300,9 +311,15 @@ static func _handle_events(a: Arena, evs: Array) -> void:
 				Sfx.play("card_flip") # no shake: the notice under the HUD (ArenaFateView._draw_card_reveal) must not jolt the fight
 				Sfx.play("wave_clear", -2.0, 1.4)
 			World.EV_CHEST:
+				# a: the opener's seat, + WorldDrops.CHEST_MORE for each item past the first (NINE OF PENTACLES): its reel
+				# stacks over the first one's.
 				var code := int(ev[4])
-				a._reveals.append({"slot": int(ev[3]), "pos": pos, "item": code / 8, "tier": code % 8, "t": 0.0, "shown": false})
+				var more := int(ev[3]) / WorldDrops.CHEST_MORE
+				a._reveals.append({"slot": int(ev[3]) % WorldDrops.CHEST_MORE, "pos": pos, "item": code / 8, "tier": code % 8,
+					"t": -ArenaFateView.REVEAL_LAG * more, "shown": false, "more": more})
 				Sfx.play("door", -6.0, 1.4)
+				if more > 0:
+					ArenaReadingMarks.on_second_item(a, int(ev[3]) % WorldDrops.CHEST_MORE, pos)
 			World.EV_SHRINE_UP:
 				var sk := int(ev[3])
 				a.fx.ring(pos, 2.0, 30.0, 0.6, a.SHRINE_COLORS[sk], 2.0)
@@ -319,7 +336,8 @@ static func _handle_events(a: Arena, evs: Array) -> void:
 				var spin: float = Tuning.shared().team_reel if bk == Gamble.TEAM else Tuning.shared().shrine_reel
 				# A team reel waits for the one on show to finish (t below 0 while it waits); a = slot, + 8 for a dealt card.
 				var t0 := ArenaFateView._team_reel_start(a._bets, a.REEL_SHOW) if bk == Gamble.TEAM else 0.0
-				a._bets.append({"slot": int(ev[3]) % 8, "pos": pos, "kind": bk, "outcome": code % 16, "t": t0, "spin": spin, "shown": false})
+				a._bets.append({"slot": int(ev[3]) % 8, "pos": pos, "kind": bk, "outcome": code % 16, "t": t0, "spin": spin, "shown": false,
+					"seal": int(ev[3]) >= 8 + WorldShrines.SEAL_DEALT}) # MISFORTUNE's card at an act boss
 				Sfx.play("coin", -2.0, 0.8)
 				if bk == Gamble.TEAM:
 					Sfx.play("card_deal")
@@ -353,15 +371,17 @@ static func _handle_events(a: Arena, evs: Array) -> void:
 				a.fx.ring(pos, 4.0, 16.0, 0.3, Color("8bdcff"), 2.0)
 				Sfx.play("orbit", -4.0, 1.3)
 			World.EV_OMEN:
+				# b: (the ring's radius, 0 from the doors; the warning, s: AMBUSH halves it).
 				var oi := int(ev[3])
-				var rr := float(ev[4])
-				ArenaFateView._banner(a, Lore.omen_name(oi), Lore.omen_subtitle(oi), Color("ff6a4d"), 2.2, true)
+				var ob: Vector2 = ev[4]
+				var rr := ob.x
+				ArenaFateView._banner(a, Lore.omen_name(oi), ArenaReadingMarks.omen_sub(Lore.omen_subtitle(oi), ob.y), Color("ff6a4d"), 2.2, true)
 				Sfx.play("bell_toll", -3.0, 0.8)
 				Sfx.play("whisper", -4.0)
 				if rr > 0.0:
 					# The ring the horde will rise on: it tightens onto its radius before they arrive.
-					a.fx.ring(pos, rr + 40.0, rr, World.OMEN_WARN, Color("ff4d6a"), 2.0)
-					a.fx.ring(pos, rr + 60.0, rr, World.OMEN_WARN * 0.8, Color("ffd23d"), 1.0)
+					a.fx.ring(pos, rr + 40.0, rr, ob.y, Color("ff4d6a"), 2.0)
+					a.fx.ring(pos, rr + 60.0, rr, ob.y * 0.8, Color("ffd23d"), 1.0)
 				else:
 					for d: Vector2 in World.DOORS:
 						a.fx.flash(d, 24.0, Color("ff6a4d"), 0.6)
@@ -464,8 +484,8 @@ static func _handle_events(a: Arena, evs: Array) -> void:
 					a._pick_sfx_t = a.time # four wizards picking at once play it once
 					Sfx.play("card_pick", -6.0, 1.0, 0.2)
 			World.EV_SLOTS:
-				# The cap rises after the first boss (the first snapshot's cap is no news).
-				if int(ev[3]) > Upgrades.SLOTS_EARLY.x:
+				# The cap rises after the first boss (the first snapshot's cap is no news, nor TEN OF WANDS's 5 and 2).
+				if int(ev[3]) > Upgrades.SLOTS_EARLY.x and int(ev[4]) > Upgrades.SLOTS_EARLY.y:
 					ArenaFateView._banner(a, "A FOURTH SLOT OPENS", "ONE MORE SPELL AND ONE MORE PASSIVE", Color("ffd94d"), 2.4, true)
 			World.EV_LULL:
 				a._lull_full = maxf(1.0, float(ev[3]))
@@ -557,7 +577,7 @@ static func book_run_once(a: Arena, run: Dictionary) -> void:
 	var res: Variant = run.get("results")
 	a.crystals_earned = G.finish_run({"score": int(run.get("score", 0)), "seconds": float(run.get("seconds", 0.0)),
 		"kills": int(run.get("kills", 0)), "liches": int(run.get("liches", 0)), "won": bool(run.get("won", false)),
-		"seal": a.seal, "act": a.act, "results": res, "party": party,
+		"seal": a.seal, "act": a.act, "results": res, "party": party, "reading": ArenaReadingMarks.key(a),
 		"urns": a.world.urns_broken if a.world != null else 0})
 	if a.is_host:
 		Platform.finish_run(res as Results, bool(run.get("won", false)), float(run.get("seconds", 0.0)), party)

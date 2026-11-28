@@ -96,6 +96,11 @@ const PICK_PRIORITY: Array[int] = [Upgrades.E_ARCANE, Upgrades.E_FIRE, Upgrades.
 ## The casual takes the arcana that completes a pair ahead of everything but an evolution once the pair's spell is at
 ## this level: sooner, the arcana costs her the spell levels that keep her alive in the first minutes.
 const PAIR_FROM_LEVEL: int = 3
+## NINE OF CUPS: the free redraws a bot spends on one wish hand looking for its pair's arcana.
+const WISH_TRIES := 4
+## TEN OF WANDS: what a new spell is worth to a bot while it has room for a fifth, over levelling one it holds (50 and
+## more) and under STRENGTH (60): the burden's point is five spells at once.
+const WIDE_NEW_SPELL: float = 58.0
 ## THE STAR (+1 / +2 missiles for every spell) and THE EMPRESS (10 / 20 / 30% wider areas) complete no pair yet, and an
 ## arcana slot filled in the first minutes is one STRENGTH or a pair's arcana cannot have: both under THE MAGICIAN.
 ## THE STAR before THE EMPRESS, by what each adds in a crowd of 40 (the A4 balance review: THE STAR I adds ARCANE BOLT
@@ -118,6 +123,20 @@ const SHRINE_VALUE: float = 2.5
 const SHRINE_STAND: float = 12.0
 ## Seconds a bot stands in a team shrine whose pot does not grow (no partner came) before she gives it up for good.
 const SHRINE_PATIENCE: float = 4.0
+
+## What the run's Reading asks of a player (job R2b: Swords and Pentacles), read from the World in _sense_from.
+## THREE OF SWORDS's three hearts: her caution x READ_CAREFUL and READ_MARGIN px more from a foe's body. SEVEN OF
+## SWORDS's party tomes and NINE OF PENTACLES's two-item chests: worth x READ_TOME and x READ_CHEST. FOUR OF
+## PENTACLES's gold heals: a coin and a gem are worth READ_GOLD_HURT more for each heart she is missing. ACE OF SWORDS
+## fills her novas back as a boss comes: before one, a cornered bot novas at any hearts.
+const READ_CAREFUL: float = 1.35
+const READ_MARGIN: float = 4.0
+const READ_TOME: float = 2.0
+const READ_CHEST: float = 1.5
+const READ_GOLD_HURT: float = 1.5
+## ACE OF PENTACLES's shrines: a bot walking onto one slows as it nears (its step over the reaction delay), never below
+## this share of its pace, so its stop reaches its hands while it stands in the shrine and the hold fills.
+const READ_ARRIVE: float = 0.25
 
 ## Apprentices (computer wizards that fill a seat; WorldApprentices drives them inside World.step): they decide
 ## every APPRENTICE_TICKS ticks of 60 Hz, all of a World's apprentices on one shared sensing context
@@ -263,6 +282,13 @@ var _q_t: Array[float] = []
 var _q_out: Array[PackedFloat32Array] = []
 var _q_nova: Array[bool] = []
 var _panic: bool = false # cornered on the last think (one nova decision per panic)
+## The Reading's asks (READ_* above), read in _sense_from; all false without one.
+var _read_careful: bool = false
+var _read_tome: bool = false
+var _read_chest: bool = false
+var _read_gold: bool = false
+var _read_novas: bool = false
+var _read_door: bool = false
 var _started: bool = false
 
 ## True for an apprentice's brain (make_apprentice): no shrines, its own pickup rules, it answers calls.
@@ -284,6 +310,14 @@ var _fallen_at: Array = [] # fallen allies' positions (shared_senses)
 var _skill_until: float = -1.0 # the button is left alone until then
 var _skill_retry: float = -1.0 # the persona forgot the skill on this chance: it may remember from then on
 var _volley_dir := Vector2.ZERO # the roll's heading, set when a VOLLEY is chosen
+
+## The Readings' choices (decide_in_world): TEN OF WANDS gives more spell slots than the game's own (_wide: a new
+## spell scores WIDE_NEW_SPELL); NINE OF CUPS's wish hand being redrawn (_wish_hand), its free redraws spent so far
+## (_wish_tries) and the last offer it redrew (_wish_offer).
+var _wide: bool = false
+var _wish_hand: int = -1
+var _wish_tries: int = 0
+var _wish_offer: int = -1
 
 ## Read-only diagnostics of the last think (tests, tools).
 var last_danger: float = 0.0
@@ -361,6 +395,7 @@ func decide(slot: int, me: Vector2, center: Vector2, time: float, enemies: Array
 		_leash = ctx.get("leash", Rect2(-1e6, -1e6, 2e6, 2e6))
 		_boss = ctx.get("boss", Vector2.INF)
 		_hz = ctx.get("hz", PackedFloat32Array())
+		_read_door = bool(ctx.get("door_shrine", false)) # ACE OF PENTACLES (the arena's bots: ArenaSeats)
 		var ev: Array = ctx.get("enemy_vel", [])
 		var er: Array = ctx.get("enemy_r", [])
 		_begin_senses()
@@ -391,12 +426,13 @@ func decide_in_world(world: World, slot: int) -> PackedFloat32Array:
 	var p: World.Player = world.players.get(slot)
 	if p == null:
 		return PackedFloat32Array([0, 0, 0, 0, 0, nova_count])
+	_wide = world.slot_cap().x > Upgrades.SLOTS_LATE.x and world.slot_cap() != Upgrades.UNCAPPED # TEN OF WANDS
 	if not p.alive:
-		return _with_my_pick(_spirit_input(world, p), p)
+		return _with_my_pick(_spirit_input(world, p), p, world)
 	if wants_senses(world.time):
 		_sense_world(world, p)
 		_think(p.pos, world.time)
-	return _with_my_pick(_held(world.time), p)
+	return _with_my_pick(_held(world.time), p, world)
 
 
 ## An apprentice's brain: the casual persona, thinking every APPRENTICE_TICKS ticks.
@@ -638,7 +674,14 @@ func _pickup_worth(kind: int) -> float:
 		return 0.0 if missing <= 0 else 1.2 + 1.4 * float(missing)
 	if kind == World.PK_XP:
 		return PICKUP_VALUE[kind] * _xp_love
-	return PICKUP_VALUE[kind] if kind >= 0 and kind < PICKUP_VALUE.size() else 0.5
+	var worth: float = PICKUP_VALUE[kind] if kind >= 0 and kind < PICKUP_VALUE.size() else 0.5
+	if _read_tome and kind == World.PK_TOME_PARTY:
+		worth *= READ_TOME
+	elif _read_chest and (kind == World.PK_CHEST or kind == World.PK_CHEST_RARE or kind == World.PK_CHEST_ULTRA):
+		worth *= READ_CHEST
+	elif _read_gold and (kind == World.PK_COIN or kind == World.PK_GEM) and not apprentice:
+		worth += READ_GOLD_HURT * float(maxi(0, _max_hp - _hp))
+	return worth
 
 
 func _consider_pickup(me: Vector2, at: Vector2, kind: int) -> void:
@@ -700,6 +743,12 @@ func _sense_from(w: World, p: World.Player, ctx: Dictionary) -> void:
 		# the reach it has now: WHIRLWIND's once CLEAVE has evolved
 		_melee_r = Spells.level_value(p.class_weapon, "r", Spells.MAX_LEVEL, Upgrades.evo_of(p.upgrades, p.class_weapon))
 	_unhurt = p.invuln > 0.0
+	_read_careful = w.read_heart_cap > 0
+	_read_tome = w.read_elite_tome
+	_read_chest = w.read_chest_items > 1
+	_read_gold = w.read_gold_heal > 0
+	_read_novas = w.read_nova_refill and w.boss == null
+	_read_door = w.read_door_shrine
 	_mate_hp.clear()
 	_mate_max.clear()
 	_fallen_at = ctx.fallen
@@ -759,6 +808,8 @@ func _sense_from(w: World, p: World.Player, ctx: Dictionary) -> void:
 	if not apprentice:
 		var rows: Array = ctx.shrines
 		var shrine := shrine_pick(me, p.gold, table_gold, rows, w.time) if not rows.is_empty() else Vector2.INF
+		if shrine.is_finite() and w.read_door_shrine and _door_shrine_mate(w, p, shrine):
+			shrine = Vector2.INF # ACE OF PENTACLES: the wizard nearest a solo shrine bets at it, alone
 		if shrine.is_finite():
 			_consider_shrine(me, shrine)
 	_consider_rescue(me, ctx.fallen)
@@ -768,6 +819,33 @@ func _sense_from(w: World, p: World.Player, ctx: Dictionary) -> void:
 		_consider_melee(me)
 	if apprentice:
 		_answer_calls(me, ctx)
+
+
+## ACE OF PENTACLES's lesson (its shrine at the door draws every wizard at once): a solo shrine takes one bet, and
+## two wizards on it reset each other's hold (World counts the one standing in it), so a bot leaves a solo shrine at
+## `at` to a living human mate who is nearer to it (the lower seat on a tie) and can pay it.
+static func _door_shrine_mate(w: World, p: World.Player, at: Vector2) -> bool:
+	for sh: World.Shrine in w.shrines:
+		if sh.kind != Gamble.SOLO or sh.pos != at:
+			continue
+		var mates: Array = []
+		for q: World.Player in w.players.values():
+			if q != p:
+				mates.append([q.pos, q.slot, q.gold, q.alive, q.ai])
+		return solo_shrine_mate(p.pos, p.slot, at, sh.cost, mates)
+	return false
+
+
+## The rule of _door_shrine_mate on plain values, for the World's bots and the arena's (ArenaSeats._bot_input, fed
+## from the view): whether a wizard at `me` in seat `slot` leaves the solo shrine at `at` (price `cost`) to a mate,
+## each other wizard given as [feet, seat, gold, standing, apprentice].
+static func solo_shrine_mate(me: Vector2, slot: int, at: Vector2, cost: float, mates: Array) -> bool:
+	var mine := me.distance_to(at)
+	for q: Array in mates:
+		var theirs := (q[0] as Vector2).distance_to(at)
+		if bool(q[3]) and not bool(q[4]) and float(q[2]) >= cost and (theirs < mine or (theirs == mine and int(q[1]) < slot)):
+			return true
+	return false
 
 
 ## An apprentice answers a fallen human's call (her nova pressed while down): it walks into her circle from
@@ -882,6 +960,9 @@ func _think(me: Vector2, time: float) -> void:
 			kite_w *= float(_role_row.kite)
 		if _unhurt:
 			caution *= UNHURT_CAUTION
+	if _read_careful: # THREE OF SWORDS: three hearts are few
+		caution *= READ_CAREFUL
+		margin += READ_MARGIN
 	var band: Vector2 = _band if _melee_r <= 0.0 or _band.y <= 0.0 else MELEE_BAND * _melee_r
 	# The closest approach is looked for from one reaction step on: an overlap right now is the same for every heading.
 	var now: float = minf(REACT_STEP, look)
@@ -1012,7 +1093,10 @@ func _think(me: Vector2, time: float) -> void:
 		aim = _boss - me
 	elif _nd < AIM_RANGE:
 		aim = _near - me
-	var out := PackedFloat32Array([want.x, want.y, aim.x, aim.y, 1.0 if aim != Vector2.ZERO else 0.0, 0.0])
+	var go := want
+	if _read_door and _goal_stand and _goal.is_finite() and not (nova and _skill == Classes.SK_VOLLEY):
+		go = want * clampf(_goal.distance_to(me) / maxf(_speed * (_react + _interval), 1.0), READ_ARRIVE, 1.0)
+	var out := PackedFloat32Array([go.x, go.y, aim.x, aim.y, 1.0 if aim != Vector2.ZERO else 0.0, 0.0])
 	_q_t.append(time + _react)
 	_q_out.append(out)
 	_q_nova.append(nova)
@@ -1029,7 +1113,7 @@ func _decide_nova(danger: float) -> bool:
 	if _panic or _bombs <= 0:
 		return false
 	_panic = true
-	var hurt: bool = _hp <= _nova_hp + (TOWER_HEARTS if _tower else 0) or _tower_full
+	var hurt: bool = _hp <= _nova_hp + (TOWER_HEARTS if _tower else 0) or _tower_full or _read_novas # ACE OF SWORDS: the next boss fills them back
 	var save: bool = _nova_save and _hp <= _max_hp - 1 and danger > CORNERED * 1.6
 	if not hurt and not save:
 		_panic = false
@@ -1050,11 +1134,34 @@ func _held(time: float) -> PackedFloat32Array:
 	return _out
 
 
-func _with_my_pick(inp: PackedFloat32Array, p: World.Player) -> PackedFloat32Array:
+func _with_my_pick(inp: PackedFloat32Array, p: World.Player, world: World = null) -> PackedFloat32Array:
 	var out: PackedFloat32Array = inp.duplicate()
-	out.append(pick_card(p.choices, p.upgrades))
+	var wish := _wish_pick(world, p) if world != null else -1
+	out.append(wish if wish != -1 else pick_card(p.choices, p.upgrades))
 	out.append(p.offer)
 	return out
+
+
+## NINE OF CUPS, the wish: a hand she may redraw for free (WorldLevels.free_redraw) is redrawn until it holds an arcana
+## that completes a pair with a spell of hers, at most WISH_TRIES times a hand; that arcana is taken. -1: no wish here
+## (pick as ever), else the card's index or Upgrades.REDRAW_INPUT.
+func _wish_pick(world: World, p: World.Player) -> int:
+	var draws := p.pending + (0 if p.choices.is_empty() else 1)
+	if p.choices.is_empty() or not WorldLevels.free_redraw(world.reading, world.party_level, draws):
+		return -1
+	for i: int in range(p.choices.size()):
+		if Upgrades.pairs_with(p.upgrades, p.choices[i], p.banned):
+			return i
+	var hand := WorldLevels.hand_number(world.party_level, p.pending)
+	if hand != _wish_hand:
+		_wish_hand = hand
+		_wish_tries = 0
+	if p.offer != _wish_offer:
+		if _wish_tries >= WISH_TRIES:
+			return -1
+		_wish_offer = p.offer
+		_wish_tries += 1
+	return Upgrades.REDRAW_INPUT
 
 
 # ========================================================== CLASS PLAY ===
@@ -1244,6 +1351,8 @@ func _roll_dir(me: Vector2) -> Vector2:
 # =============================================================== PICKS ===
 func _card_score(idx: int, levels: Dictionary) -> float:
 	var lv: int = Upgrades.level_of(levels, idx)
+	if _wide and _pick != PICK_SHINY and lv == 0 and Upgrades.is_weapon(idx):
+		return WIDE_NEW_SPELL
 	match _pick:
 		PICK_SHINY:
 			if Upgrades.is_evolution(idx):

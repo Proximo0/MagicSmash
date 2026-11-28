@@ -290,12 +290,12 @@ func test_every_read_field_is_set() -> void:
 
 
 func test_header_and_use_counter() -> void:
-	var w := _world(0, "r_swords_3")
+	var w := _world(0, "r_swords_7")
 	var hdr: PackedFloat32Array = w.snapshot()["w"]
 	assert_eq(hdr.size(), World.W_FLOATS)
 	assert_eq(World.W_READING, 19)
-	assert_eq(int(hdr[World.W_READING]), Readings.index_of("r_swords_3"))
-	assert_eq(w.record.used("r_swords_3"), 0, "a Reading with a rule is credited where the rule fires")
+	assert_eq(int(hdr[World.W_READING]), Readings.index_of("r_swords_7"))
+	assert_eq(w.record.used("r_swords_7"), 0, "a Reading with a rule is credited where the rule fires (an elite)")
 	assert_eq(_world(0, "r_cups_1").record.used("r_cups_1"), 1, "only merged numbers: credited once when applied")
 	assert_eq(_world(0, "").record.used("r_cups_1"), 0)
 	assert_eq(int((_world(0, "r_wands_1").snapshot()["w"] as PackedFloat32Array)[World.W_READING]), 0)

@@ -6,6 +6,45 @@ extends RefCounted
 ## Kinds that come into a run only from another kind (a slime splits into mini slimes): kind -> the kind it comes
 ## from. A kind here spawns in a run when the kind it comes from does (run_card_choices).
 const SPAWNED_FROM := {Bestiary.MSLIME: Bestiary.SLIME}
+## EV_CHEST's a: the opener's seat, + CHEST_MORE x n for the nth item more a NINE OF PENTACLES chest holds.
+const CHEST_MORE := 8
+## SEVEN OF SWORDS: an elite's party tome falls this far from where it fell, px, so it lies beside its chest and the
+## two drops read as two (WorldDrops.elite_tome).
+const ELITE_TOME_ASIDE := Vector2(18, -4)
+
+
+## The Swords' and Pentacles' rules given at the start of the run (World.apply_reading, once the Reading's values have
+## landed; job R2b), each credited (Results.use) and shown (EV_READING, READ_START) as it is given: ACE OF SWORDS's
+## novas, and the charges each wizard starts with (a boss's arrival fills hers back to them: WorldWaves); THREE OF
+## SWORDS's cap on hearts; ACE OF PENTACLES's gold and the shrine at the door; FOUR OF PENTACLES's first gold mark;
+## TEN OF PENTACLES's step, named. Nothing happens without one of them.
+static func reading_start(w: World) -> void:
+	var idx := Readings.SHOW_ROW + Readings.index_of(w.reading) # EV_READING's a for the row (Readings.SHOW_ROW)
+	for p: World.Player in w.players.values():
+		if w.read_novas > 0:
+			p.bombs += w.read_novas
+			w.record.use(w.reading, p.slot)
+			w.emit(World.EV_READING, p.pos.x, p.pos.y, idx, Vector3i(p.slot, w.read_novas, World.READ_START))
+		if w.read_nova_refill:
+			w.read_nova_start[p.slot] = p.bombs
+		if w.read_heart_cap > 0 and p.max_hp > w.read_heart_cap:
+			p.max_hp = w.read_heart_cap
+			p.hp = mini(p.hp, p.max_hp)
+			w.record.use(w.reading, p.slot)
+			w.emit(World.EV_READING, p.pos.x, p.pos.y, idx, Vector3i(p.slot, w.read_heart_cap, World.READ_START))
+		if w.read_gold > 0:
+			p.gold += w.read_gold
+			w.record.use(w.reading, p.slot)
+			w.emit(World.EV_READING, p.pos.x, p.pos.y, idx, Vector3i(p.slot, w.read_gold, World.READ_START))
+		if w.read_gold_heal > 0:
+			w.read_gold_mark[p.slot] = (floorf(p.gold / w.read_gold_heal) + 1.0) * w.read_gold_heal
+			w.emit(World.EV_READING, p.pos.x, p.pos.y, idx, Vector3i(p.slot, w.read_gold_heal, World.READ_START))
+	if w.read_door_shrine:
+		WorldShrines.door_shrine(w)
+	if w.read_next_step:
+		w.record.use(w.reading)
+		var c := w.party_center()
+		w.emit(World.EV_READING, c.x, c.y, idx, Vector3i(-1, w.seal_played, World.READ_START))
 
 
 ## The card run's card (WorldDrops.card_due, run_card): the first kill that stands for it (Cards.run_card) once its
@@ -224,6 +263,9 @@ static func _drop_xp(w: World, pos: Vector2, vel: Vector2, value: int) -> void:
 
 
 static func _drop(w: World, kind: int, pos: Vector2, vel: Vector2, life: float = 9.0, value: int = 0) -> void:
+	if kind == World.PK_POTION and w.read_no_potions:
+		_dry(w, pos)
+		return
 	var k := World.Pickup.new()
 	k.kind = kind
 	k.value = value
@@ -231,6 +273,13 @@ static func _drop(w: World, kind: int, pos: Vector2, vel: Vector2, life: float =
 	k.vel = vel
 	k.life = life
 	w.pickups.append(k)
+
+
+## FIVE OF CUPS: no potion drops, from a kill, an urn or a boss (every one comes through _drop); where it would have
+## fallen the arena shows it kept (Readings.SHOW_DRY), and the Reading is credited.
+static func _dry(w: World, pos: Vector2) -> void:
+	w.emit(World.EV_READING, pos.x, pos.y, Readings.SHOW_DRY, 0)
+	w.record.use("r_cups_5")
 
 
 static func _update_pickups(w: World, dt: float) -> void:
@@ -302,7 +351,8 @@ static func _collect(w: World, p: World.Player, k: World.Pickup) -> void:
 	if k.kind == World.PK_XP:
 		if k.moon == p.slot: w.record.use("magnet", p.slot)
 		if int(round(k.value * Upgrades.xp_mul(p.upgrades) * (1.0 + w.meta_xp))) > int(round(k.value * (1.0 + w.meta_xp))): w.record.use("wisdom", p.slot)
-		w.gain_xp(p, int(round(k.value * Upgrades.xp_mul(p.upgrades) * (1.0 + w.meta_xp))))
+		var xp := int(round(k.value * Upgrades.xp_mul(p.upgrades) * (1.0 + w.meta_xp)))
+		w.gain_xp(p, xp if w.read_xp == 1.0 else _swords_xp(w, p, xp))
 		w.emit(World.EV_PICKUP, k.pos.x, k.pos.y, k.kind, p.slot)
 		return
 	if k.kind == World.PK_CHEST or k.kind == World.PK_CHEST_RARE or k.kind == World.PK_CHEST_ULTRA:
@@ -326,10 +376,12 @@ static func _collect(w: World, p: World.Player, k: World.Pickup) -> void:
 			pts = 100
 			p.gold += Loot.GOLD_COIN * greed
 			w.record.add(p.slot, "gold", Loot.GOLD_COIN * greed)
+			_gold_heal(w, p)
 		World.PK_GEM:
 			pts = 500
 			p.gold += Loot.GOLD_GEM * greed
 			w.record.add(p.slot, "gold", Loot.GOLD_GEM * greed)
+			_gold_heal(w, p)
 		World.PK_POTION:
 			p.hp = mini(p.max_hp, p.hp + w.seal_potion_heal) # FAMINE: one
 		World.PK_TOME_FIRE, World.PK_TOME_FROST, World.PK_TOME_STORM, World.PK_TOME_STAR, World.PK_TOME_RUNE:
@@ -351,8 +403,52 @@ static func _collect(w: World, p: World.Player, k: World.Pickup) -> void:
 		w.emit(World.EV_SCORE, k.pos.x, k.pos.y - 6, pts, p.slot)
 
 
-## A chest opens where it is touched: a tier (luck from the chest's value) and an item, applied at once. The
-## arena plays the reel from EV_CHEST.
+## An elite's party tome (WorldLevels._drop_party_tome): tune.party_tome_elite of them drop one; under SEVEN OF SWORDS
+## every one does, ELITE_TOME_ASIDE from its chest, credited and shown (EV_READING, READ_ACTS at the tome: its glow as
+## it falls).
+static func elite_tome(w: World, e: World.Enemy) -> void:
+	if not w.read_elite_tome or w.tune.floor_tomes >= 0.5:
+		WorldLevels._drop_party_tome(w, e.pos, w.tune.party_tome_elite)
+		return
+	var at := e.pos + ELITE_TOME_ASIDE
+	WorldLevels._drop_party_tome(w, at)
+	w.record.use(w.reading)
+	w.emit(World.EV_READING, at.x, at.y, Readings.SHOW_ROW + Readings.index_of(w.reading), Vector3i(-1, 1, World.READ_ACTS))
+
+
+## TEN OF SWORDS: the XP `xp` a gem gives, and the Reading's share more (read_xp): the share's fractions are kept
+## (read_xp_carry) and paid as whole points, so a gem of 1 or 2 XP gains too. Credited when it pays a point.
+static func _swords_xp(w: World, p: World.Player, xp: int) -> int:
+	w.read_xp_carry += xp * (w.read_xp - 1.0)
+	var more := floori(w.read_xp_carry)
+	if more <= 0:
+		return xp
+	w.read_xp_carry -= more
+	w.record.use(w.reading, p.slot)
+	return xp + more
+
+
+## FOUR OF PENTACLES: each time a wizard's gold reaches her next mark (every read_gold_heal), she heals a heart (none
+## past her most, none while she is down) and the next mark is set; the arena names the gold that bought it
+## (EV_READING: READ_ACTS for a heart, READ_IDLE at full hearts). Credited for a heart healed.
+static func _gold_heal(w: World, p: World.Player) -> void:
+	if w.read_gold_heal <= 0:
+		return
+	var mark := float(w.read_gold_mark.get(p.slot, w.read_gold_heal))
+	while p.gold >= mark:
+		var healed := p.alive and p.hp < p.max_hp
+		if healed:
+			p.hp += 1
+			w.record.use(w.reading, p.slot)
+		w.emit(World.EV_READING, p.pos.x, p.pos.y, Readings.SHOW_ROW + Readings.index_of(w.reading),
+			Vector3i(p.slot, roundi(mark), World.READ_ACTS if healed else World.READ_IDLE))
+		mark += w.read_gold_heal
+	w.read_gold_mark[p.slot] = mark
+
+
+## A chest opens where it is touched: a tier (luck from the chest's value) and an item, applied at once; NINE OF
+## PENTACLES's chest holds read_chest_items of that tier, each applied and shown (EV_CHEST's a: + CHEST_MORE for each
+## one past the first) and credited. The arena plays the reel from EV_CHEST.
 static func _open_chest(w: World, p: World.Player, k: World.Pickup) -> void:
 	var tier := Loot.roll_rarity(w.rng, float(k.value + w.meta_luck + w.seal_luck) + p.luck) # the opener's FORTUNE
 	if k.kind == World.PK_CHEST_RARE:
@@ -364,11 +460,24 @@ static func _open_chest(w: World, p: World.Player, k: World.Pickup) -> void:
 	w.record.best(p.slot, "best_tier", tier)
 	if tier >= Loot.LEGENDARY:
 		w.record.note(w.wave_time, Results.M_CHEST, p.slot, tier)
+	_chest_item(w, p, idx, tier)
+	w.emit(World.EV_CHEST, k.pos.x, k.pos.y, p.slot, idx * 8 + tier)
+	for n: int in range(1, w.read_chest_items):
+		var more := Loot.roll_item(w.rng, tier)
+		_chest_item(w, p, more, tier)
+		w.record.use(w.reading, p.slot)
+		w.emit(World.EV_CHEST, k.pos.x, k.pos.y, p.slot + CHEST_MORE * n, more * 8 + tier)
+
+
+## Applies chest item `idx` of `tier` to the wizard who opened it.
+static func _chest_item(w: World, p: World.Player, idx: int, tier: int) -> void:
 	var v := Loot.value(idx, tier)
 	if Loot.kind(idx) == Loot.KIND_ARMOR:
 		var before: float = p.armor[Loot.ST_VIGOR]
 		Loot.add_armor(p.armor, idx, tier)
 		var hearts := int(p.armor[Loot.ST_VIGOR] - before)
+		if w.read_heart_cap > 0: # THREE OF SWORDS: a heart's armour lifts her no higher than the cap
+			hearts = clampi(w.read_heart_cap - p.max_hp, 0, hearts)
 		p.max_hp += hearts
 		p.hp += hearts
 	else:
@@ -390,4 +499,3 @@ static func _open_chest(w: World, p: World.Player, k: World.Pickup) -> void:
 				WorldCasting._refresh_spell(w, p)
 			Loot.FX_INSIGHT:
 				w.gain_xp(p, maxi(1, int(round(w.xp_needed() * v))))
-	w.emit(World.EV_CHEST, k.pos.x, k.pos.y, p.slot, idx * 8 + tier)
