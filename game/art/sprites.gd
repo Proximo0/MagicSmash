@@ -43,12 +43,13 @@ const PLAYER_COLORS := [
 
 ## One colour per spell (World.SP_ARCANE .. SP_BLADES): its shots, its tome and its icon. The arcane bolt is drawn
 ## in its caster's `fx` colour instead. No spell is red: red on the floor is always an enemy's shot.
-## Wave 3 appends BONE SPEAR (bone), VIGIL CANDLE (candle flame) and CLEAVE (steel). Stage 3 appends HEX (witch
-## green) and SPIRIT BLADES (spectral teal): first picks, the jobs that build the two spells may change them.
+## Wave 3 appends BONE SPEAR (bone), VIGIL CANDLE (candle flame) and CLEAVE (steel). Stage 3 appends HEX (the evil
+## eye's violet, ArenaDrawEnemies.HEX_VIOLET: it must read over green goblins; RUNE CIRCLE shares it, a floor circle
+## and an eye are told apart by shape) and SPIRIT BLADES (spectral teal).
 const SPELL_COLORS := [Color("c9a6ff"), Color("ff9a3c"), Color("8fe3ff"), Color("ffe58a"), Color("ff4df2"), Color("b07bff"),
-	Color("e8dcc0"), Color("ffcf5a"), Color("d8e4f0"), Color("9be564"), Color("5fe0c8")]
+	Color("e8dcc0"), Color("ffcf5a"), Color("d8e4f0"), Color("b07bff"), Color("5fe0c8")]
 const SPELL_DARK := [Color("7b4dff"), Color("c85a1e"), Color("4fa3d8"), Color("c48a10"), Color("a01d9a"), Color("5a2ac8"),
-	Color("b7a98e"), Color("c48a10"), Color("6c7a90"), Color("3f8f2a"), Color("1f8f7a")]
+	Color("b7a98e"), Color("c48a10"), Color("6c7a90"), Color("5a2ac8"), Color("1f8f7a")]
 ## The rune shield's orbs and its tome.
 const ORBIT_COLOR := Color("32e0c4")
 ## Experience motes.

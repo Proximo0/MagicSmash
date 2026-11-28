@@ -100,13 +100,19 @@ class Enemy:
 	var contact := 1
 	var elite := false
 	var final := false # the Archlich: the run's last boss
-	var status := 0 # status bits (burning, frozen and so on); none yet
+	var status := 0 # status bits (World.ST_*): ST_HEXED while a hex holds it
 	var flags := 0 # Bestiary.F_* of its kind, copied at spawn
 	var cloak := false # shots fly through it and nothing hurts it (a brain sets it; see WorldEnemies._faded)
 	var turn := 0.0 # s left of a boss's phase turn (Bosses.phase_turn): it holds still and takes no damage
 	var gi := -1 # its row in World's separation copy this tick (World._sep_pos); -1 when it is not in it
 	var taunt: Player = null # a PROVOKE: the wizard it wants while taunt_t runs, whoever is nearer
 	var taunt_t := 0.0
+	## A hex on it (WorldCastHex), laid and lifted with World.ST_HEXED in `status`.
+	var hex_t := 0.0 # s left; 0: no hex
+	var hex_mul := 0.0 # its share of extra damage taken from every wizard (Spells "taken", as thrown)
+	var hex_slot := -1 # the seat of the wizard who threw it
+	var hex_jumps := 0 # foes it may still jump to when this one dies
+	var hex_evo := 0 # its evolution id (Spells.evo_row): 1 is EVIL EYE, whose hexed foes burst
 
 class Shot:
 	var pos := Vector2.ZERO

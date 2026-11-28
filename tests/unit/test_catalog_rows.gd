@@ -192,9 +192,10 @@ func test_an_arcana_of_two_spells_completes_either_pair() -> void:
 func test_unbuilt_rows_are_never_dealt() -> void:
 	var want: Array[int] = []
 	for i: int in range(32, 44):
-		if i != Upgrades.EMPRESS and i != Upgrades.STAR: # built on the cast hooks (docs/stage3_brief.md § 4.5)
+		if i != Upgrades.EMPRESS and i != Upgrades.STAR and i != Upgrades.DEVIL and i != Upgrades.W_HEX \
+				and i != Upgrades.E_HEX: # built: the cast hooks (docs/stage3_brief.md § 4.5), HEX and its two cards
 			want.append(i)
-	assert_eq(Upgrades.UNBUILT, want, "the ten new rows still unbuilt")
+	assert_eq(Upgrades.UNBUILT, want, "the seven new rows still unbuilt")
 	# Every requirement met, nothing banned, no cap: still refused.
 	var all := {}
 	for i: int in range(Upgrades.count()):

@@ -21,7 +21,7 @@ const MAX_LEVEL := 5
 ## home: px within which it turns toward the nearest foe, turn: how fast (per second). blast: radius px of the
 ## burst when it hits or runs out, blast_reach: px over which the burst's bonus fades, blast_bonus: extra damage
 ## at the centre. slow: seconds a hit enemy stays slowed. pierce: enemies it passes through (PIERCE_ALL: every one).
-## "hex" (HEX, unbuilt: Upgrades.UNBUILT) curses the toughest foe within `range` px: dmg on the throw; the foe takes
+## "hex" (HEX, world/cast_hex.gd) curses the toughest foe within `range` px: dmg on the throw; the foe takes
 ## `taken` (per level) more damage from every wizard for `life` s, `big_share` of that on an elite or a boss; when
 ## it dies the hex jumps to the nearest foe within `jump` px, up to n times. "blades" (SPIRIT BLADES, unbuilt) keeps
 ## n blades circling her at `r` px, one turn each `spin` s, always out: a touch deals dmg and pushes the foe back,
@@ -61,7 +61,7 @@ const STATS: Array = [
 ## r, life: a rune circle's radius and seconds. pull: px/s a circle draws enemies toward its centre.
 ## splinter: splinters a hit throws sideways (Ossuary Lance). heal_every: s between the hearts the light gives the
 ## most hurt hero inside (Consecration). r, arc: a sweep's reach px and width radians (Whirlwind: TAU, a full
-## circle); most: the foes one swing strikes at most, the nearest first. EVIL EYE (unbuilt): `taken` the hex's
+## circle); most: the foes one swing strikes at most, the nearest first. EVIL EYE: `taken` the hex's
 ## damage taken, n jumps; a hexed foe bursts when it dies for `burst_share` of its full health within `burst_r` px,
 ## at most `burst_max`. DANSE MACABRE (unbuilt): n blades at `r` px and `n2` more at `r2` px turning the other way.
 ## An empty row: the spell has no evolution.

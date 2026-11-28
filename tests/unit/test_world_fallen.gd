@@ -373,4 +373,4 @@ func test_solo_run_is_pinned() -> void:
 ## Re-pinned when stage 3 paired every evolution with an arcana and made THE TOWER and JUDGEMENT held (job A3): the
 ## rolls' weights and slots changed, and this stretch's picks came out as they did before wave 3 (1036301149 again).
 ## The casual's pair rule (SmashBot.PAIR_FROM_LEVEL) does not fire in it: no spell reaches level 3 in 40 s.
-const SOLO_PIN := 1036301149
+const SOLO_PIN := 4139457288 # HEX, EVIL EYE and THE DEVIL in the deck (1036301149 with the three banished)

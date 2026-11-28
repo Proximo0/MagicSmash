@@ -1,13 +1,71 @@
 class_name ArenaDrawEnemies
 extends RefCounted
-## Arena: enemy glows, the enemies and their bars.
+## Arena: enemy glows, the enemies and their bars, and the hex a foe wears (World.ST_HEXED).
 ## Static helpers: `a` is the Arena that owns the state.
 
+## The hex's look (WorldCastHex): the violets of its card (TarotArt "p" and "v"), EVIL EYE's hotter one, and the eye a
+## hexed foe wears over its head, one row of pixels a string (O the violet rim, D the deep violet, W the white, K the
+## pupil, R the hot violet): HEX's is its card's, a violet eye with a white slit; EVIL EYE's is wider, open, with a hot
+## iris and its card's rays.
+const HEX_VIOLET := Color("b07bff")
+const HEX_DEEP := Color("6a3cd6")
+const HEX_PALE := Color("f1e6ff")
+const HEX_INK := Color("1a0f24")
+const HEX_HOT := Color("ff5ce1")
+## A hexed foe's body pulses towards this tint.
+const HEX_TINT := Color(1.25, 0.8, 1.35)
+## How high over its feet a curse lands on a foe's body, px (ArenaEvents, EV_HEX).
+const HEX_BODY := 5.0
+const HEX_EYE: Array[String] = [
+	"..OOOOO..",
+	".ODDWDDO.",
+	"ODDDWDDDO",
+	".ODDWDDO.",
+	"..OOOOO..",
+]
+const HEX_EYE_SHUT: Array[String] = [
+	".........",
+	".........",
+	"OOOOOOOOO",
+	".ODDDDDO.",
+	"..OOOOO..",
+]
+const EVIL_EYE: Array[String] = [
+	"..R..R..R..",
+	"...R.R.R...",
+	"...OOOOO...",
+	".OOWWRWWOO.",
+	"OWWRRKRRWWO",
+	".OOWWRWWOO.",
+	"...OOOOO...",
+]
+const EVIL_EYE_SHUT: Array[String] = [
+	"..R..R..R..",
+	"...R.R.R...",
+	"...........",
+	"...........",
+	"OOOOOOOOOOO",
+	".OODDDDDOO.",
+	"...OOOOO...",
+]
+## The foe a hex lands on stands this near the event's spot in the snapshot of its tick, px (_note_hex).
+const HEX_MATCH := 12.0
+## A hexed foe's eye blinks shut for HEX_BLINK s every HEX_BLINK_EVERY s, and flickers out in its last HEX_FADE s.
+const HEX_BLINK := 0.12
+const HEX_BLINK_EVERY := 2.6
+const HEX_FADE := 0.8
+
 ## Under the sprites, in one pass, so the sprites batch together: the shadows of the kinds that fly (set down the
-## floor from the sprite, which stays on the body that spells hit), then the halo of each elite and of the Lich.
+## floor from the sprite, which stays on the body that spells hit), then the halo of each elite and of the Lich,
+## then the ring of motes that turns under each hexed foe.
 static func _draw_enemy_glows(a: Arena, ci: CanvasItem) -> void:
 	var halos: Array = []
+	var hexed: Array = []
 	for e: Dictionary in a.ve.values():
+		if int(e.get("status", 0)) & World.ST_HEXED:
+			hexed.append(e)
+		elif e.has("hex_at"):
+			e.erase("hex_at") # its hex is gone: the next one is timed from its own throw or jump
 		match int(e.type):
 			World.BAT:
 				ArenaDrawWorld._shadow(a, ci, e.pos + Vector2(0, 6), 8)
@@ -28,6 +86,24 @@ static func _draw_enemy_glows(a: Arena, ci: CanvasItem) -> void:
 			Sprites.draw_at(ci, "archlich_halo" if e.final else "lich_halo", e.pos + Vector2(0, 9), false, false, glow)
 		else:
 			Sprites.draw_at(ci, "elite_halo", e.pos + Vector2(0, 6), false, false, Color(1, 1, 1, 0.7 + 0.3 * sin(a.time * 6.0 + e.t)))
+	for e: Dictionary in hexed:
+		_draw_hex_ring(a, ci, e, false)
+
+
+## The hex's ring round a hexed foe's feet: motes that turn round it on the floor (EVIL EYE's more, hotter, faster).
+## The far half here, under the sprite and the room's dark; the near half (`front`) over both, with the eye.
+static func _draw_hex_ring(a: Arena, ci: CanvasItem, e: Dictionary, front: bool) -> void:
+	var evil: bool = e.get("hex_evil", false)
+	var rx := maxf(8.0, float(a.ENEMY_SHADOW[int(e.type)])) * 0.5 + 3.0
+	var n := 8 if evil else 6
+	var col := HEX_HOT if evil else HEX_VIOLET
+	var spin := a.time * (2.4 if evil else 1.6) + float(e.t)
+	for k: int in range(n):
+		var ang := spin + k * TAU / n
+		if (sin(ang) > 0.0) != front:
+			continue
+		var at: Vector2 = ((e.pos as Vector2) + Vector2(cos(ang) * rx, sin(ang) * rx * 0.4 + 1.0)).floor()
+		Sprites.rect(ci, Rect2(at, Vector2(2, 1)), Color(col, 0.95 if front else 0.6))
 
 
 ## One enemy: the frame its type and state call for (see `SpritesEnemies`), anchored bottom centre on its feet.
@@ -56,6 +132,8 @@ static func _draw_enemy(a: Arena, ci: CanvasItem, e: Dictionary) -> void:
 	var mod := Color.WHITE
 	if e.slow > 0.0:
 		mod = Color(0.6, 0.9, 1.4)
+	if int(e.get("status", 0)) & World.ST_HEXED:
+		mod = mod * Color.WHITE.lerp(HEX_TINT, 0.5 + 0.5 * sin(a.time * 5.0 + float(e.t)))
 	match t:
 		World.SLIME:
 			# The hop: it stretches off the floor, hangs in the air and squashes where it lands.
@@ -149,8 +227,8 @@ static func _draw_enemy(a: Arena, ci: CanvasItem, e: Dictionary) -> void:
 		Sprites.draw_at(ci, "elite_mark", e.pos + Vector2(0, -5.0 - SpritesEnemies.TOP[t] + roundf(sin(a.time * 4.0 + e.t))))
 
 
-## Health bars over the big enemies and the elites, once they are hurt. Drawn after every sprite, so they do not
-## split the sprite batch.
+## Health bars over the big enemies and the elites, once they are hurt, then the hex's eye over each hexed foe. Drawn
+## after every sprite, so they do not split the sprite batch, and over the room's dark (the wizards' layer).
 static func _draw_enemy_bars(a: Arena, ci: CanvasItem) -> void:
 	for e: Dictionary in a.ve.values():
 		var t: int = e.type
@@ -161,3 +239,64 @@ static func _draw_enemy_bars(a: Arena, ci: CanvasItem) -> void:
 			ci.draw_rect(Rect2(bp - Vector2(1, 1), Vector2(w + 2, 4)), Color("c48a10") if elite else Color("0b0716"))
 			ci.draw_rect(Rect2(bp, Vector2(w, 2)), Color("2a1f45"))
 			ci.draw_rect(Rect2(bp, Vector2(ceilf(w * e.hpf), 2)), Color("ff3b5c"))
+	_draw_hex_marks(a, ci)
+
+
+## The near half of each hexed foe's ring, then the eye over it, above its health bar and an elite's crown: EVIL
+## EYE's for a hex the arena saw EVIL EYE lay (_note_hex). The eye bobs, blinks now and then, and flickers out in the
+## last HEX_FADE s of its time (timed from the throw or jump the arena saw; the snapshot carries only the bit).
+static func _draw_hex_marks(a: Arena, ci: CanvasItem) -> void:
+	var life := Spells.level_value(World.SP_HEX, "life", Spells.MAX_LEVEL, 0)
+	for e: Dictionary in a.ve.values():
+		if int(e.get("status", 0)) & World.ST_HEXED == 0:
+			continue
+		_draw_hex_ring(a, ci, e, true)
+		if a.time - float(e.get("hex_at", a.time)) > life - HEX_FADE and int(a.time * 12.0) % 2 == 0:
+			continue
+		var evil: bool = e.get("hex_evil", false)
+		var shut := fposmod(a.time + float(e.t) * 0.37, HEX_BLINK_EVERY) < HEX_BLINK
+		var lift := 5.0 + (6.0 if e.elite else 0.0)
+		var at: Vector2 = (e.pos as Vector2) + Vector2(0, -lift - float(SpritesEnemies.TOP[int(e.type)])
+			+ roundf(sin(a.time * 3.0 + float(e.t))))
+		var rows: Array[String] = (EVIL_EYE_SHUT if shut else EVIL_EYE) if evil else (HEX_EYE_SHUT if shut else HEX_EYE)
+		_draw_hex_rows(ci, rows, at)
+
+
+## Draws an eye of HEX_EYE's alphabet with the middle of its bottom row at `at`, one rectangle a run of one colour.
+static func _draw_hex_rows(ci: CanvasItem, rows: Array[String], at: Vector2) -> void:
+	var wide := rows[0].length()
+	var top := (at - Vector2(wide * 0.5, rows.size())).round()
+	for y: int in range(rows.size()):
+		var row := rows[y]
+		var x := 0
+		while x < wide:
+			var ch := row[x]
+			var run := 1
+			while x + run < wide and row[x + run] == ch:
+				run += 1
+			if ch != ".":
+				var col := HEX_INK
+				match ch:
+					"O": col = HEX_VIOLET
+					"D": col = HEX_DEEP
+					"W": col = HEX_PALE
+					"R": col = HEX_HOT
+				Sprites.rect(ci, Rect2(top.x + x, top.y + y, run, 1), col)
+			x += run
+
+
+## Notes on the hexed foe the World's hex landed on (the nearest to the EV_HEX's spot within HEX_MATCH, in this
+## snapshot) whether EVIL EYE laid it and when, for its eye and ring: the snapshot carries only the bit.
+static func _note_hex(a: Arena, at: Vector2, evil: bool) -> void:
+	var best: Dictionary = {}
+	var bd := HEX_MATCH * HEX_MATCH
+	for e: Dictionary in a.ve.values():
+		if int(e.get("status", 0)) & World.ST_HEXED == 0:
+			continue
+		var d: float = (e.get("target", e.pos) as Vector2).distance_squared_to(at)
+		if d < bd:
+			bd = d
+			best = e
+	if not best.is_empty():
+		best.hex_evil = evil
+		best.hex_at = a.time

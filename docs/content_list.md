@@ -9,7 +9,7 @@ constant); `none` if no file does. Part 2's Test column is explained in § 36.
 
 ## Part 1. As built on 28 Nov 2026
 
-Counts (table rows, each checked against the code): Spells 9 · Evolutions 9 · Passives 10 (THE EMPRESS and THE STAR added by job A4) · Instant picks 2 · Minor
+Counts (table rows, each checked against the code): Spells 10 (HEX added by job C1) · Evolutions 10 (EVIL EYE, job C1) · Passives 11 (THE EMPRESS and THE STAR added by job A4, THE DEVIL by job C1) · Instant picks 2 · Minor
 Arcana 4 · Wizards 4 · Classes 5 · Class weapon skins 5 · Skills 5 · Races 4 · Race traits 4 · Team fates 8 · Solo
 shrine outcomes 5 · Rarity tiers 5 · Chest items 10 · Pickups 16 · Monster cards 12 · Seal cards 8 · Enemy kinds 22 ·
 Horde rows 18 · Formations 3 · Omens 3 · Bosses 3 · Boss attack names 20 · Hazard kinds 9 · Difficulty steps 11 · Seal
@@ -33,6 +33,7 @@ stars or circles per cast.
 | BONE SPEAR (`w_bone`) | cast bolt; cd 1.5/1.4/1.25/1.1/1 s; dmg 3/3.5/4/4.5/5; n 2/2/2/2/2; speed 275; r 3; life 0.8; spread 0.3; pierce -1 | Level-up card `w_bone`, weight 9; the ARCHER's class weapon (skin LONGBOW) | OSSUARY LANCE (with passive JUSTICE) | game/logic/spells.gd:38; game/logic/upgrades.gd:110 | sim/sim_horde.gd, test_classes.gd, test_hero_screens.gd +2 |
 | VIGIL CANDLE (`w_candle`) | cast candle; cd 2/2/2/2/2 s; dmg 0.8/0.85/0.9/0.95/1; n 1/1/1/1/1; r 32; life 3.5 | Level-up card `w_candle`, weight 9; the PRIEST's class weapon (skin HOLY LIGHT) | CONSECRATION (with passive THE LOVERS) | game/logic/spells.gd:40; game/logic/upgrades.gd:111 | sim/sim_horde.gd, test_classes.gd, test_world_fallen.gd +1 |
 | CLEAVE (`w_cleave`) | cast sweep; cd 0.9/0.85/0.8/0.75/0.7 s; dmg 9/11/13.5/16.5/20; n 1/1/1/1/1; r 34; arc 1.745 | The KNIGHT's class weapon; its card `w_cleave` requires itself, so only a knight is ever offered it | WHIRLWIND (with passive STRENGTH) | game/logic/spells.gd:42; game/logic/upgrades.gd:118 | sim/sim_horde.gd, test_classes.gd, test_smash_bot.gd +4 |
+| HEX (`w_hex`) | cast hex; cd 1.6/1.45/1.3/1.15/1 s; dmg 5/5.5/6/6.5/7 on the throw, at the toughest foe within range 160 px; n 2/3/4/5/6 (jumps: when the foe dies the hex jumps to the nearest unhexed foe within jump 70 px); life 4; taken 0.25/0.3/0.35/0.4/0.45 (more damage from every wizard; big_share 0.5 of it on an elite or a boss) | Level-up card `w_hex`, weight 9; opens with THE WITCH'S DECK (`deck_hex`, still on `Profile.UNBUILT`, so every real profile locks it; scripted runs deal it) | EVIL EYE (with passive THE DEVIL) | game/logic/spells.gd:50; game/logic/upgrades.gd:151 | test_cast_hex.gd, test_catalog_rows.gd, test_spell_dps.gd +2 |
 
 Spell tuning constants shared by all rows (spells.gd:77-121): CAST_FLOOR 0.35 (least a cooldown can fall to),
 BOLT_KNOCK 70, BLAST_KNOCK 160, CHAIN_FIRST_RANGE 140, CHAIN_JUMP_RANGE 70, CHAIN_FALLOFF 0.85, RUNE_TICK 0.5,
@@ -55,6 +56,7 @@ An evolution replaces its spell's level-5 numbers. It is offered when the spell 
 | OSSUARY LANCE (`e_bone`) | SPLINTER HITS; cd 0.9 s; dmg 5.5; n 3; splinter 2 | Base spell BONE SPEAR at level 5 + passive JUSTICE (`justice`) at level 1+; card `e_bone`, weight 40 | passive JUSTICE | game/logic/spells.gd:68; game/logic/upgrades.gd:116 | test_classes.gd, test_world_wave3.gd |
 | CONSECRATION (`e_candle`) | HEALING LIGHT; cd 1.8 s; dmg 1.8; n 2; r 32; life 3.5; heal_every 10 | Base spell VIGIL CANDLE at level 5 + passive THE LOVERS (`lovers`) at level 1+; card `e_candle`, weight 40 | passive THE LOVERS | game/logic/spells.gd:70; game/logic/upgrades.gd:117 | test_world_wave3.gd |
 | WHIRLWIND (`e_cleave`) | A FULL CIRCLE; cd 0.55 s; dmg 36; n 1; r 60; arc TAU (full circle); most 3 | Base spell CLEAVE at level 5 + passive STRENGTH (`power`) at level 1+; card `e_cleave`, weight 40; knight only | passive STRENGTH | game/logic/spells.gd:72; game/logic/upgrades.gd:119 | sim/sim_horde.gd, test_smash_bot.gd, test_world_wave3.gd |
+| EVIL EYE (`e_hex`) | HEXED BURST; cd 0.9 s; dmg 8; n 6; taken 0.5; a foe it hexed bursts when it dies: burst_share 0.5 of its full health, at most burst_max 40, to every foe within burst_r 26 px | Base spell HEX at level 5 + passive THE DEVIL (`devil`) at level 1+; card `e_hex`, weight 40 | passive THE DEVIL | game/logic/spells.gd:87; game/logic/upgrades.gd:157 | test_cast_hex.gd, test_catalog_rows.gd, test_evo_id.gd +2 |
 
 ## 3. Passives (Major Arcana), level-up picks
 
@@ -73,6 +75,7 @@ A passive takes a passive slot (3 until the first boss falls, 4 after: `Upgrades
 | THE LOVERS (`lovers`) | cast speed +0.08/0.16/0.24 within 60 px of an ally (an apprentice counts); half of it when alone (LOVERS_ALONE 0.5); card text "HASTE TOGETHER" | Level-up card, weight 7, max level 3 | evolution CONSECRATION (with VIGIL CANDLE) | game/logic/upgrades.gd:115 | test_world_wave3.gd |
 | THE EMPRESS (`empress`) | areas x1.1/1.2/1.3 (`WorldCasting._area`): a blast's radius and its bonus reach, COMET RAIN's frost burst, a rune circle's and a candle light's radius, a sweep's reach, a splinter's flight; card text "WIDER AREAS" | Level-up card, weight 7, max level 3; opens with THE DUELLIST'S DECK (`deck_blades`, still on `Profile.UNBUILT`, so every real profile locks her; scripted runs deal her) | evolution DANSE MACABRE (with SPIRIT BLADES), not built yet | game/logic/upgrades.gd:145 | test_cast_hooks.gd, test_catalog_rows.gd, test_tarot_art.gd +1 |
 | THE STAR (`star`) | +1/+2 missiles for every spell (`WorldCasting._missiles`): bolts, the jumps of each chain, rune circles, candle lights; a sweep's half arc grows by `Tuning.star_sweep_arc` 0.5 of itself a missile instead; card text "MORE MISSILES" | Level-up card, weight 5, max level 2; opens with the deed LEVEL_5 (not in `Achievements.LIST` yet, so every profile has her) | evolution LODESTAR (with ARCANE BOLT), not built yet | game/logic/upgrades.gd:150 | test_cast_hooks.gd, test_catalog_rows.gd, test_tarot_art.gd +1 |
+| THE DEVIL (`devil`) | damage x(1 + 0.12/0.18/0.24 for each heart she is missing), at most `devil_hearts` 4 hearts counted (`WorldEnemies._devil_mul`); card text "PAIN IS POWER" | Level-up card, weight 6, max level 3; opens with THE WITCH'S DECK (`deck_hex`, still on `Profile.UNBUILT`, so every real profile locks it; scripted runs deal it) | evolution EVIL EYE (with HEX) | game/logic/upgrades.gd:147; game/debug/tuning.gd:19 | test_cast_hex.gd, test_catalog_rows.gd, test_tarot_art.gd +1 |
 
 ## 4. Instant picks (Major Arcana)
 

@@ -223,6 +223,7 @@ static func _draw_shots(a: Arena) -> void:
 				var op: Vector2 = p.pos + Vector2(0, -6) + Vector2(cos(ang), sin(ang)) * 22.0
 				Sprites.glow(ci, op, 6.0, orb_glow)
 				Sprites.draw_mid_r(ci, orb, op)
+		_draw_devil_aura(a, ci, p, slot)
 	# Danger is red: a halo under each enemy shot, and round a mage that is gathering one.
 	var danger := Color(0.75, 0.15, 0.23, 0.5)
 	for s in a.ves:
@@ -232,6 +233,43 @@ static func _draw_shots(a: Arena) -> void:
 			Sprites.glow(ci, e.pos + Vector2(0, -14), 28.0, Color(0.2, 0.88, 0.77, 0.1 + 0.03 * sin(a.time * 3.0)))
 		elif e.type == World.MAGE and e.state == 1:
 			Sprites.glow(ci, e.pos + Vector2(0, -8), 7.0, danger)
+
+
+## THE DEVIL's colours, the card's own: its red head and its orange horns.
+const DEVIL_RED := Color("e8364f")
+const DEVIL_EMBER := Color("ff8a2a")
+## Embers rising off her for each heart that counts, and how far (px) one rises before it dies out.
+const DEVIL_EMBERS_PER_HEART := 3
+const DEVIL_EMBER_RISE := 22.0
+
+
+## How many of wizard `p`'s missing hearts THE DEVIL counts now (at most Tuning.devil_hearts): 0 without the card or
+## at full hearts, when the card does nothing. Her aura and her panel's burning hearts both show this.
+static func devil_hearts_burning(p: Dictionary) -> int:
+	for pa: Array in p.get("passives", []):
+		if int(pa[0]) == Upgrades.DEVIL:
+			var hurt := int(p.get("max_hp", World.BASE_HEARTS)) - int(p.get("hp", 0))
+			return clampi(hurt, 0, int(Tuning.shared().devil_hearts))
+	return 0
+
+
+## THE DEVIL's look on a hurt wizard: a red aura that beats round her, and orange embers rising off her and reddening
+## as they die. Both grow with each heart the card counts, so the bonus she has is the fire she wears.
+static func _draw_devil_aura(a: Arena, ci: CanvasItem, p: Dictionary, slot: int) -> void:
+	var burn := devil_hearts_burning(p)
+	if burn <= 0:
+		return
+	var k := float(burn) / maxf(Tuning.shared().devil_hearts, 1.0)
+	var beat := 0.5 + 0.5 * sin(a.time * (4.0 + 4.0 * k) + slot)
+	Sprites.glow(ci, p.pos + Vector2(0, -8), 12.0 + 8.0 * k, Color(DEVIL_RED, 0.16 + 0.24 * k + 0.1 * beat))
+	for i in burn * DEVIL_EMBERS_PER_HEART:
+		var t := fposmod(a.time * 0.8 + i * 0.618 + slot * 0.31, 1.0)
+		var x := (fposmod(i * 0.37 + slot * 0.13, 1.0) - 0.5) * 16.0 + sin(a.time * 3.0 + i * 2.4) * 2.0
+		var feet: Vector2 = p.pos
+		var at := (feet + Vector2(x, -2.0 - t * DEVIL_EMBER_RISE)).round()
+		var c := DEVIL_EMBER.lerp(DEVIL_RED, t)
+		Sprites.glow(ci, at, 2.5, Color(c, 0.4 * (1.0 - t)))
+		Sprites.rect(ci, Rect2(at, Vector2.ONE), Color(c, 1.0 - t * 0.7))
 
 
 ## The archer's LONGBOW: an arrow, a wooden shaft with a pale head and two fletchings (a gold head evolved).
