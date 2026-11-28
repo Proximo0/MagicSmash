@@ -53,6 +53,7 @@ var options := OptionsPanel.new()
 var album := CardAlbum.new()
 var credits := CreditsView.new()
 var hero_roster := HeroRoster.new()
+var table_view := ReadingTableView.new() # the Reading's table over the lobby (Net.table), drawn by _draw_table
 var hero_roster_dev := -99 # the device whose seat the open hero list picks for
 var ouija := Ouija.new()
 var planchette := Vector2(240, 150)
@@ -161,6 +162,8 @@ func _process(delta: float) -> void:
 	front.queue_redraw()
 	if hero_roster.active:
 		hero_roster.update(delta)
+	if Net.table != null:
+		_table_process(delta)
 	if state == S.OUIJA:
 		planchette = planchette.lerp(_ouija_pos(ouija.row, ouija.col), minf(1.0, delta * 14.0))
 
@@ -478,6 +481,8 @@ func _draw_front() -> void:
 			_draw_lobby(ci)
 			if hero_roster.active:
 				hero_roster.draw(ci, t)
+			if Net.table != null:
+				_draw_table(ci)
 		S.JOIN:
 			_draw_join(ci)
 		S.JOINING:
@@ -506,13 +511,13 @@ func _draw_front() -> void:
 		# The screen opens out of the dark.
 		ci.draw_rect(Rect2(Vector2.ZERO, G.SCREEN), Color(TitleArt.INK, 1.0 - t / 0.5))
 	# The version sits in the corner of the open title. The two boards whose frame reaches that corner go without it.
-	if not state in [S.CARDS, S.CREDITS]:
+	if not state in [S.CARDS, S.CREDITS] and Net.table == null:
 		PixelFont.draw(ci, "V" + G.VERSION, Vector2(31, 262), 1, Color(1, 1, 1, 0.3))
 	if Save.newer_save():
 		# The save came from a newer build: it plays, but Save writes nothing back. Said on every title screen.
 		ci.draw_rect(Rect2(0, 250, G.SCREEN.x, 11), Color(TitleArt.INK, 0.85))
 		PixelFont.draw_centered(ci, NEWER_SAVE_LINE, 240, 252, 1, Color("ffb347"))
-	if G.high_score > 0:
+	if G.high_score > 0 and Net.table == null:
 		var hs := "BEST %d" % G.high_score
 		PixelFont.draw(ci, hs, Vector2(449 - PixelFont.text_width(hs), 262), 1, Color(1, 0.9, 0.4, 0.6))
 
@@ -1072,6 +1077,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			if dev != -99:
 				_activate(items[sel], dev)
 		S.LOBBY:
+			if Net.table != null:
+				_table_input(event, back)
+				return
 			if hero_roster.active:
 				if hero_roster.handle(event):
 					_hero_roster_closed()
@@ -1316,10 +1324,85 @@ func _flash_burst() -> void:
 func _begin() -> void:
 	if Net.roster.is_empty():
 		return
+	if Net.table != null:
+		return
 	_clamp_lobby_seal()
-	Sfx.play("wave_start")
 	Net.stop_discovery()
+	if not Flags.is_scripted_run():
+		# The table deals the Reading once the Seal is picked; with nothing to deal the run is as it always was.
+		Net.reading = ""
+		var tb := ReadingTable.make(_table_seed(), Save.profile.opened(), _table_seats(), Save.profile.level("favour"))
+		if not tb.empty():
+			Sfx.play("card_deal")
+			table_view = ReadingTableView.new()
+			Net.table_open(tb)
+			return
+	_start_run()
+
+
+## The run begins (after the table, or at once when there is no Reading to deal).
+func _start_run() -> void:
+	Sfx.play("wave_start")
 	Net.begin_game()
+
+
+## The table's seed: --seed=N when given, else this screen's own dice (the table is the player's, not the World's).
+func _table_seed() -> int:
+	return Flags.seed_value() if Flags.args.has("seed") else int(rng.randi())
+
+
+## Seats at the table: every roster slot, an apprentice counted.
+func _table_seats() -> int:
+	var n := 1
+	for r: Dictionary in Net.roster:
+		n = maxi(n, int(r.slot) + 1)
+	return n
+
+
+func _table_locals() -> Array:
+	var out := []
+	for r: Dictionary in Net.roster:
+		if r.peer == Net.my_peer and not bool(r.get("ai", false)):
+			out.append({"slot": int(r.slot), "device": int(r.device)})
+	return out
+
+
+func _table_process(delta: float) -> void:
+	var tb := Net.table
+	table_view.tick(delta, tb)
+	if Net.mode == Net.Mode.CLIENT:
+		tb.glide(delta)
+	elif Net.table_tick(delta):
+		Net.reading = tb.key()
+		Net.table_close()
+		_start_run()
+
+
+func _table_input(event: InputEvent, back: bool) -> void:
+	if back and Net.mode != Net.Mode.CLIENT and Net.table.phase == ReadingTable.VOTING:
+		Net.table_close() # the host takes the table back to the lobby
+		Sfx.play("menu_select")
+		return
+	for cmd: Array in table_view.handle(event, Net.table, _table_locals()):
+		if cmd[0] == "vote":
+			Net.table_cast(int(cmd[1]), int(cmd[2]))
+		else:
+			Net.table_call_favour()
+
+
+func _draw_table(ci: CanvasItem) -> void:
+	var tb := Net.table
+	var colors := []
+	var ais := []
+	for i: int in range(tb.seats):
+		colors.append(Color.WHITE)
+		ais.append(false)
+	for r: Dictionary in Net.roster:
+		var s := int(r.slot)
+		if s < colors.size():
+			colors[s] = Sprites.PLAYER_COLORS[int(r.get("wizard", s)) % 4].robe
+			ais[s] = bool(r.get("ai", false))
+	table_view.draw(ci, tb, t, colors, ais, _table_locals(), Glyphs.table_family())
 
 func _join(ip: String) -> void:
 	Net.stop_discovery()

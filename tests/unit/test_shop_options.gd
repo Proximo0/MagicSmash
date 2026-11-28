@@ -315,10 +315,10 @@ func test_the_shelf_sells_the_three_options() -> void:
 	var keys: Array = []
 	for i: int in Profile.shelf():
 		keys.append(Profile.META[i][0])
-	assert_eq(keys, ["vigor", "might", "wisdom", "fortune", "novas", "luck", "redraw", "banish", "start_level", "deck_hex", "deck_blades",
-		"deck_priestess"])
+	assert_eq(keys, ["vigor", "might", "wisdom", "fortune", "novas", "luck", "redraw", "banish", "start_level", "favour", "deck_hex",
+		"deck_blades", "deck_priestess"])
 	var in_order: Array = []
-	for row: Array in Profile.META.slice(0, 9) + Profile.META.slice(12, 15):
+	for row: Array in Profile.META.slice(0, 9) + Profile.META.slice(10, 11) + Profile.META.slice(12, 15):
 		in_order.append(row[0])
 	assert_eq(keys, in_order, "META's order")
 	for key: String in ["redraw", "banish", "start_level"]:
@@ -345,9 +345,9 @@ func test_the_shelf_sells_the_three_options() -> void:
 	assert_eq(Profile.GATES["redraw"], {2: 6})
 	assert_eq(Profile.GATES["banish"], {2: 3})
 	assert_eq(Profile.GATES["start_level"], {2: 8})
-	for key: String in ["satchel", "favour", "respec"]:
+	for key: String in ["satchel", "respec"]:
 		assert_true(Profile.UNBUILT.has(key), key + " stays on its shelf")
-	for key: String in ["deck_hex", "deck_blades", "deck_priestess"]:
+	for key: String in ["deck_hex", "deck_blades", "deck_priestess", "favour"]:
 		assert_false(Profile.UNBUILT.has(key), key + " is on sale")
 
 
@@ -414,7 +414,7 @@ func test_the_playtest_s_meta_reaches_its_runs() -> void:
 	assert_eq(PLAYTEST_LIB.meta_from_arg("start_level:1,banishes:1", again), "")
 	assert_eq(again, {"start_level": 1.0, "banishes": 1.0}, "a key given again takes its last value")
 	assert_true(PLAYTEST_LIB.meta_from_arg("start_levl:2", {}).begins_with("unknown --meta key start_levl"))
-	for bad: String in ["favour:1", "locked:1", "urn_card:1", "start_level", "start_level:two", "redraws:1:2"]:
+	for bad: String in ["locked:1", "urn_card:1", "start_level", "start_level:two", "redraws:1:2"]:
 		var into := {}
 		assert_true(PLAYTEST_LIB.meta_from_arg(bad, into) != "", bad + " is refused")
 		assert_true(into.is_empty(), bad + " adds nothing")

@@ -8,6 +8,7 @@ signal game_started
 signal snapshot_received(snap: Dictionary)
 signal connection_failed(reason: String)
 signal games_found_changed
+signal table_changed
 ## Run-ending and saved-data events (RELIABLE_EVENTS) from the host, by reliable RPC (client only).
 signal events_received(evs: Array)
 
@@ -49,6 +50,11 @@ var seal := 0
 ## The Reading the host's table kept for the next run (a Readings key, "" for none). The host's only: clients learn
 ## the card from the snapshot header (World.W_READING).
 var reading := ""
+## The Reading's table while the lobby holds it (ReadingTable; null outside it). The host runs the clock and the
+## votes; a guest holds a copy, sent whenever something changes and once a second (docs/systems.md, the Reading table).
+var table: ReadingTable = null
+var _table_sent := ""
+var _table_beat := 0.0
 ## slot -> PackedFloat32Array input from remote clients (host only)
 var remote_inputs := {}
 var my_peer := 1
@@ -154,6 +160,7 @@ func stop_discovery() -> void:
 		_listen = null
 
 func shutdown() -> void:
+	table = null
 	in_game = false
 	closing = false
 	_close_gen += 1
@@ -591,6 +598,100 @@ func ai_slots() -> Array:
 		if bool(r.get("ai", false)):
 			out.append(r)
 	return out
+
+## The host sits the table down: the apprentices abstain (they have no hands), the guests are sent the hand.
+func table_open(t: ReadingTable) -> void:
+	if mode == Mode.CLIENT:
+		return
+	table = t
+	var seated := {}
+	for r: Dictionary in roster:
+		seated[int(r.slot)] = not bool(r.get("ai", false))
+	for s: int in range(t.seats):
+		if not bool(seated.get(s, false)):
+			t.abstain(s) # an apprentice or an empty place has no hands
+	_table_sync_now()
+
+
+func table_close() -> void:
+	table = null
+	_table_sent = ""
+	table_changed.emit()
+	if mode == Mode.HOST:
+		_table_close.rpc()
+
+
+## A seat's vote. The host takes it; a guest asks the host, which checks the seat is the asker's.
+func table_cast(slot: int, idx: int) -> void:
+	if mode == Mode.CLIENT:
+		_table_vote.rpc_id(1, slot, idx)
+	elif table != null and table.vote(slot, idx):
+		Sfx.play("card_pick")
+		_table_sync_now()
+
+
+func table_call_favour() -> void:
+	if mode == Mode.CLIENT:
+		_table_favour.rpc_id(1)
+	elif table != null and table.favour():
+		Sfx.play("card_deal")
+		_table_sync_now()
+
+
+## Host: runs the clock; sends the table when a vote, a phase or a hand changed, and once a second. True once the table is done.
+func table_tick(delta: float) -> bool:
+	if table == null or mode == Mode.CLIENT:
+		return false
+	var before := table.phase
+	table.step(delta)
+	if before == ReadingTable.VOTING and table.phase == ReadingTable.TURNING:
+		Sfx.play("card_flip")
+	_table_beat += delta
+	if _table_beat >= 1.0 or _table_sig() != _table_sent:
+		_table_sync_now()
+	return table.phase == ReadingTable.DONE
+
+
+func _table_sig() -> String:
+	return str(table.votes) + str(table.phase) + str(table.hand)
+
+
+func _table_sync_now() -> void:
+	_table_beat = 0.0
+	_table_sent = _table_sig()
+	table_changed.emit()
+	if mode == Mode.HOST:
+		_table_sync.rpc(table.to_dict())
+
+
+@rpc("authority", "reliable")
+func _table_sync(d: Dictionary) -> void:
+	table = ReadingTable.from_dict(d)
+	table_changed.emit()
+
+
+@rpc("authority", "reliable")
+func _table_close() -> void:
+	table = null
+	table_changed.emit()
+
+
+@rpc("any_peer", "reliable")
+func _table_vote(slot: int, idx: int) -> void:
+	if mode != Mode.HOST or table == null:
+		return
+	var peer := multiplayer.get_remote_sender_id()
+	for r: Dictionary in roster:
+		if int(r.slot) == slot and int(r.peer) == peer and not bool(r.get("ai", false)):
+			table_cast(slot, idx)
+			return
+
+
+@rpc("any_peer", "reliable")
+func _table_favour() -> void:
+	if mode == Mode.HOST:
+		table_call_favour()
+
 
 ## The host picks the Seal for the next run; clients follow with the roster. Ignored on a client.
 func set_seal(level: int) -> void:
