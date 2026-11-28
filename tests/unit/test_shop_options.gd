@@ -315,9 +315,9 @@ func test_the_shelf_sells_the_three_options() -> void:
 	var keys: Array = []
 	for i: int in Profile.shelf():
 		keys.append(Profile.META[i][0])
-	assert_eq(keys, ["vigor", "might", "wisdom", "fortune", "novas", "luck", "redraw", "banish", "start_level"])
+	assert_eq(keys, ["vigor", "might", "wisdom", "fortune", "novas", "luck", "redraw", "banish", "start_level", "deck_hex", "deck_blades"])
 	var in_order: Array = []
-	for row: Array in Profile.META.slice(0, 9):
+	for row: Array in Profile.META.slice(0, 9) + Profile.META.slice(12, 14):
 		in_order.append(row[0])
 	assert_eq(keys, in_order, "META's order")
 	for key: String in ["redraw", "banish", "start_level"]:
@@ -344,8 +344,10 @@ func test_the_shelf_sells_the_three_options() -> void:
 	assert_eq(Profile.GATES["redraw"], {2: 6})
 	assert_eq(Profile.GATES["banish"], {2: 3})
 	assert_eq(Profile.GATES["start_level"], {2: 8})
-	for key: String in ["satchel", "favour", "respec", "deck_hex", "deck_blades", "deck_priestess"]:
+	for key: String in ["satchel", "favour", "respec", "deck_priestess"]:
 		assert_true(Profile.UNBUILT.has(key), key + " stays on its shelf")
+	for key: String in ["deck_hex", "deck_blades"]:
+		assert_false(Profile.UNBUILT.has(key), key + " is on sale")
 
 
 ## A head start bought on the profile reaches the run through bonuses() (level 2 after the SEAL VII win).

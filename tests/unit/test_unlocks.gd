@@ -59,19 +59,21 @@ func test_a_gated_level_cannot_be_bought() -> void:
 	assert_near(float(p.bonuses()["damage"]), 0.20)
 
 
-## The shelf: the nine rows of today, in order; every unbuilt row is off it and says NOT YET.
+## The shelf: the eleven rows of today, in order; every unbuilt row is off it and says NOT YET.
 func test_the_shelf_and_why_a_row_is_shut() -> void:
 	var p := _rich()
 	var keys: Array = []
 	for i: int in p.shelf():
 		keys.append(Profile.META[i][0])
-	assert_eq(keys, ["vigor", "might", "wisdom", "fortune", "novas", "luck", "redraw", "banish", "start_level"])
+	assert_eq(keys, ["vigor", "might", "wisdom", "fortune", "novas", "luck", "redraw", "banish", "start_level", "deck_hex", "deck_blades"])
 	for key: String in Profile.UNBUILT:
 		var i := Profile.meta_index(key)
 		assert_true(i >= 0, key + " is a META row")
 		assert_eq(p.closed_why(i), "NOT YET")
 		assert_false(p.buy(i), key + " bought off the shelf")
 	assert_eq(p.crystals, 100000)
+	for key: String in ["deck_hex", "deck_blades"]:
+		assert_eq(p.closed_why(Profile.meta_index(key)), "", key + " is on sale")
 	for i: int in range(Profile.META.size()):
 		assert_true(p.closed_why(i).length() <= 12)
 	for g: Array in [["redraw", "WIN SEAL V"], ["banish", "WIN SEAL II"], ["start_level", "WIN SEAL VII"],
@@ -208,3 +210,25 @@ func _cat(k: String) -> int:
 		if Upgrades.key(i) == k:
 			return i
 	return -1
+
+
+## End to end: the deck is bought in the shop, saved, and the table a later run builds from the profile deals HEX
+## (Profile.bonuses -> World.apply_meta -> each wizard's banned), where a fresh profile's table does not.
+func test_a_bought_deck_deals_its_cards_to_the_next_run() -> void:
+	var hex := _cat("w_hex")
+	var blades := _cat("w_blades")
+	var p := Profile.new()
+	p.crystals = 1000
+	var fresh := World.new([0, 1, 2], 1, Tuning.new())
+	fresh.apply_meta(p.bonuses())
+	assert_true(fresh.players[0].banned.has(hex), "a fresh profile is not dealt HEX")
+	assert_true(fresh.players[0].banned.has(blades))
+	assert_true(p.buy(Profile.meta_index("deck_hex")))
+	var back := Profile.from_dict(p.to_dict())
+	var after := World.new([0, 1, 2], 1, Tuning.new())
+	after.apply_meta(back.bonuses())
+	var seat: World.Player = after.players[0]
+	for k: String in ["w_hex", "devil", "e_hex"]:
+		assert_false(seat.banned.has(_cat(k)), k + " is dealt after THE WITCH'S DECK")
+	assert_true(seat.banned.has(blades), "the other deck's cards stay shut")
+	assert_eq(back.crystals, 1000 - 150)
