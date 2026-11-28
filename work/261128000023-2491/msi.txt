@@ -215,3 +215,4 @@
 2026-11-28T18:07:27Z INFO id=261128000023-2491 kind=shell secs=285 wandsrun key=c19516e69048 runs=2 won=2 lost=0 wall_s=282 seeds=692858,692859
 2026-11-28T18:13:34Z INFO id=261128000023-2491 kind=shell secs=184 wandsrun key=c19516e69048 runs=2 won=2 lost=0 wall_s=183 seeds=127207,127208
 2026-11-28T18:18:36Z INFO id=261128000023-2491 kind=shell secs=120 wandsrun key=c19516e69048 runs=2 won=1 lost=1 wall_s=118 seeds=691016,691017
+2026-11-28T18:25:44Z INFO id=261128000023-2491 kind=shell secs=334 wandsrun key=c19516e69048 runs=2 won=2 lost=0 wall_s=332 seeds=496894,496895
