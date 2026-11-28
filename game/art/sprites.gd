@@ -379,6 +379,7 @@ static func _sp_magic() -> void:
 		var dir := Vector2.from_angle(d * TAU / DIRS)
 		add_image("fx_bolt_%d" % d, _sp_comet(dir, 10, 3.0))
 		add_image("fx_lance_%d" % d, _sp_comet(dir, 16, 3.4, 4.0))
+		add_image("fx_lode_%d" % d, _sp_comet(dir, 24, 6.4, 5.0)) # LODESTAR's heavy comet
 		add_image("fx_shard_%d" % d, _sp_shard(dir, 8, false))
 		add_image("fx_shardx_%d" % d, _sp_shard(dir, 12, true))
 		add_image("fx_earrow_%d" % d, _sp_arrow(dir))

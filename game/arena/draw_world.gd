@@ -195,21 +195,31 @@ static func _draw_runes(a: Arena, ci: CanvasItem) -> void:
 		var evo: bool = c[5]
 		var r: float = roundf(float(c[1]) * (0.6 + 0.4 * _rune_grow(a, c)))
 		var k := _rune_alpha(a, c)
+		var ghost := _circle_echoed(c) # an echo of THE HIGH PRIESTESS laid it: silver-blue, and a little paler
 		var every := _circle_tick(c)
 		var since := fposmod(float(c[2]) - Spells.RUNE_ARM, every)
 		var flare := clampf(1.0 - since / (every * 0.5), 0.0, 1.0) if float(c[2]) >= Spells.RUNE_ARM else 0.0
 		_draw_rune_band(a, ci, c, at, r, k)
 		if int(c[6]) == Spells.CIRCLE_CANDLE:
 			_draw_candle(a, ci, c, at, r, k, flare)
+			if ghost:
+				_draw_echo_rim(a, ci, at, r, k)
 			continue
 		if int(c[6]) == Spells.CIRCLE_FIRE:
 			_draw_fire(a, ci, c, at, r, k, flare)
+			if ghost:
+				_draw_echo_rim(a, ci, at, r, k)
 			continue
 		if int(c[6]) == Spells.CIRCLE_VEIL:
 			_draw_veil(a, ci, c, r, k, flare)
+			if ghost:
+				_draw_echo_rim(a, ci, at, r, k)
 			continue
 		var col: Color = a.SEAL_RING if evo else a.SPELL_COLORS[World.SP_RUNE]
 		var glyph: Color = a.SEAL_WHITE if evo else a.RUNE_GOLD
+		if ghost:
+			col = ECHO_SILVER
+			glyph = ECHO_PALE # a circle is dim already: the echo keeps its alpha and takes only the silver-blue
 		var turn := (a.time * 0.5 + float(c[4])) * (1.0 if int(c[4]) % 2 == 0 else -1.0)
 		ci.draw_circle(at, r, Color(col, (0.05 + 0.09 * flare) * k))
 		var segs := 48 if r > 24.0 else 32
@@ -236,6 +246,26 @@ static func _draw_runes(a: Arena, ci: CanvasItem) -> void:
 				Sprites.rect(ci, Rect2(mp.floor(), Vector2(1, 1)), Color(a.SEAL_WHITE, 0.7 * k * (1.0 - f * 0.5)))
 		elif inner > 3.0:
 			Occult.pentagram(ci, at, inner, Color(col, (0.3 + 0.4 * flare) * k), -turn * 0.5)
+
+
+## THE HIGH PRIESTESS's echo, drawn in her card's silver-blue: the body of a pale copy, its white, and the beads of the rim an echoed light or flame wears.
+const ECHO_SILVER := ArenaDrawFx.ECHO_SILVER
+const ECHO_PALE := ArenaDrawFx.ECHO_PALE
+const ECHO_BEADS := 22
+
+
+## True when an echo of THE HIGH PRIESTESS laid circle `c`, a row of Arena.vr (its [9]: ArenaViewSync reads it off the
+## kind column's Spells.ECHO_MARK); a shorter row (a test's) is no echo. [8] is THE EMPRESS's band, never the echo.
+static func _circle_echoed(c: Array) -> bool:
+	return c.size() > 9 and bool(c[9])
+
+
+## A ring of silver-blue beads turning round an echoed light, flame or mist: the mark that this circle came twice.
+static func _draw_echo_rim(a: Arena, ci: CanvasItem, at: Vector2, r: float, k: float) -> void:
+	ci.draw_arc(at, r + 2.0, 0.0, TAU, 48, Color(ECHO_SILVER, clampf(k * 0.9, 0.0, 1.0)), 1.0)
+	for b: int in range(ECHO_BEADS):
+		var ang := a.time * 0.9 + b * TAU / ECHO_BEADS
+		Sprites.rect(ci, Rect2((at + Vector2.from_angle(ang) * r).floor(), Vector2(2, 2)), Color(ECHO_PALE, clampf(k * 1.4, 0.0, 1.0)))
 
 
 ## The colour of a circle in the snapshot: a rune circle's (the Seal's when evolved), a light's (VIGIL CANDLE's

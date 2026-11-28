@@ -72,6 +72,7 @@ static func _update_blades(w: World, p: World.Player, dt: float) -> void:
 	var blades := p.blades
 	var cuts := 0
 	var stars := 0
+	var echoed := WorldCastEcho.every(p) > 0 # THE HIGH PRIESTESS: every 4th / 3rd / 2nd touch cuts twice
 	# The grid's cells round her rings, walked in place in World._query's order (no copy of the crowd a step). A foe
 	# resting from her blades is the commonest by the rings, so that is the first test; the rare ones last.
 	var x1 := floori((c.x + outer) / World.CELL)
@@ -118,7 +119,10 @@ static func _update_blades(w: World, p: World.Player, dt: float) -> void:
 				if hit.star:
 					stars += 1
 				w.stat_src = sp
-				WorldEnemies._damage_enemy(w, e, dmg, slot, v / d * knock if d > 0.0 else Vector2.ZERO)
+				var push := v / d * knock if d > 0.0 else Vector2.ZERO
+				WorldEnemies._damage_enemy(w, e, dmg, slot, push)
+				if echoed:
+					WorldCastEcho._after_cut(w, p, e, dmg, push)
 	if cuts <= 0:
 		return
 	# The arcana are credited at a cut (docs/stage3_brief.md § 4.4): once a step, by the cuts that qualify.

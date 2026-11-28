@@ -53,10 +53,22 @@ static func _emit_trails(a: Arena, dt: float) -> void:
 	var stars: Array = []
 	for s in a.vs:
 		var p: Vector2 = s[1]
+		if _shot_echoed(s):
+			# An echo sheds a few silver motes, whatever the spell.
+			if a._fx_rng.randf() < 0.35:
+				a.fx.spawn(p, Vector2(a._fx_rng.randf_range(-8, 8), a._fx_rng.randf_range(-10, -2)), 0.35, 1.0, ECHO_PALE, ECHO_SILVER, true, 2.0)
+			if s[0] == World.SP_STAR:
+				stars.append(s)
+			continue
 		match s[0]:
 			World.SP_ARCANE:
 				# The comet is a sprite with its own tail; only the Astral Lance sheds motes.
-				if s[4] and a._fx_rng.randf() < 0.3:
+				if int(s[5]) == 2:
+					# LODESTAR's trail is a few motes left on every step of its path: where it bends the trail bends.
+					var lc := G.player_fx(s[3])
+					if a._fx_rng.randf() < LODE_TRAIL_ODDS:
+						a.fx.spawn(p, -(s[2] as Vector2).normalized() * 6.0, LODE_TRAIL_LIFE, 2.0, lc.lerp(Color.WHITE, 0.25), Color(lc, 0.0), true, 4.0, 0.0, 0.0)
+				elif s[4] and a._fx_rng.randf() < 0.3:
 					var col := G.player_fx(s[3])
 					a.fx.spawn(p, Vector2(a._fx_rng.randf_range(-12, 12), a._fx_rng.randf_range(-12, 12)), 0.22, 1.0, Color.WHITE, col, true, 3.0)
 			World.SP_FIRE:
@@ -166,6 +178,7 @@ static func _draw_shots(a: Arena) -> void:
 	var ci := a.shot_layer
 	var bolts: Array = Sprites.strip("fx_bolt", Sprites.DIRS)
 	var lances: Array = Sprites.strip("fx_lance", Sprites.DIRS)
+	var lodes: Array = Sprites.strip("fx_lode", Sprites.DIRS)
 	var shards: Array = Sprites.strip("fx_shard", Sprites.DIRS)
 	var big_shards: Array = Sprites.strip("fx_shardx", Sprites.DIRS)
 	var fires: Array = Sprites.strip("fx_fire", 4)
@@ -178,16 +191,28 @@ static func _draw_shots(a: Arena) -> void:
 	var fire_glow := Color(a.SPELL_COLORS[World.SP_FIRE], 0.4)
 	var frost_glow := Color(a.SPELL_COLORS[World.SP_FROST], 0.3)
 	var star_col: Color = a.SPELL_COLORS[World.SP_STAR]
+	# How crowded LODESTAR's volley is: its glow and glints thin out as the bolts add up, so forty still read as bolts.
+	var lode_n := 0
+	for s in a.vs:
+		if s[0] == World.SP_ARCANE and int(s[5]) == 2 and not _shot_echoed(s):
+			lode_n += 1
+	var crowd := clampf(LODE_CROWD / maxf(1.0, float(lode_n)), LODE_CROWD_MIN, 1.0)
 	for s in a.vs:
 		var p: Vector2 = s[1]
 		var v: Vector2 = s[2]
 		var evo: bool = s[4]
+		if _shot_echoed(s): # an echo of THE HIGH PRIESTESS: the same shot as a pale silver-blue ghost with an after-image
+			_draw_echo_shot(a, ci, s, lances, bolts, shards, fires, lodes)
+			continue
 		match s[0]:
 			World.SP_ARCANE:
 				# A small comet in its caster's colour with a white head; the Astral Lance is a long pointed one
-				# with a white comet inside it.
+				# with a white comet inside it; LODESTAR's is a big one with a tail, and a four-point glint at its head.
 				var col := G.player_fx(s[3])
 				var d := Sprites.dir16(v)
+				if int(s[5]) == 2:
+					_draw_lodestar(ci, p, v, col, lodes[d], big_core, tick, crowd)
+					continue
 				Sprites.glow(ci, p, 5.0 if evo else 3.5, Color(col, 0.4))
 				Sprites.draw_mid_r(ci, lances[d] if evo else bolts[d], p, col)
 				Sprites.draw_mid_r(ci, bolts[d] if evo else core, p)
@@ -258,6 +283,70 @@ static func _draw_shots(a: Arena) -> void:
 			Sprites.glow(ci, e.pos + Vector2(0, -14), 28.0, Color(0.2, 0.88, 0.77, 0.1 + 0.03 * sin(a.time * 3.0)))
 		elif e.type == World.MAGE and e.state == 1:
 			Sprites.glow(ci, e.pos + Vector2(0, -8), 7.0, danger)
+
+
+## LODESTAR's bolt: a wide glow in its caster's colour, a long lance of it, a white tail behind and a big white head with
+## a four-point glint that turns, so one bolt reads as a heavy star on a leash (its trail is shed in _emit_trails).
+static func _draw_lodestar(ci: CanvasItem, p: Vector2, v: Vector2, col: Color, comet: Rect2, core: Rect2, tick: int, crowd: float) -> void:
+	var dn := v.normalized()
+	Sprites.glow(ci, p, 7.5, Color(col, 0.22 * crowd))
+	Sprites.draw_mid_r(ci, comet, p - dn * 4.0, col)
+	Sprites.draw_mid_r(ci, core, p + dn)
+	if crowd > LODE_CROWD_MIN and (tick + int(p.x + p.y)) % 5 == 0: # a glint on a few, so a volley twinkles instead of whiting out
+		for k: Vector2 in [Vector2(3, 0), Vector2(-3, 0), Vector2(0, 3), Vector2(0, -3)]:
+			Sprites.rect(ci, Rect2((p + k).floor(), Vector2(1, 1)), Color(1, 1, 1, 0.7))
+
+
+## A volley of this many bolts or fewer keeps its full glow; beyond it the glow shrinks to no less than LODE_CROWD_MIN.
+const LODE_CROWD := 10.0
+const LODE_CROWD_MIN := 0.3
+## How long a mote of a LODESTAR bolt's trail lives, s.
+const LODE_TRAIL_LIFE := 0.55
+## The share of steps a bolt sheds a mote: forty bolts in the air light one soft streak, not a white sheet.
+const LODE_TRAIL_ODDS := 0.75
+## THE HIGH PRIESTESS's echo, in the silver-blue of her card: the ghost's body, its white, the alpha it keeps and how far
+## behind (px) its after-image trails.
+const ECHO_SILVER := Color("9db8f0")
+const ECHO_PALE := Color("e6efff")
+const ECHO_ALPHA := 0.55
+## The ring of a ghost: every echoed shot wears one round its head, whatever its spell, so it reads as a copy even among
+## frost's own blue.
+const ECHO_HALO := 4.5
+const ECHO_AFTER := 4.0
+
+
+## True when an echo of THE HIGH PRIESTESS sent shot `s`, a row of Arena.vs (its [8]: World.SHOT_ECHO in the owner
+## column; [6] is THE STAR's missile and [7] THE EMPRESS's stretch, never the echo).
+static func _shot_echoed(s: Array) -> bool:
+	return s.size() > 8 and bool(s[8])
+
+
+## A shot an echo sent: the shape its spell has, in pale silver-blue and a little see-through, over a soft silver glow,
+## with a fainter copy of itself ECHO_AFTER px behind (a flicker of a double image). `s` is a row of Arena.vs.
+static func _draw_echo_shot(a: Arena, ci: CanvasItem, s: Array, lances: Array, bolts: Array, shards: Array, fires: Array, lodes: Array) -> void:
+	var p: Vector2 = s[1]
+	var v: Vector2 = s[2]
+	var dn := v.normalized()
+	var d := Sprites.dir16(v)
+	var ghost := Color(ECHO_SILVER, ECHO_ALPHA)
+	var after := Color(ECHO_SILVER, 0.3)
+	Sprites.glow(ci, p, 7.0 if s[4] else 5.5, Color(ECHO_SILVER, 0.35))
+	ci.draw_arc(p, ECHO_HALO + (1.5 if s[4] else 0.0), 0.0, TAU, 14, Color(ECHO_PALE, 0.7), 1.0)
+	match s[0]:
+		World.SP_FIRE:
+			var f := (int(a.time * 12.0) + int(absf(v.x) * 7.0)) & 3
+			Sprites.draw_mid_r(ci, fires[f], p - dn * ECHO_AFTER, after)
+			Sprites.draw_mid_r(ci, fires[f], p, ghost)
+		World.SP_FROST:
+			Sprites.draw_mid_r(ci, shards[d], p - dn * ECHO_AFTER, after)
+			Sprites.draw_mid_r(ci, shards[d], p, ghost)
+		World.SP_STAR, World.SP_ARCANE:
+			var body: Rect2 = lodes[d] if int(s[5]) == 2 else (lances[d] if s[4] else bolts[d])
+			Sprites.draw_mid_r(ci, body, p - dn * ECHO_AFTER, after)
+			Sprites.draw_mid_r(ci, body, p, ghost)
+		_:
+			Sprites.line(ci, p - dn * 7.0, p, ghost, 0)
+			Sprites.line(ci, p - dn * (7.0 + ECHO_AFTER), p - dn * ECHO_AFTER, after, 0)
 
 
 ## THE DEVIL's colours, the card's own: its red head, its orange horns and its yellow eyes.

@@ -59,6 +59,7 @@ static func _auto_cast(w: World, p: World.Player, dt: float, aim: Vector2) -> vo
 		if together:
 			w.record.use("lovers", p.slot)
 		_cast(w, p, sp, lv, evo, cast_dir)
+		WorldCastEcho._after_cast(w, p, sp, lv, evo, cast_dir) # THE HIGH PRIESTESS: every 4th / 3rd / 2nd cast comes twice
 
 
 ## Cast speed added to a wizard's own (0 without any): THE LOVERS (near a standing ally, or half alone) plus
@@ -102,14 +103,15 @@ static func _nearest_enemy(w: World, pos: Vector2, radius: float) -> World.Enemy
 
 ## The toughest living enemy inside the arena within `radius` of `pos` (the same foes _nearest_enemy sees): the most
 ## health left, a tie to the nearer, a tie on both to the first in w.enemies; null when there is none. HEX aims with
-## it (WorldCastHex), and LODESTAR will.
-static func _toughest_enemy(w: World, pos: Vector2, radius: float) -> World.Enemy:
+## it (WorldCastHex), and LODESTAR's bolts (WorldCastBolts._hunt), which pass a TOMB GUARD over (`pass_guards`: its
+## shield turns every bolt from the front, so a volley poured into it would only show BLOCKED).
+static func _toughest_enemy(w: World, pos: Vector2, radius: float, pass_guards := false) -> World.Enemy:
 	var best: World.Enemy = null
 	var bh := -INF
 	var bd := INF
 	var r2 := radius * radius
 	for e in w.enemies:
-		if e.dead or e.entering or WorldEnemies._faded(w, e):
+		if e.dead or e.entering or WorldEnemies._faded(w, e) or (pass_guards and e.type == Bestiary.GUARD):
 			continue
 		var d := e.pos.distance_squared_to(pos)
 		if d < r2 and (e.hp > bh or (e.hp == bh and d < bd)):
@@ -144,7 +146,7 @@ const ALWAYS_OUT: Array[String] = ["blades"]
 ## A cast kind with no caster in CASTS yet (a row on Upgrades.UNBUILT, given by force) casts nothing. Every kind
 ## receives the spell's count plus THE STAR's missiles (an evolution's own count too). THE STAR is credited at a
 ## cast that sent more than the spell's own count, THE EMPRESS at a cast whose area she widened (_has_area).
-static func _cast(w: World, p: World.Player, sp: int, lv: int, evo: int, dir: Vector2) -> void:
+static func _cast(w: World, p: World.Player, sp: int, lv: int, evo: int, dir: Vector2, missiles: int = -1) -> void:
 	if not CASTS.has(Spells.cast_kind(sp)):
 		return
 	w.stat_src = sp
@@ -152,7 +154,7 @@ static func _cast(w: World, p: World.Player, sp: int, lv: int, evo: int, dir: Ve
 	var caster: Callable = CASTS[Spells.cast_kind(sp)]
 	var dmg := Spells.damage(sp, lv, evo) * _skin_mul(p, sp, "dmg_mul")
 	var n := Spells.count(sp, lv, evo)
-	var more := _missiles(p)
+	var more := _missiles(p) if missiles < 0 else missiles # an echo sends THE STAR's missiles of the cast it repeats
 	var sent: int = caster.call(w, p, sp, lv, evo, dir, tip, n + more, dmg)
 	if sent > n:
 		w.record.use("star", p.slot)
@@ -160,7 +162,8 @@ static func _cast(w: World, p: World.Player, sp: int, lv: int, evo: int, dir: Ve
 		w.record.use("empress", p.slot)
 	if WorldEnemies._devil_mul(w, p) > 1.0:
 		w.record.use("devil", p.slot) # THE DEVIL: credited at a cast she makes hurt, never at a hit
-	w.emit(World.EV_CAST, tip.x, tip.y, sp, p.slot + (World.CAST_STAR if sent > n else 0))
+	if not w.echoing: # an echo has its own flash (EV_ECHO)
+		w.emit(World.EV_CAST, tip.x, tip.y, sp, p.slot + (World.CAST_STAR if sent > n else 0))
 
 
 ## THE STAR (docs/stage3_brief.md § 4.5): the missiles `p` adds to every cast at her level (Upgrades.CATALOG: 1 / 2),
@@ -189,14 +192,15 @@ static func _band_bits(plain: float, area: float) -> int:
 
 ## True when a cast of `sp` (evolution `evo`) has an area THE EMPRESS widens: a rune circle, a candle's light, a
 ## sweep, a hex (its jump, EVIL EYE's burst) or the spirit blades' rings (never cast: Upgrades.AREA_ROWS reads it
-## for her deal), or bolts that blast, burst into frost or throw splinters. A chain's jumps and a plain bolt have none.
+## for her deal), or bolts that blast, burst into frost, throw splinters or wear a mist (WINTER VEIL's veil_r:
+## WorldCastCircles._keep_veil). A chain's jumps and a plain bolt have none.
 static func _has_area(sp: int, evo: int) -> bool:
 	match Spells.cast_kind(sp):
 		"rune", "candle", "sweep", "hex", "blades":
 			return true
 		"bolt":
 			return Spells.bolt_value(sp, "blast", evo, 0.0) > 0.0 or Spells.evo_value(sp, "burst", evo, 0.0) > 0.0 \
-				or Spells.evo_value(sp, "splinter", evo, 0.0) > 0.0
+				or Spells.evo_value(sp, "splinter", evo, 0.0) > 0.0 or Spells.evo_value(sp, "veil_r", evo, 0.0) > 0.0
 	return false
 
 

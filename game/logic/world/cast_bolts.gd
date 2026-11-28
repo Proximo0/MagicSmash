@@ -7,7 +7,8 @@ extends RefCounted
 ## "bolt": `n` projectiles from `tip`, THE STAR's missiles among them (WorldCasting._missiles). The spell's own bolts
 ## fan `spread` apart along `dir`, each nudged by the row's jitter; each of THE STAR's flies at a foe of its own when
 ## one is in reach (_star_aims), and one with nobody to seek joins the fan as one of its outer bolts (a wider fan, as
-## before). Her missiles are marked (Shot.star). Returns `n`, every one sent.
+## before). Her missiles are marked (Shot.star). LODESTAR's bolts, hers among them, hunt the cast's prey (Shot.tgt,
+## _hunt). Returns `n`, every one sent.
 static func _cast_bolts(w: World, p: World.Player, sp: int, _lv: int, evo: int, dir: Vector2, tip: Vector2, n: int, dmg: float) -> int:
 	var spread := Spells.stat(sp, "spread")
 	var speed := Spells.stat(sp, "speed")
@@ -15,6 +16,10 @@ static func _cast_bolts(w: World, p: World.Player, sp: int, _lv: int, evo: int, 
 	var pierce := int(Spells.bolt_value(sp, "pierce", evo, 0.0))
 	# A class skin's range (the LONGBOW) stretches the flight; every other bolt flies its row's life.
 	var reach := Classes.skin_value(p.skin, "range") if sp == p.class_weapon else 0.0
+	# LODESTAR: the whole cast hunts the one toughest foe in `hunt` px of the staff, found once here, not once a bolt;
+	# THE STAR's missiles too, once they leave the staff for the foes of their own they are aimed at.
+	var hunt := Spells.evo_value(sp, "hunt", evo, 0.0)
+	var prey: World.Enemy = WorldCasting._toughest_enemy(w, tip, hunt, true) if hunt > 0.0 else null
 	var missiles := mini(WorldCasting._missiles(p), n)
 	var aims := _star_aims(w, sp, evo, dir, tip, n - missiles, missiles, reach if reach > 0.0 else speed * Spells.stat(sp, "life"))
 	var fan := n - aims.size()
@@ -26,11 +31,13 @@ static func _cast_bolts(w: World, p: World.Player, sp: int, _lv: int, evo: int, 
 		s.star = _fan_rank(i, fan) < missiles - aims.size()
 		if reach > 0.0:
 			s.life = reach / speed
+		s.tgt = prey
 	for aim: Vector2 in aims:
 		var s := _shot(w, p.slot, sp, evo, tip, aim * speed, dmg, pierce)
 		s.star = true
 		if reach > 0.0:
 			s.life = reach / speed
+		s.tgt = prey
 	return n
 
 
@@ -94,9 +101,11 @@ static func _star_aims(w: World, sp: int, evo: int, dir: Vector2, tip: Vector2, 
 
 
 ## A shot's owner column in the snapshot (World.SHOT_SLOT_MASK and the bits after it): the caster's slot, + SHOT_STAR
-## for a missile THE STAR added, + SHOT_WIDE while a splinter flies the stretch THE EMPRESS added to its flight.
+## for a missile THE STAR added, + SHOT_WIDE while a splinter flies the stretch THE EMPRESS added to its flight, +
+## SHOT_ECHO for a shot an echo of THE HIGH PRIESTESS sent (WorldCastEcho).
 static func _owner_column(s: World.Shot) -> int:
-	return s.owner + (World.SHOT_STAR if s.star else 0) + (World.SHOT_WIDE if s.wide > 0.0 and s.life <= s.wide else 0)
+	return s.owner + (World.SHOT_STAR if s.star else 0) + (World.SHOT_WIDE if s.wide > 0.0 and s.life <= s.wide else 0) \
+		+ (World.SHOT_ECHO if s.echo else 0)
 
 
 static func _shot(w: World, slot: int, sp: int, evo: int, pos: Vector2, vel: Vector2, dmg: float, pierce: int) -> World.Shot:
@@ -111,12 +120,21 @@ static func _shot(w: World, slot: int, sp: int, evo: int, pos: Vector2, vel: Vec
 	s.r = Spells.stat(sp, "r")
 	s.life = Spells.stat(sp, "life")
 	s.pierce = pierce
+	s.home = Spells.bolt_value(sp, "home", evo, 0.0)
+	s.hunt = Spells.evo_value(sp, "hunt", evo, 0.0)
+	if s.home > 0.0 or s.hunt > 0.0:
+		s.turn = Spells.bolt_value(sp, "turn", evo, 0.0)
+		s.speed = Spells.stat(sp, "speed")
 	w.shots.append(s)
 	return s
 
 
-## Bolts fly, home in (a row with "home"), burst when they run out (a row with "blast") and hit the first enemy
-## they touch.
+## How far from a shot (px) a foe is looked for in the grid: a foe is at most half a cell wide (Bestiary K_R).
+const HIT_REACH := 20.0
+
+
+## Bolts fly, home in (a row with "home"), hunt (LODESTAR), burst when they run out (a row with "blast") and hit the
+## first enemy they touch.
 static func _update_shots(w: World, dt: float) -> void:
 	var bounds := G.ARENA.grow(4)
 	for s in w.shots:
@@ -124,26 +142,66 @@ static func _update_shots(w: World, dt: float) -> void:
 			continue
 		w.stat_src = s.spell
 		s.life -= dt
-		var home := Spells.bolt_value(s.spell, "home", s.evo, 0.0)
-		if home > 0.0:
-			var best := _homing_target(w, s, home)
+		if s.home > 0.0:
+			var best := _homing_target(w, s, s.home)
 			if best:
-				var speed := Spells.stat(s.spell, "speed")
-				var want := (best.pos + Vector2(0, -4) - s.pos).normalized() * speed
-				s.vel = s.vel.lerp(want, minf(1.0, dt * Spells.bolt_value(s.spell, "turn", s.evo, 0.0))).normalized() * speed
+				var want := (best.pos + Vector2(0, -4) - s.pos).normalized() * s.speed
+				s.vel = s.vel.lerp(want, minf(1.0, dt * s.turn)).normalized() * s.speed
+		elif s.hunt > 0.0:
+			_hunt(w, s, s.hunt, dt)
 		s.pos += s.vel * dt
 		if s.life <= 0.0 or not bounds.has_point(s.pos):
 			s.dead = true
 			if Spells.bolt_value(s.spell, "blast", s.evo, 0.0) > 0.0:
 				_explode(w, s)
 			continue
-		for e in w._query(s.pos, 20.0):
-			if e.dead or s.hits.has(e.id) or WorldEnemies._faded(w, e):
-				continue
-			var hit_pos = e.pos + Vector2(0, -e.r * 0.8)
-			if s.pos.distance_to(hit_pos) < s.r + e.r + 1.0:
-				_shot_hit(w, s, e)
+		# The foes in the cells round it, walked in place (World._query's order, no list made): the first it touches is hit.
+		var x1 := floori((s.pos.x + HIT_REACH) / World.CELL)
+		var y0 := floori((s.pos.y - HIT_REACH) / World.CELL)
+		var y1 := floori((s.pos.y + HIT_REACH) / World.CELL)
+		var hit := false
+		for x in range(floori((s.pos.x - HIT_REACH) / World.CELL), x1 + 1):
+			for y in range(y0, y1 + 1):
+				var cell: Variant = w._grid.get(Vector2i(x, y))
+				if cell == null:
+					continue
+				for e: World.Enemy in cell:
+					if e.dead or s.hits.has(e.id) or WorldEnemies._faded(w, e):
+						continue
+					var hit_pos := e.pos + Vector2(0, -e.r * 0.8)
+					if s.pos.distance_to(hit_pos) < s.r + e.r + 1.0:
+						_shot_hit(w, s, e)
+						hit = true
+						break
+				if hit:
+					break
+			if hit:
 				break
+
+
+## LODESTAR's bolt `s` turns after its foe (the row's `turn` a second, as STARFALL's stars do). It keeps the foe its cast
+## chose until it dies, fades or is `hunt` px away; then it looks round itself for the toughest foe (WorldCasting.
+## _toughest_enemy), and when it finds none looks again after Spells.HUNT_LOOK s, so a bolt with nothing to hunt flies
+## straight and costs one test a step. The foe is marked hunted (Enemy.lock_tick: the snapshot's STATUS_LOCK).
+static func _hunt(w: World, s: World.Shot, hunt: float, dt: float) -> void:
+	var e := s.tgt
+	if e != null and (e.dead or WorldEnemies._faded(w, e) or e.pos.distance_squared_to(s.pos) > hunt * hunt):
+		e = null
+		s.tgt = null
+		s.look = 0.0
+	if e == null:
+		s.look -= dt
+		if s.look > 0.0:
+			return
+		e = WorldCasting._toughest_enemy(w, s.pos, hunt, true)
+		s.tgt = e
+		if e == null:
+			s.look = Spells.HUNT_LOOK
+			return
+	e.lock_tick = w._tick
+	var speed := Spells.stat(s.spell, "speed")
+	var want := (e.pos + Vector2(0, -4) - s.pos).normalized() * speed
+	s.vel = s.vel.lerp(want, minf(1.0, dt * Spells.bolt_value(s.spell, "turn", s.evo, 0.0))).normalized() * speed
 
 
 ## The nearest enemy within `home` of homing shot `s` that it has not hit and that has not faded, or null. It looks
@@ -175,12 +233,18 @@ static func _shot_hit(w: World, s: World.Shot, e: World.Enemy) -> void:
 		s.dead = true
 		_explode(w, s)
 		return
+	var dmg := s.dmg
+	# LODESTAR: `big_mul` times the damage to an elite or a boss (EV_LODE: a heavier hit on the screen).
+	var big := Spells.evo_value(s.spell, "big_mul", s.evo, 1.0)
+	if big > 1.0 and (e.elite or e.flags & Bestiary.F_BOSS):
+		dmg *= big
+		w.emit(World.EV_LODE, e.pos.x, e.pos.y - e.r * 0.8, 1 if e.flags & Bestiary.F_BOSS else 0, s.owner)
 	var slow := Spells.bolt_value(s.spell, "slow", s.evo, 0.0)
 	if slow > 0.0:
-		if _frost_hit(w, e, slow, s.dmg, s.owner, s.vel.normalized() * Spells.BOLT_KNOCK):
+		if _frost_hit(w, e, slow, dmg, s.owner, s.vel.normalized() * Spells.BOLT_KNOCK):
 			w.emit(World.EV_FROST, s.pos.x, s.pos.y, 0, 0)
 	else:
-		WorldEnemies._damage_enemy(w, e, s.dmg, s.owner, s.vel.normalized() * Spells.BOLT_KNOCK)
+		WorldEnemies._damage_enemy(w, e, dmg, s.owner, s.vel.normalized() * Spells.BOLT_KNOCK)
 	if Spells.evo_value(s.spell, "burst", s.evo, 0.0) > 0.0:
 		_frost_burst(w, s, e)
 	if not s.splinter and Spells.evo_value(s.spell, "splinter", s.evo, 0.0) > 0.0:
@@ -248,7 +312,11 @@ static func _explode(w: World, s: World.Shot) -> void:
 		var d = e.pos.distance_to(s.pos)
 		if d < radius + e.r:
 			WorldEnemies._damage_enemy(w, e, s.dmg + bonus * (1.0 - d / reach), s.owner, (e.pos - s.pos).normalized() * Spells.BLAST_KNOCK)
+	var runes_before := w.runes.size()
 	WorldCastCircles._lay_patch(w, s)
+	if s.echo: # an echoed blast leaves an echoed patch
+		for i: int in range(runes_before, w.runes.size()):
+			w.runes[i].echo = true
 	var jumps := int(Spells.evo_value(s.spell, "chain", s.evo, 0.0))
 	if jumps > 0:
 		var tgt := WorldCasting._nearest_enemy(w, s.pos, Spells.CHAIN_JUMP_RANGE)

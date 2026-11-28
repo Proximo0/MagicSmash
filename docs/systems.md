@@ -42,7 +42,7 @@ How each system works: read only the section for the system you touch (`grep -n 
   apart) never share a pixel; a tray whose rect a living wizard's body touches fades to `TRAY_GLASS` over `TRAY_FADE` s
   (a layer of its own per seat, hidden while the game is paused or over); the painted hand under a tray is not drawn
   where it would cover any wizard.
-- The shop's list (`TitleScreen._draw_unlocks`) shows `UNLOCK_ROWS_SHOWN` 9 rows of the shelf, scrolls with the cursor (`unlock_top`, `_unlock_window`) and marks hidden rows above and below with a small arrow; mouse picks add `unlock_top`; THE WITCH'S and THE DUELLIST'S DECKs are sold (11 rows).
+- The shop's list (`TitleScreen._draw_unlocks`) shows `UNLOCK_ROWS_SHOWN` 9 rows of the shelf, scrolls with the cursor (`unlock_top`, `_unlock_window`) and marks hidden rows above and below with a small arrow; mouse picks add `unlock_top`; THE WITCH'S, THE DUELLIST'S and THE VEILED DECKs are sold (12 rows).
 - The shop's run options reach every wizard on the run's first step (`World.apply_meta`, `WorldLevels._shop_start`):
   `Upgrades.REDRAWS` and `BANISHES` plus the bought THE SECOND GLANCE and THE BLACK RIBBON, and THE HEAD START's
   `start_level` N: the party starts at level 1 + N (no XP, no stats) and keeps that lead all run, because
@@ -712,8 +712,8 @@ the deeds parts of `profile.gd`, `Sanctum.DEEDS` and `sanctum_view.gd`, `results
   from it (`Fx.band`, `ArenaDrawWorld._draw_rune_band`). She is dealt only with a row of `Upgrades.AREA_ROWS`
   (`Upgrades.held_needs`; `SmashBot._dealable`). Floating words sit on their own layer over every sprite and stack by
   `Fx.word_rect`; an empty seat draws nothing in the HUD (`ArenaHud.seat_tag`).
-- THE STAR and THE EMPRESS are off `Upgrades.UNBUILT` and dealt like any arcana; their evolutions (LODESTAR, DANSE
-  MACABRE) are not, so neither completes a pair yet. Bots: `SmashBot.PASSIVE_TASTE` star 32, empress 22, by what each
+- THE STAR and THE EMPRESS are off `Upgrades.UNBUILT` and dealt like any arcana; their evolutions are LODESTAR
+  (job C3) and DANSE MACABRE. Bots: `SmashBot.PASSIVE_TASTE` star 32, empress 22, by what each
   adds in a crowd of 40 (the A4 balance review: THE STAR I adds ARCANE BOLT +34%, FIREBALL +49%, RUNE CIRCLE +28%;
   THE EMPRESS I adds FIREBALL +16%, RUNE CIRCLE +13% and nothing to the bolts, chains and stars). Both under THE
   MAGICIAN, since a slot filled early is one STRENGTH or a pair's arcana cannot have. Measured (two casual bots, 100
@@ -809,8 +809,7 @@ the deeds parts of `profile.gd`, `Sanctum.DEEDS` and `sanctum_view.gd`, `results
 ## GREEK FIRE and WINTER VEIL (stage 3, job C4: the circle kinds FIRE and VEIL)
 - Rows. GREEK FIRE (`Upgrades.E_GREEK` 39, `e_greek`) is FIREBALL's second evolution, with STRENGTH; WINTER VEIL
   (`E_VEIL` 40, `e_veil`) is FROST FAN's, with THE HIGH PRIESTESS. Both are off `Upgrades.UNBUILT`. GREEK FIRE is
-  dealt in play; WINTER VEIL waits for THE HIGH PRIESTESS (unbuilt: nobody holds her, so its pair is never complete),
-  and until then only `WorldGrants.give` reaches it (tests, the coverage robot). Either road of a spell shuts the
+  dealt in play; WINTER VEIL is dealt once a wizard holds THE HIGH PRIESTESS (built, job C3). Either road of a spell shuts the
   other (`Upgrades.evo_shut`). Numbers: `Spells.EVOS2`, content list § 2.
 - Circle kinds. `World.Rune.kind` (the snapshot rune row's `R_KIND` column, which it already had) adds
   `Spells.CIRCLE_FIRE` 2 and `CIRCLE_VEIL` 3 to the rune circle (0) and the light (1). `Rune.tick_every` is a
@@ -848,6 +847,41 @@ the deeds parts of `profile.gd`, `Sanctum.DEEDS` and `sanctum_view.gd`, `results
   `E_VEIL`); a veteran's `_plan_target` follows the road she is nearest, the first on a tie. No stance rule: the
   patch lies where her fireballs burst and the mist goes with her. Tests: `tests/unit/test_cast_greek_veil.gd`;
   `test_spells.gd` reads both evolution ids of every spell.
+
+## LODESTAR and THE HIGH PRIESTESS (stage 3, job C3: hunting bolts, the echo queue)
+- LODESTAR (`Upgrades.E_LODESTAR` 38, `Spells.EVOS2[0]`; `hunt` 160, `big_mul` 2, `turn` 9) is ARCANE BOLT's second
+  evolution with THE STAR. `WorldCastBolts._cast_bolts` finds the toughest foe in `hunt` px of the staff once a cast
+  (`WorldCasting._toughest_enemy`, passing a TOMB GUARD over: `pass_guards`, default false for HEX) and every bolt of
+  it hunts that foe (`Shot.tgt`), THE STAR's too once they leave for the foes of their own `_star_aims` gave them;
+  `_hunt` turns the bolt after it at `turn` a second (as STARFALL's stars), keeps it until it dies, fades or is `hunt`
+  px away, then looks round the bolt itself, and when it finds none waits `Spells.HUNT_LOOK` s (`Shot.look`).
+  `_shot_hit`: `big_mul` times the damage on an elite or a boss (`EV_LODE`). The hunted foe carries
+  `World.STATUS_LOCK` in `E_STATUS` (`Enemy.lock_tick`: this step or the last). Credited to ARCANE BOLT's damage, as
+  every evolution.
+- THE HIGH PRIESTESS (`priestess`, values 4 / 3 / 2) is `WorldCastEcho` (`world/cast_echo.gd`): `_after_cast` (from
+  `WorldCasting._auto_cast`) counts casts per spell in `Player.echo_n` and queues an `EchoJob` in `World.echoes` due
+  `Spells.ECHO_DELAY` 0.15 s later; `_update_echoes` (in `World.step`, before the shots) makes it with
+  `WorldCasting._cast(.., missiles)` from where she stands then, at the first cast's aim, level, evolution and
+  THE STAR's missiles; an echo is never counted, and one is dropped when she falls, leaves or the run ends. Her blades:
+  `WorldCastBlades` calls `_after_cut` after each cut, every 4th / 3rd / 2nd queues the second cut of that foe. The queue
+  and the counts are in `state_hash` (only while not empty). `use("priestess")` at each echo and each second cut.
+  An echo has no `EV_CAST` (its own flash is `EV_ECHO`); THE STAR's split of an echoed volley is read from her level
+  then, its count from the cast it repeats.
+- On the wire (no width changes): a shot an echo sent adds `World.SHOT_ECHO` (16) to its owner column, beside
+  `SHOT_STAR` and `SHOT_WIDE` (`WorldCastBolts._owner_column`; `ArenaViewSync` row `vs[8]`, `ArenaDrawFx._shot_echoed`);
+  a circle an echo laid adds `Spells.ECHO_MARK` (8) to its kind column, above every kind (`& ECHO_MASK` gives the kind
+  in `vr[6]`, `>> ECHO_SHIFT` the flag in `vr[9]`, `ArenaDrawWorld._circle_echoed`; `vr[8]` stays THE EMPRESS's band).
+  `EV_RUNE` carries the kind as laid, never the mark. `EV_ECHO` brackets an echoed cast's events (a >= 0 begin at the
+  staff, a = -1 end) and marks a second cut (b >= ECHO_MARK); chain and sweep events carry no mark of their own, the
+  arena tints them between the brackets (`ArenaEvents._echoing`; DIES IRAE keeps its own light).
+- Unlocks: THE HIGH PRIESTESS opens with THE VEILED DECK (`deck_priestess`, 200 crystals, off `Profile.UNBUILT` since
+  this job): a profile locks her and WINTER VEIL (`locked_rows`) until it buys it; scripted runs, bots and tools deal
+  both. WINTER VEIL's mist is an area THE EMPRESS widens, so `E_VEIL` is on `Upgrades.AREA_ROWS` and `_has_area` reads
+  `veil_r`. `Upgrades.UNBUILT` is empty. Tests: `test_unlocks.gd` (`test_the_veiled_deck_deals_the_high_priestess_to_the_next_run`).
+- The look: `ArenaDrawFx._draw_lodestar` (a heavy comet, a trail of motes shed each frame so it bends with the bolt),
+  `ArenaDrawEnemies._draw_lock_marks` (pale gold corner brackets), `ArenaEvents._lode_event` (flash, ring, deep thud, rate
+  limited), `ArenaDrawFx._draw_echo_shot` and `ArenaDrawWorld` (`ECHO_SILVER`) for pale echoes, `ArenaEvents._echo_event`
+  (ring, chime; her words at the pick, the first echo after it brighter). Test: `test_cast_lodestar_echo.gd`.
 
 ## SPIRIT BLADES, DANSE MACABRE, the ORBIT pickup and spell objects (stage 3, job C2)
 - The rule (`WorldCastBlades`, `game/logic/world/cast_blades.gd`). The blades are never cast: the kind `"blades"` is
@@ -904,7 +938,7 @@ the deeds parts of `profile.gd`, `Sanctum.DEEDS` and `sanctum_view.gd`, `results
 
 ## DIES IRAE, WHIRLWIND, THE TOWER and JUDGEMENT (stage 3, job C5: the slay, the full circle, the refill, the blast)
 - Rows. DIES IRAE (`Upgrades.E_DIES` 41, `e_dies`) is CHAIN LIGHTNING's second evolution, with JUDGEMENT, and is off
-  `Upgrades.UNBUILT` (left on it: THE HIGH PRIESTESS and LODESTAR); either road of the spell shuts the other
+  `Upgrades.UNBUILT` (none is left on it since job C3); either road of the spell shuts the other
   (`Upgrades.evo_shut`). Numbers: `Spells.EVOS2`, content list § 2. Its jumps keep their damage (`falloff` 1; every
   other chain keeps `Spells.CHAIN_FALLOFF` a jump), and a plain foe a jump leaves under `slay` 0.2 of its full health
   dies at once (`WorldCastChain._slay`: never an elite, a boss or the Archlich; the blow is `SLAY_OVERKILL` x the

@@ -95,16 +95,16 @@ const EVOS: Array = [
 ]
 
 ## Second evolutions, per base spell (evolution id 2; EVOS is id 1): the same row shape as EVOS, `{}` for a spell
-## that has none. Read a row of either through evo_row. LODESTAR is unbuilt (Upgrades.UNBUILT); GREEK
+## that has none. Read a row of either through evo_row. GREEK
 ## FIRE's patch and WINTER VEIL's mist are circles (CIRCLE_FIRE, CIRCLE_VEIL: WorldCastCircles). LODESTAR: bolts
-## turn after the toughest foe within `hunt` px and deal `big_mul` times to elites and bosses. GREEK FIRE: each
+## turn (`turn` a second, as STARFALL's) after the toughest foe within `hunt` px and deal `big_mul` times to elites and bosses. GREEK FIRE: each
 ## blast leaves a burning patch of `patch_r` px for `patch_life` s that ticks `patch_dmg` each `patch_tick` s.
 ## WINTER VEIL: the fan keeps its level 5 numbers (cd, dmg, n copied from STATS), and a mist of `veil_r` px stays on
 ## her: foes in it are slowed as by the fan and take `veil_dmg` each `veil_tick` s. DIES IRAE: jumps keep `falloff`
 ## of their damage (no weakening), and a plain foe a jump leaves under `slay` of its health dies.
 const EVOS2: Array = [
 	{"name": "LODESTAR", "desc": "HUNTS BIG PREY", "passive": "star",
-		"cd": 0.12, "dmg": 3.0, "n": 3, "hunt": 160.0, "big_mul": 2.0},
+		"cd": 0.12, "dmg": 3.0, "n": 3, "hunt": 160.0, "big_mul": 2.0, "turn": 9.0},
 	{"name": "GREEK FIRE", "desc": "BURNING GROUND", "passive": "power",
 		"cd": 0.8, "dmg": 3.0, "n": 2, "patch_r": 28.0, "patch_life": 3.0, "patch_dmg": 1.2, "patch_tick": 0.5},
 	{"name": "WINTER VEIL", "desc": "CLOAK OF FROST", "passive": "priestess",
@@ -114,6 +114,15 @@ const EVOS2: Array = [
 	{}, {}, {}, {}, {}, {}, {},
 ]
 
+## THE HIGH PRIESTESS: seconds from a cast (or a cut) to its echo; the number added to a circle's kind in the snapshot
+## when an echo laid it (decode with `& ECHO_MASK` and `>> ECHO_SHIFT`; every kind is under it), which the arena's
+## view reads, and to EV_ECHO's b at a second cut. A shot an echo sent carries World.SHOT_ECHO in its owner column.
+const ECHO_DELAY := 0.15
+const ECHO_MARK := 8
+const ECHO_MASK := 7
+const ECHO_SHIFT := 3
+## LODESTAR: seconds a bolt that found no foe waits before it looks again.
+const HUNT_LOOK := 0.1
 ## Slow applied by a frost shard that has not evolved (its row's "slow"), and by Comet Rain's burst, seconds.
 const FROST_SLOW := 1.8
 ## The least a wizard's cast-rate bonuses (THE MAGICIAN, haste, focus) leave of a cooldown.

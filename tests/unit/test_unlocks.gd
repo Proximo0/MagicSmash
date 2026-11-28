@@ -59,20 +59,21 @@ func test_a_gated_level_cannot_be_bought() -> void:
 	assert_near(float(p.bonuses()["damage"]), 0.20)
 
 
-## The shelf: the eleven rows of today, in order; every unbuilt row is off it and says NOT YET.
+## The shelf: the twelve rows of today, in order; every unbuilt row is off it and says NOT YET.
 func test_the_shelf_and_why_a_row_is_shut() -> void:
 	var p := _rich()
 	var keys: Array = []
 	for i: int in p.shelf():
 		keys.append(Profile.META[i][0])
-	assert_eq(keys, ["vigor", "might", "wisdom", "fortune", "novas", "luck", "redraw", "banish", "start_level", "deck_hex", "deck_blades"])
+	assert_eq(keys, ["vigor", "might", "wisdom", "fortune", "novas", "luck", "redraw", "banish", "start_level", "deck_hex", "deck_blades",
+		"deck_priestess"])
 	for key: String in Profile.UNBUILT:
 		var i := Profile.meta_index(key)
 		assert_true(i >= 0, key + " is a META row")
 		assert_eq(p.closed_why(i), "NOT YET")
 		assert_false(p.buy(i), key + " bought off the shelf")
 	assert_eq(p.crystals, 100000)
-	for key: String in ["deck_hex", "deck_blades"]:
+	for key: String in ["deck_hex", "deck_blades", "deck_priestess"]:
 		assert_eq(p.closed_why(Profile.meta_index(key)), "", key + " is on sale")
 	for i: int in range(Profile.META.size()):
 		assert_true(p.closed_why(i).length() <= 12)
@@ -232,3 +233,45 @@ func test_a_bought_deck_deals_its_cards_to_the_next_run() -> void:
 		assert_false(seat.banned.has(_cat(k)), k + " is dealt after THE WITCH'S DECK")
 	assert_true(seat.banned.has(blades), "the other deck's cards stay shut")
 	assert_eq(back.crystals, 1000 - 150)
+
+
+## How often a run built from profile `prof` (Profile.bonuses -> World.apply_meta: the table's mask in each wizard's
+## banned) deals row `idx` in `hands` hands of the real deal (WorldLevels._deal, Upgrades.roll), to a wizard holding
+## `held`.
+func _times_dealt(prof: Profile, idx: int, held: Dictionary, hands: int = 300) -> int:
+	var w := World.new([0, 1], 3, Tuning.new())
+	w.apply_meta(prof.bonuses())
+	var seat: World.Player = w.players[0]
+	seat.upgrades = held.duplicate()
+	var n := 0
+	for _k: int in range(hands):
+		WorldLevels._deal(w, seat)
+		n += seat.choices.count(idx)
+	return n
+
+
+## End to end for THE VEILED DECK, on sale since THE HIGH PRIESTESS was built (job C3): a fresh profile's runs are never
+## dealt her, nor WINTER VEIL (FROST FAN's road with her); the same profile, once it has bought the deck, saved and
+## loaded, is dealt both. The other decks' cards stay shut.
+func test_the_veiled_deck_deals_the_high_priestess_to_the_next_run() -> void:
+	var priestess := _cat("priestess")
+	var veil := _cat("e_veil")
+	var p := Profile.new()
+	p.crystals = 1000
+	var i := Profile.meta_index("deck_priestess")
+	assert_eq(p.closed_why(i), "", "THE VEILED DECK is on sale")
+	var arcane := {_cat("w_arcane"): 1}
+	var frost := {_cat("w_frost"): Spells.MAX_LEVEL, priestess: 1}
+	assert_eq(_times_dealt(p, priestess, arcane), 0, "a fresh profile is dealt THE HIGH PRIESTESS")
+	assert_eq(_times_dealt(p, veil, frost), 0, "a fresh profile is dealt WINTER VEIL")
+	assert_true(p.buy(i))
+	var back := Profile.from_dict(p.to_dict())
+	assert_eq(back.crystals, 1000 - 200)
+	assert_eq(back.closed_why(i), Profile.WHY_MAX, "bought once")
+	assert_true(_times_dealt(back, priestess, arcane) > 0, "THE HIGH PRIESTESS is never dealt after THE VEILED DECK")
+	assert_true(_times_dealt(back, veil, frost) > 0, "WINTER VEIL is never dealt after THE VEILED DECK")
+	var mask: Dictionary = {}
+	for r: Variant in back.bonuses()["locked"]:
+		mask[int(r)] = true
+	for k: String in ["w_hex", "devil", "w_blades", "empress"]:
+		assert_true(mask.has(_cat(k)), k + " stays shut without its own deck")

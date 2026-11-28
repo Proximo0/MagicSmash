@@ -18,6 +18,19 @@ const PULSE_LIFE := 0.45
 ## THE STAR's and THE EMPRESS's pick words start this many px higher, clear of the wizard walking on.
 const WORDS_LIFT := 12.0
 
+## THE HIGH PRIESTESS's silver-blue (her card's), the seconds the sound of a LODESTAR hit on a big foe rests between two
+## (twenty-five bolts hit a boss in a second), and the pale gold of its flash.
+const ECHO_SILVER := ArenaDrawFx.ECHO_SILVER
+const ECHO_PALE := ArenaDrawFx.ECHO_PALE
+const LODE_SOUND_REST := 0.14
+const LODE_GOLD := Color("ffe9a8")
+## True between an echo's two EV_ECHO events (what the World does in between is the echo's: zaps and swings are drawn
+## pale); the seats whose next echo flares brighter (a wizard who has just taken the card); when the last LODESTAR hit sounded.
+static var _echoing := false
+static var _echo_bright := {}
+static var _lode_sound_t := -10.0
+
+
 static func _handle_events(a: Arena, evs: Array) -> void:
 	for ev in evs:
 		var pos := Vector2(ev[1], ev[2])
@@ -38,13 +51,17 @@ static func _handle_events(a: Arena, evs: Array) -> void:
 					World.SP_BONE: Sfx.play("arrow", -5.0, a._fx_rng.randf_range(0.9, 1.05), 0.08)
 					World.SP_CANDLE: Sfx.play("candle", -6.0, a._fx_rng.randf_range(0.95, 1.1), 0.12)
 					World.SP_CLEAVE: Sfx.play("hit", -3.0, 0.7, 0.08)
+			World.EV_ECHO:
+				_echo_event(a, ev, pos)
+			World.EV_LODE:
+				_lode_event(a, ev, pos)
 			World.EV_SWEEP: # a CLEAVE: a steel arc flash toward the swing; WHIRLWIND (+8): the same flash all the way round
 				# ev[3]: the arc's middle angle, its reach and half its width as the World swung it (THE EMPRESS and THE
 				# STAR widen them: WorldCastSweep); id 2 flashes as id 1 until a later job gives it a look.
 				var slot := int(ev[4]) & Spells.EVO_SLOT_MASK
 				var sw: Vector3 = ev[3]
 				var full := sw.z >= PI # WHIRLWIND: the blade turns once round her, a little longer than an arc's flash
-				a.fx.swing(pos, sw.y, sw.x, sw.z, ArenaDrawFx._spell_color(a, World.SP_CLEAVE, slot), 0.26 if full else 0.25)
+				a.fx.swing(pos, sw.y, sw.x, sw.z, ECHO_SILVER if _echoing else ArenaDrawFx._spell_color(a, World.SP_CLEAVE, slot), 0.26 if full else 0.25)
 				_empress_band(a, pos, int(ev[4]), sw.y, 0.3, sw.x, sw.z) # the gold-green tip of the arc
 			World.EV_HEX:
 				# A hex (WorldCastHex): a throw from the staff's tip or a jump from the slain foe, along a bow of violet
@@ -146,15 +163,15 @@ static func _handle_events(a: Arena, evs: Array) -> void:
 				if dies:
 					ArenaDrawArcana.dies_bolt(a, pts)
 				else:
-					a.fx.bolt(pts, a.SPELL_COLORS[World.SP_STORM])
+					a.fx.bolt(pts, ECHO_SILVER if _echoing else a.SPELL_COLORS[World.SP_STORM])
 				var added := mini((int(ev[4]) % World.ZAP_EVO) / World.ZAP_STAR, pts.size() - 1) # the jumps at the end THE STAR added: gold
 				if added > 0:
 					a.fx.bolt(pts.slice(pts.size() - 1 - added), ArenaDrawFx.STAR_GOLD, 0.2)
 				if dies:
 					continue # its sparks and its sound are dies_bolt's
 				for pt in pts:
-					a.fx.burst(pt, 3, 60.0, 0.2, 1.0, Color.WHITE, Color("ffe84d"), true)
-				Sfx.play("zap", -5.0, a._fx_rng.randf_range(0.9, 1.15), 0.07)
+					a.fx.burst(pt, 3, 60.0, 0.2, 1.0, ECHO_PALE if _echoing else Color.WHITE, ECHO_SILVER if _echoing else Color("ffe84d"), true)
+				Sfx.play("zap", -9.0 if _echoing else -5.0, a._fx_rng.randf_range(1.1, 1.3) if _echoing else a._fx_rng.randf_range(0.9, 1.15), 0.07)
 			World.EV_SLAY:
 				ArenaDrawArcana.dies_slay(a, pos)
 			World.EV_TOWER:
@@ -439,6 +456,10 @@ static func _handle_events(a: Arena, evs: Array) -> void:
 				elif int(ev[4]) == Upgrades.EMPRESS:
 					_empress_pulse(a, int(ev[3]), pos + Vector2(0, 14))
 				a.fx.sparkle(pos + Vector2(0, 10), col, 16)
+				if int(ev[4]) == Upgrades.PRIESTESS:
+					# Her words pop at the pick, and the next echo of this seat flares brighter.
+					a.fx.text(pos + Vector2(0, -9), "CASTS COME TWICE", ECHO_SILVER, 1.6, 1)
+					_echo_bright[int(ev[3])] = true
 				if a.time - a._pick_sfx_t > 0.12:
 					a._pick_sfx_t = a.time # four wizards picking at once play it once
 					Sfx.play("card_pick", -6.0, 1.0, 0.2)
@@ -484,6 +505,44 @@ static func _empress_pulse(a: Arena, slot: int, feet: Vector2) -> void:
 		var r := float(c[1])
 		a.fx.ring(c[0], r, r + PULSE_REACH, PULSE_LIFE, ArenaDrawFx.EMPRESS_GOLD, 2.0)
 		a.fx.ring(c[0], r * 0.8, r + PULSE_REACH * 0.5, PULSE_LIFE * 1.3, ArenaDrawFx.EMPRESS_GREEN, 1.0)
+
+
+## An echo of THE HIGH PRIESTESS (World.EV_ECHO). a >= 0 at the staff's tip: the echoed cast of spell `a` begins, a ring
+## and a flash of silver-blue and a soft chime (brighter the first time after the pick), and what the cast does until the
+## closing event (a = -1) is drawn pale. b >= Spells.ECHO_MARK: the second cut of her blades, at the foe: a pale slash.
+static func _echo_event(a: Arena, ev: Array, pos: Vector2) -> void:
+	var sp := int(ev[3])
+	var slot := int(ev[4])
+	if sp < 0:
+		_echoing = false
+		return
+	if slot >= Spells.ECHO_MARK:
+		a.fx.hit_spark(pos, ECHO_PALE)
+		a.fx.ring(pos, 2.0, 9.0, 0.22, ECHO_SILVER, 1.0)
+		a.fx.swing(pos, 9.0, a._fx_rng.randf() * TAU, 0.9, ECHO_SILVER, 0.18)
+		Sfx.play("rune_good", -13.0, a._fx_rng.randf_range(1.5, 1.7), 0.04)
+		return
+	_echoing = true
+	var bright: bool = _echo_bright.get(slot, false)
+	_echo_bright.erase(slot)
+	a.fx.ring(pos, 2.0, 18.0 if bright else 12.0, 0.3, ECHO_SILVER, 1.0)
+	a.fx.flash(pos, 11.0 if bright else 7.0, Color(ECHO_PALE, 0.9 if bright else 0.55), 0.16)
+	a.fx.burst(pos, 10 if bright else 5, 50.0, 0.4, 1.0, ECHO_PALE, ECHO_SILVER, true, 10.0)
+	Sfx.play("rune_good", -7.0 if bright else -11.0, a._fx_rng.randf_range(1.45, 1.6), 0.04)
+
+
+## A LODESTAR bolt's heavy hit on an elite (a = 0) or a boss (a = 1): a wide pale-gold flash, a ring and sparks at the
+## foe, a shake, and a deep thud that sounds at most once a LODE_SOUND_REST (the bolts arrive in dozens).
+static func _lode_event(a: Arena, ev: Array, pos: Vector2) -> void:
+	var boss := int(ev[3]) == 1
+	a.fx.flash(pos, 17.0 if boss else 12.0, Color(LODE_GOLD, 0.8), 0.16)
+	a.fx.ring(pos, 3.0, 20.0 if boss else 14.0, 0.28, LODE_GOLD, 2.0 if boss else 1.0)
+	a.fx.burst(pos, 7 if boss else 5, 110.0, 0.35, 1.0, Color.WHITE, LODE_GOLD, true, 30.0)
+	if a.time - _lode_sound_t > LODE_SOUND_REST:
+		_lode_sound_t = a.time
+		Sfx.play("explode", -7.0, 0.62 if boss else 0.75, 0.05)
+		Sfx.play("hit", -4.0, 0.55, 0.04)
+		a._add_shake(2.5 if boss else 1.5)
 
 
 ## Books the run in the profile (and on Steam, on the host) with what it earned: the one path for a game over, a

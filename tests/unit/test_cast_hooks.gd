@@ -95,9 +95,9 @@ func test_the_two_cards_are_dealt_like_any_arcana_and_only_the_empress_pairs_yet
 		# FIREBALL: THE EMPRESS is dealt only to a wizard who holds an area spell (Upgrades.AREA_ROWS).
 		assert_true(Upgrades.available({Upgrades.W_FIRE: 1}, idx, Upgrades.SLOTS_EARLY), Upgrades.key(idx))
 		assert_true(Upgrades.take({Upgrades.W_FIRE: 1}, idx), Upgrades.key(idx))
-	# THE STAR's evolution is still unbuilt, so it completes no pair; THE EMPRESS completes DANSE MACABRE (job C2).
-	assert_true(Upgrades.UNBUILT.has(Upgrades.E_LODESTAR) and not Upgrades.UNBUILT.has(Upgrades.E_BLADES))
-	assert_false(Upgrades.pairs_with({Upgrades.W_ARCANE: 5}, Upgrades.STAR), "THE STAR pairs with LODESTAR, unbuilt")
+	# THE STAR completes LODESTAR (job C3), THE EMPRESS DANSE MACABRE (job C2).
+	assert_false(Upgrades.UNBUILT.has(Upgrades.E_LODESTAR) or Upgrades.UNBUILT.has(Upgrades.E_BLADES))
+	assert_true(Upgrades.pairs_with({Upgrades.W_ARCANE: 5}, Upgrades.STAR), "THE STAR pairs with LODESTAR")
 	assert_true(Upgrades.pairs_with({Upgrades.W_BLADES: 5}, Upgrades.EMPRESS), "THE EMPRESS pairs with DANSE MACABRE")
 	# A wizard rolls them: both show up in a thousand hands.
 	var rng := RandomNumberGenerator.new()
@@ -957,14 +957,18 @@ func test_the_bots_know_the_two_new_cards() -> void:
 	assert_true(float(taste["star"]) > float(taste["life"]), "THE STAR over a lone arcana")
 	assert_true(float(taste["star"]) > float(taste["empress"]), "THE STAR first: she adds more in a crowd")
 	var lv := {Upgrades.W_ARCANE: 4}
+	# RUNE CIRCLE's pair is not THE STAR's (LODESTAR is ARCANE BOLT's): the cards that complete no pair for her.
+	var lr := {Upgrades.W_RUNE: 4}
 	for s: int in range(1, 30):
 		# The novice takes the card that completes a pair (THE MAGICIAN for ASTRAL LANCE) over one that completes none.
-		assert_eq(SmashBot.new(s, SmashBot.NOVICE).pick_card([Upgrades.STAR, Upgrades.QUICK], lv), 1, "novice seed %d" % s)
+		assert_eq(SmashBot.new(s, SmashBot.NOVICE).pick_card([Upgrades.WISDOM, Upgrades.QUICK], lv), 1, "novice seed %d" % s)
 		assert_eq(SmashBot.new(s, SmashBot.NOVICE).pick_card([Upgrades.EMPRESS, Upgrades.QUICK], lv), 1, "novice seed %d" % s)
 		# The casual: THE STAR before THE EMPRESS, STRENGTH and THE MAGICIAN before both.
 		assert_eq(SmashBot.new(s, SmashBot.CASUAL).pick_card([Upgrades.EMPRESS, Upgrades.STAR], lv), 1, "casual seed %d" % s)
-		assert_eq(SmashBot.new(s, SmashBot.CASUAL).pick_card([Upgrades.STAR, Upgrades.POWER], lv), 1, "casual seed %d" % s)
-		assert_eq(SmashBot.new(s, SmashBot.CASUAL).pick_card([Upgrades.STAR, Upgrades.QUICK], lv), 1, "casual seed %d" % s)
+		assert_eq(SmashBot.new(s, SmashBot.CASUAL).pick_card([Upgrades.STAR, Upgrades.POWER], lr), 1, "casual seed %d" % s)
+		assert_eq(SmashBot.new(s, SmashBot.CASUAL).pick_card([Upgrades.STAR, Upgrades.QUICK], lr), 1, "casual seed %d" % s)
+		# With ARCANE BOLT at 4 THE STAR completes LODESTAR: she takes it over STRENGTH.
+		assert_eq(SmashBot.new(s, SmashBot.CASUAL).pick_card([Upgrades.STAR, Upgrades.POWER], lv), 0, "casual seed %d" % s)
 	# The veteran plans for ASTRAL LANCE: THE MAGICIAN first; with no plan in the hand, by taste.
 	var vet := SmashBot.new(1, SmashBot.VETERAN)
 	assert_eq(vet.pick_card([Upgrades.STAR, Upgrades.EMPRESS, Upgrades.QUICK], lv), 2, "the plan first")

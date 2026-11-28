@@ -84,7 +84,7 @@ const PICKUP_VALUE: Array[float] = [0.5, 1.0, 0.0, 2.0, 2.0, 2.0, 2.0, 1.0, 1.5,
 ## Level-up pick policy: the first of these the offer contains. Damage and cast rate first, as a player would.
 ## Evolutions first (a spell's first road before its second, in a hand that holds both), then spell weapons (area
 ## spells before the single bolt), then the stat upgrades.
-const PICK_PRIORITY: Array[int] = [Upgrades.E_ARCANE, Upgrades.E_FIRE, Upgrades.E_GREEK, Upgrades.E_FROST, Upgrades.E_VEIL,
+const PICK_PRIORITY: Array[int] = [Upgrades.E_ARCANE, Upgrades.E_FIRE, Upgrades.E_GREEK, Upgrades.E_FROST, Upgrades.E_VEIL, Upgrades.E_LODESTAR,
 	Upgrades.E_STORM, Upgrades.E_DIES, Upgrades.E_STAR, Upgrades.E_RUNE, Upgrades.E_BONE, Upgrades.E_CANDLE, Upgrades.E_HEX, Upgrades.E_CLEAVE,
 	Upgrades.E_BLADES,
 	Upgrades.W_FIRE, Upgrades.W_STORM, Upgrades.W_STAR, Upgrades.W_RUNE, Upgrades.W_BONE, Upgrades.W_FROST,
@@ -105,7 +105,7 @@ const PAIR_FROM_LEVEL: int = 3
 ## about THE MOON, under THE CHARIOT and every arcana that always acts; with HEX it completes a pair (the pair rules).
 const PASSIVE_TASTE: Dictionary = {"power": 55.0, "quick": 52.0, "life": 31.0, "regen": 26.0, "swift": 24.0,
 	"magnet": 20.0, "wisdom": 15.0, "nova": 22.0, "justice": 30.0, "lovers": 28.0, "star": 32.0, "empress": 22.0,
-	"devil": 20.0}
+	"devil": 20.0, "priestess": 30.0}
 
 ## THE TOWER gives a charge back (every 75 s or less), so a wizard who holds it spends one a heart sooner: her nova
 ## line (the hearts at or under which a cornered bot spends a charge) is this many hearts higher, and a charge held

@@ -329,9 +329,12 @@ func test_the_empress_is_dealt_only_to_a_wizard_who_holds_an_area_spell() -> voi
 		assert_false(Upgrades.available({Upgrades.W_ARCANE: 1, bolts: 3}, Upgrades.EMPRESS, cap), Upgrades.key(bolts))
 	for area: int in [Upgrades.W_FIRE, Upgrades.W_RUNE, Upgrades.W_CANDLE, Upgrades.W_CLEAVE]:
 		assert_true(Upgrades.available({Upgrades.W_ARCANE: 1, area: 1}, Upgrades.EMPRESS, cap), Upgrades.key(area))
-	# STARFALL and BONE SPEAR have an area once evolved: COMET RAIN's burst, OSSUARY LANCE's splinters.
+	# STARFALL and BONE SPEAR have an area once evolved: COMET RAIN's burst, OSSUARY LANCE's splinters; FROST FAN once it
+	# wears WINTER VEIL's mist (she widens it: WorldCastCircles._keep_veil), never as BLIZZARD.
 	assert_true(Upgrades.available({Upgrades.W_STAR: 5, Upgrades.WISDOM: 1, Upgrades.E_STAR: 1}, Upgrades.EMPRESS, cap))
 	assert_true(Upgrades.available({Upgrades.W_BONE: 5, Upgrades.JUSTICE: 1, Upgrades.E_BONE: 1}, Upgrades.EMPRESS, cap))
+	assert_true(Upgrades.available({Upgrades.W_FROST: 5, Upgrades.PRIESTESS: 1, Upgrades.E_VEIL: 1}, Upgrades.EMPRESS, cap))
+	assert_false(Upgrades.available({Upgrades.W_FROST: 5, Upgrades.W_ARCANE: 1, Upgrades.E_FROST: 1}, Upgrades.EMPRESS, cap))
 	# A thousand hands each: never without one, often with one.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
