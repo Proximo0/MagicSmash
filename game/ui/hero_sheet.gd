@@ -189,6 +189,10 @@ func handle(event: InputEvent) -> bool:
 	return false
 
 
+## The foot line.
+const SHEET_HINT: Array = [&"up_down", "STAT   ", &"confirm", "SPEND A POINT   ", &"back", "BACK"]
+
+
 func draw(ci: CanvasItem, t: float) -> void:
 	if not active:
 		return
@@ -225,8 +229,7 @@ func draw(ci: CanvasItem, t: float) -> void:
 	_draw_stats(ci, h, t)
 	_draw_sockets(ci, h, t)
 	_draw_gear(ci, h, t)
-	var key := "ENTER" if G.local_devices.is_empty() or G.local_devices[0] == G.DEV_KBM else "A"
-	PixelFont.draw_centered(ci, "UP/DOWN: STAT   %s: SPEND A POINT   ESC/B: BACK" % key, 240, 250, 1, Color(1, 1, 1, 0.5), Occult.INK)
+	Glyphs.draw_hint_centered(ci, 240, 250, SHEET_HINT, Glyphs.table_family(), Color(1, 1, 1, 0.5), Occult.INK)
 
 
 func _draw_stats(ci: CanvasItem, h: Hero, t: float) -> void:

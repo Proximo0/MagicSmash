@@ -107,6 +107,11 @@ func handle(event: InputEvent) -> bool:
 	return false
 
 
+## The key line in the description panel (not drawn on touch).
+const DEEDS_HINT: Array = [&"up_down", "DEED   ", &"left_right", "PAGE   ", &"back", "BACK"]
+const HINT_DOWN := 36.0
+
+
 func draw(ci: CanvasItem, t: float) -> void:
 	if not active:
 		return
@@ -144,6 +149,10 @@ func draw(ci: CanvasItem, t: float) -> void:
 	PixelFont.draw(ci, state, Vector2(DESC_PANEL.end.x - 8 - PixelFont.text_width(state), DESC_PANEL.position.y + 8), 1,
 		EARNED_MARK if sel_tx[3] else DIM_REWARD, Occult.INK)
 	PixelFont.draw(ci, str(sel_tx[1]), DESC_PANEL.position + Vector2(8, 24), 1, Occult.BONE, Occult.INK)
+	if not G.touch_active:
+		var fam := Glyphs.table_family()
+		Glyphs.draw_hint(ci, Vector2(DESC_PANEL.end.x - 8 - Glyphs.hint_width(DEEDS_HINT, fam),
+			DESC_PANEL.position.y + HINT_DOWN), DEEDS_HINT, fam, Color(1, 1, 1, 0.45), Occult.INK)
 
 
 ## The box before a deed: a green tick in a gold box once earned, an empty dim box before.

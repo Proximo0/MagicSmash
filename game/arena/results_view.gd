@@ -43,6 +43,10 @@ static func next_page(a: Arena) -> bool:
 	return false
 
 
+## The blinking line that leaves the results page (touch keeps its TAP words).
+const RESULTS_DAMAGE_HINT: Array = [&"confirm", "DAMAGE"]
+const RESULTS_CONTINUE_HINT: Array = [&"confirm", "CONTINUE"]
+
 static func _draw_game_over(a: Arena, ci: CanvasItem) -> void:
 	var fade := clampf(a.game_over_t / 1.0, 0.0, 1.0)
 	var dark := Color("0b0716")
@@ -72,9 +76,12 @@ static func _draw_game_over(a: Arena, ci: CanvasItem) -> void:
 		PixelFont.draw_centered(ci, deeds[i], 240, DEED_FIRST_Y + i * DEED_STEP, 1,
 			Color("c9b8ff") if deeds[i] == CLIMB_HINT else Color("ffd94d"), dark)
 	if a.game_over_t > 2.0 and int(a.time * 2.5) % 2 == 0:
-		var go := "TAP" if G.touch_active else "PRESS FIRE"
-		var msg := go + " FOR DAMAGE" if has_damage_page(a) else go + " TO CONTINUE" # a client leaves by itself too
-		PixelFont.draw_centered(ci, msg, 240, 244 if deeds.is_empty() else DEED_PROMPT_Y, 1, Color.WHITE, dark)
+		var leads := has_damage_page(a) # a client leaves by itself too
+		var msg: Array = RESULTS_DAMAGE_HINT if leads else RESULTS_CONTINUE_HINT
+		if G.touch_active:
+			msg = ["TAP FOR DAMAGE" if leads else "TAP TO CONTINUE"]
+		Glyphs.draw_hint_centered(ci, 240, 244 if deeds.is_empty() else DEED_PROMPT_Y, msg, Glyphs.table_family(),
+			Color.WHITE, dark)
 
 ## The lines under the pay line: the cards found and the new deeds (Achievements.result_lines) and, with `hint` (a
 ## lost run on a profile with no win yet), CLIMB_HINT last, within the same Achievements.RESULT_LINES lines (fewer
@@ -141,7 +148,8 @@ static func _draw_damage_page(a: Arena, ci: CanvasItem, dark: Color) -> void:
 			ci.draw_rect(Rect2(bar.position, Vector2(DMG_BAR_W * float(r[2]) / 100.0, DMG_BAR_H)), Color(col, show))
 			y += DMG_ROW_STEP
 	if a.game_over_t > 2.0 and int(a.time * 2.5) % 2 == 0:
-		PixelFont.draw_centered(ci, "TAP TO CONTINUE" if G.touch_active else "PRESS FIRE TO CONTINUE", 240, DEED_PROMPT_Y, 1, Color.WHITE, dark)
+		var msg: Array = ["TAP TO CONTINUE"] if G.touch_active else RESULTS_CONTINUE_HINT
+		Glyphs.draw_hint_centered(ci, 240, DEED_PROMPT_Y, msg, Glyphs.table_family(), Color.WHITE, dark)
 
 
 ## The tarot card each award is read as on the results screen (TarotArt emblem keys); no award draws The Star.
@@ -219,6 +227,11 @@ static func _draw_moments(a: Arena, ci: CanvasItem, dark: Color, y0: int) -> voi
 
 const PAUSE_HEAD_Y := 60
 const PAUSE_HEAD_ASK_Y := 40
+## The pause menu's keys, at the screen's foot (not drawn on touch, nor while the options panel shows its own); while
+## QUIT TO TITLE's question is open the last word is NO.
+const PAUSE_HINT: Array = [&"up_down", "MOVE   ", &"confirm", "CHOOSE   ", &"back", "RESUME"]
+const PAUSE_ASK_HINT: Array = [&"up_down", "MOVE   ", &"confirm", "CHOOSE   ", &"back", "NO"]
+const PAUSE_HINT_Y := 250
 
 static func _draw_pause(a: Arena, ci: CanvasItem) -> void:
 	ci.draw_rect(Rect2(Vector2.ZERO, G.SCREEN), Color(0.03, 0.0, 0.08, 0.7))
@@ -255,3 +268,6 @@ static func _draw_pause(a: Arena, ci: CanvasItem) -> void:
 	if a.time - a.pause_note_t < a.PAUSE_NOTE_SECS:
 		PixelFont.draw_centered(ci, "ONLY P%d CAN END THE RUN" % (a._first_seat() + 1), 240, panel.end.y + 12, 1,
 			Color("ff8a8a"), Occult.INK)
+	if not G.touch_active:
+		Glyphs.draw_hint_centered(ci, 240, PAUSE_HINT_Y, PAUSE_ASK_HINT if a.pause_ask else PAUSE_HINT,
+			Glyphs.table_family(), Color(1, 1, 1, 0.45), Occult.INK)

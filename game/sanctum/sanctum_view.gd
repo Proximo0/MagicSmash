@@ -38,7 +38,10 @@ var _rng := RandomNumberGenerator.new()
 var _leaving := -1.0
 var _room_tex: ImageTexture
 var _alcove_tex: ImageTexture
-## The use prompt for the thing in reach ([text, centre]), drawn last so nothing in the room covers it.
+## The action a thing's prompt leads with, and the key line at the screen's foot.
+const USE_ACTION := &"use"
+const KEYS_HINT: Array = [&"move", "WALK  ", &"use", "USE  ", &"back", "TITLE"]
+## The use prompt for the thing in reach ([hint parts, centre, family]), drawn last so nothing in the room covers it.
 var _prompt: Array = []
 
 
@@ -332,7 +335,7 @@ func _draw() -> void:
 		draw_rect(Rect2((s[0] as Vector2).floor(), Vector2(2, 2)), s[3])
 	# The prompt goes over everything in the room, so pots and the wizard never cover it.
 	if not _prompt.is_empty():
-		PixelFont.draw_centered(self, _prompt[0], _prompt[1].x, _prompt[1].y, 1, Occult.GOLD, Occult.INK)
+		Glyphs.draw_hint_centered(self, _prompt[1].x, _prompt[1].y, _prompt[0], int(_prompt[2]), Occult.GOLD, Occult.INK)
 	draw_set_transform(Vector2.ZERO)
 	_draw_hud()
 	if not _deck.is_empty():
@@ -440,12 +443,12 @@ func _draw_things() -> void:
 			var prompt: String = String(Sanctum.THINGS[i][2])
 			if i == Sanctum.RELIQUARY:
 				prompt = prompt % Sanctum.DECK_COST
-			var key := "ENTER" if device == G.DEV_KBM else "A"
-			var text := key + ": " + prompt
-			var half := PixelFont.text_width(text) / 2.0
+			var parts: Array = [USE_ACTION, prompt]
+			var fam := Glyphs.family_of(device)
+			var half := Glyphs.hint_width(parts, fam) / 2.0
 			var px := clampf(p.x, half + 4.0, 476.0 - half)
 			var py := maxf(p.y - (44.0 if i >= Sanctum.SHOPKEEPER else 34.0), 64.0) + sin(t * 4.0)
-			_prompt = [text, Vector2(px, py)]
+			_prompt = [parts, Vector2(px, py), fam]
 
 
 ## The lectern of the Book of Deeds: a dark wooden stand with a slanted top and a gold-edged book on it, a page
@@ -577,8 +580,9 @@ func _draw_hud() -> void:
 	PixelFont.draw(self, ("%d CRYSTAL" if prof.crystals == 1 else "%d CRYSTALS") % prof.crystals, Vector2(22, 261), 1, Color("8bdcff"), Occult.INK)
 	PixelFont.draw(self, "CARDS %d/%d" % [prof.cards_owned(), Cards.count()], Vector2(110, 261), 1, Occult.GOLD, Occult.INK)
 	PixelFont.draw(self, "SECRETS %d/%d" % [Secrets.found(prof), Secrets.count()], Vector2(190, 261), 1, Color("ff8af0"), Occult.INK)
-	var keys := "WASD WALK  ENTER USE  ESC TITLE" if device == G.DEV_KBM else "STICK WALK  A USE  B TITLE"
-	PixelFont.draw(self, keys, Vector2(466 - PixelFont.text_width(keys), 261), 1, Color(1, 1, 1, 0.4), Occult.INK)
+	var fam := Glyphs.family_of(device)
+	Glyphs.draw_hint(self, Vector2(466 - Glyphs.hint_width(KEYS_HINT, fam), 261), KEYS_HINT, fam, Color(1, 1, 1, 0.4),
+		Occult.INK)
 	if message_t > 0.0:
 		var a := clampf(message_t * 2.0, 0.0, 1.0)
 		PixelFont.draw_centered(self, message, 240, 251, 1, Color(Occult.BONE, a), Occult.INK)

@@ -171,10 +171,11 @@ static func _draw_tab(a: Arena, ci: CanvasItem, slot: int, dark: Color) -> void:
 	PixelFont.draw(ci, "DRAW", Vector2(r.position.x + 14, r.position.y + 2), 1, tc, dark)
 	if _draws(a, slot) > 1:
 		PixelFont.draw(ci, "x%d" % _draws(a, slot), Vector2(r.position.x + 43, r.position.y + 2), 1, Color.WHITE, dark)
-	var dev := _slot_device(a, slot)
-	if dev != -99:
-		var label := _tray_key(dev)
-		_draw_keycap(a, ci, Vector2(r.end.x - 3 - PixelFont.text_width(label) - 2, r.position.y + 1), label)
+	if _slot_device(a, slot) != -99: # a remote wizard's tab shows no button
+		var fam := Glyphs.seat_family(slot)
+		var at := Vector2(r.end.x - 3 - Glyphs.width(&"cards", fam), r.position.y + 1)
+		ci.draw_rect(Rect2(at - Vector2(1, 1), Vector2(Glyphs.width(&"cards", fam) + 2, Glyphs.PIC_H + 2)), Occult.INK)
+		Glyphs.draw(ci, at, &"cards", fam)
 	if flash > 0.0:
 		ci.draw_rect(r, Color(1, 1, 1, flash * 0.45))
 
@@ -185,7 +186,7 @@ static func _draw_tray(a: Arena, ci: CanvasItem, slot: int, dark: Color) -> void
 	var p: Dictionary = a.vp[slot]
 	var col := G.player_color(slot)
 	var r := _tray_rect(a, slot)
-	var dev := _slot_device(a, slot)
+	var fam := Glyphs.seat_family(slot)
 	# The body and footer let a little of the arena through; the card rows are solid behind their text.
 	ci.draw_rect(r.grow(1), Color(col, 0.55))
 	ci.draw_rect(r, Color(dark, 0.75))
@@ -206,7 +207,7 @@ static func _draw_tray(a: Arena, ci: CanvasItem, slot: int, dark: Color) -> void
 		if title == Upgrades.display_name(idx):
 			title = Upgrades.row_name(idx) # no class skin: the row's own name, cut to fit
 		TarotArt.draw_card_row(ci, rr, Upgrades.key(idx), title, Upgrades.description(idx), lv_text, 11.0)
-		_draw_pick_button(a, ci, rr.position + Vector2(1, 4), dev, c)
+		_draw_pick_button(ci, rr.position + Vector2(1, 4), fam, c)
 		if k < 0.75:
 			ci.draw_rect(rr, Color(1, 1, 1, (0.75 - k) * 3.0))
 		var held := _hold_left(a, slot, c)
@@ -221,21 +222,18 @@ static func _draw_tray(a: Arena, ci: CanvasItem, slot: int, dark: Color) -> void
 		TarotArt.draw_back_icon(ci, Rect2(Vector2(fx + 1, fy - 1), Vector2(5, 7)), col)
 		PixelFont.draw(ci, "+%d" % (_draws(a, slot) - 1), Vector2(fx + 8, fy), 1, Color("ffd94d"), dark)
 		fx += 22
-	_draw_build_tools(a, ci, Vector2(fx, fy), dev, p, dark)
-	var label := _tray_key(dev)
+	_draw_build_tools(ci, Vector2(fx, fy), fam, p, dark)
 	var hx := r.end.x - 2 - PixelFont.text_width("HIDE")
 	PixelFont.draw(ci, "HIDE", Vector2(hx, fy), 1, Color("8a7aa8"), dark)
-	_draw_keycap(a, ci, Vector2(hx - 4 - PixelFont.text_width(label) - 2, fy - 1), label, false)
+	Glyphs.draw(ci, Vector2(hx - 4 - Glyphs.width(&"cards", fam), fy - 1), &"cards", fam)
 
 
-## The tray footer's redraws and banishes left: the redraw key (R, or DN for the pad's d-pad) and its count, then
-## a struck-out card and the banishes' count (hold a card's button to banish it). Spent ones dim.
-static func _draw_build_tools(a: Arena, ci: CanvasItem, at: Vector2, dev: int, p: Dictionary, dark: Color) -> void:
+## The tray footer's redraws and banishes left: the redraw button (the picture of the seat's own device, `fam`) and
+## its count, then a struck-out card and the banishes' count (hold a card's button to banish it). Spent ones dim.
+static func _draw_build_tools(ci: CanvasItem, at: Vector2, fam: int, p: Dictionary, dark: Color) -> void:
 	var redraws := int(p.get("redraws", 0))
 	var banishes := int(p.get("banishes", 0))
-	var key := "R" if dev == G.DEV_KBM or dev == -99 else ("O" if dev == G.DEV_KB2 else "DN")
-	_draw_keycap(a, ci, at + Vector2(0, -1), key, false)
-	var x := at.x + PixelFont.text_width(key) + 4
+	var x := at.x + Glyphs.draw(ci, at + Vector2(0, -1), &"redraw", fam) + 2
 	PixelFont.draw(ci, str(redraws), Vector2(x, at.y), 1, Color("8bff9e") if redraws > 0 else Color("5a4f70"), dark)
 	x += PixelFont.text_width(str(redraws)) + 5
 	var icon := Rect2(Vector2(x, at.y - 1), Vector2(5, 7))
@@ -245,41 +243,14 @@ static func _draw_build_tools(a: Arena, ci: CanvasItem, at: Vector2, dev: int, p
 	PixelFont.draw(ci, str(banishes), Vector2(x + 8, at.y), 1, Color("ff8a9a") if banishes > 0 else Color("5a4f70"), dark)
 
 
-## Keyboard seat 2's card keys (its tray key is P, its redraw key O): the right hand's end of the number row.
-const KB2_CARDS: Array[String] = ["8", "9", "0"]
+## The actions that take the first, second and third card (PlayerInput.BINDINGS rows).
+const PICK_ACTIONS: Array[StringName] = [&"card1", &"card2", &"card3"]
 
 
-## The key that opens and hides a seat's tray, as its keycap reads.
-static func _tray_key(dev: int) -> String:
-	return "E" if dev == G.DEV_KBM else ("I" if dev == G.DEV_KB2 else "LB")
-
-
-## A small light keycap with a label, 9 px tall (11 with its dark outline).
-static func _draw_keycap(a: Arena, ci: CanvasItem, at: Vector2, label: String, outline: bool = true) -> void:
-	var w := PixelFont.text_width(label) + 2
-	if outline:
-		ci.draw_rect(Rect2(at - Vector2(1, 1), Vector2(w + 2, 11)), Occult.INK)
-	ci.draw_rect(Rect2(at, Vector2(w, 9)), Color("e8dcc0"))
-	ci.draw_rect(Rect2(at + Vector2(0, 8), Vector2(w, 1)), Color("a89a80"))
-	PixelFont.draw(ci, label, at + Vector2(1, 1), 1, Occult.INK)
-
-
-## The button that takes card `c`: 1, 2, 3 on a keycap for the keyboard; for a pad, a diamond of four dots with
-## the left, the top or the right one lit (pads print different letters on those buttons). `at` is the glyph's
-## top-left: the keycap starts 1 px in; the diamond is 9x9 with a 1 px dark outline, 11 px in all.
-static func _draw_pick_button(a: Arena, ci: CanvasItem, at: Vector2, dev: int, c: int) -> void:
-	if dev == G.DEV_KBM or dev == -99:
-		_draw_keycap(a, ci, at + Vector2(1, 0), str(c + 1), false)
-		return
-	if dev == G.DEV_KB2:
-		_draw_keycap(a, ci, at + Vector2(1, 0), KB2_CARDS[c], false)
-		return
-	var dots := [Vector2(0, 3), Vector2(3, 0), Vector2(6, 3), Vector2(3, 6)] # left, top, right, bottom
-	for d: Vector2 in dots:
-		ci.draw_rect(Rect2(at + d - Vector2(1, 1), Vector2(5, 5)), Occult.INK)
-	for d in dots.size():
-		ci.draw_rect(Rect2(at + dots[d], Vector2(3, 3)), Color("ffd94d") if d == c else Color("8a7aa8"))
-	ci.draw_rect(Rect2(at + dots[c] + Vector2(1, 1), Vector2(1, 1)), Color.WHITE)
+## The button that takes card `c`, as the seat's own device shows it (`fam`): 1, 2, 3 (8, 9, 0 for keyboard seat 2)
+## on a keycap, or the pad's face button. `at` is the row's glyph corner; the picture starts 1 px in.
+static func _draw_pick_button(ci: CanvasItem, at: Vector2, fam: int, c: int) -> void:
+	Glyphs.draw(ci, at + Vector2(1, 0), PICK_ACTIONS[c], fam)
 
 
 ## A card bobbing over a wizard with draws waiting, so the player sees it where they look; under the feet when

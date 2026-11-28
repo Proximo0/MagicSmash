@@ -213,5 +213,6 @@ func test_using_the_lectern_reports_it() -> void:
 func test_hub_card_numbers() -> void:
 	assert_near(Sanctum.POT_CARD, 0.001)
 	assert_eq(Sanctum.DECK_COST, 1500)
-	var text := "ENTER: " + String(Sanctum.THINGS[Sanctum.RELIQUARY][2]) % Sanctum.DECK_COST
-	assert_true(PixelFont.text_width(text) < 472, "the reliquary prompt fits the screen")
+	var parts: Array = [&"use", String(Sanctum.THINGS[Sanctum.RELIQUARY][2]) % Sanctum.DECK_COST]
+	for f in 6:
+		assert_true(Glyphs.hint_width(parts, f) < 472, "the reliquary prompt fits the screen at %s" % Glyphs.FAMILY_NAMES[f])

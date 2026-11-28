@@ -62,6 +62,12 @@ func scroll_to(pos: float) -> void:
 	_scroll = clampf(pos, -LEAD_IN, max_scroll())
 
 
+## The key line at the frame's foot.
+const BACK_HINT: Array = [&"back", "BACK"]
+## Its words' top: the 9 px picture above them stays clear of the frame's inner line.
+const BACK_HINT_Y := 254
+
+
 func draw(ci: CanvasItem, t: float) -> void:
 	var dt := 0.0 if _last_t < 0.0 else clampf(t - _last_t, 0.0, MAX_DT)
 	_last_t = t
@@ -81,7 +87,7 @@ func draw(ci: CanvasItem, t: float) -> void:
 		var col: Color = Occult.GOLD if kind == Credits.HEAD else Occult.BONE
 		var scale := Credits.HEAD_SCALE if kind == Credits.HEAD else Credits.LINE_SCALE
 		PixelFont.draw_centered(ci, String(_rows[i][1]), CENTER_X, y, scale, Color(col, a), Color(Occult.INK, a))
-	PixelFont.draw_centered(ci, "ESC/B: BACK", CENTER_X, 258, 1, Color(1, 1, 1, 0.45), Occult.INK)
+	Glyphs.draw_hint_centered(ci, CENTER_X, BACK_HINT_Y, BACK_HINT, Glyphs.table_family(), Color(1, 1, 1, 0.45), Occult.INK)
 
 
 ## Handles one input event. Returns true when the screen closes.
