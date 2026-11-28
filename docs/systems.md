@@ -769,10 +769,12 @@ the deeds parts of `profile.gd`, `Sanctum.DEEDS` and `sanctum_view.gd`, `results
   range. THE EMPRESS (the owner's; a seat that left: none) widens the jump and the burst (`_has_area` names "hex").
 - THE DEVIL (`devil`, 3 levels): `_dealt_mul` x `_devil_mul`, 1 + her level's value (0.12 / 0.18 / 0.24) for each
   heart she is missing, at most `Tuning.devil_hearts` 4 counted, read at the hit as an ORC's fury is; exactly 1
-  without the card or at full hearts. Its look (`ArenaDrawFx.devil_hearts_burning`, the hearts it counts now): a red
-  aura beating round her on the shot layer and orange embers rising off her, three for each heart counted, both
-  growing with the hearts; in her panel the lost hearts it counts smoulder (`ArenaHud._heart`). Nothing at full
-  hearts. Her red staff is job V1's.
+  without the card or at full hearts. Its look (`ArenaDrawFx.devil_hearts_burning`, the hearts it counts now): the
+  floor round her glows red on the shot layer (`_draw_devil_glow`, wider than her dark backing, which the wizards'
+  layer draws over it); on the wizards' layer a red halo behind her after the backing (`draw_devil_halo`), and after
+  her sprite tongues of flame licking up in an arc before her feet (four, and two more for each heart counted, taller
+  with each) and embers rising off her, four for each heart counted (`draw_devil_fire`). In her panel the lost hearts
+  it counts smoulder (`ArenaHud._heart`). Nothing at full hearts. Her red staff is job V1's.
 - Credits (§ 4.4): `w_hex` or `e_hex` at each throw and each jump, `devil` at each cast she makes while THE DEVIL
   raises her damage (`_cast`), the throw's and the burst's damage to source HEX. Bots: `PICK_PRIORITY` (E_HEX after
   E_CANDLE, W_HEX after W_CANDLE), `PASSIVE_TASTE` devil 20 (alone about THE MOON: a casual drinks a potion as soon
