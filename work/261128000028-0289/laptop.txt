@@ -1,2 +1,3 @@
 2026-11-28T00:48:49Z INFO id=261128000028-0289 kind=shell secs=44 wandsframes key=185ebeb8ab0d gpu="ATI Technologies Inc. - AMD RadeonT 610M" wave=15 players=4 frames=300 enemies_peak=263 particles=252 draw_calls=100 p50=18.3 p95=25.4
 2026-11-28T07:13:58Z INFO id=261128000028-0289 kind=shell secs=150 wandsframes key=949008e646dd gpu="ATI Technologies Inc. - AMD RadeonT 610M" wave=15 players=4 frames=300 enemies_peak=261 particles=219 draw_calls=107 p50=19.8 p95=32.2
+2026-11-28T13:23:18Z INFO id=261128000028-0289 kind=shell secs=43 wandsframes key=f89b87d968bd gpu="ATI Technologies Inc. - AMD RadeonT 610M" wave=15 players=4 frames=300 enemies_peak=276 particles=407 draw_calls=106 p50=18.5 p95=27.8
