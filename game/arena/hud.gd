@@ -115,7 +115,13 @@ static func vitals(a: Arena, ci: CanvasItem, slot: int, x: float, p: Dictionary,
 	for l in mini(p.lives, 5):
 		_hat(a, ci, Vector2(x + 38 + l * 6, 10), col)
 	var skill := Still.icon(Still.skill_icon(Classes.skill(int(p.get("cls", 0)))), SKILL_ICON)
+	var lit := ArenaDrawArcana.pip_flash(a, slot) # THE TOWER gave a charge back: its pip, the newest, flashes
 	for b in mini(p.bombs, 4):
+		if lit > 0.0 and b == mini(p.bombs, 4) - 1:
+			# The pip lights as itself: a gold frame that closes in on it, the star drawn pale on top.
+			var g := floorf(3.0 * lit)
+			ci.draw_rect(Rect2(x + 71 + b * 7 - g, 9 - g, 8 + 2 * g, 8 + 2 * g), Color(ArenaDrawArcana.GOLD, 0.9 * lit), false, 1.0)
+			ci.draw_rect(Rect2(x + 72 + b * 7, 10, 6, 6), Color(ArenaDrawArcana.GOLD, 0.35 * lit))
 		if skill != null:
 			ci.draw_texture(skill, Vector2(x + 72 + b * 7, 10)) # the class skill's own mark in place of the star
 		else:

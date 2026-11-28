@@ -35,13 +35,21 @@ func deal(w: World, p: World.Player, key: String) -> void:
 ## has one to give. THE HERMIT is credited for a gem whose XP it raised, and at its first level (x1.15) it raises none
 ## under 4 XP (the first minutes drop 1 and 2): she holds it at its top (x1.5, a 1 XP gem gives 2). JUSTICE I bursts
 ## on about 6% of kills, so a slow run may not credit it in time: she holds it at its top too. THE EMPRESS acts only
-## on an area spell, and a hand may bring none in time: she holds SPIRIT BLADES, which are always out.
+## on an area spell, and a hand may bring none in time: she holds SPIRIT BLADES, which are always out. THE TOWER's
+## refill and JUDGEMENT's blast come 75 s and a fall away: she is staged a second from the charge, and the party fallen.
 func _stage_state(w: World, p: World.Player, idx: int) -> void:
 	match idx:
 		Upgrades.REGEN, Upgrades.DEVIL: # THE DEVIL acts while she is hurt
 			p.hp = maxi(1, p.max_hp - 1 - w.seal_potion_heal)
 		Upgrades.WISDOM, Upgrades.JUSTICE:
 			_deal_to_top(w, p, idx)
+		Upgrades.NOVA: # THE TOWER's first charge is 75 s away: she holds none and the clock stands a second short
+			p.bombs = 0
+			p.tower_t = Upgrades.value(p.upgrades, idx, 0.0) - 1.0
+		Upgrades.LIFE: # JUDGEMENT blasts at a rise that spends a life: the party falls at once, so no ally's ritual (which spends none)
+			# can raise her, and the last stand has her up by herself within tune.last_stand
+			for q: World.Player in w.players.values():
+				WorldPlayers._fall(w, q)
 		Upgrades.EMPRESS: # she widens only an area spell: SPIRIT BLADES are always out, so a ring she widens cuts at once
 			WorldGrants.give(w, p, Upgrades.W_BLADES)
 

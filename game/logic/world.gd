@@ -67,7 +67,7 @@ const EV_CAST := 0 # a spell leaves a staff: at its tip, a = spell, b = slot (+ 
 const EV_HIT := 1
 const EV_DIE := 2
 const EV_EXPLODE := 3 # a blast: a = its radius in px as the World hit with it (THE EMPRESS widens it), b = slot (+ AREA_PLAIN x the radius without her)
-const EV_ZAP := 4 # lightning: a = its points, b = slot (+ ZAP_STAR x the jumps at its end THE STAR added)
+const EV_ZAP := 4 # lightning: a = its points, b = slot (+ ZAP_STAR x the jumps at its end THE STAR added, + ZAP_EVO x the evolution id: DIES IRAE's 2 draws gold)
 const EV_NOVA := 5
 const EV_PICKUP := 6
 const EV_HURT := 7
@@ -118,6 +118,9 @@ const EV_HEAL := 51 # a hero is healed by a skill or a light: at the hero, a = s
 const EV_BURST := 52 # a JUSTICE burst: at the slain foe, a = radius, b = slot
 const EV_SWEEP := 53 # a CLEAVE: at the hero, a = Vector3(the arc's middle angle in rad, its reach in px, half its arc in rad) as swung (THE EMPRESS, THE STAR), b = slot + Spells.evo_bits(evolution id) (+ 8 evolved: WHIRLWIND; + AREA_PLAIN x the reach without THE EMPRESS)
 const EV_HEX := 54 # a hex (WorldCastHex): at the foe a throw or a jump lands on, or at the slain foe that bursts; a = Vector3(from x, from y, radius): a throw comes from the staff's tip and a jump from the slain foe (radius 0), a burst has its centre and its radius in px as the World hit with it (THE EMPRESS's in it); b = slot + Spells.evo_bits(evolution id) + WorldCastHex.HEX_KIND_STEP x WorldCastHex.HEX_* kind
+const EV_SLAY := 60 # DIES IRAE slays a weak foe: at the foe, a = slot
+const EV_TOWER := 61 # THE TOWER gives a charge back: at the wizard, a = slot, b = the charges she holds now
+const EV_JUDGE := 62 # JUDGEMENT: a wizard rises with a blast: at her feet, a = slot (EV_NOVA follows)
 ## What an urn held. A card from an urn is a PK_CARD whose value is the Cards index + URN_CARD.
 const URN_DUST := 0
 const URN_COIN := 1
@@ -218,9 +221,12 @@ const SHOT_WIDE := 8
 ## owner column; nothing is added when she did not widen it, so the event is as it always was (WorldCasting._band_bits).
 const AREA_PLAIN := 1024
 ## EV_CAST's b: the caster's slot, + CAST_STAR when THE STAR added to the cast (it sent more than the spell's own
-## count: the staff's star glint). EV_ZAP's b: the caster's slot, + ZAP_STAR x the jumps at the chain's end she added.
+## count: the staff's star glint). EV_ZAP's b: the caster's slot, + ZAP_STAR x the jumps at the chain's end she added,
+## + ZAP_EVO x the chain's evolution id (WorldCastChain._zap_chain: the arena draws DIES IRAE's bolt in its own light),
+## far above any count of her jumps.
 const CAST_STAR := 4
 const ZAP_STAR := 4
+const ZAP_EVO := 1024
 ## Floats per shrine in snapshot()["sh"] (WorldShrines.snapshot_shrines): kind, x, y, life s, charge fraction (a team
 ## shrine: its pot / price), cost, wizards still needed.
 const SHRINE_FLOATS := 7

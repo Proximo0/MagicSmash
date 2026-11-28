@@ -43,12 +43,12 @@ class P:
 
 var parts: Array[P] = []
 var rings: Array = []    # [pos, r0, r1, life, max, color, width]
-var bolts: Array = []    # [shapes (each an Array of PackedVector2Array), life, max, color, nodes]
+var bolts: Array = []    # [shapes (each an Array of PackedVector2Array), life, max, color, nodes, bold (DIES IRAE, THE TOWER)]
 var texts: Array = []    # [pos, text, color, life, max, scale, seconds it pops for]
 var flashes: Array = []  # [pos, radius, life, max, color]
 var anims: Array = []    # sprite effects that play once: [frames (atlas places), pos, vel, life, max, color, additive]
 var marks: Array = []    # glowing marks on the floor, drawn by `draw_floor`: [atlas place, pos, life, max, color]
-var pillars: Array = []  # columns of light: [pos, life, max, color]
+var pillars: Array = []  # columns of light: [pos, life, max, color, (width multiplier, 1 when absent)]
 var swings: Array = []   # a CLEAVE's arc flash: [pos, radius, middle angle, half width, life, max, color]
 ## THE EMPRESS's bands, the reach she adds to a blast, a burst, a circle's laying or a sweep, blooming out past the old
 ## edge: [pos, edge without her, edge with her, life, max, middle angle, half width (PI or more: the whole ring),
@@ -67,6 +67,11 @@ const GLINT_SIZE_FRESH := 15.0
 const BAND_BLOOM := 0.45
 ## Points per radian of half width a swing's arcs are drawn with (at least 16).
 const SWING_POINTS := 18.0
+## A turning circle's tail: this many arcs, each this many radians, behind the blade.
+const WHIRL_TAIL := 6
+const WHIRL_STEP := 0.45
+## JUDGEMENT's column starts this far above the rise point so it never hides her, px.
+const JUDGE_GAP := 16.0
 ## Where spells were cast since the arena last looked (it raises the caster's arm and flares the staff):
 ## [pos, caster slot or -1].
 var casts: Array = []
@@ -203,7 +208,7 @@ func star_glint(pos: Vector2, slot: int) -> void:
 	flash(pos, GLINT_SIZE_FRESH if fresh else GLINT_SIZE, Color("ffd94d"), 0.1)
 
 ## Lightning through `points`: it keeps BOLT_SHAPES jagged shapes and jumps between them while it lives.
-func bolt(points: PackedVector2Array, color: Color, life := 0.14) -> void:
+func bolt(points: PackedVector2Array, color: Color, life := 0.14, bold := false) -> void:
 	var shapes: Array = []
 	for v in BOLT_SHAPES:
 		var lines: Array = []
@@ -216,7 +221,7 @@ func bolt(points: PackedVector2Array, color: Color, life := 0.14) -> void:
 				var out := (seg[at + 1] - seg[at - 1]).normalized().rotated(rng.randf_range(0.5, 1.0) * (1.0 if rng.randf() < 0.5 else -1.0))
 				lines.append(PackedVector2Array([seg[at], seg[at] + out * rng.randf_range(4.0, 8.0)]))
 		shapes.append(lines)
-	bolts.append([shapes, life, life, color, points])
+	bolts.append([shapes, life, life, color, points, bold])
 
 ## Floating words. Callers ask for a life and a scale; with `calm` set, `text` keeps them calm (see the constants
 ## above). `pop`: seconds the words pop for as they come (a halo and a flash, _draw_words), 0 for none.
@@ -511,10 +516,14 @@ func _draw_add() -> void:
 		var k: float = c[1] / c[2]
 		var at: Vector2 = (c[0] as Vector2).floor()
 		var col: Color = c[3]
-		var tall := 54.0 * (1.0 - k * 0.4)
-		Sprites.rect(ci, Rect2(at.x - 5, at.y - tall, 11, tall), Color(col, 0.16 * k))
-		Sprites.rect(ci, Rect2(at.x - 3, at.y - tall - 3, 7, tall + 3), Color(col, 0.3 * k))
-		Sprites.rect(ci, Rect2(at.x - 1, at.y - tall - 6, 3, tall + 6), Color(1, 1, 1, 0.75 * k))
+		var wide: float = c[4] if c.size() > 4 else 1.0 # JUDGEMENT's column is wider and taller than a level-up's
+		var tall := 54.0 * (1.0 - k * 0.4) * (1.0 + (wide - 1.0) * 0.5)
+		if wide >= 2.0:
+			at.y -= JUDGE_GAP # the wide column stands behind her: it starts above her head
+		var hw := floorf(5.0 * wide)
+		Sprites.rect(ci, Rect2(at.x - hw, at.y - tall, hw * 2.0 + 1.0, tall), Color(col, 0.16 * minf(wide, 2.0) * k))
+		Sprites.rect(ci, Rect2(at.x - floorf(hw * 0.6), at.y - tall - 3, floorf(hw * 0.6) * 2.0 + 1.0, tall + 3), Color(col, minf(0.3 * wide, 0.65) * k))
+		Sprites.rect(ci, Rect2(at.x - floorf(wide), at.y - tall - 6, floorf(wide) * 2.0 + 1.0, tall + 6), Color(1, 1, 1, 0.75 * k))
 	for p in parts:
 		if p.add:
 			_draw_p(ci, p)
@@ -524,14 +533,15 @@ func _draw_add() -> void:
 		var shapes: Array = b[0]
 		var lines: Array = shapes[mini(int((1.0 - k) * shapes.size()), shapes.size() - 1)]
 		var fringe: Color = b[3]
-		fringe.a = 0.4 * k
+		var bold: bool = b[5]
+		fringe.a = (0.85 if bold else 0.4) * k # DIES IRAE's bolt is a thick gold band with a white core, seen over a flashing foe
 		var core := Color(1, 1, 1, minf(1.0, 0.4 + k))
 		for seg: PackedVector2Array in lines:
 			for i in seg.size() - 1:
-				Sprites.line(ci, seg[i], seg[i + 1], fringe, 1)
+				Sprites.line(ci, seg[i], seg[i + 1], fringe, 2 if bold else 1)
 		for seg: PackedVector2Array in lines:
 			for i in seg.size() - 1:
-				Sprites.line(ci, seg[i], seg[i + 1], core)
+				Sprites.line(ci, seg[i], seg[i + 1], core, 1 if bold else 0)
 		var nodes: PackedVector2Array = b[4]
 		var node_c: Color = b[3]
 		node_c.a = 0.7 * k
@@ -545,6 +555,9 @@ func _draw_add() -> void:
 		var to: float = w[2] + w[3]
 		# A wider arc (WHIRLWIND's full circle) takes more points so it stays round: 16 for CLEAVE's 100 degrees.
 		var pts: int = maxi(16, int(w[3] * SWING_POINTS))
+		if w[3] >= PI:
+			_draw_whirl(ci, w, k)
+			continue
 		ci.draw_arc(w[0], w[1], from, to, pts, Color(c, 0.9 * k), 1.0 + 2.0 * k)
 		ci.draw_arc(w[0], w[1] - 5.0, from, to, pts - 2, Color(c, 0.45 * k), 1.0)
 		ci.draw_arc(w[0], w[1] - 10.0, from + w[3] * 0.3, to - w[3] * 0.3, pts - 6, Color(Color.WHITE, 0.3 * k), 1.0)
@@ -603,3 +616,20 @@ func _draw_glint(ci: CanvasItem, g: Array) -> void:
 		for dd: Vector2 in [Vector2(1, 1), Vector2(-1, 1)]:
 			ci.draw_line(at - dd * d, at + dd * d, Color(gold, 0.7 * k), 1.0)
 	ci.draw_circle(at, 2.5, cream)
+
+
+## A full circle (WHIRLWIND): a faint ring and a bright blade that turns once round the wizard while it lasts, trailing
+## a fading tail of arcs.
+func _draw_whirl(ci: CanvasItem, w: Array, k: float) -> void:
+	var c: Color = w[6]
+	var born := 1.0 - k
+	# A burst: the ring opens fast from the knight to her full reach (so it meets the foes as they flash), a second ring
+	# follows inside it, and the blade turns once round her at the ring's edge, close behind the first hits.
+	var r: float = w[1] * (0.45 + 0.55 * sqrt(minf(born * 3.0, 1.0)))
+	var head: float = w[2] + born * TAU * 1.5
+	ci.draw_arc(w[0], r, 0.0, TAU, maxi(24, int(r)), Color(c.lerp(Color.WHITE, 0.4), 0.85 * k), 2.0)
+	ci.draw_arc(w[0], r * 0.6, 0.0, TAU, maxi(24, int(r * 0.6)), Color(c, 0.4 * k), 1.0)
+	for i in WHIRL_TAIL:
+		var f := 1.0 - float(i) / WHIRL_TAIL
+		var to := head - i * WHIRL_STEP
+		ci.draw_arc(w[0], r - 2.0 * i, to - WHIRL_STEP, to, 6, Color(c.lerp(Color.WHITE, f * 0.6), 0.95 * f * k + 0.05), 2.0 + 3.0 * f)

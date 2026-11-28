@@ -85,7 +85,7 @@ const PICKUP_VALUE: Array[float] = [0.5, 1.0, 0.0, 2.0, 2.0, 2.0, 2.0, 1.0, 1.5,
 ## Evolutions first (a spell's first road before its second, in a hand that holds both), then spell weapons (area
 ## spells before the single bolt), then the stat upgrades.
 const PICK_PRIORITY: Array[int] = [Upgrades.E_ARCANE, Upgrades.E_FIRE, Upgrades.E_GREEK, Upgrades.E_FROST, Upgrades.E_VEIL,
-	Upgrades.E_STORM, Upgrades.E_STAR, Upgrades.E_RUNE, Upgrades.E_BONE, Upgrades.E_CANDLE, Upgrades.E_HEX, Upgrades.E_CLEAVE,
+	Upgrades.E_STORM, Upgrades.E_DIES, Upgrades.E_STAR, Upgrades.E_RUNE, Upgrades.E_BONE, Upgrades.E_CANDLE, Upgrades.E_HEX, Upgrades.E_CLEAVE,
 	Upgrades.E_BLADES,
 	Upgrades.W_FIRE, Upgrades.W_STORM, Upgrades.W_STAR, Upgrades.W_RUNE, Upgrades.W_BONE, Upgrades.W_FROST,
 	Upgrades.W_CANDLE, Upgrades.W_HEX, Upgrades.W_BLADES, Upgrades.W_ARCANE,
@@ -103,10 +103,14 @@ const PAIR_FROM_LEVEL: int = 3
 ## bolts, chains and stars): THE STAR over a lone arcana, THE EMPRESS only over the weakest. THE DEVIL pays only while
 ## she is hurt (12% a missing heart at its first level) and a casual drinks a potion as soon as she is: alone it is worth
 ## about THE MOON, under THE CHARIOT and every arcana that always acts; with HEX it completes a pair (the pair rules).
-const PASSIVE_TASTE: Dictionary = {"power": 55.0, "quick": 52.0, "life": 30.0, "regen": 26.0, "swift": 24.0,
-	"magnet": 20.0, "wisdom": 15.0, "nova": 14.0, "justice": 30.0, "lovers": 28.0, "star": 32.0, "empress": 22.0,
+const PASSIVE_TASTE: Dictionary = {"power": 55.0, "quick": 52.0, "life": 31.0, "regen": 26.0, "swift": 24.0,
+	"magnet": 20.0, "wisdom": 15.0, "nova": 22.0, "justice": 30.0, "lovers": 28.0, "star": 32.0, "empress": 22.0,
 	"devil": 20.0}
 
+## THE TOWER gives a charge back (every 75 s or less), so a wizard who holds it spends one a heart sooner: her nova
+## line (the hearts at or under which a cornered bot spends a charge) is this many hearts higher, and a charge held
+## at the cap (tune.tower_cap) is spent in a corner whatever her hearts.
+const TOWER_HEARTS: int = 1
 ## A shrine the bot can pay for pulls it from this far.
 const SHRINE_RANGE: float = 220.0
 const SHRINE_VALUE: float = 2.5
@@ -246,6 +250,8 @@ var _speed: float = WALK_SPEED
 var _hp: int = 5
 var _max_hp: int = 5
 var _bombs: int = 0
+var _tower: bool = false # holds THE TOWER: a charge spent comes back
+var _tower_full: bool = false # and holds as many charges as the card refills to
 var _facing := Vector2.DOWN
 
 # Decisions: the one the hands carry out, and those still on their way (reaction delay).
@@ -681,6 +687,8 @@ func _sense_from(w: World, p: World.Player, ctx: Dictionary) -> void:
 	_hp = p.hp
 	_max_hp = p.max_hp
 	_bombs = p.bombs
+	_tower = Upgrades.level_of(p.upgrades, Upgrades.NOVA) > 0
+	_tower_full = _tower and float(p.bombs) >= w.tune.tower_cap
 	_speed = w.tune.player_speed * Upgrades.move_mul(p.upgrades) * (1.0 + float(p.armor[Loot.ST_SWIFT])) \
 		* (w.tune.haste_speed_mul if p.haste > 0.0 else 1.0) * p.walk_mul
 	_skill = p.skill
@@ -1021,7 +1029,7 @@ func _decide_nova(danger: float) -> bool:
 	if _panic or _bombs <= 0:
 		return false
 	_panic = true
-	var hurt: bool = _hp <= _nova_hp
+	var hurt: bool = _hp <= _nova_hp + (TOWER_HEARTS if _tower else 0) or _tower_full
 	var save: bool = _nova_save and _hp <= _max_hp - 1 and danger > CORNERED * 1.6
 	if not hurt and not save:
 		_panic = false
@@ -1114,7 +1122,7 @@ func _decide_skill(me: Vector2, danger: float, time: float) -> bool:
 	if _bombs <= 0 or time < _skill_until:
 		return false
 	var cornered: bool = danger > CORNERED
-	var save: bool = cornered and (_hp <= _nova_hp or (_nova_save and _hp <= _max_hp - 1 and danger > CORNERED * 1.6))
+	var save: bool = cornered and (_hp <= _nova_hp + (TOWER_HEARTS if _tower else 0) or _tower_full or (_nova_save and _hp <= _max_hp - 1 and danger > CORNERED * 1.6))
 	var want: bool = save
 	match _skill:
 		Classes.SK_PROVOKE:

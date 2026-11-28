@@ -194,7 +194,7 @@ func test_unbuilt_rows_are_never_dealt() -> void:
 	for i: int in range(32, 44):
 		if i != Upgrades.EMPRESS and i != Upgrades.STAR and i != Upgrades.DEVIL and i != Upgrades.W_HEX \
 				and i != Upgrades.E_HEX and i != Upgrades.E_GREEK and i != Upgrades.E_VEIL and i != Upgrades.W_BLADES \
-				and i != Upgrades.E_BLADES: # built: § 4.5, C1, C4, C2
+				and i != Upgrades.E_BLADES and i != Upgrades.E_DIES: # built: § 4.5, C1, C4, C2, C5
 			want.append(i)
 	assert_eq(Upgrades.UNBUILT, want, "the three new rows still unbuilt")
 	# Every requirement met, nothing banned, no cap: still refused.
@@ -255,8 +255,8 @@ func test_the_tower_and_judgement_are_held() -> void:
 	assert_eq(float(Upgrades.CATALOG[Upgrades.NOVA][Upgrades.C_WEIGHT]), 5.0)
 	assert_eq(float(Upgrades.CATALOG[Upgrades.LIFE][Upgrades.C_WEIGHT]), 4.0)
 	# Each card says only what it does today: the refill and the blast, and their words, come with job C5.
-	assert_eq(Upgrades.description(Upgrades.NOVA), "+1 NOVA NOW")
-	assert_eq(Upgrades.description(Upgrades.LIFE), "+1 LIFE NOW")
+	assert_eq(Upgrades.description(Upgrades.NOVA), "NOVAS REFILL")
+	assert_eq(Upgrades.description(Upgrades.LIFE), "+1 LIFE, BLAST")
 	for i: int in range(Upgrades.count()):
 		assert_true(Upgrades.kind(i) != Upgrades.INSTANT, Upgrades.key(i) + " is an instant")
 	assert_eq(Upgrades.INSTANT, 1)

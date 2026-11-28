@@ -33,6 +33,7 @@ class Player:
 	var offer := 0 # id of the current offer; a pick input must name it
 	var pending := 0 # level-ups still to offer after the current one
 	var regen_t := 0.0
+	var tower_t := 0.0 # s since THE TOWER last gave a charge (or since she was full)
 	var max_hp := 5
 	var gold := 0.0 # run gold; only exists inside a run
 	var armor: Array = Loot.empty_stats() # Loot.ST_* totals from armor found in chests
