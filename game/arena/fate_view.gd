@@ -69,10 +69,8 @@ static func _draw_card_reveal(a: Arena, ci: CanvasItem, dark: Color) -> void:
 	var idx: int = c.idx
 	var title := "CARD FOUND: " + Cards.card_name(idx)
 	var sub := "P%d  %s" % [int(c.slot) + 1, "NEW TO YOUR COLLECTION" if c.first else "ANOTHER FOR THE ALBUM"]
-	var text_w := maxf(PixelFont.text_width(title), PixelFont.text_width(sub))
 	var pic_w := CARD_NOTE_PIC.x + CARD_NOTE_PAD + 1.0
-	var size := Vector2(pic_w + text_w + CARD_NOTE_PAD * 2.0, CARD_NOTE_PIC.y + CARD_NOTE_PAD * 2.0)
-	var box := Rect2(Vector2(floorf(240.0 - size.x / 2.0), G.HUD_H + a.TAB_H + 3.0), size)
+	var box := _card_note_rect(a)
 	var edge := Color("ff4df2").lerp(Color.WHITE, 0.35 + 0.35 * sin(a.time * 8.0))
 	ci.draw_rect(box, Color(0.04, 0.0, 0.1, 0.85 * fade))
 	ci.draw_rect(box, Color(edge, fade), false, 1.0)
@@ -81,6 +79,20 @@ static func _draw_card_reveal(a: Arena, ci: CanvasItem, dark: Color) -> void:
 	var ty := box.position.y + CARD_NOTE_PAD + 3.0
 	PixelFont.draw(ci, title, Vector2(x, ty), 1, Color(Color("ffd94d"), fade), dark)
 	PixelFont.draw(ci, sub, Vector2(x, ty + 10.0), 1, Color(Color("c9b8ff"), fade), dark)
+
+
+## The card notice's box on screen, centred under the HUD and the tabs; Rect2() while no notice shows. The
+## lessons keep their marks clear of it (ArenaLessonView).
+static func _card_note_rect(a: Arena) -> Rect2:
+	if a._cards.is_empty() or a.game_over:
+		return Rect2()
+	var c: Dictionary = a._cards[0]
+	var title := "CARD FOUND: " + Cards.card_name(int(c.idx))
+	var sub := "P%d  %s" % [int(c.slot) + 1, "NEW TO YOUR COLLECTION" if c.first else "ANOTHER FOR THE ALBUM"]
+	var text_w := maxf(PixelFont.text_width(title), PixelFont.text_width(sub))
+	var pic_w := CARD_NOTE_PIC.x + CARD_NOTE_PAD + 1.0
+	var size := Vector2(pic_w + text_w + CARD_NOTE_PAD * 2.0, CARD_NOTE_PIC.y + CARD_NOTE_PAD * 2.0)
+	return Rect2(Vector2(floorf(240.0 - size.x / 2.0), G.HUD_H + a.TAB_H + 3.0), size)
 
 
 ## A card small enough for the notice: the monster's sprite at its own size (cut to fit), or a Seal card's numeral,
@@ -142,18 +154,51 @@ static func _draw_shrines(a: Arena, ci: CanvasItem) -> void:
 		var charge: float = r[4] # a solo shrine's hold, a team shrine's pot / price
 		if charge > 0.0:
 			ci.draw_arc(at, 16.0 * big, -PI / 2.0, -PI / 2.0 + TAU * clampf(charge, 0.0, 1.0), 32, Color.WHITE, 2.0)
-		# The price, and over a team shrine while more wizards are needed how many; kept on the screen, clear of the HUD.
-		var lines: Array[String] = ["%dG" % int(r[5])]
-		var need: int = r[6]
-		if kind == Gamble.TEAM and need > 0:
-			lines.append("2 WIZARDS" if need >= 2 else "1 MORE")
-		var gap: float = 8.0 # one line of the pixel font and its outline
-		var label_top: float = at.y - (32.0 if kind == Gamble.SOLO else 50.0) - gap * (lines.size() - 1)
-		label_top = clampf(label_top, a.cam.y + G.HUD_H + 2.0, a.cam.y + G.SCREEN.y - gap * lines.size() - 1.0)
-		for i: int in range(lines.size()):
-			var half: float = PixelFont.text_width(lines[i]) / 2.0 + 2.0
-			var cx: float = clampf(at.x, a.cam.x + half, a.cam.x + G.SCREEN.x - half)
-			PixelFont.draw_centered(ci, lines[i], cx, label_top + gap * (lines.size() - 1 - i), 1, col, dark)
+		# A taught altar's label is drawn by the lessons, over the light map (ArenaLessonView.draw_world).
+		if not ArenaLessonView.shrine_taught(a, r):
+			_draw_shrine_label(a, ci, r, _shrine_lines(r))
+
+
+## An altar's label, bottom line first: the price, and over a team shrine while more wizards are needed how many.
+static func _shrine_lines(r: Array) -> Array[String]:
+	var lines: Array[String] = ["%dG" % int(r[5])]
+	var need: int = r[6]
+	if int(r[0]) == Gamble.TEAM and need > 0:
+		lines.append("2 WIZARDS" if need >= 2 else "1 MORE")
+	return lines
+
+
+## An altar's label (`lines` bottom first) over it, kept on the screen and clear of the HUD, in the altar's colour
+## with a dark outline.
+static func _draw_shrine_label(a: Arena, ci: CanvasItem, r: Array, lines: Array[String]) -> void:
+	var dark := Color("0b0716")
+	var at := Vector2(r[1], r[2])
+	var col: Color = a.SHRINE_COLORS[int(r[0])]
+	var gap: float = 8.0 # one line of the pixel font and its outline
+	var label_top: float = at.y - (32.0 if int(r[0]) == Gamble.SOLO else 50.0) - gap * (lines.size() - 1)
+	label_top = clampf(label_top, a.cam.y + G.HUD_H + 2.0, a.cam.y + G.SCREEN.y - gap * lines.size() - 1.0)
+	for i: int in range(lines.size()):
+		var half: float = PixelFont.text_width(lines[i]) / 2.0 + 2.0
+		var cx: float = clampf(at.x, a.cam.x + half, a.cam.x + G.SCREEN.x - half)
+		PixelFont.draw_centered(ci, lines[i], cx, label_top + gap * (lines.size() - 1 - i), 1, col, dark)
+
+
+## The rect on the screen of the label _draw_shrine_label draws for `lines`, its outline included.
+static func _shrine_label_rect(a: Arena, r: Array, lines: Array[String]) -> Rect2:
+	var at := Vector2(r[1], r[2])
+	var gap: float = 8.0
+	var label_top: float = at.y - (32.0 if int(r[0]) == Gamble.SOLO else 50.0) - gap * (lines.size() - 1)
+	label_top = clampf(label_top, a.cam.y + G.HUD_H + 2.0, a.cam.y + G.SCREEN.y - gap * lines.size() - 1.0)
+	var out := Rect2()
+	for i: int in range(lines.size()):
+		var w := PixelFont.text_width(lines[i])
+		var half: float = w / 2.0 + 2.0
+		var cx: float = clampf(at.x, a.cam.x + half, a.cam.x + G.SCREEN.x - half)
+		var x := floorf(cx - w / 2.0)
+		var y := floorf(label_top + gap * (lines.size() - 1 - i))
+		var line := Rect2(x - 1.0, y - 1.0, w + 2.0, PixelFont.H + 2.0)
+		out = line if i == 0 else out.merge(line)
+	return Rect2(out.position - a.cam, out.size)
 
 
 ## A rune stone: a pale pebble with a rune cut into it (`rune` -1 for a blank stone).

@@ -48,11 +48,13 @@ func test_round_trip_and_clamping() -> void:
 	assert_true(bad.shake, "missing keys keep their defaults")
 
 
-func test_the_tutorial_flag_survives_a_save() -> void:
-	var s := Settings.new()
-	s.seen_tutorial = true
-	assert_true(Settings.from_dict(s.to_dict()).seen_tutorial)
-	assert_false(Settings.from_dict({}).seen_tutorial)
+## The old first-run hint's flag is gone (the lessons remember in the profile): a file that still holds it loads and
+## loses it at the next write.
+func test_an_old_file_with_the_tutorial_flag_still_loads() -> void:
+	var s := Settings.from_dict({"seen_tutorial": true, "shake": false})
+	assert_true(s != null, "an old settings file with seen_tutorial still loads")
+	assert_eq(s.shake, false)
+	assert_false(s.to_dict().has("seen_tutorial"), "the flag is not written back")
 
 
 func test_crash_reports_are_on_until_the_player_turns_them_off() -> void:

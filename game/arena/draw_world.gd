@@ -1,6 +1,6 @@
 class_name ArenaDrawWorld
 extends RefCounted
-## Arena: the floor, env, hint, runes, entities, wizards and staffs.
+## Arena: the floor, env, lessons, runes, entities, wizards and staffs.
 ## Static helpers: `a` is the Arena that owns the state.
 
 ## The play window: what the HUD band leaves of the screen.
@@ -177,20 +177,9 @@ static func _rune_alpha(a: Arena, c: Array) -> float:
 	return clampf((float(c[3]) - float(c[2])) / a.RUNE_FADE, 0.0, 1.0) * (0.4 + 0.6 * _rune_grow(a, c))
 
 
-## Active rune circles on the additive floor layer: a double ring with gold runes turning between, a pentagram
-## inside (a hexagram for the Seal of Solomon, with motes drawn inward), flaring on every damage tick.
-## The first-run controls hint: a small occult panel low on the screen that slides in and out.
+## The first-run lessons on the HUD (ArenaLessonView.draw_hud), called by ArenaHud under the banners and the trays.
 static func _draw_hint(a: Arena, ci: CanvasItem) -> void:
-	if a._hint_t < 0.0 or a._hint_t >= a.HINT_LIFE:
-		return
-	var k := minf(1.0, minf(a._hint_t, a.HINT_LIFE - a._hint_t) * 3.0)
-	var r := Rect2(96, 206 + (1.0 - k) * 70.0, 288, 46)
-	Occult.frame(ci, r, a.time, false)
-	var y := r.position.y + 4
-	for l: Array in a.HINT_LINES:
-		PixelFont.draw(ci, l[0], Vector2(r.position.x + 8, y), 1, Color("ffd94d"))
-		PixelFont.draw(ci, l[1], Vector2(r.position.x + 44, y), 1, Color("fff6e0"))
-		y += 10
+	ArenaLessonView.draw_hud(a, ci)
 
 
 ## The additive floor layer's magic, under the actors: the marks fallen stars leave, and the active rune circles.
@@ -503,6 +492,7 @@ static func _draw_wizards(a: Arena) -> void:
 			list.append(p)
 	list.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return (x.pos as Vector2).y < (y.pos as Vector2).y)
 	ArenaDrawEnemies._draw_enemy_bars(a, ci)
+	ArenaLessonView.draw_world(a, ci)
 	ArenaDrawFallen.draw(a, ci)
 	ArenaDrawObjects.draw(a, ci)
 	for p: Dictionary in list:
