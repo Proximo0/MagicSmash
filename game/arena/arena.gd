@@ -90,15 +90,6 @@ var _banner_queue: Array = []
 ## A fallen wizard's ghost rising from where they fell: [position, seconds, wizard].
 var _ghosts: Array = []
 const GHOST_LIFE := 1.8
-## The controls hint on a player's first run: seconds into the fight it shows (-1: not yet), and how long.
-var _hint_t := -1.0
-const HINT_LIFE := 10.0
-const HINT_LINES := [
-	["MOVE", "WASD / LEFT STICK"],
-	["AIM", "ARROWS, MOUSE / RIGHT STICK"],
-	["", "YOUR SPELLS CAST THEMSELVES"],
-	["NOVA", "SPACE / RB  -  DRAW CARDS: E / LB"],
-]
 ## The act of the tower the run is in (Lore.ACTS); the backdrop fades to the next act's.
 var act := 0
 ## The act the backdrop is fading from, so its flames and seal can fade out while the new act's fade in.
@@ -367,13 +358,6 @@ func _process_view(dt: float) -> void:
 		if banner.act != "":
 			Sfx.play("gong")
 	_update_act(dt)
-	if _hint_t < 0.0 and run_t > 0.5 and not Save.settings.seen_tutorial and not Flags.is_scripted_run():
-		_hint_t = 0.0
-	elif _hint_t >= 0.0 and _hint_t < HINT_LIFE:
-		_hint_t += dt
-		if _hint_t >= HINT_LIFE:
-			Save.settings.seen_tutorial = true
-			Save.write_settings()
 	for g: Array in _ghosts:
 		g[1] += dt
 	_ghosts = _ghosts.filter(func(g: Array) -> bool: return g[1] < GHOST_LIFE)

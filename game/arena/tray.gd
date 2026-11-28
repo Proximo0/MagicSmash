@@ -45,6 +45,8 @@ static func _tray_shown(a: Arena, slot: int) -> bool:
 static func _set_tray(a: Arena, slot: int, open: bool) -> void:
 	if open != _tray_shown(a, slot):
 		Sfx.play("card_flip" if open else "menu_move", -4.0)
+		if open:
+			ArenaLessonView.on_tray_opened(a, slot) # her own press, click or tap: she has learned the cards
 	a._tray_open[slot] = open
 
 
@@ -191,6 +193,7 @@ static func _draw_tray(a: Arena, ci: CanvasItem, slot: int, dark: Color) -> void
 	ci.draw_rect(r.grow(1), Color(col, 0.55))
 	ci.draw_rect(r, Color(dark, 0.75))
 	var choices: Array = p.choices
+	var levels := Lessons.levels_of(p.get("spells", []), p.get("passives", [])) # for each row's pair mark
 	for c in choices.size():
 		var rr := _tray_row_rect(a, slot, c)
 		var k := _tray_turn(a, slot, c)
@@ -208,6 +211,7 @@ static func _draw_tray(a: Arena, ci: CanvasItem, slot: int, dark: Color) -> void
 			title = Upgrades.row_name(idx) # no class skin: the row's own name, cut to fit
 		TarotArt.draw_card_row(ci, rr, Upgrades.key(idx), title, Upgrades.description(idx), lv_text, 11.0)
 		_draw_pick_button(ci, rr.position + Vector2(1, 4), fam, c)
+		ArenaLessonView.draw_row_marks(a, ci, slot, c, rr, idx, levels)
 		if k < 0.75:
 			ci.draw_rect(rr, Color(1, 1, 1, (0.75 - k) * 3.0))
 		var held := _hold_left(a, slot, c)
@@ -216,16 +220,19 @@ static func _draw_tray(a: Arena, ci: CanvasItem, slot: int, dark: Color) -> void
 			ci.draw_rect(Rect2(rr.position.x, rr.end.y - 2, rr.size.x * held, 2), Color("ff4d6a"))
 	_update_hold(a, slot)
 	var fy := r.end.y - 8.0
-	var fx := r.position.x + 3
-	if _draws(a, slot) > 1:
-		# Draws waiting behind this hand: a small card back and +N.
-		TarotArt.draw_back_icon(ci, Rect2(Vector2(fx + 1, fy - 1), Vector2(5, 7)), col)
-		PixelFont.draw(ci, "+%d" % (_draws(a, slot) - 1), Vector2(fx + 8, fy), 1, Color("ffd94d"), dark)
-		fx += 22
-	_draw_build_tools(ci, Vector2(fx, fy), fam, p, dark)
-	var hx := r.end.x - 2 - PixelFont.text_width("HIDE")
-	PixelFont.draw(ci, "HIDE", Vector2(hx, fy), 1, Color("8a7aa8"), dark)
-	Glyphs.draw(ci, Vector2(hx - 4 - Glyphs.width(&"cards", fam), fy - 1), &"cards", fam)
+	# A first run's lesson may take the footer for this hand (ArenaLessonView, Contract 8 and 9 of job U5).
+	if not ArenaLessonView.draw_footer(a, ci, slot, r, fy, p, dark):
+		var fx := r.position.x + 3
+		if _draws(a, slot) > 1:
+			# Draws waiting behind this hand: a small card back and +N.
+			TarotArt.draw_back_icon(ci, Rect2(Vector2(fx + 1, fy - 1), Vector2(5, 7)), col)
+			PixelFont.draw(ci, "+%d" % (_draws(a, slot) - 1), Vector2(fx + 8, fy), 1, Color("ffd94d"), dark)
+			fx += 22
+		_draw_build_tools(ci, Vector2(fx, fy), fam, p, dark)
+		var hx := r.end.x - 2 - PixelFont.text_width("HIDE")
+		PixelFont.draw(ci, "HIDE", Vector2(hx, fy), 1, Color("8a7aa8"), dark)
+		Glyphs.draw(ci, Vector2(hx - 4 - Glyphs.width(&"cards", fam), fy - 1), &"cards", fam)
+	ArenaLessonView.draw_pip_frames(a, ci, slot)
 
 
 ## The tray footer's redraws and banishes left: the redraw button (the picture of the seat's own device, `fam`) and
@@ -253,19 +260,64 @@ static func _draw_pick_button(ci: CanvasItem, at: Vector2, fam: int, c: int) -> 
 	Glyphs.draw(ci, at + Vector2(1, 0), PICK_ACTIONS[c], fam)
 
 
+## The words seat `slot`'s button for `action` (a Glyphs action) reads in a sentence that cannot hold its picture:
+## Glyphs.words in the seat's own family (Glyphs.seat_family; TAP for a tap on a phone).
+static func button_words(a: Arena, action: StringName, slot: int) -> String:
+	return Glyphs.words(action, Glyphs.seat_family(slot))
+
+
+## The width of the picture draw_button draws for seat `slot`'s `action`, px, its outline left out: Glyphs.width in
+## the seat's own family. draw_button returns exactly this, so a lesson measures its layout on the width the button
+## will take before it draws (job U5, Contract 16).
+static func button_width(a: Arena, action: StringName, slot: int) -> int:
+	return Glyphs.width(action, Glyphs.seat_family(slot))
+
+
+## Draws seat `slot`'s button for `action`, the Glyphs picture of the seat's own family, with its top-left at `at`
+## (with `outline`, a dark outline 1 px outside it, as the tab's button has), and returns the width it drew:
+## button_width.
+static func draw_button(a: Arena, ci: CanvasItem, at: Vector2, action: StringName, slot: int, outline: bool = false) -> int:
+	var fam := Glyphs.seat_family(slot)
+	if outline:
+		ci.draw_rect(Rect2(at.floor() - Vector2.ONE, Vector2(Glyphs.width(action, fam) + 2, Glyphs.PIC_H + 2)), Occult.INK)
+	return Glyphs.draw(ci, at, action, fam)
+
+
 ## A card bobbing over a wizard with draws waiting, so the player sees it where they look; under the feet when
 ## the wizard is so near the top of the view that the tabs would cover it.
 static func _draw_draw_marker(a: Arena, ci: CanvasItem, slot: int) -> void:
 	var col := G.player_color(slot)
+	var pulse := 0.5 + 0.5 * sin(a.time * 5.0)
+	var r := _marker_rect(a, slot)
+	ci.draw_rect(r.grow(2), Color(col, 0.25 + 0.35 * pulse))
+	TarotArt.draw_back_icon(ci, r, col)
+	ArenaLessonView.draw_cards_hint(a, ci, slot, r)
+
+
+## The draw marker's 7x9 card on the screen (its glow is 2 px around it).
+static func _marker_rect(a: Arena, slot: int) -> Rect2:
 	var feet := a._on_screen(a.vp[slot].pos)
 	var bob := floorf(sin(a.time * 4.0 + slot) * 1.5)
 	var at := (feet + Vector2(-3, -36 + bob)).floor()
 	if at.y < G.HUD_H + a.TAB_H + 4.0:
 		at.y = floorf(feet.y + 6.0 + bob)
-	var pulse := 0.5 + 0.5 * sin(a.time * 5.0)
-	var r := Rect2(at, Vector2(7, 9))
-	ci.draw_rect(r.grow(2), Color(col, 0.25 + 0.35 * pulse))
-	TarotArt.draw_back_icon(ci, r, col)
+	return Rect2(at, Vector2(7, 9))
+
+
+## Where a click or a tap on `slot`'s open tray redraws the hand: from the redraw button's left edge - 1 to the
+## redraws count's last pixel + 1 (the word REDRAW included while the lesson's Form R shows), from fy - 2 to
+## fy + 9. Rect2() while another lesson's form takes the footer (it draws no redraw tool) or the tray is shut.
+static func _redraw_rect(a: Arena, slot: int) -> Rect2:
+	if not _tray_shown(a, slot):
+		return Rect2()
+	var form := ArenaLessonView.tray_form(a, slot)
+	if form != &"" and form != Lessons.REDRAW:
+		return Rect2()
+	var fy := _tray_rect(a, slot).end.y - 8.0
+	var x := float(TRAY_X[slot] + 3 + (22 if _draws(a, slot) > 1 else 0))
+	var kw := button_width(a, &"redraw", slot)
+	var count_end := ArenaLessonView.footer_count_x(form, x, kw) + PixelFont.text_width(str(int(a.vp[slot].get("redraws", 0))))
+	return Rect2(x - 1.0, fy - 2.0, count_end + 1.0 - (x - 1.0), 11.0)
 
 
 ## Routes the card buttons to local trays: E, LB or LT (or a click on the tab, or on the tray's footer) opens and
@@ -297,9 +349,16 @@ static func _tray_input(a: Arena, event: InputEvent) -> bool:
 		if not _tray_rect(a, ks).grow(1).has_point(pos):
 			return false
 		var n: int = (a.vp[ks].choices as Array).size()
+		var on_row := false
 		for c in n:
 			if _tray_row_rect(a, ks, c).has_point(pos):
 				_press_card(a, ks, c)
+				on_row = true
+		if not on_row and _redraw_rect(a, ks).has_point(pos):
+			# The footer's redraw: a mouse-only or touch player's way to redraw (a spent count does nothing).
+			if int(a.vp[ks].get("redraws", 0)) > 0:
+				_send_pick(a, ks, Upgrades.REDRAW_INPUT)
+			return true
 		if pos.y >= _tray_row_rect(a, ks, n - 1).end.y:
 			_set_tray(a, ks, false) # the footer with HIDE
 		return true
@@ -448,6 +507,7 @@ static func _send_pick(a: Arena, slot: int, value: int) -> bool:
 		return false
 	a._pick_sent[slot] = [value, int(a.vp[slot].offer)]
 	a._pick_t[slot] = a.time
+	ArenaLessonView.on_pick(a, slot, value) # what she chose teaches the lessons she has now done
 	if value == Upgrades.REDRAW_INPUT:
 		Sfx.play("card_deal", -2.0)
 	return true

@@ -57,8 +57,6 @@ var shake: bool = true
 var crash_reports: bool = true
 ## Whether the prologue has been shown once (it then plays only from THE TALE on the title).
 var seen_prologue: bool = false
-## Whether the controls hint has been shown at the start of a first run.
-var seen_tutorial: bool = false
 
 
 static func row_count() -> int:
@@ -219,7 +217,7 @@ static func first_run(usable: Vector2i) -> Settings:
 
 ## Saved keys read with int() (a JSON number, bool or string converts) and with bool() (only a bool or number).
 const INT_KEYS := ["music", "sound", "display", "last_window", "scaling", "frame_cap", "flash"]
-const BOOL_KEYS := ["vsync", "shake", "crash_reports", "seen_prologue", "seen_tutorial"]
+const BOOL_KEYS := ["vsync", "shake", "crash_reports", "seen_prologue"]
 
 
 ## Whether from_dict converts every value of `d` without a script error.
@@ -236,7 +234,7 @@ static func settings_types_ok(d: Dictionary) -> bool:
 func to_dict() -> Dictionary:
 	return {"music": music, "sound": sound, "display": display, "last_window": last_window, "scaling": scaling,
 		"vsync": vsync, "frame_cap": frame_cap, "flash": flash, "shake": shake, "crash_reports": crash_reports,
-		"seen_prologue": seen_prologue, "seen_tutorial": seen_tutorial}
+		"seen_prologue": seen_prologue}
 
 
 ## Settings from a saved dictionary. Missing values keep their defaults; numbers are clamped. Null when a value has
@@ -256,5 +254,4 @@ static func from_dict(d: Dictionary) -> Settings:
 	s.shake = bool(d.get("shake", s.shake))
 	s.crash_reports = bool(d.get("crash_reports", s.crash_reports))
 	s.seen_prologue = bool(d.get("seen_prologue", false))
-	s.seen_tutorial = bool(d.get("seen_tutorial", false))
 	return s
