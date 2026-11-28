@@ -4,8 +4,10 @@ extends RefCounted
 ## (frost, splinters, blasts). Static helpers; the first argument is the World.
 
 
-## "bolt": `n` projectiles fanned `spread` apart along `dir`, each nudged by the row's jitter (THE STAR's missiles are
-## more of them: a wider fan). Returns `n`, every one sent.
+## "bolt": `n` projectiles from `tip`, THE STAR's missiles among them (WorldCasting._missiles). The spell's own bolts
+## fan `spread` apart along `dir`, each nudged by the row's jitter; each of THE STAR's flies at a foe of its own when
+## one is in reach (_star_aims), and one with nobody to seek joins the fan as one of its outer bolts (a wider fan, as
+## before). Her missiles are marked (Shot.star). Returns `n`, every one sent.
 static func _cast_bolts(w: World, p: World.Player, sp: int, _lv: int, evo: int, dir: Vector2, tip: Vector2, n: int, dmg: float) -> int:
 	var spread := Spells.stat(sp, "spread")
 	var speed := Spells.stat(sp, "speed")
@@ -13,14 +15,88 @@ static func _cast_bolts(w: World, p: World.Player, sp: int, _lv: int, evo: int, 
 	var pierce := int(Spells.bolt_value(sp, "pierce", evo, 0.0))
 	# A class skin's range (the LONGBOW) stretches the flight; every other bolt flies its row's life.
 	var reach := Classes.skin_value(p.skin, "range") if sp == p.class_weapon else 0.0
-	for i in n:
-		var a := (i - (n - 1) * 0.5) * spread
+	var missiles := mini(WorldCasting._missiles(p), n)
+	var aims := _star_aims(w, sp, evo, dir, tip, n - missiles, missiles, reach if reach > 0.0 else speed * Spells.stat(sp, "life"))
+	var fan := n - aims.size()
+	for i in fan:
+		var a := (i - (fan - 1) * 0.5) * spread
 		if jitter > 0.0:
 			a += w.rng.randf_range(-jitter, jitter)
 		var s := _shot(w, p.slot, sp, evo, tip, dir.rotated(a) * speed, dmg, pierce)
+		s.star = _fan_rank(i, fan) < missiles - aims.size()
+		if reach > 0.0:
+			s.life = reach / speed
+	for aim: Vector2 in aims:
+		var s := _shot(w, p.slot, sp, evo, tip, aim * speed, dmg, pierce)
+		s.star = true
 		if reach > 0.0:
 			s.life = reach / speed
 	return n
+
+
+## Bolt `i` of a fan of `fan`, ranked from its edges in: the outer pair 0 and 1, the next pair 2 and 3, and so on (the
+## middle bolt of an odd fan last). THE STAR's missiles with nobody to seek are the fan's outer bolts.
+static func _fan_rank(i: int, fan: int) -> int:
+	var edge := mini(i, fan - 1 - i)
+	return 2 * edge + (1 if i > fan - 1 - i else 0)
+
+
+## Where THE STAR's `missiles` of one volley of `sp` fly: a unit direction for each that has a foe of its own, the
+## nearest foes to the staff's `tip` first, one each, within tune.star_seek_range and the bolt's `flight` (px), and
+## outside the cone the spell's `own` bolts fly in (their fan along `dir`, its jitter, and the foe's size and the
+## bolt's: those foes are the volley's own). Aimed where the foe will be when the bolt gets there. One search for the
+## volley, close rings first and wider only while too few are found (as _homing_target, its HOME_RING numbers),
+## looking at tune.star_seek_foes foes at most. Shorter than `missiles` when fewer foes are to be had.
+static func _star_aims(w: World, sp: int, evo: int, dir: Vector2, tip: Vector2, own: int, missiles: int, flight: float) -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	if missiles <= 0:
+		return out
+	var reach := minf(w.tune.star_seek_range, flight)
+	var cone := (own - 1) * 0.5 * Spells.stat(sp, "spread") + Spells.bolt_value(sp, "jitter", evo, 0.0) if own > 0 else -1.0
+	var r := Spells.stat(sp, "r")
+	var left := int(w.tune.star_seek_foes)
+	var found: Array[World.Enemy] = []
+	var dist: Array[float] = []
+	var ring := minf(reach, Spells.HOME_RING)
+	while true:
+		found.clear()
+		dist.clear()
+		for e: World.Enemy in w._query(tip, ring):
+			left -= 1
+			if left < 0:
+				break
+			if e.entering or WorldEnemies._faded(w, e):
+				continue
+			var to := e.pos + Vector2(0, -e.r * 0.8) - tip
+			var d := to.length()
+			if d > reach or d < 0.01 or absf(to.y) > w.tune.star_seek_height or (ring < reach and d > ring - Spells.HOME_RING_SLACK):
+				continue
+			if cone >= 0.0 and absf(dir.angle_to(to)) <= cone + asin(minf(1.0, (e.r + r) / d)):
+				continue
+			var at := dist.size()
+			while at > 0 and dist[at - 1] > d:
+				at -= 1
+			if at >= missiles:
+				continue
+			found.insert(at, e)
+			dist.insert(at, d)
+			if found.size() > missiles:
+				found.resize(missiles)
+				dist.resize(missiles)
+		if found.size() >= missiles or ring >= reach or left < 0:
+			break
+		ring = minf(reach, ring * Spells.HOME_RING_GROW)
+	var speed := Spells.stat(sp, "speed")
+	for k: int in range(found.size()):
+		var e := found[k]
+		out.append((e.pos + Vector2(0, -e.r * 0.8) + e.vel * (dist[k] / speed) - tip).normalized())
+	return out
+
+
+## A shot's owner column in the snapshot (World.SHOT_SLOT_MASK and the bits after it): the caster's slot, + SHOT_STAR
+## for a missile THE STAR added, + SHOT_WIDE while a splinter flies the stretch THE EMPRESS added to its flight.
+static func _owner_column(s: World.Shot) -> int:
+	return s.owner + (World.SHOT_STAR if s.star else 0) + (World.SHOT_WIDE if s.wide > 0.0 and s.life <= s.wide else 0)
 
 
 static func _shot(w: World, slot: int, sp: int, evo: int, pos: Vector2, vel: Vector2, dmg: float, pierce: int) -> World.Shot:
@@ -129,14 +205,16 @@ static func _splinter(w: World, s: World.Shot, e: World.Enemy) -> void:
 		sp.kind = Spells.shot_kind(s.spell, 0)
 		sp.splinter = true
 		sp.life = Spells.SPLINTER_LIFE * WorldCasting._area(w.players.get(s.owner))
+		sp.wide = sp.life - Spells.SPLINTER_LIFE # her band: the flight she added, its last stretch
 		sp.hits[e.id] = true
 
 
 ## Comet Rain: a star that hits bursts into ice, slowing and hurting every other enemy nearby (the burst's radius
-## times THE EMPRESS's area, read at the hit; EV_FROST carries it to the view).
+## times THE EMPRESS's area, read at the hit; EV_FROST carries it to the view, and the radius without her).
 static func _frost_burst(w: World, s: World.Shot, center: World.Enemy) -> void:
 	var radius := Spells.evo_value(s.spell, "burst", s.evo, 0.0) * WorldCasting._area(w.players.get(s.owner))
-	w.emit(World.EV_FROST, s.pos.x, s.pos.y, radius, 0)
+	var band := WorldCasting._band_bits(Spells.evo_value(s.spell, "burst", s.evo, 0.0), WorldCasting._area(w.players.get(s.owner)))
+	w.emit(World.EV_FROST, s.pos.x, s.pos.y, radius, s.owner + band if band > 0 else 0)
 	for e in w._query(s.pos, radius + 8.0):
 		if e == center or e.dead or e.pos.distance_to(s.pos) > radius + e.r:
 			continue
@@ -165,7 +243,7 @@ static func _explode(w: World, s: World.Shot) -> void:
 	var reach := Spells.bolt_value(s.spell, "blast_reach", s.evo, radius) * area
 	radius *= area
 	var bonus := Spells.bolt_value(s.spell, "blast_bonus", s.evo, 0.0)
-	w.emit(World.EV_EXPLODE, s.pos.x, s.pos.y, int(radius), s.owner)
+	w.emit(World.EV_EXPLODE, s.pos.x, s.pos.y, int(radius), s.owner + WorldCasting._band_bits(radius / area, area))
 	for e in w._query(s.pos, reach):
 		var d = e.pos.distance_to(s.pos)
 		if d < radius + e.r:

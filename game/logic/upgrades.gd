@@ -165,6 +165,12 @@ const JUSTICE_RADIUS := 30.0
 ## THE LOVERS: how near an ally must stand, px, and the share of the bonus she keeps alone.
 const LOVERS_RANGE := 60.0
 const LOVERS_ALONE := 0.5
+## THE EMPRESS widens areas and nothing else (WorldCasting._area), so she is dealt only to a wizard who holds one of
+## these rows, the spells and evolutions whose casts have an area she widens (WorldCasting._has_area): FIREBALL's
+## blast (THUNDERFIRE's and GREEK FIRE's with it), RUNE CIRCLE, VIGIL CANDLE, CLEAVE, COMET RAIN's frost burst,
+## OSSUARY LANCE's splinters, HEX's jump (EVIL EYE's burst with it) and SPIRIT BLADES' rings (DANSE MACABRE's with
+## them). A spell built later with an area joins by its row here (test_card_looks checks the list against _has_area).
+const AREA_ROWS: Array[int] = [W_FIRE, W_RUNE, W_CANDLE, W_CLEAVE, E_STAR, E_BONE, W_HEX, W_BLADES]
 
 
 static func count() -> int:
@@ -385,9 +391,23 @@ static func pairs_with(levels: Dictionary, idx: int, banned: Dictionary = {}) ->
 static func _pair_wanted(levels: Dictionary, of_kind: int, banned: Dictionary) -> bool:
 	for i: int in range(CATALOG.size()):
 		if kind(i) == of_kind and not banned.has(i) and not UNBUILT.has(i) and _requirements_met(levels, i) \
-				and pairs_with(levels, i, banned):
+				and held_needs(levels, i) and pairs_with(levels, i, banned):
 			return true
 	return false
+
+
+## True when a wizard with `levels` holds a row of AREA_ROWS: a spell with an area THE EMPRESS widens.
+static func holds_area(levels: Dictionary) -> bool:
+	for row: int in AREA_ROWS:
+		if level_of(levels, row) > 0:
+			return true
+	return false
+
+
+## True when a wizard with `levels` holds what row `idx` asks beyond its requirements: THE EMPRESS an area spell
+## (holds_area), for she widens nothing else; every other row nothing.
+static func held_needs(levels: Dictionary, idx: int) -> bool:
+	return idx != EMPRESS or holds_area(levels)
 
 
 static func _requirements_met(levels: Dictionary, idx: int) -> bool:
@@ -401,14 +421,17 @@ static func _requirements_met(levels: Dictionary, idx: int) -> bool:
 ## banned (banished, or locked for the table: World.locked), and a new
 ## SPELL or PASSIVE row still has a free slot under `cap` (spell slots, passive slots). The last free slot of a
 ## kind is kept for a row that completes a pair (pairs_with) while one is still to be had. One evolution of a
-## spell taken shuts its other (evo_shut). Minor Arcana are never
-## available: they only fill a short hand (minor_fill).
+## spell taken shuts its other (evo_shut). THE EMPRESS comes only to a wizard who holds an area spell (held_needs):
+## she widens areas and nothing else, so to an ARCANE BOLT alone she would be a card that does nothing. Minor Arcana
+## are never available: they only fill a short hand (minor_fill).
 static func available(levels: Dictionary, idx: int, cap: Vector2i = UNCAPPED, banned: Dictionary = {}) -> bool:
 	if idx < 0 or idx >= CATALOG.size() or kind(idx) == MINOR or level_of(levels, idx) >= max_level(idx):
 		return false
 	if UNBUILT.has(idx):
 		return false
 	if not _requirements_met(levels, idx):
+		return false
+	if not held_needs(levels, idx):
 		return false
 	if banned.has(idx):
 		return false

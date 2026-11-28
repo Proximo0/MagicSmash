@@ -3,6 +3,15 @@ extends RefCounted
 ## Arena: ambient trails and torches, spell and pickup colours, spell shots and enemy shots.
 ## Static helpers: `a` is the Arena that owns the state.
 
+## THE STAR's palette (her card art: gold with a cream glint) and THE EMPRESS's (her green and her crown's gold).
+const STAR_GOLD := Color("ffd94d")
+const STAR_CREAM := Color("fff6e0")
+const EMPRESS_GREEN := Color("2fe0b4")
+const EMPRESS_GOLD := Color("fff2a8")
+## Dark under her bright edges, so they hold against goblins (a green of their own) crowding the rim.
+const EMPRESS_SHADE := Color(0.02, 0.06, 0.08, 0.7)
+
+
 static func _spell_color(a: Arena, sp: int, slot: int) -> Color:
 	var sk := _skin(a, slot, sp)
 	if sk != "" and a.SKIN_COLORS.has(sk):
@@ -72,6 +81,12 @@ static func _emit_trails(a: Arena, dt: float) -> void:
 			World.SP_BONE:
 				if a._fx_rng.randf() < 0.15:
 					a.fx.spawn(p, -s[2] * 0.05, 0.2, 1.0, Color.WHITE, _spell_color(a, World.SP_BONE, s[3]), true, 1.0)
+	for s: Array in a.vs:
+		# THE STAR's missiles shed gold; a splinter flying the stretch THE EMPRESS added sheds her green.
+		if s.size() > 6 and (s[6] or s[7]) and a._fx_rng.randf() < 0.6:
+			a.fx.spawn((s[1] as Vector2) + Vector2(a._fx_rng.randf_range(-1.5, 1.5), a._fx_rng.randf_range(-1.5, 1.5)),
+				-(s[2] as Vector2) * 0.04 + Vector2(a._fx_rng.randf_range(-6, 6), a._fx_rng.randf_range(-6, 6)), 0.35, 1.0,
+				STAR_CREAM if s[6] else EMPRESS_GOLD, STAR_GOLD if s[6] else EMPRESS_GREEN, true, 2.0)
 	# A star that was here a frame ago and is nowhere near now has landed: a burst, and a mark on the floor.
 	var reach := maxf(24.0, 420.0 * dt)
 	for old: Array in a._stars_seen:
@@ -204,6 +219,11 @@ static func _draw_shots(a: Arena) -> void:
 					Sprites.glow(ci, p, 5.0 if evo else 4.0, Color(col, 0.35))
 					Sprites.line(ci, p - dn * (10.0 if evo else 7.0), p, col, 1 if evo else 0)
 					Sprites.line(ci, p, p + dn * 2.0, Color.WHITE)
+	for s in a.vs:
+		if s.size() > 6 and s[6]:
+			_draw_star_shot(ci, s[1], s[2], tick, _spell_color(a, s[0], s[3]))
+		elif s.size() > 6 and s[7]:
+			Sprites.glow(ci, s[1], 5.0, Color(EMPRESS_GREEN, 0.45))
 	# Staff heads and the rune shield's orbs
 	var orb := Sprites.region("fx_orb")
 	var orb_glow := Color(Sprites.ORBIT_COLOR, 0.4)
@@ -367,3 +387,26 @@ static func _draw_eshots(a: Arena) -> void:
 				var sv: Vector2 = (s[2] as Vector2).normalized() * 4.0
 				ci.draw_line(p - sv, p + sv, Color("e8eef8"), 2.0)
 				ci.draw_line(p - sv, p - sv * 0.5, Color("c48a10"), 2.0)
+
+
+## A missile THE STAR added: the spell's own look under it (drawn by _draw_shots), over it a gold four-point star, big
+## enough to read at 1x on a dark outline (a plus that twinkles to a cross), a core in the spell's colour `col`, and a
+## short trail of chunky gold dots.
+static func _draw_star_shot(ci: CanvasItem, p: Vector2, v: Vector2, tick: int, col: Color) -> void:
+	var dn := v.normalized()
+	Sprites.glow(ci, p, 6.0, Color(STAR_GOLD, 0.3))
+	for i in 5:
+		var at := (p - dn * (5.0 + 2.5 * i)).floor()
+		var sz := 2.0 if i < 3 else 1.0
+		ci.draw_rect(Rect2(at, Vector2(sz, sz)), Color(STAR_GOLD, 1.0 - 0.16 * i))
+	var c := p.floor()
+	var ink := Color(0.12, 0.05, 0.0, 0.85)
+	ci.draw_rect(Rect2(c + Vector2(-6, -2), Vector2(13, 4)), ink)
+	ci.draw_rect(Rect2(c + Vector2(-2, -6), Vector2(4, 13)), ink)
+	ci.draw_rect(Rect2(c + Vector2(-5, -1), Vector2(11, 2)), STAR_GOLD)
+	ci.draw_rect(Rect2(c + Vector2(-1, -5), Vector2(2, 11)), STAR_GOLD)
+	var diag := Color(STAR_GOLD, 1.0 if tick & 2 == 0 else 0.4)
+	for d: Vector2 in [Vector2(-3, -3), Vector2(3, -3), Vector2(-3, 3), Vector2(3, 3)]:
+		ci.draw_rect(Rect2(c + d, Vector2(1, 1)), diag)
+	ci.draw_rect(Rect2(c + Vector2(-1, -1), Vector2(2, 2)), col)
+	ci.draw_rect(Rect2(c, Vector2(1, 1)), STAR_CREAM)

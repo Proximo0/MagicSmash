@@ -92,8 +92,9 @@ func test_missiles_and_area_follow_the_levels() -> void:
 func test_the_two_cards_are_dealt_like_any_arcana_and_only_the_empress_pairs_yet() -> void:
 	for idx: int in [Upgrades.STAR, Upgrades.EMPRESS]:
 		assert_false(Upgrades.UNBUILT.has(idx), Upgrades.key(idx) + " still on the shelf")
-		assert_true(Upgrades.available({Upgrades.W_ARCANE: 1}, idx, Upgrades.SLOTS_EARLY), Upgrades.key(idx))
-		assert_true(Upgrades.take({Upgrades.W_ARCANE: 1}, idx), Upgrades.key(idx))
+		# FIREBALL: THE EMPRESS is dealt only to a wizard who holds an area spell (Upgrades.AREA_ROWS).
+		assert_true(Upgrades.available({Upgrades.W_FIRE: 1}, idx, Upgrades.SLOTS_EARLY), Upgrades.key(idx))
+		assert_true(Upgrades.take({Upgrades.W_FIRE: 1}, idx), Upgrades.key(idx))
 	# THE STAR's evolution is still unbuilt, so it completes no pair; THE EMPRESS completes DANSE MACABRE (job C2).
 	assert_true(Upgrades.UNBUILT.has(Upgrades.E_LODESTAR) and not Upgrades.UNBUILT.has(Upgrades.E_BLADES))
 	assert_false(Upgrades.pairs_with({Upgrades.W_ARCANE: 5}, Upgrades.STAR), "THE STAR pairs with LODESTAR, unbuilt")
@@ -103,7 +104,7 @@ func test_the_two_cards_are_dealt_like_any_arcana_and_only_the_empress_pairs_yet
 	rng.seed = 5
 	var seen := {}
 	for _k: int in range(1000):
-		for c: int in Upgrades.roll(rng, {Upgrades.W_ARCANE: 1}, 3, Upgrades.SLOTS_EARLY):
+		for c: int in Upgrades.roll(rng, {Upgrades.W_FIRE: 1}, 3, Upgrades.SLOTS_EARLY):
 			seen[c] = true
 	assert_true(seen.has(Upgrades.STAR), "THE STAR never rolled")
 	assert_true(seen.has(Upgrades.EMPRESS), "THE EMPRESS never rolled")

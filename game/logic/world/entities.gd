@@ -133,6 +133,8 @@ class Shot:
 	var r := 3.0
 	var dead := false
 	var splinter := false # an Ossuary Lance splinter: it never splinters again
+	var star := false # a missile THE STAR added (the snapshot's World.SHOT_STAR): it flew at a foe of its own if one was in reach
+	var wide := 0.0 # s of its flight THE EMPRESS added (a splinter's): while life is down to it, it flies her band (World.SHOT_WIDE)
 
 ## A circle on the floor (kind Spells.CIRCLE_*): a rune circle, a vigil candle's light, GREEK FIRE's burning patch or
 ## WINTER VEIL's mist, which moves with its wizard. Each hurts every enemy standing in it every `tick_every` seconds
@@ -150,6 +152,7 @@ class Rune:
 	var pull := 0.0
 	var kind := 0 # Spells.CIRCLE_*: the rune circle spell, a vigil candle's light, a fire patch or a veil's mist
 	var tick_every := Spells.RUNE_TICK # seconds between its damage ticks (GREEK FIRE's patch_tick, WINTER VEIL's veil_tick)
+	var plain := 0.0 # its radius without THE EMPRESS when she widened it (her band is plain..r, World.AREA_PLAIN), else 0
 
 class EShot:
 	var pos := Vector2.ZERO
