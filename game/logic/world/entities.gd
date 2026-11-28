@@ -77,6 +77,9 @@ class Player:
 	var swift_moved := false # THE CHARIOT's credit: she moved in this game second (WorldPlayers._update_player)
 	## Her spirit blades (WorldCastBlades): the same objects as her run of World.objects, first ring then second.
 	var blades: Array[SpellObject] = []
+	## THE HIGH PRIESTESS (WorldCastEcho): the casts (touches, for her blades) of each spell counted so far, per World.SP_*;
+	## sized when she first casts holding the card, zeros while she does not hold it.
+	var echo_n := PackedInt32Array()
 
 class Enemy:
 	var id := 0
@@ -119,6 +122,8 @@ class Enemy:
 	## Per seat (G.MAX_PLAYERS long once a wizard's spirit blades first cut it, empty before): the World.time before
 	## which that seat's blades cut it no more (WorldCastBlades). Not in the snapshot or the hash.
 	var blade_next := PackedFloat64Array()
+	## The World._tick a LODESTAR bolt last hunted it (the snapshot's STATUS_LOCK while it is this step's or last's).
+	var lock_tick := -10
 
 class Shot:
 	var pos := Vector2.ZERO
@@ -136,6 +141,13 @@ class Shot:
 	var splinter := false # an Ossuary Lance splinter: it never splinters again
 	var star := false # a missile THE STAR added (the snapshot's World.SHOT_STAR): it flew at a foe of its own if one was in reach
 	var wide := 0.0 # s of its flight THE EMPRESS added (a splinter's): while life is down to it, it flies her band (World.SHOT_WIDE)
+	var home := 0.0 # px within which it turns toward the nearest foe (STARFALL); read once at its making
+	var hunt := 0.0 # px within which it turns toward the toughest foe (LODESTAR)
+	var turn := 0.0 # how fast either turns, per second
+	var speed := 0.0 # px/s it flies, kept when it turns
+	var tgt: Enemy = null # LODESTAR: the foe it hunts now (null: it picks one at its next step)
+	var look := 0.0 # LODESTAR: seconds until it looks for a foe again (it found none)
+	var echo := false # shot by an echo of THE HIGH PRIESTESS (the snapshot's World.SHOT_ECHO: pale)
 
 ## A circle on the floor (kind Spells.CIRCLE_*): a rune circle, a vigil candle's light, GREEK FIRE's burning patch or
 ## WINTER VEIL's mist, which moves with its wizard. Each hurts every enemy standing in it every `tick_every` seconds
@@ -154,6 +166,7 @@ class Rune:
 	var kind := 0 # Spells.CIRCLE_*: the rune circle spell, a vigil candle's light, a fire patch or a veil's mist
 	var tick_every := Spells.RUNE_TICK # seconds between its damage ticks (GREEK FIRE's patch_tick, WINTER VEIL's veil_tick)
 	var plain := 0.0 # its radius without THE EMPRESS when she widened it (her band is plain..r, World.AREA_PLAIN), else 0
+	var echo := false # laid by an echo of THE HIGH PRIESTESS (the snapshot marks its kind: Spells.ECHO_MARK, pale)
 
 class EShot:
 	var pos := Vector2.ZERO
@@ -195,3 +208,19 @@ class SpellObject:
 	var ring := 1 # a blade: 1, or 2 for DANSE MACABRE's outer ring
 	var star := false # a blade THE STAR added
 	var lent := false # a blade an ORBIT lent
+
+## A cast or a cut THE HIGH PRIESTESS has queued (World.echoes), due at World.time `due`: the whole cast to make again
+## (`sp`, `lv`, `evo`, `dir` as first cast, `more` THE STAR's missiles then), or, for her blades (foe >= 0), the second
+## cut of the foe with that id for `dmg` and a push of `knock`.
+class EchoJob:
+	var due := 0.0
+	var slot := 0
+	var sp := 0
+	var lv := 1
+	var evo := 0
+	var dir := Vector2.ZERO
+	var more := 0
+	var foe := -1
+	var who: Enemy = null # that foe
+	var dmg := 0.0
+	var knock := Vector2.ZERO

@@ -118,6 +118,8 @@ const EV_HEAL := 51 # a hero is healed by a skill or a light: at the hero, a = s
 const EV_BURST := 52 # a JUSTICE burst: at the slain foe, a = radius, b = slot
 const EV_SWEEP := 53 # a CLEAVE: at the hero, a = Vector3(the arc's middle angle in rad, its reach in px, half its arc in rad) as swung (THE EMPRESS, THE STAR), b = slot + Spells.evo_bits(evolution id) (+ 8 evolved: WHIRLWIND; + AREA_PLAIN x the reach without THE EMPRESS)
 const EV_HEX := 54 # a hex (WorldCastHex): at the foe a throw or a jump lands on, or at the slain foe that bursts; a = Vector3(from x, from y, radius): a throw comes from the staff's tip and a jump from the slain foe (radius 0), a burst has its centre and its radius in px as the World hit with it (THE EMPRESS's in it); b = slot + Spells.evo_bits(evolution id) + WorldCastHex.HEX_KIND_STEP x WorldCastHex.HEX_* kind
+const EV_ECHO := 55 # THE HIGH PRIESTESS: a = World.SP_* spell, b = slot; at the staff's tip an echoed cast begins (a >= 0), at the foe a second cut lands (a = SP_BLADES, b = slot + Spells.ECHO_MARK), or the echoed cast is over (a = -1: the events between a begin and its end are the echo's own)
+const EV_LODE := 56 # a LODESTAR bolt's heavy hit on an elite or a boss: at the foe, a = 1 on a boss, b = slot
 const EV_SLAY := 60 # DIES IRAE slays a weak foe: at the foe, a = slot
 const EV_TOWER := 61 # THE TOWER gives a charge back: at the wizard, a = slot, b = the charges she holds now
 const EV_JUDGE := 62 # JUDGEMENT: a wizard rises with a blast: at her feet, a = slot (EV_NOVA follows)
@@ -208,14 +210,17 @@ const W_READING := 19
 const W_FLOATS := 20
 
 ## Floats per rune circle in snapshot()["r"]: x, y, radius, age s, lifetime s, owner slot (+ AREA_PLAIN x its radius
-## without THE EMPRESS when she widened it), evolution id, kind.
+## without THE EMPRESS when she widened it), evolution id, kind (+ Spells.ECHO_MARK when an echo of THE HIGH PRIESTESS
+## laid it: the view reads the kind as `& Spells.ECHO_MASK`).
 const RUNE_FLOATS := 8
 ## A shot row of snapshot()["s"] is kind, x, y, vx, vy and its owner column: the caster's slot (SHOT_SLOT_MASK), +
 ## SHOT_STAR for a missile THE STAR added (it flies at a foe of its own: WorldCastBolts._cast_bolts), + SHOT_WIDE while
-## a splinter flies the stretch THE EMPRESS added to its flight (Shot.wide). The width is as it was.
+## a splinter flies the stretch THE EMPRESS added to its flight (Shot.wide), + SHOT_ECHO for a shot an echo of THE HIGH
+## PRIESTESS sent (Shot.echo: WorldCastEcho). The width is as it was.
 const SHOT_SLOT_MASK := 3
 const SHOT_STAR := 4
 const SHOT_WIDE := 8
+const SHOT_ECHO := 16
 ## THE EMPRESS's band, the reach she adds: an area event (EV_EXPLODE, EV_FROST, EV_RUNE, EV_SWEEP) carries the size
 ## with her in its a and adds AREA_PLAIN x the size without her (whole px) to its b, as a circle row adds it to its
 ## owner column; nothing is added when she did not widen it, so the event is as it always was (WorldCasting._band_bits).
@@ -251,6 +256,8 @@ const STATUS_CLOAK := 1 << 20
 const STATUS_TURN := 1 << 21
 ## Enemy.status bits (docs/stage3_brief.md § 4.6; bits 1 to 7 are free): a hex holds it (WorldCastHex, while hex_t runs).
 const ST_HEXED := 1 << 0
+## A LODESTAR bolt hunts this foe (Enemy.lock_tick: this step or the last); a bit of E_STATUS, clear of the two above.
+const STATUS_LOCK := 1 << 22
 
 ## Floats per spell object in snapshot()["o"] (World.objects, WorldCastBlades.snapshot_objects): kind, owner, x, y,
 ## a, b, t, evolved. A blade (O_BLADE): a its angle (rad), b its ring's radius (px), t seconds since it last cut a foe
@@ -405,6 +412,10 @@ var stat_src := -1
 ## burst never recurses inside a damage call; `bursting` is set while they go off (their kills never burst).
 var bursts: Array = []
 var bursting := false
+## THE HIGH PRIESTESS: casts and cuts waiting to be made again (WorldCastEcho), in the order queued. In the state hash.
+var echoes: Array[WorldEntities.EchoJob] = []
+## True while a queued cast is made again: what it sends is marked (Shot.echo, Rune.echo) and its events bracketed.
+var echoing := false
 var _gambles: Array = [] # paid shrines waiting for their reel: {t, slot, kind, outcome, stake, pos}
 ## The fate deck (WorldShrines): the chance a party's fate comes from the cruel side (the difficulty ladder sets
 ## it), THE FOOL's next fate counting twice, the seconds novas stay sealed, potions stop dropping and every XP gem
@@ -766,6 +777,7 @@ func step(dt: float, inputs: Dictionary) -> void:
 		if not e.dead:
 			WorldEnemies._update_enemy(self, e, dt)
 	WorldHazards._update_hazards(self, dt)
+	WorldCastEcho._update_echoes(self)
 	WorldCastBolts._update_shots(self, dt)
 	WorldCastCircles._update_runes(self, dt)
 	WorldCasting._update_bursts(self)
@@ -956,6 +968,11 @@ func state_hash() -> int:
 			hexes.append([e.id, e.hex_t, e.hex_mul, e.hex_slot, e.hex_jumps, e.hex_evo])
 		if not e.blade_next.is_empty():
 			rests.append([e.id, e.blade_next])
+	if not echoes.is_empty():
+		h.append(echoes.map(func(j: WorldEntities.EchoJob) -> Array: return [j.due, j.slot, j.sp, j.lv, j.evo, j.dir, j.more, j.foe, j.dmg]))
+	for p: Player in players.values():
+		if not p.echo_n.is_empty():
+			h.append([p.slot, p.echo_n])
 	if not hexes.is_empty():
 		h.append(hexes)
 	if not rests.is_empty():
@@ -1032,13 +1049,15 @@ func snapshot() -> Dictionary:
 	for e in enemies:
 		en.append_array([e.id, e.type, e.pos.x, e.pos.y, e.flash, e.state, e.hp / e.maxhp, e.slow,
 			2.0 if e.final else (1.0 if e.elite else 0.0),
-			e.status | (STATUS_CLOAK if e.cloak else 0) | (STATUS_TURN if e.turn > 0.0 else 0)])
+			e.status | (STATUS_CLOAK if e.cloak else 0) | (STATUS_TURN if e.turn > 0.0 else 0) \
+			| (STATUS_LOCK if e.lock_tick >= _tick - 1 else 0)])
 	var sh := PackedFloat32Array()
 	for s in shots:
 		sh.append_array([s.kind, s.pos.x, s.pos.y, s.vel.x, s.vel.y, WorldCastBolts._owner_column(s)])
 	var rn := PackedFloat32Array()
 	for c: Rune in runes:
-		rn.append_array([c.pos.x, c.pos.y, c.r, c.age, c.life, c.owner + AREA_PLAIN * roundi(c.plain), float(c.evo), c.kind])
+		rn.append_array([c.pos.x, c.pos.y, c.r, c.age, c.life, c.owner + AREA_PLAIN * roundi(c.plain), float(c.evo),
+			c.kind + (Spells.ECHO_MARK if c.echo else 0)])
 	var es := PackedFloat32Array()
 	for s in eshots:
 		es.append_array([s.kind, s.pos.x, s.pos.y, s.vel.x, s.vel.y])

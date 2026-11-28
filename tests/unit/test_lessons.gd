@@ -451,10 +451,10 @@ func test_rows_with_no_road_are_not_marked() -> void:
 	lv2.erase(Upgrades.W_FIRE)
 	assert_eq(Lessons.row_mark(lv2, Upgrades.POWER), Lessons.NONE, "without FIREBALL, STRENGTH has no partner on a new profile")
 	assert_eq(Lessons.row_mark({Upgrades.W_CLEAVE: 1}, Upgrades.POWER), Lessons.PAIRS, "STRENGTH to a knight with CLEAVE")
-	# A road on the shelf (Upgrades.UNBUILT) is no road: LODESTAR is ARCANE BOLT with THE STAR (DIES IRAE, CHAIN
-	# LIGHTNING with JUDGEMENT, is built: a road).
-	assert_eq(Lessons.row_mark({Upgrades.STAR: 1}, Upgrades.W_ARCANE), Lessons.NONE, "THE STAR gives ARCANE BOLT no road")
-	assert_eq(Lessons.row_mark({Upgrades.W_ARCANE: 1}, Upgrades.STAR), Lessons.NONE, "nor ARCANE BOLT THE STAR")
+	# A road on the shelf (Upgrades.UNBUILT) is no road; none is left on it: LODESTAR (ARCANE BOLT with THE STAR) and
+	# DIES IRAE (CHAIN LIGHTNING with JUDGEMENT) are built, so both are roads.
+	assert_eq(Lessons.row_mark({Upgrades.STAR: 1}, Upgrades.W_ARCANE), Lessons.PAIRS, "THE STAR gives ARCANE BOLT LODESTAR")
+	assert_eq(Lessons.row_mark({Upgrades.W_ARCANE: 1}, Upgrades.STAR), Lessons.PAIRS, "and ARCANE BOLT THE STAR")
 	assert_eq(Lessons.row_mark({Upgrades.LIFE: 1}, Upgrades.W_STORM), Lessons.PAIRS, "JUDGEMENT gives CHAIN LIGHTNING DIES IRAE")
 	assert_eq(Lessons.row_mark({Upgrades.W_ARCANE: 2, Upgrades.QUICK: 1}, Upgrades.QUICK), Lessons.NONE, "a row she holds")
 

@@ -44,6 +44,7 @@ var net := ""
 var _level_seen := {"levelup": 0.0, "tab": 0.0, "tray": 0.0, "lull": 0.0, "lull_end": 0.0, "arrival": 0.0}
 var _level_shots := {}
 const LEVEL_SHOT_AFTER := {"levelup": 0.4, "tab": 0.75, "tray": 0.4, "lull": 3.6, "lull_end": 0.5, "arrival": 0.9} # tab: its marker
+var give: Array[int] = [] # --give=e_lodestar,priestess: every wizard holds these cards from the first second (art shots)
 var hand: Array[int] = [] # --hand=quick,magnet,nova: every wizard's offered cards are replaced by these (art shots)
 var _hand_offer := {}
 var lull_hold := false # --lull: keeps the post-Lich lull running (art shots of the big hand)
@@ -147,6 +148,11 @@ func _ready() -> void:
 				fates_forced.append(clampi(int(f), 0, Gamble.TEAM_OUTCOMES.size() - 1))
 		if a == "--lull":
 			lull_hold = true
+		if a.begins_with("--give="):
+			for k: String in a.substr(7).split(","):
+				for i: int in range(Upgrades.count()):
+					if Upgrades.key(i) == k:
+						give.append(i)
 		if a.begins_with("--hand="):
 			for k: String in a.substr(7).split(","):
 				for i: int in range(Upgrades.count()):
@@ -450,6 +456,10 @@ func _process(delta: float) -> void:
 			await get_tree().process_frame
 			var arena = G.main.current
 			arena.autotest_pick_hold = pick_hold
+			if arena.world and not give.is_empty():
+				for q: World.Player in arena.world.players.values():
+					for idx: int in give:
+						WorldGrants.give(arena.world, q, idx)
 			if arena.world and novas_given > 0:
 				for q: World.Player in arena.world.players.values():
 					q.bombs = novas_given

@@ -19,8 +19,8 @@ func test_levels_get_stronger() -> void:
 
 
 ## Every evolution, of either id, beats its spell's level 5 on worth a second (_worth). A second evolution is checked
-## once its row is built (off Upgrades.UNBUILT: LODESTAR ties level 5 until its job adds its worth to _extra_worth); a
-## first evolution is checked built or not, as it always was.
+## once its row is built (off Upgrades.UNBUILT, as every one is now: LODESTAR's worth is in _extra_worth, DIES IRAE's in
+## _hits); a first evolution is checked built or not, as it always was.
 func test_evolution_beats_max_level() -> void:
 	var checked := 0
 	for sp: int in range(Spells.COUNT):
@@ -33,6 +33,10 @@ func test_evolution_beats_max_level() -> void:
 				worth, Spells.spell_name(sp), top])
 			checked += 1
 	assert_true(checked >= 11, "only %d evolutions checked" % checked)
+
+
+## The share of LODESTAR's bolts that land on an elite or a boss, for the paper worth.
+const LODESTAR_BIG_SHARE := 0.25
 
 
 ## What `sp` deals a second on paper at `lv` (or as evolution `evo`): damage x count / cooldown, plus the worth its
@@ -56,13 +60,16 @@ static func _hits(sp: int, lv: int, evo: int) -> float:
 
 ## The worth a second an evolution's row adds that damage x count / cooldown does not see: GREEK FIRE's patches (n a
 ## cast, each burning patch_dmg every patch_tick for patch_life on a foe standing in it) and WINTER VEIL's mist
-## (veil_dmg every veil_tick on each foe inside); 0 for every other row. A second evolution built later adds its keys.
+## (veil_dmg every veil_tick on each foe inside), and LODESTAR's big_mul (its damage again for each time an elite or a
+## boss, which a hunting bolt finds, takes it: a LODESTAR_BIG_SHARE of the casts); 0 for every other row. A second evolution built later adds its keys.
 static func _extra_worth(sp: int, evo: int) -> float:
 	var row := Spells.evo_row(sp, evo)
 	if row.has("patch_dmg"):
 		return float(row["n"]) * float(row["patch_dmg"]) * float(row["patch_life"]) / float(row["patch_tick"]) / float(row["cd"])
 	if row.has("veil_dmg"):
 		return float(row["veil_dmg"]) / float(row["veil_tick"])
+	if row.has("big_mul"):
+		return float(row["dmg"]) * float(row["n"]) / float(row["cd"]) * (float(row["big_mul"]) - 1.0) * LODESTAR_BIG_SHARE
 	return 0.0
 
 

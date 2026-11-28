@@ -68,12 +68,15 @@ func _fill_hazards(w: World, rng: RandomNumberGenerator) -> void:
 ## The wave 3 cast kinds, one four-wizard row each (docs/wave3_plan.md): every wizard holds the spell evolved (the
 ## cleave row: WHIRLWIND, its full circle) on top of the first six at level 3, so its cost is measured at the cap.
 ## A third value is THE STAR's level each wizard holds too: her missiles make every cast bigger (the vigil row with
-## THE STAR II places twice the circles a cast, the RUNE CIRCLE's and CONSECRATION's, on the densest clusters).
+## THE STAR II places twice the circles a cast, the RUNE CIRCLE's and CONSECRATION's, on the densest clusters). A fourth
+## value true: LODESTAR (a bolt that hunts: some forty in the air) and THE HIGH PRIESTESS III (every second cast twice)
+## on ARCANE BOLT, FIREBALL and FROST FAN only (the slots of a wizard late in the run: three spells and the evolved one).
 const WAVE3_ROWS: Array = [["horde_bone_spear_4p", World.SP_BONE], ["horde_vigil_candle_4p", World.SP_CANDLE],
-	["horde_cleave_4p", World.SP_CLEAVE], ["horde_vigil_star2_4p", World.SP_CANDLE, 2]]
+	["horde_cleave_4p", World.SP_CLEAVE], ["horde_vigil_star2_4p", World.SP_CANDLE, 2],
+	["horde_lodestar_echo_4p", World.SP_ARCANE, 1, true]]
 
 
-func _peak(mixed: bool = false, extra: int = -1, star: int = 0) -> Dictionary:
+func _peak(mixed: bool = false, extra: int = -1, star: int = 0, lode: bool = false) -> Dictionary:
 	var slots: Array = [0, 1, 2, 3]
 	# Enemies that cannot die keep the arena full, so the cost measured is the cost at the cap.
 	var t := Tuning.new()
@@ -98,6 +101,12 @@ func _peak(mixed: bool = false, extra: int = -1, star: int = 0) -> Dictionary:
 				p.upgrades[Upgrades.evo_entry(extra)] = 1
 		if star > 0:
 			p.upgrades[Upgrades.STAR] = star
+		if lode:
+			p.upgrades.erase(Upgrades.evo_entry(extra))
+			p.upgrades[Upgrades.E_LODESTAR] = 1
+			p.upgrades[Upgrades.PRIESTESS] = 3
+			for sp: int in range(World.SP_FROST + 1, World.SP_RUNE + 1): # a wizard holds four spells at most: three here
+				p.upgrades.erase(Upgrades.weapon_entry(sp))
 	var bots := _bots(slots)
 	for _i: int in range(SETTLE_TICKS):
 		if mixed:
@@ -176,7 +185,7 @@ func run() -> Array:
 		"us_per_step=%.0f %s (budget %.0f, stopwatch %.0f) enemies>=%d hazard rows>=%d with %d kinds" % [
 			mixed.us, "cpu" if mixed.by_cpu else "stopwatch", _budget_us(), mixed.wall, mixed.low, mixed.rows, MIXED_KINDS.size()]))
 	for r: Array in WAVE3_ROWS:
-		var k := _peak(false, int(r[1]), int(r[2]) if r.size() > 2 else 0)
+		var k := _peak(false, int(r[1]), int(r[2]) if r.size() > 2 else 0, r.size() > 3 and bool(r[3]))
 		rows.append(row(str(r[0]), k.us <= _budget_us() and k.low >= cap / 2,
 			"us_per_step=%.0f %s (budget %.0f, stopwatch %.0f) enemies>=%d of cap %d" % [
 				k.us, "cpu" if k.by_cpu else "stopwatch", _budget_us(), k.wall, k.low, cap]))

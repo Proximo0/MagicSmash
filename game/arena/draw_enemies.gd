@@ -240,6 +240,44 @@ static func _draw_enemy_bars(a: Arena, ci: CanvasItem) -> void:
 			ci.draw_rect(Rect2(bp, Vector2(w, 2)), Color("2a1f45"))
 			ci.draw_rect(Rect2(bp, Vector2(ceilf(w * e.hpf), 2)), Color("ff3b5c"))
 	_draw_hex_marks(a, ci)
+	_draw_lock_marks(a, ci)
+
+
+## A LODESTAR bolt hunts the foe: four corner brackets of a sight round its body (the snapshot's World.STATUS_LOCK), in
+## a pale gold no hex or health bar uses, closing and opening twice a second so it reads as "aimed at", not as a status.
+const LOCK_GOLD := Color("ffe9a8")
+## The dark under each arm: the gold keeps its edge on the red carpet and under a bright volley.
+const LOCK_SHADE := Color("1a1020")
+const LOCK_PAD := 3.0
+const LOCK_ARM := 3.0
+## An elite's or a boss's sight is the same shape, bigger: the heavier prey is the one the eye must find first.
+const LOCK_ARM_BIG := 6.0
+## Above this y the HUD's band begins: a sight is not drawn into it.
+const LOCK_TOP := 26.0
+
+
+## The sight on each hunted foe: an arm of LOCK_ARM px (LOCK_ARM_BIG on an elite or a boss) at each corner of a box
+## LOCK_PAD px wider than the foe's sprite, over a dark shade so it reads on any floor.
+static func _draw_lock_marks(a: Arena, ci: CanvasItem) -> void:
+	for e: Dictionary in a.ve.values():
+		if int(e.get("status", 0)) & World.STATUS_LOCK == 0:
+			continue
+		var big: bool = e.get("elite", false) or e.get("final", false) or Bestiary.has_flag(int(e.type), Bestiary.F_BOSS)
+		var arm := LOCK_ARM_BIG if big else LOCK_ARM
+		var h := float(SpritesEnemies.TOP[int(e.type)])
+		var half := maxf(6.0, h * 0.5) + LOCK_PAD + (1.0 if int(a.time * 5.0 + float(e.t)) % 2 == 0 else 0.0)
+		var c: Vector2 = ((e.pos as Vector2) + Vector2(0, -h * 0.5)).round()
+		for sx: int in [-1, 1]:
+			for sy: int in [-1, 1]:
+				var corner := c + Vector2(sx * half, sy * half)
+				if corner.y < LOCK_TOP:
+					continue
+				var hx := corner.x if sx < 0 else corner.x - arm + 1.0
+				var vy := corner.y if sy < 0 else corner.y - arm + 1.0
+				Sprites.rect(ci, Rect2(hx - 1.0, corner.y - 1.0, arm + 2.0, 3), LOCK_SHADE)
+				Sprites.rect(ci, Rect2(corner.x - 1.0, vy - 1.0, 3, arm + 2.0), LOCK_SHADE)
+				Sprites.rect(ci, Rect2(hx, corner.y, arm, 1), LOCK_GOLD)
+				Sprites.rect(ci, Rect2(corner.x, vy, 1, arm), LOCK_GOLD)
 
 
 ## The near half of each hexed foe's ring, then the eye over it, above its health bar and an elite's crown: EVIL

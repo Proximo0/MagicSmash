@@ -129,8 +129,11 @@ static func _apply_snapshot(a: Arena, snap: Dictionary, instant: bool) -> void:
 		var sk := int(sh[i])
 		# [4] evolved (either id: id 2 draws as id 1 until a later job gives it a look of its own), [5] the id.
 		var sk_evo := Spells.shot_evo(sk)
-		a.vs.append([Spells.shot_spell(sk), Vector2(sh[i + 1], sh[i + 2]), Vector2(sh[i + 3], sh[i + 4]), int(sh[i + 5]) & World.SHOT_SLOT_MASK,
-			sk_evo > 0, sk_evo, int(sh[i + 5]) & World.SHOT_STAR != 0, int(sh[i + 5]) & World.SHOT_WIDE != 0])
+		# [3] the owner's slot; [6] THE STAR added it, [7] a splinter flies THE EMPRESS's stretch, [8] an echo of THE HIGH
+		# PRIESTESS sent it (the marks ride above the slot's bits: World.SHOT_STAR, SHOT_WIDE, SHOT_ECHO).
+		var own := int(sh[i + 5])
+		a.vs.append([Spells.shot_spell(sk), Vector2(sh[i + 1], sh[i + 2]), Vector2(sh[i + 3], sh[i + 4]), own & World.SHOT_SLOT_MASK,
+			sk_evo > 0, sk_evo, own & World.SHOT_STAR != 0, own & World.SHOT_WIDE != 0, own & World.SHOT_ECHO != 0])
 		i += 6
 	a.vhz = snap.get("hz", PackedFloat32Array())
 	a.vr.clear()
@@ -138,8 +141,11 @@ static func _apply_snapshot(a: Arena, snap: Dictionary, instant: bool) -> void:
 	i = 0
 	while i + World.RUNE_FLOATS <= rn.size():
 		# [5] evolved (either id: id 2 draws as id 1 until a later job gives it a look of its own), [7] the id.
+		# [6] the kind (the echo's mark taken off it: Spells.ECHO_MASK), [8] the radius without THE EMPRESS, [9] an echo of
+		# THE HIGH PRIESTESS laid it.
+		var rk := int(rn[i + World.R_KIND])
 		a.vr.append([Vector2(rn[i], rn[i + 1]), rn[i + 2], rn[i + 3], rn[i + 4], int(rn[i + 5]) % World.AREA_PLAIN, rn[i + 6] > 0.5,
-			int(rn[i + World.R_KIND]), int(rn[i + 6]), float(int(rn[i + 5]) / World.AREA_PLAIN)])
+			rk & Spells.ECHO_MASK, int(rn[i + 6]), float(int(rn[i + 5]) / World.AREA_PLAIN), rk >> Spells.ECHO_SHIFT != 0])
 		i += World.RUNE_FLOATS
 	a.vo.clear()
 	var ob: PackedFloat32Array = snap.get("o", PackedFloat32Array())

@@ -60,7 +60,7 @@ const E_HEX := 42
 const E_BLADES := 43
 ## Rows whose effect is not on main yet: never available (available), never counted in a pair (pairs_with);
 ## WorldGrants.give is the one path past it. Each job that builds a row takes it off this list.
-const UNBUILT: Array[int] = [PRIESTESS, E_LODESTAR]
+const UNBUILT: Array[int] = []
 
 ## Row kinds (the `kind` column). A SPELL takes a spell slot and a PASSIVE (an arcana she holds) a passive slot
 ## (World.slot_cap); an INSTANT acts once when taken (no row is one any more: THE TOWER and JUDGEMENT are held); an
@@ -139,7 +139,7 @@ const CATALOG: Array = [
 	["e_candle", "CONSECRATION", "HEALING LIGHT", 40.0, [1.0], [[W_CANDLE, 5], [LOVERS, 1]], EVOLUTION, 7],
 	["w_cleave", "CLEAVE", "A SWEEPING ARC", 9.0, [1.0, 2.0, 3.0, 4.0, 5.0], [[W_CLEAVE, 1]], SPELL, 8],
 	["e_cleave", "WHIRLWIND", "A FULL CIRCLE", 40.0, [1.0], [[W_CLEAVE, 5], [POWER, 1]], EVOLUTION, 8],
-	# Stage 3 (unbuilt: UNBUILT). THE HIGH PRIESTESS: every values-th cast of each spell is cast twice.
+	# THE HIGH PRIESTESS: every values-th cast of each spell is cast twice (WorldCastEcho), every values-th touch of her blades cuts twice.
 	["priestess", "THE HIGH PRIESTESS", "ECHOED CASTS", 6.0, [4.0, 3.0, 2.0], [], PASSIVE, -1],
 	# THE EMPRESS: every area of her spells multiplied by values (WorldCasting._area): blasts and their reach, frost
 	# bursts, splinters' flight, rune circles and candle lights, a sweep's reach. Her pair (DANSE MACABRE) is unbuilt.
@@ -147,7 +147,7 @@ const CATALOG: Array = [
 	# THE DEVIL: damage added for each heart she is missing.
 	["devil", "THE DEVIL", "PAIN IS POWER", 6.0, [0.12, 0.18, 0.24], [], PASSIVE, -1],
 	# THE STAR: values missiles added to every cast (WorldCasting._missiles): bolts, jumps of each chain, stars, spears,
-	# rune circles, candle lights; a sweep's arc instead (Tuning.star_sweep_arc). Her pair (LODESTAR) is unbuilt.
+	# rune circles, candle lights; a sweep's arc instead (Tuning.star_sweep_arc). Her pair is LODESTAR.
 	["star", "THE STAR", "MORE MISSILES", 5.0, [1.0, 2.0], [], PASSIVE, -1],
 	["w_hex", "HEX", "WEAKENS A FOE", 9.0, [1.0, 2.0, 3.0, 4.0, 5.0], [], SPELL, 9],
 	["w_blades", "SPIRIT BLADES", "BLADES CIRCLE", 9.0, [1.0, 2.0, 3.0, 4.0, 5.0], [], SPELL, 10],
@@ -169,9 +169,10 @@ const LOVERS_ALONE := 0.5
 ## THE EMPRESS widens areas and nothing else (WorldCasting._area), so she is dealt only to a wizard who holds one of
 ## these rows, the spells and evolutions whose casts have an area she widens (WorldCasting._has_area): FIREBALL's
 ## blast (THUNDERFIRE's and GREEK FIRE's with it), RUNE CIRCLE, VIGIL CANDLE, CLEAVE, COMET RAIN's frost burst,
-## OSSUARY LANCE's splinters, HEX's jump (EVIL EYE's burst with it) and SPIRIT BLADES' rings (DANSE MACABRE's with
-## them). A spell built later with an area joins by its row here (test_card_looks checks the list against _has_area).
-const AREA_ROWS: Array[int] = [W_FIRE, W_RUNE, W_CANDLE, W_CLEAVE, E_STAR, E_BONE, W_HEX, W_BLADES]
+## OSSUARY LANCE's splinters, WINTER VEIL's mist, HEX's jump (EVIL EYE's burst with it) and SPIRIT BLADES' rings
+## (DANSE MACABRE's with them). A spell built later with an area joins by its row here (test_card_looks checks the
+## list against _has_area).
+const AREA_ROWS: Array[int] = [W_FIRE, W_RUNE, W_CANDLE, W_CLEAVE, E_STAR, E_BONE, E_VEIL, W_HEX, W_BLADES]
 
 
 static func count() -> int:

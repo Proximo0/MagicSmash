@@ -194,9 +194,9 @@ func test_unbuilt_rows_are_never_dealt() -> void:
 	for i: int in range(32, 44):
 		if i != Upgrades.EMPRESS and i != Upgrades.STAR and i != Upgrades.DEVIL and i != Upgrades.W_HEX \
 				and i != Upgrades.E_HEX and i != Upgrades.E_GREEK and i != Upgrades.E_VEIL and i != Upgrades.W_BLADES \
-				and i != Upgrades.E_BLADES and i != Upgrades.E_DIES: # built: § 4.5, C1, C4, C2, C5
+				and i != Upgrades.E_BLADES and i != Upgrades.E_DIES and i != Upgrades.PRIESTESS and i != Upgrades.E_LODESTAR: # built: § 4.5, C1, C4, C2, C5, C3
 			want.append(i)
-	assert_eq(Upgrades.UNBUILT, want, "the three new rows still unbuilt")
+	assert_eq(Upgrades.UNBUILT, want, "every stage 3 row is built: none is left on the shelf")
 	# Every requirement met, nothing banned, no cap: still refused.
 	var all := {}
 	for i: int in range(Upgrades.count()):
@@ -220,11 +220,16 @@ func test_unbuilt_rows_are_never_dealt() -> void:
 			assert_false(Upgrades.UNBUILT.has(c), "rolled %s" % Upgrades.key(c))
 
 
-## While LODESTAR is unbuilt, an ARCANE BOLT wizard who holds THE MAGICIAN keeps no arcana slot for THE STAR.
+## A road on the shelf (Upgrades.UNBUILT) keeps no arcana slot; the shelf is empty since LODESTAR (job C3) and DIES
+## IRAE (job C5) were built, so both roads now keep the last slot of a wizard who holds THE MAGICIAN and THE CHARIOT:
+## for THE STAR beside ARCANE BOLT, for JUDGEMENT beside CHAIN LIGHTNING.
 func test_an_unbuilt_row_keeps_no_slot() -> void:
-	var lv := {Upgrades.W_ARCANE: 1, Upgrades.QUICK: 1, Upgrades.SWIFT: 1}
-	assert_true(Upgrades.available(lv, Upgrades.WISDOM, Upgrades.SLOTS_EARLY), "the last arcana slot is kept for THE STAR")
-	assert_true(Upgrades.available(lv, Upgrades.POWER, Upgrades.SLOTS_EARLY))
+	assert_true(Upgrades.UNBUILT.is_empty(), "no row is left on the shelf")
+	for road: Array in [[Upgrades.W_ARCANE, Upgrades.STAR], [Upgrades.W_STORM, Upgrades.LIFE]]:
+		var kept := {int(road[0]): 1, Upgrades.QUICK: 1, Upgrades.SWIFT: 1}
+		var name := Upgrades.key(int(road[1]))
+		assert_false(Upgrades.available(kept, Upgrades.WISDOM, Upgrades.SLOTS_EARLY), "the last arcana slot is kept for " + name)
+		assert_true(Upgrades.available(kept, int(road[1]), Upgrades.SLOTS_EARLY), name)
 
 
 func test_an_unbuilt_spell_given_by_force_casts_nothing() -> void:
