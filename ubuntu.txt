@@ -1,5 +1,5 @@
-STATION machine=ubuntu time=2026-11-28T11:23Z commit=a76c2f5 took=2528s
+STATION machine=ubuntu time=2026-11-28T12:00Z commit=096f31d took=2092s
 JOB checks PASS
-JOB boss PASS seed7=WON@17:13 seed21=WON@17:47 seed33=WON@16:20 seed101=WON@16:39 seed102=WON@16:10
-JOB golden INFO GOLDEN same seeds=2 against 8f25702fc41a2055a516358e8077495f680bc6db since 8f25702
+JOB boss PASS seed7=WON@16:20 seed21=WON@16:05 seed33=WON@16:16 seed101=WON@16:00 seed102=WON@16:45
+JOB golden INFO GOLDEN changed seeds=2 of 2 against a76c2f55ff27d9fe632186522ec74c9069fbca88 since a76c2f5
 STATION PASS jobs=3 failed=0 skipped=0
