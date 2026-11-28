@@ -18,30 +18,58 @@ func test_levels_get_stronger() -> void:
 			assert_true(Spells.count(sp, lv, 0) >= Spells.count(sp, lv - 1, 0), "%s count drops at %d" % [Spells.spell_name(sp), lv])
 
 
+## Every evolution, of either id, beats its spell's level 5 on worth a second (_worth). A second evolution is checked
+## once its row is built (off Upgrades.UNBUILT: LODESTAR and DIES IRAE tie level 5 until their jobs add their worth
+## to _extra_worth); a first evolution is checked built or not, as it always was.
 func test_evolution_beats_max_level() -> void:
+	var checked := 0
 	for sp: int in range(Spells.COUNT):
-		if not Spells.has_evolution(sp):
-			continue
-		var top: float = Spells.damage(sp, Spells.MAX_LEVEL, 0) * Spells.count(sp, Spells.MAX_LEVEL, 0) / Spells.cooldown(sp, Spells.MAX_LEVEL, 0)
-		var evo: float = Spells.damage(sp, 0, 1) * Spells.count(sp, 0, 1) / Spells.cooldown(sp, 0, 1)
-		assert_true(evo > top, "%s evolution %.1f dps-ish is not above level 5's %.1f" % [Spells.spell_name(sp), evo, top])
+		var top := _worth(sp, Spells.MAX_LEVEL, 0)
+		for evo: int in range(1, Spells.evolutions(sp) + 1):
+			if evo > 1 and Upgrades.UNBUILT.has(Upgrades.evo_entry(sp, evo)):
+				continue
+			var worth := _worth(sp, 0, evo)
+			assert_true(worth > top, "%s %.1f dps-ish is not above %s's level 5 %.1f" % [str(Spells.evo_row(sp, evo)["name"]),
+				worth, Spells.spell_name(sp), top])
+			checked += 1
+	assert_true(checked >= 11, "only %d evolutions checked" % checked)
 
 
+## What `sp` deals a second on paper at `lv` (or as evolution `evo`): damage x count / cooldown, plus the worth its
+## evolution's row adds beyond its casts (_extra_worth).
+static func _worth(sp: int, lv: int, evo: int) -> float:
+	return Spells.damage(sp, lv, evo) * Spells.count(sp, lv, evo) / Spells.cooldown(sp, lv, evo) + _extra_worth(sp, evo)
+
+
+## The worth a second an evolution's row adds that damage x count / cooldown does not see: GREEK FIRE's patches (n a
+## cast, each burning patch_dmg every patch_tick for patch_life on a foe standing in it) and WINTER VEIL's mist
+## (veil_dmg every veil_tick on each foe inside); 0 for every other row. A second evolution built later adds its keys.
+static func _extra_worth(sp: int, evo: int) -> float:
+	var row := Spells.evo_row(sp, evo)
+	if row.has("patch_dmg"):
+		return float(row["n"]) * float(row["patch_dmg"]) * float(row["patch_life"]) / float(row["patch_tick"]) / float(row["cd"])
+	if row.has("veil_dmg"):
+		return float(row["veil_dmg"]) / float(row["veil_tick"])
+	return 0.0
+
+
+## The catalog and Spells agree on every spell and every evolution of either id (its catalog row, built or not, is
+## the evolution's in id order: its name, its description, its partner arcana and its requirements).
 func test_catalog_matches_spells() -> void:
 	for sp: int in range(Spells.COUNT):
 		var w: int = Upgrades.weapon_entry(sp)
-		var e: int = Upgrades.evo_entry(sp)
 		assert_true(Upgrades.is_weapon(w))
 		assert_eq(Upgrades.display_name(w), Spells.spell_name(sp))
 		assert_eq(Upgrades.max_level(w), Spells.MAX_LEVEL)
+		assert_eq(Upgrades.evo_rows(sp).size(), Spells.evolutions(sp), Spells.spell_name(sp) + ": catalog rows and evolution rows")
 		if not Spells.has_evolution(sp):
-			assert_eq(e, -1, Spells.spell_name(sp) + " has an evolution row but no EVOS row")
+			assert_eq(Upgrades.evo_entry(sp), -1, Spells.spell_name(sp) + " has an evolution row but no EVOS row")
 			continue
-		assert_true(Upgrades.is_evolution(e))
-		assert_eq(Upgrades.display_name(e), str(Spells.EVOS[sp]["name"]))
-		assert_eq(Upgrades.description(e), str(Spells.EVOS[sp]["desc"]))
 		for evo: int in range(1, Spells.evolutions(sp) + 1):
 			var ee: int = Upgrades.evo_entry(sp, evo)
+			assert_true(Upgrades.is_evolution(ee), "%s evolution %d" % [Spells.spell_name(sp), evo])
+			assert_eq(Upgrades.evo_id(ee), evo)
+			assert_eq(Upgrades.spell_of(ee), sp)
 			var row := Spells.evo_row(sp, evo)
 			assert_eq(Upgrades.display_name(ee), str(row["name"]))
 			assert_eq(Upgrades.description(ee), str(row["desc"]))

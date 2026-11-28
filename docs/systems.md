@@ -709,9 +709,10 @@ the deeds parts of `profile.gd`, `Sanctum.DEEDS` and `sanctum_view.gd`, `results
   MAGICIAN, since a slot filled early is one STRENGTH or a pair's arcana cannot have. Measured (two casual bots, 100
   runs each on GitHub, seeds 1-100): main won 82; with both dealt and tastes star 36 / empress 40, 56; with both
   dealt and never taken, 69. A card that completes no pair thins the hands, and the deck grows all through stage 3:
-  the balance pass tunes for it with the numbers in hand. Not built yet: their D rows, and THE STAR's S row
-  (`sim_horde` with four wizards holding THE STAR II went over the step budget on the bone and vigil loadouts in the
-  A4 cost review, because `_place_circles` searches every candidate's cluster again for each extra circle). Unlocks
+  the balance pass tunes for it with the numbers in hand. Not built yet: their D rows, and THE STAR's S row on the
+  bone loadout (`sim_horde` with four wizards holding THE STAR II went over the step budget on the bone and vigil
+  loadouts in the A4 cost review; job C4 made `_place_circles` count once a cast and built the vigil row,
+  `horde_vigil_star2_4p`). Unlocks
   (content list § 39) are not built: THE STAR opens with the deed LEVEL_5, which is not in `Achievements.LIST` yet,
   so every profile has her; THE EMPRESS opens only with THE DUELLIST'S DECK (`Profile.OPENS` `deck_blades`, on
   `Profile.UNBUILT`), so every real profile locks her (`locked_rows`, `World.apply_meta`) until the job that sells
@@ -791,6 +792,49 @@ the deeds parts of `profile.gd`, `Sanctum.DEEDS` and `sanctum_view.gd`, `results
 - Unlocks: THE WITCH'S DECK (`deck_hex`) is still on `Profile.UNBUILT`, so every real profile locks HEX and THE
   DEVIL (`locked_rows`), and EVIL EYE with them, until the job that sells the deck; scripted runs, bots and tools
   deal them. Tests: `tests/unit/test_cast_hex.gd`.
+
+## GREEK FIRE and WINTER VEIL (stage 3, job C4: the circle kinds FIRE and VEIL)
+- Rows. GREEK FIRE (`Upgrades.E_GREEK` 39, `e_greek`) is FIREBALL's second evolution, with STRENGTH; WINTER VEIL
+  (`E_VEIL` 40, `e_veil`) is FROST FAN's, with THE HIGH PRIESTESS. Both are off `Upgrades.UNBUILT`. GREEK FIRE is
+  dealt in play; WINTER VEIL waits for THE HIGH PRIESTESS (unbuilt: nobody holds her, so its pair is never complete),
+  and until then only `WorldGrants.give` reaches it (tests, the coverage robot). Either road of a spell shuts the
+  other (`Upgrades.evo_shut`). Numbers: `Spells.EVOS2`, content list § 2.
+- Circle kinds. `World.Rune.kind` (the snapshot rune row's `R_KIND` column, which it already had) adds
+  `Spells.CIRCLE_FIRE` 2 and `CIRCLE_VEIL` 3 to the rune circle (0) and the light (1). `Rune.tick_every` is a
+  circle's beat (`Spells.RUNE_TICK` for a rune and a light, `patch_tick`, `veil_tick`): every circle ticks first at
+  `Spells.RUNE_ARM` and then each `tick_every`. A tick is credited to the spell (`_circle_source`: FIRE to FIREBALL,
+  VEIL to FROST FAN), as all of an evolution's damage is. `EV_RUNE`'s `b` is `slot + Spells.evo_bits(evo) + 16 x
+  kind`; the arena reads the kind as `b >> 4`.
+- GREEK FIRE's patch. `WorldCastBolts._explode` calls `WorldCastCircles._lay_patch` once a blast, after the blast
+  hits: a FIRE circle where the ball burst (kept `CIRCLE_EDGE` px inside the arena, like every circle) of `patch_r`
+  x THE EMPRESS read at the blast (her card taken later widens no patch), `patch_dmg` each `patch_tick` for
+  `patch_life`. It burns what stands in it (a rune's test: within r plus half the foe), never pulls, is never merged
+  or capped, and burns on for a seat that left. A row without `patch_r` (a plain FIREBALL, THUNDERFIRE) lays none.
+  THE EMPRESS is credited once a cast by `_cast` (`_has_area` sees FIREBALL's blast), never by a patch.
+- WINTER VEIL's mist. The fan keeps FROST FAN's level-5 numbers. `_update_runes` keeps one VEIL circle on each
+  wizard who stands (alive, not down) and wears the veil, in the pass every circle already takes: its place is hers
+  and its radius `veil_r` x THE EMPRESS, both read each step, and its life is INF. When she falls, dies alone, leaves
+  or no longer wears it, its life is set to its age (the step's filter takes it); one is laid again, ticking from the
+  next step, when she stands with the veil and has none. Each `veil_tick` every foe in it is hit as by a shard
+  (`WorldCastBolts._frost_hit`: FROST FAN's own slow, 1.8 s, which overwrites a longer one, as the fan's does) for
+  `veil_dmg`; THE EMPRESS is credited once a tick while she widens it. A step with nobody wearing it pays a lookup a
+  wizard and a kind test a circle.
+- `_place_circles`' cost (§ The cast hooks: THE STAR II on the vigil loadout went over the step budget). Each
+  candidate's cluster is counted once a cast and the counts reused for every circle of the cast; the circles placed
+  are the same (`test_a_cast_places_the_circles_it_always_did` checks their places against the old search over eight
+  seeds, counts 1 to 6, THE EMPRESS, entering and faded foes). `sim_horde` has the row `horde_vigil_star2_4p` (four
+  wizards holding THE STAR II on the vigil loadout) inside the budget. THE STAR II on the bone loadout is still no row.
+- Looks (`ArenaDrawWorld._draw_fire`, `_draw_veil`; `_circle_tick` gives each its own flare beat). A patch: burnt
+  floor under a glow of embers, tongues of flame on a sunflower spiral (lower as it burns down), sparks rising and
+  embers flickering round its edge. A mist, drawn at her place as the view eases it: pale rime under her, a cold
+  glow, wisps turning, snow falling, a frost ring with rime growing in from it and ice crystals turning on it. Their
+  `EV_RUNE` (`ArenaEvents`): a ring of flame, a burst of embers and the candle's sound pitched low; a ring of frost,
+  a burst of snow and the fan's sound pitched low. The motes a circle sheds (`ArenaDrawFx._emit_trails`) start gold
+  and fade to its colour; a mist's rise round her as she is drawn, white fading to ice.
+- Bots. `SmashBot.PICK_PRIORITY` puts each second road after its spell's first (`E_FIRE`, `E_GREEK`, `E_FROST`,
+  `E_VEIL`); a veteran's `_plan_target` follows the road she is nearest, the first on a tie. No stance rule: the
+  patch lies where her fireballs burst and the mist goes with her. Tests: `tests/unit/test_cast_greek_veil.gd`;
+  `test_spells.gd` reads both evolution ids of every spell.
 
 ## The Reading (stage 3, job R1: the rows and the values path)
 - `Readings` (`game/logic/readings.gd`, pure, the data file for the Reading's numbers): `ROWS` is the sixteen Minor Arcana of `docs/content_list.md` § 42 as `[key, name, words, party only, values]`. `deal(rng, open, seats, n)` draws n different open rows with its own rng (a PARTY card only for two seats or more, never a row of `UNBUILT`); `vote(votes, seats)` gives the hand index a table keeps (most votes, seat 1 breaks a tie, -1 abstains, nobody keeps 0).

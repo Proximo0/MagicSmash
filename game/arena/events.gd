@@ -82,10 +82,21 @@ static func _handle_events(a: Arena, evs: Array) -> void:
 				Sfx.play("explode", -9.0, 1.4, 0.08)
 			World.EV_RUNE:
 				# ev[4]: the caster's slot, + Spells.evo_bits(id), +16 x the circle's kind (a candle lights quietly).
-				# Id 2 rings and sounds as id 1 until a later job gives it a look of its own.
+				# GREEK FIRE's patch catches with a soft fwoomp: a ring of flame out to its edge and embers thrown up.
+				# WINTER VEIL's mist settles on her with a glassy chime: a ring of frost out to its edge and snow.
 				var evo := Spells.bits_evo(int(ev[4])) > 0
-				if int(ev[4]) >> 4 == Spells.CIRCLE_CANDLE:
+				var kind := int(ev[4]) >> 4
+				if kind == Spells.CIRCLE_CANDLE:
 					a.fx.ring(pos, float(ev[3]) * 0.4, float(ev[3]), 0.3, ArenaDrawFx._spell_color(a, World.SP_CANDLE, 0), 1.0)
+				elif kind == Spells.CIRCLE_FIRE:
+					a.fx.ring(pos, float(ev[3]) * 0.35, float(ev[3]), 0.3, ArenaDrawWorld.FIRE_PAL[1], 1.0)
+					a.fx.burst(pos, 7, float(ev[3]) * 1.6, 0.5, 1.0, ArenaDrawWorld.FIRE_PAL[0], ArenaDrawWorld.FIRE_PAL[3], true, -40.0)
+					Sfx.play("candle", -5.0, a._fx_rng.randf_range(0.7, 0.8), 0.07)
+				elif kind == Spells.CIRCLE_VEIL:
+					var ice: Color = a.SPELL_COLORS[World.SP_FROST]
+					a.fx.ring(pos, float(ev[3]) * 0.2, float(ev[3]), 0.5, ice, 1.0)
+					a.fx.burst(pos, 14, float(ev[3]) * 1.4, 0.8, 1.0, Color.WHITE, ice, true, 12.0)
+					Sfx.play("shoot_frost", -3.0, 0.6, 0.2)
 				else:
 					var rc := ArenaDrawFx._spell_color(a, World.SP_RUNE, 0)
 					a.fx.ring(pos, float(ev[3]) * 0.4, float(ev[3]), 0.3, a.SEAL_WHITE if evo else rc, 1.0)

@@ -170,6 +170,7 @@ static func _explode(w: World, s: World.Shot) -> void:
 		var d = e.pos.distance_to(s.pos)
 		if d < radius + e.r:
 			WorldEnemies._damage_enemy(w, e, s.dmg + bonus * (1.0 - d / reach), s.owner, (e.pos - s.pos).normalized() * Spells.BLAST_KNOCK)
+	WorldCastCircles._lay_patch(w, s)
 	var jumps := int(Spells.evo_value(s.spell, "chain", s.evo, 0.0))
 	if jumps > 0:
 		var tgt := WorldCasting._nearest_enemy(w, s.pos, Spells.CHAIN_JUMP_RANGE)
