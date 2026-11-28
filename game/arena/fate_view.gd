@@ -286,6 +286,16 @@ static func _after_reel_music(boss_f: float, act_music: String) -> String:
 
 ## A chest item's picture on its reveal box, px (the box is 19 tall).
 const LOOT_ICON := 16
+## Item names a second on a spinning chest reel.
+const REEL_NAME_RATE := 9.0
+
+
+## The width of the longest item name, px: a spinning reel's box is that wide.
+static func _widest_item_name() -> float:
+	var w := 0.0
+	for i in Loot.count():
+		w = maxf(w, PixelFont.text_width(Loot.item_name(i), 1))
+	return w
 
 
 ## Chest reels over the wizard who opened them: tier names spin, then the item shows in its tier's colour.
@@ -298,11 +308,17 @@ static func _draw_reveals(a: Arena, ci: CanvasItem, dark: Color) -> void:
 		if tier == Loot.ULTRA and not spinning:
 			col = col.lerp(Color.WHITE, 0.5 + 0.5 * sin(a.time * 12.0))
 		var label: String = Loot.RARITY_NAMES[tier]
-		var title: String = "?????" if spinning else Loot.item_name(r.item)
+		# While the reel spins, the item names roll past like the tier names (a slot machine's drum, never "?????");
+		# the box keeps the widest name's width so it does not jitter.
+		var title: String = Loot.item_name((int(r.t * REEL_NAME_RATE) + int(r.slot) * 3) % Loot.count()) if spinning \
+				else Loot.item_name(r.item)
 		# The item's own picture (`icons/loot_<key>`) sits at the left of the box once the reel has stopped.
 		var mark: Texture2D = null if spinning else Still.icon(Still.loot_icon(int(r.item)), LOOT_ICON)
 		var pad: float = LOOT_ICON + 3.0 if mark != null else 0.0
-		var w: float = maxf(PixelFont.text_width(label, 1), PixelFont.text_width(title, 1)) + 8.0 + pad
+		var title_w: float = _widest_item_name() if spinning else PixelFont.text_width(title, 1)
+		var w: float = maxf(PixelFont.text_width(label, 1), title_w) + 8.0 + pad
+		# The box stays on screen: a wizard at the edge opens a chest whose name would run off it.
+		at.x = clampf(at.x, w / 2.0 + 2.0, G.SCREEN.x - w / 2.0 - 2.0)
 		var box := Rect2((at - Vector2(w / 2.0, 9)).floor(), Vector2(w, 19))
 		ci.draw_rect(box, Color(0.04, 0.0, 0.1, 0.85))
 		ci.draw_rect(box, col, false, 1.0)
