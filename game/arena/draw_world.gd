@@ -572,12 +572,14 @@ static func _draw_player(a: Arena, ci: CanvasItem, p: Dictionary) -> void:
 		_draw_staff(a, ci, grip, tip, slot)
 	# A soft dark backing, so a wizard standing in a blast or a cloud of smoke still stands out of it.
 	Sprites.glow(ci, p.pos + Vector2(0, -10), 15.0, WIZ_BACKING)
+	ArenaDrawFx.draw_devil_halo(a, ci, p)
 	# The halo: a rim in the wizard's colour round the sprite's own outline, and a dark line round that, so the
 	# wizard stands out of any crowd or floor.
 	Sprites.draw_at(ci, key + "~", feet + Vector2(0, SpritesWizards.HALO), flip, false, G.player_color(slot).lerp(Color.WHITE, 0.3))
 	Sprites.draw_at(ci, key, feet, flip, p.flash > 0.0)
 	if dirkey != "up":
 		_draw_staff(a, ci, grip, tip, slot)
+	ArenaDrawFx.draw_devil_fire(a, ci, p)
 
 
 ## A wizard drawn from her one still picture: the seat's ring under her feet (the pip over her stays), the soft
@@ -589,11 +591,13 @@ static func _draw_player_still(a: Arena, ci: CanvasItem, p: Dictionary, still: S
 		for gi in range(2, p.ghosts.size(), 2):
 			Still.draw(ci, still, p.ghosts[gi] + Vector2(0, 1), facing, t, true, Color(0.56, 0.89, 1.0, 0.35 - gi * 0.035))
 	Sprites.glow(ci, p.pos + Vector2(0, -10), 15.0, WIZ_BACKING)
+	ArenaDrawFx.draw_devil_halo(a, ci, p)
 	Sprites.draw_mid(ci, "wiz_ring", feet + Vector2(0, -1), Color(G.player_color(slot).lerp(Color.WHITE, 0.3), Still.RING_ALPHA))
 	var rim := G.player_color(slot).lerp(Color.WHITE, 0.3)
 	var fade := RIM_AI_ALPHA if bool(p.get("ai", false)) else 1.0
 	Still.draw_rim(ci, still, feet, facing, t, bool(p.moving), Color(rim, fade), Color(Sprites.OUTLINE, fade))
 	Still.draw(ci, still, feet, facing, t, bool(p.moving), Color.WHITE, p.flash > 0.0)
+	ArenaDrawFx.draw_devil_fire(a, ci, p)
 
 
 ## A wizard's staff: a wooden shaft through the grip with a short butt behind it and a gold band under the head,
