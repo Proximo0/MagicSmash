@@ -5,4 +5,4 @@
 2026-11-26 busy_h=24.04 idle_h=0.00 lane_h=24.04 lanes=1
 2026-11-27 busy_h=22.78 idle_h=0.56 lane_h=22.77 lanes=1
 2026-11-28 busy_h=23.45 idle_h=0.40 lane_h=14.25 lanes=1
-2026-11-29 busy_h=3.41 idle_h=0.18 lane_h=3.41 lanes=1
+2026-11-29 busy_h=4.25 idle_h=0.36 lane_h=4.25 lanes=1
