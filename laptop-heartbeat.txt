@@ -1,1 +1,1 @@
-HEARTBEAT machine=laptop time=2026-11-30T13:13Z disk_free_gb=12 lanes_busy=0/2 free_mb=344 last_skip="needs 600 MB free RAM, only 387 MB free"
+HEARTBEAT machine=laptop time=2026-11-30T13:47Z disk_free_gb=12 lanes_busy=0/2 free_mb=367 last_skip="needs 600 MB free RAM, only 339 MB free"
