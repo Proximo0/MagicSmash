@@ -1,1 +1,1 @@
-machine=laptop time=1795957275 status=INFO passes=21 commit=32a1ee072e7b fails=0
+machine=laptop time=1796114576 status=FAIL passes=22 commit=32a1ee072e7b fails=1
