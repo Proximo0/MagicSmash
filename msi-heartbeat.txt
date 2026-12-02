@@ -1,1 +1,1 @@
-HEARTBEAT machine=msi time=2026-12-02T01:56Z disk_free_gb=293 lanes_busy=8/10 free_mb=6409
+HEARTBEAT machine=msi time=2026-12-02T02:27Z disk_free_gb=293 lanes_busy=0/10 free_mb=1298 last_skip="needs 600 MB free RAM, only 567 MB free (1167 MB less what lanes just started)"
