@@ -26,6 +26,9 @@ simscale: heatherspc 20
 # The longest one bot shard may run in `checks` (check_all.sh BOT_LIMIT), seconds: one line "botlimit: <machine> N" (without one:
 # 240). heatherspc: the two 30-second shards (heroes, again) did not finish in 240 s beside three other Godot processes (28 Nov 2026).
 botlimit: heatherspc 900
+# ubuntu (4 cores, 3 queue lanes beside checks, boss and golden while the other three PCs are off): six bot shards
+# stopped at 240 s on 4 Dec 2026 (23bf2bf) while GitHub's ran the same shards green.
+botlimit: ubuntu 900
 lanes: msi 10
 lanes: laptop 2
 lanes: heatherspc 1
