@@ -327,6 +327,23 @@ func test_two_of_cups_each_heart_of_a_hit_asks_again() -> void:
 	assert_eq([plain.players[0].hp, plain.players[1].hp], [2, 5])
 
 
+func test_two_of_cups_never_takes_a_givers_last_heart() -> void:
+	# A two-heart hit on a wizard of 1 beside one of 1: the first heart is hers (a tie); the second would leave the
+	# other at 0 hearts and standing, so it is hers too, and she falls.
+	var w := _bond_world(1, 1)
+	w.hurt_player(w.players[0], 2)
+	assert_true(w.players[0].down, "she falls")
+	assert_eq(w.players[1].hp, 1, "the other keeps her last heart")
+	assert_true(w.players[1].alive and not w.players[1].down)
+	assert_eq(_shows(w.take_events(), Readings.SHOW_BOND).size(), 0, "no heart flew")
+	# A giver of 2 gives one heart of a three-heart hit and keeps the other.
+	var g := _bond_world(1, 2)
+	g.hurt_player(g.players[0], 3)
+	assert_eq(g.players[1].hp, 1, "she gives one and keeps one")
+	assert_true(g.players[0].down, "the hit falls the one it struck")
+	assert_eq(_shows(g.take_events(), Readings.SHOW_BOND).size(), 1)
+
+
 # ------------------------------------------------------------ FIVE OF CUPS ---
 func test_five_of_cups_drops_no_potions() -> void:
 	var w := _world("r_cups_5")

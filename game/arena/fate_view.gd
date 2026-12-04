@@ -12,6 +12,32 @@ const ARRIVE_PIC := Vector2i(80, 120)
 const ARRIVE_Y := 134.0
 ## The arrival on show: {group, key, name, color, t0}, empty when none.
 static var _arrive := {}
+## The acts' colours (ACT I, II, III): the act card's and a run minute's banner's.
+const ACT_INK: Array = [Color("8bdcff"), Color("ff8a2a"), Color("ffd94d")]
+## A run minute's banner (minute_banner): the omen's scale and how long it holds, s.
+const MINUTE_SCALE := 2
+const MINUTE_SECS := 2.6
+## Its layout in the band, px from the banner's `y`: the omen's top over a line and alone, the line's top, and the floor
+## the new foes stand on (the band's bottom rule is at y + 35).
+const OMEN_TITLE_Y := 3.0
+const OMEN_ALONE_Y := 7.0
+const OMEN_LINE_Y := 21.0
+const OMEN_FLOOR_Y := 34.0
+## The gap between the omen's words and its new foes and between two foes, a foe's width when its sprite is not built,
+## and the least margin each side of the screen, px.
+const FOES_PAD := 12.0
+const FOE_GAP := 6.0
+const OMEN_FOE_W := 16.0
+## Where a foe's sprite is drawn again as a silhouette in the banner's ink, its 1 px rim.
+const OMEN_RIM: Array[Vector2] = [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]
+const OMEN_MARGIN := 12.0
+## The line's ink, the mark between its parts, and how many minutes ahead a boss is told when no foe is new.
+const OMEN_INK := Color("fff6e0")
+const OMEN_SEP := "  -  "
+const OMEN_BOSS_AHEAD := 2
+## The final boss's ink and the Lich's (their banners', ArenaEvents).
+const ARCHLICH_INK := Color("ff4df2")
+const LICH_INK := Color("ff4d6a")
 
 
 ## Run time as M:SS.
@@ -418,17 +444,173 @@ static func _draw_reveals(a: Arena, ci: CanvasItem, dark: Color) -> void:
 
 ## Shows a banner now, or after the one on screen when `wait` is set.
 static func _banner(a: Arena, text: String, sub: String, color: Color, dur: float, wait: bool = false) -> void:
-	var b := {"text": text, "sub": sub, "t": dur, "max": dur, "color": color, "act": ""}
+	_put_banner(a, {"text": text, "sub": sub, "t": dur, "max": dur, "color": color, "act": ""}, wait)
+
+
+## Shows banner `b` now, or after the banners up and queued when `wait`.
+static func _put_banner(a: Arena, b: Dictionary, wait: bool) -> void:
 	if wait and (a.banner.t > 0.0 or not a._banner_queue.is_empty()):
 		a._banner_queue.append(b)
 	else:
 		a.banner = b
 
 
+## A run minute's banner (ArenaEvents, EV_WAVE from minute 2; a boss's minute keeps its act card): the minute's omen,
+## the new foes and the near boss (minute_words), in the act's colour. It waits for a banner up.
+static func minute_banner(a: Arena, w: int) -> void:
+	var sched: Array = a.world.schedule if a.world != null else Bosses.SCHEDULE
+	var words := minute_words(w, sched, ArenaHud.reading_key(a), a.world.tune.new_kinds if a.world != null else 1.0)
+	omen_banner(a, words.text, words.line, ACT_INK[clampi(Lore.act_of(w - 1), 0, 2)], words.foes)
+
+
+## Shows an omen's banner after the banners up, for MINUTE_SECS (_draw_omen): `text` at MINUTE_SCALE in `color`, `line`
+## ([[words, colour], ...]) under it and `foes` (Bestiary types) standing after the words. A run minute's, Overtime's.
+static func omen_banner(a: Arena, text: String, line: Array, color: Color, foes: Array[int] = []) -> void:
+	_put_banner(a, {"text": text, "sub": "", "line": line, "foes": foes, "t": MINUTE_SECS, "max": MINUTE_SECS,
+		"color": color, "act": ""}, true)
+
+
+## Minute `w`'s banner words: {text: the omen (Lore.minute_line), foes: the kinds that first come since the last minute
+## banner (Bestiary.new_kinds_between; a boss's minute has none of its own), line: [[words, colour], ...] under the
+## omen}. The line names the new foes, and the next boss of `sched` when he comes at this minute's end, or within
+## OMEN_BOSS_AHEAD minutes when no foe is new. Under TEN OF SWORDS (`reading`) its blades are no news at 12:00.
+static func minute_words(w: int, sched: Array, reading: String, new_kinds: float = 1.0) -> Dictionary:
+	var since := w - 1
+	while since > 1 and Bosses.due((since - 2) * Bestiary.RUN_MINUTE, (since - 1) * Bestiary.RUN_MINUTE, sched) >= 0:
+		since -= 1
+	var foes := Bestiary.new_kinds_between(since, w, new_kinds)
+	if reading == "r_swords_10":
+		foes.erase(Bestiary.SWORDS)
+	var line: Array = []
+	if not foes.is_empty():
+		var names: PackedStringArray = []
+		for t: int in foes:
+			names.append(EnemyView.NAMES[t])
+		line.append([("NEW FOE: " if foes.size() == 1 else "NEW FOES: ") + ", ".join(names), OMEN_INK])
+	var boss := _near_boss(w, sched, 1 if not foes.is_empty() else OMEN_BOSS_AHEAD)
+	if not boss.is_empty():
+		line.append(boss)
+	return {"text": Lore.minute_line(w - 1), "foes": foes, "line": line}
+
+
+## [words, colour] for the first boss of `sched` after minute `w` starts, when he comes within `ahead` minutes of its
+## start; [] when none does.
+static func _near_boss(w: int, sched: Array, ahead: int) -> Array:
+	var start := (w - 1) * Bestiary.RUN_MINUTE
+	for row: Array in sched:
+		var at: float = row[0]
+		if at <= start:
+			continue
+		if at > start + ahead * Bestiary.RUN_MINUTE:
+			return []
+		var type := int(row[1])
+		var who: String = EnemyView.NAMES[type]
+		var ink := OMEN_INK
+		if bool(row[2]):
+			who = Lore.ARCHLICH_TITLE
+			ink = ARCHLICH_INK
+		elif ArenaDrawBoss.ARRIVALS.has(type):
+			who = ArenaDrawBoss.ARRIVALS[type][0]
+			ink = ArenaDrawBoss.ARRIVALS[type][2]
+		elif type == Bestiary.LICH:
+			who = "THE LICH LORD"
+			ink = LICH_INK
+		return [who + " COMES AT " + _clock(at), ink]
+	return []
+
+
+## The banner in the band (ArenaHud, y 88 to 132; `y` is the title's top, `slide` its slide in or out): the title at 3x
+## and its line, or a run minute's omen (_draw_omen).
+static func _draw_banner(a: Arena, ci: CanvasItem, dark: Color, y: float, slide: float) -> void:
+	var b: Dictionary = a.banner
+	ci.draw_rect(Rect2(0 + slide, y - 8, 480, 44), Color(0.04, 0.0, 0.1, 0.6))
+	ci.draw_rect(Rect2(0 + slide, y - 8, 480, 1), b.color)
+	ci.draw_rect(Rect2(0 + slide, y + 35, 480, 1), b.color)
+	if b.has("foes"):
+		_draw_omen(a, ci, dark, y, slide)
+		return
+	var tw := PixelFont.text_width(b.text, 3)
+	PixelFont.draw_gradient(ci, b.text, Vector2(240 - tw / 2.0 + slide, y), 3, Color.WHITE, b.color, a.time * 6.0, 1.5)
+	PixelFont.draw_centered(ci, b.sub, 240 + slide, y + 25, 1, OMEN_INK, dark)
+
+
+## A run minute's omen: its words at MINUTE_SCALE over its line (the parts in their colours, OMEN_SEP between), and
+## after them the new foes, walking in place on the band's floor and facing the words. The whole is centred.
+static func _draw_omen(a: Arena, ci: CanvasItem, dark: Color, y: float, slide: float) -> void:
+	var b: Dictionary = a.banner
+	var line: Array = b.line
+	var tw := PixelFont.text_width(b.text, MINUTE_SCALE)
+	var lw := _omen_line_width(line)
+	var words := float(maxi(tw, lw))
+	var left := roundf(240.0 - omen_width(b) / 2.0 + slide)
+	var mid := left + words / 2.0
+	var ty := y + (OMEN_TITLE_Y if not line.is_empty() else OMEN_ALONE_Y)
+	PixelFont.draw_gradient(ci, b.text, Vector2(roundf(mid - tw / 2.0), ty), MINUTE_SCALE, Color.WHITE, b.color,
+		a.time * 6.0, 1.0)
+	var x := roundf(mid - lw / 2.0)
+	for i in line.size():
+		if i > 0:
+			PixelFont.draw(ci, OMEN_SEP, Vector2(x, y + OMEN_LINE_Y), 1, b.color, dark)
+			x += PixelFont.text_width(OMEN_SEP)
+		var part: Array = line[i]
+		PixelFont.draw(ci, String(part[0]), Vector2(x, y + OMEN_LINE_Y), 1, part[1] as Color, dark)
+		x += PixelFont.text_width(String(part[0]))
+	var fx := left + words + FOES_PAD
+	for t: int in b.foes:
+		var fw := _foe_width(t)
+		_draw_foe(ci, t, Vector2(roundf(fx + fw / 2.0), y + OMEN_FLOOR_Y), a.time, b.color, dark)
+		fx += fw + FOE_GAP
+
+
+## The width of a minute banner's omen, line and foes as _draw_omen lays them out, px.
+static func omen_width(b: Dictionary) -> float:
+	var words := float(maxi(PixelFont.text_width(b.text, MINUTE_SCALE), _omen_line_width(b.line)))
+	var foes: Array = b.foes
+	if foes.is_empty():
+		return words
+	var fw := FOES_PAD + FOE_GAP * (foes.size() - 1)
+	for t: int in foes:
+		fw += _foe_width(t)
+	return words + fw
+
+
+static func _omen_line_width(line: Array) -> int:
+	var w := PixelFont.text_width(OMEN_SEP) * maxi(0, line.size() - 1)
+	for part: Array in line:
+		w += PixelFont.text_width(String(part[0]))
+	return w
+
+
+## A foe's width as the banner draws it: its still picture's, or its first frame's (OMEN_FOE_W while the sprites are
+## not built, as in a test).
+static func _foe_width(type: int) -> float:
+	var nm := Still.enemy_name(type)
+	if not nm.is_empty():
+		var tex := Art.tex(Still.GROUP, nm)
+		if tex != null:
+			return tex.get_size().x
+	var r := Sprites.region(EnemyView.KEYS[type][0])
+	return r.size.x if r.size.x > 0.0 else OMEN_FOE_W
+
+
+## A foe walking in place facing left, its feet on `feet`, with a 1 px rim of `rim` so it reads on any floor behind the
+## band: its still picture (Still.draw_rim, `dark` outside the rim), or its frames as the arena cycles them.
+static func _draw_foe(ci: CanvasItem, type: int, feet: Vector2, time: float, rim: Color, dark: Color) -> void:
+	var nm := Still.enemy_name(type)
+	if not nm.is_empty() and Still.draw_rim(ci, nm, feet, -1, time, true, rim, dark):
+		Still.draw(ci, nm, feet, -1, time, true)
+		return
+	var cyc: Array = EnemyView.KEYS[type]
+	var key: String = cyc[int(time * EnemyView.ANIM[type]) % cyc.size()]
+	for d: Vector2 in OMEN_RIM:
+		Sprites.draw_at(ci, key, feet + d, true, true, rim)
+	Sprites.draw_at(ci, key, feet, true)
+
+
 ## The card that opens an act: ACT II, its name and subtitle, with a gong.
 static func _act_card(a: Arena, n: int) -> void:
 	var b := {"text": Lore.act_name(n), "sub": Lore.act_subtitle(n), "t": 3.4, "max": 3.4,
-		"color": [Color("8bdcff"), Color("ff8a2a"), Color("ffd94d")][clampi(n, 0, 2)], "act": Lore.act_heading(n)}
+		"color": ACT_INK[clampi(n, 0, 2)], "act": Lore.act_heading(n)}
 	a._banner_queue.clear()
 	a.banner = b
 	Sfx.play("gong")
