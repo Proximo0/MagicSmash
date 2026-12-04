@@ -1038,7 +1038,7 @@ the deeds parts of `profile.gd`, `Sanctum.DEEDS` and `sanctum_view.gd`, `results
 - Flow: `Title._begin` (not in a scripted run) deals when `Profile.opened()` holds Reading rows; `Net.table_open` shows it, `Net.table_tick` runs it on the host and sends it (`_table_sync`) on a change and once a second; a guest votes with `_table_vote` (the host checks the seat is the sender's). When it is `DONE` the host sets `Net.reading` and starts the run. Nothing dealt: `Net.reading = ""` and the run starts as before. `--reading=<key>` and every scripted run skip the table.
 - Pictures: `ReadingCard` (`game/ui/reading_card.gd`) draws the face (114 x 140: name, the suit's painted card cropped in a window by its number, number and a hand-pixelled suit pip, up to 3 lines of 18 letters) and the 13 x 21 HUD card; `ReadingTableView` (`game/ui/reading_table.gd`) draws the table (an opaque cloth, an arrow and vote mark in each seat's colour, one yellow focus frame, each seat's own buttons with VOTE, count-down bar, the kept card's turn with halo, rays and sparks) and reads input (`left`/`right`, `confirm`, Y or + for the favour, a tap on a card).
 - HUD: `ArenaHud.reading_card` keeps the small card (suit pip and number) in the strip's middle column, read from the header's `W_READING`, its two-line label beside it (the block centred at x 234) only while the second seat's panel is empty (`reading_card_labelled`; otherwise the card stands alone at x 234, clear of that panel); `reading_reveal` waits for the act banner to leave, shows the kept card at the left (clear of the spawn) with YOUR READING and its words at 2x for 2.2 s, then flies it to the strip.
-- Not yet: the Daily Draw (one card, no vote); a guest that joins while the table is up sees no table (it joins the next run).
+- The Daily Draw's one card, dealt and not voted: § The Daily Draw. Not yet: a guest that joins while the table is up sees no table (it joins the next run).
 
 ## The Reading: Swords, Pentacles and the ladder (stage 3, job R2b)
 - The eight rows' rules (values in `Readings.ROWS`, numbers in `Tuning` "Readings"). Each is credited with
@@ -1120,3 +1120,90 @@ the deeds parts of `profile.gd`, `Sanctum.DEEDS` and `sanctum_view.gd`, `results
 - Scripted runs: the profile's satchels are emptied in memory (`Save._ready`, `Profile.clear_satchel`), `Save.satchel_seats` and `Save.begin_run` do nothing, so golden runs read none.
 - On screen (`ArenaDrawSatchel`, `game/arena/draw_satchel.gd`, state in the Arena's meta; pictures `SatchelArt`, `game/art/satchel_art.gd`: an icon per armour row drawn in a tier's colour, the ELIXIR's and the NOVA FLASK's flasks, the HUD's shield and gem): as her run starts a box over her for each thing she brought, her seat's tag first (P1 KEEPSAKE in prismatic letters, KEPT <TIER> and the piece, ELIXIR SAVES HER ONCE, NOVA FLASK +2 NOVAS, SIBYLLINE BOOK <her weapon> AT LEVEL n: `SHOW_BOOK`'s detail carries the weapon's row and level), one at a time once the act banner has gone, stacked where two seats' would meet, each with its burst and sound and its HUD mark lit. A worn keepsake: a soft aura in the prism's colours behind her and a 2 px rainbow ring turning round her feet (`under`, before her sprite), three twinkles taking turns on her (`glints`, after every wizard is drawn). The ELIXIR's drink: the flask breaks over her, she is held solid `STAND_SOLID` s (the hurt's blink does not hide her: `holds_solid`, asked by `ArenaDrawWorld`) in a green flash of her own picture, rings run out on her feet, green motes and the hearts it gave back rise on her, and her seat's FULL HEARTS over ELIXIR! at twice the size go up above the chest reel's place. On her HUD panel (`ArenaHud.satchel_marks`): the keepsake's gem with a twinkle, a kept piece's shield in its tier's colour, a waiting ELIXIR's flask; the FLASK's new pips, the BOOK's weapon and the refilled hearts framed for a moment.
 - Tools: `--autotest --satchel=keepsake:ward,focus@3,elixir/keepsake:might,novas,tome` (each human seat holds a hero with those pockets, `/` between seats, the last list for the seats after; `satchel_<kind>.png` a box up, `satchel_<kind>_p<n>.png` a later seat's of the same kind, `keepsake_glint.png` a twinkle at its brightest), `--hurt=SECONDS` (slot 0 takes a hit worth all her hearts: `elixir.png`, `elixir_after.png`), `--keep=ward@4,might@3/swift@2` (finds booked as the run ends, in memory; the other seats mark theirs KEPT) with `--keep-steps=R,L,K,U` (seat 0's presses, `results_keep_<n>.png` after each), `--shop` (THE SATCHEL's row in the shop at three prices: `shop_satchel*.png`). The coverage family `satchel` (`tests/bot/cover/satchel.gd`) deals each provision, a kept piece and a keepsake and proves its credit in a real run.
+
+## Boss phase rewards (stage 3, job B1: a gift at each new phase turn)
+- Rows (`docs/content_list.md` § 49, the first table). `Bosses.give_gifts(w, e, kind, moment)` from three phase
+  hooks: THE BONE CHANDELIER's `_snap` (THE WHEEL: `GIFT_POTION`, `AT_WHEEL`), THE GHOST WRITER's `_turn` (her page:
+  `GIFT_NOVA`, `AT_PAGE`) and THE ARCHLICH's `_arch_turn` to phase 2 (THE NINTH PAGE: `WorldPlayers.raise_fallen` first,
+  then `GIFT_NOVA`, `AT_NINTH`). The other moments are as built. A potion goes to each standing wizard and heals as a
+  potion does (`World.seal_potion_heal`, FAMINE's 1); none at all while THE HIEROPHANT holds (`no_potions`) or under
+  FIVE OF CUPS (`read_no_potions`). A nova charge goes to every wizard, the fallen and the just risen too.
+- Flight. Each gift is a `World.gifts` row `[seconds left, slot, kind, moment]` (hashed while any flies):
+  `Tuning.gift_flight` 0.7 s after it leaves the boss it lands (`Bosses._update_gifts`, every step) and acts: the heal
+  (not on a wizard who fell meanwhile) or `bombs + 1`, credited `gift_wheel` / `gift_page` / `gift_ninth`
+  (`Bosses.GIFT_KEYS`) by her slot. Nothing lands after the run is over.
+- Events. `EV_GIFT` 67: at the boss as a gift leaves, at the wizard as it lands; a = slot, b = kind +
+  `GIFT_MOMENT` (16) x moment, + `GIFT_LANDS` (8) as it lands. No snapshot column.
+- Looks (`ArenaGifts`, `game/arena/gift_view.gd`): the moment's line on a dark plate low on the screen (over the
+  clock and the boss bar: THE WHEEL TURNS / THE PAGE TURNS / THE NINTH PAGE and what each wizard gets, the gift's own
+  picture at both ends) for 2.8 s, a flash, a ring and a page or card sound as they leave; each gift (the potion
+  sprite at 2x in a red glow, or a 7 x 7 gold star at 2x with twinkling tips) flies a high arc to her, sparks trailing;
+  the landing: a flash, a ring, a burst, a light column, `+POTION` or `+NOVA` over her and the heal or charge sound; a
+  charge lights her newest HUD pip as THE TOWER's refill does. THE BONE CHANDELIER's fall now says THE FOURTH SLOTS
+  OPEN / A FOURTH SPELL SLOT AND A FOURTH ARCANA SLOT (`EV_SLOTS`, as the cap rises).
+- Bots learn nothing: a gift lands by itself. Tests `tests/unit/test_boss_gifts.gd`; the coverage robot's family
+  `tests/bot/cover/boss_rewards.gd` stages the boss in view 30 points above its line, so the play-bots' hits turn it.
+  Autotest `--boss=chandelier,1` / `ghostwriter,1` / `lich,2` stages the moment, `--hearts=N` starts every wizard with
+  N hearts (so a potion's heal shows); shots `gift_<moment>_fly.png`, `gift_<moment>_land.png`.
+
+## Overtime (stage 3, job B1: `overtime`, after the win)
+- Rule (`WorldOvertime`, `game/logic/world/overtime.gd`; numbers `Tuning` `ot_*`). Open when the host's profile
+  holds THE LAST LICH (`Profile.bonuses()["overtime"]`, read by `World.apply_meta` into `ot_open`). When the Archlich's
+  victory countdown has run, the end waits: the offer stands `ot_offer` 12 s (`OT_OFFER`, `ot_left`), seat 1 answers
+  (`World.choose_overtime`; no, or the clock running out, ends the run as before, `OT_DECLINED`). Yes books the win
+  first: `EV_RESULTS` (the record so far) and `EV_BOOKED` 66 (a game over's numbers), so a fall in Overtime loses
+  nothing; then `won` is false again and `OT_ON`: `World._fight` runs `WorldOvertime._tick` in place of the run's
+  minutes and horde (the clock runs on, the minute, act, omens and boss schedule stand). `WorldWaves._overtime_horde`:
+  the mix and group sizes of the Archlich's minute (`ot_from`, act III), its budget rate times `horde_mul`, an elite
+  every `ot_elite_every` 20 s, no boss. Each minute is one step (`ot_step` from 1): enemy health x (1 + `ot_hp_step`
+  0.08 x step) in `WorldWaves._hp_scale`, the budget x (1 + `ot_horde_step` 0.05 x step). At `ot_minutes` 10:
+  THE TOWER HOLDS (`OT_HELD`): the field clears, the fallen rise, everyone is safe, the results follow `ot_hold` 5 s
+  later. `Results.overtime` keeps `{secs, step, kills, held}`.
+- Credit `overtime` where it acts: each group its horde sends and each step it climbs (never at the yes).
+- Events and snapshot. `EV_OVERTIME` 65 at the party's middle, a = `OTE_OFFER` (b its seconds), `OTE_NO` (b 1 when it
+  ran out), `OTE_BEGIN` (b its step: 1, a staged one's own), `OTE_MINUTE` (b the step), `OTE_HOLDS`. `EV_BOOKED` and `EV_OVERTIME` are in
+  `Net.RELIABLE_EVENTS`. The snapshot gains the key `"ot"` (`WorldOvertime.F_*`: state, offer seconds left, Overtime's
+  seconds, step), sent only once Overtime has been offered: a run without it sends what it always sent.
+- Arena (`ArenaOvertime`, `game/arena/overtime_view.gd`; `Arena.vot` the row, `Arena.ot` the bookkeeping). The offer:
+  a framed panel drops in (OVERTIME?, what it is, YOUR WIN IS ALREADY BOOKED, FIGHT ON / END THE RUN in seat 1's own
+  `Glyphs` for `confirm` and `back`, a draining bar, P1 DECIDES and the seconds; a press by another seat or a guest
+  shows ONLY P1 DECIDES); seat 1's press reaches the World on the host (`handle_input`; a tap on a button works too);
+  the bombs are muted while it is up. Yes: the OVERTIME card (THE WIN IS BOOKED, EVERY MINUTE, ONE STEP HARDER), a
+  gong, a pink flash, the act's music, then step 1's omen. Each step's banner says its omen, never the minute's number
+  (Curtis, 4 Dec): `ArenaFateView.omen_banner` (the run minutes' look) with `Lore.overtime_line(step)` (`Lore.OVERTIME_LINES`:
+  THE HORDE RETURNS ... HOLD UNTIL DAWN) at 2x in ember over `ArenaOvertime.ot_omen_line`: FOES +x% HEALTH  -  HORDE
+  +y% in the omen's ink and HOLD n MORE MINUTES in gold (THE LAST MINUTE at step 10). A plate right of the clock: OVERTIME m:ss,
+  a pip a step (the current one blinks) and the minute's progress. THE TOWER HOLDS: a framed gold card high on the
+  screen (the wizards stay in view under it), turning gold rays, fireworks round the party, the victory sound. The
+  results' title is THE TOWER HOLDS when it held; under it WON AT the win's time + OVERTIME its time.
+- Booking. `EV_BOOKED` books the win through `ArenaEvents.book_run_once` (once a run, as a game over would). At the
+  end `on_gameover` keeps the screen a victory and books Overtime's own part from the record (`book_overtime` ->
+  `Profile.finish_overtime`: its seconds and kills pay crystals as a run's do, `ot_best[str(step)]` keeps the best
+  time at the step, the run's score can raise the best scores; no new run is counted); a quit books it as it stands
+  (`book_now`). The pay line adds OVERTIME +n. The lobby's step row shows the step's best (`Title._draw_ot_best`:
+  OVERTIME m:ss, OT m:ss when the row is tight, an hourglass and m:ss on SEAL II's long rule; `ot_best_form` keeps
+  8 px each side of the rule). A scripted run writes nothing (`Save.write`).
+- Bots: a party in Overtime plays as in act III; nothing new to learn (the offer is seat 1's, a human's). Autotest
+  `--overtime[=SECONDS]` (staged into Overtime after a booked win, `WorldOvertime.stage`) and `--overtime=offer` (staged
+  as just won, the offer opens and seat 1 says yes 4 s in); shots `ot_offer`, `ot_card`, `ot_omen_<step>`, `ot_plate`,
+  `ot_holds`, `ot_results`. Tests `tests/unit/test_overtime.gd`; `sim_horde` row `horde_overtime_4p` (four wizards at
+  the last step); coverage row `overtime` (`tests/bot/cover/boss_rewards.gd`).
+
+## The Daily Draw (stage 3, job B1: `daily`)
+- `Daily` (`game/logic/daily.gd`, pure, no clock): a day is a key `yyyy-mm-dd` (`is_key` checks the calendar);
+  `seed_of(key)` is FNV-1a of a salt and the key (31 bits, never 0), the same on every machine; `reading_of(key)` deals
+  one card for one seat from every built Reading (`Readings.deal` past any profile's locks) with the day's dice;
+  `SEAL` WIZARD (0); `FIRST_PAY` 1.5.
+- The menu reads the date (UTC: `Title._today`, `Time.get_date_dict_from_system(true)`; a scripted run may name it
+  with `--daily=yyyy-mm-dd`). On the lobby's step row the Daily Draw stands left of APPRENTICE (`Title.DAILY_VIEW`):
+  once THE LAST LICH opened it (`Profile.opened()["daily"]`) stepping onto it sets `Net.set_daily(today)` (the step
+  becomes WIZARD); the row shows a card mark, DAILY DRAW, the date, TODAY and BEST (the profile's) and the crystals'
+  multiplier, or THE LAST LICH OPENS IT. `Net.daily` travels with the roster (`_sync_roster`'s third value) and is
+  cleared at `Net.shutdown`.
+- START deals the day's card, not voted: the Reading table opens with that one card face down, turns it and holds it
+  face up (`DAILY_WAIT`, `DAILY_HOLD`), THE DAILY DRAW and the date under it; then the run starts. `World.apply_daily`
+  (after `apply_reading`) seeds the run with the day (`rng` and the loot stream, as `_init` does) and applies the day's
+  Reading when the table kept none; the hero plays as she is. Credited `daily` as the doors open.
+- Booking. The run's dict carries `"daily"` (`ArenaEvents.book_run_once`); `Profile._book_daily` keeps `daily_day`,
+  `daily_day_best` and `daily_best` and pays the day's first finish x1.5 (`last_pay["daily"]`, the pay line's DAILY
+  X1.5). No leaderboard. Tests `tests/unit/test_daily.gd`; coverage row `daily`.

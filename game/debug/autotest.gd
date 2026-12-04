@@ -95,8 +95,11 @@ var lull_hold := false # --lull: keeps the post-Lich lull running (art shots of 
 var pick_hold := 0.0 # --pick-hold=SECONDS: the bot in slot 0 holds its pick that long
 ## --fall=SECONDS (2+ players): at that run time slot 1 falls; fallen.png shows her spirit with its clock running,
 ## fallen_call.png her call's ping, then slot 0 is held in her circle and fallen_ritual.png shows the circle about
-## half filled (HUD: DOWN).
+## half filled (HUD: DOWN). --fall=turn (with --boss=lich,2): she falls as THE ARCHLICH's ascension has
+## FALL_TURN_LEFT s to run, so THE NINTH PAGE right after it raises her (gift_ninth_*.png show the fallen rise).
 var fall_at := -1.0
+var fall_turn := false
+const FALL_TURN_LEFT := 0.8
 ## --fate=ID[,ID...] (Gamble.TEAM_OUTCOMES ids): from 10 s of run time on, every 12 s slot 0 is dealt the next of
 ## these fates as if it had paid the team shrine; fate_<id>.png shows each card face up, fate_hud.png the HUD
 ## 4 s after the last one landed (sealed novas, no potions).
@@ -131,13 +134,38 @@ const KINDS_RING := 95.0
 const KINDS_HP := 3.0
 const KINDS_EVERY := 12.0
 const KINDS_LATE := 20.0
-## --boss=chandelier|ghostwriter|lich[,PHASE]: the run starts just before that boss's minute (the Lich: the
-## Archlich at the final minute); with PHASE (0, 1, 2) its health is held inside that phase. Each attack step it
+## --boss=chandelier|ghostwriter|lich[,PHASE[,WAIT]]: the run starts just before that boss's minute (the Lich: the
+## Archlich at the final minute); with PHASE (0, 1, 2) its health is held inside that phase, from WAIT s after it is
+## in (0: at once; a wait lets the phase turn mid-fight, its gift with it). Each attack step it
 ## starts is shot BOSS_SHOT_AFTER s in (<boss>_<step>_warn.png) and once one of its rows is hot (<boss>_<step>_hot.png).
 const BOSS_KEYS := {"chandelier": Bestiary.CHANDELIER, "ghostwriter": Bestiary.GHOSTWRITER, "lich": Bestiary.LICH}
 const BOSS_SHOT_AFTER := 0.45
 var boss_key := ""
 var boss_phase := -1
+var boss_wait := 0.0
+var _boss_in := 0.0
+## The boss phase gifts (ArenaGifts): gift_<moment>_fly.png once a gift is halfway to its wizard, gift_<moment>_land.png
+## just after one lands (moment: wheel, page, ninth; --boss=chandelier,1 / ghostwriter,1 / lich,2 bring them).
+const GIFT_LAND_AFTER := 0.05
+var _gift_shots := {}
+## --hearts=N: every wizard starts the run with N hearts (a potion's heal shows in the HUD).
+var hearts_given := 0
+## --overtime[=SECONDS|offer]: the run starts in Overtime after a booked win, SECONDS in (WorldOvertime.stage), or just
+## won with the offer to come (offer: WorldOvertime.stage_offer; seat 1 says yes OT_YES_AFTER s into it). Shots key
+## on what shows: ot_offer.png (the panel down), ot_card.png (OVERTIME's card), ot_omen_<step>.png (each step's omen
+## banner, Lore.overtime_line), ot_plate.png (the plate by the clock), ot_holds.png (THE TOWER HOLDS), ot_results.png
+## (its results).
+var ot_mode := ""
+var _ot_shots := {}
+var _ot_on := 0.0
+const OT_YES_AFTER := 4.0
+const OT_PLATE_AFTER := 4.0
+const OT_CLEAR := 0.4
+var _ot_clear := 0.0
+## --daily=yyyy-mm-dd: that day's Daily Draw (Daily: its seed and Reading). The lobby's step row with an Overtime best
+## on it (lobby_step_ot.png) and on the Daily Draw with a day's best (daily_lobby.png: the profile in memory, never
+## saved), its table (daily_table_down.png, daily_table_up.png), then the run it starts.
+var daily_key := ""
 var _boss_step := ""
 ## The satchel (docs/content_list.md § 46), filmed. --satchel=focus@3,elixir,novas,tome,keepsake:ward/ward@2: each
 ## human seat's roster row holds a hero (her own, else a human mage) with those pockets (a kept piece as key@tier, a
@@ -194,11 +222,13 @@ func _ready() -> void:
 		if a.begins_with("--wizard="):
 			wizard_steps = int(a.substr(9))
 		if a.begins_with("--fall="):
-			fall_at = float(a.substr(7))
+			fall_turn = a == "--fall=turn"
+			fall_at = -1.0 if fall_turn else float(a.substr(7))
 		if a.begins_with("--boss="):
 			var spec := a.substr(7).split(",")
 			boss_key = spec[0]
 			boss_phase = int(spec[1]) if spec.size() > 1 else -1
+			boss_wait = float(spec[2]) if spec.size() > 2 else 0.0
 			var sched := Bosses.schedule_from(Tuning.shared())
 			for row: Array in sched:
 				if int(row[1]) == int(BOSS_KEYS.get(boss_key, -1)) and (boss_key != "lich" or row[2]):
@@ -280,6 +310,12 @@ func _ready() -> void:
 				for item: String in seat_list.split(","):
 					finds.append([Loot.index_of(item.get_slice("@", 0)), int(item.get_slice("@", 1))])
 				keep_finds.append(finds)
+		if a.begins_with("--hearts="):
+			hearts_given = maxi(1, int(a.split("=")[1]))
+		if a == "--overtime" or a.begins_with("--overtime="):
+			ot_mode = a.substr(11) if a.begins_with("--overtime=") else "0"
+		if a.begins_with("--daily="):
+			daily_key = a.substr(8)
 		if a.begins_with("--sheet="):
 			sheet_hero = int(a.split("=")[1])
 		if a.begins_with("--out="):
@@ -293,6 +329,10 @@ func _ready() -> void:
 	shots = [[1.2, "title_intro"], [4.0, "title_menu"], [4.5, "@lobby"], [5.0, "lobby"], [5.5, "@play"],
 		[7.0, "game_wave_banner"], [12.0, "game_a"], [16.0, "game_b"], [22.0, "game_c"], [28.0, "game_d"],
 		[36.0, "game_e"], [44.0, "game_f"], [52.0, "game_g"], [58.0, "game_h"]]
+	if Daily.is_key(daily_key):
+		shots = [[1.2, "title_intro"], [4.0, "title_menu"], [4.5, "@lobby"], [4.55, "@ot_row"], [4.8, "lobby_step_ot"],
+			[4.85, "@daily_row"], [5.2, "daily_lobby"], [5.5, "@daily_begin"], [5.85, "daily_table_down"], [8.6, "daily_table_up"],
+			[14.0, "game_a"], [22.0, "game_b"], [30.0, "game_c"], [40.0, "game_d"], [52.0, "game_e"]]
 	# --seat-heroes: the seats hold their heroes as in a real run (a scripted run seats none otherwise).
 	seat_heroes = "--seat-heroes" in OS.get_cmdline_user_args()
 	if seat_heroes:
@@ -462,6 +502,10 @@ func _process(delta: float) -> void:
 		_kinds_tick(cur.world)
 	if not boss_key.is_empty() and cur and "world" in cur and cur.world:
 		_boss_tick(cur.world, delta)
+	if cur and "vot" in cur:
+		_gift_tick(cur)
+		if ot_mode != "":
+			_ot_tick(cur, delta)
 	if perf and _perf_frames.size() >= PERF_FRAMES:
 		return
 	if class_up and not _class_up_done and cur and "results" in cur and cur.game_over:
@@ -548,6 +592,8 @@ func _process(delta: float) -> void:
 			options_title.state = options_title.S.OPTIONS
 		elif name == "@menu":
 			G.main.current.state = G.main.current.S.MAIN
+		elif name == "@ot_row" or name == "@daily_row" or name == "@daily_begin":
+			_daily_step(name)
 		elif name == "@lobby":
 			G.local_devices = [G.DEV_KBM]
 			var title = G.main.current
@@ -596,6 +642,13 @@ func _process(delta: float) -> void:
 			if arena.world and novas_given > 0:
 				for q: World.Player in arena.world.players.values():
 					q.bombs = novas_given
+			if arena.world and hearts_given > 0:
+				for q: World.Player in arena.world.players.values():
+					q.hp = mini(hearts_given, q.max_hp)
+			if arena.world and ot_mode == "offer":
+				WorldOvertime.stage_offer(arena.world)
+			elif arena.world and ot_mode != "":
+				WorldOvertime.stage(arena.world, float(ot_mode))
 			if arena.world and start_wave > 1:
 				# Jump the run clock to just before the start_wave:00 mark (5 brings the Lich); the horde announces
 				# the new minute itself.
@@ -924,7 +977,11 @@ func _boss_tick(w: World, delta: float) -> void:
 	var e: World.Enemy = w.boss
 	if e == null or e.dead or e.entering or w.phase != World.PH_FIGHT:
 		return
-	if boss_phase >= 0:
+	_boss_in += delta
+	if fall_turn and e.final and int(e.enter_dir.y) == 1 and e.turn > 0.0 and e.turn < FALL_TURN_LEFT:
+		fall_turn = false
+		fall_at = maxf(w.wave_time, 0.01) # _fall_tick drops slot 1 now: THE NINTH PAGE comes a moment later
+	if boss_phase >= 0 and _boss_in >= boss_wait:
 		var lines: Array = [1.0, 0.75, 0.35, 0.0] if e.final else [1.0, Bosses.PHASE_AT, 0.0]
 		var hi: float = lines[mini(boss_phase, lines.size() - 2)]
 		var lo: float = lines[mini(boss_phase, lines.size() - 2) + 1]
@@ -952,6 +1009,78 @@ func _boss_tick(w: World, delta: float) -> void:
 				_boss_shots[name + "_hot"] = true
 				_fall_shot(name + "_hot")
 				break
+
+
+## The gift shots (see GIFT_LAND_AFTER): halfway through a flight, and just after a landing, once per moment.
+func _gift_tick(cur: Node) -> void:
+	for f: Dictionary in ArenaGifts.flights:
+		var k := (float(cur.time) - float(f.t0)) / float(f.life)
+		var fly := "gift_%s_fly" % Bosses.GIFT_KEYS[int(f.moment)].trim_prefix("gift_")
+		if k >= 0.5 and k < 0.8 and not _gift_shots.has(fly):
+			_gift_shots[fly] = true
+			_fall_shot(fly)
+	var land: Dictionary = ArenaGifts.last_land
+	var moment := int(land.moment)
+	if moment >= 0 and float(cur.time) - float(land.t) >= GIFT_LAND_AFTER:
+		var name := "gift_%s_land" % Bosses.GIFT_KEYS[moment].trim_prefix("gift_")
+		if not _gift_shots.has(name):
+			_gift_shots[name] = true
+			_fall_shot(name)
+
+
+## The Overtime shots (see ot_mode), each once, as its state shows; with --overtime=offer seat 1 says yes.
+func _ot_tick(cur: Node, delta: float) -> void:
+	var st := ArenaOvertime.state(cur)
+	if st == WorldOvertime.OT_OFFER and cur.world:
+		var into: float = cur.world.tune.ot_offer - float(cur.vot[WorldOvertime.F_LEFT])
+		if into > 1.0:
+			_ot_shot("ot_offer")
+		if ot_mode == "offer" and into > OT_YES_AFTER:
+			cur.world.choose_overtime(true)
+	var b: Dictionary = cur.banner
+	if float(b.t) > 0.0 and str(b.act) == "THE WIN IS BOOKED" and float(b.max) - float(b.t) > 0.8:
+		_ot_shot("ot_card")
+	if float(b.t) > 0.0 and b.has("foes") and Lore.OVERTIME_LINES.has(str(b.text)) and float(b.max) - float(b.t) > 0.7:
+		_ot_shot("ot_omen_%d" % (Lore.OVERTIME_LINES.find(str(b.text)) + 1))
+	_ot_on = _ot_on + delta if st == WorldOvertime.OT_ON and float(b.t) <= 0.0 else 0.0
+	if _ot_on > OT_PLATE_AFTER:
+		_ot_shot("ot_plate")
+	# THE TOWER HOLDS once its card has stood a while with no level-up tray over it for OT_CLEAR s (a bot opens and
+	# closes hers in a few frames), or as the card is about to go.
+	var held: float = float(cur.time) - float(cur.ot.get("held_t", cur.time))
+	_ot_clear = _ot_clear + delta if st == WorldOvertime.OT_HELD and not cur._local_tray_open() else 0.0
+	if st == WorldOvertime.OT_HELD and held > 1.4 and (_ot_clear > OT_CLEAR or held > cur.world.tune.ot_hold - 0.4):
+		_ot_shot("ot_holds")
+	if cur.game_over and cur.game_over_t > 3.4 and not (cur.ot.get("win", {}) as Dictionary).is_empty():
+		_ot_shot("ot_results")
+
+
+func _ot_shot(name: String) -> void:
+	if not _ot_shots.has(name):
+		_ot_shots[name] = true
+		_fall_shot(name)
+
+
+## One setup step of the --daily shots: the profile in memory opens the Daily Draw (THE LAST LICH) and holds an
+## Overtime best at WIZARD and a best score for the day (never saved: scripted runs write nothing); the step row
+## steps onto the Daily Draw; START begins it through its table, the bots playing the run.
+func _daily_step(name: String) -> void:
+	var title = G.main.current
+	var prof: Profile = Save.profile
+	match name:
+		"@ot_row":
+			prof.deeds["ARCHLICH"] = true
+			prof.ot_best[str(Seals.MIN + 1)] = 372.0
+			prof.daily_day = daily_key
+			prof.daily_day_best = 48210
+			prof.daily_best = 61375
+			title.seal_focus = true
+		"@daily_row":
+			title.seal_view = Seals.MIN
+			title._step_seal(-1)
+		"@daily_begin":
+			PlayerInput.bot = true
+			title._begin()
 
 
 ## One setup step of the --deeds shots: a profile with some deeds earned (never saved: scripted runs write nothing).

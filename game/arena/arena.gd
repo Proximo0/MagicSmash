@@ -116,6 +116,10 @@ var pause_dev := NO_DEVICE # the device that paused; NO_DEVICE for an automatic 
 var pause_note_t := -10.0 # when the "ONLY P1" note was last shown (time)
 ## The run is in the profile (ArenaEvents.book_run_once): whatever ends it books it once.
 var run_booked := false
+## Overtime (ArenaOvertime): the snapshot's "ot" row (WorldOvertime.F_*; empty until it is offered) and the view's
+## bookkeeping (the win booked as it began, whether its own part is booked and what it paid, THE TOWER HOLDS' clock).
+var vot := PackedFloat32Array()
+var ot := {}
 var time := 0.0
 ## The camera: the world point at the screen's top-left. It follows the middle of the living party and stays
 ## inside the arena image; CAM_EASE is how fast it catches up (per second).
@@ -250,6 +254,7 @@ func _ready() -> void:
 						world.apply_hero(world.players[r.slot], flag_hero.to_dict())
 		world.apply_seal(Net.seal)
 		world.apply_reading(Net.reading)
+		world.apply_daily(Net.daily) # the Daily Draw: the day's seed and Reading (no-op for any other run)
 		Crash.tag("seed", str(world.rng.seed))
 		Crash.tag("wizards", str(slots.size()))
 	Sfx.music(_act_music())
@@ -281,7 +286,7 @@ func _frozen() -> bool:
 func _physics_process(dt: float) -> void:
 	if _frozen():
 		return
-	PlayerInput.bomb_muted = paused or _local_tray_open()
+	PlayerInput.bomb_muted = paused or _local_tray_open() or ArenaOvertime.offer_up(self)
 	var inputs := {}
 	for r in Net.my_slots():
 		var ppos: Vector2 = vp[r.slot].pos + Vector2(0, -7) + root.position if vp.has(r.slot) else G.ARENA.get_center()
@@ -494,6 +499,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			else:
 				_quit_to_title()
 		return
+	if ArenaOvertime.handle_input(self, event): # seat 1 answers the Overtime offer
+		get_viewport().set_input_as_handled()
+		return
 	var start = (event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_ESCAPE, KEY_P]) \
 		or (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_START)
 	var dev := _pause_device(event)
@@ -667,6 +675,7 @@ func _local_tray_open() -> bool:
 ## not won with what it earned so far. A game over books its own (ArenaEvents); a LAN client has no World and
 ## books nothing here.
 func _book_run_now() -> void:
+	ArenaOvertime.book_now(self) # in Overtime the win is booked: its own part as it stands
 	if run_booked or game_over or world == null:
 		return
 	var run: Dictionary = world.run_so_far()
@@ -701,7 +710,9 @@ func _draw_env_add() -> void: ArenaDrawWorld._draw_env_add(self)
 func _draw_entities() -> void: ArenaDrawWorld._draw_entities(self)
 func _draw_wizards() -> void: ArenaDrawWorld._draw_wizards(self)
 func _draw_shots() -> void: ArenaDrawFx._draw_shots(self)
-func _draw_eshots() -> void: ArenaDrawFx._draw_eshots(self)
+func _draw_eshots() -> void:
+	ArenaDrawFx._draw_eshots(self)
+	ArenaGifts.draw(self) # the boss phase gifts in flight, over the wizards
 func _draw_hud() -> void: ArenaHud._draw_hud(self)
 func _anyone_picking() -> bool: return ArenaTray._anyone_picking(self)
 func _draws(slot: int) -> int: return ArenaTray._draws(self, slot)

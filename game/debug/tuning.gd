@@ -134,6 +134,13 @@ const FIELDS: Array = [
 	["apprentice_potion_hp", 2.0, 0.0, 10.0, 1.0, "Apprentices", "An apprentice takes a potion only at this many hearts or fewer, and only when no standing human is hurt."],
 	["apprentice_up_time", 6.0, 0.5, 30.0, 0.5, "Apprentices", "Seconds a fallen apprentice stays down before getting up by itself, free (never under DARKNESS)."],
 	["seat_silence", 5.0, 1.0, 30.0, 0.5, "Apprentices", "Seconds a human seat's device may stay silent (lobby or run) before an apprentice plays the seat."],
+	["gift_flight", 0.7, 0.2, 3.0, 0.05, "Bosses", "Seconds a boss phase's gift (a potion, a nova charge: content list § 49) flies from the boss before it lands on its wizard."],
+	["ot_offer", 12.0, 3.0, 60.0, 1.0, "Overtime", "Seconds the victory banner offers Overtime (seat 1 decides) before the run ends on its own."],
+	["ot_minutes", 10.0, 1.0, 30.0, 1.0, "Overtime", "Minutes of Overtime; at the end THE TOWER HOLDS and the run ends."],
+	["ot_elite_every", 20.0, 5.0, 120.0, 1.0, "Overtime", "Seconds between Overtime's elites (the horde's own elite clock rests)."],
+	["ot_hp_step", 0.08, 0.0, 1.0, 0.01, "Overtime", "Enemy health each Overtime minute adds: health x (1 + this x the minute)."],
+	["ot_horde_step", 0.05, 0.0, 1.0, 0.01, "Overtime", "Horde budget each Overtime minute adds: budget x (1 + this x the minute)."],
+	["ot_hold", 5.0, 1.0, 20.0, 0.5, "Overtime", "Seconds THE TOWER HOLDS stands on screen before the results."],
 ]
 
 static var _shared: Tuning = null
@@ -262,6 +269,13 @@ var seal_fate_wait: float
 var reading_swords_share: float
 var reading_door_shrine: float
 var new_kinds: float
+var gift_flight: float
+var ot_offer: float
+var ot_minutes: float
+var ot_elite_every: float
+var ot_hp_step: float
+var ot_horde_step: float
+var ot_hold: float
 
 
 func _init() -> void:

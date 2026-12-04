@@ -325,3 +325,4 @@ static func _snap(w: World, e: World.Enemy) -> void:
 	e.timer = GAP_WHEEL
 	e.contact = CONTACT_ALOFT
 	w.phase_turn(e, SNAP_TURN)
+	Bosses.give_gifts(w, e, Bosses.GIFT_POTION, Bosses.AT_WHEEL) # § 49: a potion for each wizard

@@ -60,6 +60,8 @@ static func _draw_hud(a: Arena) -> void:
 			ArenaFateView._draw_act_card(a, ci, k, slide)
 		else:
 			ArenaFateView._draw_banner(a, ci, dark, y, slide)
+	ArenaOvertime.draw_hud(a, ci, dark) # the offer, Overtime's plate, THE TOWER HOLDS
+	ArenaGifts.draw_hud(a, ci, dark) # a boss phase's gift: its line
 	reading_reveal(a, ci, dark)
 	ArenaTalk.draw(a, ci, dark)
 	# The level-up cards go over the banners and the act card, so a banner never hides a tray's last row.

@@ -711,6 +711,22 @@ var leave_ask := false # the "LEAVE THE LOBBY?" question is open (only player 1'
 const NEWER_SAVE_LINE := "THIS SAVE IS FROM A NEWER VERSION. NOTHING WILL BE SAVED."
 var seal_focus := false # player 1 is on the Seal row (up/down), so left/right steps the ladder
 var seal_view := 0 # the step the row shows; Net.seal unless player 1 has browsed onto a locked one
+## The Daily Draw (Daily; docs/content_list.md § 49) on the step row: its place there, left of APPRENTICE (Net.daily
+## holds the day picked). Its table shows the day's one card face down DAILY_WAIT s, turns it over and holds it face
+## up DAILY_HOLD s (daily_hold_t) before the run starts: dealt, not voted.
+const DAILY_VIEW := Seals.MIN - 1
+const DAILY_WAIT := 0.6
+const DAILY_HOLD := 2.2
+var daily_hold_t := 0.0
+## Overtime's best time at a step, on its row OT_PLATE_GAP px after the step's name: a plate in the Archlich's pink.
+## Its words are the first of OT_BEST_FORMS (the clock at %s) that leaves OT_BEST_GAP px each side of the row's rule;
+## the last form, the clock after an hourglass (OT_GLASS, OT_GLASS_W px with its space), is drawn whatever the room.
+const OT_BEST_COLOR := Color("ff4df2")
+const OT_BEST_FORMS: Array[String] = ["OVERTIME %s", "OT %s", "%s"]
+const OT_BEST_GAP := 8
+const OT_PLATE_GAP := 5
+const OT_GLASS: Array[String] = ["11111", "01010", "01010", "00100", "01010", "01110", "11111"]
+const OT_GLASS_W := 7
 
 ## The lobby's footer line, and the question that replaces it (answered by P1's device).
 const LOBBY_LEAVE_HINT: Array = ["LEAVE THE LOBBY?  ", &"confirm", "YES  ", &"back", "NO"]
@@ -866,7 +882,10 @@ func _draw_seal_row(ci: CanvasItem) -> void:
 	var r := LOBBY_SEAL_ROW
 	var host := Net.mode != Net.Mode.CLIENT
 	if not seal_focus or not host:
-		seal_view = Net.seal
+		seal_view = DAILY_VIEW if Net.daily != "" else Net.seal
+	if seal_view == DAILY_VIEW:
+		_draw_daily_row(ci, r, host)
+		return
 	var prof: Profile = Save.profile
 	var open := not host or prof.seal_open(seal_view)
 	var texts := Seals.row(seal_view, open, prof.prize_left(seal_view) if host else 0)
@@ -887,9 +906,15 @@ func _draw_seal_row(ci: CanvasItem) -> void:
 	var rw := PixelFont.text_width(texts[2], 1)
 	PixelFont.draw(ci, texts[2], Vector2(r.end.x - 4 - rw, y), 1, Color("8bdcff") if open else Color(1, 1, 1, 0.4))
 	var left := nx + PixelFont.text_width(texts[0], 1)
+	left = _draw_ot_best(ci, seal_view, left, y, r.end.x - 4 - rw - PixelFont.text_width(texts[1], 1))
 	PixelFont.draw_centered(ci, texts[1], (left + r.end.x - 4 - rw) / 2.0, y, 1, Color("e8dcc0") if open else Color(1, 1, 1, 0.4))
+	_draw_step_arrows(ci, r, host, y)
+
+
+## The step row's arrows while player 1 is on it: the ladder goes on left (down to the Daily Draw) and right.
+func _draw_step_arrows(ci: CanvasItem, r: Rect2, host: bool, y: float) -> void:
 	if seal_focus and host and int(t * 2) % 2 == 0:
-		if seal_view > Seals.MIN:
+		if seal_view > DAILY_VIEW:
 			PixelFont.draw(ci, "<", Vector2(r.position.x - 7, y), 1, Color.WHITE)
 		if seal_view < Seals.MAX:
 			PixelFont.draw(ci, ">", Vector2(r.end.x + 2, y), 1, Color.WHITE)
@@ -910,12 +935,113 @@ static func lobby_tap_zone(at: Vector2) -> int:
 	return 2 if at.y >= LOBBY_SEAL_ROW.end.y else 0
 
 
-## Player 1 steps the ladder: the row shows every step, an open one becomes the run's (Net.set_seal).
+## Player 1 steps the ladder: the row shows every step, an open one becomes the run's (Net.set_seal). Left of
+## APPRENTICE stands the Daily Draw: once THE LAST LICH opened it, today's becomes the run (Net.set_daily).
 func _step_seal(d: int) -> void:
-	seal_view = clampi(seal_view + d, Seals.MIN, Seals.MAX)
-	if Save.profile.seal_open(seal_view):
-		Net.set_seal(seal_view)
+	seal_view = clampi(seal_view + d, DAILY_VIEW, Seals.MAX)
+	if seal_view == DAILY_VIEW:
+		if _daily_open():
+			Net.set_daily(_today())
+	else:
+		if Net.daily != "":
+			Net.set_daily("")
+		if Save.profile.seal_open(seal_view):
+			Net.set_seal(seal_view)
 	Sfx.play("menu_move")
+
+
+## Today's Daily Draw key: the date (UTC) as the menu reads it, handed to the logic as a key (Daily.key_from_date).
+## A scripted run (nothing is saved) may name the day with --daily=yyyy-mm-dd.
+static func _today() -> String:
+	var flag := Flags.get_arg("daily")
+	if Flags.is_scripted_run() and Daily.is_key(flag):
+		return flag
+	return Daily.key_from_date(Time.get_date_dict_from_system(true))
+
+
+## THE LAST LICH opens the Daily Draw (Profile.opened).
+static func _daily_open() -> bool:
+	return Save.profile.opened().has("daily")
+
+
+## The step row on the Daily Draw: its card mark and name, the day and its pay (x1.5 for the day's first finish),
+## and the profile's best score that day and ever; locked (THE LAST LICH opens it) before the first win.
+func _draw_daily_row(ci: CanvasItem, r: Rect2, host: bool) -> void:
+	var prof: Profile = Save.profile
+	var day := Net.daily if Net.daily != "" else _today()
+	var open := not host or _daily_open()
+	if seal_focus and host:
+		Occult.highlight(ci, r, t)
+	else:
+		ci.draw_rect(r, Color(1, 1, 1, 0.04))
+	var y := r.position.y + 4
+	var dim_c := Color(1, 1, 1, 0.4)
+	# The mark: a small tarot card standing on its edge, its back's gold.
+	var mark := Rect2(r.position.x + 6, r.position.y + 2, 8, 11)
+	ci.draw_rect(mark, Color("2a1648") if open else Color(0.16, 0.1, 0.24))
+	ci.draw_rect(mark, Color("ffd94d") if open else dim_c, false, 1.0)
+	ci.draw_rect(Rect2(mark.position + Vector2(3, 4), Vector2(2, 3)), Color("ffd94d") if open else dim_c)
+	var nx := r.position.x + 4 + STEP_ICON + 3
+	var name_c := Color("ffd94d") if open else Color(Color("ffd94d"), 0.4)
+	PixelFont.draw(ci, "DAILY DRAW", Vector2(nx, y), 1, name_c)
+	var left := nx + PixelFont.text_width("DAILY DRAW", 1)
+	var right := "THE LAST LICH OPENS IT"
+	if open:
+		right = "CRYSTALS X%s" % Seals.mul_text(Daily.FIRST_PAY if prof.daily_best_on(day) == 0 else 1.0)
+	var rw := PixelFont.text_width(right, 1)
+	PixelFont.draw(ci, right, Vector2(r.end.x - 4 - rw, y), 1, Color("8bdcff") if open else dim_c)
+	var today := prof.daily_best_on(day)
+	var mid := "%s   TODAY %s   BEST %s" % [Daily.label(day), str(today) if today > 0 else "-",
+		str(prof.daily_best) if prof.daily_best > 0 else "-"]
+	if not open:
+		mid = Daily.label(day) + "   THE SAME RUN FOR EVERY TABLE"
+	if PixelFont.text_width(mid, 1) > r.end.x - 4 - rw - left - 8:
+		mid = "TODAY %d   BEST %d" % [today, prof.daily_best]
+	PixelFont.draw_centered(ci, mid, (left + r.end.x - 4 - rw) / 2.0, y, 1, Color("e8dcc0") if open else dim_c)
+	_draw_step_arrows(ci, r, host, y)
+
+
+## Overtime's best time at `level` (Profile.overtime_best), as a plate after the step's name at `x` (its words'
+## baseline `y`); `room` is where the row's rule would begin with no gap before the multiplier. Returns where the
+## row's text goes on from.
+func _draw_ot_best(ci: CanvasItem, level: int, x: float, y: float, room: float) -> float:
+	var best := Save.profile.overtime_best(level)
+	if best <= 0.0:
+		return x
+	var form := ot_best_form(best, x, room)
+	var plate := Rect2(x + OT_PLATE_GAP, y - 2, ot_plate_width(form, best), 11)
+	ci.draw_rect(plate, Color(OT_BEST_COLOR, 0.18))
+	ci.draw_rect(plate, Color(OT_BEST_COLOR, 0.7), false, 1.0)
+	var ink := OT_BEST_COLOR.lightened(0.3)
+	var wx := plate.position.x + 3
+	if form == OT_BEST_FORMS.size() - 1:
+		for row: int in OT_GLASS.size():
+			for col: int in OT_GLASS[row].length():
+				if OT_GLASS[row][col] == "1":
+					ci.draw_rect(Rect2(wx + col, y + row, 1, 1), ink)
+		wx += OT_GLASS_W
+	PixelFont.draw(ci, ot_best_words(form, best), Vector2(wx, y), 1, ink)
+	return plate.end.x
+
+
+## The words of Overtime's best plate in form `form` (OT_BEST_FORMS) for `best` seconds.
+static func ot_best_words(form: int, best: float) -> String:
+	return OT_BEST_FORMS[form] % ArenaFateView._clock(best)
+
+
+## The width of Overtime's best plate in form `form`: its words (after the hourglass in the last form), 3 px each side.
+static func ot_plate_width(form: int, best: float) -> int:
+	var w := PixelFont.text_width(ot_best_words(form, best), 1) + 6
+	return w + OT_GLASS_W if form == OT_BEST_FORMS.size() - 1 else w
+
+
+## The widest form of Overtime's best plate (OT_BEST_FORMS index) that, OT_PLATE_GAP px after a step's name ending at
+## `x`, leaves OT_BEST_GAP px each side of a rule that would begin at `room` with no gap; the last form when none does.
+static func ot_best_form(best: float, x: float, room: float) -> int:
+	for form: int in range(OT_BEST_FORMS.size() - 1):
+		if x + OT_PLATE_GAP + ot_plate_width(form, best) + 2 * OT_BEST_GAP <= room:
+			return form
+	return OT_BEST_FORMS.size() - 1
 
 
 ## The local device of player 1 (the lowest seat a human on this machine sits in), or -99.
@@ -1327,6 +1453,9 @@ func _begin() -> void:
 	if Net.table != null:
 		return
 	_clamp_lobby_seal()
+	if Net.daily != "":
+		_begin_daily()
+		return
 	Net.stop_discovery()
 	if not Flags.is_scripted_run():
 		# The table deals the Reading once the Seal is picked; with nothing to deal the run is as it always was.
@@ -1338,6 +1467,46 @@ func _begin() -> void:
 			Net.table_open(tb)
 			return
 	_start_run()
+
+
+## The Daily Draw begins: the day's Reading (Daily.reading_of) is dealt, not chosen. The table lays that one card
+## face down, turns it over and holds it (_daily_hold); no seat votes; then the run starts. With no card to deal the
+## run starts at once.
+func _begin_daily() -> void:
+	Net.stop_discovery()
+	var key := Daily.reading_of(Net.daily)
+	Net.reading = key
+	if key == "":
+		_start_run()
+		return
+	var tb := ReadingTable.new()
+	tb.hand.append(key)
+	tb.seats = _table_seats()
+	for _i: int in range(tb.seats):
+		tb.votes.append(ReadingTable.ABSTAIN)
+	tb.kept = 0
+	tb.phase = ReadingTable.TURNING
+	tb.turn_t = -DAILY_WAIT # face down a moment before it turns
+	daily_hold_t = 0.0
+	Sfx.play("card_deal")
+	table_view = ReadingTableView.new()
+	Net.table_open(tb)
+
+
+## The Daily Draw's card stays face up DAILY_HOLD s once turned (_table_process): true while it holds.
+func _daily_hold(delta: float) -> bool:
+	if Net.daily == "":
+		return false
+	daily_hold_t += delta
+	return daily_hold_t < DAILY_HOLD
+
+
+## Under the Daily Draw's card: whose day it is, and that every table was dealt the same.
+func _draw_daily_table(ci: CanvasItem) -> void:
+	if Net.daily == "":
+		return
+	PixelFont.draw_centered(ci, "THE DAILY DRAW  -  " + Daily.label(Net.daily), 240, 230, 1, Color("ffd94d"), ReadingCard.INK)
+	PixelFont.draw_centered(ci, "THE DAY'S CARD, DEALT ALIKE TO EVERY TABLE", 240, 242, 1, Color("c9b8ff"), ReadingCard.INK)
 
 
 ## The run begins (after the table, or at once when there is no Reading to deal).
@@ -1373,6 +1542,8 @@ func _table_process(delta: float) -> void:
 	if Net.mode == Net.Mode.CLIENT:
 		tb.glide(delta)
 	elif Net.table_tick(delta):
+		if _daily_hold(delta):
+			return # the Daily Draw's card stays face up a moment
 		Net.reading = tb.key()
 		Net.table_close()
 		_start_run()
@@ -1403,6 +1574,7 @@ func _draw_table(ci: CanvasItem) -> void:
 			colors[s] = Sprites.PLAYER_COLORS[int(r.get("wizard", s)) % 4].robe
 			ais[s] = bool(r.get("ai", false))
 	table_view.draw(ci, tb, t, colors, ais, _table_locals(), Glyphs.table_family())
+	_draw_daily_table(ci)
 
 func _join(ip: String) -> void:
 	Net.stop_discovery()

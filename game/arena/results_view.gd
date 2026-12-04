@@ -71,10 +71,14 @@ static func _draw_game_over(a: Arena, ci: CanvasItem) -> void:
 	if a.game_over_t < 0.6:
 		return
 	var title := "VICTORY!" if a.victory else "THE TOWER FALLS"
+	if ArenaOvertime.results_title(a) != "":
+		title = ArenaOvertime.results_title(a) # THE TOWER HELD through Overtime
 	var tw := PixelFont.text_width(title, 4)
 	PixelFont.draw(ci, title, Vector2(240 - tw / 2.0, 10) + Vector2(2, 2), 4, dark)
 	PixelFont.draw_gradient(ci, title, Vector2(240 - tw / 2.0, 10), 4, Color("ffd94d"), Color("8bff9e") if a.victory else Color("ff3b5c"), a.time * 3.0, 2.0)
 	var sub := ("WON AT " if a.victory else "SURVIVED ") + ArenaFateView._clock(a.run_t) + "    TEAM SCORE %07d" % a.final_score
+	if ArenaOvertime.results_sub(a) != "":
+		sub = ArenaOvertime.results_sub(a) # the win's time and Overtime's
 	PixelFont.draw_centered(ci, sub, 240, 44, 1, Color("8bff9e") if a.victory else Color("c9b8ff"), dark)
 	if a.results_page == DMG_PAGE:
 		_draw_damage_page(a, ci, dark)
@@ -94,7 +98,8 @@ static func _draw_game_over(a: Arena, ci: CanvasItem) -> void:
 		PixelFont.draw_centered(ci, Lore.ending(a.victory, a.final_score), 240, ENDING_Y, 1, Color("e8dcc0"), dark)
 	PixelFont.draw_centered(ci, foot, 240, y_foot, 1, Color("8bdcff"), dark)
 	if not Save.profile.last_pay.is_empty(): # the run's step and what it paid
-		PixelFont.draw_centered(ci, Seals.pay_line(Save.profile.last_pay), 240, y_foot + 10, 1, Color("ffb347"), dark)
+		PixelFont.draw_centered(ci, Seals.pay_line(Save.profile.last_pay) + ArenaOvertime.pay_words(a), 240, y_foot + 10, 1,
+			Color("ffb347"), dark)
 	for i: int in range(deeds.size()):
 		PixelFont.draw_centered(ci, deeds[i], 240, DEED_FIRST_Y + drop + i * DEED_STEP, 1,
 			Color("c9b8ff") if deeds[i] == CLIMB_HINT else Color("ffd94d"), dark)

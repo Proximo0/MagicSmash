@@ -133,6 +133,9 @@ const READ_ACTS := 1 # the rule acts in play
 const READ_IDLE := 2 # the rule fires with nothing to change (a FOUR OF PENTACLES heal at full hearts)
 const EV_SECOND := 63 # a hero's skill's second effect acts (class level 5, WorldPlayers._second): at the hero (SANCTUARY: at each far fallen it raises), a = slot, b = Classes.SK_* (+ WorldPlayers.SECOND_FIRST the first time this run)
 const EV_SATCHEL := 64 # her satchel acts (WorldSatchel; CL § 46): at the wizard, a = slot, b = WorldSatchel.SHOW_* + WorldSatchel.SHOW_STEP x its detail (a worn piece: Loot index x 8 + tier; the ELIXIR's hearts; the NOVA FLASK's charges; the SIBYLLINE BOOK's weapon: its Upgrades row x 8 + its level)
+const EV_OVERTIME := 65 # Overtime (WorldOvertime) at the party's middle: a = WorldOvertime.OTE_* (the offer opens, seat 1's no, it begins, a new minute, THE TOWER HOLDS), b = the offer's seconds (OTE_NO: 1 when it ran out) or the step
+const EV_BOOKED := 66 # the win is booked as Overtime begins: EV_GAMEOVER's numbers (x run s, y kills, a score, b liches); EV_RESULTS just before it carries the record
+const EV_GIFT := 67 # a boss phase's gift (Bosses.give_gifts): at the boss as it leaves, at its wizard as it lands; a = slot, b = Bosses.GIFT_* + Bosses.GIFT_MOMENT x the moment (+ Bosses.GIFT_LANDS as it lands)
 ## What an urn held. A card from an urn is a PK_CARD whose value is the Cards index + URN_CARD.
 const URN_DUST := 0
 const URN_COIN := 1
@@ -436,6 +439,22 @@ var liches_slain := 0
 var won := false
 var victory_t := 0.0
 var _final_called := false
+## The boss phase gifts in flight (Bosses.give_gifts): [seconds left, slot, kind, moment] each, in the order given.
+var gifts: Array = []
+## Overtime (WorldOvertime; docs/content_list.md § 49): ot_open once the host's profile opened it (apply_meta's
+## "overtime"), ot_state where it stands (WorldOvertime.OT_*), ot_left the offer's seconds left, ot_time Overtime's
+## seconds, ot_step its ladder step (the minute, from 1), ot_elite_t seconds since its last elite, ot_from the run's
+## seconds at the win and ot_kills the kills then (what the booking holds).
+var ot_open := false
+var ot_state := 0
+var ot_left := 0.0
+var ot_time := 0.0
+var ot_step := 0
+var ot_elite_t := 0.0
+var ot_from := 0.0
+var ot_kills := 0
+## The Daily Draw the run plays (apply_daily): its date key, "yyyy-mm-dd"; "" for any other run.
+var daily := ""
 ## Stats and best moments for the results screen.
 var record: Results
 ## Statistics only: the damage source being resolved (a spell, Results.SRC_*), so record.source_damage can
@@ -593,6 +612,7 @@ func seat_wizard(slot: int, wizard: int, seat: Dictionary) -> Player:
 ## step.
 func apply_meta(b: Dictionary) -> void:
 	urn_card = bool(b.get("urn_card", false))
+	ot_open = bool(b.get("overtime", false)) # THE LAST LICH: the win offers Overtime (WorldOvertime)
 	meta_damage = float(b.get("damage", 0.0))
 	meta_xp = float(b.get("xp", 0.0))
 	meta_gold = float(b.get("gold", 0.0))
@@ -767,6 +787,23 @@ func apply_reading(key: String) -> void:
 		_play_next_step()
 	WorldDrops.reading_start(self) # the Swords' and Pentacles' rules that are given at the start (job R2b)
 
+## Plays the Daily Draw of `key` (a Daily.is_key date the menu read, Net.daily): the day's seed replaces the run's
+## (rng and the loot stream, as _init seeds them) and the day's Reading is dealt when the table kept none. Call once,
+## after apply_reading and before the first step; a bad key changes nothing. Credited as the doors open (step).
+func apply_daily(key: String) -> void:
+	if not Daily.is_key(key):
+		return
+	daily = key
+	rng.seed = Daily.seed_of(key)
+	loot_rng = Loot.run_stream(rng.seed)
+	run_loot = Loot.run_rolls(loot_rng)
+	if reading == "":
+		apply_reading(Daily.reading_of(key))
+
+## Seat 1's answer to the Overtime offer (the host's arena hears her pad or keys): true when it was taken.
+func choose_overtime(yes: bool) -> bool:
+	return WorldOvertime.choose(self, yes)
+
 func slot_cap() -> Vector2i:
 	return slots
 
@@ -837,12 +874,16 @@ func step(dt: float, inputs: Dictionary) -> void:
 			if phase_t <= 0.0 and not WorldLevels._intro_held(self): # THE HEAD START's hands hold the door
 				phase = PH_FIGHT
 				WorldDrops._refill_urns(self)
+				if daily != "":
+					record.use("daily") # the day's run is under way
 		PH_FIGHT:
 			if won:
 				WorldShrines._tick_won(self, dt)
-				victory_t -= dt
-				if victory_t <= 0.0:
-					_end_run()
+				# Overtime's offer holds the end while seat 1 decides (WorldOvertime).
+				if not WorldOvertime._holds_the_end(self, dt):
+					victory_t -= dt
+					if victory_t <= 0.0 and not WorldOvertime._offer(self):
+						_end_run()
 				# The horde, the clock and the shrines stop once the run is won.
 			else:
 				_fight(dt)
@@ -857,6 +898,7 @@ func step(dt: float, inputs: Dictionary) -> void:
 		if not e.dead:
 			WorldEnemies._update_enemy(self, e, dt)
 	WorldHazards._update_hazards(self, dt)
+	Bosses._update_gifts(self, dt)
 	WorldCastEcho._update_echoes(self)
 	WorldCastBolts._update_shots(self, dt)
 	WorldCastCircles._update_runes(self, dt)
@@ -887,6 +929,7 @@ func step(dt: float, inputs: Dictionary) -> void:
 func _end_run() -> void:
 	phase = PH_GAMEOVER
 	phase_t = 0.0
+	WorldOvertime._note_end(self)
 	for p: Player in players.values():
 		record.set_stat(p.slot, "level", p.level)
 		record.set_stat(p.slot, "kills", p.kills)
@@ -903,6 +946,7 @@ func run_so_far() -> Dictionary:
 		if st.has(p.slot):
 			st[p.slot]["level"] = float(p.level)
 			st[p.slot]["kills"] = float(p.kills)
+	WorldOvertime.so_far(self, rec)
 	return {"score": total_score(), "seconds": wave_time, "kills": total_kills(), "liches": liches_slain, "won": won,
 		"results": rec, "urns": urns_broken}
 
@@ -916,8 +960,11 @@ func _fight(dt: float) -> void:
 		for s: Dictionary in spawn_queue:
 			s.t += held
 	lull_left = maxf(0.0, lull_left - dt)
-	WorldWaves._tick_minute(self)
-	WorldWaves._direct_horde(self, dt)
+	if ot_state == WorldOvertime.OT_ON:
+		WorldOvertime._tick(self, dt) # its own clock and horde: the run's minutes stand
+	else:
+		WorldWaves._tick_minute(self)
+		WorldWaves._direct_horde(self, dt)
 	WorldWaves._process_spawns(self)
 	powerup_timer -= dt
 	if powerup_timer <= 0.0:
@@ -1037,6 +1084,10 @@ func state_hash() -> int:
 		h.append(hazards.map(func(z: Hazards.Hazard) -> Array: return [z.owner, z.aux, z.slot, z.fired, z.follow, z.lock, z.boss]))
 	if boss != null and boss.turn > 0.0:
 		h.append(boss.turn)
+	if not gifts.is_empty():
+		h.append(gifts)
+	if ot_state != 0:
+		h.append([ot_state, ot_left, ot_time, ot_step, ot_elite_t, ot_from, ot_kills])
 	# The hexes on foes (WorldCastHex): the snapshot carries only ST_HEXED, so their clocks, shares, throwers, jumps
 	# and roads are hashed here, only while one holds.
 	var hexes := []
@@ -1165,6 +1216,7 @@ func snapshot() -> Dictionary:
 			btype, bphase, boss_t, boss_arg, boss_meter, Readings.index_of(reading)]),
 	}
 	WorldShrines.snapshot_fates(self, snap)
+	WorldOvertime.snapshot_ot(self, snap)
 	return snap
 
 ## The table's locked rows (World.locked), sorted: every seat reads the same mask.

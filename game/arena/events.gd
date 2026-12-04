@@ -449,7 +449,14 @@ static func _handle_events(a: Arena, evs: Array) -> void:
 					a.fx.burst(q.pos + Vector2(0, -8), 30, 140.0, 1.0, 2.0, Color.WHITE, Color("ffd94d"), true, 40.0, true)
 			World.EV_RESULTS:
 				a.results = Results.from_dict(ev[3])
+			World.EV_BOOKED:
+				ArenaOvertime.on_booked(a, ev)
+			World.EV_OVERTIME:
+				ArenaOvertime.on_event(a, ev)
+			World.EV_GIFT:
+				ArenaGifts.on_event(a, ev)
 			World.EV_GAMEOVER:
+				ArenaOvertime.on_gameover(a, ev) # after Overtime: still a victory, and its own part booked
 				a.game_over = true
 				a.game_over_t = 0.0
 				a.final_score = int(ev[3])
@@ -489,7 +496,7 @@ static func _handle_events(a: Arena, evs: Array) -> void:
 			World.EV_SLOTS:
 				# The cap rises after the first boss (the first snapshot's cap is no news, nor TEN OF WANDS's 5 and 2).
 				if int(ev[3]) > Upgrades.SLOTS_EARLY.x and int(ev[4]) > Upgrades.SLOTS_EARLY.y:
-					ArenaFateView._banner(a, "A FOURTH SLOT OPENS", "ONE MORE SPELL AND ONE MORE PASSIVE", Color("ffd94d"), 2.4, true)
+					ArenaFateView._banner(a, "THE FOURTH SLOTS OPEN", "A FOURTH SPELL SLOT AND A FOURTH ARCANA SLOT", Color("ffd94d"), 2.4, true)
 			World.EV_LULL:
 				a._lull_full = maxf(1.0, float(ev[3]))
 				ArenaFateView._banner(a, "RESPITE", "THE HORDE REGROUPS  -  DRAW YOUR CARDS", Color("8bff9e"), 3.0, true)
@@ -581,6 +588,6 @@ static func book_run_once(a: Arena, run: Dictionary) -> void:
 	a.crystals_earned = G.finish_run({"score": int(run.get("score", 0)), "seconds": float(run.get("seconds", 0.0)),
 		"kills": int(run.get("kills", 0)), "liches": int(run.get("liches", 0)), "won": bool(run.get("won", false)),
 		"seal": a.seal, "act": a.act, "results": res, "party": party, "reading": ArenaReadingMarks.key(a),
-		"urns": a.world.urns_broken if a.world != null else 0})
+		"daily": Net.daily, "urns": a.world.urns_broken if a.world != null else 0})
 	if a.is_host:
 		Platform.finish_run(res as Results, bool(run.get("won", false)), float(run.get("seconds", 0.0)), party)

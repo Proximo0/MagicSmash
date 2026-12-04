@@ -7,7 +7,8 @@ extends RefCounted
 
 ## 2: heroes (Hero) hold the card sockets; a version 1 save becomes one HUMAN MAGE holding its sockets.
 ## 3: the satchel (docs/content_list.md § 46): each hero's pockets and keepsake, and the profile's keepsakes; a
-## version 2 save has none of them and loads with every satchel empty, everything else as it was.
+## version 2 save has none of them and loads with every satchel empty, everything else as it was. Overtime's bests
+## and the Daily Draw's scores (§ 49) join version 3 with defaults: a save without them loads with none.
 const VERSION := 3
 ## Saved heroes at most.
 const MAX_HEROES := 8
@@ -191,6 +192,13 @@ var last_keepsake_seats: Array = []
 ## Loaded from a file a newer build wrote (its "version" above VERSION; not saved). Its extra data would be lost
 ## on the next write, so Save never writes it back (Save.newer_save()).
 var newer := false
+## Overtime's best time at each ladder step (str(step) -> seconds; finish_overtime), shown on the step's lobby card.
+var ot_best := {}
+## The Daily Draw (Daily): the day of the last one finished ("yyyy-mm-dd", "" for none), that day's best score and
+## the best score of any Daily Draw.
+var daily_day := ""
+var daily_day_best := 0
+var daily_best := 0
 
 
 ## The hero the next run plays.
@@ -640,6 +648,7 @@ func bonuses() -> Dictionary:
 		out[eff[0]] = float(out.get(eff[0], 0.0)) + float(eff[1]) * level(key)
 	out["urn_card"] = urns >= URN_CARD_AFTER and not has_secret("urn_card") # a bool, World.apply_meta reads it
 	out["locked"] = locked_rows()
+	out["overtime"] = opened().has("overtime") # a bool: the win offers Overtime (World.ot_open)
 	return out
 
 
@@ -806,6 +815,7 @@ func finish_run(run: Dictionary) -> int:
 				last_pay.card = sc # named even when the Archlich's drop already brought it this run
 				if card_count(sc) == 0:
 					cards[Cards.key(sc)] = 1
+	earned = _book_daily(str(run.get("daily", "")), score, earned)
 	crystals += earned
 	last_hero_levels = {}
 	var seen: Array[int] = []
@@ -844,6 +854,52 @@ func _book_deeds(run: Dictionary, record: Results, won: bool, seconds: float) ->
 	last_pay["deeds_pay"] = pay
 
 
+## A finished Daily Draw (`day`, a Daily key; "" for any other run): the day's best score and the best ever, and the
+## day's first finish pays Daily.FIRST_PAY x `earned` (last_pay "daily" names the multiplier). Returns what it pays.
+func _book_daily(day: String, score: int, earned: int) -> int:
+	if not Daily.is_key(day):
+		return earned
+	var first := day != daily_day
+	if first:
+		daily_day = day
+		daily_day_best = 0
+	daily_day_best = maxi(daily_day_best, score)
+	daily_best = maxi(daily_best, score)
+	last_pay["daily"] = Daily.FIRST_PAY if first else 1.0
+	return roundi(earned * Daily.FIRST_PAY) if first else earned
+
+
+## The best score of the Daily Draw of `day` (0 when none of that day was finished).
+func daily_best_on(day: String) -> int:
+	return daily_day_best if day != "" and day == daily_day else 0
+
+
+## Overtime's part of a won run, booked once it ends (ArenaOvertime.book_overtime; the win itself was booked as it
+## began): `ot` holds seconds and kills (Overtime's own), seal, score (the run's final) and daily. Time and kills pay
+## crystals as any run's do; the step keeps its best time; the score can raise the best scores. No new run is
+## counted. Returns the crystals paid.
+func finish_overtime(ot: Dictionary) -> int:
+	var secs := maxf(0.0, float(ot.get("seconds", 0.0)))
+	var kills := maxi(0, int(ot.get("kills", 0)))
+	var step := str(clampi(int(ot.get("seal", 0)), Seals.MIN, Seals.MAX))
+	var score := int(ot.get("score", 0))
+	kills_total += kills
+	high_score = maxi(high_score, score)
+	ot_best[step] = maxf(float(ot_best.get(step, 0.0)), secs)
+	var day := str(ot.get("daily", ""))
+	if Daily.is_key(day) and day == daily_day:
+		daily_day_best = maxi(daily_day_best, score)
+		daily_best = maxi(daily_best, score)
+	var earned := crystals_for_run(secs, kills, 0)
+	crystals += earned
+	return earned
+
+
+## Overtime's best time at ladder step `level`, s (0: never played there).
+func overtime_best(level: int) -> float:
+	return float(ot_best.get(str(level), 0.0))
+
+
 ## What the deeds that count over every run read from this profile (see Achievements.earned).
 func deed_facts() -> Dictionary:
 	var top := 0
@@ -875,13 +931,30 @@ func to_dict() -> Dictionary:
 		"best_time": best_time, "unlocks": unlocks.duplicate(), "cards": cards.duplicate(), "sockets": sockets.duplicate(), "secrets": secrets.keys(), "pots_run": pots_run, "pots_mask": pots_mask, "wishes": wishes,
 		"seal_unlocked": seal_unlocked, "seal_best": seal_best, "seal_prizes": seal_prizes.keys(), "kills_total": kills_total,
 		"revives_total": revives_total, "urns": urns, "deeds": deeds.keys(), "talked": talked.keys(), "heroes": heroes.map(func(h: Hero) -> Dictionary: return h.to_dict()), "hero": hero,
-		"keepsakes": keepsakes.duplicate()}
+		"keepsakes": keepsakes.duplicate(), "ot_best": ot_best.duplicate(), "daily_day": daily_day,
+		"daily_day_best": daily_day_best, "daily_best": daily_best}
 
 
 ## Saved keys from_dict reads with int() or float(), and the same in each saved hero (Hero.from_dict).
 const NUMBER_KEYS := ["version", "high_score", "crystals", "runs", "wins", "best_time", "pots_run", "pots_mask",
-	"wishes", "seal_unlocked", "seal_best", "kills_total", "revives_total", "hero", "urns"]
+	"wishes", "seal_unlocked", "seal_best", "kills_total", "revives_total", "hero", "urns", "daily_day_best", "daily_best"]
 const HERO_NUMBER_KEYS := ["school", "look", "level", "xp"]
+
+
+## Overtime's bests and the Daily Draw's scores from saved data (from_dict): a step outside the ladder, a time under
+## zero or a day that is no date is dropped.
+static func _read_run_modes(p: Profile, d: Dictionary) -> void:
+	var ob: Variant = d.get("ot_best", {})
+	if ob is Dictionary:
+		for k: Variant in ob:
+			var step := str(k)
+			if step.is_valid_int() and int(step) >= Seals.MIN and int(step) <= Seals.MAX and float(ob[k]) > 0.0:
+				p.ot_best[str(int(step))] = float(ob[k])
+	var day := str(d.get("daily_day", ""))
+	if Daily.is_key(day):
+		p.daily_day = day
+		p.daily_day_best = maxi(0, int(d.get("daily_day_best", 0)))
+	p.daily_best = maxi(0, int(d.get("daily_best", 0)))
 
 
 ## Whether int() and float() take `v` without a script error: a JSON number, bool or string (a list, a map or null
@@ -896,7 +969,7 @@ static func profile_types_ok(d: Dictionary) -> bool:
 	for k: String in NUMBER_KEYS:
 		if d.has(k) and not profile_number_ok(d[k]):
 			return false
-	for field: String in ["unlocks", "cards"]:
+	for field: String in ["unlocks", "cards", "ot_best"]:
 		var m: Variant = d.get(field, {})
 		if m is Dictionary:
 			for v: Variant in (m as Dictionary).values():
@@ -984,6 +1057,7 @@ static func from_dict(d: Dictionary) -> Profile:
 	if tk is Array:
 		for k: Variant in tk:
 			p.talked[str(k)] = true
+	_read_run_modes(p, d)
 	# Heroes. A version 1 save has none: it becomes one HUMAN MAGE holding its sockets (it never saved a school,
 	# so she casts slot 0's ARCANE BOLT). Top-level "sockets" is a copy of the active hero's, kept for old builds.
 	var hs: Variant = d.get("heroes", [])
