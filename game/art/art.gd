@@ -14,8 +14,6 @@ const MAJOR_ARCANA: Array[String] = ["THE FOOL", "THE MAGICIAN", "THE HIGH PRIES
 	"THE HIEROPHANT", "THE LOVERS", "THE CHARIOT", "STRENGTH", "THE HERMIT", "WHEEL OF FORTUNE", "JUSTICE",
 	"THE HANGED MAN", "DEATH", "TEMPERANCE", "THE DEVIL", "THE TOWER", "THE STAR", "THE MOON", "THE SUN",
 	"JUDGEMENT", "THE WORLD"]
-## Cards of enemies the game does not have yet: the files are kept, nothing shows them.
-const NEW_MONSTERS: Array[String] = ["cinderling", "ten_of_swords"]
 ## Backdrops of the menus (480 x 270): the hero builder, the hero sheet, the lobby, the card album, the Book of Deeds.
 ## `shop`, `victory` and `defeat` are named for the shop and results screens (their owners wire them).
 const SCENES: Array[String] = ["builder", "sheet", "lobby", "album", "deeds", "shop", "victory", "defeat"]
@@ -97,8 +95,6 @@ static func wanted() -> Array:
 	var out: Array = []
 	for card: Array in Cards.CARDS:
 		out.append(["cards/monsters", card[0]])
-	for m: String in NEW_MONSTERS:
-		out.append(["cards/monsters", m])
 	for title: String in MAJOR_ARCANA:
 		out.append(["cards/tarot", slug(title)])
 	for s: String in SUITS:

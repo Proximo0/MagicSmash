@@ -350,8 +350,8 @@ static func _magnets(w: World, who: Array[World.Player], reach: PackedFloat64Arr
 static func _collect(w: World, p: World.Player, k: World.Pickup) -> void:
 	if k.kind == World.PK_XP:
 		if k.moon == p.slot: w.record.use("magnet", p.slot)
-		if int(round(k.value * Upgrades.xp_mul(p.upgrades) * (1.0 + w.meta_xp))) > int(round(k.value * (1.0 + w.meta_xp))): w.record.use("wisdom", p.slot)
-		var xp := int(round(k.value * Upgrades.xp_mul(p.upgrades) * (1.0 + w.meta_xp)))
+		if int(round(k.value * Upgrades.xp_mul(p.upgrades) * (1.0 + w.meta_xp + p.card_xp))) > int(round(k.value * (1.0 + w.meta_xp + p.card_xp))): w.record.use("wisdom", p.slot)
+		var xp := int(round(k.value * Upgrades.xp_mul(p.upgrades) * (1.0 + w.meta_xp + p.card_xp)))
 		w.gain_xp(p, xp if w.read_xp == 1.0 else _swords_xp(w, p, xp))
 		w.emit(World.EV_PICKUP, k.pos.x, k.pos.y, k.kind, p.slot)
 		return

@@ -680,8 +680,8 @@ chest and a party tome.
   potions, a rare chest 3%, the card run's card), rifts, apprentices (computer wizards: damage x0.7, count 0.7 of a
   wizard), the fallen and rituals, the combo calls (`World.COMBO_CALLS`: 10 SMASHING!, 25 ARCANE CARNAGE!, 50
   WIZARDLY!, 100 TOTAL SORCERY!, 200 LEGENDARY!), the controls and settings.
-- Painted card files `cards/monsters/cinderling.png` and `ten_of_swords.png` exist (art.gd:18, `NEW_MONSTERS`) but
-  `Cards.CARDS` has no row for those kinds, so nothing shows them.
+- Painted card files `cards/monsters/cinderling.png` and `ten_of_swords.png` now show on THE FIRESTARTER and THE TENTH
+  BLADE (the `NEW_MONSTERS` list is gone, CL § 48).
 
 ## 35. Rows marked (!)
 
@@ -1078,16 +1078,16 @@ luck, redraw). The eight Seal cards (§ 16) are as built.
 
 | Name (code key) | What it does | Obtained / unlocked | Pairs with | Change | Test |
 |---|---|---|---|---|---|
-| THE POWDER KEG (`bloat`, index 20) | STAFF socket; +1 nova each run; lore "DO NOT STAND SO CLOSE." | BLOAT in a card run; pots, sealed deck | monster BLOAT | new | U |
-| THE LIGHT SLEEPER (`coffin`, index 21) | HAT socket; +8% XP; lore "KNOCK ONCE. IT WAS NEVER ASLEEP." | RESTLESS COFFIN in a card run; pots, sealed deck | monster RESTLESS COFFIN | new | U |
-| THE SHIELD-BEARER (`guard`, index 22) | ROBE socket; 8% ward; lore "IT ONLY EVER FACED ONE WAY." | TOMB GUARD in a card run; pots, sealed deck | monster TOMB GUARD | new | U |
-| THE FIRESTARTER (`cinderling`, index 23) | HAT socket; +8% speed; lore "IT RUNS BECAUSE IT BURNS." | CINDERLING in a card run; pots, sealed deck | monster CINDERLING | new (its painted card is in the repo) | U |
-| THE CENSOR (`censor`, index 24) | HAT socket; -10% cooldown; lore "WHAT IT CANNOT READ, IT BURNS." | THE CENSOR in a card run; pots, sealed deck | monster THE CENSOR | new | U |
-| THE PACK (`hound`, index 25) | STAFF socket; +12% damage; lore "ONE HOWLS. THE REST ARE ALREADY BEHIND YOU." | ASH HOUND in a card run; pots, sealed deck | monster ASH HOUND | new | U |
-| THE FALLEN STAR (`shard`, index 26) | STAFF socket; +1 chest luck; lore "IT REMEMBERS THE SKY AND HOLDS A GRUDGE." | COMET SHARD in a card run; pots, sealed deck | monster COMET SHARD | new | U |
-| THE TENTH BLADE (`ten_of_swords`, index 27) | STAFF socket; +15% damage; lore "NINE WERE ENOUGH. IT CAME ANYWAY." | TEN OF SWORDS in a card run; pots, sealed deck | monster TEN OF SWORDS | new (its painted card is in the repo) | U |
-| THE CHANDELIER (`chandelier`, index 28) | ROBE socket; +3 hearts; lore "A THOUSAND CANDLES, NONE OF THEM KIND." | THE BONE CHANDELIER in a card run; pots and sealed deck at half the odds, as THE LICH | boss THE BONE CHANDELIER | new | U |
-| THE GHOST WRITER (`ghostwriter`, index 29) | HAT socket; +1 redraw each run; lore "EVERY WORD OF THIS WAS ITS IDEA." | THE GHOST WRITER in a card run; pots and sealed deck at half the odds, as THE LICH | boss THE GHOST WRITER | new | U |
+| THE POWDER KEG (`bloat`, index 20) | STAFF socket; +1 nova each run; lore "DO NOT STAND SO CLOSE." | BLOAT in a card run; pots, sealed deck | monster BLOAT | built (cards.gd:CARDS row 20; `Cards.socket_extras` -> `World.apply_hero` (`p.bombs`)); test `test_cards.gd` (`test_the_ten_new_rows`, `test_a_socketed_powder_keg_starts_her_with_one_more_nova`) | U |
+| THE LIGHT SLEEPER (`coffin`, index 21) | HAT socket; +8% XP; lore "KNOCK ONCE. IT WAS NEVER ASLEEP." | RESTLESS COFFIN in a card run; pots, sealed deck | monster RESTLESS COFFIN | built (cards.gd row 21; `Player.card_xp` read in `WorldDrops._collect`); test `test_a_socketed_light_sleeper_pays_more_xp_for_a_gem` | U |
+| THE SHIELD-BEARER (`guard`, index 22) | ROBE socket; 8% ward; lore "IT ONLY EVER FACED ONE WAY." | TOMB GUARD in a card run; pots, sealed deck | monster TOMB GUARD | built (cards.gd row 22); test `test_the_ten_new_rows` | U |
+| THE FIRESTARTER (`cinderling`, index 23) | HAT socket; +8% speed; lore "IT RUNS BECAUSE IT BURNS." | CINDERLING in a card run; pots, sealed deck | monster CINDERLING | built (cards.gd row 23; painted card `cards/monsters/cinderling.png`); test `test_the_ten_new_rows` | U |
+| THE CENSOR (`censor`, index 24) | HAT socket; -10% cooldown; lore "WHAT IT CANNOT READ, IT BURNS." | THE CENSOR in a card run; pots, sealed deck | monster THE CENSOR | built (cards.gd row 24); test `test_the_ten_new_rows` | U |
+| THE PACK (`hound`, index 25) | STAFF socket; +12% damage; lore "ONE HOWLS. THE REST ARE ALREADY BEHIND YOU." | ASH HOUND in a card run; pots, sealed deck | monster ASH HOUND | built (cards.gd row 25); test `test_the_ten_new_rows` | U |
+| THE FALLEN STAR (`shard`, index 26) | STAFF socket; +1 chest luck; lore "IT REMEMBERS THE SKY AND HOLDS A GRUDGE." | COMET SHARD in a card run; pots, sealed deck | monster COMET SHARD | built (cards.gd row 26; chest luck in `Hero.luck`); test `test_a_socketed_ghost_writer_gives_a_redraw_and_the_fallen_star_chest_luck` | U |
+| THE TENTH BLADE (`ten_of_swords`, index 27) | STAFF socket; +15% damage; lore "NINE WERE ENOUGH. IT CAME ANYWAY." | TEN OF SWORDS in a card run; pots, sealed deck | monster TEN OF SWORDS | built (cards.gd row 27; painted card `cards/monsters/ten_of_swords.png`); test `test_the_ten_new_rows` | U |
+| THE CHANDELIER (`chandelier`, index 28) | ROBE socket; +3 hearts; lore "A THOUSAND CANDLES, NONE OF THEM KIND." | THE BONE CHANDELIER in a card run; pots and sealed deck at half the odds, as THE LICH | boss THE BONE CHANDELIER | built (cards.gd row 28; `Sanctum.RARE_CARDS` half odds); test `test_a_boss_card_drops_from_its_boss_in_a_card_run_that_names_it`, `test_boss_cards_come_from_pots_at_half_the_odds` | U |
+| THE GHOST WRITER (`ghostwriter`, index 29) | HAT socket; +1 redraw each run; lore "EVERY WORD OF THIS WAS ITS IDEA." | THE GHOST WRITER in a card run; pots and sealed deck at half the odds, as THE LICH | boss THE GHOST WRITER | built (cards.gd row 29; redraw in `World.apply_hero`); test `test_a_socketed_ghost_writer_gives_a_redraw_and_the_fallen_star_chest_luck`, the boss tests above | U |
 
 ## 49. Boss rewards, Overtime and the Daily Draw
 

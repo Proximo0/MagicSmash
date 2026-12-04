@@ -128,16 +128,21 @@ static func _draw_card_mini(ci: CanvasItem, r: Rect2, idx: int, fade: float) -> 
 	ci.draw_rect(r, Color(MonsterCard.FACE, fade))
 	ci.draw_rect(r, Color(MonsterCard.SOCKET_COLORS[Cards.socket(idx)], 0.9 * fade), false, 1.0)
 	var kind := Cards.enemy(idx)
-	if kind < 0 or kind >= MonsterCard.ENEMY_SPRITES.size():
+	if kind < 0:
 		var num := Seals.numeral(Seals.of_card(idx))
 		PixelFont.draw_centered(ci, num, r.get_center().x, r.get_center().y - 3.0, 1, Color(MonsterCard.GOLD, fade), MonsterCard.INK)
 		return
-	var key: String = MonsterCard.ENEMY_SPRITES[kind]
-	var tex := Sprites.get_tex(key)
+	var key := MonsterCard.face_key(kind)
+	var tex := MonsterCard.face_texture(kind)
 	if tex == null:
 		return
 	var src := MonsterCard._drawn_part(key, tex)
 	var room := r.size - Vector2(4, 4)
+	if kind >= MonsterCard.ENEMY_SPRITES.size(): # a still picture: the whole figure, shrunk to fit the notice
+		var fit := minf(1.0, minf(room.x / src.size.x, room.y / src.size.y))
+		var shown := (src.size * fit).floor()
+		ci.draw_texture_rect_region(tex, Rect2((r.get_center() - shown / 2.0).floor(), shown), src, Color(1, 1, 1, fade))
+		return
 	var seen := Vector2(minf(src.size.x, room.x), minf(src.size.y, room.y))
 	src = Rect2(src.position.x + floorf((src.size.x - seen.x) / 2.0), src.position.y, seen.x, seen.y)
 	ci.draw_texture_rect_region(tex, Rect2((r.get_center() - seen / 2.0).floor(), seen), src, Color(1, 1, 1, fade))

@@ -4,7 +4,7 @@ extends RefCounted
 ## and press confirm to socket it into its hat, robe or staff socket (or take it out again). Socketed cards
 ## power every run the player hosts. Opened from the title menu; the Sanctum's altar opens it too. The grid shows
 ## PAGE cards at a time; the page follows the cursor (left/right run on across pages, up/down move a row), and the
-## page mark at the top right ("< PAGE 1/2 >") turns the page when its arrows are tapped or clicked.
+## page mark at the top right ("< PAGE 1/3 >") turns the page when its arrows are tapped or clicked.
 
 const COLS := 6
 const CARD := Vector2(50, 76)
@@ -20,27 +20,47 @@ const PAGE_NEXT := Rect2(398, 10, 16, 17)
 
 var sel: int = 0
 var _cells: Array[Rect2] = []
+var _cell_cards: Array[int] = [] # the card in each of _cells
 
 
 func open() -> void:
 	sel = 0
 
 
+## The album's places in order, a card index in each and -1 for a place left empty: every monster card first, in card
+## order, with no gap among them, then the Seal cards on a page of their own. A card's place is not its index.
+static func layout() -> Array[int]:
+	var out: Array[int] = []
+	for seals: bool in [false, true]:
+		for i: int in range(Cards.count()):
+			if (Cards.enemy(i) < 0) == seals:
+				out.append(i)
+		while out.size() % PAGE != 0:
+			out.append(-1)
+	return out
+
+
+## Card `i`'s place in layout().
+static func slot_of(i: int) -> int:
+	return layout().find(i)
+
+
 @warning_ignore("integer_division")
 static func pages() -> int:
-	return (Cards.count() + PAGE - 1) / PAGE
+	return layout().size() / PAGE
 
 
 @warning_ignore("integer_division")
 func page() -> int:
-	return sel / PAGE
+	return slot_of(sel) / PAGE
 
 
 ## The cell of card `i` on its own page.
 func _cell(i: int) -> Rect2:
+	var at := slot_of(i)
 	@warning_ignore("integer_division")
-	var row: int = (i % PAGE) / COLS
-	return Rect2(GRID + Vector2((i % COLS) * (CARD.x + GAP), row * (CARD.y + 8)), CARD)
+	var row: int = (at % PAGE) / COLS
+	return Rect2(GRID + Vector2((at % COLS) * (CARD.x + GAP), row * (CARD.y + 8)), CARD)
 
 
 ## The picked card's key line: a socketed card, one that can be socketed, and an unknown one.
@@ -84,9 +104,15 @@ func draw(ci: CanvasItem, t: float) -> void:
 		PixelFont.draw(ci, ">", PAGE_NEXT.position + Vector2(7, 6), 1, Color(1, 1, 1, blink), Occult.INK)
 	# The grid: this page's cards. _cells holds them in card order from the page's first.
 	_cells.clear()
-	for i: int in range(pg * PAGE, mini(Cards.count(), (pg + 1) * PAGE)):
+	_cell_cards.clear()
+	var places := layout()
+	for at: int in range(pg * PAGE, (pg + 1) * PAGE):
+		var i := places[at]
+		if i < 0:
+			continue
 		var r := _cell(i)
 		_cells.append(r)
+		_cell_cards.append(i)
 		var found := prof.card_count(i) > 0
 		MonsterCard.draw(ci, r, i, found, t, 0.6 if i == sel and found else 0.0, false)
 		if socketed.has(i):
@@ -133,12 +159,12 @@ func handle(event: InputEvent) -> bool:
 		return false
 	var side: Array = PlayerInput.menu_side(event)
 	if int(side[1]) != 0:
-		sel = wrapi(sel + int(side[1]), 0, Cards.count())
+		sel = _side_step(sel, int(side[1]))
 		Sfx.play("menu_move")
 		return false
 	if event is InputEventMouseMotion:
 		for k: int in range(_cells.size()):
-			var i: int = page() * PAGE + k
+			var i: int = _cell_cards[k]
 			if _cells[k].has_point(event.position) and sel != i:
 				sel = i
 				Sfx.play("menu_move")
@@ -150,7 +176,7 @@ func handle(event: InputEvent) -> bool:
 			_turn(-1 if PAGE_PREV.has_point(event.position) else 1)
 			return false
 		for k: int in range(_cells.size()):
-			var i: int = page() * PAGE + k
+			var i: int = _cell_cards[k]
 			if _cells[k].has_point(event.position):
 				if sel == i:
 					_toggle(i)
@@ -162,23 +188,41 @@ func handle(event: InputEvent) -> bool:
 
 
 ## The card a row up (d -1) or down (d +1) from `i`, in the same column, running on to the next or last page and
-## wrapping at the ends; a short last row is skipped over to the card in that column on the first page.
+## wrapping at the ends; a place left empty is skipped over.
 static func _row_step(i: int, d: int) -> int:
-	var col := i % COLS
-	var n := i + d * COLS
-	if n >= Cards.count():
-		return col
-	if n < 0:
-		n = col
-		while n + COLS < Cards.count():
-			n += COLS
-	return n
+	var places := layout()
+	var col := slot_of(i) % COLS
+	var n := slot_of(i) + d * COLS
+	for _guard: int in range(places.size()):
+		if n < 0:
+			n = places.size() - COLS + col
+		elif n >= places.size():
+			n = col
+		if places[n] >= 0:
+			return places[n]
+		n += d * COLS
+	return i
+
+
+## The card left (d -1) or right (d +1) of `i` in the album's order, wrapping at the ends.
+static func _side_step(i: int, d: int) -> int:
+	var places := layout()
+	var n := slot_of(i)
+	for _guard: int in range(places.size()):
+		n = wrapi(n + d, 0, places.size())
+		if places[n] >= 0:
+			return places[n]
+	return i
 
 
 ## Turns the page: the cursor goes to the same place on the next or previous page (or that page's last card).
 func _turn(d: int) -> void:
+	var places := layout()
 	var p := wrapi(page() + d, 0, pages())
-	sel = mini(p * PAGE + sel % PAGE, Cards.count() - 1)
+	var at := p * PAGE + slot_of(sel) % PAGE
+	while places[at] < 0:
+		at -= 1
+	sel = places[at]
 	Sfx.play("menu_move")
 
 

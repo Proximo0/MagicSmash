@@ -68,6 +68,7 @@ class Player:
 	var reach_mul := 1.0 # race trait: XP magnet reach
 	var safe_mul := 1.0 # race trait (STURDY): the hurt safety after a hit x this (WorldPlayers.hurt_player)
 	var luck := 0.0 # FORTUNE's chest luck (WorldDrops._open_chest)
+	var card_xp := 0.0 # the XP share her socketed cards add (Cards.socket_extras; WorldDrops._collect)
 	## The class weapon (World.apply_hero): the World.SP_* spell the hero's class skin dresses (Classes.SKINS: its
 	## name, look and overrides such as range and the heal), -1 and "" for a wizard with no hero or a mage.
 	var class_weapon := -1
