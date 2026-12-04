@@ -6,7 +6,9 @@ extends RefCounted
 ## every hit (on_hit), AMBUSH's rifts (on_rift), NINE OF PENTACLES's second item (on_second_item), SEVEN OF SWORDS's
 ## tome on the floor (draw_tome) and, over the room's dark on the wizards' layer (draw_world), the door shrine's call,
 ## the sword over each TEN OF SWORDS foe, the tome an elite will drop and the two items in a chest. The HUD strip's
-## marks are ArenaReadingHud's. Static helpers: `a` is the Arena; the moments' clocks live in its metadata (META).
+## marks are ArenaReadingHud's. The first time each act comes it is a moment (job R4: ArenaReadingFx.tell, a plate or a
+## band at 2x with the card's mark and name), later ones the small words with the suit's mark; the fx words stand in
+## where no looks are attached. Static helpers: `a` is the Arena; the moments' clocks live in its metadata (META).
 
 const META := "reading_marks"
 ## The Swords' steel and crimson, the Pentacles' gold, the party tome's magenta (the star tome's look it wears).
@@ -20,6 +22,7 @@ const GOLD_DEEP := Color("a8741c")
 const HEART := Color("ff3b5c")
 const TOME := Color("ff4df2")
 const TOME_DARK := Color("a01d9a")
+const TOME_LIGHT := Color("ffa8f8")
 const INK := Color("0b0716")
 ## Words over a wizard start this many px over her feet (clear of her hat); a moment's words live this long, s.
 const WORDS_UP := 32.0
@@ -56,6 +59,19 @@ const TOME_TURN := 3.0
 const DOOR_CALL := 30.0
 ## AMBUSH: a rift warns half as long or less (its warning under this share of tune.rift_warning).
 const AMBUSH_SHARE := 0.99
+## SEVEN OF SWORDS: a party tome on the floor gone with more than TOME_LEFT s of its life left was read (the snapshot's
+## pickups, frame to frame, matched within TOME_MATCH px), by the wizard within TOME_READER px of it.
+const TOME_LEFT := 0.3
+const TOME_MATCH := 10.0
+const TOME_READER := 24.0
+## Its book over an elite: TOME_BOOK px, in a glow TOME_GLOW px; NINE OF PENTACLES's X2 over a chest at X2_SCALE.
+const TOME_BOOK := Vector2(11, 9)
+const TOME_PILLAR := 1.4 # its fall's column of light, s, and its width (a level-up's is 1)
+const TOME_PILLAR_W := 1.6
+const TOME_GLOW := 12.0
+const X2_SCALE := 2
+## ACE OF PENTACLES's mark over the door shrine, px over its feet.
+const DOOR_MARK_UP := 64.0
 
 
 ## The run's Reading from the snapshot header (World.W_READING): its key, "" for none or before the first snapshot.
@@ -84,7 +100,7 @@ static func tomes_glow(a: Arena) -> bool:
 static func _state(a: Arena) -> Dictionary:
 	if not a.has_meta(META):
 		a.set_meta(META, {"charges": {}, "gold": {}, "flies": [], "lands": [], "later": [], "later_t": 0.0, "free_t": -1.0,
-			"bite_t": {}, "miser": false, "caps": {}})
+			"bite_t": {}, "miser": false, "caps": {}, "cap_strip": {}, "said": {}, "tomes": []})
 	return a.get_meta(META)
 
 
@@ -107,6 +123,42 @@ static func _words_at(a: Arena, feet: Vector2, words: String) -> Vector2:
 static func _in_view(a: Arena, at: Vector2, words: String) -> Vector2:
 	var half := PixelFont.text_width(words, 1) / 2.0 + VIEW_EDGE
 	return Vector2(clampf(at.x, a.cam.x + half, a.cam.x + G.SCREEN.x - half), at.y)
+
+
+## Reading `k`'s act `act` that comes to every wizard at once (an event each, seat `slot` at `feet`): the first time a
+## band for the whole table (`words` at 2x, `sub` under them), said once for all of that batch; after that `small` over
+## each ("" for none). Where no looks are attached, the fx words say `small`.
+static func _say_all(a: Arena, k: String, act: String, words: String, sub: String, small: String, col: Color, slot: int,
+		feet: Vector2) -> void:
+	var n := ArenaReadingFx.reading_fx_of(a)
+	if n == null:
+		if small != "":
+			a.fx.text(_words_at(a, feet, small), small, col, WORDS_LIFE, 1, ArenaEvents.POP_LIFE)
+		return
+	var said: Dictionary = _state(a).said
+	if not n.told(k, act):
+		n.tell(k, act, words, "", col, ArenaReadingFx.TABLE, Vector2.ZERO, sub)
+		said[k + act] = a.time
+	elif small != "" and float(said.get(k + act, -1.0)) != a.time:
+		n.tell(k, act, "", small, col, slot, feet)
+
+
+## Reading `k`'s act `act` at one place (seat `slot` at `feet`, or ArenaReadingFx.SPOT at `feet`): the first time a
+## plate there (`words` at 2x), later `small` with the suit's mark; the fx words say `small` where no looks are attached.
+static func _say(a: Arena, k: String, act: String, words: String, small: String, col: Color, slot: int, feet: Vector2) -> void:
+	if not ArenaReadingFx.tell_in(a, k, act, words, small, col, slot, feet):
+		a.fx.text(_words_at(a, feet, small) if slot >= 0 else _in_view(a, feet, small), small, col, WORDS_LIFE, 1,
+			ArenaEvents.POP_LIFE)
+
+
+## Words `words` of Reading `k` that are never a moment (a later act's), with the suit's mark, over seat `slot` (or at
+## the SPOT `at`); the fx words where no looks are attached.
+static func _say_small(a: Arena, k: String, words: String, col: Color, slot: int, at: Vector2, life := WORDS_LIFE) -> void:
+	var n := ArenaReadingFx.reading_fx_of(a)
+	if n == null:
+		a.fx.text(at, words, col, life, 1, ArenaEvents.POP_LIFE)
+		return
+	n.mark_words(k, words, col, slot, at)
 
 
 ## World.EV_READING: at its place, a = Readings.SHOW_ROW + the row's Readings index, b = Vector3i(seat or -1, a number,
@@ -133,6 +185,8 @@ static func on_event(a: Arena, ev: Array) -> void:
 ## (the act card, then the run's reveal), or START_WAIT s after they came.
 static func tick(a: Arena) -> void:
 	var st := _state(a)
+	if tomes_glow(a):
+		_watch_tomes(a, st)
 	var later: Array = st.later
 	if later.is_empty():
 		return
@@ -146,6 +200,31 @@ static func tick(a: Arena) -> void:
 	for ev: Array in later:
 		_play(a, String(Readings.ROWS[int(ev[3]) - Readings.SHOW_ROW][Readings.KEY]), Vector2(ev[1], ev[2]), ev[4])
 	later.clear()
+
+
+## SEVEN OF SWORDS: a party tome that was on the floor last frame and is gone with more than TOME_LEFT s of its life left
+## was read (by the wizard within TOME_READER px of it): the first time a plate says what it gave, later the small words.
+static func _watch_tomes(a: Arena, st: Dictionary) -> void:
+	var now: Array = []
+	for p: Array in a.vk:
+		if int(p[0]) == World.PK_TOME_PARTY:
+			now.append([p[1], float(p[2])])
+	for old: Array in st.tomes:
+		var kept := false
+		for cur: Array in now:
+			kept = kept or (cur[0] as Vector2).distance_to(old[0]) <= TOME_MATCH
+		if kept or float(old[1]) <= TOME_LEFT:
+			continue
+		var at: Vector2 = old[0]
+		var slot := ArenaReadingFx.SPOT
+		var best := TOME_READER
+		for q: Dictionary in a.vp.values():
+			var d := (q.pos as Vector2).distance_to(at)
+			if bool(q.get("alive", false)) and d <= best:
+				best = d
+				slot = int(q.slot)
+		_say(a, "r_swords_7", "read", "+1 SPELL LEVEL FOR ALL", "+1 SPELL LEVEL FOR ALL!", STEEL, slot, at)
+	st.tomes = now
 
 
 static func _play(a: Arena, k: String, at: Vector2, v: Vector3i) -> void:
@@ -186,14 +265,19 @@ static func _novas(a: Arena, v: Vector3i, feet: Vector2) -> void:
 		a.fx.sparkle(feet + Vector2(0, -12), STEEL, 8)
 		Sfx.play("rune_good", -10.0, 1.4)
 		return
-	var words := ("+%d NOVAS" % v.y) if v.z == World.READ_START else ("NOVAS REFILLED +%d" % v.y)
-	a.fx.text(_words_at(a, feet, words), words, STEEL, WORDS_LIFE, 1, ArenaEvents.POP_LIFE)
+	if v.z == World.READ_START:
+		_say_all(a, "r_swords_1", "start", "+%d NOVAS EACH" % v.y, "NOVA CHARGES, FILLED BACK AS EACH BOSS COMES", "", STEEL,
+			v.x, feet)
+	else:
+		_say_all(a, "r_swords_1", "refill", "NOVAS REFILLED", "A BOSS IS HERE: EVERY WIZARD'S CHARGES ARE BACK",
+			"NOVAS REFILLED +%d" % v.y, STEEL, v.x, feet)
 	a.fx.flash(feet + Vector2(0, -8), 16.0, STEEL, 0.25)
 	a.fx.burst(feet + Vector2(0, -10), 12, 80.0, 0.45, 1.5, Color.WHITE, STEEL_BLUE, true, 0.0, true)
 	var have := int((a.vp.get(v.x, {}) as Dictionary).get("bombs", v.y))
+	var big := ArenaReadingFx.reading_fx_of(a) != null
 	for n: int in range(v.y):
-		ArenaReadingHud.fly(a, v.x, feet + Vector2((n - (v.y - 1) * 0.5) * 6.0, -14.0), ArenaReadingHud.FLY_NOVA, have - v.y + n,
-			n * ArenaReadingHud.FLY_STAGGER)
+		ArenaReadingHud.fly(a, v.x, feet + Vector2((n - (v.y - 1) * 0.5) * 10.0, -16.0), ArenaReadingHud.FLY_NOVA, have - v.y + n,
+			n * ArenaReadingHud.FLY_STAGGER * (2.0 if big else 1.0), big)
 	Sfx.play("nova", -10.0, 1.5, 0.2)
 	Sfx.play("rune_good", -4.0, 1.2, 0.2)
 
@@ -203,17 +287,22 @@ static func _novas(a: Arena, v: Vector3i, feet: Vector2) -> void:
 static func _cap(a: Arena, v: Vector3i, feet: Vector2) -> void:
 	var heart := feet + Vector2(0, -9)
 	(_state(a).caps as Dictionary)[v.x] = a.time
+	(_state(a).cap_strip as Dictionary)[v.x] = a.time
 	a.fx.flash(heart, 12.0, CRIMSON, 0.3)
 	var words := "%d HEARTS - HITS X%s" % [v.y, Seals.mul_text(float(Readings.values("r_swords_3").damage))]
-	a.fx.text(_words_at(a, feet, words), words, CRIMSON, WORDS_LIFE, 1, ArenaEvents.POP_LIFE)
+	_say_all(a, "r_swords_3", "cap", words, "EVERY WIZARD'S HEARTS STOP AT %d, EVERY HIT BITES" % v.y, "", CRIMSON, v.x, feet)
+	if ArenaReadingFx.reading_fx_of(a) == null:
+		a.fx.text(_words_at(a, feet, words), words, CRIMSON, WORDS_LIFE, 1, ArenaEvents.POP_LIFE)
 	Sfx.play("hit_3", -2.0, 0.7, 0.2)
 	Sfx.play("charge", -6.0, 1.3, 0.2)
 
 
 ## THREE OF SWORDS: a wizard's hit bites, a crimson slash across the hit with a hot glow.
 static func on_hit(a: Arena, pos: Vector2) -> void:
-	_slash(a, pos, a._fx_rng.randf_range(-2.4, -0.7), BITE_LEN, BITE_LIFE, BITE_SPARKS)
-	a.fx.flash(pos, 6.0, CRIMSON, 0.1)
+	var ang := a._fx_rng.randf_range(-2.4, -0.7)
+	if not ArenaReadingFx.bite_at(a, pos, ang): # its looks draw the slash on a dark edge, over the crowd
+		_slash(a, pos, ang, BITE_LEN, BITE_LIFE, BITE_SPARKS)
+	a.fx.flash(pos, 7.0, CRIMSON, 0.1)
 
 
 ## THREE OF SWORDS: a kill only the bite made (World.EV_READING READ_ACTS at the foe): a crimson ring and shards, and
@@ -227,8 +316,8 @@ static func _bite_kill(a: Arena, v: Vector3i, at: Vector2) -> void:
 	if a.time - float((st.bite_t as Dictionary).get(v.x, -99.0)) < BITE_WORDS_GAP:
 		return
 	(st.bite_t as Dictionary)[v.x] = a.time
-	a.fx.text(heart - Vector2(0, 12), "X%s!" % Seals.mul_text(float(Readings.values("r_swords_3").damage)), CRIMSON, 1.0, 1,
-		ArenaEvents.POP_LIFE)
+	_say_small(a, "r_swords_3", "X%s!" % Seals.mul_text(float(Readings.values("r_swords_3").damage)), CRIMSON,
+		ArenaReadingFx.SPOT, heart - Vector2(0, 12), 1.0)
 	Sfx.play("hit_4", -6.0, 1.4)
 
 
@@ -246,6 +335,12 @@ static func _slash(a: Arena, at: Vector2, ang: float, length: float, life: float
 static func _tome_falls(a: Arena, at: Vector2) -> void:
 	a.fx.level_up(at, TOME)
 	a.fx.ring(at, 2.0, 30.0, 0.6, TOME, 2.0)
+	a.fx.pillars.append([at, TOME_PILLAR, TOME_PILLAR, TOME, TOME_PILLAR_W]) # a taller, longer column of its light
+	if ArenaReadingFx.tell_in(a, "r_swords_7", "tome", "PARTY TOME", "PARTY TOME!", TOME_LIGHT, ArenaReadingFx.SPOT,
+			at - Vector2(0, 14)):
+		Sfx.play("card_flip", -2.0, 1.1)
+		Sfx.play("powerup", -4.0, 1.25)
+		return
 	# The line under first: words that meet move up (Fx._clear_spot), so the headline written second stays on top.
 	var sub := "+1 SPELL LEVEL FOR ALL"
 	a.fx.text(_in_view(a, at - Vector2(0, WORDS_UP - 1.0), sub), sub, STEEL, WORDS_LIFE, 1)
@@ -289,8 +384,7 @@ static func _gold_given(a: Arena, v: Vector3i, feet: Vector2) -> void:
 		a.fx.spawn(feet + Vector2(0, -10), d * a._fx_rng.randf_range(50.0, 110.0), 0.8, 2.0, Color.WHITE, GOLD, false, 1.0, 220.0)
 	for n: int in range(ArenaReadingHud.FLY_COINS):
 		ArenaReadingHud.fly(a, v.x, feet + Vector2((n - 2) * 4.0, -12.0), ArenaReadingHud.FLY_COIN, n, n * ArenaReadingHud.FLY_STAGGER)
-	var words := "+%d GOLD" % v.y
-	a.fx.text(_words_at(a, feet, words), words, GOLD, WORDS_LIFE, 1, ArenaEvents.POP_LIFE)
+	_say_all(a, "r_pent_1", "gold", "+%d GOLD" % v.y, "A SHRINE WAITS AT THE DOOR", "+%d GOLD" % v.y, GOLD, v.x, feet)
 	Sfx.play("coin", -1.0, 0.9)
 	Sfx.play("coin", -3.0, 1.2, 0.0)
 
@@ -300,9 +394,8 @@ static func _gold_given(a: Arena, v: Vector3i, feet: Vector2) -> void:
 static func _gold_heal(a: Arena, v: Vector3i, feet: Vector2) -> void:
 	var heart := feet + Vector2(0, -9)
 	if v.z == World.READ_START: # the rule, said once over her as the run starts
-		var rule_words := "EVERY %d GOLD: +1 HEART" % v.y
 		a.fx.burst(heart, 8, 50.0, 0.5, 1.5, Color.WHITE, GOLD, true, 80.0)
-		a.fx.text(_words_at(a, feet, rule_words), rule_words, GOLD, WORDS_LIFE, 1, ArenaEvents.POP_LIFE)
+		_say_all(a, "r_pent_4", "start", "NO SHRINES", "EVERY %d GOLD BUYS A HEART" % v.y, "", GOLD, v.x, feet)
 		(_state(a).gold as Dictionary)[v.x] = a.time
 		Sfx.play("coin", -4.0, 1.1)
 		return
@@ -317,10 +410,10 @@ static func _gold_heal(a: Arena, v: Vector3i, feet: Vector2) -> void:
 		a.fx.spawn(heart + d * 18.0, -d * 70.0, 0.26, 2.0, GOLD, HEART, true, 0.5)
 	a.fx.flash(heart, 12.0, HEART, 0.3)
 	a.fx.ring(heart, 14.0, 2.0, 0.3, GOLD, 1.0)
-	var gold_words := "AT %d GOLD" % v.y
-	var up := _words_at(a, feet, gold_words)
-	a.fx.text(up + Vector2(0, 9), gold_words, GOLD, WORDS_LIFE, 1)
-	a.fx.text(up, "+1 HEART", HEART, WORDS_LIFE, 1, ArenaEvents.POP_LIFE)
+	var most := int((a.vp.get(v.x, {}) as Dictionary).get("hp", 1))
+	ArenaReadingHud.fly(a, v.x, heart + Vector2(0, -4.0), ArenaReadingHud.FLY_HEART, maxi(most - 1, 0), 0.0,
+		ArenaReadingFx.reading_fx_of(a) != null)
+	_say(a, "r_pent_4", "heal", "+1 HEART", "+1 HEART AT %d GOLD" % v.y, HEART, v.x, feet)
 	Sfx.play("heal", -2.0, 1.1)
 	Sfx.play("coin", -3.0, 1.4)
 
@@ -334,7 +427,7 @@ static func _no_shrine(a: Arena, at: Vector2) -> void:
 	st.miser = true
 	a.fx.burst(at + Vector2(0, -16), 16, 70.0, 0.7, 1.5, Color.WHITE, GOLD, true, 60.0)
 	var words := "NO SHRINES - GOLD BUYS HEARTS"
-	a.fx.text(_in_view(a, at - Vector2(0, WORDS_UP + 10.0), words), words, GOLD, WORDS_LIFE, 1, ArenaEvents.POP_LIFE)
+	_say(a, "r_pent_4", "dry", "NO SHRINE COMES", words, GOLD, ArenaReadingFx.SPOT, at - Vector2(0, 22.0))
 	Sfx.play("coin", -4.0, 0.8)
 
 
@@ -422,6 +515,7 @@ static func _door_call(a: Arena, ci: CanvasItem, r: Array) -> void:
 	PixelFont.draw_centered(ci, ">", at.x - off, at.y - 4.0, 1, GOLD, INK)
 	PixelFont.draw_centered(ci, "<", at.x + off, at.y - 4.0, 1, GOLD, INK)
 	PixelFont.draw_centered(ci, "STAND HERE TO BET", at.x, at.y - 42.0, 1, GOLD.lerp(Color.WHITE, 0.3 * pulse), INK)
+	ArenaReadingGlyphs.suit_mark(ci, at + Vector2(-8.0, -DOOR_MARK_UP), "r_pent_1", 2, 0.75 + 0.25 * pulse) # the card's own
 
 
 ## SEVEN OF SWORDS's tomes and NINE OF PENTACLES's chests on the floor: a tome's column of light, a chest's X2.
@@ -436,16 +530,21 @@ static func _pickup_marks(a: Arena, ci: CanvasItem, tomes: bool) -> void:
 				ci.draw_rect(Rect2(pos.x - 1, pos.y - 8 - y, 2, 1), Color(TOME, (0.5 + 0.3 * pulse) * (1.0 - y / 18.0)))
 		elif not tomes and (kind == World.PK_CHEST or kind == World.PK_CHEST_RARE or kind == World.PK_CHEST_ULTRA):
 			var bob := roundf(sin(a.time * 3.0 + pos.x) * 1.5)
-			PixelFont.draw_centered(ci, "X2", pos.x, pos.y - 21.0 + bob, 1, GOLD, INK)
+			PixelFont.draw_centered(ci, "X2", pos.x, pos.y - 26.0 + bob, X2_SCALE, GOLD, INK)
 
 
 ## SEVEN OF SWORDS: over an elite's crown, the tome it will drop: a small magenta book.
-static func _tome_mark(_a: Arena, ci: CanvasItem, at: Vector2) -> void:
-	var p := at.floor()
-	ci.draw_rect(Rect2(p + Vector2(-1, -1), Vector2(8, 7)), INK)
-	ci.draw_rect(Rect2(p, Vector2(6, 5)), TOME)
-	ci.draw_rect(Rect2(p + Vector2(0, 4), Vector2(6, 1)), TOME_DARK)
-	ci.draw_rect(Rect2(p + Vector2(2, 1), Vector2(3, 1)), Color.WHITE)
+static func _tome_mark(a: Arena, ci: CanvasItem, at: Vector2) -> void:
+	var p := at.floor() + Vector2(-2, -3)
+	var w := TOME_BOOK.x
+	var h := TOME_BOOK.y
+	Sprites.glow(ci, p + TOME_BOOK * 0.5, TOME_GLOW, Color(TOME, 0.22 + 0.12 * sin(a.time * 5.0)))
+	ci.draw_rect(Rect2(p + Vector2(-1, -1), TOME_BOOK + Vector2(2, 2)), INK)
+	ci.draw_rect(Rect2(p, TOME_BOOK), TOME)
+	ci.draw_rect(Rect2(p + Vector2(0, h - 2), Vector2(w, 2)), TOME_DARK)
+	ci.draw_rect(Rect2(p + Vector2(w / 2.0 - 1.0, 1), Vector2(2, h - 3)), TOME_DARK) # the spine
+	ci.draw_rect(Rect2(p + Vector2(2, 2), Vector2(3, 1)), TOME_LIGHT)
+	ci.draw_rect(Rect2(p + Vector2(w - 5.0, 2), Vector2(3, 1)), TOME_LIGHT)
 
 
 ## TEN OF SWORDS: each of its foes wears the card's steel: a cold ring on the floor at its feet and a sword point down

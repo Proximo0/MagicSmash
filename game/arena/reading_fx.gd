@@ -7,9 +7,14 @@ extends Node2D
 ## it). Words and pictures that belong to a wizard ride over her as she walks (RfTag), placed as they start so they keep
 ## off the other wizards, the other tags and the floating words, and the floating words keep off them (Fx.keep_clear).
 ## The run's first shows wait for R3's reveal and the act's card (START_AT), then come one wizard after the next
-## (STAGGER). The header's Reading (World.W_READING) gives the looks no event carries: EIGHT OF WANDS's flight, words,
-## pace mark, speed lines and quicker music; TWO OF CUPS's hearts passed round; FIVE OF CUPS's five cups; NINE OF
-## CUPS's REDRAW FREE in the tray's footer (ArenaTray asks footer_redraw_word).
+## (STAGGER). The header's Reading (World.W_READING) gives the looks no event carries: EIGHT OF WANDS's flight, rush,
+## pace mark, speed lines and quicker music; ACE OF CUPS's hearts; TWO OF CUPS's hearts passed round; FIVE OF CUPS's
+## five cups; NINE OF CUPS's REDRAW FREE in the tray's footer (ArenaTray asks footer_redraw_word).
+## The moments (job R4, `tell`): the first time each act of the run's Reading comes, a plate in the banners' style over
+## the place it acts, or a band across the screen when it acts on the whole table, with the card's suit mark, its name
+## and the act's words at twice the size, held MOMENT_HOLD s with a sound; it waits for a banner and a boss's name box
+## to clear and never covers a wizard's body. After the first time only the small words, the suit's mark beside them.
+## ArenaReadingMarks tells the Swords' and Pentacles' acts through here too (tell_in).
 
 ## The arena's meta key for this node (attach_reading_fx, reading_fx_of).
 const META := &"reading_fx"
@@ -86,6 +91,7 @@ const FLIGHT_LIFE := 0.7 # TWO OF CUPS: a heart's flight from the one who gives 
 const FLIGHT_ARC := 18.0
 const CHEST := 9.0 # px over her feet where a heart leaves her and lands
 const SHARED_WORD := "SHARED!"
+const SHARED_MOMENT := "SHARED"
 const RACK_LIFE := 2.6 # TEN OF WANDS: a rack of her slots over each wizard
 const RACK_BOX := 10
 const RACK_GAP := 1
@@ -130,8 +136,62 @@ const WIND_LIFE := 0.2
 const WIND_LEN := 8.0
 const WIND_BACK := 12.0
 const WIND_SPREAD := 4.0
+## EIGHT OF WANDS's rush as the run starts: RUSH_LINES speed streaks race over the room along the flight's slope for
+## RUSH_LIFE s (in over RUSH_IN, out over RUSH_OUT), RUSH_SPEED px/s give or take a third, RUSH_LEN px long at most.
+const RUSH_LIFE := 3.2
+const RUSH_IN := 0.25
+const RUSH_OUT := 1.0
+const RUSH_LINES := 34
+const RUSH_SPEED := 760.0
+const RUSH_LEN := 54.0
+## Its pace plate is lit (a white flash, then a gold frame pulsing) for PACE_LIT s once its moment has gone.
+const PACE_LIT := 2.4
+## TWO OF CUPS's heart in flight, px a cell (the HUD's 5 x 5 heart: 15 px), and its thread's width.
+const FLIGHT_HEART := 3
+const FLIGHT_THREAD := 3.0
+## THREE OF SWORDS's bite on every hit a wizard makes (ArenaReadingMarks.on_hit): a crimson slash BITE_LEN px with a
+## white core on a dark edge, BITE_LIFE s, at most BITE_MOST at once (the oldest goes).
+const BITE_LEN := 18.0
+const BITE_LIFE := 0.18
+const BITE_MOST := 40
+## The moments (tell): MOMENT_IN s rising MOMENT_RISE px from where it acts, held MOMENT_HOLD s, gone over MOMENT_OUT;
+## one that cannot show waits (a banner or a boss's name box is up, or no place keeps off every body) MOMENT_WAIT s at
+## most, then it is the small words. A plate: the suit's mark (ReadingCard.pip, MOMENT_PIP px a cell) or the act's
+## picture at its left, the name and the words beside it, MOMENT_PAD px in, MOMENT_GAP between; the plates of wizards
+## standing together go to each one's side, MOMENT_APART px apart. A band: BAND_H px tall (BAND_SUB more with a line
+## under its words), first tried BAND_TOP px under the HUD strip, then each BAND_STEP px down.
+const MOMENT_IN := 0.2
+const MOMENT_HOLD := 1.5
+const MOMENT_OUT := 0.3
+const MOMENT_WAIT := 12.0
+const MOMENT_RISE := 14.0
+const MOMENT_PIP := 2
+const MOMENT_PAD := 4
+const MOMENT_GAP := 5
+const MOMENT_APART := 6.0
+const MOMENT_LIFT_MOST := 90.0 # a plate climbs no higher over her than this (then under her feet, or it waits)
+const MOMENT_END := 0.08 # a moment a banner comes over goes in this long
+const MOMENT_POINT := 3 # px its point reaches toward the one it is for
+const BAND_H := 34
+const BAND_SUB := 10
+const BAND_TOP := 6.0
+const BAND_STEP := 4.0
+## The screen's boxes the Readings' words keep off (_hud_boxes): the banner's band (ArenaHud's, y 88 to 132, its rims
+## a pixel out), TEN OF PENTACLES's rule band BANNER_RULE px more under it (ArenaReadingHud._draw_banner_back), the act
+## card's darkened band (ArenaFateView._draw_act_card), and a chest's reel about its middle, REEL_HALF px either side.
+const BANNER_BOX := Rect2(0, 87, 480, 47)
+const BANNER_RULE := 14.0
+const ACT_BOX := Rect2(0, 76, 480, 78)
+const REEL_HALF := 80.0
+## NINE OF CUPS's moment over the first hand of arcana only.
+const WISH_WORDS := "ARCANA, REDRAW FREE"
+## The small words' suit mark: an 8 x 8 mark at 1 px a cell, its ink and the gap to the words: SMALL_PIP_W px in all.
+const SMALL_PIP_W := 11
+## The moments' sounds (assets/audio) by suit, after the card's own flip.
+const SUIT_SOUND := {"wands": "rune_good", "cups": "heal", "swords": "charge", "pent": "coin"}
 
 ## Words, a picture or a rack of slots over a wizard (slot), the TABLE or a SPOT; placed (dx, below, lift) as it starts.
+## A moment (job R4) is one too: drawn on the HUD's layer, a plate (a band for the TABLE) of the Reading `key`.
 class RfTag:
 	var slot := 0
 	var words := ""
@@ -149,6 +209,12 @@ class RfTag:
 	var below := false
 	var lift := 0.0
 	var placed := false
+	var key := "" # the Reading whose words these are: its suit's mark beside them
+	var moment := false
+	var sub := "" # a band's line under its words
+	var small := "" # a moment's small words, should it never find its place
+	var waited := 0.0 # a moment's wait for its place
+	var band_y := 0.0 # a band's top on the screen
 
 var arena: Arena
 var under: Node2D
@@ -179,6 +245,12 @@ var _wind := 0.0
 var _wind_row := 0
 var _streaks: Array = [] # [pos, dir, age]
 var _music_paced := false
+var _told := {} # the acts of the run's Reading told as moments: act -> true
+var _moments: Array[RfTag] = [] # moments waiting for their place (a banner up, no room off the bodies)
+var _rush := -1.0 # EIGHT OF WANDS's rush's age, -1: none
+var _rush_lanes: Array = [] # [y on the screen, speed, length, phase, alpha]
+var _pace_lit := -1.0 # its plate lit, seconds, -1: not
+var _bites: Array = [] # THREE OF SWORDS: [pos, angle, age]
 
 
 ## Builds the Reading's looks into Arena `a` (its _ready, after the HUD node): this node over the room, `under` just
@@ -213,6 +285,28 @@ static func reading_event(a: Arena, pos: Vector2, kind: int, b: Variant) -> void
 	var n := reading_fx_of(a)
 	if n != null:
 		n.take_show(pos, kind, b)
+
+
+## Reading `key`'s act `act` in Arena `a`, told by its looks (tell): false when none are attached (a test's bare
+## Arena), so the caller says it its own way.
+static func tell_in(a: Arena, key: String, act: String, words: String, small: String, col: Color, slot: int,
+		spot := Vector2.ZERO, sub := "") -> bool:
+	var n := reading_fx_of(a)
+	if n == null:
+		return false
+	n.tell(key, act, words, small, col, slot, spot, sub)
+	return true
+
+
+## THREE OF SWORDS's bite at `pos` along `ang` in Arena `a` (drawn by its looks); false when none are attached.
+static func bite_at(a: Arena, pos: Vector2, ang: float) -> bool:
+	var n := reading_fx_of(a)
+	if n == null:
+		return false
+	if n._bites.size() >= BITE_MOST:
+		n._bites.pop_front()
+	n._bites.append([pos, ang, 0.0])
+	return true
 
 
 ## The run's Reading as the header has it (World.W_READING): its Readings key, "" for none.
@@ -299,10 +393,16 @@ func step_looks(dt: float) -> void:
 		_due = _due.filter(func(d: Array) -> bool: return clock < float(d[0]))
 		for d: Array in now:
 			_play_start(int(d[1]), d[2], d[3])
+	_step_moments(dt)
 	_age_tags(dt)
-	for list: Array in [_blooms, _hearts, _wands, _waves, _streaks]: # their age is their last field
+	for list: Array in [_blooms, _hearts, _wands, _waves, _streaks, _bites]: # their age is their last field
 		for row: Array in list:
 			row[row.size() - 1] = float(row[row.size() - 1]) + dt
+	_bites = _bites.filter(func(r: Array) -> bool: return float(r[2]) < BITE_LIFE)
+	if _rush >= 0.0:
+		_rush = _rush + dt if _rush + dt < RUSH_LIFE else -1.0
+	if _pace_lit >= 0.0:
+		_pace_lit = _pace_lit + dt if _pace_lit + dt < PACE_LIT else -1.0
 	for pip: Array in _pips:
 		pip[2] = float(pip[2]) + dt
 	for slot: int in _panels.keys():
@@ -355,7 +455,7 @@ func take_show(pos: Vector2, kind: int, b: Variant) -> void:
 		Readings.SHOW_SLOTS:
 			var sb := b as Vector2i
 			_glow(sb.x, sb.y - 1)
-			_add_tag(sb.x, "SPELL %d OF %d!" % [sb.y, arena.slot_cap.x], WANDS_GOLD, TAG_LIFE, feet)
+			_add_tag(sb.x, "SPELL %d OF %d!" % [sb.y, arena.slot_cap.x], WANDS_GOLD, TAG_LIFE, feet).key = "r_wands_10"
 			arena.fx.ring(_feet(sb.x, feet), 2.0, 20.0, 0.4, WANDS_GOLD, 2.0)
 			Sfx.play("card_flip", -4.0, 1.2, 0.2)
 		Readings.SHOW_BOND:
@@ -374,15 +474,15 @@ func take_show(pos: Vector2, kind: int, b: Variant) -> void:
 		Readings.SHOW_DRY:
 			_drys.append([pos, 0.0])
 			arena.fx.ring(pos - Vector2(0, 4), 2.0, 10.0, DRY_LIFE * 0.6, CUPS_BLUE, 1.0)
-			if not _dry_told: # the first one says what it is
+			if not _dry_told: # the first one says what it is (the start's band said the rule)
 				_dry_told = true
-				_add_tag(SPOT, "NO POTIONS!", CUPS_GREY, TAG_LIFE, pos - Vector2(0, 10))
+				_add_tag(SPOT, "NO POTIONS!", CUPS_GREY, TAG_LIFE, pos - Vector2(0, 10)).key = "r_cups_5"
 		Readings.SHOW_WISH:
-			_add_tag(int(b), "ARCANA ONLY!", CUPS_BLUE, TAG_LIFE, feet)
+			tell("r_cups_9", "wish", WISH_WORDS, "ARCANA ONLY!", CUPS_BLUE, int(b), feet)
 			arena.fx.sparkle(_feet(int(b), feet) - Vector2(0, 6), CUPS_BLUE, 12)
 			Sfx.play("card_deal", -6.0, 1.3, 0.2)
 		Readings.SHOW_FREE:
-			_add_tag(int(b), "FREE REDRAW!", CUPS_BLUE, TAG_LIFE, feet)
+			_add_tag(int(b), "FREE REDRAW!", CUPS_BLUE, TAG_LIFE, feet).key = "r_cups_9"
 			arena.fx.sparkle(_feet(int(b), feet) - Vector2(0, 6), CUPS_GOLD, 12)
 			Sfx.play("coin", -6.0, 1.6, 0.15)
 
@@ -396,12 +496,16 @@ func _play_start(kind: int, b: Variant, pos: Vector2) -> void:
 			var sp := Upgrades.spell_of(sv.y)
 			var col := ArenaDrawFx._spell_color(arena, sp, sv.x)
 			var cls := int(arena.vp.get(sv.x, {}).get("cls", 0))
-			var t := _add_tag(sv.x, "+" + Classes.card_name(cls, sv.y) + "!", col, SPELL_LIFE, feet)
-			t.icon = Still.weapon_tex(cls, sp, SPELL_ICON)
+			var name := Classes.card_name(cls, sv.y)
+			var t := tell("r_wands_1", "spell%d" % sv.x, "+" + name, "+" + name + "!", col, sv.x, feet)
+			t.icon = Still.weapon_tex(cls, sp, SPELL_ICON * (2 if t.moment else 1))
 			t.icon_col = col
 			t.tilt = ICON_TILT if ICON_TILTED.has(sp) and Still.weapon_icon(cls, sp) == "" else 0.0
-			arena.fx.ring(feet, 2.0, 22.0, 0.45, col, 2.0)
-			arena.fx.sparkle(feet - Vector2(0, 16), col, 14)
+			arena.fx.ring(feet, 2.0, 26.0, 0.5, col, 2.0)
+			arena.fx.sparkle(feet - Vector2(0, 16), col, 16)
+			for k: int in range(10): # its sparks rise from her into the plate
+				arena.fx.spawn(feet + Vector2(arena._fx_rng.randf_range(-7, 7), -arena._fx_rng.randf_range(4, 18)),
+					Vector2(0, -arena._fx_rng.randf_range(60, 120)), 0.45, 1.0, Color.WHITE, col, true, 1.0)
 			Sfx.play("card_pick", -3.0, 1.1, 0.2)
 			Sfx.play("powerup", -6.0, 1.3, 0.2)
 		Readings.SHOW_JOIN:
@@ -409,21 +513,24 @@ func _play_start(kind: int, b: Variant, pos: Vector2) -> void:
 			var feet := _feet(slot, pos + Vector2(0, 14))
 			_blooms.append([slot, feet, 0.0])
 			_panels[slot] = 0.0
-			_add_tag(slot, "AN APPRENTICE JOINS!", WANDS_GOLD, JOIN_LIFE, feet)
+			tell("r_wands_4", "join", "AN APPRENTICE JOINS", "AN APPRENTICE JOINS!", WANDS_GOLD, slot, feet)
 			arena.fx.teleport(feet, G.player_fx(slot))
-			arena.fx.ring(feet, 2.0, 30.0, 0.6, WANDS_GOLD, 2.0)
-			arena.fx.sparkle(feet - Vector2(0, 14), WANDS_GOLD, 16)
+			arena.fx.flash(feet - Vector2(0, 12), 30.0, WANDS_LIGHT, 0.22) # she arrives in a burst of the Wands' gold
+			arena.fx.ring(feet, 2.0, 44.0, 0.6, WANDS_GOLD, 3.0)
+			arena.fx.ring(feet - Vector2(0, 12), 2.0, 26.0, 0.4, Color.WHITE, 2.0)
+			arena.fx.burst(feet - Vector2(0, 12), 30, 140.0, 0.75, 2.0, WANDS_LIGHT, WANDS_GOLD, true, 60.0, true)
+			arena.fx.burst(feet - Vector2(0, 12), 12, 90.0, 0.6, 2.0, Color.WHITE, WANDS_ROSE, true, 80.0)
+			arena.fx.sparkle(feet - Vector2(0, 14), WANDS_GOLD, 20)
 			Sfx.play("portal", -2.0, 1.2, 0.3)
 			Sfx.play("level_up", -6.0, 1.3, 0.3)
 		Readings.SHOW_HEART:
 			var slot := int(b)
 			var feet := _feet(slot, pos + Vector2(0, 14))
+			var full := int(Readings.values(shown_reading(arena)).get("full_hearts", 1))
 			_hearts.append([slot, 0.0])
 			_wands.append([feet, slot, 0.0])
-			_pips.append([slot, int(arena.vp.get(slot, {}).get("max_hp", World.BASE_HEARTS)) - 1, 0.0, true])
-			var words := "+%d HEART EACH!" % int(Readings.values(shown_reading(arena)).get("full_hearts", 1))
-			if not _has_table_words(words):
-				_add_tag(TABLE, words, HEART_RED, FULL_LIFE)
+			_strip_hearts(slot, feet, full)
+			tell("r_wands_4", "full", "+%d HEART EACH" % full, "", HEART_RED, TABLE)
 			arena.fx.ring(feet, 2.0, 18.0, 0.4, HEART_RED, 2.0)
 			Sfx.play("heal", -2.0, 1.1, 0.3)
 		Readings.SHOW_SLOTS:
@@ -433,37 +540,268 @@ func _play_start(kind: int, b: Variant, pos: Vector2) -> void:
 			t.rack = true
 			for k: int in range(Upgrades.SLOTS_EARLY.x, arena.slot_cap.x):
 				_glow(slot, k)
-			var words := "%d SPELLS, %d ARCANA!" % [arena.slot_cap.x, arena.slot_cap.y]
-			if not _has_table_words(words):
-				_add_tag(TABLE, words, WANDS_GOLD, RACK_LIFE)
+			tell("r_wands_10", "slots", "%d SPELLS, %d ARCANA" % [arena.slot_cap.x, arena.slot_cap.y], "", WANDS_GOLD, TABLE,
+				Vector2.ZERO, "THE NEW SLOTS LIGHT ON YOUR STRIP")
 			arena.fx.ring(feet, 2.0, 22.0, 0.45, WANDS_GOLD, 2.0)
 			Sfx.play("rune_cast", -3.0, 0.9, 0.3)
 
 
-## The run's first looks that come from the Reading itself, not from an event: EIGHT OF WANDS's flight of wands across
-## the room and its words; TWO OF CUPS's hearts passed round the table, each wizard's to the next; FIVE OF CUPS's cups.
+## The run's first looks that come from the Reading itself, not from an event: EIGHT OF WANDS's flight of wands and
+## rush across the room and its band; ACE OF CUPS's two hearts flying into every strip; TWO OF CUPS's hearts passed
+## round the table, each wizard's to the next; FIVE OF CUPS's cups and its band.
 func _start_by_header(key: String) -> void:
 	if key == "r_wands_8":
 		_fly = 0.0
 		_plan_flight()
-		_add_tag(TABLE, FLY_WORDS, WANDS_GOLD, TAG_LIFE + 0.6)
+		_start_rush()
+		var pace := float(Readings.values(key).get("pace", 1.0))
+		tell(key, "pace", FLY_WORDS, "", WANDS_GOLD, TABLE, Vector2.ZERO, (PACE_WORDS % pace) + " - XP TOO")
 		Sfx.play("arrow", -2.0, 0.7, 0.2)
 		Sfx.play("orbit", -5.0, 1.4, 0.2)
+	elif key == "r_cups_1":
+		var more := int(Readings.values(key).get("hearts", 0))
+		for q: Dictionary in _standing():
+			_strip_hearts(int(q.slot), q.pos, more)
+			arena.fx.ring(q.pos, 2.0, 20.0, 0.45, HEART_RED, 2.0)
+		tell(key, "hearts", "+%d HEARTS EACH" % more, "", HEART_SHINE, TABLE)
+		Sfx.play("heal", -2.0, 1.0, 0.2)
 	elif key == "r_cups_2" and _standing().size() >= 2:
 		var people := _standing()
 		for i: int in range(people.size()):
 			var q: Dictionary = people[i]
 			var next: Dictionary = people[(i + 1) % people.size()]
 			_flights.append([int(q.slot), int(next.slot), q.pos, next.pos, 0.0, FLIGHT_ARC])
-		_add_tag(TABLE, "HEARTS SHARED!", HEART_SHINE, TAG_LIFE + 0.4)
+		_add_tag(TABLE, "HEARTS SHARED!", HEART_SHINE, TAG_LIFE + 0.4).key = key
 		Sfx.play("heal", -4.0, 1.2, 0.3)
 	elif key == "r_cups_5":
 		_cups = 0.0
-		var spill := _add_tag(TABLE, "NO POTIONS!", CUPS_GREY, CUPS_HEAL - CUPS_SPILL - 0.05)
-		spill.delay = CUPS_SPILL
-		var heal := _add_tag(TABLE, "BOSSES HEAL ALL!", CUPS_GOLD, CUPS_LIFE - CUPS_HEAL)
-		heal.delay = CUPS_HEAL
+		tell(key, "start", "NO POTIONS", "", CUPS_BLUE, TABLE, Vector2.ZERO, "BOSS PHASES AND DEATHS HEAL ALL")
 		Sfx.play("card_deal", -4.0, 0.9, 0.2)
+
+
+## `n` hearts of seat `slot`'s strip, the last ones (just given), each fly to it big from her at `from` in turn and
+## light as they land (_draw_pip).
+func _strip_hearts(slot: int, from: Vector2, n: int) -> void:
+	var most := int(arena.vp.get(slot, {}).get("max_hp", World.BASE_HEARTS))
+	for k: int in range(n):
+		var h := most - n + k
+		var delay := k * ArenaReadingHud.FLY_STAGGER
+		ArenaReadingHud.fly(arena, slot, from + Vector2((k - (n - 1) * 0.5) * 8.0, -20.0), ArenaReadingHud.FLY_HEART, h, delay,
+			true)
+		_pips.append([slot, h, -(delay + ArenaReadingHud.FLY_TIME * ArenaReadingHud.BIG_SLOW), true])
+
+
+# ============================================================= MOMENTS ===
+## Reading `key`'s act `act` (one id a run: "join", "spell2", ...) at seat `slot` (TABLE: the whole table, a band;
+## SPOT: at `spot`; a wizard's: where she stands, at `spot` if she has gone), in `col`: the first time in the run, its
+## moment saying `words` at twice the size (a band with `sub` under them); after that the small words `small` with the
+## suit's mark beside them, nothing for "" (null). Returns the tag: a moment's waits for its place (_step_moments).
+func tell(key: String, act: String, words: String, small: String, col: Color, slot: int, spot := Vector2.ZERO,
+		sub := "") -> RfTag:
+	if told(key, act):
+		if small == "":
+			return null
+		var t := _add_tag(slot, small, col, TAG_LIFE, spot)
+		t.key = key
+		return t
+	_told[key + ":" + act] = true
+	var m := RfTag.new()
+	m.key = key
+	m.moment = true
+	m.slot = slot
+	m.words = words
+	m.small = small
+	m.sub = sub
+	m.col = col
+	m.scale = 2
+	m.spot = spot
+	m.life = MOMENT_IN + MOMENT_HOLD + MOMENT_OUT
+	_moments.append(m)
+	return m
+
+
+## Whether Reading `key`'s act `act` has had its moment this run.
+func told(key: String, act: String) -> bool:
+	return _told.has(key + ":" + act)
+
+
+## The moments waiting come out once no banner or boss's name box is up and a place keeps off every body
+## (_place_moment); one that has waited MOMENT_WAIT s is the small words. A banner, a boss's picture or a chest's reel
+## that comes over a moment on the screen ends it at once.
+func _step_moments(dt: float) -> void:
+	var blocked := _moment_blocked()
+	var still: Array[RfTag] = []
+	for m: RfTag in _moments:
+		m.waited += dt
+		if not blocked and _place_moment(m):
+			_tags.append(m)
+			_moment_sound(m)
+			continue
+		if m.waited < MOMENT_WAIT:
+			still.append(m)
+		elif m.small != "":
+			_add_tag(m.slot, m.small, m.col, TAG_LIFE, m.spot).key = m.key
+	_moments = still
+	var boxes := _hud_boxes()
+	for t: RfTag in _tags:
+		if not t.moment or t.age >= t.life - MOMENT_END:
+			continue
+		var r := screen_rect(t)
+		for box: Rect2 in boxes:
+			if r.intersects(box):
+				t.life = t.age + MOMENT_END
+				break
+
+
+## True while a moment may not come: a banner up or waiting (an act's card, a boss's, a minute's), a boss's picture
+## sliding in (ArenaFateView._arrival_rect) or the run's reveal on the screen.
+func _moment_blocked() -> bool:
+	return _banner_up() or ArenaFateView._arrival_rect(arena).has_area() or _reveal_up(shown_reading(arena))
+
+
+## What the Readings' words keep off on the screen besides the HUD strip and the pill: the banner's band while one is
+## up (the act card's taller one; TEN OF PENTACLES's rule under its own), a boss's picture and name sliding in, and the
+## chests' reels.
+func _hud_boxes() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	if arena.banner.t > 0.0:
+		if String(arena.banner.act) != "":
+			out.append(ACT_BOX)
+		else:
+			var r := BANNER_BOX
+			if String(arena.banner.text) == "TEN OF PENTACLES":
+				r.size.y += BANNER_RULE
+			out.append(r)
+	var boss := ArenaFateView._arrival_rect(arena)
+	if boss.has_area():
+		out.append(boss.grow(2.0))
+	for rv: Dictionary in arena._reveals:
+		var at := ArenaFateView._reveal_at(arena, rv)
+		out.append(Rect2(at.x - REEL_HALF, at.y - ArenaFateView.REVEAL_H / 2.0 - ArenaFateView.REVEAL_HEAD,
+			REEL_HALF * 2.0, ArenaFateView.REVEAL_H + ArenaFateView.REVEAL_HEAD + 2.0))
+	return out
+
+
+## Where moment `m` shows, if anywhere now (true): a band at the first height from the top, under the HUD strip, that
+## keeps off every body, every tag and moment up and the HUD's boxes; a plate over her head (the spot), to her side of
+## the wizards standing with her (_seat_side), else over her or aside, lifted over what it would cover, or under her
+## feet, so it keeps off every body too.
+func _place_moment(m: RfTag) -> bool:
+	m.placed = true
+	if m.slot == TABLE:
+		var h := float(_band_h(m))
+		var y := G.HUD_H + BAND_TOP
+		while y + h <= _pill_top(arena) - EDGE:
+			m.band_y = y
+			if not _moment_hit(m).has_area():
+				return true
+			y += BAND_STEP
+		m.placed = false
+		return false
+	var w := tag_size(m).x
+	var side := _seat_side(m)
+	var tries: Array[float] = [side * (w / 2.0 + MOMENT_APART / 2.0)]
+	if side == 0.0:
+		var away := -1.0 if m.slot % 2 == 0 else 1.0
+		tries = [0.0, away * w / 2.0, -away * w / 2.0]
+	for dx: float in tries:
+		m.dx = dx
+		m.below = false
+		m.lift = 0.0
+		for _i: int in range(TAG_TRIES):
+			var hit := _moment_hit(m)
+			if not hit.has_area():
+				return true
+			if m.lift >= MOMENT_LIFT_MOST:
+				break
+			m.lift = minf(m.lift + ceilf(tag_rect(m).end.y - hit.position.y + TAG_GAP), MOMENT_LIFT_MOST)
+		m.lift = 0.0
+		m.below = m.slot >= 0
+		if m.below and not _moment_hit(m).has_area():
+			return true
+	m.dx = 0.0
+	m.below = false
+	m.placed = false
+	return false
+
+
+## The first thing moment `m` would cover where it is: a wizard's body (hers too), another tag or moment up, one of
+## the HUD's boxes (_hud_boxes) or a look over the table; Rect2() if none.
+func _moment_hit(m: RfTag) -> Rect2:
+	var mine := tag_rect(m)
+	for q: Dictionary in _standing():
+		var body := body_rect(q.pos)
+		if mine.intersects(body):
+			return body
+	for o: RfTag in _tags:
+		if o != m and o.placed and o.age >= o.delay:
+			var theirs := tag_rect(o).grow(TAG_GAP)
+			if mine.intersects(theirs):
+				return theirs
+	for box: Rect2 in _hud_boxes():
+		var b := Rect2(box.position + arena.cam, box.size)
+		if mine.intersects(b):
+			return b
+	for box: Rect2 in _table_boxes():
+		if mine.intersects(box):
+			return box
+	return Rect2()
+
+
+## The side of her head moment `m`'s plate takes: none while no other wizard stands close enough for two plates over
+## them to meet; else away from those who do (left of them for the one more to the left, on one spot the lower seat's).
+func _seat_side(m: RfTag) -> float:
+	if m.slot < 0 or not arena.vp.has(m.slot):
+		return 0.0
+	var me: Vector2 = arena.vp[m.slot].pos
+	var size := tag_size(m)
+	var lean := 0
+	for q: Dictionary in _standing():
+		var s := int(q.slot)
+		var p: Vector2 = q.pos
+		if s == m.slot or absf(p.x - me.x) >= size.x or absf(p.y - me.y) >= size.y * 2.0:
+			continue
+		lean += -1 if (me.x < p.x or (me.x == p.x and m.slot < s)) else 1
+	return float(signi(lean))
+
+
+## A moment that walks under a wizard (or she under it) lifts over her body at once and settles back as a tag does; it
+## never goes under a banner (_step_moments ends it).
+func _keep_moment_clear(m: RfTag, dt: float) -> void:
+	if m.slot == TABLE:
+		return
+	for _i: int in range(TAG_TRIES):
+		var mine := tag_rect(m)
+		var top := INF
+		for q: Dictionary in _standing():
+			var body := body_rect(q.pos)
+			if mine.intersects(body):
+				top = minf(top, body.position.y)
+		if top == INF or m.below or m.lift >= MOMENT_LIFT_MOST:
+			break
+		m.lift = minf(m.lift + ceilf(mine.end.y - top + TAG_GAP), MOMENT_LIFT_MOST)
+	if m.lift > 0.0 and not m.below:
+		var was := m.lift
+		m.lift = maxf(0.0, m.lift - TAG_SETTLE * dt)
+		if _moment_hit(m).has_area():
+			m.lift = was
+
+
+## A moment's sound as it comes: the card's flip, then its suit's note.
+func _moment_sound(m: RfTag) -> void:
+	Sfx.play("card_flip", -1.0, 1.05 if m.slot != TABLE else 0.9, 0.1)
+	Sfx.play(String(SUIT_SOUND.get(ReadingCard.suit_of(m.key), "rune_good")), -3.0, 1.15, 0.1)
+
+
+## A band's height: its name and words, and the line under them when it has one.
+func _band_h(m: RfTag) -> int:
+	return BAND_H + (BAND_SUB if m.sub != "" else 0)
+
+
+## Tag or moment `t`'s box on the screen now.
+func screen_rect(t: RfTag) -> Rect2:
+	var r := tag_rect(t)
+	return Rect2(r.position - arena.cam, r.size)
 
 
 # ================================================================ TAGS ===
@@ -491,7 +829,11 @@ func _has_table_words(words: String) -> bool:
 func _age_tags(dt: float) -> void:
 	for t: RfTag in _tags:
 		t.age += dt
-		if not t.placed and t.age >= t.delay:
+		if t.moment:
+			_keep_moment_clear(t, dt)
+			if t.key == "r_wands_8" and t.age >= t.life:
+				_pace_lit = 0.0 # EIGHT OF WANDS's band has gone: its plate by the clock lights
+		elif not t.placed and t.age >= t.delay:
 			_place(t)
 		elif t.placed and t.age >= t.delay:
 			if t.below:
@@ -539,7 +881,7 @@ func _keep_clear_of_words(t: RfTag) -> void:
 			var word := Fx.word_rect(w[0], w[1], w[5]).grow(TAG_GAP)
 			if mine.intersects(word):
 				top = minf(top, word.position.y)
-		for box: Rect2 in _table_boxes():
+		for box: Rect2 in _table_boxes() + _room_boxes():
 			if mine.intersects(box):
 				top = minf(top, box.position.y - TAG_GAP)
 		if top == INF:
@@ -604,10 +946,18 @@ func _tag_hit(t: RfTag) -> Rect2:
 		var word := Fx.word_rect(w[0], w[1], w[5]).grow(TAG_GAP)
 		if mine.intersects(word):
 			return word
-	for box: Rect2 in _table_boxes():
+	for box: Rect2 in _table_boxes() + _room_boxes():
 		if mine.intersects(box):
 			return box
 	return Rect2()
+
+
+## The HUD's boxes (_hud_boxes: a banner's band, a boss's picture, the chests' reels) where they lie in the room.
+func _room_boxes() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	for box: Rect2 in _hud_boxes():
+		out.append(Rect2(box.position + arena.cam, box.size))
+	return out
 
 
 ## The looks over the table that tags keep off: the hearts rising, each wizard's fill row, FIVE OF CUPS's five cups.
@@ -632,11 +982,20 @@ func _keep_words_off() -> void:
 			arena.fx.keep_clear.append(tag_rect(t))
 
 
-## Tag `t`'s size, px: its words (and their outline), the picture's frame over them, the rack of slots.
+## Tag `t`'s size, px: its words (and their outline; the suit's mark beside them), the picture's frame over them, the
+## rack of slots; a moment's plate (its picture or mark, its name over its words) or a band across the screen.
 func tag_size(t: RfTag) -> Vector2:
+	if t.moment:
+		if t.slot == TABLE:
+			return Vector2(G.SCREEN.x, _band_h(t))
+		var tw := maxi(PixelFont.text_width(ReadingCard.name_of(t.key), 1) + 2, PixelFont.text_width(t.words, 2) + 4)
+		var pic := _moment_pic(t)
+		return Vector2(MOMENT_PAD + pic + MOMENT_GAP + tw + MOMENT_PAD, maxf(BAND_H, pic + MOMENT_PAD * 2))
 	var s := Vector2.ZERO
 	if t.words != "":
 		s = Vector2(PixelFont.text_width(t.words, t.scale) + 2.0 * t.scale, (PixelFont.H + 2.0) * t.scale)
+		if t.key != "":
+			s.x += SMALL_PIP_W
 	if t.icon != null:
 		s = Vector2(maxf(s.x, ICON_BOX), s.y + ICON_BOX + TAG_GAP)
 	if t.rack:
@@ -648,6 +1007,9 @@ func tag_size(t: RfTag) -> Vector2:
 ## table's highest head or at its spot; risen with its age, lifted where it was placed, and kept on the screen.
 func tag_foot(t: RfTag) -> Vector2:
 	var size := tag_size(t)
+	var cam := arena.cam
+	if t.moment and t.slot == TABLE:
+		return Vector2(cam.x + G.SCREEN.x / 2.0, cam.y + t.band_y + size.y).floor()
 	var at: Vector2
 	if t.slot == TABLE:
 		at = _table_top() + Vector2(t.dx, -TAG_HEAD)
@@ -658,11 +1020,15 @@ func tag_foot(t: RfTag) -> Vector2:
 	else:
 		at = _feet(t.slot, t.spot) + Vector2(t.dx, -TAG_HEAD)
 	if not t.below:
-		at.y -= t.lift + TAG_RISE * clampf((t.age - t.delay) / t.life, 0.0, 1.0)
-	var cam := arena.cam
+		at.y -= t.lift + (0.0 if t.moment else TAG_RISE * clampf((t.age - t.delay) / t.life, 0.0, 1.0))
 	at.x = clampf(at.x, cam.x + EDGE + size.x / 2.0, cam.x + G.SCREEN.x - EDGE - size.x / 2.0)
 	at.y = clampf(at.y, cam.y + G.HUD_H + EDGE + size.y, cam.y + _pill_top(arena) - EDGE)
 	return at.floor()
+
+
+## The width of moment `t`'s picture, px: her spell's icon in its slot box, or the suit's mark.
+func _moment_pic(t: RfTag) -> float:
+	return float(t.icon.get_width() + 4) if t.icon != null else 8.0 * MOMENT_PIP
 
 
 ## Tag `t`'s box in the room as it is drawn now.
@@ -683,11 +1049,11 @@ func _give_heart(feet: Vector2, v: Vector4) -> void:
 	var from := flight_from(f)
 	var col := flight_color(f)
 	if _on_view(_feet(giver, feet) + Vector2(0, -CHEST)):
-		_add_tag(giver, SHARED_WORD, HEART_SHINE, TAG_LIFE, feet)
-		arena.fx.burst(from, 12, 70.0, 0.4, 1.0, Color.WHITE, col, true)
-		arena.fx.ring(from, 2.0, 14.0, 0.3, col, 2.0)
+		tell("r_cups_2", "bond", SHARED_MOMENT, SHARED_WORD, HEART_SHINE, giver, feet)
+		arena.fx.burst(from, 16, 80.0, 0.45, 1.5, Color.WHITE, col, true)
+		arena.fx.ring(from, 2.0, 18.0, 0.35, col, 2.0)
 	else:
-		_add_tag(SPOT, SHARED_WORD, HEART_SHINE, TAG_LIFE, from + Vector2(0, -12))
+		tell("r_cups_2", "bond", SHARED_MOMENT, SHARED_WORD, HEART_SHINE, SPOT, from + Vector2(0, -12))
 	var lost := int(arena.vp.get(giver, {}).get("hp", 0))
 	for pip: Array in _pips: # a hit of more hearts: the next heart along
 		if int(pip[0]) == giver and not bool(pip[3]) and float(pip[2]) == 0.0:
@@ -734,7 +1100,7 @@ func _step_heals(dt: float) -> void:
 		return
 	for h: Array in _heal_waiting:
 		h[2] = float(h[2]) + dt
-	if _banner_up() and float(_heal_waiting[0][2]) < HEAL_WAIT:
+	if (_banner_up() or ArenaFateView._arrival_rect(arena).has_area()) and float(_heal_waiting[0][2]) < HEAL_WAIT:
 		return
 	var h0: Array = _heal_waiting.pop_front()
 	_play_heal(h0[0], h0[1])
@@ -762,7 +1128,10 @@ func _play_heal(at: Vector2, healed: Dictionary) -> void:
 		for i: int in range(10):
 			var life := STREAM_LIFE * arena._fx_rng.randf_range(0.6, 1.0)
 			arena.fx.spawn(centre, (to - centre) / life, life, 1.0, Color.WHITE, CUPS_BLUE, true, 0.0)
-	_add_tag(TABLE, HEAL_WORDS, CUPS_BLUE, HEAL_LIFE, Vector2.ZERO, 2)
+	if told("r_cups_5", "heal"):
+		_add_tag(TABLE, HEAL_WORDS, CUPS_BLUE, HEAL_LIFE, Vector2.ZERO, 2).key = "r_cups_5"
+	else:
+		tell("r_cups_5", "heal", HEAL_WORDS.trim_suffix("!"), "", CUPS_BLUE, TABLE, Vector2.ZERO, "EVERY WIZARD'S HEARTS FILL")
 	Sfx.play("heal", 0.0, 0.9, 0.3)
 	Sfx.play("wave_clear", -3.0, 1.2, 0.3)
 
@@ -930,6 +1299,18 @@ func _blow_wind(dt: float) -> void:
 			_streaks.append([at, dir, 0.0])
 
 
+## EIGHT OF WANDS's rush as the run starts: RUSH_LINES lanes of speed streaks over the room, each its height, speed,
+## length, start and strength drawn from the arena's own rng (never the World's).
+func _start_rush() -> void:
+	_rush = 0.0
+	_rush_lanes.clear()
+	var r := arena._fx_rng
+	for i: int in range(RUSH_LINES):
+		var y := lerpf(G.HUD_H + 4.0, G.SCREEN.y - BOTTOM_BAR - 4.0, (i + r.randf_range(0.0, 1.0)) / RUSH_LINES)
+		_rush_lanes.append([y, RUSH_SPEED * r.randf_range(0.67, 1.33), RUSH_LEN * r.randf_range(0.35, 1.0),
+			r.randf_range(0.0, G.SCREEN.x), r.randf_range(0.3, 0.75)])
+
+
 ## EIGHT OF WANDS plays the music at the run's pace: Sfx's one player on its Music bus (Sfx has no call for its pitch).
 static func _music_at(pitch: float) -> void:
 	for c: Node in Sfx.get_children():
@@ -1066,8 +1447,10 @@ func _draw() -> void:
 		_draw_fill(f)
 	for f: Array in _flights:
 		_draw_flight(f)
+	for r: Array in _bites:
+		_draw_bite(r[0], float(r[1]), float(r[2]))
 	for t: RfTag in _tags:
-		if t.placed and t.age >= t.delay:
+		if t.placed and t.age >= t.delay and not t.moment:
 			_draw_tag(t)
 
 
@@ -1096,7 +1479,22 @@ func _draw_tag(t: RfTag) -> void:
 		_draw_rack(t, mid, y, age, alpha)
 		y += _rack_h()
 	if t.words != "":
+		if t.key != "":
+			var pip := Vector2(r.position.x + 1.0, y + floorf(((PixelFont.H + 2.0) * t.scale - 8.0) / 2.0))
+			ArenaReadingGlyphs.suit_mark(self, pip, t.key, 1, alpha)
+			mid += floorf(SMALL_PIP_W / 2.0)
 		ArenaReadingGlyphs.pop_words(self, t.words, mid, y, t.scale, Color(t.col, alpha), age, ArenaEvents.POP_LIFE)
+
+
+## THREE OF SWORDS's bite at `at` along `ang`, `age` s old: a crimson slash on a dark edge with a white core, so it
+## reads over a crowd of any colour; it opens to its length at once and thins as it goes.
+func _draw_bite(at: Vector2, ang: float, age: float) -> void:
+	var k := clampf(age / BITE_LIFE, 0.0, 1.0)
+	var d := Vector2.from_angle(ang) * BITE_LEN * (0.75 + 0.25 * k) / 2.0
+	var a := 1.0 - k * k
+	draw_line(at - d, at + d, Color(Occult.INK, 0.85 * a), 4.0)
+	draw_line(at - d, at + d, Color(ArenaReadingMarks.CRIMSON, a), 2.0)
+	draw_line(at - d * 0.45, at + d * 0.45, Color(1, 1, 1, a), 1.0)
 
 
 func _rack_w() -> float:
@@ -1231,11 +1629,13 @@ func _draw_flight(f: Array) -> void:
 	if ahead.size() >= 2:
 		draw_polyline(ahead, Color(col, 0.35 * (1.0 - k)), 1.0)
 	if behind.size() >= 2:
-		draw_polyline(behind, Color(Occult.INK, 0.8), 4.0)
-		draw_polyline(behind, Color(col, 0.95), 2.0)
+		draw_polyline(behind, Color(Occult.INK, 0.8), FLIGHT_THREAD + 2.0)
+		draw_polyline(behind, Color(col, 0.95), FLIGHT_THREAD)
 		draw_polyline(behind, Color(HEART_SHINE, 0.7), 1.0)
 	var c := HEART_RED.lerp(Color.WHITE, clampf(1.0 - k / 0.2, 0.0, 1.0))
-	ArenaReadingGlyphs.heart(self, at.floor() - Vector2(5, 5), 2, c, col)
+	var half := floorf(5.0 * FLIGHT_HEART / 2.0)
+	draw_circle(at, half + 4.0, Color(HEART_RED, 0.25 * (1.0 - k * 0.5))) # its glow
+	ArenaReadingGlyphs.heart(self, at.floor() - Vector2(half, half), FLIGHT_HEART, c, col)
 
 
 ## FIVE OF CUPS: five cups, lit in the Cups' blue, ride the heal up and out from its middle, turning as they go.
@@ -1284,6 +1684,8 @@ func _draw_fill(f: Array) -> void:
 
 ## EIGHT OF WANDS's flight, under the wizards: eight wands in the card's echelon, gold streaming behind each.
 func _draw_under() -> void:
+	if _rush >= 0.0:
+		_draw_rush()
 	if _fly < 0.0:
 		return
 	var dir := Vector2(1.0, FLY_SLOPE).normalized()
@@ -1296,6 +1698,20 @@ func _draw_under() -> void:
 			under.draw_line(a, b, Color(WANDS_GOLD, 0.4 * (1.0 - s / 4.0)), 3.0)
 		under.draw_line(tail, tail - dir * FLY_TRAIL * 0.5, Color(WANDS_LIGHT, 0.7), 1.0)
 		ArenaReadingGlyphs.wand(under, tail, dir, FLY_WAND, 1.0)
+
+
+## EIGHT OF WANDS's rush: the speed streaks racing over the room (under the wizards) along the flight's slope, pale
+## gold and white, coming in and going out with the rush.
+func _draw_rush() -> void:
+	var fade := clampf(_rush / RUSH_IN, 0.0, 1.0) * clampf((RUSH_LIFE - _rush) / RUSH_OUT, 0.0, 1.0)
+	var dir := Vector2(1.0, FLY_SLOPE).normalized()
+	var span := G.SCREEN.x + RUSH_LEN * 2.0
+	for i: int in range(_rush_lanes.size()):
+		var lane: Array = _rush_lanes[i]
+		var x := fposmod(float(lane[3]) + float(lane[1]) * _rush, span) - RUSH_LEN
+		var head := arena.cam + Vector2(x, float(lane[0]) + x * FLY_SLOPE * 0.25)
+		var c := WANDS_LIGHT if i % 3 != 0 else WANDS_GOLD
+		under.draw_line(head, head - dir * float(lane[2]), Color(c, float(lane[4]) * fade), 2.0 if i % 4 == 0 else 1.0)
 
 
 ## The HUD's part: EIGHT OF WANDS's pace mark beside the clock, TEN OF WANDS's glowing pips, an apprentice's panel
@@ -1312,7 +1728,8 @@ func _draw_over() -> void:
 	for slot: int in _panels.keys():
 		_draw_panel(slot, float(_panels[slot]))
 	for pip: Array in _pips:
-		_draw_pip(int(pip[0]), int(pip[1]), float(pip[2]), bool(pip[3]))
+		if float(pip[2]) >= 0.0: # a heart flying to it lights it as it lands
+			_draw_pip(int(pip[0]), int(pip[1]), float(pip[2]), bool(pip[3]))
 	for f: Array in _fills:
 		for j: int in range(int(f[1]), int(f[2])):
 			var t := float(f[3]) - FILL_START - (j - int(f[1])) * FILL_EACH
@@ -1324,6 +1741,53 @@ func _draw_over() -> void:
 			var at := flight_from(f) - arena.cam
 			var pulse := 0.6 + 0.4 * sin(clock * 12.0)
 			ArenaReadingGlyphs.heart(over, at.floor() - Vector2(5, 5), 2, Color(HEART_RED, pulse), flight_color(f))
+	_draw_banner_marks()
+	for t: RfTag in _tags:
+		if t.moment and t.placed:
+			_draw_moment(t)
+
+
+## A moment on the HUD's layer: a band slides in from the right as the banners do and out to the left; a plate rises
+## MOMENT_RISE px from where it acts, flashes white as it comes, points at the one it is for, and fades as it goes.
+func _draw_moment(t: RfTag) -> void:
+	var r := screen_rect(t)
+	var k := clampf(t.age / MOMENT_IN, 0.0, 1.0)
+	var e := 1.0 - (1.0 - k) * (1.0 - k)
+	var out := clampf((t.life - t.age) / MOMENT_OUT, 0.0, 1.0)
+	if t.slot == TABLE:
+		var slide := (1.0 - e) * G.SCREEN.x * 0.55 - (1.0 - out) * G.SCREEN.x * 0.55
+		ArenaReadingGlyphs.band(over, Rect2(r.position + Vector2(roundf(slide), 0), r.size), t.key, t.words, t.sub, t.col,
+			minf(1.0, out * 1.5), clock, t.age)
+		return
+	r.position.y += roundf((1.0 - e) * MOMENT_RISE) * (-1.0 if t.below else 1.0)
+	var point := NAN
+	if t.slot >= 0 and arena.vp.has(t.slot):
+		point = (arena.vp[t.slot].pos as Vector2).x - arena.cam.x
+	elif t.slot == SPOT:
+		point = t.spot.x - arena.cam.x
+	ArenaReadingGlyphs.plate(over, r, t.key, t.words, t.col, t.icon, t.icon_col, minf(k * 2.0, 1.0) * out, t.age, point,
+		t.below, t.tilt)
+
+
+## The Readings' own banners (TEN OF SWORDS, TEN OF PENTACLES) wear their suit's mark either side of their name, sliding
+## with the banner (ArenaHud's band, its name at 3x on y 96).
+func _draw_banner_marks() -> void:
+	if arena.banner.t <= 0.0 or String(arena.banner.act) != "":
+		return
+	var text := String(arena.banner.text)
+	var key := "r_swords_10" if text == "TEN OF SWORDS" else ("r_pent_10" if text == "TEN OF PENTACLES" else "")
+	if key == "":
+		return
+	var k: float = 1.0 - arena.banner.t / arena.banner.max
+	var slide := 0.0
+	if k < 0.12:
+		slide = (1.0 - k / 0.12) * 260.0
+	elif arena.banner.t < 0.3:
+		slide = -(1.0 - arena.banner.t / 0.3) * 260.0
+	var half := PixelFont.text_width(text, 3) / 2.0
+	for side: float in [-1.0, 1.0]:
+		var x := 240.0 + slide + side * (half + 14.0) - 8.0
+		ArenaReadingGlyphs.suit_mark(over, Vector2(roundf(x), 99.0), key, MOMENT_PIP, 1.0)
 
 
 ## EIGHT OF WANDS's mark: a plate beside the clock, two bright chevrons lit in turn at the run's pace, and PACE x1.2.
@@ -1338,6 +1802,13 @@ func _draw_pace(pace: float) -> void:
 	for c: int in range(2):
 		ArenaReadingGlyphs.chevron(over, r.position + Vector2(4 + 4 * c, 3), WANDS_LIGHT if lit == c else WANDS_GOLD)
 	PixelFont.draw(over, words, r.position + Vector2(4 + 7 + 3, 3), 1, WANDS_GOLD, dark)
+	if _pace_lit >= 0.0: # its band has just gone: the plate it leaves lights so the eye finds it
+		var fade := 1.0 - _pace_lit / PACE_LIT
+		if _pace_lit < ICON_FLASH * 2.0:
+			over.draw_rect(r, Color(1, 1, 1, 0.8 * (1.0 - _pace_lit / (ICON_FLASH * 2.0))))
+		var pulse := 0.6 + 0.4 * sin(clock * 10.0)
+		ArenaReadingGlyphs.frame(over, r.grow(2.0), Color(WANDS_GOLD, fade * pulse))
+		ArenaReadingGlyphs.frame(over, r.grow(1.0), Color(WANDS_LIGHT, fade * 0.5))
 	var dim := ArenaHud.reveal_dim(arena)
 	if dim > 0.0:
 		over.draw_rect(Rect2(r.position.x, r.position.y - 1, r.size.x, r.size.y + 1), Color(dark, dim))

@@ -868,7 +868,7 @@ static func draw_footer(a: Arena, ci: CanvasItem, slot: int, r: Rect2, fy: float
 				x += MORE_W
 			var kw := ArenaTray.draw_button(a, ci, Vector2(x, fy - KEY_UP), &"redraw", slot)
 			PixelFont.draw(ci, Lessons.WORDS[Lessons.REDRAW], Vector2(x + kw + BUTTON_GAP, fy), 1, REDRAW_GREEN, dark)
-			_draw_tools(ci, footer_count_x(form, x, kw), fy, redraws, banishes, dark)
+			_draw_tools(ci, footer_count_x(form, x, kw), fy, ArenaReadingFx.redraw_count_word(a, slot), redraws, banishes, dark)
 		Lessons.BANISH:
 			_draw_struck_card(ci, Vector2(x0 + FORM_X, fy - KEY_UP), banishes)
 			var bw := PixelFont.text_width(Lessons.WORDS[Lessons.BANISH])
@@ -883,10 +883,12 @@ static func draw_footer(a: Arena, ci: CanvasItem, slot: int, r: Rect2, fy: float
 	return true
 
 
-## Today's footer tools from the redraws' count on: the count (spent: dim), the struck card, the banishes' count.
-static func _draw_tools(ci: CanvasItem, x: float, fy: float, redraws: int, banishes: int, dark: Color) -> void:
-	PixelFont.draw(ci, str(redraws), Vector2(x, fy), 1, REDRAW_GREEN if redraws > 0 else SPENT, dark)
-	var card := x + PixelFont.text_width(str(redraws)) + CARD_GAP
+## Today's footer tools from the redraws' count on: the count `word` (ArenaReadingFx.redraw_count_word: FREE under NINE
+## OF CUPS's free hand; spent: dim), the struck card, the banishes' count.
+static func _draw_tools(ci: CanvasItem, x: float, fy: float, word: String, redraws: int, banishes: int, dark: Color) -> void:
+	var live := redraws > 0 or word == ArenaReadingFx.FREE_WORD
+	PixelFont.draw(ci, word, Vector2(x, fy), 1, REDRAW_GREEN if live else SPENT, dark)
+	var card := x + PixelFont.text_width(word) + CARD_GAP
 	_draw_struck_card(ci, Vector2(card, fy - KEY_UP), banishes)
 	PixelFont.draw(ci, str(banishes), Vector2(card + CARD_COUNT, fy), 1, BANISH_PINK if banishes > 0 else SPENT, dark)
 
