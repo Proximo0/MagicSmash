@@ -11,7 +11,8 @@ const A_PICK := 0
 const A_SHEET := 1
 const A_NEW := 2
 const A_DELETE := 3
-const ACTION_NAMES := ["PICK", "SHEET", "NEW HERO", "DELETE"]
+const A_SATCHEL := 4 # the satchel page (Satchel): what she carries into her next run
+const ACTION_NAMES := ["PICK", "SHEET", "NEW HERO", "DELETE", "SATCHEL"]
 ## Seconds the confirm button is held to delete a hero.
 const HOLD_TIME := 1.0
 const LIST_PANEL := Rect2(12, 30, 300, 212)
@@ -29,6 +30,7 @@ var sel := 0
 var act := A_PICK
 var builder := HeroBuilder.new()
 var sheet := HeroSheet.new()
+var satchel := Satchel.new()
 var _prof: Profile
 var _device := -99
 var _hold := 0.0
@@ -46,13 +48,14 @@ func open(profile: Profile, device: int = -99) -> void:
 	_hold = 0.0
 	builder.active = false
 	sheet.active = false
+	satchel.active = false
 	active = true
 
 
 # ============================================================== LOGIC ===
 ## The actions on offer, in button order: NEW HERO is hidden when the profile holds the most heroes.
 func actions() -> Array[int]:
-	var out: Array[int] = [A_PICK, A_SHEET]
+	var out: Array[int] = [A_PICK, A_SHEET, A_SATCHEL]
 	if _prof.heroes.size() < Profile.MAX_HEROES:
 		out.append(A_NEW)
 	out.append(A_DELETE)
@@ -98,6 +101,9 @@ func do_action(a: int) -> void:
 		A_SHEET:
 			sheet.open(_prof, sel)
 			Sfx.play("page_turn")
+		A_SATCHEL:
+			satchel.open(_prof, sel)
+			Sfx.play("page_turn")
 		A_NEW:
 			if _prof.heroes.size() < Profile.MAX_HEROES:
 				builder.open(_prof, _device)
@@ -116,6 +122,8 @@ func update(delta: float) -> void:
 		builder.update(delta)
 	if sheet.active:
 		sheet.update(delta)
+	if satchel.active:
+		satchel.update(delta)
 	if _holding and active:
 		_hold += delta
 		if _hold >= HOLD_TIME:
@@ -161,6 +169,9 @@ func handle(event: InputEvent) -> bool:
 		return false
 	if sheet.active:
 		sheet.handle(event)
+		return false
+	if satchel.active:
+		satchel.handle(event)
 		return false
 	if _holding and _is_release(event):
 		_holding = false
@@ -218,6 +229,9 @@ func draw(ci: CanvasItem, t: float) -> void:
 		return
 	if sheet.active:
 		sheet.draw(ci, t)
+		return
+	if satchel.active:
+		satchel.draw(ci, t)
 		return
 	ci.draw_rect(Rect2(0, 0, 480, 270), Color(0.02, 0.0, 0.05, 0.94))
 	Occult.frame(ci, Rect2(4, 4, 472, 262), t)
@@ -283,7 +297,7 @@ func _draw_side(ci: CanvasItem, t: float) -> void:
 			label = "HOLD..."
 		PixelFont.draw_centered(ci, label, r.get_center().x, r.position.y + 8, 1, col, Occult.INK)
 	var h: Hero = _prof.heroes[sel]
-	var y := 166.0
+	var y := 182.0
 	var x := SIDE_PANEL.position.x + 8
 	PixelFont.draw(ci, HeroSheet.fit_text(h.name, 130), Vector2(x, y), 1, Occult.GOLD, Occult.INK)
 	PixelFont.draw(ci, "LV %d  %s" % [h.level, Classes.ROLE_NAMES[Classes.role(h.cls)]], Vector2(x, y + 11), 1,
@@ -296,5 +310,7 @@ func _draw_side(ci: CanvasItem, t: float) -> void:
 		PixelFont.draw(ci, "PLAY THIS HERO", Vector2(x, y + 36), 1, Color(1, 1, 1, 0.45), Occult.INK)
 	elif act == A_SHEET:
 		PixelFont.draw(ci, "STATS AND POINTS", Vector2(x, y + 36), 1, Color(1, 1, 1, 0.45), Occult.INK)
+	elif act == A_SATCHEL:
+		PixelFont.draw(ci, "POCKETS, KEEPSAKE", Vector2(x, y + 36), 1, Color(1, 1, 1, 0.45), Occult.INK)
 	else:
 		PixelFont.draw(ci, "A NEW FACE", Vector2(x, y + 36), 1, Color(1, 1, 1, 0.45), Occult.INK)

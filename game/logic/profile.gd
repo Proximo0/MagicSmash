@@ -63,10 +63,10 @@ const GATES := {
 
 ## META keys whose effect is not in the game yet: off the shelf (shelf, closed_why "NOT YET"). Each job that builds
 ## a row takes its key off (redraw, banish and start_level are built: WorldLevels._shop_start; favour is built: the
-## Reading's table deals again, ReadingTable.favour; satchel is built: pocket_count, job P2); respec stays until the
-## shop screen can draw a row without levels. The three decks are on sale: THE WITCH'S (deck_hex), THE DUELLIST'S
+## Reading's table deals again, ReadingTable.favour; satchel is built: pocket_count, job P2; respec is built: the
+## shop screen sells A CLEAN SLATE, clean_slate, job P3). The three decks are on sale: THE WITCH'S (deck_hex), THE DUELLIST'S
 ## (deck_blades) and THE VEILED DECK (deck_priestess, since THE HIGH PRIESTESS was built: job C3).
-const UNBUILT: Array[String] = ["respec"]
+const UNBUILT: Array[String] = []
 ## closed_why's words: maxed, not built yet, a Seal win to come ("WIN " + Seals.title), no points to give back.
 const WHY_MAX := "MAX"
 const WHY_UNBUILT := "NOT YET"
@@ -534,11 +534,12 @@ func next_cost(i: int) -> int:
 	return int(costs[lv])
 
 
-## The META rows on sale (indices, in order): every row whose effect is built (not on UNBUILT).
+## The META rows that gain levels, on sale (indices, in order): every row whose effect is built (not on UNBUILT). A CLEAN
+## SLATE is bought each time and has no level: the shop's counter sells it (Shop), not the careers' spending policy.
 static func shelf() -> Array[int]:
 	var out: Array[int] = []
 	for i: int in range(META.size()):
-		if not UNBUILT.has(META[i][0]):
+		if not UNBUILT.has(META[i][0]) and META[i][0] != RESPEC:
 			out.append(i)
 	return out
 
