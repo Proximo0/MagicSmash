@@ -49,3 +49,4 @@
 2026-11-27T08:56Z ubuntu queue 2026-11-27T08:56:24Z FAIL id=261122113709-0991 kind=frames secs=282 FAILED zooms=16,4 mean_ms=46.50 p99_ms=150.00 monsters_drawn=0 renderer="Mesa Intel(R) HD Graphics 520 (SKL GT2)" 
 2026-11-27T21:20Z ubuntu queue 2026-11-27T21:19:43Z FAIL id=261122113709-0991 kind=frames secs=485 FAILED zooms=16,4 mean_ms=131.51 p99_ms=150.00 monsters_drawn=0 renderer="Mesa Intel(R) HD Graphics 520 (SKL GT2)" 
 2026-12-04T22:23Z ubuntu 23bf2bf JOB checks FAIL  
+2026-12-04T23:08Z ubuntu 23bf2bf JOB checks FAIL  
