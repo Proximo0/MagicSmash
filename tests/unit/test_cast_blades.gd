@@ -7,8 +7,9 @@ extends TestCase
 const DT := 1.0 / 60.0
 const SP := World.SP_BLADES
 ## The wire's widths and the two ORBIT columns as main had them before this change: literal copies on purpose (the
-## LAN join check and P2's P_KEEP build on them, so a change must be seen here).
-const MAIN_P_FLOATS := 68
+## LAN join check and P2's P_KEEP build on them, so a change must be seen here). P2's P_KEEP, after P_CLASS_LEVEL,
+## made the wizard row 69 wide; the ORBIT columns stayed where they were.
+const MAIN_P_FLOATS := 69
 const MAIN_O_FLOATS := 8
 const MAIN_P_ORBIT := 15
 const MAIN_P_ORBIT_ANG := 16

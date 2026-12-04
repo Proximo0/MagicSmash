@@ -21,8 +21,9 @@ const PLUS_W := 16.0
 const SOCKET_PANEL := Rect2(372, 60, 96, 96)
 const PORTRAIT_PANEL := Rect2(12, 14, 104, 154)
 const RECORD_PANEL := Rect2(12, 176, 104, 66)
-const WEAPON_PANEL := Rect2(126, 166, 172, 76)
-const TRAIT_PANEL := Rect2(306, 166, 162, 76)
+## The weapon panel is the wider of the two, so the skill's numbers and its second effect each fit one line.
+const WEAPON_PANEL := Rect2(126, 162, 200, 82)
+const TRAIT_PANEL := Rect2(334, 162, 134, 82)
 ## Icon sizes, px: a stat's (left of its label), the weapon's and the skill's (right end of their lines).
 const STAT_ICON := 8
 const GEAR_ICON := 12
@@ -34,15 +35,39 @@ const TRAIT_WORDS := [
 	"THE DWARF IS LOW AND HARD TO MOVE. THE HORDE SHOVES IN VAIN.",
 	"THE ORC FIGHTS BEST ON THE EDGE OF DYING.",
 ]
-## What each skill does, by Classes skill key.
+## What each skill does, by Classes skill key: at most two lines of SKILL_WIDTH, so its second effect fits under it.
 const SKILL_WORDS := {
 	"nova": "A BLAST ALL AROUND YOU.",
-	"provoke": "THE HORDE WANTS YOU AND ONLY YOU. YOU TAKE NO DAMAGE FOR A WHILE.",
+	"provoke": "THE HORDE WANTS ONLY YOU. YOU TAKE NO DAMAGE FOR A WHILE.",
 	"volley": "ROLL CLEAR, THEN FAN ARROWS BEHIND YOU.",
 	"sanctuary": "HEALS EVERY STANDING HERO AND RAISES THE FALLEN NEAR YOU.",
 	"aegis": "HEROES NEAR YOU TAKE NO DAMAGE FOR A WHILE.",
 }
-const SKILL_UNITS := {"radius": "PX", "taunt": "S", "safe": "S", "roll": "PX", "fan": "RAD", "heal": "HEARTS"}
+## The skill's second effect (from Classes.SECOND_LEVEL, docs/content_list.md § 47) in one line of SKILL_WIDTH, by
+## skill key; %s is the second's number (second_words: NOVA's slow seconds, PROVOKE's share as a percent).
+const SECOND_WORDS := {
+	"nova": "SLOWS SURVIVORS FOR %s S",
+	"provoke": "PROVOKED FOES TAKE +%s%% DAMAGE",
+	"volley": "ITS ARROWS PIERCE ALL FOES",
+	"sanctuary": "RAISES THE FALLEN ANYWHERE",
+	"aegis": "THE SHIELD ENDS IN A NOVA",
+}
+const SKILL_UNITS := {"radius": "PX", "taunt": "S", "safe": "S", "roll": "PX", "fan": "RAD", "heal": " HEARTS"} # a word, not a unit: spaced
+## The width the skill's lines wrap at, px (the weapon panel's inside), and the line step of the weapon and trait
+## panels.
+const SKILL_WIDTH := 188
+const GEAR_LINE := 9
+## Where the weapon panel's SKILL line sits (px under its top), the gap over the second effect's name, and how far
+## the last line of either panel keeps off its frame (px).
+const GEAR_SKILL_Y := 23
+const GEAR_SECOND_GAP := 1
+const GEAR_MARGIN := 5
+## The trait panel's first line under its top (px) and the gap between its trait and its words.
+const TRAIT_FIRST_Y := 17
+const TRAIT_GAP := 3
+## The second effect's lit name glints between these golds; before its level it is drawn in DIM, its words dimmer.
+const SECOND_GLINT := Color("fff2b0")
+const SECOND_LOCKED := Color(0.72, 0.66, 0.85, 0.55)
 
 var active := false
 var sel := 0
@@ -141,15 +166,47 @@ static func weapon_line(spell: int, cls: int = -1) -> String:
 		num_text(Spells.cooldown(spell, 1, 0) * Classes.skin_value(sk, "cd_mul", 1.0)), Spells.count(spell, 1, 0)]
 
 
-## The skill's numbers as a line (empty for the nova, which has none).
-static func skill_line(s: int) -> String:
+## The skill's numbers as a line (empty for the nova, which has none); its second effect's are second_words'. With a
+## `width` (px), only the whole numbers that fit in it, in their order.
+static func skill_line(s: int, width: int = 0) -> String:
 	var parts: Array[String] = []
 	var row: Dictionary = Classes.SKILLS[s]
 	for k: String in row.keys():
-		if k == "key" or k == "name":
+		if k == "key" or k == "name" or not (row[k] is float or row[k] is int):
 			continue
-		parts.append("%s %s%s" % [k.to_upper(), num_text(float(row[k])), String(SKILL_UNITS.get(k, ""))])
+		var part := "%s %s%s" % [k.to_upper(), num_text(float(row[k])), String(SKILL_UNITS.get(k, ""))]
+		if width > 0 and not parts.is_empty() and PixelFont.text_width("  ".join(parts + [part])) > width:
+			break
+		parts.append(part)
 	return "  ".join(parts)
+
+
+## What skill `s`'s second effect does, in one line (SECOND_WORDS with its number from Classes.SKILLS).
+static func second_words(s: int) -> String:
+	var words := String(SECOND_WORDS.get(Classes.skill_key(s), ""))
+	match s:
+		Classes.SK_NOVA:
+			return words % num_text(Classes.second_value(s, "slow"))
+		Classes.SK_PROVOKE:
+			return words % num_text(Classes.second_value(s, "taken") * 100.0)
+	return words
+
+
+## How far under the weapon panel's top the last line of skill `s`'s block ends, px (its second effect's words), as
+## _draw_gear lays it out: the SKILL line, its words, its numbers, then the second effect's name and words.
+static func skill_block_end(s: int) -> int:
+	var lines := 1 + wrap_words(String(SKILL_WORDS.get(Classes.skill_key(s), "")), SKILL_WIDTH).size()
+	if not skill_line(s, SKILL_WIDTH).is_empty():
+		lines += 1
+	return GEAR_SKILL_Y + lines * GEAR_LINE + GEAR_SECOND_GAP + GEAR_LINE + PixelFont.H
+
+
+## How far under the trait panel's top its last line ends for trait `tr` (Races.TR_*), px, as _draw_gear lays it out.
+static func trait_block_end(tr: int) -> int:
+	var w := int(TRAIT_PANEL.size.x) - 12
+	var n := wrap_words(Races.trait_name(tr), w).size()
+	var m := wrap_words(String(TRAIT_WORDS[tr]), w).size()
+	return TRAIT_FIRST_Y + n * GEAR_LINE + TRAIT_GAP + (m - 1) * GEAR_LINE + PixelFont.H
 
 
 func update(_delta: float) -> void:
@@ -300,36 +357,60 @@ func _draw_gear(ci: CanvasItem, h: Hero, t: float) -> void:
 	var w := h.weapon()
 	var x := r.position.x + 6
 	var wid := int(r.size.x) - 12
-	PixelFont.draw(ci, "WEAPON", Vector2(x, r.position.y + 6), 1, Occult.GOLD, Occult.INK)
+	PixelFont.draw(ci, "WEAPON", Vector2(x, r.position.y + 4), 1, Occult.GOLD, Occult.INK)
 	var wtex := Still.weapon_tex(h.cls, w, GEAR_ICON)
 	var skill_tex := Still.icon(Still.skill_icon(Classes.skill(h.cls)), GEAR_ICON)
 	var name_w := wid - 44 - (GEAR_ICON + 2 if wtex != null else 0)
-	PixelFont.draw(ci, fit_text(Classes.weapon_name(h.cls, h.school), name_w), Vector2(x + 44, r.position.y + 6), 1, Occult.BONE, Occult.INK)
+	PixelFont.draw(ci, fit_text(Classes.weapon_name(h.cls, h.school), name_w), Vector2(x + 44, r.position.y + 4), 1, Occult.BONE, Occult.INK)
 	if wtex != null:
-		ci.draw_texture(wtex, Vector2(x + wid - GEAR_ICON, r.position.y + 3).floor())
-	PixelFont.draw(ci, weapon_line(w, h.cls), Vector2(x, r.position.y + 17), 1, Occult.DIM, Occult.INK)
+		ci.draw_texture(wtex, Vector2(x + wid - GEAR_ICON, r.position.y + 1).floor())
+	PixelFont.draw(ci, weapon_line(w, h.cls), Vector2(x, r.position.y + 13), 1, Occult.DIM, Occult.INK)
 	var s := Classes.skill(h.cls)
-	var sy := r.position.y + 32
+	var sy := r.position.y + GEAR_SKILL_Y
 	PixelFont.draw(ci, "SKILL", Vector2(x, sy), 1, Occult.GOLD, Occult.INK)
 	PixelFont.draw(ci, Classes.skill_name(s), Vector2(x + 44, sy), 1, Occult.BONE, Occult.INK)
 	if skill_tex != null:
 		ci.draw_texture(skill_tex, Vector2(x + wid - GEAR_ICON, sy - 3).floor())
-	var y := sy + 11
+	var y := sy + GEAR_LINE
 	for line: String in wrap_words(String(SKILL_WORDS.get(Classes.skill_key(s), "")), wid):
 		PixelFont.draw(ci, line, Vector2(x, y), 1, Occult.DIM, Occult.INK)
-		y += 10
-	var nums := skill_line(s)
+		y += GEAR_LINE
+	var nums := skill_line(s, wid)
 	if not nums.is_empty():
 		PixelFont.draw(ci, fit_text(nums, wid), Vector2(x, y), 1, Color("c9b8ff"), Occult.INK)
+		y += GEAR_LINE
+	_draw_second(ci, h, s, x, y + GEAR_SECOND_GAP, wid, t)
 	var tr := TRAIT_PANEL
 	Occult.frame(ci, tr, t, false)
 	PixelFont.draw(ci, "RACE TRAIT", Vector2(tr.position.x + 6, tr.position.y + 6), 1, Occult.GOLD, Occult.INK)
-	var ty := tr.position.y + 17
+	var ty := tr.position.y + TRAIT_FIRST_Y
 	var twid := int(tr.size.x) - 12
 	for line: String in wrap_words(Races.trait_name(Races.trait_of(h.race)), twid):
 		PixelFont.draw(ci, line, Vector2(tr.position.x + 6, ty), 1, Color("5dff7a"), Occult.INK)
-		ty += 10
-	ty += 4
+		ty += GEAR_LINE
+	ty += TRAIT_GAP
 	for line: String in wrap_words(String(TRAIT_WORDS[Races.trait_of(h.race)]), twid):
 		PixelFont.draw(ci, line, Vector2(tr.position.x + 6, ty), 1, Occult.DIM, Occult.INK)
-		ty += 10
+		ty += GEAR_LINE
+
+
+## The skill's second effect under its numbers: its name with the level it comes at, then its words in one line. Dim
+## before Classes.SECOND_LEVEL ("FROM LV 5"); lit from it: the name in gold with a glint running through it, the
+## words in bone.
+func _draw_second(ci: CanvasItem, h: Hero, s: int, x: float, y: float, wid: int, t: float) -> void:
+	var lit := Classes.has_second(h.level)
+	var nm := Classes.second_name(s)
+	var tag := ("LV %d" if lit else "FROM LV %d") % Classes.SECOND_LEVEL
+	if lit:
+		PixelFont.draw(ci, nm, Vector2(x, y), 1, Occult.GOLD, Occult.INK)
+		var gx := x
+		for i: int in range(nm.length()): # the glint runs along the name, left to right
+			var k := pow(maxf(0.0, sin(t * 3.0 - i * 0.5)), 6.0)
+			if k > 0.05:
+				PixelFont.draw(ci, nm[i], Vector2(gx, y), 1, Color(SECOND_GLINT, k))
+			gx += PixelFont.W + 1
+	else:
+		PixelFont.draw(ci, nm, Vector2(x, y), 1, SECOND_LOCKED, Occult.INK)
+	PixelFont.draw(ci, tag, Vector2(x + wid - PixelFont.text_width(tag), y), 1, Occult.GOLD if lit else SECOND_LOCKED, Occult.INK)
+	PixelFont.draw(ci, fit_text(second_words(s), wid), Vector2(x, y + GEAR_LINE), 1, Occult.BONE if lit else SECOND_LOCKED,
+		Occult.INK)

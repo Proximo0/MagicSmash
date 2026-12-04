@@ -161,6 +161,7 @@ static func _emit_trails(a: Arena, dt: float) -> void:
 				p.erase("pillar")
 		if p.haste > 0.0 and p.moving and a._fx_rng.randf() < 0.4:
 			a.fx.spawn(p.pos + Vector2(a._fx_rng.randf_range(-3, 3), 0), Vector2(0, -10), 0.35, 1.0, Color.WHITE, Color("8fe3ff"), true)
+	ArenaDrawSkills.keep_banners_clear(a) # and over a second effect's name plate
 	a.fx.casts.clear()
 
 
@@ -197,12 +198,16 @@ static func _draw_shots(a: Arena) -> void:
 		if s[0] == World.SP_ARCANE and int(s[5]) == 2 and not _shot_echoed(s):
 			lode_n += 1
 	var crowd := clampf(LODE_CROWD / maxf(1.0, float(lode_n)), LODE_CROWD_MIN, 1.0)
+	ArenaDrawSkills.draw_glows(a, ci) # AEGIS's dome glow
 	for s in a.vs:
 		var p: Vector2 = s[1]
 		var v: Vector2 = s[2]
 		var evo: bool = s[4]
 		if _shot_echoed(s): # an echo of THE HIGH PRIESTESS: the same shot as a pale silver-blue ghost with an after-image
 			_draw_echo_shot(a, ci, s, lances, bolts, shards, fires, lodes)
+			continue
+		if s.size() > 9 and s[9]: # a VOLLEY II arrow: it blazes gold, whatever it flies as
+			ArenaDrawSkills.draw_volley_arrow(a, ci, p, v)
 			continue
 		match s[0]:
 			World.SP_ARCANE:

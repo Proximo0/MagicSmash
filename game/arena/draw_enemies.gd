@@ -134,6 +134,7 @@ static func _draw_enemy(a: Arena, ci: CanvasItem, e: Dictionary) -> void:
 		mod = Color(0.6, 0.9, 1.4)
 	if int(e.get("status", 0)) & World.ST_HEXED:
 		mod = mod * Color.WHITE.lerp(HEX_TINT, 0.5 + 0.5 * sin(a.time * 5.0 + float(e.t)))
+	mod = mod * ArenaDrawSkills.enemy_tint(a, e) # PROVOKE II: its broken guard
 	match t:
 		World.SLIME:
 			# The hop: it stretches off the floor, hangs in the air and squashes where it lands.
@@ -220,6 +221,7 @@ static func _draw_enemy(a: Arena, ci: CanvasItem, e: Dictionary) -> void:
 	var flash: bool = e.flash > 0.0 and (t != World.LICH or not Save.settings.strobes() or int(a.time * 40.0) % 3 == 0)
 	if not EnemyView.draw_still(ci, e, feet, flash, mod, a.time):
 		Sprites.draw_at(ci, key, feet, e.flip, flash, mod)
+		ArenaDrawSkills.draw_frost_coat(a, ci, e, key, feet) # NOVA II: its coat of ice
 	if Bestiary.is_new_kind(t):
 		EnemyView.draw_state(a, ci, e, feet)
 	if elite:
@@ -241,6 +243,7 @@ static func _draw_enemy_bars(a: Arena, ci: CanvasItem) -> void:
 			ci.draw_rect(Rect2(bp, Vector2(ceilf(w * e.hpf), 2)), Color("ff3b5c"))
 	_draw_hex_marks(a, ci)
 	_draw_lock_marks(a, ci)
+	ArenaDrawSkills.draw_marks(a, ci) # PROVOKE's mark on each foe it holds
 
 
 ## A LODESTAR bolt hunts the foe: four corner brackets of a sight round its body (the snapshot's World.STATUS_LOCK), in

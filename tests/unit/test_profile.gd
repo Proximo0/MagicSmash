@@ -313,7 +313,7 @@ func test_a_version_1_profile_becomes_one_human_mage() -> void:
 	assert_eq(p.socket_indices(), [Cards.index_of("bat"), -1, World.ORC] as Array[int])
 	var back: Dictionary = JSON.parse_string(JSON.stringify(p.to_dict()))
 	assert_eq(int(back["version"]), Profile.VERSION)
-	assert_eq(Profile.VERSION, 2)
+	assert_eq(Profile.VERSION, 3, "version 3 added the satchel (test_satchel); a version 1 save still loads whole")
 	for k: String in old:
 		if k != "version":
 			assert_eq(back[k], old[k], k)

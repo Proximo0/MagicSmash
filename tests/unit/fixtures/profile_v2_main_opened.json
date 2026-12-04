@@ -1,0 +1,33 @@
+{
+	"opened": [
+		"ARCHER",
+		"DWARF",
+		"ELF",
+		"HUMAN",
+		"KNIGHT",
+		"MAGE",
+		"devil",
+		"life",
+		"magnet",
+		"power",
+		"quick",
+		"r_cups_1",
+		"r_pent_1",
+		"r_swords_1",
+		"r_wands_1",
+		"r_wands_4",
+		"reading",
+		"regen",
+		"star",
+		"swift",
+		"w_arcane",
+		"w_cleave",
+		"w_fire",
+		"w_frost",
+		"w_hex",
+		"w_rune",
+		"w_star",
+		"w_storm",
+		"wisdom"
+	]
+}

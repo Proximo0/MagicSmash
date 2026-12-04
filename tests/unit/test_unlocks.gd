@@ -65,15 +65,15 @@ func test_the_shelf_and_why_a_row_is_shut() -> void:
 	var keys: Array = []
 	for i: int in p.shelf():
 		keys.append(Profile.META[i][0])
-	assert_eq(keys, ["vigor", "might", "wisdom", "fortune", "novas", "luck", "redraw", "banish", "start_level", "favour", "deck_hex",
-		"deck_blades", "deck_priestess"])
+	assert_eq(keys, ["vigor", "might", "wisdom", "fortune", "novas", "luck", "redraw", "banish", "start_level", "satchel", "favour",
+		"deck_hex", "deck_blades", "deck_priestess"])
 	for key: String in Profile.UNBUILT:
 		var i := Profile.meta_index(key)
 		assert_true(i >= 0, key + " is a META row")
 		assert_eq(p.closed_why(i), "NOT YET")
 		assert_false(p.buy(i), key + " bought off the shelf")
 	assert_eq(p.crystals, 100000)
-	for key: String in ["deck_hex", "deck_blades", "deck_priestess", "favour"]:
+	for key: String in ["deck_hex", "deck_blades", "deck_priestess", "favour", "satchel"]:
 		assert_eq(p.closed_why(Profile.meta_index(key)), "", key + " is on sale")
 	for i: int in range(Profile.META.size()):
 		assert_true(p.closed_why(i).length() <= 12)

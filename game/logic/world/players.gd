@@ -13,6 +13,12 @@ extends RefCounted
 const SPIRIT_REACH := 11.0
 ## TWO OF CUPS: how long the wizard who gives a heart flashes, s (the one hit flashes 0.15 s as ever).
 const BOND_FLASH := 0.15
+## EV_NOVA's b: how the arena draws a blast (_blast): a nova, NOVA II's frost, AEGIS II's burst in the shield's gold.
+const NOVA_PLAIN := 0
+const NOVA_FROST := 1
+const NOVA_AEGIS := 2
+## EV_SECOND's b is the skill (Classes.SK_*) + SECOND_FIRST the first time in a run a wizard's second effect acts.
+const SECOND_FIRST := 8
 
 
 static func _update_player(w: World, p: World.Player, dt: float, inp: PackedFloat32Array) -> void:
@@ -23,6 +29,8 @@ static func _update_player(w: World, p: World.Player, dt: float, inp: PackedFloa
 	p.haste = maxf(0.0, p.haste - dt)
 	p.vigil = maxf(0.0, p.vigil - dt)
 	p.orbit = maxf(0.0, p.orbit - dt)
+	if p.aegis_t > 0.0:
+		_aegis_tick(w, p, dt)
 	if p.combo_t > 0.0:
 		p.combo_t -= dt
 		if p.combo_t <= 0.0:
@@ -133,22 +141,29 @@ static func _skill(w: World, p: World.Player) -> void:
 
 
 ## PROVOKE (the knight): every enemy (not a boss) within its radius wants her for its taunt seconds, whoever is
-## nearer, and she takes no damage for its safe seconds.
+## nearer, and she takes no damage for its safe seconds. From class level 5 (PROVOKE II) each foe it holds takes its
+## second "taken" more from every wizard while it is held (provoke_taken): the second effect acts at a provoke that
+## holds a foe.
 static func _provoke(w: World, p: World.Player) -> void:
 	var sk := Classes.SK_PROVOKE
 	var r := Classes.skill_value(sk, "radius")
 	var secs := Classes.skill_value(sk, "taunt")
+	var held := 0
 	for e: World.Enemy in w.enemies:
 		if e.dead or e.flags & Bestiary.F_BOSS or e.pos.distance_to(p.pos) > r:
 			continue
 		e.taunt = p
 		e.taunt_t = secs
+		held += 1
 	p.invuln = maxf(p.invuln, Classes.skill_value(sk, "safe"))
+	if held > 0 and Classes.has_second(p.cls_level):
+		_second(w, p, p.pos)
 
 
 ## VOLLEY (the archer): she rolls its roll px along her movement (along her aim when standing still), unhurt for
 ## its safe seconds, then looses its arrows in a fan behind her: her weapon's shots at its level (a weapon that
-## flies no bolts looses ARCANE BOLTs).
+## flies no bolts looses ARCANE BOLTs). From class level 5 (VOLLEY II) they pierce: each passes through the second's
+## "pierce" foes (every one), hitting each once, marked for the arena (Shot.volley).
 static func _volley(w: World, p: World.Player) -> void:
 	var sk := Classes.SK_VOLLEY
 	var dir := p.vel.normalized() if p.moving and p.vel.length() > 0.01 else p.aim.normalized()
@@ -170,38 +185,55 @@ static func _volley(w: World, p: World.Player) -> void:
 	var tip := p.pos + Vector2(0, -7)
 	# Her arrows fly the LONGBOW's range, as her own shots do (WorldCastBolts._cast_bolts).
 	var reach := Classes.skin_value(p.skin, "range") if sp == p.class_weapon else 0.0
+	var pierce_all := Classes.has_second(p.cls_level)
+	var pierce := int(Classes.second_value(sk, "pierce")) if pierce_all else 0
 	w.stat_src = sp
 	for i: int in range(n):
 		var a := (i / maxf(1.0, n - 1.0) - 0.5) * fan
-		var s := WorldCastBolts._shot(w, p.slot, sp, false, tip, back.rotated(a) * speed, dmg, 0)
+		var s := WorldCastBolts._shot(w, p.slot, sp, false, tip, back.rotated(a) * speed, dmg, pierce)
+		s.volley = pierce_all
 		if reach > 0.0:
 			s.life = reach / speed
+	if pierce_all:
+		_second(w, p, tip)
 
 
 ## SANCTUARY (the priest): every standing hero heals its hearts (EV_HEAL), then the fallen within its radius rise.
+## From class level 5 (SANCTUARY II) the fallen rise within the second's radius, wherever they lie: each one past the
+## first radius is the second effect's (one EV_SECOND at her spirit, for the light that reaches her; one credit a cast).
 static func _sanctuary(w: World, p: World.Player) -> void:
 	var sk := Classes.SK_SANCTUARY
 	var heal := int(Classes.skill_value(sk, "heal"))
 	var r := Classes.skill_value(sk, "radius")
+	var reach := Classes.second_value(sk, "radius", r) if Classes.has_second(p.cls_level) else r
 	for q: World.Player in w.players.values():
 		if q.alive and q.hp < q.max_hp:
 			var got := mini(heal, q.max_hp - q.hp)
 			q.hp += got
 			w.emit(World.EV_HEAL, q.pos.x, q.pos.y - 6, q.slot, got)
+	var far := 0
 	for q: World.Player in w.players.values():
-		if q.down and q.pos.distance_to(p.pos) <= r:
+		var d := q.pos.distance_to(p.pos)
+		if q.down and d <= reach:
 			q.rituals += 1 # it counts as a ritual: the next one on this hero takes longer
 			w.record.add(p.slot, "revives", 1)
+			if d > r:
+				_second(w, p, q.pos, far == 0)
+				far += 1
 			_rise(w, q, p.slot)
 
 
-## AEGIS (the paladin): heroes within its radius (her too) take no damage for its safe seconds.
+## AEGIS (the paladin): heroes within its radius (her too) take no damage for its safe seconds. From class level 5
+## (AEGIS II) her shield ends in a nova's blast round her when those seconds are over (_aegis_tick); a cast while it
+## holds starts its clock again.
 static func _aegis(w: World, p: World.Player) -> void:
 	var sk := Classes.SK_AEGIS
 	var r := Classes.skill_value(sk, "radius")
 	for q: World.Player in w.players.values():
 		if q.alive and q.pos.distance_to(p.pos) <= r:
 			q.invuln = maxf(q.invuln, Classes.skill_value(sk, "safe"))
+	if Classes.has_second(p.cls_level):
+		p.aegis_t = Classes.skill_value(sk, "safe")
 
 
 static func _nova(w: World, p: World.Player) -> void:
@@ -236,23 +268,34 @@ static func _judgement(w: World, p: World.Player) -> void:
 	_blast(w, p)
 
 
-## The nova's blast from `p` (what a spent charge does, and what JUDGEMENT's rise does for free), credited to the
-## nova as a damage source.
-static func _blast(w: World, p: World.Player) -> void:
+## The nova's blast from `p` (what a spent charge does, what JUDGEMENT's rise does for free and, `aegis`, what a
+## level 5 paladin's shield ends in), credited to the nova as a damage source. A MAGE of class level 5 (NOVA II)
+## slows each foe it hits and leaves standing for the second's "slow" seconds (Enemy.slow, FROST FAN's). EV_NOVA's b
+## says how it is drawn: NOVA_PLAIN, NOVA_FROST or NOVA_AEGIS.
+static func _blast(w: World, p: World.Player, aegis: bool = false) -> void:
+	var slow := Classes.second_value(Classes.SK_NOVA, "slow") \
+		if p.skill == Classes.SK_NOVA and Classes.has_second(p.cls_level) else 0.0
 	w.stat_src = Results.SRC_NOVA
-	w.emit(World.EV_NOVA, p.pos.x, p.pos.y - 6, p.slot, 0)
+	w.emit(World.EV_NOVA, p.pos.x, p.pos.y - 6, p.slot, NOVA_AEGIS if aegis else (NOVA_FROST if slow > 0.0 else NOVA_PLAIN))
 	var radius := 150.0
+	var slowed := 0
 	for e in w.enemies:
 		if e.dead:
 			continue
 		var d := e.pos.distance_to(p.pos)
 		if d < radius:
 			var dmg := 40.0 if e.flags & Bestiary.F_BOSS else 14.0
+			var hp := e.hp
 			WorldEnemies._damage_enemy(w, e, dmg, p.slot, (e.pos - p.pos).normalized() * 260.0, true)
+			if slow > 0.0 and not e.dead and e.hp < hp:
+				e.slow = maxf(e.slow, slow)
+				slowed += 1
 	for s in w.eshots:
 		if s.pos.distance_to(p.pos) < radius + 30:
 			s.dead = true
 	WorldHazards.nova_clear(w, p.pos)
+	if slowed > 0:
+		_second(w, p, p.pos)
 
 
 static func hurt_player(w: World, p: World.Player, dmg: int) -> void:
@@ -275,6 +318,8 @@ static func hurt_player(w: World, p: World.Player, dmg: int) -> void:
 	p.invuln = Classes.hurt_safe(p.cls) * p.safe_mul # STURDY: a dwarf's lasts longer
 	w.emit(World.EV_HURT, p.pos.x, p.pos.y - 6, p.slot, 0)
 	if p.hp <= 0:
+		if WorldSatchel.drink_elixir(w, p): # an ELIXIR from her satchel stands her up at full hearts, once
+			return
 		if w.players.size() >= 2:
 			_fall(w, p)
 			return
@@ -500,3 +545,57 @@ static func _last_stand(w: World) -> void:
 			best = p
 	if best != null:
 		best.down_left = minf(best.down_left, w.tune.last_stand)
+
+
+# ===================================================== SECOND EFFECTS ===
+
+## Her skill's second effect (class level Classes.SECOND_LEVEL) acted at `at`: credited to Classes.second_key once a
+## call with `credit`, and EV_SECOND there, + SECOND_FIRST the first time this run (the arena raises the effect's
+## name over her once).
+static func _second(w: World, p: World.Player, at: Vector2, credit: bool = true) -> void:
+	var key := Classes.second_key(p.skill)
+	var first := w.record.used_by(p.slot, key) == 0
+	if credit:
+		w.record.use(key, p.slot)
+	w.emit(World.EV_SECOND, at.x, at.y, p.slot, p.skill + (SECOND_FIRST if first else 0))
+
+
+## The knight whose PROVOKE holds foe `e` now (its taunt runs, she stands and still has her seat), or null.
+static func provoker(w: World, e: World.Enemy) -> World.Player:
+	if e.taunt_t <= 0.0 or e.taunt == null or not e.taunt.alive or w.players.get(e.taunt.slot) != e.taunt:
+		return null
+	return e.taunt
+
+
+## PROVOKE II: what foe `e` multiplies the damage it takes from a wizard by: 1 + the second's "taken" while a knight
+## of class level 5 holds it, exactly 1 otherwise (WorldEnemies._taken_mul).
+static func provoke_taken(w: World, e: World.Enemy) -> float:
+	var k := provoker(w, e)
+	if k == null or not Classes.has_second(k.cls_level):
+		return 1.0
+	return 1.0 + Classes.second_value(Classes.SK_PROVOKE, "taken")
+
+
+## The snapshot's PROVOKE bits of foe `e`: World.STATUS_TAUNT while a PROVOKE holds it, + STATUS_EXPOSED while its
+## knight is of class level 5 (it takes more: provoke_taken); 0 otherwise.
+static func provoke_status(w: World, e: World.Enemy) -> int:
+	var k := provoker(w, e)
+	if k == null:
+		return 0
+	return World.STATUS_TAUNT | (World.STATUS_EXPOSED if Classes.has_second(k.cls_level) else 0)
+
+
+## AEGIS II: a level 5 paladin's shield clock (Player.aegis_t) runs down; when it ends, her shield bursts like a nova
+## round her (_blast, drawn in the shield's gold). Nothing bursts for a paladin who is not standing then, or once the
+## run is over: the shield just ends.
+static func _aegis_tick(w: World, p: World.Player, dt: float) -> void:
+	if p.aegis_t <= 0.0:
+		return
+	p.aegis_t -= dt
+	if p.aegis_t > 0.0:
+		return
+	p.aegis_t = 0.0
+	if not p.alive or w.phase == World.PH_GAMEOVER:
+		return
+	_blast(w, p, true)
+	_second(w, p, p.pos)

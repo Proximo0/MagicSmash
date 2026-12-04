@@ -208,7 +208,7 @@ func test_a_wrong_typed_settings_file_loads_the_backup_or_the_defaults() -> void
 
 func test_a_newer_profile_loads_and_is_never_written_over() -> void:
 	var path := _fresh_dir("newer")
-	var text := "{\"version\": 3, \"crystals\": 50, \"runs\": 4, \"future\": {\"rune\": 9}}"
+	var text := "{\"version\": %d, \"crystals\": 50, \"runs\": 4, \"future\": {\"rune\": 9}}" % (Profile.VERSION + 1)
 	_put(path, text)
 	var p := Save.read_profile(path, path + ".old", true)
 	assert_eq(p.crystals, 50, "loaded as well as it can")
@@ -229,7 +229,7 @@ func test_a_newer_profile_loads_and_is_never_written_over() -> void:
 
 func test_a_newer_profile_with_a_changed_type_is_not_damage() -> void:
 	var path := _fresh_dir("newertype")
-	var text := "{\"version\": 3, \"crystals\": {\"gold\": 50}}"
+	var text := "{\"version\": %d, \"crystals\": {\"gold\": 50}}" % (Profile.VERSION + 1)
 	_put(path, text)
 	var p := Save.read_profile(path, path + ".old", true)
 	assert_true(p.newer, "a newer build's file was treated as damage")

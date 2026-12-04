@@ -27,6 +27,50 @@ const PERF_ENEMIES := 180
 var seats := false # --seats: two apprentices join the lobby
 var wizard_steps := 0 # --wizard=N steps the first player N wizards to the right in the lobby
 var class_pick := -1 # --class=archer: every human seat's roster row takes that class (class icon shots)
+var class_level_pick := 0 # --class_level=5: every seated hero's class level for the run, and the --heroes sheet's hero's
+## --second[=SECONDS] (with --class= and --class_level=): once slot 0's run is SECOND_STAGE_AT s old (or SECONDS: a
+## later staging meets the run's own crowd), the state her skill's second effect needs is staged as the coverage
+## family stages it (tests/bot/cover/second.gd), with a nova charge in hand: SANCTUARY's other seat fallen
+## SECOND_FALLEN px away; NOVA's mage at her persona's nova hearts; VOLLEY's archer in SECOND_VOLLEY_RINGS of foes, so
+## each arrow behind her meets several; PROVOKE's and AEGIS's teammate SECOND_MATE px from her (what either level
+## casts for); the others, and NOVA, a ring of SECOND_RING foes too tough for one blast.
+## second_<key>_a.._e.png are taken SECOND_SHOTS s after the effect is next credited (Results.used_by),
+## second_<key>_stage_a.._c.png SECOND_STAGE_SHOTS s after the staging, second_<key>_first_a/_b.png SECOND_FIRST_SHOTS s
+## after the run's first (its name over her, whenever her bot first brings it), second_<key>_shield.png while an AEGIS shield
+## has its last moments (a level 5 one swells, about to burst). Below class level 5 the same staging films the plain
+## skill: second_<skill key>_a.._e.png after her next charge is spent (AEGIS: when that shield ends). Each waits for a
+## frame drawn in the blink's shown phase (_second_frame_shown), so no hero unhurt after a hit is blinked out of it.
+var second_film := false
+var second_stage_at := SECOND_STAGE_AT
+var class2_pick := -1 # --class2=priest: the second seat's roster row takes that class instead (one of each on film)
+## --class_up (with --class_level=N): at the game over each human seat's hero is booked in memory as reaching class
+## level N this run, so the results show it (a scripted run writes no save), named as CLASS_UP_NAMES says.
+## --class_up=K books only the first K seats (one plate beside the other seats' KEEP boxes on film).
+var class_up := false
+var class_up_seats := -1
+var _class_up_done := false
+var _second_staged := false
+var _second_staged_t := -1.0
+var _second_first_t := -1.0
+var _second_base := 0
+var _second_at := -1.0
+var _second_shots := {}
+const SECOND_STAGE_AT := 1.5
+const SECOND_RING := 8
+const SECOND_RING_R := 46.0
+## The mage's ring is closer: on film she must be cornered before she slips out through a gap.
+const SECOND_NOVA_R := 24.0
+const SECOND_RING_HP := 60.0
+const SECOND_FALLEN := 260.0
+const SECOND_VOLLEY_RINGS := [30.0, 48.0, 66.0]
+## PROVOKE, AEGIS: how far from her her teammate stands in the ring, px (a level 4 knight provokes foes near a mate).
+const SECOND_MATE := 24.0
+const SECOND_VOLLEY_N := 10
+const SECOND_SHOTS := [0.05, 0.15, 0.3, 0.6, 1.0]
+const SECOND_STAGE_SHOTS := [0.4, 1.0, 2.0]
+const SECOND_FIRST_SHOTS := [0.15, 0.5]
+## --class_up's heroes are named as the --heroes shots' heroes of their class (the sheet's hero is the results' hero).
+const CLASS_UP_NAMES := ["MORVANE", "GRAKK", "SYLVANAS", "BRUNA", "ASHEN"]
 var novas_given := 0 # --novas=N: every wizard starts the run with N nova charges (skill mark shots)
 var sheet_hero := 0 # --sheet=N: the --heroes shots end on the sheet of the Nth hero (0 mage, 1 knight, 2 archer, 3 priest)
 var seat_heroes := false # --seat-heroes: the seats hold their heroes (Net.force_heroes), the guests their presets
@@ -95,6 +139,30 @@ const BOSS_SHOT_AFTER := 0.45
 var boss_key := ""
 var boss_phase := -1
 var _boss_step := ""
+## The satchel (docs/content_list.md § 46), filmed. --satchel=focus@3,elixir,novas,tome,keepsake:ward/ward@2: each
+## human seat's roster row holds a hero (her own, else a human mage) with those pockets (a kept piece as key@tier, a
+## provision by its key) and that keepsake, the lists by seat ("/"; the last one for the rest), so the run packs them
+## before its first step as a real run does; satchel_<kind>.png shows each box SATCHEL_SHOT_AFTER s up (and
+## satchel_<kind>_p<n>.png another seat's), keepsake_glint.png a worn keepsake's twinkle at its brightest. --hurt=SECONDS:
+## at that run time slot 0 takes a hit worth all her hearts (an ELIXIR stands her up): elixir.png and elixir_after.png.
+## --keep=focus@3,swift@1/ward@2: as the run ends each local seat (the lists by seat, the last one for the rest) found
+## those pieces (tier 4: an ULTRA RARE piece, a keepsake) and books them as Save.finish_run would (in memory: a scripted
+## run writes nothing); every seat but seat 0 marks her box KEPT at KEEP_FILM_OTHERS; results.png shows the boxes, then
+## seat 0 makes the presses of --keep-steps=R,L,K (R right, L left, K her confirm, U her back; default R,R,K) one a
+## KEEP_FILM_EVERY s, results_keep_<n>.png after each; the damage page waits for them.
+## --shop: the Sanctum's shop list on THE SATCHEL: shop_satchel.png at level 0 with crystals to spare (chosen),
+## shop_satchel_seal.png at level 1 before the SEAL III win (chosen), shop_satchel_max.png at its last level.
+var satchel_seats: Array = [] # per seat: {"pockets": [...], "keepsake": ""}
+var _satchel_shots := {}
+const SATCHEL_SHOT_AFTER := 1.3
+var hurt_at := -1.0
+var _hurt_step := 0
+var _hurt_t := 0.0
+var keep_finds: Array = []
+var keep_steps: Array[String] = ["R", "R", "K"]
+var _keep_step := 0
+var _keep_done := 0
+var shop_film := false
 var _boss_step_t := 0.0
 var _boss_shots := {}
 
@@ -176,8 +244,42 @@ func _ready() -> void:
 			net = a.split("=")[1]
 		if a.begins_with("--class="):
 			class_pick = Classes.index_of(a.split("=")[1])
+		if a.begins_with("--class_level="):
+			class_level_pick = clampi(int(a.split("=")[1]), 1, Hero.MAX_LEVEL)
+		if a == "--second" or a.begins_with("--second="):
+			second_film = true
+			second_stage_at = float(a.split("=")[1]) if a.contains("=") else SECOND_STAGE_AT
+		if a.begins_with("--class2="):
+			class2_pick = Classes.index_of(a.split("=")[1])
+		if a == "--class_up" or a.begins_with("--class_up="):
+			class_up = true
+			class_up_seats = int(a.split("=")[1]) if a.contains("=") else -1
 		if a.begins_with("--novas="):
 			novas_given = int(a.split("=")[1])
+		if a.begins_with("--satchel="):
+			for seat_list: String in a.substr(10).split("/"):
+				var seat := {"pockets": [], "keepsake": ""}
+				for item: String in seat_list.split(",", false):
+					if item.begins_with("keepsake:"):
+						seat.keepsake = item.substr(9)
+					elif item.contains("@"):
+						(seat.pockets as Array).append({"kind": Hero.POCKET_ARMOR, "key": item.get_slice("@", 0),
+							"tier": int(item.get_slice("@", 1))})
+					else:
+						(seat.pockets as Array).append({"kind": Hero.POCKET_PROV, "key": item, "tier": Loot.COMMON})
+				satchel_seats.append(seat)
+		if a.begins_with("--keep-steps="):
+			keep_steps.assign(a.substr(13).split(",", false))
+		if a == "--shop":
+			shop_film = true
+		if a.begins_with("--hurt="):
+			hurt_at = float(a.substr(7))
+		if a.begins_with("--keep=") and not a.begins_with("--keep-steps="):
+			for seat_list: String in a.substr(7).split("/"):
+				var finds: Array = []
+				for item: String in seat_list.split(","):
+					finds.append([Loot.index_of(item.get_slice("@", 0)), int(item.get_slice("@", 1))])
+				keep_finds.append(finds)
 		if a.begins_with("--sheet="):
 			sheet_hero = int(a.split("=")[1])
 		if a.begins_with("--out="):
@@ -199,6 +301,10 @@ func _ready() -> void:
 	if "--sanctum" in OS.get_cmdline_user_args():
 		shots = [[1.2, "title_intro"], [3.0, "@sanctum"], [4.5, "sanctum"], [4.6, "@alcove"], [5.6, "sanctum_alcove"]]
 		quit_at = 6.0
+	if shop_film:
+		shots = [[1.2, "title_intro"], [3.0, "@shop_0"], [3.6, "shop_satchel"], [3.7, "@shop_1"], [4.2, "shop_satchel_seal"],
+			[4.3, "@shop_2"], [4.8, "shop_satchel_max"]]
+		quit_at = 5.2
 	# --deeds: the Sanctum's lectern and the Book of Deeds, at the top of the list and scrolled down.
 	if "--deeds" in OS.get_cmdline_user_args():
 		shots = [[1.2, "title_intro"], [3.0, "@sanctum"], [3.1, "@deeds_near"], [3.4, "deeds_sanctum"], [3.5, "@deeds_book"],
@@ -342,6 +448,14 @@ func _process(delta: float) -> void:
 		cur.world._end_run()
 	if fall_at > 0.0 and cur and "world" in cur and cur.world:
 		_fall_tick(cur)
+	if second_film and cur and "world" in cur and cur.world:
+		_second_film_tick(cur.world)
+	if hurt_at > 0.0 and cur and "world" in cur and cur.world:
+		_hurt_tick(cur)
+	if cur and "vp" in cur and not cur.game_over:
+		_satchel_shot_tick(cur)
+	if not keep_finds.is_empty() and cur and "results" in cur and cur.game_over:
+		_keep_tick(cur)
 	if hazard_at > 0.0 and cur and "world" in cur and cur.world:
 		_hazard_tick(cur.world)
 	if kinds_at > 0.0 and cur and "world" in cur and cur.world:
@@ -350,11 +464,15 @@ func _process(delta: float) -> void:
 		_boss_tick(cur.world, delta)
 	if perf and _perf_frames.size() >= PERF_FRAMES:
 		return
+	if class_up and not _class_up_done and cur and "results" in cur and cur.game_over:
+		_class_up_done = true
+		_class_up_stage()
 	if not _results_shot and cur and "results" in cur and cur.game_over and cur.game_over_t > 3.4:
 		_results_shot = true
 		get_viewport().get_texture().get_image().save_png("%s/results.png" % out_dir)
 		print("shot results")
-	if _results_shot and not _damage_shot and cur and "results_page" in cur and cur.game_over and cur.game_over_t > 3.6:
+	if _results_shot and not _damage_shot and cur and "results_page" in cur and cur.game_over \
+			and cur.game_over_t > (3.6 if keep_finds.is_empty() else KEEP_FILM_STEP + KEEP_FILM_EVERY * (keep_steps.size() + 1)):
 		cur.results_page = ArenaResultsView.DMG_PAGE # the damage page, as the fire press leaves the first
 		_damage_shot = true
 		_damage_shot_at = t + 0.2
@@ -396,6 +514,8 @@ func _process(delta: float) -> void:
 			tv.dlg.finish()
 		elif name.begins_with("@deeds_"):
 			_deeds_step(name)
+		elif name.begins_with("@shop_"):
+			_shop_step(name)
 		elif name.begins_with("@heroes_"):
 			_heroes_step(name)
 		elif name == "@talk_lull":
@@ -446,11 +566,21 @@ func _process(delta: float) -> void:
 				Net.cycle_wizard(G.DEV_KBM, 1)
 			if class_pick >= 0:
 				for e: Dictionary in Net.roster:
-					e["cls"] = class_pick
-					e["hero"] = Hero.make(Races.HUMAN, class_pick, 0, "TESTER").to_dict()
+					var c := class2_pick if class2_pick >= 0 and int(e.get("slot", 0)) == 1 else class_pick
+					e["cls"] = c
+					e["hero"] = Hero.make(Races.HUMAN, c, 0, "TESTER").to_dict()
+			if not satchel_seats.is_empty():
+				_pack_rows()
 			if seats:
 				Net.add_apprentice()
 				Net.add_apprentice()
+			if class_level_pick > 0: # every seat that is a hero (a saved one, --class's, an apprentice's class) at that level
+				for e: Dictionary in Net.roster:
+					var hd: Variant = e.get("hero", {})
+					if hd is Dictionary and not (hd as Dictionary).is_empty():
+						hd["level"] = class_level_pick
+					if (hd is Dictionary and not (hd as Dictionary).is_empty()) or int(e.get("cls_level", 0)) > 0:
+						e["cls_level"] = class_level_pick
 		elif name == "@play":
 			PlayerInput.bot = true
 			if net == "join":
@@ -600,6 +730,109 @@ func _fall_tick(cur: Node) -> void:
 func _fall_shot(name: String) -> void:
 	get_viewport().get_texture().get_image().save_png("%s/%s.png" % [out_dir, name])
 	print("shot ", name)
+
+
+## --second: stages slot 0's second effect once, then takes its shots (see second_film).
+func _second_film_tick(w: World) -> void:
+	if not w.players.has(0):
+		return
+	var p: World.Player = w.players[0]
+	var lv5 := Classes.has_second(p.cls_level)
+	var key := Classes.second_key(p.skill) if lv5 else Classes.skill_key(p.skill)
+	if lv5 and _second_first_t < 0.0 and w.record.used_by(p.slot, key) > 0:
+		_second_first_t = t # the run's first: its name rises over her
+	var shown := _second_frame_shown()
+	for i: int in range(SECOND_FIRST_SHOTS.size()):
+		var fname := "second_%s_first_%s" % [key, "ab"[i]]
+		if shown and _second_first_t >= 0.0 and not _second_shots.has(fname) and t - _second_first_t >= float(SECOND_FIRST_SHOTS[i]):
+			_second_shots[fname] = true
+			_fall_shot(fname)
+	if not _second_staged:
+		if w.wave_time >= second_stage_at and p.alive and not w.is_picking():
+			_second_staged = true
+			_second_staged_t = t
+			_second_film_stage(w, p)
+			_second_base = w.record.used_by(p.slot, key) if lv5 else p.bombs
+		return
+	for i: int in range(SECOND_STAGE_SHOTS.size()):
+		var sname := "second_%s_stage_%s" % [key, "abc"[i]]
+		if shown and not _second_shots.has(sname) and t - _second_staged_t >= float(SECOND_STAGE_SHOTS[i]):
+			_second_shots[sname] = true
+			_fall_shot(sname)
+	var safe := Classes.skill_value(Classes.SK_AEGIS, "safe")
+	var shield_left := p.aegis_t if lv5 else (p.invuln if _second_at > 0.0 else 0.0)
+	if shown and p.skill == Classes.SK_AEGIS and not _second_shots.has("shield") and shield_left > 0.0 \
+			and shield_left < ArenaDrawSkills.AEGIS_SWELL * 0.5:
+		_second_shots["shield"] = true
+		_fall_shot("second_%s_shield" % key)
+	if _second_at < 0.0:
+		if (w.record.used_by(p.slot, key) > _second_base) if lv5 else (p.bombs < _second_base):
+			# AEGIS below level 5: its moment is the shield's end, when a level 5 one bursts.
+			_second_at = t + (safe if p.skill == Classes.SK_AEGIS and not lv5 else 0.0)
+		return
+	for i: int in range(SECOND_SHOTS.size()):
+		var name := "second_%s_%s" % [key, "abcde"[i]]
+		if shown and not _second_shots.has(name) and t - _second_at >= float(SECOND_SHOTS[i]):
+			_second_shots[name] = true
+			_fall_shot(name)
+
+
+## True when the frame the viewport holds was drawn in the blink's shown phase (ArenaDrawWorld._draw_player skips a
+## hero unhurt after a hit on the even 20ths of the arena's time). This node runs before the arena each frame, so the
+## arena's time read here is the one that frame was drawn with.
+func _second_frame_shown() -> bool:
+	var cur = G.main.current if G.main else null
+	return cur != null and "time" in cur and int(float(cur.time) * 20.0) % 2 == 1
+
+
+## The state slot 0's second effect needs (as tests/bot/cover/second.gd deals it), and a nova charge to use it.
+func _second_film_stage(w: World, p: World.Player) -> void:
+	p.bombs = maxi(p.bombs, 1)
+	if p.skill == Classes.SK_SANCTUARY:
+		var away := SECOND_FALLEN if p.pos.x < G.ARENA.get_center().x else -SECOND_FALLEN
+		for q: World.Player in w.players.values():
+			if q != p and q.alive:
+				q.pos = (p.pos + Vector2(away, 0)).clamp(G.ARENA.position + Vector2(5, 6), G.ARENA.end - Vector2(5, 2))
+				WorldPlayers._fall(w, q)
+				return
+		return
+	if p.skill == Classes.SK_PROVOKE or p.skill == Classes.SK_AEGIS: # her teammate at her side in the ring, to cover
+		for q: World.Player in w.players.values():
+			if q != p and q.alive:
+				q.pos = (p.pos + Vector2(SECOND_MATE, 0)).clamp(G.ARENA.position + Vector2(5, 6), G.ARENA.end - Vector2(5, 2))
+				break
+	var rings: Array = [SECOND_RING_R]
+	var n := SECOND_RING
+	if p.skill == Classes.SK_NOVA:
+		var persona := SmashBot.persona_from_name(Flags.get_arg("persona", "casual"))
+		p.hp = mini(p.hp, int(SmashBot.PERSONAS[maxi(0, persona)].nova_hp))
+		rings = [SECOND_NOVA_R]
+	elif p.skill == Classes.SK_VOLLEY:
+		rings = SECOND_VOLLEY_RINGS
+		n = SECOND_VOLLEY_N
+	for ri: int in range(rings.size()):
+		for i: int in range(n):
+			var at := p.pos + Vector2.from_angle((i + 0.5 * ri) * TAU / n) * float(rings[ri])
+			var e := w.spawn_enemy(World.GOBLIN, 0, at.clamp(G.ARENA.position + Vector2(5, 6), G.ARENA.end - Vector2(5, 2)))
+			e.hp = SECOND_RING_HP
+			e.maxhp = SECOND_RING_HP
+
+
+## --class_up: books each human seat's hero in memory as reaching --class_level this run, for the results (the run is
+## scripted: nothing is saved). The hero keeps her seat's name and class.
+func _class_up_stage() -> void:
+	var prof: Profile = Save.profile
+	prof.last_hero_levels = {}
+	for r: Dictionary in Net.my_slots():
+		if class_up_seats >= 0 and prof.last_hero_levels.size() >= class_up_seats:
+			break
+		var hd: Dictionary = r.get("hero", {})
+		var h := Hero.from_dict(hd) if not hd.is_empty() else Hero.make(Races.HUMAN, int(r.get("cls", 0)))
+		h.name = String(CLASS_UP_NAMES[clampi(h.cls, 0, CLASS_UP_NAMES.size() - 1)])
+		h.level = class_level_pick
+		prof.heroes.append(h)
+		Net.seat_heroes[int(r.device)] = prof.heroes.size() - 1
+		prof.last_hero_levels[prof.heroes.size() - 1] = 1
 
 
 ## --fate: deals the forced fates and takes their shots (see fates_forced).
@@ -780,6 +1013,163 @@ func _heroes_step(name: String) -> void:
 			b.submit_name()
 		"@heroes_sheet":
 			b.active = false
+			if class_level_pick > 0:
+				prof.heroes[sheet_hero].level = class_level_pick
+			if class_pick >= 0: # --class= with --heroes: the sheet's hero is of that class (the presets hold no paladin)
+				prof.heroes[sheet_hero].cls = class_pick
 			prof.heroes[sheet_hero].sockets[Cards.socket(4)] = Cards.key(4)
 			ro.sheet.open(prof, sheet_hero)
 			ro.sheet.sel = 2
+
+
+
+## --satchel: each human row of the roster holds a hero with her seat's filmed pockets and keepsake (Net._fill_hero
+## cleans it, as the lobby's rows are), so World.apply_hero packs them before the first step.
+func _pack_rows() -> void:
+	var n := 0
+	for e: Dictionary in Net.roster:
+		if bool(e.get("ai", false)):
+			continue
+		var seat: Dictionary = satchel_seats[mini(n, satchel_seats.size() - 1)]
+		n += 1
+		var hd: Variant = e.get("hero", {})
+		var h := Hero.from_dict(hd) if hd is Dictionary and not (hd as Dictionary).is_empty() \
+			else Hero.make(Races.HUMAN, Classes.MAGE, 0, "TESTER")
+		h.pockets = (seat.pockets as Array).duplicate(true)
+		h.keepsake = String(seat.keepsake)
+		Net._fill_hero(e, h.to_dict())
+
+
+## satchel_<kind>.png: the first box of each kind SATCHEL_SHOT_AFTER s up (satchel_<kind>_p<n>.png when it is another
+## seat's than the first of its kind); keepsake_glint.png: a worn keepsake's first twinkle at its brightest, once the
+## boxes are done.
+func _satchel_shot_tick(cur: Node) -> void:
+	var names := {WorldSatchel.SHOW_KEEPSAKE: "keepsake", WorldSatchel.SHOW_KEEP: "keep", WorldSatchel.SHOW_ELIXIR_PACKED: "elixir_packed",
+		WorldSatchel.SHOW_FLASK: "flask", WorldSatchel.SHOW_BOOK: "book"}
+	var boxes: Array = cur.get_meta(ArenaDrawSatchel.META_BOXES, [])
+	for b: Dictionary in boxes:
+		var kind: String = names.get(int(b.what), "")
+		var age: float = cur.time - float(b.at)
+		if kind == "" or float(b.at) < 0.0 or age < SATCHEL_SHOT_AFTER or age >= ArenaDrawSatchel.BOX_T:
+			continue
+		var slot := int(b.slot)
+		if int((cur.vp.get(slot, {}) as Dictionary).get("keep", -1)) >= 0 and not _glint_bright(cur, slot):
+			continue # a keepsake's wearer: wait for a twinkle at its brightest (one comes every GLINT_LIFE s)
+		var shot := kind
+		if _satchel_shots.has(kind):
+			if int(_satchel_shots[kind]) == slot:
+				continue
+			shot = "%s_p%d" % [kind, slot + 1]
+		if _satchel_shots.has(shot):
+			continue
+		_satchel_shots[shot] = slot
+		_fall_shot("satchel_" + shot)
+	if _satchel_shots.has("glint") or not boxes.is_empty() or cur._anyone_picking() or not cur.fx.texts.is_empty():
+		return
+	for p: Dictionary in cur.vp.values():
+		if int(p.get("keep", -1)) < 0 or not bool(p.alive):
+			continue
+		if _glint_bright(cur, int(p.slot)):
+			_satchel_shots["glint"] = true
+			_fall_shot("keepsake_glint")
+			return
+
+
+## True while one of seat `slot`'s keepsake twinkles is near its brightest: they take turns, one GLINT_LIFE s each
+## (ArenaDrawSatchel.glint), so one is every GLINT_LIFE s.
+func _glint_bright(cur: Node, slot: int) -> bool:
+	var turn := fposmod(cur.time / ArenaDrawSatchel.GLINT_EVERY + slot * 0.37, 1.0) * ArenaDrawSatchel.GLINT_SPOTS.size()
+	var k := fposmod(turn, 1.0)
+	return k > 0.4 and k < 0.6
+
+
+## --hurt: slot 0 takes a hit worth all her hearts at that run time; the shots follow it.
+func _hurt_tick(cur: Node) -> void:
+	var w: World = cur.world
+	if not w.players.has(0):
+		return
+	var p: World.Player = w.players[0]
+	match _hurt_step:
+		0:
+			if w.wave_time >= hurt_at and p.alive and not w.is_picking():
+				p.invuln = 0.0
+				w.hurt_player(p, maxi(p.hp, 1))
+				if w.record.used("prov_elixir") > 0 or p.down or not p.alive: # a ward's shrug is tried again
+					_hurt_step = 1
+					_hurt_t = t
+		1:
+			if t - _hurt_t > 0.3:
+				_fall_shot("elixir")
+				_hurt_step = 2
+		2:
+			if t - _hurt_t > 1.2:
+				_fall_shot("elixir_after")
+				_hurt_step = 3
+
+
+## The KEEP film's steps: books the finds as the run ends, every seat but seat 0 marks hers KEPT, then seat 0 makes
+## the presses of keep_steps one a KEEP_FILM_EVERY s from KEEP_FILM_STEP, results_keep_<n>.png KEEP_FILM_SHOT s after
+## each.
+const KEEP_FILM_OTHERS := 2.6
+const KEEP_FILM_STEP := 3.5
+const KEEP_FILM_EVERY := 0.6
+const KEEP_FILM_SHOT := 0.45
+
+func _keep_tick(cur: Node) -> void:
+	if _keep_step == 0:
+		if cur.results == null:
+			return
+		var prof: Profile = Save.profile
+		var seats := {}
+		var n := 0
+		for r: Dictionary in Net.my_slots():
+			var slot := int(r.slot)
+			while prof.heroes.size() <= n:
+				prof.heroes.append(Hero.new())
+			seats[slot] = n
+			for f: Array in keep_finds[mini(n, keep_finds.size() - 1)]:
+				cur.results.add_find(slot, int(f[0]), int(f[1]))
+			n += 1
+		prof._book_satchel(cur.results, seats)
+		_keep_step = 1
+		return
+	if _keep_step == 1:
+		if cur.game_over_t > KEEP_FILM_OTHERS:
+			for slot: Variant in Save.profile.last_keep:
+				if int(slot) != 0:
+					ArenaResultsView.keep_mark(cur, int(slot), true)
+			_keep_step = 2
+		return
+	var i := _keep_done
+	if i >= keep_steps.size():
+		return
+	var at := KEEP_FILM_STEP + KEEP_FILM_EVERY * i
+	if _keep_step == 2 and cur.game_over_t > at:
+		match keep_steps[i]:
+			"R":
+				ArenaResultsView.keep_step(cur, 0, 1)
+			"L":
+				ArenaResultsView.keep_step(cur, 0, -1)
+			"K":
+				ArenaResultsView.keep_mark(cur, 0, true)
+			"U":
+				ArenaResultsView.keep_mark(cur, 0, false)
+		_keep_step = 3
+	elif _keep_step == 3 and cur.game_over_t > at + KEEP_FILM_SHOT:
+		_fall_shot("results_keep_%d" % (i + 1))
+		_keep_done += 1
+		_keep_step = 2
+
+
+## --shop: THE SATCHEL's row in the shop list, at its three prices (see --shop above), from the title.
+func _shop_step(name: String) -> void:
+	var tt = G.main.current
+	var prof: Profile = Save.profile
+	var pos := Profile.shelf().find(Profile.meta_index("satchel"))
+	prof.crystals = 450
+	prof.seal_best = 0
+	prof.unlocks["satchel"] = 0 if name == "@shop_0" else (1 if name == "@shop_1" else 2)
+	tt.state = tt.S.UNLOCKS
+	tt.t = 4.0
+	tt.dim = 1.0
+	tt.unlock_sel = pos if name != "@shop_2" else maxi(0, pos - 1)

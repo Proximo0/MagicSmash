@@ -198,8 +198,9 @@ Three things keep a row out of a hand, and all three use the path a banish uses 
   Never call it inside a loop over every enemy of a step; call it at the event (a cast, a proc, a pick-up, a rule
   that fires).
 - Keys: a catalog row's key (`quick`, `e_greek`); a Reading's key (`r_cups_5`); `seal_<n>` for a Seal's rule when
-  it changes something (1 to 8); `reward_<boss>_<phase>` for a boss reward; `cl5_<skill>` for a class level 5
-  effect; `card_<key>` for a monster card's stat; `prov_<key>` for a provision; `overtime`; `daily`; `keepsake`.
+  it changes something (1 to 8); `reward_<boss>_<phase>` for a boss reward; `<skill>_ii` (`Classes.second_key`) for a
+  class level 5 effect; `card_<key>` for a monster card's stat; `prov_<key>` for a provision; `pocket` for a kept
+  piece worn; `overtime`; `daily`; `keepsake`.
 - A spell or an evolution is credited by its damage (`Results.add_source`, as built); a support spell also by `use`.
 - `WorldGrants.give(w, p, idx)`: gives a wizard a catalog row with everything it needs (an evolution: its spell at
   level 5 and its arcana at level 1), past locks and `UNBUILT`. For tests, tools and the coverage robot only.
@@ -232,7 +233,7 @@ Three things keep a row out of a hand, and all three use the path a banish uses 
 
 `World.Enemy.status` goes to the snapshot's `E_STATUS`. Bit 0 `World.ST_HEXED`. The enemy holds `hex_t` (seconds
 left), `hex_mul` (the share of extra damage), `hex_slot`, `hex_jumps` and `hex_evo`. Bits 1 to 7 are free; ask the
-lead. Bits 20 and 21 are taken (cloak, turn).
+lead. Bits 19 to 23 are taken (19 `STATUS_EXPOSED` B2, 20 cloak, 21 turn, 22 `STATUS_LOCK` C3, 23 `STATUS_TAUNT` B2).
 
 ### 4.7 Spell objects and circle kinds (C2, C4)
 
@@ -291,8 +292,8 @@ As built by P1 (`game/logic/profile.gd`):
 
 | What | Ids |
 |---|---|
-| Events (`World.EV_*`) | 54 `EV_HEX` C1 · 55 `EV_ECHO` C3 · 56 `EV_LODE` C3 · 57 `EV_READING` R2 (a: `Readings.SHOW_*`, R2a's 0 to 9, R2b's from `SHOW_ROW` 10) · 58 `EV_REWARD` B1 · 59 `EV_OVERTIME` B1 · 60 `EV_SLAY` C5 · 61 `EV_TOWER` C5 · 62 `EV_JUDGE` C5 · 63 to 69 the lead's |
-| Wizard columns (after `P_CLASS_LEVEL`) | `P_NOVA_T` (seconds to the next refill) C5 · `P_KEEP` (her keepsake's armour row, -1) P2 |
+| Events (`World.EV_*`) | 54 `EV_HEX` C1 · 55 `EV_ECHO` C3 · 56 `EV_LODE` C3 · 57 `EV_READING` R2 (a: `Readings.SHOW_*`, R2a's 0 to 9, R2b's from `SHOW_ROW` 10) · 58 `EV_REWARD` B1 · 59 `EV_OVERTIME` B1 · 60 `EV_SLAY` C5 · 61 `EV_TOWER` C5 · 62 `EV_JUDGE` C5 · 63 `EV_SECOND` B2 · 64 `EV_SATCHEL` P2 · 65 to 69 the lead's |
+| Wizard columns (after `P_CLASS_LEVEL`) | `P_KEEP` = `P_GOLD` + 15 (her keepsake's armour row, -1) P2 · `P_FLOATS` = `P_GOLD` + 16 (C5's `P_NOVA_T` was not built) |
 | Header (after `W_BOSS_METER`) | `W_READING` R1 · `W_OVERTIME` (whole minutes into Overtime, -1) B1 |
 | Snapshot keys | `"o"` C2 · `"lk"` A3 |
 | Circle kinds | 2 FIRE, 3 VEIL (C4) |

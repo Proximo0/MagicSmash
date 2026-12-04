@@ -62,8 +62,52 @@ const GOLD_COIN := 1
 const GOLD_GEM := 5
 
 
+## A keepsake (an ULTRA RARE piece kept for good: Profile.keepsakes) counts in later runs at this tier's value, twice
+## the base (RARITY_MUL; docs/content_list.md § 46).
+const KEEPSAKE_TIER := EPIC
+
+## How an armour stat reads on the screen (armor_words), by ST_*: [its sign, its word, true when the amount is a share
+## shown as %]. A WARD piece's shrug is the BLOCKED the arena shows when it turns a hit.
+const STAT_WORDS: Array = [["+", "DAMAGE", true], ["-", "COOLDOWN", true], ["+", "SPEED", true], ["+", "HEART", false],
+	["+", "BLOCK", true], ["+", "GOLD", true]]
+
+
 static func count() -> int:
 	return ITEMS.size()
+
+
+## What armour row `idx` gives at `tier`, in words: "+24% DAMAGE", "-7.5% COOLDOWN", "+2 HEARTS" (the KEEP box and the
+## keepsake's line, docs/content_list.md § 46); "" for an index that is no armour row.
+static func armor_words(idx: int, tier: int) -> String:
+	if idx < 0 or idx >= ITEMS.size() or kind(idx) != KIND_ARMOR:
+		return ""
+	var w: Array = STAT_WORDS[effect(idx)]
+	var v := value(idx, clampi(tier, COMMON, ULTRA))
+	if not bool(w[2]):
+		var n := int(v)
+		return "%s%d %s%s" % [w[0], n, w[1], "" if n == 1 else "S"]
+	var pct := v * 100.0
+	var amount := ("%d" % roundi(pct)) if absf(pct - roundf(pct)) < 0.01 else ("%.1f" % pct)
+	return "%s%s%% %s" % [w[0], amount, w[1]]
+
+
+## The index of the item whose key is `key` (ITEMS' key column, what a save stores), -1 for none.
+static func index_of(key: String) -> int:
+	for i: int in range(ITEMS.size()):
+		if ITEMS[i][0] == key:
+			return i
+	return -1
+
+
+## The key of item `idx`, "" for none.
+static func item_key(idx: int) -> String:
+	return String(ITEMS[idx][0]) if idx >= 0 and idx < ITEMS.size() else ""
+
+
+## True for the key of an armour row (a pocket's piece, a keepsake).
+static func is_armor_key(key: String) -> bool:
+	var i := index_of(key)
+	return i >= 0 and kind(i) == KIND_ARMOR
 
 
 static func item_name(idx: int) -> String:
@@ -146,7 +190,8 @@ static func moment(u: float, from: float, to: float, run_seconds: float) -> floa
 
 
 ## A chest item index for a chest of `tier`, drawn by weight with one draw. At LEGENDARY and above a flat item (the
-## same at every tier) has no weight; below it every item keeps its weight, so every seed rolls what it always did.
+## same at every tier) has no weight, and at ULTRA RARE a consumable has none (_item_weight); below LEGENDARY every item
+## keeps its weight, so every seed rolls what it always did.
 static func roll_item(rng: RandomNumberGenerator, tier: int = COMMON) -> int:
 	var total: float = 0.0
 	for i: int in range(ITEMS.size()):
@@ -164,9 +209,12 @@ static func roll_item(rng: RandomNumberGenerator, tier: int = COMMON) -> int:
 	return last
 
 
-## Item `idx`'s weight in a chest of `tier` (roll_item).
+## Item `idx`'s weight in a chest of `tier` (roll_item). At ULTRA RARE only armour has weight: the prismatic chest always
+## holds armour, so every ULTRA RARE find is a keepsake (docs/content_list.md § 46).
 static func _item_weight(idx: int, tier: int) -> float:
 	if tier >= LEGENDARY and flat(idx):
+		return 0.0
+	if tier >= ULTRA and kind(idx) != KIND_ARMOR:
 		return 0.0
 	return float(ITEMS[idx][I_WEIGHT])
 

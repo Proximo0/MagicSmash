@@ -6,7 +6,9 @@ extends RefCounted
 ## get the same head start.
 
 ## 2: heroes (Hero) hold the card sockets; a version 1 save becomes one HUMAN MAGE holding its sockets.
-const VERSION := 2
+## 3: the satchel (docs/content_list.md § 46): each hero's pockets and keepsake, and the profile's keepsakes; a
+## version 2 save has none of them and loads with every satchel empty, everything else as it was.
+const VERSION := 3
 ## Saved heroes at most.
 const MAX_HEROES := 8
 
@@ -33,7 +35,7 @@ const META: Array = [
 const RESPEC := "respec"
 
 ## Bonus per level for each META key, as World.apply_meta reads them. satchel, respec and the decks have no run
-## effect (the satchel's pockets live on the heroes; the decks open content: OPENS).
+## effect (THE SATCHEL's pockets live on the heroes: pocket_count; the decks open content: OPENS).
 const EFFECTS := {
 	"vigor": ["hearts", 1.0],
 	"might": ["damage", 0.04],
@@ -60,15 +62,39 @@ const GATES := {
 
 ## META keys whose effect is not in the game yet: off the shelf (shelf, closed_why "NOT YET"). Each job that builds
 ## a row takes its key off (redraw, banish and start_level are built: WorldLevels._shop_start; favour is built: the
-## Reading's table deals again, ReadingTable.favour); respec stays until the shop screen can draw a row without
-## levels. The three decks are on sale: THE WITCH'S (deck_hex), THE DUELLIST'S (deck_blades) and THE VEILED DECK
-## (deck_priestess, since THE HIGH PRIESTESS was built: job C3).
-const UNBUILT: Array[String] = ["satchel", "respec"]
+## Reading's table deals again, ReadingTable.favour; satchel is built: pocket_count, job P2); respec stays until the
+## shop screen can draw a row without levels. The three decks are on sale: THE WITCH'S (deck_hex), THE DUELLIST'S
+## (deck_blades) and THE VEILED DECK (deck_priestess, since THE HIGH PRIESTESS was built: job C3).
+const UNBUILT: Array[String] = ["respec"]
 ## closed_why's words: maxed, not built yet, a Seal win to come ("WIN " + Seals.title), no points to give back.
 const WHY_MAX := "MAX"
 const WHY_UNBUILT := "NOT YET"
 const WHY_WIN := "WIN "
 const WHY_NO_POINTS := "NO POINTS"
+
+## The satchel (docs/content_list.md § 46): every saved hero has BASE_POCKETS pockets, and one more for each level of
+## THE SATCHEL (pocket_count). A guest seat and an apprentice have none; a scripted run never reads or writes one.
+const BASE_POCKETS := 1
+## The counter's provisions (CL § 45), used up by the run that starts with them: [key (the chest item's: Loot.ITEMS),
+## the counter's words (%d: the amount), crystals, amount]. The ELIXIR stands her up at full hearts the first time her
+## hearts would reach none; the NOVA FLASK adds `amount` nova charges at the start; the SIBYLLINE BOOK starts her
+## weapon at level `amount` (WorldSatchel).
+const ELIXIR := "elixir"
+const NOVA_FLASK := "novas"
+const SIBYLLINE_BOOK := "tome"
+const PROVISIONS: Array = [
+	[ELIXIR, "SAVES HER ONCE: FULL HEARTS", 40, 0],
+	[NOVA_FLASK, "+%d NOVAS AT THE START", 25, 2],
+	[SIBYLLINE_BOOK, "HER WEAPON STARTS AT LEVEL %d", 60, 2],
+]
+const PV_KEY := 0
+const PV_WORDS := 1
+const PV_PRICE := 2
+const PV_AMOUNT := 3
+## provision_why's words besides WHY_UNBUILT (no such provision or hero): she carries one already (one of each), or
+## every pocket of hers is full.
+const WHY_PACKED := "PACKED"
+const WHY_NO_POCKET := "NO POCKET"
 
 ## The unlock track (CL § 44): [kind, source, content keys]. kind "start": open on a new profile; "deed": open once
 ## the deed (an Achievements api name) is earned, and for everyone while Achievements.LIST lacks it; "deck": open
@@ -123,6 +149,10 @@ var cards := {} # Cards key -> how many found
 ## The saved heroes (Hero), at least one and at most MAX_HEROES, and the one the next run plays (an index).
 var heroes: Array = [Hero.new()]
 var hero := 0
+## The keepsakes: every ULTRA RARE piece of armour this profile's runs found, kept for good, as Loot armour keys in the
+## order found (two found are two entries). A hero wears one at a time (Hero.keepsake); no key is worn by more heroes
+## than it has entries (wear_keepsake).
+var keepsakes: Array = []
 var talked := {} # chat keys already told ("<speaker>/first"): a first visit is greeted once, not every launch
 ## The active hero's sockets: Cards key in the hat, robe and staff ("" for empty). The socket calls below work on it.
 var sockets: Array[String]:
@@ -149,6 +179,15 @@ var deeds := {}
 var last_pay := {}
 ## Levels the last finish_run gave each saved hero (profile index -> levels gained; not saved).
 var last_hero_levels := {}
+## KEEP on the results screen (not saved; its pocket is): what the last finish_run let each seat of this machine keep,
+## slot -> {"hero": profile index, "list": keep_list of her finds, "pick": the list's piece in her pocket, -1 none}.
+## A seat is here only when she plays a saved hero who found armour and had a free pocket; the first piece is kept at
+## once, so nobody has to press anything (keep_pick changes it).
+var last_keep := {}
+## The keepsakes the last finish_run added (Loot indices, in order), for the results screen, and the seat that found
+## each (slots, in the same order: its line names her).
+var last_keepsakes: Array = []
+var last_keepsake_seats: Array = []
 ## Loaded from a file a newer build wrote (its "version" above VERSION; not saved). Its extra data would be lost
 ## on the next write, so Save never writes it back (Save.newer_save()).
 var newer := false
@@ -184,6 +223,246 @@ func remove_hero(i: int) -> bool:
 	heroes.remove_at(i)
 	hero = clampi(hero if hero == i else index_after_removal(hero, i), 0, heroes.size() - 1)
 	return true
+
+
+## Pockets every saved hero has: BASE_POCKETS plus THE SATCHEL's level.
+func pocket_count() -> int:
+	return BASE_POCKETS + level("satchel")
+
+
+## The most pockets any profile gives (THE SATCHEL at its last level): a hero's saved pockets past it are dropped.
+static func max_pockets() -> int:
+	return BASE_POCKETS + max_level(meta_index("satchel"))
+
+
+## Hero `hi`'s empty pockets (0 for no such hero).
+func pockets_free(hi: int) -> int:
+	if hi < 0 or hi >= heroes.size():
+		return 0
+	return maxi(0, pocket_count() - (heroes[hi] as Hero).pockets.size())
+
+
+## PROVISIONS' row of `key`, -1 for none.
+static func provision_index(key: String) -> int:
+	for i: int in range(PROVISIONS.size()):
+		if PROVISIONS[i][PV_KEY] == key:
+			return i
+	return -1
+
+
+## A provision's price in crystals, -1 for no such provision.
+static func provision_price(key: String) -> int:
+	var i := provision_index(key)
+	return int(PROVISIONS[i][PV_PRICE]) if i >= 0 else -1
+
+
+## What a provision gives (the NOVA FLASK's charges, the SIBYLLINE BOOK's level), 0 for none.
+static func provision_amount(key: String) -> int:
+	var i := provision_index(key)
+	return int(PROVISIONS[i][PV_AMOUNT]) if i >= 0 else 0
+
+
+## The counter's words for a provision, its amount filled in; "" for no such provision.
+static func provision_words(key: String) -> String:
+	var i := provision_index(key)
+	if i < 0:
+		return ""
+	var words: String = PROVISIONS[i][PV_WORDS]
+	return words % provision_amount(key) if words.contains("%d") else words
+
+
+## Why hero `hi` cannot be sold provision `key` now, in at most 12 letters: "" when she can (crystals aside, as
+## closed_why), WHY_UNBUILT for no such provision or hero, WHY_PACKED when she carries one, WHY_NO_POCKET when every
+## pocket of hers is full. The counter's screen (job P3) shows it in the place of the price.
+func provision_why(hi: int, key: String) -> String:
+	if provision_index(key) < 0 or hi < 0 or hi >= heroes.size():
+		return WHY_UNBUILT
+	if (heroes[hi] as Hero).has_provision(key):
+		return WHY_PACKED
+	if pockets_free(hi) <= 0:
+		return WHY_NO_POCKET
+	return ""
+
+
+## The counter sells provision `key` into hero `hi`'s first empty pocket: false, nothing paid, when provision_why
+## refuses it or it is too dear. It never writes (the caller calls Save.write(), as the title does after buy).
+func buy_provision(hi: int, key: String) -> bool:
+	if provision_why(hi, key) != "" or provision_price(key) > crystals:
+		return false
+	crystals -= provision_price(key)
+	(heroes[hi] as Hero).pockets.append({"kind": Hero.POCKET_PROV, "key": key, "tier": Loot.COMMON})
+	return true
+
+
+## Puts `pocket` (Hero.clean_pocket's shape) in hero `hi`'s first empty pocket: the KEEP's way, and a test's or a
+## tool's. False, nothing changed, for no such hero, a pocket clean_pocket refuses, a provision she carries already or
+## no empty pocket.
+func give_pocket(hi: int, pocket: Dictionary) -> bool:
+	var c := Hero.clean_pocket(pocket)
+	if c.is_empty() or pockets_free(hi) <= 0:
+		return false
+	var h: Hero = heroes[hi]
+	if c.kind == Hero.POCKET_PROV and h.has_provision(c.key):
+		return false
+	h.pockets.append(c)
+	return true
+
+
+## Empties hero `hi`'s pocket `i` (the later ones move up). False for no such pocket.
+func empty_pocket(hi: int, i: int) -> bool:
+	if hi < 0 or hi >= heroes.size() or i < 0 or i >= (heroes[hi] as Hero).pockets.size():
+		return false
+	(heroes[hi] as Hero).pockets.remove_at(i)
+	return true
+
+
+## Entries of keepsake `key` no hero but `hi` wears.
+func keepsakes_free(key: String, hi: int = -1) -> int:
+	var n := keepsakes.count(key)
+	for i: int in range(heroes.size()):
+		if i != hi and (heroes[i] as Hero).keepsake == key:
+			n -= 1
+	return n
+
+
+## Hero `hi` puts on keepsake `key` in place of hers ("" takes hers off). Refused for no such hero, or a key of which
+## the profile holds no entry the other heroes do not wear.
+func wear_keepsake(hi: int, key: String) -> bool:
+	if hi < 0 or hi >= heroes.size():
+		return false
+	if key != "" and keepsakes_free(key, hi) <= 0:
+		return false
+	(heroes[hi] as Hero).keepsake = key
+	return true
+
+
+## The run that starts with them empties the pockets of the heroes it seats (profile indices; Save.begin_run calls it
+## as the run starts, so a run left by any way, a crash too, used them up). A keepsake is worn, never used up.
+func begin_run(seated: Array) -> void:
+	for v: Variant in seated:
+		var hi := int(v)
+		if hi >= 0 and hi < heroes.size():
+			(heroes[hi] as Hero).pockets.clear()
+
+
+## Every satchel emptied, in memory: a scripted run never reads or writes one (Save._ready; CL § 46).
+func clear_satchel() -> void:
+	for h: Hero in heroes:
+		h.pockets.clear()
+		h.keepsake = ""
+	keepsakes.clear()
+	last_keep = {}
+	last_keepsakes = []
+	last_keepsake_seats = []
+
+
+## The seats a machine books a satchel for (Save.satchel_seats): slot -> profile hero index for each row of `roster`
+## (Net.roster) on peer `my_peer`; a human seat's index is `seat_heroes`' for its device (-1 a guest), an apprentice's
+## -1. Another machine's seats are its own to book.
+static func satchel_seats(roster: Array, my_peer: int, seat_heroes: Dictionary) -> Dictionary:
+	var out := {}
+	for r: Variant in roster:
+		if not r is Dictionary or int((r as Dictionary).get("peer", -1)) != my_peer:
+			continue
+		var row: Dictionary = r
+		out[int(row.get("slot", 0))] = -1 if bool(row.get("ai", false)) else int(seat_heroes.get(row.get("device", -99), -1))
+	return out
+
+
+## What a seat may keep from `finds` (Results.finds_of): the armour below ULTRA RARE (an ULTRA RARE piece is a keepsake),
+## each [Loot index, tier] once, the highest tier first, ties in the order found.
+static func keep_list(finds: Array) -> Array:
+	var out: Array = []
+	for f: Variant in finds:
+		if not (f is Array and (f as Array).size() == 2):
+			continue
+		var it := [int(f[0]), int(f[1])]
+		if it[0] < 0 or it[0] >= Loot.count() or Loot.kind(it[0]) != Loot.KIND_ARMOR or it[1] >= Loot.ULTRA or out.has(it):
+			continue
+		out.append(it)
+	var order: Array = out.duplicate()
+	out.sort_custom(func(x: Array, y: Array) -> bool:
+		return x[1] > y[1] if x[1] != y[1] else order.find(x) < order.find(y))
+	return out
+
+
+## KEEP's choice: seat `slot`'s kept piece becomes the `pick`-th of her list, or none for -1 (her pocket is then free
+## for a provision). The piece this booking put in her pockets is swapped, taken out, or put in an empty pocket when
+## there was none. All or nothing: false, nothing changed, when the seat has no entry in last_keep, `pick` is outside
+## -1 .. the list's size - 1, or a piece must go in and she has no empty pocket. It never writes.
+func keep_pick(slot: int, pick: int) -> bool:
+	if not last_keep.has(slot):
+		return false
+	var e: Dictionary = last_keep[slot]
+	var list: Array = e.list
+	var hi := int(e.hero)
+	if pick < -1 or pick >= list.size() or hi < 0 or hi >= heroes.size():
+		return false
+	var cur := int(e.pick)
+	if pick == cur:
+		return true
+	var h: Hero = heroes[hi]
+	var at := h.pockets.find(_keep_pocket(list[cur])) if cur >= 0 else -1
+	if pick >= 0:
+		if at >= 0:
+			h.pockets[at] = _keep_pocket(list[pick])
+		elif pockets_free(hi) > 0:
+			h.pockets.append(_keep_pocket(list[pick]))
+		else:
+			return false
+	elif at >= 0:
+		h.pockets.remove_at(at)
+	e.pick = pick
+	return true
+
+
+## The pocket of a keep_list entry.
+static func _keep_pocket(it: Array) -> Dictionary:
+	return {"kind": Hero.POCKET_ARMOR, "key": Loot.item_key(int(it[0])), "tier": int(it[1])}
+
+
+## Books the satchel of a finished run (finish_run, with the run's record and this machine's seats, slot -> hero index
+## or -1): every ULTRA RARE armour find of any seat joins the keepsakes (a guest's and an apprentice's too: the piece is
+## the table's) and is worn by its finder when she is a saved hero wearing none, else by the first saved hero of these
+## seats wearing none, else by nobody yet; then each saved hero (each once, at her lowest slot) with a find keep_list
+## offers and an empty pocket keeps its first piece at once, and last_keep says what else she could keep.
+func _book_satchel(record: Results, seats: Dictionary) -> void:
+	var slots: Array[int] = []
+	for k: Variant in seats:
+		if Results.seat_key_ok(k):
+			slots.append(int(k))
+	slots.sort()
+	var hero_at := {}
+	for slot: int in slots:
+		var hi := int(seats.get(slot, seats.get(str(slot), -1)))
+		if hi >= 0 and hi < heroes.size() and not hero_at.values().has(hi):
+			hero_at[slot] = hi
+	for slot: int in slots:
+		for f: Array in record.finds_of(slot):
+			if int(f[1]) < Loot.ULTRA or Loot.kind(int(f[0])) != Loot.KIND_ARMOR:
+				continue
+			var key := Loot.item_key(int(f[0]))
+			keepsakes.append(key)
+			last_keepsakes.append(int(f[0]))
+			last_keepsake_seats.append(slot)
+			var wearer := -1
+			if hero_at.has(slot) and (heroes[hero_at[slot]] as Hero).keepsake == "":
+				wearer = int(hero_at[slot])
+			else:
+				for s: int in slots:
+					if hero_at.has(s) and (heroes[hero_at[s]] as Hero).keepsake == "":
+						wearer = int(hero_at[s])
+						break
+			if wearer >= 0:
+				wear_keepsake(wearer, key)
+	for slot: int in slots:
+		if not hero_at.has(slot):
+			continue
+		var hi: int = hero_at[slot]
+		var list := keep_list(record.finds_of(slot))
+		if list.is_empty() or not give_pocket(hi, _keep_pocket(list[0])):
+			continue
+		last_keep[slot] = {"hero": hi, "list": list, "pick": 0}
 
 
 ## All the crystals the last run brought: finish_run's own pay plus its deeds' (`earned` is what finish_run returned).
@@ -483,6 +762,8 @@ func prize_left(level: int) -> int:
 ## whose rituals are added up); missing keys count 0 / false. The step (seal) scales the bounties; a win opens the next step and, the first
 ## time at a step, pays its prize and Seal card. `heroes` (profile hero indices, each counted once) are the
 ## saved heroes this machine's seats played: each earns the run's class XP (last_hero_levels says the levels gained).
+## `seats` (slot -> hero index, -1 none: satchel_seats) with a record books the satchel: keepsakes and KEEP
+## (_book_satchel; last_keep, last_keepsakes). A run without either books none of it.
 func finish_run(run: Dictionary) -> int:
 	var score := int(run.get("score", 0))
 	var seconds := float(run.get("seconds", 0.0))
@@ -494,6 +775,9 @@ func finish_run(run: Dictionary) -> int:
 	kills_total += maxi(0, kills)
 	revives_total += maxi(0, int(run.get("revives", 0)))
 	urns += maxi(0, int(run.get("urns", 0)))
+	last_keep = {}
+	last_keepsakes = []
+	last_keepsake_seats = []
 	var res: Variant = run.get("results")
 	if res is Results:
 		for slot: Variant in (res as Results).stats:
@@ -533,6 +817,9 @@ func finish_run(run: Dictionary) -> int:
 		last_hero_levels[hi] = heroes[hi].add_xp(heroes[hi].run_xp(seconds, liches, won, mul))
 	if res is Results: # a run with no record (a bare dictionary) earns no deeds
 		_book_deeds(run, res as Results, won, seconds)
+		var seats: Variant = run.get("seats")
+		if seats is Dictionary:
+			_book_satchel(res as Results, seats as Dictionary)
 	return earned
 
 
@@ -587,7 +874,8 @@ func to_dict() -> Dictionary:
 	return {"version": VERSION, "high_score": high_score, "crystals": crystals, "runs": runs, "wins": wins,
 		"best_time": best_time, "unlocks": unlocks.duplicate(), "cards": cards.duplicate(), "sockets": sockets.duplicate(), "secrets": secrets.keys(), "pots_run": pots_run, "pots_mask": pots_mask, "wishes": wishes,
 		"seal_unlocked": seal_unlocked, "seal_best": seal_best, "seal_prizes": seal_prizes.keys(), "kills_total": kills_total,
-		"revives_total": revives_total, "urns": urns, "deeds": deeds.keys(), "talked": talked.keys(), "heroes": heroes.map(func(h: Hero) -> Dictionary: return h.to_dict()), "hero": hero}
+		"revives_total": revives_total, "urns": urns, "deeds": deeds.keys(), "talked": talked.keys(), "heroes": heroes.map(func(h: Hero) -> Dictionary: return h.to_dict()), "hero": hero,
+		"keepsakes": keepsakes.duplicate()}
 
 
 ## Saved keys from_dict reads with int() or float(), and the same in each saved hero (Hero.from_dict).
@@ -637,7 +925,9 @@ static func profile_from_newer(d: Dictionary) -> bool:
 
 
 ## A profile from saved data. Unknown keys are ignored, unknown unlocks dropped and levels clamped, so an old
-## or hand-edited file still loads. Null when a value has the wrong type (profile_types_ok). A file from a newer
+## or hand-edited file still loads. The satchel (version 3; a version 2 file has none): keepsakes that are no armour
+## key are dropped, a hero's keepsake is taken off when more heroes would wear it than the profile holds entries of it
+## (the later heroes'), and her pockets past pocket_count() are dropped (the last ones). Null when a value has the wrong type (profile_types_ok). A file from a newer
 ## build (version above VERSION) loads as well as it can and is marked `newer`; with a wrong type it is an empty
 ## profile marked `newer`, never null.
 static func from_dict(d: Dictionary) -> Profile:
@@ -710,4 +1000,18 @@ static func from_dict(d: Dictionary) -> Profile:
 			var idx: int = Cards.index_of(h.sockets[s])
 			if idx >= 0 and p.card_count(idx) <= 0:
 				h.sockets[s] = ""
+	var ks: Variant = d.get("keepsakes", [])
+	if ks is Array:
+		for k: Variant in ks:
+			if k is String and Loot.is_armor_key(k):
+				p.keepsakes.append(k)
+	var worn := {}
+	for h: Hero in p.heroes:
+		if h.keepsake != "":
+			if int(worn.get(h.keepsake, 0)) >= p.keepsakes.count(h.keepsake):
+				h.keepsake = ""
+			else:
+				worn[h.keepsake] = int(worn.get(h.keepsake, 0)) + 1
+		while h.pockets.size() > p.pocket_count():
+			h.pockets.pop_back()
 	return p

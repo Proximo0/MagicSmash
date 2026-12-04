@@ -80,13 +80,24 @@ const SK_AEGIS := 4
 ## (the class weapon's shots at its level, speed x speed_mul).
 ## SANCTUARY: every standing hero heals heal hearts; the fallen within radius px rise.
 ## AEGIS: heroes within radius px take no damage for safe s.
+## "second": the skill's second effect, from class level SECOND_LEVEL (docs/content_list.md § 47; second_value):
+## NOVA: a foe the blast hits and leaves standing is slowed for slow s (the game's own slow, FROST FAN's). PROVOKE:
+## a foe it holds takes taken more damage from every wizard while it is held (WorldEnemies._taken_mul). VOLLEY: her
+## arrows pass through pierce foes (Spells.PIERCE_ALL: every one), each hit once. SANCTUARY: the fallen within radius
+## px rise (past the arena's size: wherever they lie). AEGIS: when her shield ends it bursts like a nova round her
+## (the nova's own blast and push, WorldPlayers._blast), no numbers of its own.
 const SKILLS: Array = [
-	{"key": "nova", "name": "NOVA"},
-	{"key": "provoke", "name": "PROVOKE", "radius": 100.0, "taunt": 5.0, "safe": 2.0},
-	{"key": "volley", "name": "VOLLEY", "roll": 50.0, "safe": 0.4, "arrows": 12, "fan": 1.75, "speed_mul": 1.0},
-	{"key": "sanctuary", "name": "SANCTUARY", "heal": 2, "radius": 80.0},
-	{"key": "aegis", "name": "AEGIS", "radius": 60.0, "safe": 3.0},
+	{"key": "nova", "name": "NOVA", "second": {"slow": 3.0}},
+	{"key": "provoke", "name": "PROVOKE", "radius": 100.0, "taunt": 5.0, "safe": 2.0, "second": {"taken": 0.25}},
+	{"key": "volley", "name": "VOLLEY", "roll": 50.0, "safe": 0.4, "arrows": 12, "fan": 1.75, "speed_mul": 1.0,
+		"second": {"pierce": Spells.PIERCE_ALL}},
+	{"key": "sanctuary", "name": "SANCTUARY", "heal": 2, "radius": 80.0, "second": {"radius": 10000.0}},
+	{"key": "aegis", "name": "AEGIS", "radius": 60.0, "safe": 3.0, "second": {}},
 ]
+## The class level from which a hero's skill has its second effect (docs/classes_design.md: levels 10 and 15 are
+## not built). The arena and the screens name it as the skill's name and SECOND_MARK.
+const SECOND_LEVEL := 5
+const SECOND_MARK := " II"
 
 
 static func count() -> int:
@@ -213,3 +224,23 @@ static func skill_name(s: int) -> String:
 ## A number of skill `s` (see SKILLS), or `default` when it has none.
 static func skill_value(s: int, field: String, default: float = 0.0) -> float:
 	return float(SKILLS[clampi(s, 0, SKILLS.size() - 1)].get(field, default))
+
+
+## True when a hero of class level `cls_level` has her skill's second effect (a wizard with no hero is level 0).
+static func has_second(cls_level: int) -> bool:
+	return cls_level >= SECOND_LEVEL
+
+
+## A number of skill `s`'s second effect (see SKILLS "second"), or `default` when it has none.
+static func second_value(s: int, field: String, default: float = 0.0) -> float:
+	return float((SKILLS[clampi(s, 0, SKILLS.size() - 1)].get("second", {}) as Dictionary).get(field, default))
+
+
+## The use counter (Results.use) and coverage key of skill `s`'s second effect: its key + "_ii" (no catalog row's).
+static func second_key(s: int) -> String:
+	return skill_key(s) + "_ii"
+
+
+## The second effect's name on the screens: "PROVOKE II".
+static func second_name(s: int) -> String:
+	return skill_name(s) + SECOND_MARK

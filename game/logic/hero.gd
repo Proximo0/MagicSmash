@@ -1,8 +1,8 @@
 class_name Hero
 extends RefCounted
 ## A saved hero (docs/classes_design.md sections 1, 2 and 4): name, race, class, school, look, class level and
-## XP, stat points and three card sockets. Pure data plus the rules: the sheet's stats, levelling and the class XP
-## a run pays. Profile keeps up to Profile.MAX_HEROES of them; World.apply_hero reads one (its to_dict) at the start
+## XP, stat points, three card sockets and her satchel (pockets and a keepsake: docs/content_list.md § 46). Pure data
+## plus the rules: the sheet's stats, levelling and the class XP a run pays. Profile keeps up to Profile.MAX_HEROES of them; World.apply_hero reads one (its to_dict) at the start
 ## of a run. The save stores the race and class KEYS (Races, Classes), so the tables can grow.
 
 const MAX_LEVEL := 20
@@ -26,6 +26,9 @@ const HAIRS := 6
 const STYLES := 3
 const NAME_MAX := 12
 const DEFAULT_NAME := "HERO"
+## A pocket's kinds (pockets): a piece of armour she kept on the results screen, or a provision from the counter.
+const POCKET_ARMOR := "armor"
+const POCKET_PROV := "prov"
 
 var name := DEFAULT_NAME
 var race := Races.HUMAN
@@ -36,6 +39,13 @@ var level := 1
 var xp := 0
 var points: Array[int] = [0, 0, 0, 0, 0, 0] # spent stat points, Loot.ST_* order
 var sockets: Array[String] = ["", "", ""] # Cards key in the HEAD, BODY and WEAPON sockets ("" for empty)
+## Her satchel (docs/content_list.md § 46): what she carries into her next run, the filled pockets in the order filled,
+## each {"kind": POCKET_ARMOR or POCKET_PROV, "key": a Loot armour key or a Profile.PROVISIONS key, "tier": the Loot
+## tier a piece was found at (a provision's is COMMON)}; the run that starts with them empties them (Profile.begin_run).
+## At most Profile.pocket_count(). World.apply_hero wears and drinks them (WorldSatchel.pack).
+var pockets: Array = []
+## The keepsake she wears: the Loot armour key of one of Profile.keepsakes, or "". It counts at Loot.KEEPSAKE_TIER.
+var keepsake := ""
 
 
 static func make(r: int, c: int, sch: int = 0, nm: String = DEFAULT_NAME) -> Hero:
@@ -171,14 +181,47 @@ func weapon() -> int:
 	return Classes.weapon(cls, school)
 
 
+## True when a pocket of hers holds provision `key` (she carries one of each at most).
+func has_provision(key: String) -> bool:
+	for pk: Dictionary in pockets:
+		if pk.kind == POCKET_PROV and pk.key == key:
+			return true
+	return false
+
+
+## The pocket `v` stands for, cleaned, or {} when it stands for none: not a Dictionary, an unknown kind or key, or a
+## tier that is not a number (a JSON number is an int or a float). An armour tier is clamped to COMMON..LEGENDARY (an
+## ULTRA RARE piece is a keepsake, never a pocket's); a provision's tier is COMMON. A LAN guest's pockets reach the host
+## through here too (Hero.from_dict), so no value may raise a script error.
+static func clean_pocket(v: Variant) -> Dictionary:
+	if not v is Dictionary:
+		return {}
+	var d: Dictionary = v
+	var tier: Variant = d.get("tier")
+	if not (d.get("kind") is String and d.get("key") is String and (tier is int or tier is float)):
+		return {}
+	var key: String = d.key
+	match String(d.kind):
+		POCKET_ARMOR:
+			if Loot.is_armor_key(key):
+				return {"kind": POCKET_ARMOR, "key": key, "tier": clampi(int(tier), Loot.COMMON, Loot.LEGENDARY)}
+		POCKET_PROV:
+			if Profile.provision_index(key) >= 0:
+				return {"kind": POCKET_PROV, "key": key, "tier": Loot.COMMON}
+	return {}
+
+
 func to_dict() -> Dictionary:
 	return {"name": name, "race": Races.key(race), "cls": Classes.key(cls), "school": school, "look": look,
-		"level": level, "xp": xp, "points": points.duplicate(), "sockets": sockets.duplicate()}
+		"level": level, "xp": xp, "points": points.duplicate(), "sockets": sockets.duplicate(),
+		"pockets": pockets.duplicate(true), "keepsake": keepsake}
 
 
 ## A hero from saved data. Unknown race or class keys fall back to HUMAN and MAGE; levels, points and the look
 ## are clamped (points beyond what the level paid are dropped from the last stat back); a card in the wrong
-## socket is dropped (Profile also drops cards the player does not own).
+## socket is dropped (Profile also drops cards the player does not own). The pockets clean_pocket keeps are kept, a
+## second one of a provision dropped, at most Profile.max_pockets() (the first ones; Profile trims to its own count);
+## a keepsake that is no armour key is none (Profile also takes off one it does not hold). No key: an empty satchel.
 static func from_dict(d: Dictionary) -> Hero:
 	var h := Hero.new()
 	h.name = clean_name(str(d.get("name", DEFAULT_NAME)))
@@ -204,6 +247,17 @@ static func from_dict(d: Dictionary) -> Hero:
 			var idx: int = Cards.index_of(str(so[s]))
 			if idx >= 0 and Cards.socket(idx) == s:
 				h.sockets[s] = str(so[s])
+	var pk: Variant = d.get("pockets", [])
+	if pk is Array:
+		for v: Variant in pk:
+			var c := clean_pocket(v)
+			if c.is_empty() or h.pockets.size() >= Profile.max_pockets():
+				continue
+			if c.kind == POCKET_PROV and h.has_provision(c.key):
+				continue
+			h.pockets.append(c)
+	var ks: Variant = d.get("keepsake", "")
+	h.keepsake = ks if ks is String and Loot.is_armor_key(ks) else ""
 	return h
 
 

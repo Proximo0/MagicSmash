@@ -7,6 +7,9 @@ extends Node
 ## cannot be read is kept aside as .bad (never overwriting an earlier one) and the .bak is loaded, so a bad save never wipes the player's data.
 ## A file that parses but holds a wrong type (from_dict returns null) is damaged the same way. A profile a newer build
 ## wrote (Profile.newer) is loaded but never written back, so its newer data is not lost (newer_save()).
+## The satchel (docs/content_list.md § 46): a run's start empties the pockets of the heroes it seats and writes
+## (begin_run, on Net.game_started); a run's end books what this machine's seats keep (finish_run's "seats"). A scripted
+## run never reads or writes one: its profile's satchels are emptied in memory as it loads.
 
 const PATH := "user://profile.json"
 const OLD_PATH := "user://save.cfg"
@@ -22,11 +25,41 @@ var _applied_display := -1 # the DISPLAY value the window was last put into
 
 func _ready() -> void:
 	profile = read_profile(PATH, OLD_PATH, not Flags.is_scripted_run())
+	if Flags.is_scripted_run():
+		profile.clear_satchel() # never written (write() refuses), so the file keeps its own
 	if not Flags.is_scripted_run():
 		_first_run = not FileAccess.file_exists(SETTINGS_PATH) and not FileAccess.file_exists(SETTINGS_PATH + ".bak")
 		settings = read_settings(SETTINGS_PATH, true)
 	# G and Sfx load after Save, so apply once every autoload is ready.
 	apply_settings.call_deferred()
+	_hear_run_start.call_deferred() # Net loads after Save too
+
+
+## A run starts (Net.game_started, on the host and on every LAN guest, after Net._start filled G.run_heroes): its
+## seated heroes' pockets are used up now, so a run left by any way, a crash too, has used them.
+func _hear_run_start() -> void:
+	if not Net.game_started.is_connected(_on_run_start):
+		Net.game_started.connect(_on_run_start)
+
+
+func _on_run_start() -> void:
+	begin_run(G.run_heroes)
+
+
+## Empties the pockets of `heroes` (profile indices; Profile.begin_run) and saves. Nothing in a scripted run.
+func begin_run(heroes: Array) -> void:
+	if Flags.is_scripted_run():
+		return
+	profile.begin_run(heroes)
+	write()
+
+
+## The seats whose satchel this machine books at a run's end: slot -> hero index, -1 for a guest seat or an apprentice
+## (Profile.satchel_seats over Net's roster). None in a scripted run.
+func satchel_seats() -> Dictionary:
+	if Flags.is_scripted_run():
+		return {}
+	return Profile.satchel_seats(Net.roster, Net.my_peer, Net.seat_heroes)
 
 
 ## The parsed text, or null when it is not valid JSON (quietly, unlike JSON.parse_string).
@@ -242,9 +275,13 @@ func run_bonuses() -> Dictionary:
 	return {} if Flags.is_scripted_run() and not Net.force_heroes else profile.bonuses()
 
 
-## Books a finished run and saves. Returns the crystals earned (shown on the game over screen).
+## Books a finished run and saves. Returns the crystals earned (shown on the game over screen). This machine's seats
+## (satchel_seats) go with it unless `run` names its own, so each saved hero keeps her best find (KEEP).
 func finish_run(run: Dictionary) -> int:
-	var earned := profile.finish_run(run)
+	var booked := run.duplicate()
+	if not booked.has("seats"):
+		booked["seats"] = satchel_seats()
+	var earned := profile.finish_run(booked)
 	write()
 	return earned
 

@@ -192,14 +192,16 @@ static func _devil_mul(w: World, src: World.Player) -> float:
 
 
 ## Everything foe `e` multiplies the damage it takes from a wizard by (docs/stage3_brief.md § 4.5): 1 + its hex's
-## share (WorldCastHex; on an elite or a boss only HEX's `big_share` of it), exactly 1 with no hex. The one place a
-## hex's share is read. PROVOKE's second effect comes with its job.
+## share (WorldCastHex; on an elite or a boss only HEX's `big_share` of it), exactly 1 with no hex; times PROVOKE II's
+## (WorldPlayers.provoke_taken: 1 + a quarter while a class level 5 knight's PROVOKE holds it, exactly 1 otherwise).
+## The one place a hex's share and PROVOKE II's are read.
 static func _taken_mul(w: World, e: World.Enemy) -> float:
+	var held := WorldPlayers.provoke_taken(w, e) if e.taunt_t > 0.0 else 1.0
 	if e.hex_t <= 0.0:
-		return 1.0
+		return held
 	if e.elite or e.flags & Bestiary.F_BOSS:
-		return 1.0 + e.hex_mul * Spells.level_value(World.SP_HEX, "big_share", Spells.MAX_LEVEL, e.hex_evo)
-	return 1.0 + e.hex_mul
+		return held * (1.0 + e.hex_mul * Spells.level_value(World.SP_HEX, "big_share", Spells.MAX_LEVEL, e.hex_evo))
+	return held * (1.0 + e.hex_mul)
 
 
 ## `sure`: a hit that ignores facing and shields (the nova, hazards); see Brains.filter_damage. A wizard's hit (an
