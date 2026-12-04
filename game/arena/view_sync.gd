@@ -81,6 +81,7 @@ static func _apply_snapshot(a: Arena, snap: Dictionary, instant: bool) -> void:
 		p.cls = int(pl[i + World.P_CLASS])
 		p.look = int(pl[i + World.P_LOOK])
 		p.cls_level = int(pl[i + World.P_CLASS_LEVEL])
+		p.keep = int(pl[i + World.P_KEEP]) # her worn keepsake's Loot row, -1 none (ArenaDrawSatchel)
 		var draws := int(pl[i + World.P_DRAWS])
 		if draws > int(p.get("draws", 0)):
 			a._tab_flash[slot] = a.time
@@ -130,10 +131,12 @@ static func _apply_snapshot(a: Arena, snap: Dictionary, instant: bool) -> void:
 		# [4] evolved (either id: id 2 draws as id 1 until a later job gives it a look of its own), [5] the id.
 		var sk_evo := Spells.shot_evo(sk)
 		# [3] the owner's slot; [6] THE STAR added it, [7] a splinter flies THE EMPRESS's stretch, [8] an echo of THE HIGH
-		# PRIESTESS sent it (the marks ride above the slot's bits: World.SHOT_STAR, SHOT_WIDE, SHOT_ECHO).
+		# PRIESTESS sent it, [9] a VOLLEY II arrow (the marks ride above the slot's bits: World.SHOT_STAR, SHOT_WIDE,
+		# SHOT_ECHO, SHOT_VOLLEY).
 		var own := int(sh[i + 5])
 		a.vs.append([Spells.shot_spell(sk), Vector2(sh[i + 1], sh[i + 2]), Vector2(sh[i + 3], sh[i + 4]), own & World.SHOT_SLOT_MASK,
-			sk_evo > 0, sk_evo, own & World.SHOT_STAR != 0, own & World.SHOT_WIDE != 0, own & World.SHOT_ECHO != 0])
+			sk_evo > 0, sk_evo, own & World.SHOT_STAR != 0, own & World.SHOT_WIDE != 0, own & World.SHOT_ECHO != 0,
+			own & World.SHOT_VOLLEY != 0])
 		i += 6
 	a.vhz = snap.get("hz", PackedFloat32Array())
 	a.vr.clear()

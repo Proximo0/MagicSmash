@@ -201,6 +201,19 @@ const LAST_HEART := 1
 ## touching, or the boss within BOSS_ON_ALLY), or one at LAST_HEART hearts.
 const AEGIS_HEROES := 2
 const HIT_SOON: float = 10.0
+## Class level 5 (Classes.SECOND_LEVEL): what each skill's second effect makes worth a charge besides the above.
+## PROVOKE II: at least PROVOKE_FOCUS_CROWD enemies within its radius while a teammate stands within PROVOKE_FOCUS_R
+## px of her, so the whole crowd takes a quarter more from the party's spells (none of them need be on an ally yet).
+const PROVOKE_FOCUS_CROWD := 5
+const PROVOKE_FOCUS_R: float = 200.0
+## VOLLEY II: at least VOLLEY_PIERCE_CROWD enemies within VOLLEY_PIERCE_R px, cornered or not: she rolls away from
+## them and every arrow passes through all of them.
+const VOLLEY_PIERCE_CROWD := 6
+const VOLLEY_PIERCE_R: float = 80.0
+## AEGIS II: at least AEGIS_BURST_CROWD enemies within AEGIS_BURST_R px of her, so the nova her shield ends in (150
+## px round her, a few seconds on) lands on a crowd.
+const AEGIS_BURST_CROWD := 6
+const AEGIS_BURST_R: float = 90.0
 ## After a skill the bot leaves the button alone for the skill's taunt or safe seconds, at least SKILL_GAP, plus its
 ## reaction delay (it sees the effect only then).
 const SKILL_GAP: float = 0.6
@@ -300,6 +313,7 @@ var _answering: Dictionary = {} # slot -> true: fallen humans whose call this ap
 # Class play, read from the World on each think (decide_in_world, apprentice_input).
 var _class_play: bool = false # a hero other than a MAGE
 var _skill: int = Classes.SK_NOVA
+var _cls_level: int = 0 # her class level: from Classes.SECOND_LEVEL her skill has its second effect
 var _role: int = Classes.ROLE_DAMAGE
 var _role_row: Dictionary = ROLE_PLAY[Classes.ROLE_DAMAGE]
 var _melee_r: float = 0.0 # the reach of a class weapon that is a sweep (0: none; it does not fight in melee)
@@ -382,7 +396,9 @@ func wants_senses(time: float) -> bool:
 ## also see (all keys optional): "hp", "max_hp", "bombs", "speed", "enemy_vel" and "enemy_r" (parallel to
 ## `enemies`), "shot_vel" and "shot_r" (parallel to `enemy_shots`), "pickup_kinds" (World.PK_*, parallel to
 ## `pickups`), "mates" (living teammates' positions), "party" (the party centre), "arena" (Rect2 the feet may
-## stand in), "leash" (Rect2 the leash allows), "boss" (Vector2 or INF), "fallen" (fallen allies' positions).
+## stand in), "leash" (Rect2 the leash allows), "boss" (Vector2 or INF), "fallen" (fallen allies' positions), and
+## the seat's class (seat_class: "skill", "cls_level", "role", "melee_r"; "unhurt", "mate_hp" and "mate_max" parallel
+## to "mates"): a seat with no "skill" plays as a wizard with no hero.
 func decide(slot: int, me: Vector2, center: Vector2, time: float, enemies: Array[Vector2],
 		enemy_shots: Array[Vector2], pickups: Array[Vector2], goal: Vector2 = Vector2.INF,
 		ctx: Dictionary = {}) -> PackedFloat32Array:
@@ -417,8 +433,49 @@ func decide(slot: int, me: Vector2, center: Vector2, time: float, enemies: Array
 		if goal.is_finite():
 			_consider_shrine(me, goal)
 		_consider_rescue(me, ctx.get("fallen", []))
+		_class_from(ctx)
+		if _class_play and not _mates.is_empty():
+			_consider_role(me)
+		if _melee_r > 0.0:
+			_consider_melee(me)
 		_think(me, time)
 	return _held(time)
+
+
+## The arena's play-bot reads its seat's class from `ctx` (decide), as _sense_from reads it from the World: the
+## skill and class level, the role's row, a sweep's reach, whether a skill keeps her unhurt, the teammates' hearts
+## (parallel to _mates; full where the seat does not say) and the fallen.
+func _class_from(ctx: Dictionary) -> void:
+	_skill = int(ctx.get("skill", Classes.SK_NOVA))
+	_cls_level = int(ctx.get("cls_level", 0))
+	_class_play = _skill != Classes.SK_NOVA
+	_role = int(ctx.get("role", Classes.ROLE_DAMAGE))
+	_role_row = ROLE_PLAY[_role] if _role >= 0 and _role < ROLE_PLAY.size() else ROLE_PLAY[Classes.ROLE_DAMAGE]
+	_melee_r = float(ctx.get("melee_r", 0.0)) if _class_play else 0.0
+	_unhurt = bool(ctx.get("unhurt", false))
+	_fallen_at = ctx.get("fallen", [])
+	var hp: Array = ctx.get("mate_hp", [])
+	var mx: Array = ctx.get("mate_max", [])
+	_mate_hp.resize(_mates.size())
+	_mate_max.resize(_mates.size())
+	for m: int in range(_mates.size()):
+		_mate_max[m] = int(mx[m]) if m < mx.size() else 5
+		_mate_hp[m] = int(hp[m]) if m < hp.size() else _mate_max[m]
+
+
+## The class fields of a seat for decide's `ctx` (the arena knows a seat's class, class level and spells from the
+## snapshot): its skill, class level, role and, for a class whose weapon is a sweep, that sweep's reach at its
+## evolution (`spells`: the snapshot's [Upgrades index, level or Spells.MAX_LEVEL + evolution] pairs).
+static func seat_class(cls: int, cls_level: int, spells: Array) -> Dictionary:
+	var out := {"skill": Classes.skill(cls), "cls_level": cls_level, "role": Classes.role(cls), "melee_r": 0.0}
+	var sp := Classes.weapon(cls)
+	if Classes.skill(cls) != Classes.SK_NOVA and Spells.cast_kind(sp) == "sweep":
+		var evo := 0
+		for e: Variant in spells:
+			if e is Array and (e as Array).size() > 1 and Upgrades.spell_of(int(e[0])) == sp:
+				evo = maxi(0, int(e[1]) - Spells.MAX_LEVEL)
+		out.melee_r = Spells.level_value(sp, "r", Spells.MAX_LEVEL, evo)
+	return out
 
 
 ## Same decision read straight from the simulation (sims, tests, headless bot runs), with the persona's picks.
@@ -735,6 +792,7 @@ func _sense_from(w: World, p: World.Player, ctx: Dictionary) -> void:
 	_speed = w.tune.player_speed * Upgrades.move_mul(p.upgrades) * (1.0 + float(p.armor[Loot.ST_SWIFT])) \
 		* (w.tune.haste_speed_mul if p.haste > 0.0 else 1.0) * p.walk_mul
 	_skill = p.skill
+	_cls_level = p.cls_level
 	_role = Classes.role(p.cls)
 	_class_play = _skill != Classes.SK_NOVA # every class but the MAGE (and a wizard with no hero) has its own skill
 	_role_row = ROLE_PLAY[_role] if _role >= 0 and _role < ROLE_PLAY.size() else ROLE_PLAY[Classes.ROLE_DAMAGE]
@@ -1235,7 +1293,7 @@ func _decide_skill(me: Vector2, danger: float, time: float) -> bool:
 		Classes.SK_PROVOKE:
 			want = save or _provoke_worth(me)
 		Classes.SK_VOLLEY:
-			want = save or (cornered and _crowd(me, VOLLEY_R) >= VOLLEY_CROWD)
+			want = save or _volley_worth(me, cornered)
 		Classes.SK_SANCTUARY:
 			want = _sanctuary_worth(me)
 		Classes.SK_AEGIS:
@@ -1255,6 +1313,14 @@ func _decide_skill(me: Vector2, danger: float, time: float) -> bool:
 	return true
 
 
+## VOLLEY pays cornered with a crowd at her feet; from class level 5 (VOLLEY II: the arrows pierce) also on a crowd
+## near her, cornered or not.
+func _volley_worth(me: Vector2, cornered: bool) -> bool:
+	if cornered and _crowd(me, VOLLEY_R) >= VOLLEY_CROWD:
+		return true
+	return Classes.has_second(_cls_level) and _crowd(me, VOLLEY_PIERCE_R) >= VOLLEY_PIERCE_CROWD
+
+
 ## Sensed enemies within `r` px.
 func _crowd(me: Vector2, r: float) -> int:
 	var n: int = 0
@@ -1264,21 +1330,28 @@ func _crowd(me: Vector2, r: float) -> int:
 	return n
 
 
-## PROVOKE pays when several enemies in its radius are on allies, or the boss is on an ally within it.
+## PROVOKE pays when several enemies in its radius are on allies, or the boss is on an ally within it; from class
+## level 5 (PROVOKE II) also on a crowd in its radius with a teammate near enough to make it pay for the quarter more.
 func _provoke_worth(me: Vector2) -> bool:
 	if _mates.is_empty():
 		return false
 	var r: float = Classes.skill_value(Classes.SK_PROVOKE, "radius")
 	var n: int = 0
+	var held: int = 0
 	for k: int in range(_tn):
 		if _tp[k] == _boss or _tp[k].distance_to(me) > r:
 			continue
+		held += 1
 		for m: Vector2 in _mates:
 			if _tp[k].distance_to(m) < ALLY_NEAR:
 				n += 1
 				break
 	if n >= PROVOKE_CROWD:
 		return true
+	if Classes.has_second(_cls_level) and held >= PROVOKE_FOCUS_CROWD:
+		for m: Vector2 in _mates:
+			if m.distance_to(me) <= PROVOKE_FOCUS_R:
+				return true
 	if _boss.is_finite() and _boss.distance_to(me) <= r:
 		for m: Vector2 in _mates:
 			if _boss.distance_to(m) < BOSS_ON_ALLY:
@@ -1287,9 +1360,12 @@ func _provoke_worth(me: Vector2) -> bool:
 
 
 ## SANCTUARY pays when the hearts it heals (and the fallen it raises) are worth a charge, or a hero is on her last.
+## From class level 5 (SANCTUARY II) a fallen ally anywhere counts, not only one within its radius.
 func _sanctuary_worth(me: Vector2) -> bool:
 	var heal: float = Classes.skill_value(Classes.SK_SANCTUARY, "heal")
 	var r: float = Classes.skill_value(Classes.SK_SANCTUARY, "radius")
+	if Classes.has_second(_cls_level):
+		r = Classes.second_value(Classes.SK_SANCTUARY, "radius", r)
 	var gain: float = minf(heal, float(_max_hp - _hp))
 	var last: bool = _hp <= LAST_HEART and _hp < _max_hp
 	for m: int in range(_mates.size()):
@@ -1302,9 +1378,12 @@ func _sanctuary_worth(me: Vector2) -> bool:
 	return gain >= need or last
 
 
-## AEGIS pays when heroes in its radius (her too) are about to be hit, or one on her last heart is.
+## AEGIS pays when heroes in its radius (her too) are about to be hit, or one on her last heart is; from class level 5
+## (AEGIS II: it ends in a nova) also with a crowd round her for that nova to land on.
 func _aegis_worth(me: Vector2) -> bool:
 	var r: float = Classes.skill_value(Classes.SK_AEGIS, "radius")
+	if Classes.has_second(_cls_level) and _crowd(me, AEGIS_BURST_R) >= AEGIS_BURST_CROWD:
+		return true
 	var n: int = 0
 	if _hit_soon(me):
 		if _hp <= LAST_HEART:

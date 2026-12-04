@@ -32,10 +32,10 @@ var seat_heroes := {}
 var force_heroes := false
 ## The wizards of this session's apprentices, kept across runs: start_offline and host_game seat them again.
 var kept_apprentices: Array[int] = []
-## Events a LAN client must not lose (they end the run or change saved data): they go by reliable RPC
-## (send_events), never inside the unreliable snapshot.
+## Events a LAN client must not lose (they end the run, change saved data, or say once what a satchel holds and when
+## its ELIXIR is drunk): they go by reliable RPC (send_events), never inside the unreliable snapshot.
 const RELIABLE_EVENTS: Array[int] = [World.EV_VICTORY, World.EV_RESULTS, World.EV_GAMEOVER, World.EV_CARD, World.EV_CHEST,
-	World.EV_PICK]
+	World.EV_PICK, World.EV_SATCHEL]
 ## The roles an apprentice fills, first missing first, and the class that fills each: [Classes.ROLE_*, Classes.*].
 const APPRENTICE_ROLES: Array = [[Classes.ROLE_TANK, Classes.KNIGHT], [Classes.ROLE_HEALER, Classes.PRIEST],
 	[Classes.ROLE_RANGED, Classes.ARCHER], [Classes.ROLE_DAMAGE, Classes.MAGE]]

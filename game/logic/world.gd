@@ -131,6 +131,8 @@ const EV_READING := 57
 const READ_START := 0 # the rule is given at the start of the run
 const READ_ACTS := 1 # the rule acts in play
 const READ_IDLE := 2 # the rule fires with nothing to change (a FOUR OF PENTACLES heal at full hearts)
+const EV_SECOND := 63 # a hero's skill's second effect acts (class level 5, WorldPlayers._second): at the hero (SANCTUARY: at each far fallen it raises), a = slot, b = Classes.SK_* (+ WorldPlayers.SECOND_FIRST the first time this run)
+const EV_SATCHEL := 64 # her satchel acts (WorldSatchel; CL § 46): at the wizard, a = slot, b = WorldSatchel.SHOW_* + WorldSatchel.SHOW_STEP x its detail (a worn piece: Loot index x 8 + tier; the ELIXIR's hearts; the NOVA FLASK's charges; the SIBYLLINE BOOK's weapon: its Upgrades row x 8 + its level)
 ## What an urn held. A card from an urn is a PK_CARD whose value is the Cards index + URN_CARD.
 const URN_DUST := 0
 const URN_COIN := 1
@@ -192,7 +194,8 @@ const P_RACE := P_GOLD + 11 # Races / Classes index (the seat's, or the hero's f
 const P_CLASS := P_GOLD + 12
 const P_LOOK := P_GOLD + 13 # a packed look: skin, hair, style
 const P_CLASS_LEVEL := P_GOLD + 14
-const P_FLOATS := P_GOLD + 15
+const P_KEEP := P_GOLD + 15 # the Loot index of the keepsake she wears (WorldSatchel), -1 for none
+const P_FLOATS := P_GOLD + 16
 const BASE_HEARTS := 5
 
 ## The header, snapshot()["w"]: minute, phase, phase s, boss health fraction (-1: none), the four doors' open s,
@@ -229,6 +232,8 @@ const SHOT_SLOT_MASK := 3
 const SHOT_STAR := 4
 const SHOT_WIDE := 8
 const SHOT_ECHO := 16
+## + SHOT_VOLLEY: an arrow of a class level 5 VOLLEY (Shot.volley): it pierces, and is drawn blazing.
+const SHOT_VOLLEY := 32
 ## THE EMPRESS's band, the reach she adds: an area event (EV_EXPLODE, EV_FROST, EV_RUNE, EV_SWEEP) carries the size
 ## with her in its a and adds AREA_PLAIN x the size without her (whole px) to its b, as a circle row adds it to its
 ## owner column; nothing is added when she did not widen it, so the event is as it always was (WorldCasting._band_bits).
@@ -266,6 +271,10 @@ const STATUS_TURN := 1 << 21
 const ST_HEXED := 1 << 0
 ## A LODESTAR bolt hunts this foe (Enemy.lock_tick: this step or the last); a bit of E_STATUS, clear of the two above.
 const STATUS_LOCK := 1 << 22
+## A PROVOKE holds this foe (Enemy.taunt_t runs, its knight stands: WorldPlayers.provoke_status), and, from her class
+## level 5, it takes more damage from every wizard (PROVOKE II). Bits of E_STATUS: 23 is the last a float32 keeps exact.
+const STATUS_TAUNT := 1 << 23
+const STATUS_EXPOSED := 1 << 19
 
 ## Floats per spell object in snapshot()["o"] (World.objects, WorldCastBlades.snapshot_objects): kind, owner, x, y,
 ## a, b, t, evolved. A blade (O_BLADE): a its angle (rad), b its ring's radius (px), t seconds since it last cut a foe
@@ -458,6 +467,10 @@ var rng := RandomNumberGenerator.new()
 var loot_rng: RandomNumberGenerator
 var run_loot: Dictionary = {}
 var ultra_dropped := false # the ULTRA RARE run's prismatic chest has dropped
+## The satchels a run started with (WorldSatchel.pack): slot -> the Loot index of the keepsake she wears (P_KEEP), and
+## slot -> true while an ELIXIR from her pocket waits for the hurt that would take her last heart (drink_elixir).
+var keeps := {}
+var elixirs := {}
 var card_dropped := false # the card run's card has dropped
 var urn_card := false # this run was given an urn card (apply_meta's "urn_card"): a card run whose card waits in an urn
 var next_id := 1
@@ -614,7 +627,9 @@ func meta_wizard(p: Player) -> void:
 ## starting spell (while it is still the only one, at level 1) with its skin (Player.class_weapon, Player.skin:
 ## Classes.SKINS), the class passive and the race trait. A wizard
 ## with no hero applied keeps every neutral default, so it plays exactly as before. The game sends a hero's sockets
-## only here (Profile.bonuses carries none), so each card counts once and only for its hero.
+## only here (Profile.bonuses carries none), so each card counts once and only for its hero. Last her satchel: her
+## keepsake and her pockets' pieces are worn and her provisions act from the first second (WorldSatchel.pack; an empty
+## satchel changes nothing).
 func apply_hero(p: Player, hero: Dictionary) -> void:
 	var h := Hero.from_dict(hero)
 	p.race = h.race
@@ -650,6 +665,7 @@ func apply_hero(p: Player, hero: Dictionary) -> void:
 		p.cds.fill(0.0)
 	WorldCasting._refresh_spell(self, p)
 	_open_own_rows(p)
+	WorldSatchel.pack(self, p, h.pockets, h.keepsake)
 	var lo := INF
 	var hi := 0.0
 	for q: Player in players.values():
@@ -1037,6 +1053,8 @@ func state_hash() -> int:
 	for p: Player in players.values():
 		if not p.echo_n.is_empty():
 			h.append([p.slot, p.echo_n])
+		if p.aegis_t > 0.0: # AEGIS II's clock (no snapshot carries it), only while it runs
+			h.append([p.slot, p.aegis_t])
 	if not hexes.is_empty():
 		h.append(hexes)
 	if not rests.is_empty():
@@ -1108,13 +1126,14 @@ func snapshot() -> Dictionary:
 		row[P_CLASS] = p.cls
 		row[P_LOOK] = p.look
 		row[P_CLASS_LEVEL] = p.cls_level
+		row[P_KEEP] = int(keeps.get(p.slot, -1)) # a row starts at 0, GAUNTLETS OF TYR's index
 		pl.append_array(row)
 	var en := PackedFloat32Array()
 	for e in enemies:
 		en.append_array([e.id, e.type, e.pos.x, e.pos.y, e.flash, e.state, e.hp / e.maxhp, e.slow,
 			2.0 if e.final else (1.0 if e.elite else 0.0),
 			e.status | (STATUS_CLOAK if e.cloak else 0) | (STATUS_TURN if e.turn > 0.0 else 0) \
-			| (STATUS_LOCK if e.lock_tick >= _tick - 1 else 0)])
+			| (STATUS_LOCK if e.lock_tick >= _tick - 1 else 0) | (WorldPlayers.provoke_status(self, e) if e.taunt_t > 0.0 else 0)])
 	var sh := PackedFloat32Array()
 	for s in shots:
 		sh.append_array([s.kind, s.pos.x, s.pos.y, s.vel.x, s.vel.y, WorldCastBolts._owner_column(s)])

@@ -80,6 +80,8 @@ class Player:
 	## THE HIGH PRIESTESS (WorldCastEcho): the casts (touches, for her blades) of each spell counted so far, per World.SP_*;
 	## sized when she first casts holding the card, zeros while she does not hold it.
 	var echo_n := PackedInt32Array()
+	## AEGIS II (class level 5, WorldPlayers._aegis_tick): s until her shield ends and bursts like a nova; 0: none.
+	var aegis_t := 0.0
 
 class Enemy:
 	var id := 0
@@ -148,6 +150,7 @@ class Shot:
 	var tgt: Enemy = null # LODESTAR: the foe it hunts now (null: it picks one at its next step)
 	var look := 0.0 # LODESTAR: seconds until it looks for a foe again (it found none)
 	var echo := false # shot by an echo of THE HIGH PRIESTESS (the snapshot's World.SHOT_ECHO: pale)
+	var volley := false # an arrow of a class level 5 VOLLEY (the snapshot's World.SHOT_VOLLEY): it pierces, drawn blazing
 
 ## A circle on the floor (kind Spells.CIRCLE_*): a rune circle, a vigil candle's light, GREEK FIRE's burning patch or
 ## WINTER VEIL's mist, which moves with its wizard. Each hurts every enemy standing in it every `tick_every` seconds

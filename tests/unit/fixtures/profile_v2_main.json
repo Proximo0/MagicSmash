@@ -1,0 +1,128 @@
+{
+	"best_time": 903.25,
+	"cards": {
+		"bat": 2,
+		"orc": 1,
+		"slime": 3,
+		"wraith": 1
+	},
+	"crystals": 2345,
+	"deeds": [
+		"LICH",
+		"LEVEL_5",
+		"BOSS_CHANDELIER",
+		"TEN_MINUTES",
+		"A_DEED_THIS_BUILD_DOES_NOT_KNOW"
+	],
+	"hero": 2,
+	"heroes": [
+		{
+			"cls": "knight",
+			"level": 4,
+			"look": 37,
+			"name": "BRAM",
+			"points": [
+				1,
+				0,
+				0,
+				1,
+				0,
+				0
+			],
+			"race": "dwarf",
+			"school": 0,
+			"sockets": [
+				"bat",
+				"",
+				""
+			],
+			"xp": 300
+		},
+		{
+			"cls": "mage",
+			"level": 2,
+			"look": 0,
+			"name": "IRIS",
+			"points": [
+				0,
+				1,
+				0,
+				0,
+				0,
+				0
+			],
+			"race": "elf",
+			"school": 2,
+			"sockets": [
+				"",
+				"slime",
+				""
+			],
+			"xp": 150
+		},
+		{
+			"cls": "archer",
+			"level": 1,
+			"look": 0,
+			"name": "WREN",
+			"points": [
+				0,
+				0,
+				0,
+				0,
+				0,
+				0
+			],
+			"race": "human",
+			"school": 0,
+			"sockets": [
+				"",
+				"",
+				"orc"
+			],
+			"xp": 40
+		}
+	],
+	"high_score": 123456,
+	"kills_total": 54321,
+	"pots_mask": 5,
+	"pots_run": 41,
+	"revives_total": 12,
+	"runs": 41,
+	"seal_best": 3,
+	"seal_prizes": [
+		"1",
+		"2",
+		"3"
+	],
+	"seal_unlocked": 4,
+	"secrets": [
+		"alcove",
+		"moon_word_from_a_newer_build",
+		"eclipse"
+	],
+	"sockets": [
+		"",
+		"",
+		"orc"
+	],
+	"talked": [
+		"0/first",
+		"2/first",
+		"lesson/move",
+		"lesson/nova"
+	],
+	"unlocks": {
+		"banish": 2,
+		"deck_hex": 1,
+		"favour": 1,
+		"luck": 1,
+		"might": 3,
+		"redraw": 1,
+		"vigor": 2
+	},
+	"urns": 88,
+	"version": 2,
+	"wins": 3,
+	"wishes": 17
+}

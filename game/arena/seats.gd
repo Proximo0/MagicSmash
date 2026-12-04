@@ -89,6 +89,8 @@ static func _bot_input(a: Arena, slot: int) -> PackedFloat32Array:
 		pk.append(k[1])
 		kinds.append(k[0])
 	var mates: Array = []
+	var mate_hp: Array = []
+	var mate_max: Array = []
 	var fallen: Array = []
 	var party := Vector2.ZERO
 	var lo := Vector2(-1e6, -1e6)
@@ -103,6 +105,8 @@ static func _bot_input(a: Arena, slot: int) -> PackedFloat32Array:
 		if q.slot == slot:
 			continue
 		mates.append(qp)
+		mate_hp.append(int(q.get("hp", 5)))
+		mate_max.append(int(q.get("max_hp", 5)))
 		lo = Vector2(maxf(lo.x, qp.x - tune.leash_x), maxf(lo.y, qp.y - tune.leash_y))
 		hi = Vector2(minf(hi.x, qp.x + tune.leash_x), minf(hi.y, qp.y + tune.leash_y))
 	var ctx := {
@@ -113,7 +117,10 @@ static func _bot_input(a: Arena, slot: int) -> PackedFloat32Array:
 		"arena": Rect2(G.ARENA.position + Vector2(5, 6), G.ARENA.size - Vector2(10, 8)),
 		"leash": Rect2(lo, hi - lo), "boss": boss, "fallen": fallen, "hz": a.vhz,
 		"door_shrine": bool(ArenaReadingMarks.rule(a, "door_shrine")),
+		# Her class from the snapshot, so a hero's bot plays her skill and role as the sims' bots do (SmashBot._class_from).
+		"mate_hp": mate_hp, "mate_max": mate_max, "unhurt": float(me.get("invuln", 0.0)) > 0.0,
 	}
+	ctx.merge(SmashBot.seat_class(int(me.get("cls", 0)), int(me.get("cls_level", 0)), me.get("spells", [])))
 	var goal := bot.shrine_pick(at, float(me.get("gold", 0)), SmashBot.table_gold_of_views(a.vp.values()), a.vsh, a.time)
 	if goal.is_finite() and ctx.door_shrine and _door_mate_of_view(a, slot, at, goal):
 		goal = Vector2.INF # ACE OF PENTACLES: the wizard nearest a solo shrine bets at it, alone (SmashBot)

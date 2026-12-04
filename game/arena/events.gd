@@ -140,6 +140,7 @@ static func _handle_events(a: Arena, evs: Array) -> void:
 			World.EV_HIT:
 				a.fx.hit_spark(pos, Color(1, 1, 1) if int(ev[4]) < 0 else G.player_fx(int(ev[4])))
 				Sfx.play("hit", -8.0, a._fx_rng.randf_range(0.9, 1.2), 0.04)
+				ArenaDrawSkills.on_hit(a, pos, int(ev[4])) # VOLLEY II: an arrow passing through
 				if int(ev[4]) >= 0 and bite:
 					ArenaReadingMarks.on_hit(a, pos)
 			World.EV_READING:
@@ -188,13 +189,12 @@ static func _handle_events(a: Arena, evs: Array) -> void:
 				ArenaDrawArcana.tower_refill(a, pos, int(ev[3]), int(ev[4]))
 			World.EV_JUDGE:
 				ArenaDrawArcana.judgement_rise(a, pos, int(ev[3]))
-			World.EV_NOVA:
-				var col := G.player_fx(int(ev[3]))
-				a.fx.nova(pos, col)
+			World.EV_NOVA: # ev[4]: its look (WorldPlayers.NOVA_*: plain, NOVA II's frost, AEGIS II's gold)
+				var col := ArenaDrawSkills.nova_look(a, pos, int(ev[3]), int(ev[4]))
 				Sfx.play("nova", 0.0, 1.0, 0.1)
 				a._add_shake(9.0)
 				# JUDGEMENT's rise (EV_JUDGE, same step) keeps the gold column first: a small gold wash, not the nova's
-				a.screen_flash = ArenaDrawArcana.nova_wash(a, col)
+				a.screen_flash = ArenaDrawSkills.skill_wash(a, col, int(ev[4]))
 				a._do_hitstop(0.08)
 			World.EV_PICKUP:
 				var k := int(ev[3])
@@ -320,6 +320,8 @@ static func _handle_events(a: Arena, evs: Array) -> void:
 				Sfx.play("door", -6.0, 1.4)
 				if more > 0:
 					ArenaReadingMarks.on_second_item(a, int(ev[3]) % WorldDrops.CHEST_MORE, pos)
+			World.EV_SATCHEL: # her satchel acts: a kept piece, a keepsake, a provision (CL § 46)
+				ArenaDrawSatchel.on_event(a, ev, pos)
 			World.EV_SHRINE_UP:
 				var sk := int(ev[3])
 				a.fx.ring(pos, 2.0, 30.0, 0.6, a.SHRINE_COLORS[sk], 2.0)
@@ -360,9 +362,11 @@ static func _handle_events(a: Arena, evs: Array) -> void:
 				else:
 					a.fx.burst(pos, 16, 90.0, 0.6, 1.5, Color.WHITE, col, true)
 					Sfx.play("rune_good" if good else "rune_bad", -2.0)
-			World.EV_SKILL: # a class skill: its name over the hero, the nova's sound (art comes with the class art)
-				a.fx.text(pos + Vector2(0, -10), Classes.skill_name(int(ev[4])) + "!", G.player_fx(int(ev[3])), 1.0, 1)
+			World.EV_SKILL: # a class skill: the nova's sound; its name over the hero and its look (ArenaDrawSkills)
 				Sfx.play("nova", -4.0, 1.2, 0.1)
+				ArenaDrawSkills.skill_event(a, ev, pos, evs)
+			World.EV_SECOND: # a skill's second effect (class level 5): its look, its name the first time this run
+				ArenaDrawSkills.second_event(a, ev, pos)
 			World.EV_HEAL:
 				a.fx.text(pos + Vector2(0, -10), "+%d" % int(ev[4]), Color("8bff9e"), 0.8, 1)
 				Sfx.play("powerup", -8.0, 1.3, 0.1)

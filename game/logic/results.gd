@@ -67,6 +67,11 @@ var fates: Array[int] = []
 ## and seat -> key -> count. World credits a row where its effect lands; the coverage robot reads the counts.
 var uses := {}
 var uses_by := {}
+## The armour each wizard found in chests this run (WorldDrops._open_chest): slot -> [[Loot index, tier], ...] in the
+## order found. KEEP on the results screen offers a saved hero hers and every ULTRA RARE one becomes a keepsake
+## (Profile.finish_run); a piece worn from a satchel is no find, so a kept piece is never kept twice. It travels in
+## to_dict ("finds"), so every LAN machine books its own seats' (docs/content_list.md § 46).
+var finds := {}
 
 ## Damage sources that are not spells (spells use their World.SP_* index).
 const SRC_NOVA := 100
@@ -119,6 +124,18 @@ func use(key: String, slot: int = -1, n: int = 1) -> void:
 	var row: Dictionary = uses_by.get(slot, {})
 	row[key] = int(row.get(key, 0)) + n
 	uses_by[slot] = row
+
+
+## Notes a piece of armour (a Loot index) wizard `slot` found at `tier`.
+func add_find(slot: int, item: int, tier: int) -> void:
+	var row: Array = finds.get(slot, [])
+	row.append([item, tier])
+	finds[slot] = row
+
+
+## The armour wizard `slot` found, [[Loot index, tier], ...] in the order found.
+func finds_of(slot: int) -> Array:
+	return (finds.get(slot, []) as Array).duplicate(true)
 
 
 ## Uses of the row `key` this run, by every seat and by the table.
@@ -257,7 +274,7 @@ func to_dict() -> Dictionary:
 		st[s] = (stats[s] as Dictionary).duplicate()
 	return {"stats": st, "moments": moments.duplicate(true), "ai": ai.duplicate(), "source_damage": source_damage.duplicate(),
 		"slot_source_damage": slot_source_damage.duplicate(true), "fates": fates.duplicate(),
-		"uses": uses.duplicate(), "uses_by": uses_by.duplicate(true)}
+		"uses": uses.duplicate(), "uses_by": uses_by.duplicate(true), "finds": finds.duplicate(true)}
 
 
 ## Times `slot` fell this run, and rituals it helped finish.
@@ -272,6 +289,18 @@ func revives(slot: int) -> int:
 ## Whether `v` is a use count from_dict keeps: a whole or real number, 1 or more.
 static func use_count_ok(v: Variant) -> bool:
 	return (v is int or v is float) and float(v) >= 1.0
+
+
+## Whether `v` is a find from_dict keeps: [Loot armour index, tier COMMON..ULTRA], two numbers.
+static func find_ok(v: Variant) -> bool:
+	if not (v is Array and (v as Array).size() == 2):
+		return false
+	var item: Variant = v[0]
+	var tier: Variant = v[1]
+	if not ((item is int or item is float) and (tier is int or tier is float)):
+		return false
+	var i := int(item)
+	return i >= 0 and i < Loot.count() and Loot.kind(i) == Loot.KIND_ARMOR and int(tier) >= Loot.COMMON and int(tier) <= Loot.ULTRA
 
 
 ## Whether `v` names a seat: a number, or the text of a whole number (a record that went through JSON).
@@ -327,6 +356,15 @@ static func from_dict(d: Dictionary) -> Results:
 					kept[k] = int(row[k])
 			if not kept.is_empty():
 				r.uses_by[int(s)] = kept
+	var fs: Variant = d.get("finds", {})
+	if fs is Dictionary:
+		for s: Variant in fs:
+			var row: Variant = fs[s]
+			if not (row is Array and seat_key_ok(s)):
+				continue
+			for f: Variant in row:
+				if find_ok(f):
+					r.add_find(int(s), int(f[0]), int(f[1]))
 	var ms: Variant = d.get("moments", [])
 	if ms is Array:
 		for m: Variant in ms:

@@ -102,10 +102,11 @@ static func _star_aims(w: World, sp: int, evo: int, dir: Vector2, tip: Vector2, 
 
 ## A shot's owner column in the snapshot (World.SHOT_SLOT_MASK and the bits after it): the caster's slot, + SHOT_STAR
 ## for a missile THE STAR added, + SHOT_WIDE while a splinter flies the stretch THE EMPRESS added to its flight, +
-## SHOT_ECHO for a shot an echo of THE HIGH PRIESTESS sent (WorldCastEcho).
+## SHOT_ECHO for a shot an echo of THE HIGH PRIESTESS sent (WorldCastEcho), + SHOT_VOLLEY for an arrow of a class
+## level 5 VOLLEY (WorldPlayers._volley).
 static func _owner_column(s: World.Shot) -> int:
 	return s.owner + (World.SHOT_STAR if s.star else 0) + (World.SHOT_WIDE if s.wide > 0.0 and s.life <= s.wide else 0) \
-		+ (World.SHOT_ECHO if s.echo else 0)
+		+ (World.SHOT_ECHO if s.echo else 0) + (World.SHOT_VOLLEY if s.volley else 0)
 
 
 static func _shot(w: World, slot: int, sp: int, evo: int, pos: Vector2, vel: Vector2, dmg: float, pierce: int) -> World.Shot:

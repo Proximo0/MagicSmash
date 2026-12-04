@@ -480,6 +480,8 @@ var _stars_seen: Array = []
 
 func _unhandled_input(event: InputEvent) -> void:
 	if game_over:
+		if ArenaResultsView.keep_input(self, event):
+			return # a seat's own KEEP step (CL § 46), never the page's press
 		if game_over_t > 2.0 and PlayerInput.results_dismiss(event):
 			if ArenaResultsView.next_page(self):
 				return

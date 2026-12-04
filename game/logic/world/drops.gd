@@ -446,16 +446,31 @@ static func _gold_heal(w: World, p: World.Player) -> void:
 	w.read_gold_mark[p.slot] = mark
 
 
+## Wizard `p` puts on armour row `idx` at `tier`: its stat within Loot.STAT_CAPS, TROLL HIDE's whole hearts added to
+## her hearts and her health, lifting her no higher than `cap` hearts when `cap` is above 0 (THREE OF SWORDS's cap, a
+## chest's piece; a satchel's pieces are worn before the Reading's start caps her: World.apply_reading). A chest's
+## piece, a kept piece and a keepsake (WorldSatchel) are worn by these lines.
+static func wear_armor(p: World.Player, idx: int, tier: int, cap: int = 0) -> void:
+	var before: float = p.armor[Loot.ST_VIGOR]
+	Loot.add_armor(p.armor, idx, tier)
+	var hearts := int(p.armor[Loot.ST_VIGOR] - before)
+	if cap > 0: # THREE OF SWORDS: a heart's armour lifts her no higher than the cap
+		hearts = clampi(cap - p.max_hp, 0, hearts)
+	p.max_hp += hearts
+	p.hp += hearts
+
+
 ## A chest opens where it is touched: a tier (luck from the chest's value) and an item, applied at once; NINE OF
 ## PENTACLES's chest holds read_chest_items of that tier, each applied and shown (EV_CHEST's a: + CHEST_MORE for each
-## one past the first) and credited. The arena plays the reel from EV_CHEST.
+## one past the first) and credited. The arena plays the reel from EV_CHEST. Armour is worn (wear_armor) and noted as
+## the opener's find (Results.add_find: KEEP and the keepsakes, docs/content_list.md § 46).
 static func _open_chest(w: World, p: World.Player, k: World.Pickup) -> void:
 	var tier := Loot.roll_rarity(w.rng, float(k.value + w.meta_luck + w.seal_luck) + p.luck) # the opener's FORTUNE
 	if k.kind == World.PK_CHEST_RARE:
 		tier = maxi(tier, Loot.RARE)
 	elif k.kind == World.PK_CHEST_ULTRA: # the ULTRA RARE run's chest, the only way to ULTRA RARE (APPRENTICE: none)
 		tier = Loot.ULTRA if w.seal_ultra else Loot.LEGENDARY
-	var idx := Loot.roll_item(w.rng, tier) # one draw; never a flat item at LEGENDARY or above
+	var idx := Loot.roll_item(w.rng, tier) # one draw; never a flat item at LEGENDARY or above, armour only at ULTRA RARE
 	w.record.add(p.slot, "chests", 1)
 	w.record.best(p.slot, "best_tier", tier)
 	if tier >= Loot.LEGENDARY:
@@ -473,13 +488,8 @@ static func _open_chest(w: World, p: World.Player, k: World.Pickup) -> void:
 static func _chest_item(w: World, p: World.Player, idx: int, tier: int) -> void:
 	var v := Loot.value(idx, tier)
 	if Loot.kind(idx) == Loot.KIND_ARMOR:
-		var before: float = p.armor[Loot.ST_VIGOR]
-		Loot.add_armor(p.armor, idx, tier)
-		var hearts := int(p.armor[Loot.ST_VIGOR] - before)
-		if w.read_heart_cap > 0: # THREE OF SWORDS: a heart's armour lifts her no higher than the cap
-			hearts = clampi(w.read_heart_cap - p.max_hp, 0, hearts)
-		p.max_hp += hearts
-		p.hp += hearts
+		wear_armor(p, idx, tier, w.read_heart_cap)
+		w.record.add_find(p.slot, idx, tier)
 	else:
 		match Loot.effect(idx):
 			Loot.FX_ELIXIR:

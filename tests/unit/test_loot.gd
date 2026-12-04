@@ -58,16 +58,20 @@ func _plain_item(rng: RandomNumberGenerator) -> int:
 
 
 ## A LEGENDARY or ULTRA RARE chest never rolls an item that does not grow with its tier (the ELIXIR heals to full at
-## every tier): 10 000 of each find none, and the others share its weight. Below LEGENDARY every seed rolls the item
-## it always did, so every share is unchanged.
+## every tier): 10 000 of each find none, and the others share its weight; an ULTRA RARE chest (the prismatic one)
+## holds armour only (CL § 46: its piece is a keepsake), the armour sharing all of it. Below LEGENDARY every seed rolls
+## the item it always did, so every share is unchanged.
 func test_no_flat_item_at_legendary_or_above() -> void:
 	var elixir := -1
 	var total := 0.0
 	var flat_w := 0.0
+	var armor_w := 0.0
 	for i: int in range(Loot.count()):
 		total += float(Loot.ITEMS[i][5])
 		if Loot.flat(i):
 			flat_w += float(Loot.ITEMS[i][5])
+		if Loot.kind(i) == Loot.KIND_ARMOR:
+			armor_w += float(Loot.ITEMS[i][5])
 		if Loot.ITEMS[i][0] == "elixir":
 			elixir = i
 	assert_true(Loot.flat(elixir), "the ELIXIR is the same at every tier")
@@ -84,6 +88,8 @@ func test_no_flat_item_at_legendary_or_above() -> void:
 		assert_eq(seen[elixir], 0, "no elixir at %s" % Loot.RARITY_NAMES[tier])
 		for i: int in range(Loot.count()):
 			var want := 0.0 if Loot.flat(i) else float(Loot.ITEMS[i][5]) / (total - flat_w)
+			if tier == Loot.ULTRA:
+				want = float(Loot.ITEMS[i][5]) / armor_w if Loot.kind(i) == Loot.KIND_ARMOR else 0.0
 			assert_near(float(seen[i]) / n, want, 0.015, "%s at %s" % [Loot.item_name(i), Loot.RARITY_NAMES[tier]])
 	for tier: int in [Loot.COMMON, Loot.RARE, Loot.EPIC]:
 		for s: int in range(1, 2001):
@@ -102,6 +108,22 @@ func test_armor_stacks_up_to_its_cap() -> void:
 	assert_near(stats[Loot.ST_WARD], float(Loot.STAT_CAPS[Loot.ST_WARD]))
 	assert_near(Loot.value(0, Loot.LEGENDARY), 0.08 * 3.0)
 	assert_eq(Loot.value(3, Loot.COMMON), 1.0, "troll hide is at least one heart")
+
+
+## armor_words: what each armour row gives at a tier, in the KEEP box's and the keepsake line's words; "" for a row
+## that is no armour.
+func test_armor_words() -> void:
+	assert_eq(Loot.armor_words(Loot.index_of("might"), Loot.LEGENDARY), "+24% DAMAGE")
+	assert_eq(Loot.armor_words(Loot.index_of("might"), Loot.COMMON), "+8% DAMAGE")
+	assert_eq(Loot.armor_words(Loot.index_of("focus"), Loot.RARE), "-7.5% COOLDOWN", "a share that is not whole")
+	assert_eq(Loot.armor_words(Loot.index_of("swift"), Loot.EPIC), "+10% SPEED")
+	assert_eq(Loot.armor_words(Loot.index_of("vigor"), Loot.COMMON), "+1 HEART")
+	assert_eq(Loot.armor_words(Loot.index_of("vigor"), Loot.LEGENDARY), "+3 HEARTS")
+	assert_eq(Loot.armor_words(Loot.index_of("ward"), Loot.KEEPSAKE_TIER), "+12% BLOCK", "a keepsake at the EPIC value")
+	assert_eq(Loot.armor_words(Loot.index_of("greed"), Loot.RARE), "+22.5% GOLD")
+	assert_eq(Loot.armor_words(Loot.index_of("elixir"), Loot.RARE), "", "no armour")
+	assert_eq(Loot.armor_words(-1, Loot.RARE), "")
+	assert_eq(Loot.STAT_WORDS.size(), Loot.STAT_COUNT, "a word for every stat")
 
 
 func test_run_rolls_are_seeded_and_their_own_stream() -> void:

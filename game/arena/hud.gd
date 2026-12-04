@@ -28,6 +28,7 @@ static func _draw_hud(a: Arena) -> void:
 		PixelFont.draw(ci, "%07d" % p.score, Vector2(x + 18, 2), 1, Color("fff6e0"), dark)
 		vitals(a, ci, slot, x, p, dark)
 		build(a, ci, slot, x, p, dark)
+		satchel_marks(a, ci, slot, x, p, dark)
 		if p.combo >= 5:
 			var cc := Color.WHITE if int(a.time * 8) % 2 == 0 else G.player_fx(slot)
 			PixelFont.draw(ci, "x%d" % p.combo, Vector2(x, 17), 1, cc, dark)
@@ -43,6 +44,7 @@ static func _draw_hud(a: Arena) -> void:
 	ArenaDrawBoss.word(a, ci, dark)
 	ArenaDrawWorld._draw_hint(a, ci)
 	ArenaFateView._draw_reveals(a, ci, dark)
+	ArenaDrawSatchel.draw_over(a, ci, dark)
 	ArenaFateView._draw_card_reveal(a, ci, dark)
 	ArenaFateView._draw_bets(a, ci, dark)
 	# Banner
@@ -253,6 +255,55 @@ static func vitals(a: Arena, ci: CanvasItem, slot: int, x: float, p: Dictionary,
 			_star(a, ci, Vector2(x + 72 + b * 7, 10))
 	if not p.alive and not p.get("down", false) and p.lives > 0:
 		PixelFont.draw(ci, "...", Vector2(x + 40, 17), 1, col)
+
+
+## A seat's satchel on her panel (CL § 46; ArenaDrawSatchel), on the third row SATCHEL_MARK_X in (clear of the combo
+## and the respawn dots): her worn keepsake's gem in the prism's colours with its twinkle, the shield of the piece she
+## kept in its tier's colour, a waiting ELIXIR's green flask. Each is framed for a moment as its box comes up over her,
+## so the eye joins the mark to its name; the pips a NOVA FLASK added are framed in gold, her weapon's slot in the
+## SIBYLLINE BOOK's violet, the hearts an ELIXIR filled in green.
+const SATCHEL_MARK_X := 26.0
+const SATCHEL_MARK_STEP := 9.0
+const SATCHEL_MARK_Y := 17.0
+
+static func satchel_marks(a: Arena, ci: CanvasItem, slot: int, x: float, p: Dictionary, _dark: Color) -> void:
+	var mx := x + SATCHEL_MARK_X
+	if int(p.get("keep", -1)) >= 0:
+		SatchelArt.draw_gem(ci, Vector2(mx, SATCHEL_MARK_Y), ArenaDrawSatchel.prism(a, slot * 0.25, ArenaDrawSatchel.PRISM_GEM_SAT))
+		ArenaDrawSatchel.twinkle(a, ci, Vector2(mx + 5, SATCHEL_MARK_Y + 1), slot * 0.37, slot * 0.25 + 0.5)
+		_satchel_mark_lit(a, ci, slot, "gem", mx, ArenaDrawSatchel.prism(a, slot * 0.25, ArenaDrawSatchel.PRISM_GEM_SAT))
+		mx += SATCHEL_MARK_STEP
+	var kept := ArenaDrawSatchel.kept_piece(a, slot)
+	if not kept.is_empty():
+		var tier_col: Color = a.RARITY_COLORS[clampi(int(kept[1]), Loot.COMMON, Loot.LEGENDARY)]
+		SatchelArt.draw_shield(ci, Vector2(mx, SATCHEL_MARK_Y), tier_col)
+		_satchel_mark_lit(a, ci, slot, "kept", mx, tier_col)
+		mx += SATCHEL_MARK_STEP
+	if ArenaDrawSatchel.elixir_waits(a, slot):
+		SatchelArt.draw_flask(ci, "elixir", Vector2(mx + 3.5, SATCHEL_MARK_Y + 4.5))
+		_satchel_mark_lit(a, ci, slot, "flask", mx, ArenaDrawSatchel.ELIXIR_GREEN)
+	var shown := mini(int(p.bombs), 4)
+	var nl := ArenaDrawSatchel.lit(a, slot, "novas")
+	if nl > 0.0:
+		var g := floorf(2.0 * nl)
+		for b in range(maxi(0, shown - ArenaDrawSatchel.lit_count(a, slot, "novas")), shown):
+			ci.draw_rect(Rect2(x + 71 + b * 7 - g, 9 - g, 8 + 2 * g, 8 + 2 * g), Color(ArenaDrawSatchel.NOVA_GOLD, 0.9 * nl), false, 1.0)
+	var wl := ArenaDrawSatchel.lit(a, slot, "weapon")
+	if wl > 0.0 and not (p.get("spells", []) as Array).is_empty():
+		var wg := floorf(2.0 * wl)
+		ci.draw_rect(Rect2(x + 63 - wg, 0 - wg, 10 + 2 * wg, 11 + 2 * wg), Color(ArenaDrawSatchel.BOOK_INK, 0.9 * wl), false, 1.0)
+	var hl := ArenaDrawSatchel.lit(a, slot, "hearts")
+	if hl > 0.0 and not p.get("down", false):
+		ci.draw_rect(Rect2(x - 2, 9, 38, 7), Color(ArenaDrawSatchel.ELIXIR_GREEN, 0.9 * hl), false, 1.0)
+
+
+## A satchel mark at `mx` on the third row framed in `col` while its box is new (ArenaDrawSatchel.lit), closing in.
+static func _satchel_mark_lit(a: Arena, ci: CanvasItem, slot: int, what: String, mx: float, col: Color) -> void:
+	var k := ArenaDrawSatchel.lit(a, slot, what)
+	if k <= 0.0:
+		return
+	var g := floorf(2.0 * k)
+	ci.draw_rect(Rect2(mx - 1 - g, SATCHEL_MARK_Y - 1 - g, 9 + 2 * g, 10 + 2 * g), Color(col, 0.9 * k), false, 1.0)
 
 
 ## The slot icons (`icons/spell_<key>`, `evo_<key>`, `passive_<key>`), reduced to these sizes, px: a spell's, a passive's.
