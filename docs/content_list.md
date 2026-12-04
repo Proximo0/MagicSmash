@@ -667,7 +667,7 @@ Talk lines total 36 (SHOPKEEPER 12, CARD READER 12, MORVANE 12).
 | ACT III: THE STARLESS SANCTUM | Subtitle "UNDER THE COMET, MORVANE ASCENDS"; first minute 10; weights of the eight added kinds: BLOAT, CINDERLING, HOUND, SHARD, SWORDS (1 each); COFFIN, GUARD, CENSOR weigh 0 | Minute 10 of the run | act boss: the Archlich at 15:00 | game/logic/lore.gd:18 | test_bestiary.gd, test_lore.gd |
 
 Story text (lore.gd): 4 prologue pages (THE BLACK COMET, MORVANE, THE TOWER, THE LAST COVEN); 15 minute banner lines
-(2 blank: they use the boss banner); 12 elite epithets; 2 victory lines and 2 defeat lines; boss titles `MORVANE, LICH
+(2 blank: a boss's minute shows its act card; each other minute's banner names its new foes, `ArenaFateView.minute_words`); 12 elite epithets; 2 victory lines and 2 defeat lines; boss titles `MORVANE, LICH
 LORD`, `MORVANE ASCENDANT`, `THE ARCHLICH`. Elites: one every 45 s (tuning `elite_interval`), hp x8, drop gems, a
 chest and a party tome.
 

@@ -59,13 +59,7 @@ static func _draw_hud(a: Arena) -> void:
 		if a.banner.act != "":
 			ArenaFateView._draw_act_card(a, ci, k, slide)
 		else:
-			ci.draw_rect(Rect2(0 + slide, y - 8, 480, 44), Color(0.04, 0.0, 0.1, 0.6))
-			ci.draw_rect(Rect2(0 + slide, y - 8, 480, 1), a.banner.color)
-			ci.draw_rect(Rect2(0 + slide, y + 35, 480, 1), a.banner.color)
-			var tw := PixelFont.text_width(a.banner.text, 3)
-			PixelFont.draw_gradient(ci, a.banner.text, Vector2(240 - tw / 2.0 + slide, y), 3,
-				Color.WHITE, a.banner.color, a.time * 6.0, 1.5)
-			PixelFont.draw_centered(ci, a.banner.sub, 240 + slide, y + 25, 1, Color("fff6e0"), dark)
+			ArenaFateView._draw_banner(a, ci, dark, y, slide)
 	reading_reveal(a, ci, dark)
 	ArenaTalk.draw(a, ci, dark)
 	# The level-up cards go over the banners and the act card, so a banner never hides a tray's last row.

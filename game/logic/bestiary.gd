@@ -135,6 +135,8 @@ const FORMATION_ROLL := 5
 const FORM_PARTY: Array[float] = [0.5, 0.67, 0.83, 1.0]
 ## Weight steps when Tuning.new_kinds is not a whole number (see _row_weight).
 const WEIGHT_STEPS := 10
+## A run minute, s (World.wave counts them from 1; H_UNLOCK is in seconds of the run).
+const RUN_MINUTE := 60.0
 ## RISE: how far from the party's centre (and at least RISE_MIN from every wizard) a riser comes up, the arena
 ## inset it keeps, and the rift mark's size.
 const RISE_MIN := 70.0
@@ -240,6 +242,25 @@ static func form_parts(parts: Array, wizards: int) -> Array:
 		var n: int = part[1]
 		out.append([int(part[0]), maxi(1, roundi(n * k)) if n > 1 else n])
 	return out
+
+
+## The horde kinds that can come in run minute `minute` (World.wave, from 1) and could not in minute `since` (0: none
+## before), in HORDE order: a row unlocked before the minute ends that weighs in the minute's act (Lore.act_of), a job K
+## kind only while `new_kinds` (Tuning.new_kinds) lets it roll. The minute banner names them (ArenaFateView).
+static func new_kinds_between(since: int, minute: int, new_kinds: float = 1.0) -> Array[int]:
+	var out: Array[int] = []
+	for row: Array in HORDE:
+		if _comes_in(row, minute, new_kinds) and (since < 1 or not _comes_in(row, since, new_kinds)):
+			out.append(int(row[H_TYPE]))
+	return out
+
+
+## Whether HORDE row `row` can roll in run minute `minute` (from 1): unlocked before its end, weighing in its act.
+static func _comes_in(row: Array, minute: int, new_kinds: float) -> bool:
+	var col := H_W1 + clampi(Lore.act_of(minute - 1), 0, 2)
+	if float(row[H_UNLOCK]) >= minute * RUN_MINUTE or int(row[col]) <= 0:
+		return false
+	return new_kinds > 0.0 or not is_new_kind(row[H_TYPE])
 
 
 ## Job K's kinds (BLOAT..SWORDS): the ones Tuning.new_kinds scales.

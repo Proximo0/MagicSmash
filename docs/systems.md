@@ -307,6 +307,15 @@ runes and magic books, fantasy mixed with history and myth, and no placeholder t
 - **Story:** `Lore` holds the prologue (THE TALE on the title, shown once before the first PLAY), the three acts
   (I The Ossuary, II The Burning Library from 5:00, III The Starless Sanctum from 10:00), a line per minute,
   Morvane's names, omens, elite epithets and the endings. World waves count from 1; Lore minutes from 0.
+- **A minute's banner** (`ArenaFateView.minute_banner`, 4 Dec, Curtis did not like "MINUTE N"): from 1:00 each
+  minute's omen (its Lore line, 2x, in the act's colour, `ACT_INK`), under it the foes that first come since the last
+  minute banner (`Bestiary.new_kinds_between`: unlocked before the minute ends and weighing in its act; a boss's minute
+  has no banner, so the next one names what came with him; TEN OF SWORDS's blades are no news at 12:00 under that
+  Reading) standing after the words with a rim in the act's colour, and the next boss's `COMES AT m:ss` in his colour
+  in the minute before him, or two minutes out when no foe is new (`minute_words`, `_near_boss`). It waits for a
+  banner up (`_put_banner`). `omen_banner` is the same look for any omen (Overtime's minutes). A boss's minute keeps
+  its act card (ACT II at 5:00, ACT III at 10:00; before 4 Dec a "MINUTE 6" banner replaced it at once). Tests:
+  `tests/unit/test_minute_banner.gd`.
 - **Acts:** `ArenaBg.build(act)` bakes each act's floor and walls (the painters are `game/art/arena_art_*.gd`) and
   `ArenaBg.scene(act)` lists what the arena draws live over it (flames, light pools, doors, the seal). The arena
   crossfades both and changes the music (`music_battle`, `music_library`, `music_sanctum`) and ambient particles.

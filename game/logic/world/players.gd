@@ -336,13 +336,14 @@ static func hurt_player(w: World, p: World.Player, dmg: int) -> void:
 
 
 ## TWO OF CUPS, the bond: each heart of a hit on `p` is taken from the standing wizard who holds the most (ties go to
-## `p`, the one hit), asked again for every heart, so a hit spreads over the table and only the one hit can fall of it.
+## `p`, the one hit), asked again for every heart, never a giver's last, so a hit spreads over the table and only the
+## one hit can fall of it.
 ## A heart that leaves another wizard flies from her to `p` (Readings.SHOW_BOND) and credits the Reading.
 static func _bond(w: World, p: World.Player, dmg: int) -> void:
 	for _h: int in range(dmg):
 		var giver := p
 		for q: World.Player in w._plist:
-			if q.alive and q != p and q.hp > giver.hp:
+			if q.alive and q != p and q.hp > giver.hp and q.hp > 1: # never a giver's last heart
 				giver = q
 		giver.hp -= 1
 		if giver == p:

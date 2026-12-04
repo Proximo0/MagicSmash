@@ -273,11 +273,10 @@ static func _handle_events(a: Arena, evs: Array) -> void:
 					Sfx.play("boss_roar", 0.0, 0.7)
 					Sfx.play("bell_toll", -2.0)
 				elif int(ev[4]) == 1:
-					# A boss minute: the boss's own banner comes with it (EV_BOSS).
-					ArenaFateView._banner(a, "MINUTE %d" % w, Lore.minute_line(w - 1), Color("ffd94d"), 1.8)
+					# A boss minute opens an act: its card holds the screen, and the boss's banner waits for it (EV_BOSS).
 					Sfx.play("portal")
 				elif w > 1:
-					ArenaFateView._banner(a, "MINUTE %d" % w, Lore.minute_line(w - 1), Color("ffd94d"), 1.8)
+					ArenaFateView.minute_banner(a, w) # the minute's omen, its new foes, a near boss
 					Sfx.play("wave_start", -4.0)
 				else:
 					ArenaFateView._act_card(a, 0)
