@@ -253,7 +253,7 @@ func test_pockets_and_the_satchel_on_the_shelf() -> void:
 	assert_eq(p.pockets_free(0), 1)
 	assert_eq(p.pockets_free(5), 0, "no such hero")
 	assert_eq(p.pockets_free(-1), 0)
-	assert_eq(Profile.UNBUILT, ["respec"] as Array[String])
+	assert_eq(Profile.UNBUILT, [] as Array[String])
 	var i := Profile.meta_index("satchel")
 	assert_true(Profile.shelf().has(i), "THE SATCHEL is on sale")
 	assert_false(Profile.EFFECTS.has("satchel"), "no run effect: its pockets are the heroes'")

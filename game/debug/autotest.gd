@@ -178,8 +178,11 @@ var _boss_step := ""
 ## run writes nothing); every seat but seat 0 marks her box KEPT at KEEP_FILM_OTHERS; results.png shows the boxes, then
 ## seat 0 makes the presses of --keep-steps=R,L,K (R right, L left, K her confirm, U her back; default R,R,K) one a
 ## KEEP_FILM_EVERY s, results_keep_<n>.png after each; the damage page waits for them.
-## --shop: the Sanctum's shop list on THE SATCHEL: shop_satchel.png at level 0 with crystals to spare (chosen),
-## shop_satchel_seal.png at level 1 before the SEAL III win (chosen), shop_satchel_max.png at its last level.
+## --shop: the Sanctum's shop (game/ui/shop.gd) over the room, her hero with points spent: shop_stats.png (crystals to
+## spare), shop_max.png (WARDED ROBES at its last level), shop_gated.png (THE SATCHEL waiting for a Seal), shop_bought.png
+## (the ELIXIR flown into her pocket), shop_refused.png (the NOVA FLASK with no pocket free), shop_slate.png (A CLEAN SLATE
+## bought), then the satchel page (shop_satchel.png: sockets, a kept piece, a provision, a keepsake). --shop-video is the
+## same steps spaced out for a film.
 var satchel_seats: Array = [] # per seat: {"pockets": [...], "keepsake": ""}
 var _satchel_shots := {}
 const SATCHEL_SHOT_AFTER := 1.3
@@ -191,6 +194,7 @@ var keep_steps: Array[String] = ["R", "R", "K"]
 var _keep_step := 0
 var _keep_done := 0
 var shop_film := false
+var shop_video := false
 var _boss_step_t := 0.0
 var _boss_shots := {}
 
@@ -300,8 +304,9 @@ func _ready() -> void:
 				satchel_seats.append(seat)
 		if a.begins_with("--keep-steps="):
 			keep_steps.assign(a.substr(13).split(",", false))
-		if a == "--shop":
+		if a == "--shop" or a == "--shop-video":
 			shop_film = true
+			shop_video = a == "--shop-video"
 		if a.begins_with("--hurt="):
 			hurt_at = float(a.substr(7))
 		if a.begins_with("--keep=") and not a.begins_with("--keep-steps="):
@@ -342,9 +347,17 @@ func _ready() -> void:
 		shots = [[1.2, "title_intro"], [3.0, "@sanctum"], [4.5, "sanctum"], [4.6, "@alcove"], [5.6, "sanctum_alcove"]]
 		quit_at = 6.0
 	if shop_film:
-		shots = [[1.2, "title_intro"], [3.0, "@shop_0"], [3.6, "shop_satchel"], [3.7, "@shop_1"], [4.2, "shop_satchel_seal"],
-			[4.3, "@shop_2"], [4.8, "shop_satchel_max"]]
-		quit_at = 5.2
+		var gap := 1.6 if shop_video else 0.9
+		shots = [[1.2, "title_intro"], [3.0, "@sanctum"], [3.6, "@shop_open"], [3.6 + gap, "shop_stats"]]
+		var steps := ["@shop_max", "shop_max", "@shop_gate", "shop_gated", "@shop_buy", "shop_bought", "@shop_refuse", "shop_refused",
+			"@shop_slate", "shop_slate", "@shop_satchel", "shop_satchel"]
+		if shop_video: # a walk along the shelves first, with the cursor's sounds
+			steps = ["@shop_r", "@shop_r", "@shop_r", "@shop_d", "@shop_r", "@shop_d", "@shop_u", "@shop_u"] + steps
+		var at := 3.6 + gap
+		for k: int in range(steps.size()):
+			at += gap * (0.45 if steps[k].begins_with("@") else 1.0)
+			shots.append([at, steps[k]])
+		quit_at = at + 0.6
 	# --deeds: the Sanctum's lectern and the Book of Deeds, at the top of the list and scrolled down.
 	if "--deeds" in OS.get_cmdline_user_args():
 		shots = [[1.2, "title_intro"], [3.0, "@sanctum"], [3.1, "@deeds_near"], [3.4, "deeds_sanctum"], [3.5, "@deeds_book"],
@@ -1290,15 +1303,62 @@ func _keep_tick(cur: Node) -> void:
 		_keep_step = 2
 
 
-## --shop: THE SATCHEL's row in the shop list, at its three prices (see --shop above), from the title.
+## --shop: one step of the film (see --shop above), in the Sanctum.
 func _shop_step(name: String) -> void:
-	var tt = G.main.current
+	var view = G.main.current
 	var prof: Profile = Save.profile
-	var pos := Profile.shelf().find(Profile.meta_index("satchel"))
-	prof.crystals = 450
-	prof.seal_best = 0
-	prof.unlocks["satchel"] = 0 if name == "@shop_0" else (1 if name == "@shop_1" else 2)
-	tt.state = tt.S.UNLOCKS
-	tt.t = 4.0
-	tt.dim = 1.0
-	tt.unlock_sel = pos if name != "@shop_2" else maxi(0, pos - 1)
+	var sh: Shop = view.shop
+	var things := Shop.things()
+	var pick := func(key: String, kind: String = Shop.K_META) -> void:
+		for i: int in range(things.size()):
+			if things[i].key == key and things[i].kind == kind:
+				sh.sel = i
+	match name:
+		"@shop_open":
+			prof.crystals = 640
+			prof.seal_best = 0
+			prof.unlocks = {"might": 2, "wisdom": 1, "novas": 1, "satchel": 1, "redraw": 1}
+			var h := Hero.make(Races.ELF, Classes.MAGE, 0, "ELOWEN")
+			h.add_xp(600)
+			h.spend_point(Loot.ST_MIGHT)
+			h.spend_point(Loot.ST_MIGHT)
+			h.spend_point(Loot.ST_FOCUS)
+			prof.heroes = [h]
+			prof.hero = 0
+			view.shop.open(prof)
+			view.shop_open = true
+			pick.call("might")
+		"@shop_r", "@shop_d", "@shop_u":
+			sh.move(1 if name == "@shop_r" else 0, 1 if name == "@shop_d" else (-1 if name == "@shop_u" else 0))
+			Sfx.play("menu_move")
+		"@shop_max":
+			prof.unlocks["vigor"] = 2
+			pick.call("vigor")
+		"@shop_gate":
+			pick.call("satchel")
+		"@shop_buy":
+			pick.call("elixir", Shop.K_PROV)
+			sh.press()
+		"@shop_refuse":
+			prof.give_pocket(0, {"kind": Hero.POCKET_PROV, "key": "tome", "tier": Loot.COMMON}) # her second pocket
+			pick.call("novas", Shop.K_PROV)
+			sh.press()
+		"@shop_slate":
+			pick.call("respec")
+			sh.press()
+		"@shop_satchel":
+			view.shop_open = false
+			prof.unlocks["satchel"] = 2
+			var h: Hero = prof.heroes[0]
+			prof.add_card(4)
+			h.sockets[Cards.socket(4)] = Cards.key(4)
+			prof.add_card(8)
+			h.sockets[Cards.socket(8)] = Cards.key(8)
+			prof.give_pocket(0, {"kind": Hero.POCKET_ARMOR, "key": "ward", "tier": Loot.LEGENDARY})
+			prof.give_pocket(0, {"kind": Hero.POCKET_PROV, "key": "elixir", "tier": Loot.COMMON})
+			prof.keepsakes = ["swift", "focus"]
+			prof.wear_keepsake(0, "swift")
+			view.roster.open(prof, G.DEV_KBM)
+			view.roster_open = true
+			view.roster.satchel.open(prof, 0)
+			view.roster.satchel.sel = Cards.SOCKETS + prof.pocket_count()

@@ -810,7 +810,6 @@ func _title_hint(name: String) -> Array:
 func _rooms() -> Dictionary:
 	return {
 		"title MENU_HINT": [_title_hint("MENU_HINT"), 131],
-		"title UNLOCKS_HINT": [_title_hint("UNLOCKS_HINT"), 161],
 		"title LOBBY_LEAVE_HINT": [_title_hint("LOBBY_LEAVE_HINT"), 424],
 		"title LOBBY_FOOT_HINT": [_title_hint("LOBBY_FOOT_HINT"), 424],
 		"title SEATS_INVITE_HINT": [_title_hint("SEATS_INVITE_HINT"), 95],

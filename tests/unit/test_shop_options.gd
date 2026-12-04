@@ -345,9 +345,7 @@ func test_the_shelf_sells_the_three_options() -> void:
 	assert_eq(Profile.GATES["redraw"], {2: 6})
 	assert_eq(Profile.GATES["banish"], {2: 3})
 	assert_eq(Profile.GATES["start_level"], {2: 8})
-	for key: String in ["respec"]:
-		assert_true(Profile.UNBUILT.has(key), key + " stays on its shelf")
-	for key: String in ["deck_hex", "deck_blades", "deck_priestess", "favour", "satchel"]:
+	for key: String in ["deck_hex", "deck_blades", "deck_priestess", "favour", "satchel", "respec"]:
 		assert_false(Profile.UNBUILT.has(key), key + " is on sale")
 
 

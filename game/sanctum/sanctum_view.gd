@@ -22,6 +22,8 @@ var roster := HeroRoster.new()
 var roster_open := false
 var deeds_book := DeedsBook.new()
 var deeds_open := false
+var shop := Shop.new()
+var shop_open := false
 var track := 0
 var message := ""
 var message_t := 0.0
@@ -96,7 +98,9 @@ func _process(delta: float) -> void:
 		roster.update(delta)
 	if deeds_open:
 		deeds_book.update(delta)
-	if not album_open and not roster_open and not deeds_open and _deck.is_empty() and not dlg.active:
+	if shop_open:
+		shop.update(delta)
+	if not album_open and not roster_open and not deeds_open and not shop_open and _deck.is_empty() and not dlg.active:
 		var inp := PlayerInput.read(device, room.pos, get_viewport())
 		room.step(delta, Vector2(inp[0], inp[1]))
 	if not _deck.is_empty():
@@ -115,7 +119,7 @@ func _process(delta: float) -> void:
 		fx.spawn(Vector2(_rng.randf_range(Sanctum.CRACK_X.x, Sanctum.CRACK_X.y), Sanctum.ROOM.position.y - 2),
 			Vector2(_rng.randf_range(-10, 10), 20), 0.6, 1.0, Color("8a7a9a"), Color("3b2c55"))
 		shake = maxf(shake, room.crack_t * 1.5)
-	glow.visible = not album_open and not roster_open and not deeds_open # the room's light never shines through a full-screen page
+	glow.visible = not album_open and not roster_open and not deeds_open and not shop_open # the room's light never shines through a full-screen page
 	queue_redraw()
 	glow.queue_redraw()
 
@@ -286,9 +290,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if dlg.active:
 		if dlg.handle(event) and _after_talk == "shop":
 			_after_talk = ""
-			G.title_shop = true
-			G.title_lobby_device = device # carried through the shop; the title hands it back on its way out
-			G.goto_title()
+			shop.open(Save.profile) # the shop opens over the room, as the album does
+			shop_open = true
+			Sfx.play("page_turn")
 		elif not dlg.active:
 			_after_talk = ""
 		return
@@ -303,6 +307,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if deeds_open:
 		if deeds_book.handle(event):
 			deeds_open = false
+		return
+	if shop_open:
+		if shop.handle(event):
+			shop_open = false
 		return
 	if not _deck.is_empty():
 		if _deck.t > 0.8 and (PlayerInput.confirm_device(event) != -99 or PlayerInput.back_pressed(event)):
@@ -334,10 +342,11 @@ func _draw() -> void:
 	for s: Array in _shards:
 		draw_rect(Rect2((s[0] as Vector2).floor(), Vector2(2, 2)), s[3])
 	# The prompt goes over everything in the room, so pots and the wizard never cover it.
-	if not _prompt.is_empty():
+	if not _prompt.is_empty() and not shop_open:
 		Glyphs.draw_hint_centered(self, _prompt[1].x, _prompt[1].y, _prompt[0], int(_prompt[2]), Occult.GOLD, Occult.INK)
 	draw_set_transform(Vector2.ZERO)
-	_draw_hud()
+	if not shop_open: # the shop shows her crystals itself, over a dimmed room
+		_draw_hud()
 	if not _deck.is_empty():
 		_draw_deck()
 	if album_open:
@@ -346,6 +355,8 @@ func _draw() -> void:
 		roster.draw(self, t)
 	if deeds_open:
 		deeds_book.draw(self, t)
+	if shop_open:
+		shop.draw(self, t)
 	dlg.draw(self, t)
 	if _leaving >= 0.0:
 		draw_rect(Rect2(0, 0, 480, 270), Color(0.6, 0.4, 1.0, clampf(_leaving / 0.8, 0.0, 1.0)))
