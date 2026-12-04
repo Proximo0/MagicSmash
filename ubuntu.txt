@@ -1,13 +1,11 @@
-STATION machine=ubuntu time=2026-12-04T22:22Z commit=23bf2bf took=3396s
+STATION machine=ubuntu time=2026-12-04T23:08Z commit=23bf2bf took=6196s
 JOB checks FAIL
-  bot        shards=9 failed=6
-  bot2 FAIL stopped at the 240 s limit; its last BOT line: BOT score=186250 persona=casual
+  bot        shards=9 failed=4
   botagain FAIL stopped at the 240 s limit; its last BOT line: none
   botcover0 FAIL stopped at the 240 s limit; its last BOT line: none
   botcover1 FAIL stopped at the 240 s limit; its last BOT line: none
-  botheroes FAIL stopped at the 240 s limit; its last BOT line: none
   botwin FAIL stopped at the 240 s limit; its last BOT line: none
   CHECK_ALL FAIL (see rows above)
 JOB boss PASS seed7=WON@15:58 seed21=WON@16:07 seed33=WON@15:26 seed101=WON@15:36 seed102=WON@15:23
-JOB golden INFO GOLDEN changed seeds=2 of 2 against 32a1ee072e7b06edbc5e89fcff5b8a6bf6a14c3c since 32a1ee0
+JOB golden INFO GOLDEN same seeds=2 against 23bf2bf8d2f26ab8525277f6df7eeebe9f2a9789 since 23bf2bf
 STATION FAIL jobs=3 failed=1 skipped=0
