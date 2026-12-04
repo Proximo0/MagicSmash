@@ -1104,14 +1104,14 @@ func test_every_monster_card_can_be_a_card_runs_card() -> void:
 	for i: int in range(Cards.count()):
 		if Cards.enemy(i) >= 0:
 			want.append(i)
-	assert_eq(WorldDrops.run_card_choices(w), want, "the 12 monster cards, in card order")
+	assert_eq(WorldDrops.run_card_choices(w), want, "the 22 monster cards, in card order")
 	var seen := {}
 	for s: int in range(1, 2001):
 		w.run_loot = Loot.run_rolls(Loot.run_stream(s))
 		var idx := WorldDrops.run_card(w)
 		seen[idx] = int(seen.get(idx, 0)) + 1
 	for idx: int in want:
-		assert_true(int(seen.get(idx, 0)) > 100, "%s rolled %d of 2000" % [Cards.card_name(idx), int(seen.get(idx, 0))])
+		assert_true(int(seen.get(idx, 0)) > 50, "%s rolled %d of 2000" % [Cards.card_name(idx), int(seen.get(idx, 0))])
 	assert_eq(seen.size(), want.size())
 
 

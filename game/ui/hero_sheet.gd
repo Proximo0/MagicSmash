@@ -345,6 +345,9 @@ func _draw_sockets(ci: CanvasItem, h: Hero, t: float) -> void:
 		ci.draw_rect(box, Color(col, 0.6), false, 1.0)
 		PixelFont.draw(ci, String(Cards.SOCKET_NAMES[s]), box.position + Vector2(4, 3), 1, col, Occult.INK)
 		if idx[s] >= 0:
+			var tag := Cards.extras_words(idx[s]) # a nova, XP, luck or a redraw: no row in the stat table
+			if tag != "":
+				PixelFont.draw(ci, tag, Vector2(box.end.x - 4 - PixelFont.text_width(tag), box.position.y + 3), 1, Color("5dff7a"), Occult.INK)
 			PixelFont.draw(ci, fit_text(Cards.card_name(idx[s]).trim_prefix("THE "), int(box.size.x) - 8),
 				box.position + Vector2(4, 13), 1, Color.WHITE, Occult.INK)
 		else:

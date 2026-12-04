@@ -13,6 +13,14 @@ const STAFF := 2
 const SOCKETS := 3
 const SOCKET_NAMES := ["HAT", "ROBE", "STAFF"]
 
+## The stats only a card has, in a row's stat column after the Loot.ST_* ones (Loot's layout does not grow: the armour,
+## the saves, the hero sheet and the snapshot never see them). socket_extras sums them; World.apply_hero hands them out.
+const X_NOVA := Loot.STAT_COUNT # +1 nova charge each run, as BOTTLED STAR
+const X_XP := Loot.STAT_COUNT + 1 # +8% XP, as FORBIDDEN LORE
+const X_LUCK := Loot.STAT_COUNT + 2 # +1 chest luck, as FOUR-LEAF RUNE
+const X_REDRAW := Loot.STAT_COUNT + 3 # +1 redraw each run, as THE SECOND GLANCE
+const X_KEYS := ["novas", "xp", "luck", "redraws"]
+
 ## One row per card: [key, name, socket, Loot.ST_* stat, amount, bonus text, line of lore, the Bestiary kind whose
 ## kills drop it (-1: none, a Seal card)]. A card's index is its place here, never an enemy type: Cards.for_enemy
 ## maps a kind to its card. Keys are what the save file stores, so keep them when renaming.
@@ -38,7 +46,19 @@ const CARDS: Array = [
 	["seal_6", "MISFORTUNE", HAT, Loot.ST_FOCUS, 0.12, "-12% COOLDOWN", "THE DECK WAS MARKED BEFORE YOU SAT.", -1],
 	["seal_7", "THE SILENCE", STAFF, Loot.ST_FOCUS, 0.15, "-15% COOLDOWN", "NO SPELL IS SPOKEN HERE TWICE.", -1],
 	["seal_8", "THE DARKNESS", STAFF, Loot.ST_MIGHT, 0.35, "+35% DAMAGE", "BEYOND THE LAST SEAL, NOTHING.", -1],
+	# CL § 48: the ten monsters that had none. Appended after the Seal cards: the keys are what saves store.
+	["bloat", "THE POWDER KEG", STAFF, X_NOVA, 1.0, "+1 NOVA", "DO NOT STAND SO CLOSE.", Bestiary.BLOAT],
+	["coffin", "THE LIGHT SLEEPER", HAT, X_XP, 0.08, "+8% XP", "KNOCK ONCE. IT WAS NEVER ASLEEP.", Bestiary.COFFIN],
+	["guard", "THE SHIELD-BEARER", ROBE, Loot.ST_WARD, 0.08, "8% WARD", "IT ONLY EVER FACED ONE WAY.", Bestiary.GUARD],
+	["cinderling", "THE FIRESTARTER", HAT, Loot.ST_SWIFT, 0.08, "+8% SPEED", "IT RUNS BECAUSE IT BURNS.", Bestiary.CINDERLING],
+	["censor", "THE CENSOR", HAT, Loot.ST_FOCUS, 0.10, "-10% COOLDOWN", "WHAT IT CANNOT READ, IT BURNS.", Bestiary.CENSOR],
+	["hound", "THE PACK", STAFF, Loot.ST_MIGHT, 0.12, "+12% DAMAGE", "ONE HOWLS. THE REST ARE ALREADY BEHIND YOU.", Bestiary.HOUND],
+	["shard", "THE FALLEN STAR", STAFF, X_LUCK, 1.0, "+1 LUCK", "IT REMEMBERS THE SKY AND HOLDS A GRUDGE.", Bestiary.SHARD],
+	["ten_of_swords", "THE TENTH BLADE", STAFF, Loot.ST_MIGHT, 0.15, "+15% DAMAGE", "NINE WERE ENOUGH. IT CAME ANYWAY.", Bestiary.SWORDS],
+	["chandelier", "THE CHANDELIER", ROBE, Loot.ST_VIGOR, 3.0, "+3 HEARTS", "A THOUSAND CANDLES, NONE OF THEM KIND.", Bestiary.CHANDELIER],
+	["ghostwriter", "THE GHOST WRITER", HAT, X_REDRAW, 1.0, "+1 REDRAW", "EVERY WORD OF THIS WAS ITS IDEA.", Bestiary.GHOSTWRITER],
 ]
+
 const C_ENEMY := 7
 
 
@@ -119,5 +139,25 @@ static func socket_stats(sockets: Array) -> Array:
 		var idx := int(sockets[s])
 		if idx < 0 or idx >= CARDS.size() or socket(idx) != s:
 			continue
-		stats[CARDS[idx][3]] = float(stats[CARDS[idx][3]]) + float(CARDS[idx][4])
+		if int(CARDS[idx][3]) < Loot.STAT_COUNT:
+			stats[CARDS[idx][3]] = float(stats[CARDS[idx][3]]) + float(CARDS[idx][4])
 	return stats
+
+
+## What the socketed cards add that Loot's armour layout has no place for: {"novas", "xp", "luck", "redraws"} (the
+## keys of X_KEYS; xp a fraction, the rest whole counts). A card in the wrong socket counts for nothing.
+static func socket_extras(sockets: Array) -> Dictionary:
+	var out := {"novas": 0, "xp": 0.0, "luck": 0, "redraws": 0}
+	for s: int in range(mini(sockets.size(), SOCKETS)):
+		var idx := int(sockets[s])
+		if idx < 0 or idx >= CARDS.size() or socket(idx) != s or int(CARDS[idx][3]) < Loot.STAT_COUNT:
+			continue
+		var k: String = X_KEYS[int(CARDS[idx][3]) - Loot.STAT_COUNT]
+		out[k] = out[k] + (float(CARDS[idx][4]) if k == "xp" else int(CARDS[idx][4]))
+	return out
+
+
+## Card `idx`'s bonus in short words when it is one of the card-only stats, "" for an armour stat (the hero sheet
+## shows those in its stat table; the extras have no row there, so its small socket box adds this tag).
+static func extras_words(idx: int) -> String:
+	return bonus_text(idx) if idx >= 0 and idx < CARDS.size() and int(CARDS[idx][3]) >= Loot.STAT_COUNT else ""

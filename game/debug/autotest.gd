@@ -71,6 +71,8 @@ const SECOND_STAGE_SHOTS := [0.4, 1.0, 2.0]
 const SECOND_FIRST_SHOTS := [0.15, 0.5]
 ## --class_up's heroes are named as the --heroes shots' heroes of their class (the sheet's hero is the results' hero).
 const CLASS_UP_NAMES := ["MORVANE", "GRAKK", "SYLVANAS", "BRUNA", "ASHEN"]
+var sockets_given: Array[String] = [] # --sockets=bloat,coffin: the --class hero wears these monster cards (Cards keys)
+var album_sel := -1 # --album-sel=N: the album shot opens on card N (every card found)
 var novas_given := 0 # --novas=N: every wizard starts the run with N nova charges (skill mark shots)
 var sheet_hero := 0 # --sheet=N: the --heroes shots end on the sheet of the Nth hero (0 mage, 1 knight, 2 archer, 3 priest)
 var seat_heroes := false # --seat-heroes: the seats hold their heroes (Net.force_heroes), the guests their presets
@@ -288,6 +290,10 @@ func _ready() -> void:
 		if a == "--class_up" or a.begins_with("--class_up="):
 			class_up = true
 			class_up_seats = int(a.split("=")[1]) if a.contains("=") else -1
+		if a.begins_with("--sockets="):
+			sockets_given.assign(a.substr(10).split(",", false))
+		if a.begins_with("--album-sel="):
+			album_sel = int(a.substr(12))
 		if a.begins_with("--novas="):
 			novas_given = int(a.split("=")[1])
 		if a.begins_with("--satchel="):
@@ -399,7 +405,11 @@ func _ready() -> void:
 			[4.0, "@credits_end"], [4.4, "credits_end"]]
 		quit_at = 4.8
 	# --album: open the card album on the title (with a few cards found, in memory only) and shoot it.
-	if "--album" in OS.get_cmdline_user_args():
+	if "--album" in OS.get_cmdline_user_args() and album_sel >= 0: # --album-sel=N: every card found, the cursor walks on
+		shots = [[3.0, "@album"], [3.3, "album"], [4.4, "@album_to_23"], [5.4, "@album_to_28"], [5.7, "album_boss"],
+			[6.6, "@album_to_29"], [7.8, "@album_to_26"], [8.8, "@album_to_7"]]
+		quit_at = 9.4
+	elif "--album" in OS.get_cmdline_user_args():
 		shots.insert(2, [4.1, "@album"])
 		shots.insert(3, [4.35, "album"])
 		shots.insert(4, [4.4, "@menu"])
@@ -462,6 +472,10 @@ func _process(delta: float) -> void:
 				get_viewport().get_texture().get_image().save_png("%s/card_drop.png" % out_dir)
 				print("shot card_drop")
 				break
+	if not sockets_given.is_empty() and cur and "world" in cur and cur.world: # a card film: the first wizard walks onto the card
+		for k: World.Pickup in cur.world.pickups:
+			if k.kind == World.PK_CARD and cur.world.players.has(0):
+				(cur.world.players[0] as World.Player).pos = k.pos
 	if not _card_shot and cur and "_cards" in cur and not cur._cards.is_empty() and cur._cards[0].t > 1.0:
 		_card_shot = true
 		get_viewport().get_texture().get_image().save_png("%s/card.png" % out_dir)
@@ -580,15 +594,23 @@ func _process(delta: float) -> void:
 			ta.act = 1
 			ArenaTalk.start(ta)
 		elif name == "@album":
-			for i: int in [0, 1, 4, 5, 7, 8, 10]:
+			for i: int in ([0, 1, 4, 5, 7, 8, 10] if album_sel < 0 else range(Cards.count())):
 				Save.profile.add_card(i)
 			Save.profile.add_card(5)
 			Save.profile.socket_card(5)
 			Save.profile.socket_card(4)
+			if album_sel >= 0: # the new cards in the sockets
+				Save.profile.socket_card(20)
+				Save.profile.socket_card(29)
+				Save.profile.socket_card(28)
 			var album_title = G.main.current
 			album_title.album.open()
-			album_title.album.sel = 5
+			album_title.album.sel = 5 if album_sel < 0 else album_sel
 			album_title.state = album_title.S.CARDS
+		elif name.begins_with("@album_to_"):
+			var album_now = G.main.current.album
+			album_now.sel = int(name.substr(10))
+			Sfx.play("menu_move")
 		elif name.begins_with("@credits"):
 			var credits_title = G.main.current
 			if name == "@credits":
@@ -627,7 +649,10 @@ func _process(delta: float) -> void:
 				for e: Dictionary in Net.roster:
 					var c := class2_pick if class2_pick >= 0 and int(e.get("slot", 0)) == 1 else class_pick
 					e["cls"] = c
-					e["hero"] = Hero.make(Races.HUMAN, c, 0, "TESTER").to_dict()
+					var hero := Hero.make(Races.HUMAN, c, 0, "TESTER")
+					for k: String in sockets_given:
+						hero.sockets[Cards.socket(Cards.index_of(k))] = k
+					e["hero"] = hero.to_dict()
 			if not satchel_seats.is_empty():
 				_pack_rows()
 			if seats:
@@ -1159,7 +1184,8 @@ func _heroes_step(name: String) -> void:
 				prof.heroes[sheet_hero].level = class_level_pick
 			if class_pick >= 0: # --class= with --heroes: the sheet's hero is of that class (the presets hold no paladin)
 				prof.heroes[sheet_hero].cls = class_pick
-			prof.heroes[sheet_hero].sockets[Cards.socket(4)] = Cards.key(4)
+			for c: int in [29, 20, 28]: # THE GHOST WRITER, THE POWDER KEG, THE CHANDELIER
+				prof.heroes[sheet_hero].sockets[Cards.socket(c)] = Cards.key(c)
 			ro.sheet.open(prof, sheet_hero)
 			ro.sheet.sel = 2
 
@@ -1350,10 +1376,9 @@ func _shop_step(name: String) -> void:
 			view.shop_open = false
 			prof.unlocks["satchel"] = 2
 			var h: Hero = prof.heroes[0]
-			prof.add_card(4)
-			h.sockets[Cards.socket(4)] = Cards.key(4)
-			prof.add_card(8)
-			h.sockets[Cards.socket(8)] = Cards.key(8)
+			for c: int in [23, 22, 26]: # THE FIRESTARTER (painted), THE SHIELD-BEARER, THE FALLEN STAR
+				prof.add_card(c)
+				h.sockets[Cards.socket(c)] = Cards.key(c)
 			prof.give_pocket(0, {"kind": Hero.POCKET_ARMOR, "key": "ward", "tier": Loot.LEGENDARY})
 			prof.give_pocket(0, {"kind": Hero.POCKET_PROV, "key": "elixir", "tier": Loot.COMMON})
 			prof.keepsakes = ["swift", "focus"]

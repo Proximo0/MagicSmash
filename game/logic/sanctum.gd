@@ -60,6 +60,8 @@ const POT_CRYSTAL := 0.35
 const DECK_COST := 1500
 const LICH_WEIGHT := 5.0
 const CARD_WEIGHT := 10.0
+## The boss cards: half the odds of the others in a pot or a sealed deck (CL § 48).
+const RARE_CARDS := ["lich", "chandelier", "ghostwriter"]
 ## The wishing well: a crystal in, a fortune out, and now and then the well pays back.
 const WELL_PAYOUT := 0.08
 const WELL_CRYSTALS := 12
@@ -233,11 +235,11 @@ static func owned_cards(prof: Profile) -> Array[int]:
 	return out
 
 
-## A card's weight in roll_card: none for a Seal card (no monster drops it), the Lich card far rarer.
+## A card's weight in roll_card: none for a Seal card (no monster drops it), a boss's card (RARE_CARDS) half as likely.
 static func _card_weight(i: int) -> float:
 	if Cards.enemy(i) < 0:
 		return 0.0
-	return LICH_WEIGHT if Cards.key(i) == "lich" else CARD_WEIGHT
+	return LICH_WEIGHT if RARE_CARDS.has(Cards.key(i)) else CARD_WEIGHT
 
 
 ## What toss number `wishes` (counting this one) pays: the ninth wish's 30 crystals only the first time the secret is

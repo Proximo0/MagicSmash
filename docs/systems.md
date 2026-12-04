@@ -153,7 +153,7 @@ How each system works: read only the section for the system you touch (`grep -n 
     "card_kind", drawn last so every older key keeps its value): `WorldDrops.run_card` picks uniformly from
     `run_card_choices`, every monster card whose kind the run's horde spawns before the Archlich (a `Bestiary.HORDE`
     row unlocked by then, or a kind in `WorldDrops.SPAWNED_FROM`: the DROPLET with its slime) plus the final boss's
-    card (the Seal's card under a Seal, THE LICH otherwise). It drops from the first kill of that kind at or after
+    card (the Seal's card under a Seal, THE LICH otherwise) and the two act bosses' cards (THE CHANDELIER, THE GHOST WRITER: `Cards.for_enemy` of each boss kind). It drops from the first kill of that kind at or after
     its moment (`Cards.run_card` maps a kill to the card it stands for; the Archlich's kill for its card), or, for
     `card_run_urn` 0.15 of card runs, waits in the first urn broken at or after it (the urn_card secret), with the
     same kind. `World.apply_meta`'s "urn_card" (bool) makes the run such an urn card run: `Profile.bonuses()` sends
@@ -165,8 +165,9 @@ How each system works: read only the section for the system you touch (`grep -n 
     card (`Profile.finish_run`). The Sanctum: a pot holds a card at `Sanctum.POT_CARD` 0.001, a sealed deck costs
     `Sanctum.DECK_COST` 1500 crystals and draws only monster cards the player lacks while any remain
     (`Sanctum.roll_card(r, Sanctum.owned_cards(prof))`; plain weights once she owns them all; pots never pass the
-    list). THE LICH weighs `Sanctum.LICH_WEIGHT` 5 against `CARD_WEIGHT` 10 for each other monster card. THE FULL
-    DECK (ALL_CARDS) counts monster cards only (`Cards.monster_count`, 12; the party's "monster_cards").
+    list). THE LICH, THE CHANDELIER and THE GHOST WRITER weigh `Sanctum.LICH_WEIGHT` 5 (`Sanctum.RARE_CARDS`) against
+    `CARD_WEIGHT` 10 for each other monster card. THE FULL
+    DECK (ALL_CARDS) counts monster cards only (`Cards.monster_count`, 22; the party's "monster_cards").
   - An away human (her seat `ai` and `away`) keeps her loot: `WorldApprentices.may_take` and `payee` treat her seat
     as a human's (`is_human_seat`) and THE EMPEROR pays every human seat (`human_seats`); `World.humans()` still
     leaves her out, and her damage and XP shares stay an apprentice's.
@@ -223,6 +224,16 @@ How each system works: read only the section for the system you touch (`grep -n 
   - Socketed cards count once (job A1): `Profile.bonuses()` has no "armor"; a hero's sockets reach a run only
     through her own `World.apply_hero` (`Hero.stats`), so a +1 HEART card gives its hero +1 and other seats none.
     The career tool and the playtest's `--profile` seat the same way.
+  - Four cards carry a stat no card had (CL § 48), kept out of `Loot`'s stat layout: `Cards.X_NOVA/X_XP/X_LUCK/X_REDRAW`
+    sit in a row's stat column after `Loot.STAT_COUNT`, `Cards.socket_stats` skips them and `Cards.socket_extras`
+    sums them. `World.apply_hero` hands them out: +1 nova (`p.bombs`), +1 redraw (`p.redraws`), +8% XP
+    (`Player.card_xp`, read by `WorldDrops._collect` beside `meta_xp`); chest luck is `Hero.luck()`. The hero sheet's
+    socket box shows them as a green tag (`Cards.extras_words`); the album, the satchel box and the info line use the
+    card's `bonus_text`.
+  - The album (`CardAlbum.layout`) lists the 22 monster cards first with no gap (two pages), then the 8 Seal cards on
+    a page of their own, whatever their card index. A card face is the painting when `assets/art/cards/monsters/<key>.png`
+    exists, else the frame round the monster's sprite (`MonsterCard.face_texture`: the code sprite of the first twelve
+    kinds, the still picture `enemy_<key>`/`boss_<key>` of the other ten; a boss too big is drawn at half size).
   - Damaged saves (job A1): a file that parses but holds a wrong type (a list, map or null where a number is read,
     a non-bool where a bool is read: `Profile.profile_types_ok`, `Settings.settings_types_ok`) makes `from_dict`
     return null, and `Save.read_converted` treats that like text that does not parse: kept aside as .bad, the

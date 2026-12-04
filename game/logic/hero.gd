@@ -171,9 +171,9 @@ func stats() -> Array:
 	return out
 
 
-## Chest luck from FORTUNE.
+## Chest luck from FORTUNE, and from a socketed card that gives it (Cards.socket_extras).
 func luck() -> float:
-	return sheet_points()[Loot.ST_GREED] * LUCK_PER_FORTUNE
+	return sheet_points()[Loot.ST_GREED] * LUCK_PER_FORTUNE + float(Cards.socket_extras(socket_indices()).luck)
 
 
 ## The weapon this hero fights with (World.SP_*).
