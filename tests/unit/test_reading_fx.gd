@@ -560,14 +560,14 @@ func test_every_show_plays() -> void:
 	_free_arena(a)
 
 
-## TEN OF WANDS sets 5 and 2 on the first step: no "A FOURTH SLOT OPENS" banner; the first boss's 4 and 4 still has it.
+## TEN OF WANDS sets 5 and 2 on the first step: no "THE FOURTH SLOTS OPEN" banner; the first boss's 4 and 4 still has it.
 func test_ten_of_wands_slots_bring_no_fourth_slot_banner() -> void:
 	var a := _arena([0], "r_wands_10")
 	ArenaEvents._handle_events(a, [[World.EV_SLOTS, 0, 0, 5, 2]])
 	assert_eq(a.banner.t, 0.0, "no banner for TEN OF WANDS's slots")
 	assert_true(a._banner_queue.is_empty())
 	ArenaEvents._handle_events(a, [[World.EV_SLOTS, 0, 0, Upgrades.SLOTS_LATE.x, Upgrades.SLOTS_LATE.y]])
-	assert_eq(a.banner.text, "A FOURTH SLOT OPENS", "the first boss's slots still say so")
+	assert_eq(a.banner.text, "THE FOURTH SLOTS OPEN", "the first boss's slots still say so")
 	_free_arena(a)
 
 

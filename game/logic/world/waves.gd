@@ -176,13 +176,15 @@ static func _spot_near_party(w: World, min_dist: float, max_dist: float, margin:
 
 
 ## The next group or formation (Bestiary.roll_group): [layout, [[type, count], ...]]; from TEN OF SWORDS's minute a
-## share of the rolls is a group of its foes (_swords_group) first.
-static func _roll_group(w: World) -> Array:
+## share of the rolls is a group of its foes (_swords_group) first. The mix is the horde's at `mix_at` run seconds
+## (now, or Overtime's: the Archlich's fall, World.ot_from).
+static func _roll_group(w: World, mix_at: float = -1.0) -> Array:
 	if w.read_swords_from > 0.0 and w.wave_time >= w.read_swords_from:
 		var swords := _swords_group(w)
 		if not swords.is_empty():
 			return swords
-	var rolled: Array = Bestiary.roll_group(w.rng, w.wave_time, Lore.act_of(w.wave - 1), _fielded(w), w.players.size(), _boss_coming(w),
+	var at := w.wave_time if mix_at < 0.0 else mix_at
+	var rolled: Array = Bestiary.roll_group(w.rng, at, Lore.act_of(w.wave - 1), _fielded(w), w.players.size(), _boss_coming(w),
 		Bestiary.FORMATIONS, w.tune.new_kinds)
 	if w.seal_group != 1.0: # LEGION: bigger groups
 		for part: Array in rolled[1]:
@@ -321,7 +323,39 @@ static func _process_spawns(w: World) -> void:
 ## per minute and a share per extra wizard.
 static func _hp_scale(w: World) -> float:
 	return w.tune.enemy_hp_mul * w.seal_hp * (1.0 + w.tune.enemy_hp_per_min * (w.wave - 1)) * pow(w.tune.enemy_hp_growth, w.wave - 1) \
-		* (1.0 + w.tune.enemy_hp_per_player * (w.party_weight() - 1.0))
+		* (1.0 + w.tune.enemy_hp_per_player * (w.party_weight() - 1.0)) * WorldOvertime.hp_mul(w)
+
+
+## Overtime's horde (WorldOvertime._tick, in place of _direct_horde): the mix and group sizes the horde had when the
+## Archlich fell (World.ot_from, act III's column), its budget rate then times the step's WorldOvertime.horde_mul, an
+## elite every tune.ot_elite_every s, and no boss (the run's minutes stand, so nothing on the schedule comes). The
+## run's Reading rules it as it rules the run's horde: SEVEN OF SWORDS's elites, TEN OF SWORDS's foes (_roll_group).
+static func _overtime_horde(w: World, dt: float) -> void:
+	w.ot_elite_t += dt * w.read_elite_rate # SEVEN OF SWORDS: twice as often
+	if w.ot_elite_t >= w.tune.ot_elite_every:
+		w.ot_elite_t -= w.tune.ot_elite_every
+		_spawn_elite(w, true)
+		if w.read_elite_rate != 1.0:
+			w.record.use(w.reading)
+	if w.enemies.size() + w.spawn_queue.size() >= w.enemy_cap(): # LEGION
+		return
+	w.horde_budget += (w.tune.horde_rate_base + w.tune.horde_rate_per_min * w.ot_from / 60.0) * w.pscale() * w.seal_horde \
+		* WorldOvertime.horde_mul(w) * dt
+	if w._next_group.is_empty():
+		w._next_group = _roll_group(w, w.ot_from)
+	var parts: Array = w._next_group[1]
+	if Bestiary.needs_check(parts) and not Bestiary.trim(parts, _fielded(w), w.players.size(), false):
+		w._next_group = []
+		return
+	var cost := 0.0
+	for part: Array in parts:
+		cost += float(Bestiary.horde_row(part[0])[Bestiary.H_COST]) * int(part[1])
+	if w.horde_budget >= cost:
+		w.horde_budget -= cost
+		_queue_rolled(w, w._next_group)
+		_sort_queue(w)
+		w._next_group = []
+		w.record.use("overtime") # the horde returns under Overtime's step
 
 
 static func spawn_enemy(w: World, type: int, door: int, at: Variant = null) -> World.Enemy:

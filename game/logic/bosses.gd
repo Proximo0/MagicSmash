@@ -31,6 +31,21 @@ const ARCH_ASCEND := 0.75
 const ARCH_PAGE := 0.35
 ## A boss with no phase table of its own turns at half health.
 const PHASE_AT := 0.5
+## The boss phase rewards (docs/content_list.md § 49): a gift for the table as a boss turns a phase (give_gifts).
+## GIFT_POTION heals as a potion does (World.seal_potion_heal: FAMINE's one), GIFT_NOVA is one more nova charge. A gift
+## leaves the boss (EV_GIFT at it: a = the wizard's slot, b = kind + GIFT_MOMENT x the moment), flies tune.gift_flight
+## s (World.gifts) and lands on her (EV_GIFT at her, b + GIFT_LANDS), where it acts and credits its moment's use
+## counter (GIFT_KEYS, the coverage robot's rows).
+const GIFT_POTION := 0
+const GIFT_NOVA := 1
+const GIFT_LANDS := 8
+const GIFT_MOMENT := 16
+## The moments: THE BONE CHANDELIER turns to THE WHEEL, THE GHOST WRITER turns her page, THE ARCHLICH turns THE
+## NINTH PAGE. GIFT_KEYS by moment.
+const AT_WHEEL := 0
+const AT_PAGE := 1
+const AT_NINTH := 2
+const GIFT_KEYS: Array[String] = ["gift_wheel", "gift_page", "gift_ninth"]
 
 
 ## The schedule from the Tuning: a visit every boss_every_min minutes before run_minutes (the ACT_KINDS in order,
@@ -479,3 +494,48 @@ static func _pay_floor_cards(w: World, slot: int) -> void:
 			return
 		k.life = -1.0
 		WorldDrops._collect(w, who, k)
+
+
+# ======================================================== PHASE GIFTS ===
+
+## Boss `e` turns a phase at `moment` and gives the table a gift of `kind` (World.gifts rows: [seconds left, slot,
+## kind, moment]): a potion to each standing wizard, none while THE HIEROPHANT (World.no_potions) or FIVE OF CUPS
+## (World.read_no_potions: no potion at all) holds; a nova charge to every wizard, fallen or not.
+static func give_gifts(w: World, e: World.Enemy, kind: int, moment: int) -> void:
+	if kind == GIFT_POTION and (w.no_potions > 0.0 or w.read_no_potions):
+		return
+	for p: World.Player in w.players.values():
+		if kind == GIFT_POTION and not p.alive:
+			continue
+		w.gifts.append([w.tune.gift_flight, p.slot, kind, moment])
+		w.emit(World.EV_GIFT, e.pos.x, e.pos.y, p.slot, kind + GIFT_MOMENT * moment)
+
+
+## The gifts in flight (World.step, every tick): each lands when its clock runs out.
+static func _update_gifts(w: World, dt: float) -> void:
+	if w.gifts.is_empty():
+		return
+	var flying: Array = []
+	for g: Array in w.gifts:
+		g[0] = float(g[0]) - dt
+		if float(g[0]) > 0.0:
+			flying.append(g)
+		else:
+			_land_gift(w, g)
+	w.gifts = flying
+
+
+## A gift reaches its wizard: a potion heals her (not when she fell while it flew), a charge is one more nova.
+static func _land_gift(w: World, g: Array) -> void:
+	var p: World.Player = w.players.get(int(g[1]))
+	if p == null or w.phase == World.PH_GAMEOVER:
+		return
+	var kind := int(g[2])
+	if kind == GIFT_POTION:
+		if not p.alive:
+			return
+		p.hp = mini(p.max_hp, p.hp + w.seal_potion_heal)
+	else:
+		p.bombs += 1
+	w.record.use(GIFT_KEYS[int(g[3])], p.slot)
+	w.emit(World.EV_GIFT, p.pos.x, p.pos.y, p.slot, kind + GIFT_MOMENT * int(g[3]) + GIFT_LANDS)

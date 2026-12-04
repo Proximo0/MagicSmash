@@ -13,6 +13,9 @@ const V2_TOP_KEYS: Array[String] = ["best_time", "cards", "crystals", "deeds", "
 	"kills_total", "pots_mask", "pots_run", "revives_total", "runs", "seal_best", "seal_prizes", "seal_unlocked",
 	"secrets", "sockets", "talked", "unlocks", "urns", "version", "wins", "wishes"]
 const V2_HERO_KEYS: Array[String] = ["cls", "level", "look", "name", "points", "race", "school", "sockets", "xp"]
+## The keys version 3 added to the profile: the satchel's keepsakes, then Overtime's bests and the Daily Draw's scores
+## (docs/content_list.md § 49, joined with defaults).
+const V3_TOP_KEYS: Array[String] = ["keepsakes", "ot_best", "daily_day", "daily_day_best", "daily_best"]
 
 var _dir := ""
 
@@ -121,7 +124,7 @@ func _old_hero_keys(heroes: Array) -> Array:
 	return out
 
 
-## A version 2 save made here from today's to_dict (version 2, the three keys of version 3 gone) has main's keys
+## A version 2 save made here from today's to_dict (version 2, the keys of version 3 gone) has main's keys
 ## and round-trips: the same keys come back, the satchel empty, and its version 3 write reads back the same.
 func test_a_version_2_save_made_here_round_trips() -> void:
 	var p := _profile(3)
@@ -131,7 +134,8 @@ func test_a_version_2_save_made_here_round_trips() -> void:
 	p.hero = 1
 	var d := _json(p.to_dict())
 	d["version"] = 2
-	d.erase("keepsakes")
+	for k: String in V3_TOP_KEYS:
+		d.erase(k)
 	for hd: Dictionary in d["heroes"]:
 		hd.erase("pockets")
 		hd.erase("keepsake")

@@ -357,3 +357,4 @@ static func _turn(w: World, e: World.Enemy) -> void:
 	e.timer = GAP_2
 	e.contact = 0
 	w.phase_turn(e, TURN_S)
+	Bosses.give_gifts(w, e, Bosses.GIFT_NOVA, Bosses.AT_PAGE) # § 49: a nova charge for each wizard

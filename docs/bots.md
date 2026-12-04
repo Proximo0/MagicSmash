@@ -389,9 +389,13 @@ until the row is **credited** and a second more, or until 40 s of game time.
   play-bot runs for a potion as soon as she is hurt; THE HERMIT (`wisdom`) is dealt at its top level, since at its
   first (x1.15) it raises no gem under 4 XP.
 - Families: `catalog.gd` (the level-up catalog), `readings.gd` (the sixteen Readings, dealt by
-  `World.apply_reading`, unbuilt while in `Readings.UNBUILT`) and `shop.gd` (the shop rows whose Test letters hold a B,
+  `World.apply_reading`, unbuilt while in `Readings.UNBUILT`), `shop.gd` (the shop rows whose Test letters hold a B,
   `start_level` and `favour`: dealt by `World.apply_meta` with the row at level 1 before the first step, a deal after
-  it is an engine error; credited by `shop_<key>`; unbuilt while in `Profile.UNBUILT`). A new family of rows (Seals,
+  it is an engine error; credited by `shop_<key>`; unbuilt while in `Profile.UNBUILT`) and `boss_rewards.gd` (§ 49:
+  `gift_wheel`, `gift_page` and `gift_ninth` stage their boss in view 30 health points above the line it turns at, so
+  the play-bots' own hits turn it, credited as each gift lands on its wizard; `overtime` stages the run as won and in
+  Overtime (`WorldOvertime.stage`), credited as its horde sends a group; `daily` plays a fixed day's Daily Draw
+  (`World.apply_daily`), credited as its doors open). A new family of rows (Seals,
   monster cards, provisions) is one script in `tests/bot/cover/` that extends `family.gd`: `family()`, `keys()`,
   `unbuilt(key)`, `deal(w, p, key)`, `credit(w, p, key)`. The robot and the plan find it by its file. Keys are unique
   across families.

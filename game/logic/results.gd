@@ -72,6 +72,8 @@ var uses_by := {}
 ## (Profile.finish_run); a piece worn from a satchel is no find, so a kept piece is never kept twice. It travels in
 ## to_dict ("finds"), so every LAN machine books its own seats' (docs/content_list.md § 46).
 var finds := {}
+## How far the run's Overtime went (WorldOvertime.record_of): {secs, step, kills, held}; {} when none was played.
+var overtime := {}
 
 ## Damage sources that are not spells (spells use their World.SP_* index).
 const SRC_NOVA := 100
@@ -272,9 +274,12 @@ func to_dict() -> Dictionary:
 	var st := {}
 	for s: int in stats:
 		st[s] = (stats[s] as Dictionary).duplicate()
-	return {"stats": st, "moments": moments.duplicate(true), "ai": ai.duplicate(), "source_damage": source_damage.duplicate(),
+	var out := {"stats": st, "moments": moments.duplicate(true), "ai": ai.duplicate(), "source_damage": source_damage.duplicate(),
 		"slot_source_damage": slot_source_damage.duplicate(true), "fates": fates.duplicate(),
 		"uses": uses.duplicate(), "uses_by": uses_by.duplicate(true), "finds": finds.duplicate(true)}
+	if not overtime.is_empty(): # only a run that played Overtime carries it: any other record is as it was
+		out["overtime"] = overtime.duplicate()
+	return out
 
 
 ## Times `slot` fell this run, and rituals it helped finish.
@@ -365,6 +370,10 @@ static func from_dict(d: Dictionary) -> Results:
 			for f: Variant in row:
 				if find_ok(f):
 					r.add_find(int(s), int(f[0]), int(f[1]))
+	var ot: Variant = d.get("overtime", {})
+	if ot is Dictionary and not (ot as Dictionary).is_empty():
+		r.overtime = {"secs": float(ot.get("secs", 0.0)), "step": int(ot.get("step", 0)), "kills": int(ot.get("kills", 0)),
+			"held": bool(ot.get("held", false))}
 	var ms: Variant = d.get("moments", [])
 	if ms is Array:
 		for m: Variant in ms:

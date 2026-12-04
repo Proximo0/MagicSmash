@@ -76,7 +76,12 @@ const WAVE3_ROWS: Array = [["horde_bone_spear_4p", World.SP_BONE], ["horde_vigil
 	["horde_lodestar_echo_4p", World.SP_ARCANE, 1, true]]
 
 
-func _peak(mixed: bool = false, extra: int = -1, star: int = 0, lode: bool = false) -> Dictionary:
+## The Overtime row (docs/content_list.md § 49, its S letter): the four wizards hold Overtime at its last step, half a
+## minute in (WorldOvertime.stage after a booked win), so its horde, its elites and its health step are on the field.
+const OT_ROW := "horde_overtime_4p"
+
+
+func _peak(mixed: bool = false, extra: int = -1, star: int = 0, lode: bool = false, overtime: bool = false) -> Dictionary:
 	var slots: Array = [0, 1, 2, 3]
 	# Enemies that cannot die keep the arena full, so the cost measured is the cost at the cap.
 	var t := Tuning.new()
@@ -107,6 +112,9 @@ func _peak(mixed: bool = false, extra: int = -1, star: int = 0, lode: bool = fal
 			p.upgrades[Upgrades.PRIESTESS] = 3
 			for sp: int in range(World.SP_FROST + 1, World.SP_RUNE + 1): # a wizard holds four spells at most: three here
 				p.upgrades.erase(Upgrades.weapon_entry(sp))
+	if overtime:
+		WorldOvertime.stage(w, (w.tune.ot_minutes - 0.5) * 60.0)
+		w.take_events()
 	var bots := _bots(slots)
 	for _i: int in range(SETTLE_TICKS):
 		if mixed:
@@ -133,7 +141,8 @@ func _peak(mixed: bool = false, extra: int = -1, star: int = 0, lode: bool = fal
 		by_cpu = by_cpu and c0 >= 0 and c1 >= 0
 		wall = minf(wall, win_wall)
 		us = minf(us, float(c1 - c0) / per if by_cpu else win_wall)
-	return {"us": us if by_cpu else wall, "wall": wall, "by_cpu": by_cpu, "low": low, "rows": rows_low}
+	return {"us": us if by_cpu else wall, "wall": wall, "by_cpu": by_cpu, "low": low, "rows": rows_low,
+		"ot": w.ot_state == WorldOvertime.OT_ON and w.ot_step == int(w.tune.ot_minutes)}
 
 
 ## CPU time this process has used so far, microseconds, or -1 where the OS does not say (anything but Linux; the
@@ -189,6 +198,10 @@ func run() -> Array:
 		rows.append(row(str(r[0]), k.us <= _budget_us() and k.low >= cap / 2,
 			"us_per_step=%.0f %s (budget %.0f, stopwatch %.0f) enemies>=%d of cap %d" % [
 				k.us, "cpu" if k.by_cpu else "stopwatch", _budget_us(), k.wall, k.low, cap]))
+	var ot := _peak(false, -1, 0, false, true)
+	rows.append(row(OT_ROW, ot.us <= _budget_us() and ot.low >= cap / 2 and ot.ot,
+		"us_per_step=%.0f %s (budget %.0f, stopwatch %.0f) enemies>=%d of cap %d overtime_last_step=%s" % [
+			ot.us, "cpu" if ot.by_cpu else "stopwatch", _budget_us(), ot.wall, ot.low, cap, ot.ot]))
 	for n: int in [2]:
 		var slots: Array = range(n)
 		var s := _survive(slots)

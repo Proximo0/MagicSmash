@@ -227,6 +227,8 @@ static func _arch_turn(w: World, e: World.Enemy, ph: int) -> void:
 	else:
 		w.boss_meter = 0.0 # the first LAST CANDLE as the page turns
 		w.phase_turn(e, PAGE_TURN)
+		WorldPlayers.raise_fallen(w, -1) # § 49: the fallen rise, then a nova charge for each wizard
+		Bosses.give_gifts(w, e, Bosses.GIFT_NOVA, Bosses.AT_NINTH)
 
 
 ## COMETFALL: COMETS heavy blasts that leave fire, one on each aimed wizard and the rest near the party.

@@ -114,6 +114,7 @@ Story: kit `docs/lessons/ops_board.md`.
 - `balance.yml`'s first run: every play job that finished (24) failed after playing, no row written. GitHub's `shell: bash` is `bash -e -o pipefail`, so `err=$(grep SCRIPT ERROR ...)` finding nothing (the good case) ended the step ⇒ a step that greps for lines that may be absent starts with `set +e`; run every `run:` block locally under `bash --noprofile --norc -e -o pipefail` with fakes before the first dispatch.
 - `gh run download` from the cloud session: 403 on the artifact blob host (the proxy blocks it) ⇒ a workflow prints the rows a tool needs into a job's log (`BALROW`) and the tool reads them with `gh api .../jobs/<id>/logs`.
 - Bot shard stalled silently once the run's scene was swapped (no error, a core at 100%): a freed node reads as `null`, so its `if _arena == null: return` guard held forever ⇒ a shard that leaves the arena reads `G.main.current` each tick and keeps its own started flag.
+- A unit test set `w.tune.enemy_cap` on a World built with the shared Tuning (`World.new(slots, seed)` takes `Tuning.shared()`): the tests after it in that process read the changed number (job B1) ⇒ a test that sets `w.tune.*` builds its World with `Tuning.new()` (`World.new(slots, seed, Tuning.new())`); the shared one stays as every test reads it.
 
 ## Rendering and art
 - GPU glitch blamed on a guess ⇒ sample screenshot pixels, reproduce; else ship toggles.

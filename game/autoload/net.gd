@@ -32,10 +32,11 @@ var seat_heroes := {}
 var force_heroes := false
 ## The wizards of this session's apprentices, kept across runs: start_offline and host_game seat them again.
 var kept_apprentices: Array[int] = []
-## Events a LAN client must not lose (they end the run, change saved data, or say once what a satchel holds and when
-## its ELIXIR is drunk): they go by reliable RPC (send_events), never inside the unreliable snapshot.
+## Events a LAN client must not lose (they end the run, change saved data, say once what a satchel holds and when its
+## ELIXIR is drunk, or turn Overtime: its offer, seat 1's answer, its omens, THE TOWER HOLDS): they go by reliable RPC
+## (send_events), never inside the unreliable snapshot.
 const RELIABLE_EVENTS: Array[int] = [World.EV_VICTORY, World.EV_RESULTS, World.EV_GAMEOVER, World.EV_CARD, World.EV_CHEST,
-	World.EV_PICK, World.EV_SATCHEL]
+	World.EV_PICK, World.EV_SATCHEL, World.EV_BOOKED, World.EV_OVERTIME]
 ## The roles an apprentice fills, first missing first, and the class that fills each: [Classes.ROLE_*, Classes.*].
 const APPRENTICE_ROLES: Array = [[Classes.ROLE_TANK, Classes.KNIGHT], [Classes.ROLE_HEALER, Classes.PRIEST],
 	[Classes.ROLE_RANGED, Classes.ARCHER], [Classes.ROLE_DAMAGE, Classes.MAGE]]
@@ -50,6 +51,9 @@ var seal := 0
 ## The Reading the host's table kept for the next run (a Readings key, "" for none). The host's only: clients learn
 ## the card from the snapshot header (World.W_READING).
 var reading := ""
+## The Daily Draw the host chose for the next run: the day's key (Daily, the date the menu read), "" for a plain run.
+## It travels with the roster, so every seat books the run as the day's (Profile.finish_run's "daily").
+var daily := ""
 ## The Reading's table while the lobby holds it (ReadingTable; null outside it). The host runs the clock and the
 ## votes; a guest holds a copy, sent whenever something changes and once a second (docs/systems.md, the Reading table).
 var table: ReadingTable = null
@@ -161,6 +165,7 @@ func stop_discovery() -> void:
 
 func shutdown() -> void:
 	table = null
+	daily = "" # a Daily Draw is chosen again in each lobby
 	in_game = false
 	closing = false
 	_close_gen += 1
@@ -700,6 +705,15 @@ func set_seal(level: int) -> void:
 	seal = clampi(level, World.SEAL_EASY, World.SEAL_MAX)
 	_push_roster()
 
+## The host picks the Daily Draw of `key` for the next run (its step is Daily.SEAL), or none with "" or a bad key.
+func set_daily(key: String) -> void:
+	if mode == Mode.CLIENT:
+		return
+	daily = key if Daily.is_key(key) else ""
+	if daily != "":
+		seal = Daily.SEAL
+	_push_roster()
+
 func _push_roster() -> void:
 	if mode != Mode.CLIENT:
 		if not in_game:
@@ -709,7 +723,7 @@ func _push_roster() -> void:
 			kept_apprentices.append(int(r.get("wizard", r.slot)))
 	roster_changed.emit()
 	if mode == Mode.HOST:
-		_sync_roster.rpc(roster, seal)
+		_sync_roster.rpc(roster, seal, daily)
 
 ## A client asks for a seat for one of its devices. The host answers every join: a seat (the roster), or a
 ## refusal (_refused) for another version or snapshot layout, a run already on, or a full table.
@@ -767,15 +781,16 @@ func _request_leave(device: int) -> void:
 	_push_roster()
 
 @rpc("authority", "reliable")
-func _sync_roster(r: Array, s: int) -> void:
+func _sync_roster(r: Array, s: int, d: String = "") -> void:
 	roster = r
 	seal = s
+	daily = d if Daily.is_key(d) else ""
 	roster_changed.emit()
 
 func _on_peer_connected(id: int) -> void:
 	_throttle_off(id)
 	if mode == Mode.HOST and not in_game:
-		_sync_roster.rpc_id(id, roster, seal)
+		_sync_roster.rpc_id(id, roster, seal, daily)
 
 ## ENet's defaults for the throttle's interval and acceleration; the deceleration is set to 0.
 const THROTTLE_INTERVAL_MS := 5000

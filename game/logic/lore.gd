@@ -37,6 +37,21 @@ const MINUTES: Array = [
 	"HE IS COMING",
 ]
 
+## The omen of each minute of Overtime (WorldOvertime; index = its step - 1, step 1 first): its banner says this in place
+## of the minute's number (ArenaOvertime.on_event).
+const OVERTIME_LINES: Array[String] = [
+	"THE HORDE RETURNS",
+	"THE COMET WILL NOT SET",
+	"THE DEAD KEEP COMING",
+	"MORVANE'S ASHES STIR",
+	"THE CANDLES BURN BLACK",
+	"THE BELLS TOLL ON THEIR OWN",
+	"THE STAIR RUNS WITH WAX",
+	"THE STARS FALL LIKE ASH",
+	"THE WALLS BEGIN TO CRACK",
+	"HOLD UNTIL DAWN",
+]
+
 ## [name, subtitle] of each omen, the set-piece horde in the middle of an act (World.OMENS, same order).
 const OMENS: Array = [
 	["THE DEAD ENCIRCLE", "BACK TO BACK, WIZARDS"],
@@ -98,6 +113,11 @@ static func act_subtitle(act: int) -> String:
 static func minute_line(minute: int) -> String:
 	var line: String = MINUTES[clampi(minute, 0, MINUTES.size() - 1)]
 	return line if not line.is_empty() else "HOLD THE TOWER"
+
+
+## The omen of Overtime's step `step` (from 1); past the ladder's ends the nearest one.
+static func overtime_line(step: int) -> String:
+	return OVERTIME_LINES[clampi(step - 1, 0, OVERTIME_LINES.size() - 1)]
 
 
 ## An ending line, picked by the run's seed so every player sees the same one.
