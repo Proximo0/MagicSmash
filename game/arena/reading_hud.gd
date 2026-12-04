@@ -20,14 +20,24 @@ const GOLD_Y := 17.0
 const CHARGE_FLASH := 1.2
 const CHARGE_WHITE := 0.2
 const GOLD_FLASH := 0.9
-## What flies to the panel: a nova star to a charge, a coin to the gold. A flight takes FLY_TIME s, the next of a
-## handful leaves FLY_STAGGER s after; ACE OF PENTACLES throws FLY_COINS; a landing's rays live LAND_LIFE s.
+## What flies to the panel: a nova star to a charge, a coin to the gold, a heart to a heart of her strip. A flight
+## takes FLY_TIME s, the next of a handful leaves FLY_STAGGER s after; ACE OF PENTACLES throws FLY_COINS; a landing's
+## rays live LAND_LIFE s. A big one (a moment's, job R4) starts BIG_SCALE times its size and shrinks to it as it lands,
+## BIG_SLOW times as long on its way, with a glow.
 const FLY_NOVA := 0
 const FLY_COIN := 1
+const FLY_HEART := 2
 const FLY_TIME := 0.55
 const FLY_STAGGER := 0.12
 const FLY_COINS := 5
 const LAND_LIFE := 0.3
+const BIG_SCALE := 3
+const BIG_SLOW := 1.5
+## THREE OF SWORDS on the strip as the run starts: the hearts past the cap flash white, then break in two and fall,
+## CAP_STRIP_LIFE s in all (white for CAP_STRIP_WHITE), the sword after the last heart dropping in over CAP_DROP s.
+const CAP_STRIP_LIFE := 1.8
+const CAP_STRIP_WHITE := 0.45
+const CAP_DROP := 0.25
 ## The plates by the clock: TEN OF SWORDS's count blinks its last seconds.
 const PLATE_URGENT := 5.0
 const CRYSTAL := Color("8bdcff")
@@ -40,11 +50,11 @@ const GOLD_HEART: Array = [[Vector2i(1, 2), Vector2i(4, 2)], [Vector2i(0, 7)], [
 	[Vector2i(2, 3)], [Vector2i(3, 1)]]
 
 
-## A star (FLY_NOVA, to charge `idx`) or a coin (FLY_COIN) leaves `from` (the world) for seat `slot`'s panel after
-## `delay` s.
-static func fly(a: Arena, slot: int, from: Vector2, kind: int, idx: int, delay: float) -> void:
+## A star (FLY_NOVA, to charge `idx`), a coin (FLY_COIN) or a heart (FLY_HEART, to heart `idx`) leaves `from` (the
+## world) for seat `slot`'s panel after `delay` s; `big` for a moment's.
+static func fly(a: Arena, slot: int, from: Vector2, kind: int, idx: int, delay: float, big := false) -> void:
 	(ArenaReadingMarks._state(a).flies as Array).append({"slot": slot, "from": a._on_screen(from), "kind": kind, "idx": idx,
-		"t0": a.time + delay})
+		"t0": a.time + delay, "big": big})
 
 
 ## TEN OF PENTACLES's banner subtitle: the step the run plays (one past SEAL VIII: SEAL VIII+) and its crystals.
@@ -74,7 +84,7 @@ static func draw_hud(a: Arena, ci: CanvasItem) -> void:
 			continue
 		_draw_charge_flash(a, ci, x, p, float((st.charges as Dictionary).get(slot, -99.0)))
 		if int(ArenaReadingMarks.rule(a, "heart_cap", 0)) > 0:
-			_draw_heart_cap(ci, x, p)
+			_draw_heart_cap(ci, x, p, a.time - float((st.cap_strip as Dictionary).get(slot, -99.0)))
 		if int(ArenaReadingMarks.rule(a, "gold_heal", 0)) > 0:
 			_draw_gold_heart(a, ci, x, p, float((st.gold as Dictionary).get(slot, -99.0)))
 	_draw_flies(a, ci, st)
@@ -94,24 +104,34 @@ static func _draw_flies(a: Arena, ci: CanvasItem, st: Dictionary) -> void:
 	var keep: Array = []
 	for f: Dictionary in flies:
 		var t: float = a.time - float(f.t0)
-		var to := _fly_target(a, int(f.slot), int(f.kind), int(f.idx))
-		if t >= FLY_TIME:
-			if int(f.kind) == FLY_NOVA:
+		var kind := int(f.kind)
+		var to := _fly_target(a, int(f.slot), kind, int(f.idx))
+		var big := bool(f.get("big", false))
+		var time := FLY_TIME * (BIG_SLOW if big else 1.0)
+		if t >= time:
+			if kind == FLY_NOVA:
 				(st.charges as Dictionary)[int(f.slot)] = a.time
 				Sfx.play("star", -12.0, 1.4 + 0.1 * int(f.idx))
-			else:
+			elif kind == FLY_COIN:
 				(st.gold as Dictionary)[int(f.slot)] = a.time
 				Sfx.play("coin", -12.0, 1.5)
-			(st.lands as Array).append([to, a.time, int(f.kind)])
+			else:
+				Sfx.play("pickup", -10.0, 1.3 + 0.1 * int(f.idx))
+			(st.lands as Array).append([to, a.time, kind])
 			continue
 		keep.append(f)
 		if t < 0.0:
 			continue
-		var col := ArenaReadingMarks.STEEL if int(f.kind) == FLY_NOVA else ArenaReadingMarks.GOLD
+		var col := ArenaReadingMarks.STEEL if kind == FLY_NOVA else (ArenaReadingMarks.GOLD if kind == FLY_COIN else ArenaReadingMarks.HEART)
+		var u := t / time
 		for n: int in range(3, -1, -1): # its trail first, then itself
-			var at := _fly_at(f.from as Vector2, to, maxf(0.0, t - n * 0.03), int(f.idx)).floor()
+			var at := _fly_at(f.from as Vector2, to, maxf(0.0, t - n * 0.03) / time * FLY_TIME, int(f.idx)).floor()
 			if n > 0:
-				ci.draw_rect(Rect2(at, Vector2(2, 2)), Color(col, 0.55 - 0.15 * n))
+				var tr := 2.0 if not big else 3.0
+				ci.draw_rect(Rect2(at - Vector2(tr, tr) / 2.0, Vector2(tr, tr)), Color(col, 0.55 - 0.15 * n))
+				continue
+			if big:
+				_draw_big_fly(a, ci, at, kind, int(f.slot), clampi(BIG_SCALE - int(u * BIG_SCALE), 1, BIG_SCALE), col)
 				continue
 			Sprites.glow(ci, at + Vector2(1, 1), 6.0, Color(col, 0.6))
 			ci.draw_rect(Rect2(at + Vector2(-1, 0), Vector2(4, 2)), col)
@@ -131,6 +151,32 @@ static func _draw_flies(a: Arena, ci: CanvasItem, st: Dictionary) -> void:
 			ci.draw_rect(Rect2((c + d * (r - 2.0)).floor(), Vector2(1, 1)), col)
 
 
+## A big flight at `at` (its middle), `s` px a pixel of what it carries, in a glow of `col`: her nova's own mark (the
+## class skill's icon, else the HUD's star), a coin, or a heart of her strip.
+static func _draw_big_fly(a: Arena, ci: CanvasItem, at: Vector2, kind: int, slot: int, s: int, col: Color) -> void:
+	Sprites.glow(ci, at, 6.0 + 4.0 * s, Color(col, 0.55))
+	var ink := ArenaReadingMarks.INK
+	match kind:
+		FLY_NOVA:
+			var cls := int((a.vp.get(slot, {}) as Dictionary).get("cls", 0))
+			var tex := Still.icon(Still.skill_icon(Classes.skill(cls)), ArenaHud.SKILL_ICON)
+			var size := Vector2(ArenaHud.SKILL_ICON, ArenaHud.SKILL_ICON) * s
+			ci.draw_rect(Rect2((at - size / 2.0).floor() - Vector2.ONE, size + Vector2(2, 2)), Color(ink, 0.85))
+			if tex != null:
+				ci.draw_texture_rect(tex, Rect2((at - size / 2.0).floor(), size), false)
+			else:
+				for d: Vector2 in [Vector2(0, -2), Vector2(-2, 0), Vector2(0, 0), Vector2(2, 0), Vector2(0, 2)]:
+					ci.draw_rect(Rect2(at.floor() + (d - Vector2.ONE) * s, Vector2(2, 2) * s), ArenaReadingMarks.STEEL)
+		FLY_COIN:
+			var r := 2.5 * s
+			ci.draw_circle(at, r + 1.0, ink)
+			ci.draw_circle(at, r, ArenaReadingMarks.GOLD)
+			ci.draw_circle(at + Vector2(0.6, 0.6) * s, r * 0.45, ArenaReadingMarks.GOLD_DEEP)
+			ci.draw_rect(Rect2((at - Vector2(1, 1) * s).floor(), Vector2(s, s)), Color.WHITE)
+		_:
+			ArenaReadingGlyphs.heart(ci, (at - Vector2(2.5, 2.5) * s).floor(), s, ArenaReadingMarks.HEART)
+
+
 ## A flight's place at `t` s: up from where it left in an arc that leans out to one side (by its number), easing in.
 static func _fly_at(from: Vector2, to: Vector2, t: float, idx: int) -> Vector2:
 	var u := clampf(t / FLY_TIME, 0.0, 1.0)
@@ -145,6 +191,10 @@ static func _fly_target(a: Arena, slot: int, kind: int, idx: int) -> Vector2:
 	var x: float = ArenaHud.PANEL_X[slot] + ArenaHud.PANEL_PAD
 	if kind == FLY_NOVA:
 		return Vector2(x + CHARGES_X + clampi(idx, 0, CHARGES_SHOWN - 1) * CHARGE_STEP + 3.0, HEARTS_Y + 3.0)
+	if kind == FLY_HEART:
+		var most := int((a.vp.get(slot, {}) as Dictionary).get("max_hp", World.BASE_HEARTS))
+		var step := HEART_STEP if most <= World.BASE_HEARTS else 35.0 / most
+		return Vector2(x + floorf(clampi(idx, 0, most - 1) * step) + 2.0, HEARTS_Y + 2.0)
 	return Vector2(_gold_x(int((a.vp.get(slot, {}) as Dictionary).get("gold", 0)), x) - 5.0, GOLD_Y + 3.0)
 
 
@@ -175,9 +225,27 @@ static func _draw_charge_flash(a: Arena, ci: CanvasItem, x: float, p: Dictionary
 
 
 ## THREE OF SWORDS: after her (at most three) hearts a crimson-hilted sword stands point down on a dark edge: the cap.
-static func _draw_heart_cap(ci: CanvasItem, x: float, p: Dictionary) -> void:
-	var at := Vector2(x + floorf(int(p.get("max_hp", 3)) * HEART_STEP), HEARTS_Y - 2.0)
+## `age` s after the cap came (the run's start) the hearts it took flash white over the strip, break in two and fall,
+## and the sword drops in.
+static func _draw_heart_cap(ci: CanvasItem, x: float, p: Dictionary, age: float) -> void:
+	var most := int(p.get("max_hp", 3))
+	var at := Vector2(x + floorf(most * HEART_STEP), HEARTS_Y - 2.0)
 	var ink := ArenaReadingMarks.INK
+	if age >= 0.0 and age < CAP_STRIP_LIFE:
+		for h: int in range(most, maxi(World.BASE_HEARTS, most + 1)):
+			var hx := x + floorf(h * HEART_STEP) + 1.0
+			var white := clampf(1.0 - age / CAP_STRIP_WHITE, 0.0, 1.0)
+			if age < CAP_STRIP_WHITE:
+				ArenaReadingGlyphs.heart(ci, Vector2(hx, HEARTS_Y), 1, Color.WHITE.lerp(ArenaReadingMarks.CRIMSON, 1.0 - white))
+				continue
+			var k := (age - CAP_STRIP_WHITE) / (CAP_STRIP_LIFE - CAP_STRIP_WHITE)
+			var fall := roundf(14.0 * k * k)
+			var c := Color(ArenaReadingMarks.CRIMSON_DARK.lerp(ArenaReadingMarks.CRIMSON, 0.5), 1.0 - k)
+			ci.draw_rect(Rect2(hx - 1.0 - roundf(3.0 * k), HEARTS_Y + 1.0 + fall, 3, 3), c) # its halves, apart and falling
+			ci.draw_rect(Rect2(hx + 3.0 + roundf(3.0 * k), HEARTS_Y + 1.0 + fall, 3, 3), c)
+		if age < CAP_DROP:
+			at.y -= roundf(10.0 * (1.0 - age / CAP_DROP))
+		Sprites.glow(ci, at + Vector2(2, 5), 9.0, Color(ArenaReadingMarks.CRIMSON, 0.6 * (1.0 - age / CAP_STRIP_LIFE)))
 	ci.draw_rect(Rect2(at + Vector2(1, -1), Vector2(3, 3)), ink)
 	ci.draw_rect(Rect2(at + Vector2(-1, 1), Vector2(7, 3)), ink)
 	ci.draw_rect(Rect2(at + Vector2(1, 3), Vector2(3, 7)), ink)

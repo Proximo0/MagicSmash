@@ -198,6 +198,7 @@ func test_words_over_a_wizard_follow_her() -> void:
 	var a := _arena([0, 1], "r_cups_9")
 	var n := ArenaReadingFx.reading_fx_of(a)
 	n.step_looks(ArenaReadingFx.START_AT)
+	n._told["r_cups_9:wish"] = true # the small words (the first time is a moment)
 	ArenaReadingFx.reading_event(a, a.vp[0].pos, Readings.SHOW_WISH, 0)
 	var t: ArenaReadingFx.RfTag = _tags_of(n, 0)[0]
 	assert_eq(t.words, "ARCANA ONLY!")
@@ -217,6 +218,8 @@ func test_ace_of_wands_names_each_spell_over_its_own_wizard_in_turn() -> void:
 	a.vp[0].pos = Vector2(140, 150)
 	a.vp[1].pos = Vector2(150, 172) # under her, a little right: the frame the judges saw
 	var n := ArenaReadingFx.reading_fx_of(a)
+	n._told["r_wands_1:spell0"] = true # the small words (the first time is a moment)
+	n._told["r_wands_1:spell1"] = true
 	ArenaReadingFx.reading_event(a, Vector2.ZERO, Readings.SHOW_SPELL, Vector2i(0, Upgrades.weapon_entry(World.SP_FROST)))
 	ArenaReadingFx.reading_event(a, Vector2.ZERO, Readings.SHOW_SPELL, Vector2i(1, Upgrades.weapon_entry(World.SP_BONE)))
 	_run(n, ArenaReadingFx.START_AT + 0.05)
@@ -246,6 +249,7 @@ func test_a_lifted_tag_settles_back_when_the_crowd_parts() -> void:
 	a.vp[1].pos = Vector2(300, 150)
 	var n := ArenaReadingFx.reading_fx_of(a)
 	n.step_looks(ArenaReadingFx.START_AT)
+	n._told["r_cups_9:wish"] = true # the small words (the first time is a moment)
 	ArenaReadingFx.reading_event(a, a.vp[0].pos, Readings.SHOW_WISH, 0)
 	ArenaReadingFx.reading_event(a, a.vp[1].pos, Readings.SHOW_WISH, 1)
 	_run(n, 0.05)
@@ -269,6 +273,7 @@ func test_words_under_her_feet_go_back_over_her_head() -> void:
 	a.vp[1].pos = Vector2(140, 138) # over her head
 	var n := ArenaReadingFx.reading_fx_of(a)
 	n.step_looks(ArenaReadingFx.START_AT)
+	n._told["r_cups_9:wish"] = true # the small words (the first time is a moment)
 	ArenaReadingFx.reading_event(a, a.vp[0].pos, Readings.SHOW_WISH, 0)
 	_run(n, 0.05)
 	var t0: ArenaReadingFx.RfTag = _tags_of(n, 0)[0]
@@ -292,6 +297,7 @@ func test_words_meeting_at_the_top_never_overprint() -> void:
 	a.vp[1].pos = Vector2(300, 80)
 	var n := ArenaReadingFx.reading_fx_of(a)
 	n.step_looks(ArenaReadingFx.START_AT)
+	n._told["r_cups_9:wish"] = true # the small words (the first time is a moment)
 	ArenaReadingFx.reading_event(a, a.vp[0].pos, Readings.SHOW_WISH, 0)
 	ArenaReadingFx.reading_event(a, a.vp[1].pos, Readings.SHOW_WISH, 1)
 	_run(n, 0.05)
@@ -311,6 +317,7 @@ func test_four_of_wands_bloom_stands_round_the_apprentice() -> void:
 	var a := _arena([0, 1, 2], "r_wands_4")
 	var n := ArenaReadingFx.reading_fx_of(a)
 	n.step_looks(ArenaReadingFx.START_AT)
+	n._told["r_wands_4:join"] = true # the small words (the first time is a moment)
 	ArenaReadingFx.reading_event(a, a.vp[2].pos, Readings.SHOW_JOIN, 2)
 	assert_eq(n._blooms.size(), 1)
 	assert_eq(n.bloom_feet(n._blooms[0]), (a.vp[2].pos as Vector2).floor(), "round her feet")
@@ -339,7 +346,7 @@ func test_four_of_wands_full_table_one_word_and_a_wand_each() -> void:
 	_run(n, ArenaReadingFx.START_AT + ArenaReadingFx.STAGGER * 3.0 + 0.05)
 	var table := _tags_of(n, ArenaReadingFx.TABLE)
 	assert_eq(table.size(), 1, "one word for the table")
-	assert_eq((table[0] as ArenaReadingFx.RfTag).words, "+1 HEART EACH!")
+	assert_eq((table[0] as ArenaReadingFx.RfTag).words, "+1 HEART EACH") # the first time: a band (the small words are the moments' after)
 	for s: int in range(4):
 		assert_eq(_tags_of(n, s).size(), 0, "no word of her own over seat %d" % s)
 	assert_eq(n._hearts.size(), 4, "a heart over each")
@@ -421,6 +428,7 @@ func test_two_of_cups_marks_the_giver() -> void:
 	n.step_looks(ArenaReadingFx.START_AT)
 	n._flights.clear()
 	n._tags.clear()
+	n._told["r_cups_2:bond"] = true # the small words (the first time is a moment)
 	ArenaReadingFx.reading_event(a, a.vp[1].pos, Readings.SHOW_BOND, Vector4(a.vp[0].pos.x, a.vp[0].pos.y - 6.0, 1, 0))
 	var giver := _tags_of(n, 1)
 	assert_eq(giver.size(), 1, "words over the one who gave")
@@ -444,6 +452,7 @@ func test_two_of_cups_giver_off_the_screen_gives_from_the_edge() -> void:
 	n.step_looks(ArenaReadingFx.START_AT)
 	n._flights.clear()
 	n._tags.clear()
+	n._told["r_cups_2:bond"] = true # the small words (the first time is a moment)
 	ArenaReadingFx.reading_event(a, a.vp[1].pos, Readings.SHOW_BOND, Vector4(200, 144, 1, 0))
 	var from := n.flight_from(n._flights[0]) - a.cam
 	assert_true(ArenaHud.arrow_view().grow(1.0).has_point(from), "the heart starts on the screen: %s" % [from])
@@ -480,7 +489,7 @@ func test_five_of_cups_heal_waits_for_the_banner_then_fills_hearts() -> void:
 	assert_eq(n._waves.size(), 1, "the wave once the banner is gone")
 	var said: Array = _tags_of(n, ArenaReadingFx.TABLE)
 	assert_eq(said.size(), 1)
-	assert_eq((said[0] as ArenaReadingFx.RfTag).words, "THE CUPS HEAL ALL!")
+	assert_eq((said[0] as ArenaReadingFx.RfTag).words, "THE CUPS HEAL ALL")
 	assert_eq((said[0] as ArenaReadingFx.RfTag).scale, 2, "large")
 	var fills := {}
 	for f: Array in n._fills:
@@ -500,7 +509,10 @@ func test_five_of_cups_start_shows_its_cups() -> void:
 	var words: Array[String] = []
 	for t: ArenaReadingFx.RfTag in n._tags:
 		words.append(t.words)
-	assert_true(words.has("NO POTIONS!") and words.has("BOSSES HEAL ALL!"), "%s" % [words])
+	assert_true(words.has("NO POTIONS"), "%s" % [words])
+	for t: ArenaReadingFx.RfTag in n._tags:
+		if t.words == "NO POTIONS":
+			assert_true(t.moment and t.sub.contains("HEAL ALL"), "a band, the bosses' healing under it")
 	_free_arena(a)
 
 
@@ -519,7 +531,7 @@ func test_ten_of_wands_racks_over_each_wizard() -> void:
 		assert_true((rack[0] as ArenaReadingFx.RfTag).rack, "of slots")
 	var table := _tags_of(n, ArenaReadingFx.TABLE)
 	assert_eq(table.size(), 1)
-	assert_eq((table[0] as ArenaReadingFx.RfTag).words, "5 SPELLS, 2 ARCANA!")
+	assert_eq((table[0] as ArenaReadingFx.RfTag).words, "5 SPELLS, 2 ARCANA")
 	_free_arena(a)
 
 
