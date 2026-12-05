@@ -1,9 +1,25 @@
 extends Node
 ## Developer harness: `godot --path . -- --autotest[=wave]` plays the game
-## with a bot and saves screenshots to user://shots. Not used in normal play.
+## with a bot and saves screenshots to user://shots. Not used in normal play. The film flags --timeline, --draw= and
+## --quit-after-end= (AutotestFilm, tools/film.sh) ride on it: nothing happens unless one is given.
 
 var t := 0.0
 var shots := []
+## --timeline: one TL line (AutotestFilm.tl_line) on every 5th second of World.time, on every change of boss, bosses
+## slain, fates, phase or win, and on every frame the hit-stop slowed; the line of the game over is the last. Meant
+## for --fixed-fps 60 (without it the frame delta follows the wall clock and the slowed lines mean nothing).
+var timeline := false
+var _tl_next := 0.0
+var _tl_key := ""
+var _tl_done := false
+## --draw=A-B[,C-D...] (World.time seconds) or --draw=none: once the arena shows a run it is visible only inside those
+## windows (and always once the run is over), and the render loop is off while it is hidden (a movie pass writes the
+## same flat picture each hidden frame, quickly). A bad value is told once and plays as none.
+var draw_given := false
+var draw_windows: Array = []
+var _hidden_frames := 0
+## --quit-after-end=SECONDS: the run ends as --quit ends it once the arena's results clock (game_over_t) reaches SECONDS.
+var quit_after_end := -1.0
 var out_dir := ""
 var start_wave := 1
 var _chest_shot := false
@@ -70,7 +86,7 @@ const SECOND_SHOTS := [0.05, 0.15, 0.3, 0.6, 1.0]
 const SECOND_STAGE_SHOTS := [0.4, 1.0, 2.0]
 const SECOND_FIRST_SHOTS := [0.15, 0.5]
 ## --class_up's heroes are named as the --heroes shots' heroes of their class (the sheet's hero is the results' hero).
-const CLASS_UP_NAMES := ["MORVANE", "GRAKK", "SYLVANAS", "BRUNA", "ASHEN"]
+const CLASS_UP_NAMES := ["HESPER", "GRAKK", "ISOLDE", "BRUNA", "ASHEN"]
 var sockets_given: Array[String] = [] # --sockets=bloat,coffin: the --class hero wears these monster cards (Cards keys)
 var album_sel := -1 # --album-sel=N: the album shot opens on card N (every card found)
 var novas_given := 0 # --novas=N: every wizard starts the run with N nova charges (skill mark shots)
@@ -340,6 +356,18 @@ func _ready() -> void:
 			sheet_hero = int(a.split("=")[1])
 		if a.begins_with("--out="):
 			out_dir = a.split("=")[1]
+		if a == "--timeline":
+			timeline = true
+		if a.begins_with("--draw="):
+			var draw_err := AutotestFilm.windows_error(a.substr(7))
+			if not draw_err.is_empty():
+				printerr("autotest: bad --draw=%s: %s" % [a.substr(7), draw_err])
+			draw_given = true
+			draw_windows = AutotestFilm.parse_windows(a.substr(7))
+		if a.begins_with("--quit-after-end="):
+			quit_after_end = AutotestFilm.parse_after_end(a.substr(17))
+			if quit_after_end < 0.0:
+				printerr("autotest: bad --quit-after-end=%s: seconds, digits with at most one '.'" % a.substr(17))
 		if a.begins_with("--art="): # a folder searched first for pictures, laid out like assets/art (art shots)
 			Art.drop_root = a.split("=")[1].rstrip("/") + "/"
 			Art.forget()
@@ -439,6 +467,23 @@ func _process(delta: float) -> void:
 	if perf:
 		_perf_tick()
 	var cur = G.main.current if G.main else null
+	if cur and "world" in cur and cur.world and (timeline or draw_given):
+		var fw: World = cur.world
+		if draw_given: # hide the arena outside the --draw windows; the render loop stays off while it is hidden
+			var shown := AutotestFilm.drawn(draw_windows, fw.time, "game_over" in cur and cur.game_over)
+			if cur is CanvasItem and cur.visible != shown:
+				cur.visible = shown
+				_hidden_frames = 0
+			_hidden_frames = 0 if shown else _hidden_frames + 1
+			RenderingServer.render_loop_enabled = AutotestFilm.render_on(shown, _hidden_frames)
+		var tl_key := AutotestFilm.tl_key(fw)
+		var tl_grid := fw.time >= _tl_next
+		if tl_grid:
+			_tl_next = AutotestFilm.tl_next_at(fw.time)
+		if timeline and not _tl_done and (tl_grid or tl_key != _tl_key or AutotestFilm.slowed(delta)):
+			_tl_key = tl_key
+			print(AutotestFilm.tl_line(t, Engine.get_process_frames() + AutotestFilm.MOVIE_FRAME_OFFSET, fw))
+			_tl_done = fw.phase == World.PH_GAMEOVER
 	if lull_hold and cur and "world" in cur and cur.world:
 		cur.world.lull_left = 20.0
 		for lp: World.Player in cur.world.players.values():
@@ -719,11 +764,13 @@ func _process(delta: float) -> void:
 			print("shot ", name, " fps=", Engine.get_frames_per_second(),
 				" particles=", (G.main.current.fx.parts.size() if "fx" in G.main.current else 0))
 	var stop := _quit_override if _quit_override > 0.0 else quit_at
-	if t > stop - 0.3 and cur and "lull_left" in cur:
+	var run_ended: bool = quit_after_end >= 0.0 and cur != null and "game_over_t" in cur \
+		and AutotestFilm.quit_due(quit_after_end, cur.game_over, cur.game_over_t)
+	if (t > stop - 0.3 or run_ended) and cur and "lull_left" in cur:
 		# Time fallback: a card shot whose state never came is taken anyway, marked as such, so a run always says why.
 		for k: String in _level_seen.keys():
 			_level_shot(k, 0.0, true, true)
-	if t > stop:
+	if t > stop or run_ended:
 		get_tree().quit()
 
 
@@ -1201,8 +1248,8 @@ func _heroes_step(name: String) -> void:
 		"@heroes_near":
 			view.room.pos = Sanctum.THINGS[Sanctum.MIRROR][1] + Vector2(10, 10)
 		"@heroes_roster":
-			prof.heroes = [Hero.make(Races.HUMAN, Classes.MAGE, 1, "MORVANE"), Hero.make(Races.ORC, Classes.KNIGHT, 0, "GRAKK"),
-				Hero.make(Races.ELF, Classes.ARCHER, 0, "SYLVANAS"), Hero.make(Races.DWARF, Classes.PRIEST, 0, "BRUNA")]
+			prof.heroes = [Hero.make(Races.HUMAN, Classes.MAGE, 1, "HESPER"), Hero.make(Races.ORC, Classes.KNIGHT, 0, "GRAKK"),
+				Hero.make(Races.ELF, Classes.ARCHER, 0, "ISOLDE"), Hero.make(Races.DWARF, Classes.PRIEST, 0, "BRUNA")]
 			prof.heroes[0].add_xp(900)
 			prof.heroes[1].add_xp(250)
 			prof.hero = 0
