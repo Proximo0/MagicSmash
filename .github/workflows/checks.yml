@@ -106,9 +106,9 @@ jobs:
           if-no-files-found: ignore
 
   # The land script, the guard and the versions rule test themselves: throwaway repositories, a stub gh, no engine,
-  # no network (docs/agent/land.md). So do the stations' skip rule (tools/station/skip_test.sh, a few seconds), the
-  # reader of their reports (tools/station/read_test.sh, a second) and the comparison of two balance arms
-  # (tools/balance_compare_test.py, a second).
+  # no network (docs/agent/land.md). So do the stations' skip rule (tools/station/skip_test.sh, a few seconds), their
+  # claim of one watching station per clone (tools/station/claim_test.sh, about 45 s), the reader of their reports
+  # (tools/station/read_test.sh, a second) and the comparison of two balance arms (tools/balance_compare_test.py, a second).
   tools:
     name: tools
     runs-on: ubuntu-latest
@@ -120,10 +120,11 @@ jobs:
         run: |
           bash tools/land_test.sh
           bash tools/lint_versions_test.sh
-      - name: Self-tests of the stations' skip rule and of the reader of their reports
+      - name: Self-tests of the stations' skip rule, their claim and the reader of their reports
         shell: bash
         run: |
           bash tools/station/skip_test.sh
+          bash tools/station/claim_test.sh
           bash tools/station/read_test.sh
       - name: Self-test of the comparison of two balance arms (tools/balance_compare.py, no network)
         shell: bash

@@ -396,6 +396,27 @@ keepawake_start() {
   disown 2>/dev/null || true
 }
 keepawake_touch() { [ -f "$STATE.awake" ] && touch "$STATE.awake" 2>/dev/null; return 0; }
+# One watching station per clone. 4 Dec 2026: the Linux PC ran two loops in one clone. Each checked out the newest main
+# under the other's running jobs, so a boss seed parsed files the import had not seen ("Daily" not declared), every bot
+# shard ran twice as slow and hit its limit, and both pushed reports as one machine. The claim ($STATE.claim) holds the
+# watching station's pid; its heartbeat touches it every 10 s (claim_touch). A station that finds it held by another live
+# pid, touched in the last STATION_CLAIM_STALE_MIN minutes (default 5), ends at once (exit 0): its launcher, if it has
+# one, starts it again later, a standby for when the first one dies. An exec restart keeps the pid, so it keeps the
+# claim. After a reboot the pid in the file is dead or the file is old, and the new station takes it.
+claim_holder() {  # prints the pid of another live station holding the claim; nothing when it is free, stale or ours
+  local p; p=$(head -1 "$STATE.claim" 2>/dev/null | tr -cd '0-9')
+  [ -n "$p" ] && [ "$p" != "$$" ] && kill -0 "$p" 2>/dev/null || return 0
+  [ -n "$(find "$STATE.claim" -maxdepth 0 -mmin -"${STATION_CLAIM_STALE_MIN:-5}" 2>/dev/null)" ] && echo "$p"
+  return 0
+}
+station_claim() {  # 0 = this station watches the clone; 1 = another one does (its pid on stdout)
+  local h; h=$(claim_holder); [ -z "$h" ] || { echo "$h"; return 1; }
+  echo "$$" >"$STATE.claim" || return 0
+  sleep "${STATION_CLAIM_SETTLE:-2}"  # two stations that started together: the last writer keeps it, the other sees its pid
+  h=$(claim_holder); [ -z "$h" ] || { echo "$h"; return 1; }
+  return 0
+}
+claim_touch() { [ "$(head -1 "$STATE.claim" 2>/dev/null)" = "$$" ] && touch "$STATE.claim" 2>/dev/null; return 0; }
 hb_pid=""
 heartbeat_start() {
   local station=$$
@@ -407,7 +428,7 @@ heartbeat_start() {
       [ -z "${STATION_HEARTBEAT_LOG:-}" ] || echo "$me $(date +%s)" >>"$STATION_HEARTBEAT_LOG"
       publish "HEARTBEAT machine=$MACHINE time=$(date -u +%Y-%m-%dT%H:%MZ) disk_free_gb=$(q_disk_gb) lanes_busy=$(lanes_busy)/${Q_NLANES:-1}$(q_idle_why)$(q_sac && echo " sac=on")" "$MACHINE-heartbeat.txt" 2>/dev/null
       left="${STATION_HEARTBEAT_SECS:-1800}"
-      while [ "$left" -gt 0 ] && mine; do keepawake_touch; sleep $((left < 10 ? left : 10)); left=$((left - 10)); done
+      while [ "$left" -gt 0 ] && mine; do keepawake_touch; claim_touch; sleep $((left < 10 ? left : 10)); left=$((left - 10)); done
     done
   ) &
   hb_pid=$!
@@ -593,6 +614,9 @@ station_stop() {  # 0 = stopped (the caller exits); 1 = main no longer stops thi
   return 0
 }
 if [ "$watch" = 1 ] && station_stopped && station_stop; then exit 0; fi
+if [ "$watch" = 1 ] && ! other=$(station_claim); then
+  echo "station: another station (pid $other) watches this clone; this one ends"; exit 0
+fi
 
 if [ "$watch" = 1 ]; then
   if [ "$push" = 1 ]; then  # a heartbeat every 30 min, so read.sh can tell a dead machine from a quiet one

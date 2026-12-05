@@ -36,7 +36,9 @@ which the store's bundled SQLite needs). A station without it reports `JOB realm
 1. Git with a shell (Linux: any; Windows: full Git for Windows, whose Git Bash runs these scripts) and Godot 4.7.2;
    set `GODOT` if it is not on PATH.
 2. A clone used by the station only. Push access through a deploy key for this repository (Settings > Deploy keys,
-   allow write), never a personal sign-in.
+   allow write), never a personal sign-in. One watching station per clone: the first holds `<git dir>/station_last.claim`
+   (its pid, touched by its heartbeat), and a second one started in the same clone ends at once with "another station
+   (pid N) watches this clone" (`claim_test.sh`).
    On Windows a portable Git works (PortableGit from git-for-windows, no admin); the Startup folder can start it.
 3. Start the command above at boot or logon (Linux: a systemd user service or `@reboot` in crontab; Windows: Task
    Scheduler, "at log on", running Git Bash). `STATION_NAME` overrides the host name.
