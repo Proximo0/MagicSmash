@@ -79,7 +79,7 @@ const CHEST := Vector2(0, -6)
 const BODY: float = 5.0
 
 ## Pickup worth by World.PK_* (index), before distance and risk.
-const PICKUP_VALUE: Array[float] = [0.5, 1.0, 0.0, 2.0, 2.0, 2.0, 2.0, 1.0, 1.5, 0.8, 3.0, 2.0, 2.5, 3.5, 4.0, 4.0]
+const PICKUP_VALUE: Array[float] = [0.5, 1.0, 0.0, 2.0, 2.0, 2.0, 2.0, 1.0, 1.5, 0.8, 3.0, 2.0, 2.5, 3.5, 4.0, 4.0, 3.5]
 
 ## Level-up pick policy: the first of these the offer contains. Damage and cast rate first, as a player would.
 ## Evolutions first (a spell's first road before its second, in a hand that holds both), then spell weapons (area
@@ -137,6 +137,12 @@ const READ_GOLD_HURT: float = 1.5
 ## ACE OF PENTACLES's shrines: a bot walking onto one slows as it nears (its step over the reaction delay), never below
 ## this share of its pace, so its stop reaches its hands while it stands in the shrine and the hold fills.
 const READ_ARRIVE: float = 0.25
+## The relics that change the best play (docs/content_list.md § 55), read from the World in _sense_from and from the
+## arena's ctx in decide ("relics": the wizard row's P_RELICS, "elite": the nearest elite). CHARON'S OBOL turns gold
+## into nova charges: a coin and a gem are worth x RELIC_GOLD. THE GOLDEN FLEECE gilds a chest beside a slain elite:
+## she aims at the nearest elite in reach before the nearest foe. The others need nothing learnt: MEDUSA'S GAZE acts
+## on a hurt no one seeks, the rest act on hits and kills she makes anyway.
+const RELIC_GOLD: float = 2.0
 
 ## Apprentices (computer wizards that fill a seat; WorldApprentices drives them inside World.step): they decide
 ## every APPRENTICE_TICKS ticks of 60 Hz, all of a World's apprentices on one shared sensing context
@@ -302,6 +308,10 @@ var _read_chest: bool = false
 var _read_gold: bool = false
 var _read_novas: bool = false
 var _read_door: bool = false
+## The relics' asks (RELIC_GOLD above): false without them; the nearest elite in sight while she holds the fleece.
+var _relic_obol: bool = false
+var _relic_fleece: bool = false
+var _elite_at := Vector2.INF
 var _started: bool = false
 
 ## True for an apprentice's brain (make_apprentice): no shrines, its own pickup rules, it answers calls.
@@ -415,6 +425,7 @@ func decide(slot: int, me: Vector2, center: Vector2, time: float, enemies: Array
 		var ev: Array = ctx.get("enemy_vel", [])
 		var er: Array = ctx.get("enemy_r", [])
 		_begin_senses()
+		_relics_from(ctx)
 		for i: int in range(enemies.size()):
 			_sense_enemy(me, enemies[i], ev[i] if i < ev.size() else Vector2.ZERO, float(er[i]) if i < er.size() else 5.0)
 		var sv: Array = ctx.get("shot_vel", [])
@@ -440,6 +451,15 @@ func decide(slot: int, me: Vector2, center: Vector2, time: float, enemies: Array
 			_consider_melee(me)
 		_think(me, time)
 	return _held(time)
+
+
+## The arena's play-bot reads its seat's relics from `ctx` (decide: P_RELICS's bits, the nearest elite), as
+## _sense_from reads them from the World.
+func _relics_from(ctx: Dictionary) -> void:
+	var bits := int(ctx.get("relics", 0))
+	_relic_obol = WorldRelics.bits_level(bits, Loot.RELIC_OBOL) > 0
+	_relic_fleece = WorldRelics.bits_level(bits, Loot.RELIC_FLEECE) > 0
+	_elite_at = ctx.get("elite", Vector2.INF) if _relic_fleece else Vector2.INF
 
 
 ## The arena's play-bot reads its seat's class from `ctx` (decide), as _sense_from reads it from the World: the
@@ -635,6 +655,7 @@ func _begin_senses() -> void:
 	_sn = 0
 	_near = Vector2.INF
 	_nd = INF
+	_elite_at = Vector2.INF
 	if _dir != Vector2.ZERO:
 		_facing = _dir
 	elif _out[2] != 0.0 or _out[3] != 0.0:
@@ -734,10 +755,13 @@ func _pickup_worth(kind: int) -> float:
 	var worth: float = PICKUP_VALUE[kind] if kind >= 0 and kind < PICKUP_VALUE.size() else 0.5
 	if _read_tome and kind == World.PK_TOME_PARTY:
 		worth *= READ_TOME
-	elif _read_chest and (kind == World.PK_CHEST or kind == World.PK_CHEST_RARE or kind == World.PK_CHEST_ULTRA):
+	elif _read_chest and (kind == World.PK_CHEST or kind == World.PK_CHEST_RARE or kind == World.PK_CHEST_ULTRA \
+			or kind == World.PK_CHEST_GILT):
 		worth *= READ_CHEST
 	elif _read_gold and (kind == World.PK_COIN or kind == World.PK_GEM) and not apprentice:
 		worth += READ_GOLD_HURT * float(maxi(0, _max_hp - _hp))
+	if _relic_obol and (kind == World.PK_COIN or kind == World.PK_GEM) and not apprentice:
+		worth *= RELIC_GOLD # CHARON'S OBOL: her gold buys nova charges
 	return worth
 
 
@@ -807,6 +831,8 @@ func _sense_from(w: World, p: World.Player, ctx: Dictionary) -> void:
 	_read_gold = w.read_gold_heal > 0
 	_read_novas = w.read_nova_refill and w.boss == null
 	_read_door = w.read_door_shrine
+	_relic_obol = WorldRelics.power(p, Loot.RELIC_OBOL) > 0.0
+	_relic_fleece = WorldRelics.power(p, Loot.RELIC_FLEECE) > 0.0
 	_mate_hp.clear()
 	_mate_max.clear()
 	_fallen_at = ctx.fallen
@@ -849,6 +875,8 @@ func _sense_from(w: World, p: World.Player, ctx: Dictionary) -> void:
 				if e.dead:
 					continue
 				_sense_enemy(me, e.pos, _enemy_vel(e), e.r)
+				if _relic_fleece and e.elite and e.pos.distance_squared_to(me) < _elite_at.distance_squared_to(me):
+					_elite_at = e.pos # THE GOLDEN FLEECE: the nearest elite
 	# The nearest enemy for aiming may be outside the sensed square.
 	if _nd == INF:
 		var best: float = AIM_RANGE * AIM_RANGE
@@ -1149,6 +1177,8 @@ func _think(me: Vector2, time: float) -> void:
 	var at_boss: bool = _nd > 60.0 or _near == _boss or _melee_r > 0.0
 	if _boss.is_finite() and persona != NOVICE and at_boss and _boss.distance_to(me) < AIM_RANGE:
 		aim = _boss - me
+	elif _relic_fleece and _elite_at.distance_to(me) < AIM_RANGE:
+		aim = _elite_at - me # THE GOLDEN FLEECE: an elite slain may gild a second chest
 	elif _nd < AIM_RANGE:
 		aim = _near - me
 	var go := want

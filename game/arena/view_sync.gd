@@ -82,6 +82,7 @@ static func _apply_snapshot(a: Arena, snap: Dictionary, instant: bool) -> void:
 		p.look = int(pl[i + World.P_LOOK])
 		p.cls_level = int(pl[i + World.P_CLASS_LEVEL])
 		p.keep = int(pl[i + World.P_KEEP]) # her worn keepsake's Loot row, -1 none (ArenaDrawSatchel)
+		p.relics = int(pl[i + World.P_RELICS]) # the relics she holds, 3 bits each (WorldRelics.relic_bits; ArenaRelicView)
 		var draws := int(pl[i + World.P_DRAWS])
 		if draws > int(p.get("draws", 0)):
 			a._tab_flash[slot] = a.time

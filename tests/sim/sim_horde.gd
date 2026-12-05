@@ -81,21 +81,23 @@ const WAVE3_ROWS: Array = [["horde_bone_spear_4p", World.SP_BONE], ["horde_vigil
 const OT_ROW := "horde_overtime_4p"
 
 
-func _peak(mixed: bool = false, extra: int = -1, star: int = 0, lode: bool = false, overtime: bool = false) -> Dictionary:
+func _peak(mixed: bool = false, extra: int = -1, star: int = 0, lode: bool = false, overtime: bool = false, relics: bool = false) -> Dictionary:
 	var slots: Array = [0, 1, 2, 3]
 	# Enemies that cannot die keep the arena full, so the cost measured is the cost at the cap.
 	var t := Tuning.new()
 	t.enemy_hp_per_min = 50.0 # past the tuning range on purpose
+	if relics: # a relic's damage is in foe health, so it would kill them: theirs is off and what runs each step is measured
+		t.relic_mjolnir_dmg = 0.0
+		t.relic_raven_dmg = 0.0
+		t.relic_hydra_dmg = 0.0
+		t.relic_coal_dps = 0.0
 	var w := World.new(slots, SEED, t)
 	w.phase = World.PH_FIGHT
 	w.wave = 12
 	w.wave_time = 11.0 * 60.0
 	var rng := RandomNumberGenerator.new()
 	rng.seed = SEED
-	for i: int in range(int(w.tune.enemy_cap)):
-		var at := Vector2(rng.randf_range(G.ARENA.position.x + 20, G.ARENA.end.x - 20),
-			rng.randf_range(G.ARENA.position.y + 20, G.ARENA.end.y - 20))
-		w.spawn_enemy(MIXED_KINDS[i % MIXED_KINDS.size()] if mixed else [World.GOBLIN, World.BAT, World.SLIME, World.SKELETON][i % 4], 0, at)
+	_top_up(w, rng, mixed)
 	for p: World.Player in w.players.values():
 		p.invuln = 99999.0
 		for sp: int in range(World.SP_RUNE + 1): # the first six spells: the row as it was before wave 3
@@ -112,6 +114,9 @@ func _peak(mixed: bool = false, extra: int = -1, star: int = 0, lode: bool = fal
 			p.upgrades[Upgrades.PRIESTESS] = 3
 			for sp: int in range(World.SP_FROST + 1, World.SP_RUNE + 1): # a wizard holds four spells at most: three here
 				p.upgrades.erase(Upgrades.weapon_entry(sp))
+		if relics: # every relic at ULTRA RARE (CL § 55): the raven dives, the coal's burns tick on the foes that cannot die
+			for r: int in range(Loot.RELIC_COUNT):
+				WorldRelics.give(w, p, Loot.relic_index(r), Loot.ULTRA)
 	if overtime:
 		WorldOvertime.stage(w, (w.tune.ot_minutes - 0.5) * 60.0)
 		w.take_events()
@@ -143,6 +148,17 @@ func _peak(mixed: bool = false, extra: int = -1, star: int = 0, lode: bool = fal
 		us = minf(us, float(c1 - c0) / per if by_cpu else win_wall)
 	return {"us": us if by_cpu else wall, "wall": wall, "by_cpu": by_cpu, "low": low, "rows": rows_low,
 		"ot": w.ot_state == WorldOvertime.OT_ON and w.ot_step == int(w.tune.ot_minutes)}
+
+
+## Fills the arena to Tuning.enemy_cap foes at random spots (MIXED_KINDS when `mixed`, else the four first kinds in
+## turn).
+static func _top_up(w: World, rng: RandomNumberGenerator, mixed: bool) -> void:
+	var i := w.enemies.size()
+	while w.enemies.size() < int(w.tune.enemy_cap):
+		var at := Vector2(rng.randf_range(G.ARENA.position.x + 20, G.ARENA.end.x - 20),
+			rng.randf_range(G.ARENA.position.y + 20, G.ARENA.end.y - 20))
+		w.spawn_enemy(MIXED_KINDS[i % MIXED_KINDS.size()] if mixed else [World.GOBLIN, World.BAT, World.SLIME, World.SKELETON][i % 4], 0, at)
+		i += 1
 
 
 ## CPU time this process has used so far, microseconds, or -1 where the OS does not say (anything but Linux; the
@@ -202,6 +218,11 @@ func run() -> Array:
 	rows.append(row(OT_ROW, ot.us <= _budget_us() and ot.low >= cap / 2 and ot.ot,
 		"us_per_step=%.0f %s (budget %.0f, stopwatch %.0f) enemies>=%d of cap %d overtime_last_step=%s" % [
 			ot.us, "cpu" if ot.by_cpu else "stopwatch", _budget_us(), ot.wall, ot.low, cap, ot.ot]))
+	# Every wizard holds all eight relics at ULTRA RARE (their damage off): the ravens and the burns at the cap.
+	var rel := _peak(false, -1, 0, false, false, true)
+	rows.append(row("horde_relics_4p", rel.us <= _budget_us() and rel.low >= cap / 2,
+		"us_per_step=%.0f %s (budget %.0f, stopwatch %.0f) enemies>=%d of cap %d, all eight relics each" % [
+			rel.us, "cpu" if rel.by_cpu else "stopwatch", _budget_us(), rel.wall, rel.low, cap]))
 	for n: int in [2]:
 		var slots: Array = range(n)
 		var s := _survive(slots)

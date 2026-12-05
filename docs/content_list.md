@@ -1225,3 +1225,26 @@ Added to stage 4's list of pictures (`docs/asset_sources.md` gets a row for each
 
 Words: the three or four words on each new card (in the tables above), sixteen Reading texts, eleven deeds, ten
 card lores, the card reader's lines on pairs. All of it in the pixel font's letters (`PixelFont.GLYPHS`).
+
+## 55. Relics
+
+Chest finds that change how she plays (lead, 4 Dec: Curtis, "it was fun but short and not enough items"). Eight rows
+appended to the chest's table as a new kind, rolled like armour (weight 6 each: about 8 of a solo run's ~20 chests),
+strength by tier (RARITY_MUL), a second copy adding to the first. Each is seen in the room every time it acts; the
+first time each of hers acts in a run a plate names it over her. Kept, booked and made keepsakes as armour is (§ 46).
+
+| Name (code key) | What it does | Obtained / unlocked | Pairs with | Change | Test |
+|---|---|---|---|---|---|
+| MJOLNIR SHARD (`mjolnir`) | Every 12th kill she makes, lightning strikes the nearest foes within 150 px: 2 bolts x her strength, 6 foe health each; strikes earned with no foe near wait (3 at most). Seen: a bolt from the screen's top, a flash, a scorch, thunder | Chests, from the first run | Any kill-fast build | new: `game/logic/loot.gd:69`; `WorldRelics.relic_kill`, `_strike` (`game/logic/world/relics.gd:128`, `:325`); `ArenaRelicView._bolt`; `test_relics.gd`, `test_relic_view.gd` | U B |
+| MEDUSA'S GAZE (`medusa`) | When she loses a heart, every foe within 64 px turns to stone for 3 s x her strength: it cannot move or hurt; a boss is only slowed. Seen: red eyes over her, a gaze ring, grey cracked statues, shards as they wake | Chests | Close-range builds, the hurt that would follow a hit | new: `game/logic/loot.gd:70`; `relic_hurt`, `stone_hold` (`relics.gd:187`, `:212`); `ArenaRelicView._gaze`, `foe_tint`, `draw_coat`; `test_relics.gd`, `test_relic_view.gd` | U B |
+| PROMETHEUS' COAL (`coal`) | Each hit of hers may (20% x strength) set the foe burning: 0.8 foe health a second for 3 s; a killing hit's spark leaps to the nearest foe within 28 px. Seen: a spark, an orange flicker, embers | Chests | Many small hits (bolts, blades) | new: `game/logic/loot.gd:71`; `relic_hit`, `_burn` (`relics.gd:159`, `:417`); `test_relics.gd`, `test_relic_view.gd` | U B |
+| HUGINN'S FEATHER (`raven`) | A raven circles her and every 1.2 s dives at the nearest foe within 120 px: 3 foe health x her strength | Chests | Anything: a steady second weapon | new: `game/logic/loot.gd:72`; `_raven` (`relics.gd:342`); `ArenaRelicView._dive`, `_strike`, `RelicArt.RAVEN_UP/DOWN`; `test_relics.gd`, `test_relic_view.gd` | U B |
+| ANUBIS' SCALES (`anubis`) | Every 40 / strength kills she makes heal a heart (kept waiting while she is full). Seen: a gold ankh rises over her, her HUD hearts ringed in gold | Chests | Long fights; MEDUSA'S GAZE | new: `game/logic/loot.gd:73`; `relic_kill` (`relics.gd:128`); `test_relics.gd`, `test_relic_view.gd` | U B |
+| CHARON'S OBOL (`obol`) | Coins and gems fly to her from twice her reach; each 150 / strength gold she picks up is a nova charge. Seen: a coin flips from her into her HUD's newest nova pip | Chests | MIDAS' PURSE, greed armour, THE TOWER | new: `game/logic/loot.gd:74`; `obol_pull`, `relic_gold` (`relics.gd:249`, `:267`); bots value gold x2; `test_relics.gd`, `test_relic_view.gd` | U B |
+| HYDRA'S TOOTH (`hydra`) | A foe she kills may (15% x strength) burst into 3 fangs that fly out (220 px/s, 0.6 s) and hit the first foe each meets for 3 foe health; at most 32 fangs in flight over every wizard | Chests | Crowds; MJOLNIR SHARD's kills | new: `game/logic/loot.gd:75`; `_burst`, `_fly_fangs` (`relics.gd:374`, `:394`); `test_relics.gd`, `test_relic_view.gd` | U B |
+| GOLDEN FLEECE (`fleece`) | An elite she slays may (25% x strength; ULTRA RARE always) drop a second chest, gilded, that opens RARE or better. Seen: a gold column, GILDED CHEST, a gold chest with a pillar of light. Named GOLDEN FLEECE, not THE GOLDEN FLEECE: the KEEP box holds a name of 100 px at most | Chests | Elite hunting; the bots go for elites with it | new: `game/logic/loot.gd:76`; `relic_kill` (`relics.gd:128`), `World.PK_CHEST_GILT`; bots aim at elites; `test_relics.gd`, `test_relic_view.gd` | U B |
+
+As built (4 Dec): numbers in Tuning's "Relics" group; the wizard row's `P_RELICS`; `World.EV_RELIC` 68; the coverage
+family `relics`; `--autotest --relic=<key>[@tier],...` for films. Holdings are shown on the pause screen (the HUD
+panels have no room for eight icons). See `docs/systems.md` § Relics.
+

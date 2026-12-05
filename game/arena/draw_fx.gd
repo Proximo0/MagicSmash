@@ -44,6 +44,7 @@ static func _pickup_color(a: Arena, k: int) -> Color:
 		World.PK_CARD: return Color("ff4df2")
 		World.PK_CHEST_RARE: return Color("8fe3ff")
 		World.PK_CHEST_ULTRA: return Color("c9a6ff")
+		World.PK_CHEST_GILT: return Color("ffd94d") # THE GOLDEN FLEECE's (CL § 55)
 	return Color.WHITE
 
 

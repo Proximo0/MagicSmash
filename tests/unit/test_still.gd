@@ -252,7 +252,8 @@ func test_skill_stat_step_and_loot_names() -> void:
 	for lv: int in range(Seals.MIN, Seals.MAX + 1):
 		assert_true(names.has(Still.step_icon(lv)), str(lv))
 	var want := ["loot_might", "loot_focus", "loot_swift", "loot_vigor", "loot_ward", "loot_greed", "loot_elixir",
-		"loot_novas", "loot_tome", "loot_insight"]
+		"loot_novas", "loot_tome", "loot_insight", "loot_mjolnir", "loot_medusa", "loot_coal", "loot_raven", "loot_anubis",
+		"loot_obol", "loot_hydra", "loot_fleece"]
 	assert_eq(Loot.count(), want.size())
 	for i: int in want.size():
 		assert_eq(Still.loot_icon(i), want[i])

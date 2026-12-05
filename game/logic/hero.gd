@@ -203,7 +203,7 @@ static func clean_pocket(v: Variant) -> Dictionary:
 	var key: String = d.key
 	match String(d.kind):
 		POCKET_ARMOR:
-			if Loot.is_armor_key(key):
+			if Loot.is_worn_key(key): # armour or a relic
 				return {"kind": POCKET_ARMOR, "key": key, "tier": clampi(int(tier), Loot.COMMON, Loot.LEGENDARY)}
 		POCKET_PROV:
 			if Profile.provision_index(key) >= 0:
@@ -257,7 +257,7 @@ static func from_dict(d: Dictionary) -> Hero:
 				continue
 			h.pockets.append(c)
 	var ks: Variant = d.get("keepsake", "")
-	h.keepsake = ks if ks is String and Loot.is_armor_key(ks) else ""
+	h.keepsake = ks if ks is String and Loot.is_worn_key(ks) else ""
 	return h
 
 

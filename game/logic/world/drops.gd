@@ -314,6 +314,10 @@ static func _update_pickups(w: World, dt: float) -> void:
 			if best >= 0 and vel.length() < pull - drag - drag and bd * Upgrades.magnet_mul(who[best].upgrades) >= reach[best]: k.moon = who[best].slot
 			if best >= 0:
 				vel = (who[best].pos - pos).normalized() * pull
+		elif w.relics_on and (k.kind == World.PK_COIN or k.kind == World.PK_GEM): # CHARON'S OBOL: from twice as far
+			best = WorldRelics.obol_pull(w, k, who, reach)
+			if best >= 0:
+				vel = (who[best].pos - pos).normalized() * pull
 		if vel != Vector2.ZERO:
 			pos += vel * dt
 			k.vel = vel.move_toward(Vector2.ZERO, drag)
@@ -355,7 +359,7 @@ static func _collect(w: World, p: World.Player, k: World.Pickup) -> void:
 		w.gain_xp(p, xp if w.read_xp == 1.0 else _swords_xp(w, p, xp))
 		w.emit(World.EV_PICKUP, k.pos.x, k.pos.y, k.kind, p.slot)
 		return
-	if k.kind == World.PK_CHEST or k.kind == World.PK_CHEST_RARE or k.kind == World.PK_CHEST_ULTRA:
+	if k.kind == World.PK_CHEST or k.kind == World.PK_CHEST_RARE or k.kind == World.PK_CHEST_ULTRA or k.kind == World.PK_CHEST_GILT:
 		_open_chest(w, p, k)
 		return
 	if k.kind == World.PK_CARD:
@@ -377,11 +381,13 @@ static func _collect(w: World, p: World.Player, k: World.Pickup) -> void:
 			p.gold += Loot.GOLD_COIN * greed
 			w.record.add(p.slot, "gold", Loot.GOLD_COIN * greed)
 			_gold_heal(w, p)
+			WorldRelics.relic_gold(w, p, k, Loot.GOLD_COIN * greed)
 		World.PK_GEM:
 			pts = 500
 			p.gold += Loot.GOLD_GEM * greed
 			w.record.add(p.slot, "gold", Loot.GOLD_GEM * greed)
 			_gold_heal(w, p)
+			WorldRelics.relic_gold(w, p, k, Loot.GOLD_GEM * greed)
 		World.PK_POTION:
 			p.hp = mini(p.max_hp, p.hp + w.seal_potion_heal) # FAMINE: one
 		World.PK_TOME_FIRE, World.PK_TOME_FROST, World.PK_TOME_STORM, World.PK_TOME_STAR, World.PK_TOME_RUNE:
@@ -466,7 +472,7 @@ static func wear_armor(p: World.Player, idx: int, tier: int, cap: int = 0) -> vo
 ## the opener's find (Results.add_find: KEEP and the keepsakes, docs/content_list.md § 46).
 static func _open_chest(w: World, p: World.Player, k: World.Pickup) -> void:
 	var tier := Loot.roll_rarity(w.rng, float(k.value + w.meta_luck + w.seal_luck) + p.luck) # the opener's FORTUNE
-	if k.kind == World.PK_CHEST_RARE:
+	if k.kind == World.PK_CHEST_RARE or k.kind == World.PK_CHEST_GILT: # THE GOLDEN FLEECE's too
 		tier = maxi(tier, Loot.RARE)
 	elif k.kind == World.PK_CHEST_ULTRA: # the ULTRA RARE run's chest, the only way to ULTRA RARE (APPRENTICE: none)
 		tier = Loot.ULTRA if w.seal_ultra else Loot.LEGENDARY
@@ -487,8 +493,8 @@ static func _open_chest(w: World, p: World.Player, k: World.Pickup) -> void:
 ## Applies chest item `idx` of `tier` to the wizard who opened it.
 static func _chest_item(w: World, p: World.Player, idx: int, tier: int) -> void:
 	var v := Loot.value(idx, tier)
-	if Loot.kind(idx) == Loot.KIND_ARMOR:
-		wear_armor(p, idx, tier, w.read_heart_cap)
+	if Loot.worn(idx): # armour or a relic (WorldRelics.wear)
+		WorldRelics.wear(w, p, idx, tier, w.read_heart_cap)
 		w.record.add_find(p.slot, idx, tier)
 	else:
 		match Loot.effect(idx):

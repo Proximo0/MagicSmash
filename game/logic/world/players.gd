@@ -317,6 +317,7 @@ static func hurt_player(w: World, p: World.Player, dmg: int) -> void:
 	p.flash = 0.15
 	p.invuln = Classes.hurt_safe(p.cls) * p.safe_mul # STURDY: a dwarf's lasts longer
 	w.emit(World.EV_HURT, p.pos.x, p.pos.y - 6, p.slot, 0)
+	if not p.relics.is_empty(): WorldRelics.relic_hurt(w, p) # MEDUSA'S GAZE
 	if p.hp <= 0:
 		if WorldSatchel.drink_elixir(w, p): # an ELIXIR from her satchel stands her up at full hearts, once
 			return

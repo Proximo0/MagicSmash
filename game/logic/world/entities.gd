@@ -83,6 +83,20 @@ class Player:
 	var echo_n := PackedInt32Array()
 	## AEGIS II (class level 5, WorldPlayers._aegis_tick): s until her shield ends and bursts like a nova; 0: none.
 	var aegis_t := 0.0
+	## Her relics (WorldRelics; docs/content_list.md § 55): each one's strength by Loot.RELIC_* (her copies' RARITY_MUL
+	## added up), empty until she holds one; the relics she has seen act this run (a bit by RELIC_*: EV_RELIC names a
+	## relic the first time); MJOLNIR SHARD's kills towards a strike and the strikes waiting for a foe in reach; ANUBIS'
+	## SCALES's kills towards a heart; CHARON'S OBOL's gold towards a nova charge; HUGINN'S FEATHER's raven: s until it
+	## dives, the foe it dives at and s left of the dive (-1: circling).
+	var relics := PackedFloat32Array()
+	var relic_shown := 0
+	var relic_kills := 0
+	var relic_strikes := 0
+	var relic_heal_kills := 0
+	var relic_gold := 0.0
+	var raven_t := 0.0
+	var raven_foe: Enemy = null
+	var raven_dive := -1.0
 
 class Enemy:
 	var id := 0
@@ -127,6 +141,15 @@ class Enemy:
 	var blade_next := PackedFloat64Array()
 	## The World._tick a LODESTAR bolt last hunted it (the snapshot's STATUS_LOCK while it is this step's or last's).
 	var lock_tick := -10
+	## The relics on it (WorldRelics), laid and lifted with World.ST_STONE and ST_BURNING in `status`: MEDUSA'S GAZE's s
+	## of stone left and the seat whose gaze it was; PROMETHEUS' COAL's burn: s left, damage a second, s to its next
+	## tick and the seat whose coal lit it.
+	var stone_t := 0.0
+	var stone_slot := -1
+	var burn_t := 0.0
+	var burn_dps := 0.0
+	var burn_tick := 0.0
+	var burn_slot := -1
 
 class Shot:
 	var pos := Vector2.ZERO
@@ -196,7 +219,8 @@ class Pickup:
 	var pos := Vector2.ZERO
 	var vel := Vector2.ZERO
 	var life := 10.0
-	var moon := -1 # the seat whose THE MOON began this gem's pull from beyond her plain reach (the magnet credit)
+	## The seat whose THE MOON (an XP gem) or CHARON'S OBOL (a coin, a gem) began its pull from beyond her plain reach.
+	var moon := -1
 
 ## A thing a spell keeps in the World that is neither a shot nor a circle (docs/stage3_brief.md § 4.7). Today every
 ## one is a spirit blade (World.O_BLADE) circling its wizard (WorldCastBlades). The first seven fields are its row of

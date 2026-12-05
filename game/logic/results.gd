@@ -79,6 +79,7 @@ var overtime := {}
 const SRC_NOVA := 100
 const SRC_ORBIT := 101 # retired: an ORBIT lends spirit blades now, whose cuts are SPIRIT BLADES' (WorldCastBlades)
 const SRC_JUSTICE := 102 # JUSTICE's bursts
+const SRC_RELIC := 110 # a relic's own hits (WorldRelics): SRC_RELIC + its Loot.RELIC_*, named as its item
 ## The non-spell sources' names on the damage page.
 const SOURCE_NAMES := {SRC_NOVA: "NOVA", SRC_JUSTICE: "JUSTICE"}
 ## The damage page's rows per wizard, and the smallest share (whole percent) worth a row.
@@ -177,6 +178,8 @@ func damage_rows(slot: int, limit: int = DAMAGE_ROWS) -> Array:
 static func source_name(src: int, cls: int) -> String:
 	if SOURCE_NAMES.has(src):
 		return SOURCE_NAMES[src]
+	if src >= SRC_RELIC and src < SRC_RELIC + Loot.RELIC_COUNT:
+		return Loot.item_name(Loot.relic_index(src - SRC_RELIC))
 	if src < 0 or src >= Spells.STATS.size():
 		return "OTHER"
 	if Classes.weapon_skin(cls, src) != "":
@@ -305,7 +308,7 @@ static func find_ok(v: Variant) -> bool:
 	if not ((item is int or item is float) and (tier is int or tier is float)):
 		return false
 	var i := int(item)
-	return i >= 0 and i < Loot.count() and Loot.kind(i) == Loot.KIND_ARMOR and int(tier) >= Loot.COMMON and int(tier) <= Loot.ULTRA
+	return Loot.worn(i) and int(tier) >= Loot.COMMON and int(tier) <= Loot.ULTRA
 
 
 ## Whether `v` names a seat: a number, or the text of a whole number (a record that went through JSON).

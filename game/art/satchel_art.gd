@@ -118,19 +118,19 @@ const GEM := ["..KKK..", ".KWHMK.", "KWHHMDK", "KHHMMDK", "KHMMMDK", ".KHMDK.", 
 static var _tex := {}
 
 
-## The picture of armour row `idx` (a Loot index) with its top-left at `at`, its material in `col`; false for a row
-## with no map.
+## The picture of armour row `idx` (a Loot index) with its top-left at `at`, its material in `col`; a relic row's own
+## 16 px icon (RelicArt, CL § 55: its tier shows in the frame round it, not in `col`); false for a row with no map.
 static func draw_piece(ci: CanvasItem, idx: int, at: Vector2, col: Color, alpha: float = 1.0) -> bool:
 	var key := Loot.item_key(idx)
 	if not PIECES.has(key):
-		return false
+		return RelicArt.draw_relic(ci, idx, at, alpha)
 	_draw_layers(ci, "piece_" + key, PIECES[key], at, col, alpha)
 	return true
 
 
-## The same with its middle on `mid`.
+## The same with its middle on `mid` (a relic's bigger icon too).
 static func draw_piece_mid(ci: CanvasItem, idx: int, mid: Vector2, col: Color, alpha: float = 1.0) -> bool:
-	return draw_piece(ci, idx, (mid - Vector2(ICON, ICON) / 2.0).floor(), col, alpha)
+	return draw_piece(ci, idx, (mid - Vector2.ONE * RelicArt.icon_px(idx) / 2.0).floor(), col, alpha)
 
 
 ## A provision's flask ("elixir", "novas") with its middle on `mid`; false for any other key.

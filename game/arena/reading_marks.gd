@@ -528,7 +528,8 @@ static func _pickup_marks(a: Arena, ci: CanvasItem, tomes: bool) -> void:
 			Sprites.glow(ci, pos + Vector2(0, -4), 10.0, Color(TOME, 0.25 + 0.15 * pulse))
 			for y: int in range(18):
 				ci.draw_rect(Rect2(pos.x - 1, pos.y - 8 - y, 2, 1), Color(TOME, (0.5 + 0.3 * pulse) * (1.0 - y / 18.0)))
-		elif not tomes and (kind == World.PK_CHEST or kind == World.PK_CHEST_RARE or kind == World.PK_CHEST_ULTRA):
+		elif not tomes and (kind == World.PK_CHEST or kind == World.PK_CHEST_RARE or kind == World.PK_CHEST_ULTRA \
+				or kind == World.PK_CHEST_GILT):
 			var bob := roundf(sin(a.time * 3.0 + pos.x) * 1.5)
 			PixelFont.draw_centered(ci, "X2", pos.x, pos.y - 26.0 + bob, X2_SCALE, GOLD, INK)
 

@@ -469,7 +469,8 @@ static func _draw_entities(a: Arena) -> void:
 			Sprites.draw_mid_r(ci, xp_twinkle if lit else xp_r, pos + Vector2(0, -2))
 			continue
 		var bob := floorf(sin(a.time * 3.0 + pos.x) * 1.5)
-		var chest := kind == World.PK_CHEST or kind == World.PK_CHEST_RARE or kind == World.PK_CHEST_ULTRA
+		var chest := kind == World.PK_CHEST or kind == World.PK_CHEST_RARE or kind == World.PK_CHEST_ULTRA \
+			or kind == World.PK_CHEST_GILT
 		if kind >= World.PK_CARD:
 			_draw_treasure_glow(a, ci, kind, pos)
 		if tome_glows and kind == World.PK_TOME_PARTY:

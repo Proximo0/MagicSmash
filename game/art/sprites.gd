@@ -350,6 +350,9 @@ static func _sp_pickups() -> void:
 		"I": Color("e8dcc0"), "i": Color("8a80a8"), "Y": Color("fff6c0"), "y": Color("b7a98e")})
 	_add("chest_ultra", CHEST, {"K": OUTLINE, "W": Color.WHITE, "H": Color("c9a6ff"), "B": Color("7b4dff"), "b": Color("4b2ab8"),
 		"I": Color("ffd94d"), "i": Color("c48a10"), "Y": Color("fff6c0"), "y": Color("ff4df2")})
+	# THE GOLDEN FLEECE's gilded chest (World.PK_CHEST_GILT, CL § 55): gold all over, white-gold bands, a ruby lock.
+	_add("chest_gilt", CHEST, {"K": OUTLINE, "W": Color("fffbe0"), "H": Color("fff09a"), "B": Color("ffc93d"), "b": Color("b8860b"),
+		"I": Color("fff6c0"), "i": Color("d9a520"), "Y": Color("ff4d6a"), "y": Color("a81d3d")})
 	_add("urn", URN, {"K": OUTLINE, "W": Color("ff9a3c"), "O": Color("c85a1e"), "o": Color("7a2f14"), "i": INK})
 	_add("card", CARD, {"K": OUTLINE, "Y": Color("ffd94d"), "y": Color("c48a10"), "P": Color("3a2a5e"), "M": Color("ff4df2"),
 		"W": Color.WHITE})

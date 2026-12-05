@@ -141,6 +141,34 @@ const FIELDS: Array = [
 	["ot_hp_step", 0.08, 0.0, 1.0, 0.01, "Overtime", "Enemy health each Overtime minute adds: health x (1 + this x the minute)."],
 	["ot_horde_step", 0.05, 0.0, 1.0, 0.01, "Overtime", "Horde budget each Overtime minute adds: budget x (1 + this x the minute)."],
 	["ot_hold", 5.0, 1.0, 20.0, 0.5, "Overtime", "Seconds THE TOWER HOLDS stands on screen before the results."],
+	# The relics (docs/content_list.md § 55, WorldRelics). A relic's strength is the sum of RARITY_MUL over her copies of
+	# it (a COMMON one 1, a RARE 1.5, an EPIC 2, a LEGENDARY 3, an ULTRA RARE 5); "foe health" is the minute's
+	# (WorldWaves._hp_scale: a goblin has 2 of it), so a relic's hits keep pace with the horde.
+	["relic_mjolnir_kills", 12.0, 1.0, 100.0, 1.0, "Relics", "MJOLNIR SHARD: kills a wizard makes for each strike of lightning."],
+	["relic_mjolnir_bolts", 2.0, 0.5, 10.0, 0.5, "Relics", "MJOLNIR SHARD: bolts a strike sends for each point of strength (rounded, at least 1)."],
+	["relic_mjolnir_dmg", 6.0, 0.0, 50.0, 0.5, "Relics", "MJOLNIR SHARD: a bolt's damage, in foe health."],
+	["relic_mjolnir_reach", 150.0, 20.0, 400.0, 10.0, "Relics", "MJOLNIR SHARD: the bolts strike the nearest foes within this many px of her."],
+	["relic_medusa_r", 64.0, 8.0, 200.0, 4.0, "Relics", "MEDUSA'S GAZE: foes within this many px of her turn to stone when she loses a heart."],
+	["relic_medusa_secs", 3.0, 0.5, 20.0, 0.5, "Relics", "MEDUSA'S GAZE: seconds a foe stays stone for each point of strength (a boss is only slowed so long)."],
+	["relic_coal_chance", 0.2, 0.0, 1.0, 0.05, "Relics", "PROMETHEUS' COAL: chance a hit of hers sets a foe burning, for each point of strength (at most 1)."],
+	["relic_coal_secs", 3.0, 0.5, 20.0, 0.5, "Relics", "PROMETHEUS' COAL: seconds a burn lasts (another spark on a burning foe starts it again)."],
+	["relic_coal_dps", 0.8, 0.0, 10.0, 0.1, "Relics", "PROMETHEUS' COAL: a burn's damage a second, in foe health."],
+	["relic_coal_tick", 0.5, 0.1, 2.0, 0.05, "Relics", "PROMETHEUS' COAL: seconds between a burn's ticks."],
+	["relic_coal_leap", 28.0, 0.0, 80.0, 2.0, "Relics", "PROMETHEUS' COAL: a killing hit's spark leaps to the nearest foe this near the one that fell, px."],
+	["relic_raven_every", 1.2, 0.2, 10.0, 0.1, "Relics", "HUGINN'S FEATHER: seconds between the raven's dives."],
+	["relic_raven_reach", 120.0, 20.0, 400.0, 10.0, "Relics", "HUGINN'S FEATHER: the raven dives at the nearest foe within this many px of her."],
+	["relic_raven_dmg", 3.0, 0.0, 50.0, 0.5, "Relics", "HUGINN'S FEATHER: a dive's damage for each point of strength, in foe health."],
+	["relic_raven_flight", 0.15, 0.05, 1.0, 0.05, "Relics", "HUGINN'S FEATHER: seconds a dive takes to reach its foe (the hit lands then)."],
+	["relic_anubis_kills", 40.0, 1.0, 200.0, 1.0, "Relics", "ANUBIS' SCALES: kills for each heart healed, divided by her strength (rounded, at least 1)."],
+	["relic_obol_reach", 2.0, 1.0, 5.0, 0.25, "Relics", "CHARON'S OBOL: coins and gems fly to her from this many times her XP magnet's reach."],
+	["relic_obol_gold", 150.0, 10.0, 1000.0, 10.0, "Relics", "CHARON'S OBOL: gold she picks up for each nova charge, divided by her strength."],
+	["relic_hydra_chance", 0.15, 0.0, 1.0, 0.05, "Relics", "HYDRA'S TOOTH: chance a foe she kills bursts into fangs, for each point of strength (at most 1)."],
+	["relic_hydra_fangs", 3.0, 1.0, 8.0, 1.0, "Relics", "HYDRA'S TOOTH: fangs a burst throws, evenly round."],
+	["relic_hydra_dmg", 3.0, 0.0, 50.0, 0.5, "Relics", "HYDRA'S TOOTH: a fang's damage, in foe health."],
+	["relic_hydra_speed", 220.0, 40.0, 600.0, 10.0, "Relics", "HYDRA'S TOOTH: a fang's speed, px/s."],
+	["relic_hydra_life", 0.6, 0.1, 3.0, 0.05, "Relics", "HYDRA'S TOOTH: seconds a fang flies before it falls."],
+	["relic_hydra_cap", 32.0, 3.0, 400.0, 1.0, "Relics", "HYDRA'S TOOTH: fangs in flight at most, over every wizard: a burst past it throws only what is left, so a chain of kills cannot grow without end."],
+	["relic_fleece_chance", 0.25, 0.0, 1.0, 0.05, "Relics", "GOLDEN FLEECE: chance an elite she slays drops a gilded chest, for each point of strength (at most 1: an ULTRA RARE fleece always)."],
 ]
 
 static var _shared: Tuning = null
@@ -165,6 +193,31 @@ var apprentice_damage: float
 var apprentice_potion_hp: float
 var apprentice_up_time: float
 var seat_silence: float
+var relic_mjolnir_kills: float
+var relic_mjolnir_bolts: float
+var relic_mjolnir_dmg: float
+var relic_mjolnir_reach: float
+var relic_medusa_r: float
+var relic_medusa_secs: float
+var relic_coal_chance: float
+var relic_coal_secs: float
+var relic_coal_dps: float
+var relic_coal_tick: float
+var relic_coal_leap: float
+var relic_raven_every: float
+var relic_raven_reach: float
+var relic_raven_dmg: float
+var relic_raven_flight: float
+var relic_anubis_kills: float
+var relic_obol_reach: float
+var relic_obol_gold: float
+var relic_hydra_chance: float
+var relic_hydra_fangs: float
+var relic_hydra_dmg: float
+var relic_hydra_speed: float
+var relic_hydra_life: float
+var relic_hydra_cap: float
+var relic_fleece_chance: float
 var horde_boss_mul: float
 var rift_share: float
 var rift_warning: float

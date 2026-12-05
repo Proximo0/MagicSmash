@@ -20,6 +20,10 @@ const RARITY_MUL := [1.0, 1.5, 2.0, 3.0, 5.0]
 
 const KIND_ARMOR := 0
 const KIND_CONSUMABLE := 1
+## A relic (docs/content_list.md § 55): a find that changes how she plays, each seen in the room as it acts
+## (WorldRelics). Its effect column is its RELIC_* id, its base value 1: a copy's strength is RARITY_MUL[tier], and a
+## second copy adds to the first (WorldRelics.give). The satchel treats a relic as armour (worn, kept, a keepsake).
+const KIND_RELIC := 2
 
 ## Armor stats a wizard collects for the rest of the run (World adds them up per player).
 const ST_MIGHT := 0 # damage, fraction added
@@ -29,6 +33,17 @@ const ST_VIGOR := 3 # max hearts added
 const ST_WARD := 4 # chance to shrug off a hit
 const ST_GREED := 5 # run gold, fraction added
 const STAT_COUNT := 6
+
+## The relics, by the effect column of their rows (WorldRelics reads each one's strength by this id).
+const RELIC_MJOLNIR := 0 # every so many kills she makes, lightning strikes the nearest foes
+const RELIC_MEDUSA := 1 # when she loses a heart, the foes near her turn to stone (a boss is only slowed)
+const RELIC_COAL := 2 # her hits may set a foe burning
+const RELIC_RAVEN := 3 # a raven circles her and dives at the nearest foe
+const RELIC_ANUBIS := 4 # every so many kills she makes, she heals a heart
+const RELIC_OBOL := 5 # coins and gems fly to her from further off; her gold buys nova charges
+const RELIC_HYDRA := 6 # a foe she kills may burst into fangs
+const RELIC_FLEECE := 7 # an elite she slays may drop a second chest, gilded
+const RELIC_COUNT := 8
 
 ## Consumable effects, used the moment the chest opens.
 const FX_ELIXIR := 0 # heal to full
@@ -50,6 +65,15 @@ const ITEMS: Array = [
 	["novas", "NOVA FLASK", KIND_CONSUMABLE, FX_NOVAS, 1.0, 7.0, false],
 	["tome", "SIBYLLINE BOOK", KIND_CONSUMABLE, FX_TOME, 1.0, 7.0, false],
 	["insight", "EYE OF ODIN", KIND_CONSUMABLE, FX_INSIGHT, 0.5, 6.0, false],
+	# The relics (CL § 55): eight rows of weight 6 (48 of 123), so about two chests in five hold one.
+	["mjolnir", "MJOLNIR SHARD", KIND_RELIC, RELIC_MJOLNIR, 1.0, 6.0, false],
+	["medusa", "MEDUSA'S GAZE", KIND_RELIC, RELIC_MEDUSA, 1.0, 6.0, false],
+	["coal", "PROMETHEUS' COAL", KIND_RELIC, RELIC_COAL, 1.0, 6.0, false],
+	["raven", "HUGINN'S FEATHER", KIND_RELIC, RELIC_RAVEN, 1.0, 6.0, false],
+	["anubis", "ANUBIS' SCALES", KIND_RELIC, RELIC_ANUBIS, 1.0, 6.0, false],
+	["obol", "CHARON'S OBOL", KIND_RELIC, RELIC_OBOL, 1.0, 6.0, false],
+	["hydra", "HYDRA'S TOOTH", KIND_RELIC, RELIC_HYDRA, 1.0, 6.0, false],
+	["fleece", "GOLDEN FLEECE", KIND_RELIC, RELIC_FLEECE, 1.0, 6.0, false],
 ]
 const I_WEIGHT := 5
 const I_FLAT := 6
@@ -77,8 +101,11 @@ static func count() -> int:
 
 
 ## What armour row `idx` gives at `tier`, in words: "+24% DAMAGE", "-7.5% COOLDOWN", "+2 HEARTS" (the KEEP box and the
-## keepsake's line, docs/content_list.md § 46); "" for an index that is no armour row.
+## keepsake's line, docs/content_list.md § 46); a relic row's rule at that tier (relic_words: "3 BOLTS"); "" for any
+## other index.
 static func armor_words(idx: int, tier: int) -> String:
+	if idx >= 0 and idx < ITEMS.size() and kind(idx) == KIND_RELIC:
+		return relic_words(effect(idx), value(idx, clampi(tier, COMMON, ULTRA)))
 	if idx < 0 or idx >= ITEMS.size() or kind(idx) != KIND_ARMOR:
 		return ""
 	var w: Array = STAT_WORDS[effect(idx)]
@@ -104,10 +131,73 @@ static func item_key(idx: int) -> String:
 	return String(ITEMS[idx][0]) if idx >= 0 and idx < ITEMS.size() else ""
 
 
-## True for the key of an armour row (a pocket's piece, a keepsake).
+## True for the key of an armour row.
 static func is_armor_key(key: String) -> bool:
 	var i := index_of(key)
 	return i >= 0 and kind(i) == KIND_ARMOR
+
+
+## True for a row she wears: armour or a relic (a find KEEP offers, a pocket's piece, a keepsake: CL § 46, § 55).
+static func worn(idx: int) -> bool:
+	return idx >= 0 and idx < ITEMS.size() and (kind(idx) == KIND_ARMOR or kind(idx) == KIND_RELIC)
+
+
+## True for the key of a row she wears (worn).
+static func is_worn_key(key: String) -> bool:
+	return worn(index_of(key))
+
+
+## The RELIC_* id of row `idx`, -1 for a row that is no relic.
+static func relic_of(idx: int) -> int:
+	return effect(idx) if idx >= 0 and idx < ITEMS.size() and kind(idx) == KIND_RELIC else -1
+
+
+## The ITEMS index of relic `r` (a RELIC_* id), -1 for none.
+static func relic_index(r: int) -> int:
+	for i: int in range(ITEMS.size()):
+		if kind(i) == KIND_RELIC and effect(i) == r:
+			return i
+	return -1
+
+
+## Relic `r`'s rule at strength `power` (its copies' RARITY_MUL added up), in the KEEP box's words (13 letters at most,
+## beside its picture; a chance in whole percent): the numbers WorldRelics plays with, from `tune` (Tuning.shared()
+## when null).
+static func relic_words(r: int, power: float, tune: Tuning = null) -> String:
+	var t := tune if tune != null else Tuning.shared()
+	match r:
+		RELIC_MJOLNIR:
+			return "%d BOLTS" % relic_bolts(power, t)
+		RELIC_MEDUSA:
+			return "STONE %sS" % _amount(t.relic_medusa_secs * power)
+		RELIC_COAL:
+			return "%d%% IGNITE" % roundi(100.0 * minf(1.0, t.relic_coal_chance * power))
+		RELIC_RAVEN:
+			return "RAVEN X%s" % _amount(power)
+		RELIC_ANUBIS:
+			return "HEAL EVERY %d" % relic_kills_per_heart(power, t)
+		RELIC_OBOL:
+			return "NOVA/%d GOLD" % roundi(t.relic_obol_gold / maxf(power, 0.01))
+		RELIC_HYDRA:
+			return "%d%% FANGS" % roundi(100.0 * minf(1.0, t.relic_hydra_chance * power))
+		RELIC_FLEECE:
+			return "%d%% 2ND CHEST" % roundi(100.0 * minf(1.0, t.relic_fleece_chance * power))
+	return ""
+
+
+## MJOLNIR SHARD: the bolts one strike sends at strength `power` (at least one).
+static func relic_bolts(power: float, t: Tuning) -> int:
+	return maxi(1, roundi(t.relic_mjolnir_bolts * power))
+
+
+## ANUBIS' SCALES: the kills each heart takes at strength `power` (at least one).
+static func relic_kills_per_heart(power: float, t: Tuning) -> int:
+	return maxi(1, roundi(t.relic_anubis_kills / maxf(power, 0.01)))
+
+
+## A number as the words show it: whole when it is whole, else to one place ("4.5").
+static func _amount(v: float) -> String:
+	return ("%d" % roundi(v)) if absf(v - roundf(v)) < 0.01 else ("%.1f" % v)
 
 
 static func item_name(idx: int) -> String:
@@ -209,12 +299,13 @@ static func roll_item(rng: RandomNumberGenerator, tier: int = COMMON) -> int:
 	return last
 
 
-## Item `idx`'s weight in a chest of `tier` (roll_item). At ULTRA RARE only armour has weight: the prismatic chest always
-## holds armour, so every ULTRA RARE find is a keepsake (docs/content_list.md § 46).
+## Item `idx`'s weight in a chest of `tier` (roll_item). At ULTRA RARE only what she wears has weight (armour and the
+## relics): the prismatic chest always holds a piece to wear, so every ULTRA RARE find is a keepsake
+## (docs/content_list.md § 46, § 55).
 static func _item_weight(idx: int, tier: int) -> float:
 	if tier >= LEGENDARY and flat(idx):
 		return 0.0
-	if tier >= ULTRA and kind(idx) != KIND_ARMOR:
+	if tier >= ULTRA and not worn(idx):
 		return 0.0
 	return float(ITEMS[idx][I_WEIGHT])
 

@@ -354,8 +354,8 @@ func test_give_empty_and_wear() -> void:
 
 # -------------------------------------------------------------- the chest --
 
-## The prismatic chest always holds armour: ULTRA rolls only the six armour rows, at their own weights, in one draw;
-## LEGENDARY rolls as it did. Loot.index_of and item_key read the table's key column.
+## The prismatic chest always holds a piece to wear: ULTRA rolls only the six armour rows and the eight relics (CL
+## § 55), at their own weights, in one draw; LEGENDARY rolls as it did. Loot.index_of and item_key read the table's key column.
 func test_ultra_rolls_only_armour() -> void:
 	assert_eq(Loot.index_of("might"), 0)
 	assert_eq(Loot.index_of("tome"), 8)
@@ -369,7 +369,7 @@ func test_ultra_rolls_only_armour() -> void:
 	assert_near(float(Loot.RARITY_MUL[Loot.KEEPSAKE_TIER]), 2.0, 0.0001, "a keepsake counts twice the base")
 	var armor_w := 0.0
 	for i: int in range(Loot.count()):
-		if Loot.kind(i) == Loot.KIND_ARMOR:
+		if Loot.worn(i): # armour or a relic (CL § 55)
 			armor_w += float(Loot.ITEMS[i][Loot.I_WEIGHT])
 	var r := RandomNumberGenerator.new()
 	r.seed = 99
@@ -379,7 +379,7 @@ func test_ultra_rolls_only_armour() -> void:
 	for _i: int in range(n):
 		seen[Loot.roll_item(r, Loot.ULTRA)] += 1
 	for i: int in range(Loot.count()):
-		var want := float(Loot.ITEMS[i][Loot.I_WEIGHT]) / armor_w if Loot.kind(i) == Loot.KIND_ARMOR else 0.0
+		var want := float(Loot.ITEMS[i][Loot.I_WEIGHT]) / armor_w if Loot.worn(i) else 0.0
 		assert_near(float(seen[i]) / n, want, 0.015, Loot.item_name(i) + " at ULTRA RARE")
 	var one := RandomNumberGenerator.new()
 	one.seed = 3

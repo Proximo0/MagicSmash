@@ -38,6 +38,8 @@ static func _update_enemy(w: World, e: World.Enemy, dt: float) -> void:
 		e.hex_t -= dt
 		if e.hex_t <= 0.0:
 			WorldCastHex._lift_hex(e)
+	if e.stone_t > 0.0 and WorldRelics.stone_hold(w, e, dt): # MEDUSA'S GAZE: stone neither moves nor hurts
+		return
 	if e.entering:
 		e.pos += e.enter_dir * maxf(e.spd, 40.0) * dt
 		if G.ARENA.grow(-10).has_point(e.pos):
@@ -226,6 +228,7 @@ static func _damage_enemy(w: World, e: World.Enemy, dmg: float, slot: int, knock
 	var heft := _heft(w, e)
 	e.knock = (e.knock + knock * heft).limit_length(Bestiary.KNOCK_MAX * heft) # shoves add up, but only to a cap
 	w.emit(World.EV_HIT, e.pos.x, e.pos.y - e.r, e.type, slot)
+	if src != null and not src.relics.is_empty(): WorldRelics.relic_hit(w, e, src) # PROMETHEUS' COAL
 	if e.hp <= 0.0:
 		if src != null and w.read_damage != 1.0 and e.hp + dmg - dmg / w.read_damage > 0.0:
 			# THREE OF SWORDS's bite: the hit kills a foe its plain damage would have left; credited, and the arena marks
@@ -261,6 +264,7 @@ static func _kill_enemy(w: World, e: World.Enemy, slot: int) -> void:
 			w.record.use("power", slot) # STRENGTH: credited at her kill, never at a hit
 	w.emit(World.EV_DIE, e.pos.x, e.pos.y - e.r, e.type, slot)
 	WorldCasting._justice(w, e, slot)
+	if p != null and not p.relics.is_empty(): WorldRelics.relic_kill(w, e, p) # the relics her kills wake
 	WorldDrops._drop_xp(w, e.pos, Vector2.from_angle(w.rng.randf() * TAU) * 25.0, Bestiary.KINDS[e.type][Bestiary.K_XP] * (World.ELITE_REWARD if e.elite else 1))
 	WorldDrops._roll_card(w, e)
 	if e.status & World.ST_HEXED:

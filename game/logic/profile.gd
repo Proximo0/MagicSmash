@@ -385,7 +385,7 @@ static func keep_list(finds: Array) -> Array:
 		if not (f is Array and (f as Array).size() == 2):
 			continue
 		var it := [int(f[0]), int(f[1])]
-		if it[0] < 0 or it[0] >= Loot.count() or Loot.kind(it[0]) != Loot.KIND_ARMOR or it[1] >= Loot.ULTRA or out.has(it):
+		if not Loot.worn(it[0]) or it[1] >= Loot.ULTRA or out.has(it): # armour or a relic
 			continue
 		out.append(it)
 	var order: Array = out.duplicate()
@@ -447,7 +447,7 @@ func _book_satchel(record: Results, seats: Dictionary) -> void:
 			hero_at[slot] = hi
 	for slot: int in slots:
 		for f: Array in record.finds_of(slot):
-			if int(f[1]) < Loot.ULTRA or Loot.kind(int(f[0])) != Loot.KIND_ARMOR:
+			if int(f[1]) < Loot.ULTRA or not Loot.worn(int(f[0])):
 				continue
 			var key := Loot.item_key(int(f[0]))
 			keepsakes.append(key)
@@ -1078,7 +1078,7 @@ static func from_dict(d: Dictionary) -> Profile:
 	var ks: Variant = d.get("keepsakes", [])
 	if ks is Array:
 		for k: Variant in ks:
-			if k is String and Loot.is_armor_key(k):
+			if k is String and Loot.is_worn_key(k):
 				p.keepsakes.append(k)
 	var worn := {}
 	for h: Hero in p.heroes:
