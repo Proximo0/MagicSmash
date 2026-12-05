@@ -1,4 +1,3 @@
-2026-12-02T11:19:03Z INFO id=261128000023-2491 kind=shell secs=828 wandsrun key=1b5d80284e08 runs=2 won=2 lost=0 wall_s=828 seeds=705878,705879
 2026-12-02T11:31:16Z INFO id=261128000023-2491 kind=shell secs=467 wandsrun key=1b5d80284e08 runs=2 won=2 lost=0 wall_s=466 seeds=493632,493633
 2026-12-02T11:35:30Z INFO id=261128000023-2491 kind=shell secs=728 wandsrun key=1b5d80284e08 runs=2 won=2 lost=0 wall_s=726 seeds=113201,113202
 2026-12-02T11:42:40Z INFO id=261128000023-2491 kind=shell secs=390 wandsrun key=1b5d80284e08 runs=2 won=2 lost=0 wall_s=390 seeds=758036,758037
@@ -299,3 +298,4 @@
 2026-12-05T09:35:07Z INFO id=261128000023-2491 kind=shell secs=672 wandsrun key=90b0375e7ade runs=2 won=2 lost=0 wall_s=672 seeds=1339,1340
 2026-12-05T09:54:32Z INFO id=261128000023-2491 kind=shell secs=1037 wandsrun key=90b0375e7ade runs=2 won=2 lost=0 wall_s=1035 seeds=10746,10747
 2026-12-05T10:08:31Z INFO id=261128000023-2491 kind=shell secs=721 wandsrun key=90b0375e7ade runs=2 won=2 lost=0 wall_s=721 seeds=474483,474484
+2026-12-05T10:21:46Z INFO id=261128000023-2491 kind=shell secs=718 wandsrun key=90b0375e7ade runs=2 won=2 lost=0 wall_s=717 seeds=409181,409182
