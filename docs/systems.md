@@ -1306,3 +1306,7 @@ the deeds parts of `profile.gd`, `Sanctum.DEEDS` and `sanctum_view.gd`, `results
   HOST HAS VERSION and the host's version. `World.row_widths()` lists the rows; a test builds a real snapshot and checks
   each row against it, and changes each width in turn.
 - Scripted runs keep their flow: no Reading, no press waited for (the turn's wait is bounded), nothing written.
+
+## The arena's draw order and light budget (5 Dec 2026)
+- Back to front: floor and decals, `env_layer`, `env_add` (the rune circles and marks: under every foe), `ent_layer` (pickups, then the crowd with its dark edge), the room's light (`ArenaLighting`), `Fx` (particles, bolts, flashes: additive), `shot_layer` (the shots: over the foes on purpose), the wizards, the enemy shots, the HUD.
+- `LightBudget` (`game/arena/light_budget.gd`) caps overlapping additive light: past a knee each bolt, flash, spark, shot and floor circle keeps `knee / count` of its light, never below its floor (`Fx.BOLT_KNEE`, `FLASH_KNEE`, `SPARK_KNEE`, `ArenaDrawFx.SHOT_KNEE`, `ArenaDrawWorld.RUNE_KNEE`). A calm screen is untouched. `Fx.light_share` (the lowest share) and the shots' share make `ArenaDrawEnemies._edge`: on a busy screen every boss and elite, and up to `EDGE_MAX` plain foes, get a 1 px dark edge (`EnemyView.draw_edge`) and their hit flash is not pure white. Test: `tests/unit/test_light_budget.gd`.

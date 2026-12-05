@@ -190,8 +190,12 @@ static func _draw_shots(a: Arena) -> void:
 	var core := Sprites.region("fx_core_0")
 	var big_core := Sprites.region("fx_core_1")
 	var tick := int(a.time * 12.0)
-	var fire_glow := Color(a.SPELL_COLORS[World.SP_FIRE], 0.4)
-	var frost_glow := Color(a.SPELL_COLORS[World.SP_FROST], 0.3)
+	# The light budget: past SHOT_KNEE shots in the air each one's glow keeps less of its light, never below SHOT_FLOOR.
+	var gs := LightBudget.share(float(a.vs.size()), SHOT_KNEE, SHOT_FLOOR)
+	var ss := lerpf(1.0, gs, SHOT_BODY_KEEP) # the white heads and bodies of the shots keep more of theirs
+	var white := Color(Color.WHITE.lerp(SHOT_CREAM, LightBudget.busy(gs, SHOT_FLOOR)), ss)
+	var fire_glow := Color(a.SPELL_COLORS[World.SP_FIRE], 0.4 * gs)
+	var frost_glow := Color(a.SPELL_COLORS[World.SP_FROST], 0.3 * gs)
 	var star_col: Color = a.SPELL_COLORS[World.SP_STAR]
 	# How crowded LODESTAR's volley is: its glow and glints thin out as the bolts add up, so forty still read as bolts.
 	var lode_n := 0
@@ -208,7 +212,7 @@ static func _draw_shots(a: Arena) -> void:
 			_draw_echo_shot(a, ci, s, lances, bolts, shards, fires, lodes)
 			continue
 		if s.size() > 9 and s[9]: # a VOLLEY II arrow: it blazes gold, whatever it flies as
-			ArenaDrawSkills.draw_volley_arrow(a, ci, p, v)
+			ArenaDrawSkills.draw_volley_arrow(a, ci, p, v, gs)
 			continue
 		match s[0]:
 			World.SP_ARCANE:
@@ -219,27 +223,27 @@ static func _draw_shots(a: Arena) -> void:
 				if int(s[5]) == 2:
 					_draw_lodestar(ci, p, v, col, lodes[d], big_core, tick, crowd)
 					continue
-				Sprites.glow(ci, p, 5.0 if evo else 3.5, Color(col, 0.4))
+				Sprites.glow(ci, p, 5.0 if evo else 3.5, Color(col, 0.4 * gs))
 				Sprites.draw_mid_r(ci, lances[d] if evo else bolts[d], p, col)
-				Sprites.draw_mid_r(ci, bolts[d] if evo else core, p)
+				Sprites.draw_mid_r(ci, bolts[d] if evo else core, p, white)
 			World.SP_FIRE:
 				# A tumbling flame: four frames a quarter turn apart, each ball out of step with the next.
 				var f := (tick + int(absf(v.x) * 7.0 + absf(v.y) * 3.0)) & 3
 				Sprites.glow(ci, p, 13.0 if evo else 9.0, fire_glow)
-				Sprites.draw_mid_r(ci, big_fires[f] if evo else fires[f], p)
+				Sprites.draw_mid_r(ci, big_fires[f] if evo else fires[f], p, white)
 			World.SP_FROST:
 				var d := Sprites.dir16(v)
 				Sprites.glow(ci, p, 5.0 if evo else 3.0, frost_glow)
-				Sprites.draw_mid_r(ci, big_shards[d] if evo else shards[d], p)
+				Sprites.draw_mid_r(ci, big_shards[d] if evo else shards[d], p, white)
 			World.SP_STAR:
 				if _skin(a, s[3], World.SP_STAR) == "smite":
 					_draw_hammer(a, ci, p, v, evo)
 				else:
 					# A falling star: a twinkling star with a comet's tail (the mark and the burst when it lands are Fx's).
 					var d := Sprites.dir16(v)
-					Sprites.glow(ci, p, 10.0 if evo else 7.0, Color(star_col, 0.4))
+					Sprites.glow(ci, p, 10.0 if evo else 7.0, Color(star_col, 0.4 * gs))
 					Sprites.draw_mid_r(ci, lances[d] if evo else bolts[d], p, Color(star_col, 0.7))
-					Sprites.draw_mid_r(ci, big_stars[tick & 3] if evo else stars[tick & 3], p)
+					Sprites.draw_mid_r(ci, big_stars[tick & 3] if evo else stars[tick & 3], p, white)
 			World.SP_BONE:
 				if _skin(a, s[3], World.SP_BONE) == "longbow":
 					_draw_arrow(a, ci, p, v, evo)
@@ -247,7 +251,7 @@ static func _draw_shots(a: Arena) -> void:
 					# A bone spear: a pale shaft with a white point, longer and thicker evolved.
 					var dn := v.normalized()
 					var col: Color = a.SPELL_COLORS[World.SP_BONE]
-					Sprites.glow(ci, p, 5.0 if evo else 4.0, Color(col, 0.35))
+					Sprites.glow(ci, p, 5.0 if evo else 4.0, Color(col, 0.35 * gs))
 					Sprites.line(ci, p - dn * (10.0 if evo else 7.0), p, col, 1 if evo else 0)
 					Sprites.line(ci, p, p + dn * 2.0, Color.WHITE)
 	for s in a.vs:
@@ -303,6 +307,14 @@ static func _draw_lodestar(ci: CanvasItem, p: Vector2, v: Vector2, col: Color, c
 			Sprites.rect(ci, Rect2((p + k).floor(), Vector2(1, 1)), Color(1, 1, 1, 0.7))
 
 
+## The light budget for every shot's glow (LightBudget.share): this many shots in the air keep their full glow, more
+## share it out, down to SHOT_FLOOR of it each.
+const SHOT_KNEE := 80.0
+const SHOT_FLOOR := 0.3
+## How much of the budget's cut the white bodies of the shots take (0 none, 1 all of it).
+const SHOT_BODY_KEEP := 0.7
+## The cool cream a crowd of shots' white heads turn toward (at the floor's share) so they do not glare.
+const SHOT_CREAM := Color(0.74, 0.82, 1.0)
 ## A volley of this many bolts or fewer keeps its full glow; beyond it the glow shrinks to no less than LODE_CROWD_MIN.
 const LODE_CROWD := 10.0
 const LODE_CROWD_MIN := 0.3

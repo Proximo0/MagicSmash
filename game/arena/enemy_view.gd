@@ -25,6 +25,7 @@ const SEAM := Color("fff2a8") # the coffin's seam light and its edge arrow
 const SHIELD := Color("e8dcc0") # the guard's shield arc
 const EMBER := Color("ffb347") # a cinderling kindling, the censor's wind-up
 const HOWL := Color("ff3b3b") # the hounds' howl and the eye over their prey
+const EDGE_OFFSETS: Array[Vector2] = [Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1), Vector2(0, 1)] # a dark edge's copies, px
 const EDGE_INSET := 10.0 # how far inside the screen an edge arrow sits, px
 const EYE_RISE := 37.0 # how far over a hunted wizard's feet the eye floats (over the pip), px
 
@@ -40,6 +41,18 @@ static func draw_still(ci: CanvasItem, e: Dictionary, feet: Vector2, flash: bool
 		mod = mod * Still.ELITE_TINT
 	var moving: bool = float(Bestiary.KINDS[t][2]) > 0.0
 	return Still.draw(ci, nm, feet, -1 if bool(e.get("flip", false)) else 1, time + float(e.get("t", 0.0)), moving, mod, flash)
+
+
+## The dark edge of a foe on a busy screen (`ArenaDrawEnemies._edge`): its picture again in `edge` (a dark colour) one
+## px to each side and above and below, drawn before the picture itself. `still`: it has one picture (draw_still).
+static func draw_edge(ci: CanvasItem, e: Dictionary, key: String, feet: Vector2, edge: Color, still: bool, time: float) -> void:
+	var nm := Still.enemy_name(int(e.type), bool(e.get("final", false))) if still else ""
+	var moving := still and float(Bestiary.KINDS[int(e.type)][2]) > 0.0
+	for off: Vector2 in EDGE_OFFSETS:
+		if not nm.is_empty():
+			Still.draw(ci, nm, feet + off, -1 if bool(e.get("flip", false)) else 1, time + float(e.get("t", 0.0)), moving, edge, false)
+		else:
+			Sprites.draw_at(ci, key, feet + off, bool(e.flip), false, edge)
 
 
 ## [feet, modulate] for a job K kind in its current state.

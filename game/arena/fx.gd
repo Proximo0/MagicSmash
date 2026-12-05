@@ -20,6 +20,20 @@ const TEXT_Z := 1
 ## Words that pop (a card that changes how areas look: THE EMPRESS): for their first seconds a halo TEXT_POP_HALO px
 ## out in their colour, and a flash to white.
 const TEXT_POP_HALO := 2.0
+## The light budget (LightBudget): past this many live bolts, flashes or additive sparks each one keeps less of its
+## light (never below the floor), so a crowded fight shows its foes and not a white screen.
+const BOLT_KNEE := 3.0
+const BOLT_FLOOR := 0.25
+const FLASH_KNEE := 12.0
+const FLASH_FLOOR := 0.3
+const SPARK_KNEE := 160.0
+const SPARK_FLOOR := 0.4
+## How much of its white a crowded bolt's core keeps (1 = all of it at the floor's share).
+const CORE_KEEP := 0.8
+## How far a crowded bolt's core turns from white toward its own colour (0 none, 1 all the way) at the floor's share.
+const CORE_TINT := 0.65
+## A bold bolt (DIES IRAE) thins its two-px band to one when its share falls below this.
+const BOLD_THIN := 0.6
 ## A lightning bolt jumps through this many jagged shapes while it lives.
 const BOLT_SHAPES := 3
 ## Deaths pile up in `_dying` and drain at DEATH_DRAIN a second. Past DEATH_CALM a death is only its puff, so a
@@ -81,6 +95,8 @@ var keep_clear: Array[Rect2] = []
 ## The calm text rules (see the constants above) apply only when this is set: the arena sets it; the title and
 ## the sanctum keep their long, large words.
 var calm := false
+## The lowest share of light the budget left each kind last frame (LightBudget.share): 1 while the screen is calm.
+var light_share := 1.0
 ## The light the normal-blended smoke, debris and puffs take (the arena sets it from the room's light, see
 ## ArenaLighting); glowing fx and the floating words keep their own colour.
 var shade := Color.WHITE
@@ -460,11 +476,13 @@ func _draw_words() -> void:
 			col = col.lerp(Color(1, 1, 1, col.a), f)
 		PixelFont.draw_centered(ci, t[1], at.x, at.y, t[5], col, Color(0.05, 0.02, 0.1, col.a))
 
-func _draw_p(ci: CanvasItem, p: P) -> void:
+func _draw_p(ci: CanvasItem, p: P, light := 1.0) -> void:
 	var k := p.life / p.max_life
 	var col := p.c1.lerp(p.c0, k)
 	if not p.add:
 		col *= shade
+	else:
+		col.a *= light
 	var s := lerpf(p.size_end, p.size, k)
 	if s < 0.5:
 		return
@@ -498,17 +516,25 @@ func draw_floor(ci: CanvasItem) -> void:
 
 func _draw_add() -> void:
 	var ci := add_layer
+	var flash_share := LightBudget.share(float(flashes.size()), FLASH_KNEE, FLASH_FLOOR)
+	var bolt_share := LightBudget.share(float(bolts.size()), BOLT_KNEE, BOLT_FLOOR)
+	var n_add := 0
+	for p in parts:
+		if p.add:
+			n_add += 1
+	var spark_share := LightBudget.share(float(n_add), SPARK_KNEE, SPARK_FLOOR)
+	light_share = minf(flash_share, minf(bolt_share, spark_share))
 	for f in flashes:
 		var k: float = f[2] / f[3]
 		var c: Color = f[4]
-		c.a = 0.85 * k
+		c.a = 0.85 * k * flash_share
 		var r: float = f[1]
 		if r > 44.0:
 			# The few screen-wide flashes (a nova) are wider than the biggest glow sprite. They stay thin: the
 			# wizards and the horde must show through, the rings carry the blast.
-			c.a = 0.22 * k
+			c.a = 0.22 * k * flash_share
 			ci.draw_circle(f[0], r * (1.2 - 0.2 * k), c)
-			c.a = 0.3 * k
+			c.a = 0.3 * k * flash_share
 			ci.draw_circle(f[0], r * 0.45, c)
 		else:
 			Sprites.glow(ci, f[0], r, c)
@@ -523,10 +549,10 @@ func _draw_add() -> void:
 		var hw := floorf(5.0 * wide)
 		Sprites.rect(ci, Rect2(at.x - hw, at.y - tall, hw * 2.0 + 1.0, tall), Color(col, 0.16 * minf(wide, 2.0) * k))
 		Sprites.rect(ci, Rect2(at.x - floorf(hw * 0.6), at.y - tall - 3, floorf(hw * 0.6) * 2.0 + 1.0, tall + 3), Color(col, minf(0.3 * wide, 0.65) * k))
-		Sprites.rect(ci, Rect2(at.x - floorf(wide), at.y - tall - 6, floorf(wide) * 2.0 + 1.0, tall + 6), Color(1, 1, 1, 0.75 * k))
+		Sprites.rect(ci, Rect2(at.x - floorf(wide), at.y - tall - 6, floorf(wide) * 2.0 + 1.0, tall + 6), Color(1, 1, 1, 0.75 * k * flash_share))
 	for p in parts:
 		if p.add:
-			_draw_p(ci, p)
+			_draw_p(ci, p, spark_share)
 	_draw_anims(ci, true)
 	for b in bolts:
 		var k: float = b[1] / b[2]
@@ -534,17 +560,21 @@ func _draw_add() -> void:
 		var lines: Array = shapes[mini(int((1.0 - k) * shapes.size()), shapes.size() - 1)]
 		var fringe: Color = b[3]
 		var bold: bool = b[5]
-		fringe.a = (0.85 if bold else 0.4) * k # DIES IRAE's bolt is a thick gold band with a white core, seen over a flashing foe
-		var core := Color(1, 1, 1, minf(1.0, 0.4 + k))
+		fringe.a = (0.85 if bold else 0.4) * k * bolt_share # DIES IRAE's bolt is a thick gold band with a white core, seen over a flashing foe
+		# A crowd of bolts: the band thins to one px and the white core keeps part of its light (the budget).
+		var thick := 2 if bold and bolt_share >= BOLD_THIN else 1
+		var core := Color(Color.WHITE.lerp(b[3], CORE_TINT * LightBudget.busy(bolt_share, BOLT_FLOOR)),
+			minf(1.0, 0.4 + k) * lerpf(1.0, bolt_share, CORE_KEEP))
+		var core_w := 1 if bold and bolt_share >= BOLD_THIN else 0
 		for seg: PackedVector2Array in lines:
 			for i in seg.size() - 1:
-				Sprites.line(ci, seg[i], seg[i + 1], fringe, 2 if bold else 1)
+				Sprites.line(ci, seg[i], seg[i + 1], fringe, thick)
 		for seg: PackedVector2Array in lines:
 			for i in seg.size() - 1:
-				Sprites.line(ci, seg[i], seg[i + 1], core, 1 if bold else 0)
+				Sprites.line(ci, seg[i], seg[i + 1], core, core_w)
 		var nodes: PackedVector2Array = b[4]
 		var node_c: Color = b[3]
-		node_c.a = 0.7 * k
+		node_c.a = 0.7 * k * bolt_share
 		for i in range(1, nodes.size()):
 			Sprites.glow(ci, nodes[i], 5.0, node_c)
 			Sprites.draw_mid(ci, "fx_core_1", nodes[i], core)

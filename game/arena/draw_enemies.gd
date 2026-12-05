@@ -7,6 +7,17 @@ extends RefCounted
 ## hexed foe wears over its head, one row of pixels a string (O the violet rim, D the deep violet, W the white, K the
 ## pupil, R the hot violet): HEX's is its card's, a violet eye with a white slit; EVIL EYE's is wider, open, with a hot
 ## iris and its card's rays.
+## A busy screen gives every foe a dark edge, 1 px (EnemyView.draw_edge): its colour, its strongest alpha, and the
+## share of light (LightBudget.busy) at which it is strongest. `_edge` is this frame's strength, 0 on a calm screen.
+const EDGE_COLOR := Color(0.03, 0.01, 0.08)
+const EDGE_ALPHA := 0.9
+const EDGE_FLOOR := 0.35
+## What a hit flash is tinted toward on a busy screen (it is a white silhouette: there the foes would all be white).
+const FLASH_DIM := Color(0.74, 0.7, 0.72)
+static var _edge := 0.0
+## At most this many plain foes a frame wear the edge (bosses and elites always do): four more draws each.
+const EDGE_MAX := 40
+static var _edges_left := 0
 const HEX_VIOLET := Color("b07bff")
 const HEX_DEEP := Color("6a3cd6")
 const HEX_PALE := Color("f1e6ff")
@@ -61,6 +72,11 @@ const HEX_FADE := 0.8
 ## elite and of the Lich, then the ring of motes that turns under each hexed foe; then the enemies back to front.
 ## The wizards themselves stand on their own layer, over the crowd and out of the room's dark (`_draw_wizards`).
 static func _draw_crowd(a: Arena, ci: CanvasItem) -> void:
+	# How busy the screen's light is (the budget's lowest share, from the bolts, flashes, sparks and shots): a busy
+	# screen gives each foe a dark edge so it stands off the magic. 0 on a calm one: the picture is today's.
+	_edge = LightBudget.busy(minf(a.fx.light_share, LightBudget.share(float(a.vs.size()), ArenaDrawFx.SHOT_KNEE,
+		ArenaDrawFx.SHOT_FLOOR)), EDGE_FLOOR)
+	_edges_left = EDGE_MAX
 	# Back to front: by their feet's y, a Vector2(y, n) a body (n its place in `bodies`). The sort compares y alone, as
 	# it always has, so bodies on the same y (pressed on a wall) keep the order they always had. `wiz`: where the
 	# living wizards stand, for the enemies' facing.
@@ -254,7 +270,15 @@ static func _draw_enemy(a: Arena, ci: CanvasItem, e: Dictionary, wiz: PackedVect
 		key = "elite_" + key
 	var flash: bool = e.flash > 0.0 and (t != World.LICH or not Save.settings.strobes() or int(a.time * 40.0) % 3 == 0)
 	# Only the kinds with a still picture ask for it (its name is looked up once a run: _still_name).
-	if _still_name(a, t, e.final).is_empty() or not EnemyView.draw_still(ci, e, feet, flash, mod, a.time):
+	if flash and _edge > 0.0:
+		mod = mod * Color(1.0, 1.0, 1.0).lerp(FLASH_DIM, _edge) # a hit flash on a busy screen is not pure white
+	var has_still := not _still_name(a, t, e.final).is_empty()
+	var boss := t == World.LICH or t == Bestiary.CHANDELIER or t == Bestiary.GHOSTWRITER
+	if _edge > 0.0 and (boss or elite or _edges_left > 0):
+		if not (boss or elite):
+			_edges_left -= 1
+		EnemyView.draw_edge(ci, e, key, feet, Color(EDGE_COLOR, EDGE_ALPHA * _edge * mod.a), has_still, a.time)
+	if not has_still or not EnemyView.draw_still(ci, e, feet, flash, mod, a.time):
 		Sprites.draw_at(ci, key, feet, e.flip, flash, mod)
 		if status != 0 or e.has("nova_frost"):
 			ArenaDrawSkills.draw_frost_coat(a, ci, e, key, feet) # NOVA II: its coat of ice
