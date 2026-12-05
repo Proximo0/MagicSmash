@@ -30,3 +30,10 @@ func test_busy_is_zero_at_rest_and_one_at_the_floor() -> void:
 	assert_eq(LightBudget.busy(0.3, 0.3), 1.0)
 	assert_true(absf(LightBudget.busy(0.65, 0.3) - 0.5) < 0.0001)
 	assert_eq(LightBudget.busy(0.5, 1.0), 0.0, "a floor of 1 means no budget")
+
+
+func test_mix_runs_from_calm_to_busy() -> void:
+	assert_eq(LightBudget.mix(0.0, 0.6, 0.3), 0.6)
+	assert_eq(LightBudget.mix(1.0, 0.6, 0.3), 0.3)
+	assert_true(absf(LightBudget.mix(0.5, 0.6, 0.3) - 0.45) < 0.0001)
+	assert_eq(LightBudget.mix(2.0, 0.6, 0.3), 0.3, "past busy 1 it stays at the busy value")

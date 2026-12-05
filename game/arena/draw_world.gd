@@ -516,6 +516,7 @@ static func _draw_wizards(a: Arena) -> void:
 		if p.alive:
 			list.append(p)
 	list.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return (x.pos as Vector2).y < (y.pos as Vector2).y)
+	ArenaDrawEnemies.draw_boss_again(a, ci)
 	ArenaDrawEnemies._draw_enemy_bars(a, ci)
 	ArenaLessonView.draw_world(a, ci)
 	ArenaDrawFallen.draw(a, ci)
