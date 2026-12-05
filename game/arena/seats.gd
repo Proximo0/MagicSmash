@@ -95,6 +95,7 @@ static func _bot_input(a: Arena, slot: int) -> PackedFloat32Array:
 	var party := Vector2.ZERO
 	var lo := Vector2(-1e6, -1e6)
 	var hi := Vector2(1e6, 1e6)
+	var humans: Array = [] # the other living human wizards, for shrine_pick (an apprentice's bet is never taken)
 	for q: Dictionary in a.vp.values():
 		if q.get("down", false) and q.slot != slot:
 			fallen.append(q.get("target", q.pos))
@@ -107,6 +108,8 @@ static func _bot_input(a: Arena, slot: int) -> PackedFloat32Array:
 		mates.append(qp)
 		mate_hp.append(int(q.get("hp", 5)))
 		mate_max.append(int(q.get("max_hp", 5)))
+		if not q.get("ai", false):
+			humans.append(qp)
 		lo = Vector2(maxf(lo.x, qp.x - tune.leash_x), maxf(lo.y, qp.y - tune.leash_y))
 		hi = Vector2(minf(hi.x, qp.x + tune.leash_x), minf(hi.y, qp.y + tune.leash_y))
 	var ctx := {
@@ -121,7 +124,7 @@ static func _bot_input(a: Arena, slot: int) -> PackedFloat32Array:
 		"mate_hp": mate_hp, "mate_max": mate_max, "unhurt": float(me.get("invuln", 0.0)) > 0.0,
 	}
 	ctx.merge(SmashBot.seat_class(int(me.get("cls", 0)), int(me.get("cls_level", 0)), me.get("spells", [])))
-	var goal := bot.shrine_pick(at, float(me.get("gold", 0)), SmashBot.table_gold_of_views(a.vp.values()), a.vsh, a.time)
+	var goal := bot.shrine_pick(at, float(me.get("gold", 0)), SmashBot.table_gold_of_views(a.vp.values()), a.vsh, a.time, humans)
 	if goal.is_finite() and ctx.door_shrine and _door_mate_of_view(a, slot, at, goal):
 		goal = Vector2.INF # ACE OF PENTACLES: the wizard nearest a solo shrine bets at it, alone (SmashBot)
 	return bot.decide(slot, at, G.ARENA.get_center(), a.time, en, es, pk, goal, ctx)

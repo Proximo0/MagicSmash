@@ -205,9 +205,16 @@ How each system works: read only the section for the system you touch (`grep -n 
   - The snapshot's shrine row is `World.SHRINE_FLOATS` wide: kind, x, y, life, charge fraction (a team shrine:
     pot / price), cost, wizards still needed.
   - Bots walk to shrines they can pay (`SmashBot.shrine_goal`: a solo shrine from her own gold, a team shrine
-    when she has gold and the living wizards' gold together covers what the pot lacks). A bot that has stood in
-    a team shrine for `SmashBot.SHRINE_PATIENCE` s without the pot growing gives it up, and takes it up again
-    once a partner stands in it (`SmashBot.shrine_pick`). `sim_waves` checks they bet.
+    when she has gold and the living wizards' gold together covers what the pot lacks), step into the World's
+    circle (`tune.shrine_radius`) and hold their spot while they pay: in the hold circle (`shrine_radius -
+    SHRINE_EDGE`) every heading ends inside it and her move is cut short. She leaves before her part is paid only
+    at `SHRINE_HOLD_HP` hearts or fewer, for harm past `SHRINE_BAIL` even at the safest spot inside, for a rescue,
+    her patience, gold she no longer has, a human mate already in a solo shrine, or a move the World makes (leash,
+    wall, VOLLEY's roll). In a team shrine she stays the second with no gold of her own while the table covers the
+    pot, and a team shrine where a partner waits draws her from any distance (`SHRINE_PARTNER_VALUE`) unless she
+    holds another. A bot that has stood in a team shrine for `SmashBot.SHRINE_PATIENCE` s without the pot growing
+    gives it up, and takes it up again once a partner stands in it (`SmashBot.shrine_pick`). `sim_waves` checks
+    they bet; `test_bot_shrines.gd`.
   - `--autotest --tune=team_shrine_first:12,shrine_cost_base:2,shrine_cost_per_min:0` saves `team_shrine.png`.
 - 5c, meta unlocks and saves:
   - `game/logic/profile.gd` (`Profile`) holds the best score, crystals and the unlock catalogue (`META`, costs
@@ -1134,7 +1141,8 @@ the deeds parts of `profile.gd`, `Sanctum.DEEDS` and `sanctum_view.gd`, `results
   boss under ACE OF SWORDS, and under ACE OF PENTACLES a bot leaves a solo shrine to a nearer mate who can pay
   (`_door_shrine_mate` / `solo_shrine_mate`: two on it reset each other's hold) and slows as it nears a stand goal
   (`READ_ARRIVE`, so it stops in the shrine). The arena's own bots (`ArenaSeats._bot_input`, autotest) are fed from
-  the view and learn only the door shrine's (ctx `door_shrine`, `_door_mate_of_view`). Tests: `test_world_readings_b.gd`, `test_seals.gd`, `test_world_seals.gd`.
+  the view and learn the door shrine's (ctx `door_shrine`, `_door_mate_of_view`) and, for `shrine_pick`, the other
+  living humans' positions (`humans`). Tests: `test_world_readings_b.gd`, `test_seals.gd`, `test_world_seals.gd`.
 
 ## First-run lessons (stage 3, job U5)
 - `Lessons` (`game/logic/lessons.gd`, pure) is the rule: which lesson a seat is shown now, from her book and the view's rows. Ids `revive call redraw banish pair evolve shrine fate cards move` and one per nova-button skill (`nova provoke volley sanctuary aegis`, learned apart); `DATA` gives each `[wait, life, rest, shows a run]`. A show is one seat's lesson about one subject (the fallen slot, an altar's `altar_key`, a hand's `offer`, else 0): it starts once its trigger has held `wait` s and `rest` s have passed since that subject's last show (rest 0: never again for it), its life runs only on frames its mark is drawn, it ends when the trigger lets go, the life is spent or she learns it, and it counts (cap, runs shown) after `COUNTED_AFTER` drawn.

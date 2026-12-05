@@ -20,7 +20,8 @@ too hard, too easy, dull or unfair.
    the arena and the boss.
 3. **A goal.** Each pickup in reach is worth `PICKUP_VALUE` (chests and tomes most, XP motes a little; a potion
    only when hurt, more the more hurt, nothing at full health), divided by distance and minus the danger round it
-   times `1 - greed`. A shrine it can pay is a goal too (it stands on it to bet). It finishes a fetch it started.
+   times `1 - greed`. A shrine it can pay is a goal too: it walks into the World's circle and holds its spot there until its
+   part is paid, and a team shrine where a partner waits draws it from any distance. It finishes a fetch it started.
 4. **Steering by candidates.** It scores 16 headings and standing still. Each heading is walked `look` seconds
    ahead (clamped at the walls) and scored on:
    - enemies: the closest approach of the wizard's path and each enemy's own path (both straight), minus their
@@ -219,8 +220,12 @@ Reading a group's table:
 - `evolved`: runs with an evolution, and when the first came.
 - `xp lost`: XP motes that faded on the floor, of all that dropped; gold earned and spent; shrine bets by outcome.
 - `boss n`: each Lich visit and the Archlich: arrival, fight length, downs during it, slain.
-- `kills` (per minute, in the minute table), `shrines` used per run with the Archlich fight time and slain count
-  (also in the `PLAYTEST` line), and `per wiz`: each wizard's pressure and hits per minute, for party parity.
+- `kills` (per minute, in the minute table), `shrines`: outcomes landed per run (a WHEEL OF FORTUNE's dealt cards
+  too, so not shrines used) with the Archlich fight time and slain count (also in the `PLAYTEST` line), and `per
+  wiz`: each wizard's pressure and hits per minute, for party parity.
+- `shrine use`: per run, shrines placed (solo, team), bets paid (solo; team pots filled; dealt cards not counted),
+  team pots refunded, seconds the living wizards stood in a shrine's World circle (summed over wizards, once per
+  wizard), and exits (a living wizard out of a circle she stood in the step before, the shrine still up).
 - `hits by` splits shots by kind: `shot:arrow`, `shot:orb`, `shot:skull`, with `_boss` while a Lich is up; `other`
   is a hit from a body that died in the same step.
 - Use `--minutes=18` when the Archlich matters: his fight runs 90 to 150 s from 15:00, and a 16-minute cap counts
