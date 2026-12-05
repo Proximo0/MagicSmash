@@ -22,6 +22,7 @@ Key: `T/` tools/ · `GD` `godot --headless --path .` · CAPS = the tool's 1 summ
 - `tests/bot/cover.sh` `COVER_ALL` every catalog row dealt by force and proven used (`docs/bots.md`) · `GD -s T/tool.gd -- coverage [--gate]` `COVERAGE` its plan
 - `GD -s T/full_run.gd -- --wizards=4` one bot run to the Archlich · `GD -s T/playtest.gd -- --runs=4 --wizards=2 --persona=casual` a group (1 run is noise, 4 are too) · win rate ⇒ `gh workflow run balance.yml -f ref=<ref>` (100 runs on GitHub) per arm, `T/balance_compare.py <run> <run>` `COMPARE`
 - `T/export_windows.sh` / `T/export_linux.sh` [`--playtest`] / `T/export_android.sh` → `build/` · `T/smoke_build.sh <bin>` `SMOKE_BUILD` (`docs/release_build.md`) · `T/fetch_sentry.sh`
+- `T/film.sh [--seed=7 --players=4 --stills --plan-only]` films a seeded bot run in parts with sound `FILM ok|FAIL` (`docs/bots.md` § Filming a run) · `python3 T/film_plan_test.py` `FILM_PLAN_TESTS`
 - Play `godot --path . [-- --seed=N]` · bots+shots `xvfb-run -a godot --path . -- --autotest[=wave] [--out=dir] [--perf]`
 
 ## Layout

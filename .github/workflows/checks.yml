@@ -129,3 +129,6 @@ jobs:
       - name: Self-test of the comparison of two balance arms (tools/balance_compare.py, no network)
         shell: bash
         run: python3 tools/balance_compare_test.py
+      - name: Self-test of the film's plan (tools/film_plan.py, no engine or ffmpeg)
+        shell: bash
+        run: python3 tools/film_plan_test.py

@@ -1,0 +1,247 @@
+shot title_intro fps=1.0 particles=27
+shot title_menu fps=114.0 particles=69
+shot lobby fps=84.0 particles=81
+TL t=5.5 frame=331 clock=0.0167 wave=1 wt=0.0 lvl=1 up=4/4 foes=0 boss=- slain=0 fates=0 phase=0 won=false lull=0.0
+shot game_wave_banner fps=84.0 particles=19
+TL t=8.0 frame=481 clock=2.5167 wave=1 wt=0.0 lvl=1 up=4/4 foes=0 boss=- slain=0 fates=0 phase=1 won=false lull=0.0
+TL t=10.5 frame=631 clock=5.0167 wave=1 wt=2.5 lvl=1 up=4/4 foes=0 boss=- slain=0 fates=0 phase=1 won=false lull=0.0
+shot game_a fps=84.0 particles=98
+TL t=15.5 frame=930 clock=10.0000 wave=1 wt=7.5 lvl=1 up=4/4 foes=21 boss=- slain=0 fates=0 phase=1 won=false lull=0.0
+shot game_b fps=572.0 particles=89
+TL t=20.5 frame=1230 clock=15.0000 wave=1 wt=12.5 lvl=1 up=4/4 foes=9 boss=- slain=0 fates=0 phase=1 won=false lull=0.0
+shot game_c fps=572.0 particles=74
+shot levelup
+shot tray
+TL t=25.5 frame=1530 clock=20.0000 wave=1 wt=17.5 lvl=2 up=4/4 foes=17 boss=- slain=0 fates=0 phase=1 won=false lull=0.0
+shot game_d fps=472.0 particles=112
+TL t=30.5 frame=1831 clock=25.0167 wave=1 wt=22.5 lvl=2 up=4/4 foes=27 boss=- slain=0 fates=0 phase=1 won=false lull=0.0
+TL t=35.5 frame=2131 clock=30.0167 wave=1 wt=27.5 lvl=2 up=4/4 foes=27 boss=- slain=0 fates=0 phase=1 won=false lull=0.0
+shot game_e fps=370.0 particles=56
+TL t=40.5 frame=2431 clock=35.0167 wave=1 wt=32.5 lvl=2 up=4/4 foes=49 boss=- slain=0 fates=0 phase=1 won=false lull=0.0
+shot game_f fps=347.0 particles=81
+TL t=45.5 frame=2731 clock=40.0167 wave=1 wt=37.5 lvl=2 up=4/4 foes=33 boss=- slain=0 fates=0 phase=1 won=false lull=0.0
+TL t=50.5 frame=3031 clock=45.0167 wave=1 wt=42.5 lvl=2 up=4/4 foes=26 boss=- slain=0 fates=0 phase=1 won=false lull=0.0
+shot game_g fps=291.0 particles=221
+TL t=55.5 frame=3331 clock=50.0167 wave=1 wt=47.5 lvl=3 up=4/4 foes=30 boss=- slain=0 fates=0 phase=1 won=false lull=0.0
+shot game_h fps=310.0 particles=182
+shot card_drop
+TL t=60.5 frame=3631 clock=55.0167 wave=1 wt=52.5 lvl=3 up=4/4 foes=34 boss=- slain=0 fates=0 phase=1 won=false lull=0.0
+TL t=65.5 frame=3931 clock=60.0167 wave=1 wt=57.5 lvl=3 up=4/4 foes=36 boss=- slain=0 fates=0 phase=1 won=false lull=0.0
+shot chest_spin
+shot chest
+TL t=70.5 frame=4231 clock=65.0167 wave=2 wt=62.5 lvl=3 up=4/4 foes=63 boss=- slain=0 fates=0 phase=1 won=false lull=0.0
+TL t=75.5 frame=4531 clock=70.0167 wave=2 wt=67.5 lvl=4 up=4/4 foes=60 boss=- slain=0 fates=0 phase=1 won=false lull=0.0
+TL t=80.5 frame=4831 clock=75.0167 wave=2 wt=72.5 lvl=4 up=4/4 foes=72 boss=- slain=0 fates=0 phase=1 won=false lull=0.0
+TL t=85.5 frame=5131 clock=80.0167 wave=2 wt=77.5 lvl=4 up=4/4 foes=45 boss=- slain=0 fates=0 phase=1 won=false lull=0.0
+TL t=90.5 frame=5431 clock=85.0167 wave=2 wt=82.5 lvl=5 up=4/4 foes=46 boss=- slain=0 fates=0 phase=1 won=false lull=0.0
+TL t=95.5 frame=5731 clock=90.0167 wave=2 wt=87.5 lvl=5 up=4/4 foes=74 boss=- slain=0 fates=0 phase=1 won=false lull=0.0
+TL t=100.5 frame=6031 clock=95.0167 wave=2 wt=92.5 lvl=5 up=4/4 foes=63 boss=- slain=0 fates=0 phase=1 won=false lull=0.0
+TL t=105.5 frame=6331 clock=100.0167 wave=2 wt=97.5 lvl=5 up=4/4 foes=87 boss=- slain=0 fates=0 phase=1 won=false lull=0.0
+TL t=110.5 frame=6631 clock=105.0167 wave=2 wt=102.5 lvl=5 up=4/4 foes=49 boss=- slain=0 fates=0 phase=1 won=false lull=0.0
+TL t=115.5 frame=6931 clock=110.0167 wave=2 wt=107.5 lvl=5 up=4/4 foes=89 boss=- slain=0 fates=0 phase=1 won=false lull=0.0
+TL t=120.5 frame=7231 clock=115.0167 wave=2 wt=112.5 lvl=5 up=4/4 foes=72 boss=- slain=0 fates=0 phase=1 won=false lull=0.0
+TL t=125.5 frame=7531 clock=120.0167 wave=2 wt=117.5 lvl=6 up=4/4 foes=58 boss=- slain=0 fates=0 phase=1 won=false lull=0.0
+TL t=130.5 frame=7831 clock=125.0167 wave=3 wt=122.5 lvl=6 up=4/4 foes=55 boss=- slain=0 fates=0 phase=1 won=false lull=0.0
+shot team_shrine
+TL t=135.5 frame=8128 clock=129.9667 wave=3 wt=127.4 lvl=6 up=4/4 foes=84 boss=- slain=0 fates=1 phase=1 won=false lull=0.0
+TL t=135.5 frame=8131 clock=130.0167 wave=3 wt=127.5 lvl=6 up=4/4 foes=84 boss=- slain=0 fates=1 phase=1 won=false lull=0.0
+shot fate_1
+TL t=140.5 frame=8431 clock=135.0167 wave=3 wt=132.5 lvl=6 up=4/4 foes=72 boss=- slain=0 fates=1 phase=1 won=false lull=0.0
+TL t=145.5 frame=8730 clock=140.0000 wave=3 wt=137.5 lvl=6 up=4/4 foes=108 boss=- slain=0 fates=1 phase=1 won=false lull=0.0
+TL t=150.5 frame=9030 clock=145.0000 wave=3 wt=142.5 lvl=6 up=4/4 foes=88 boss=- slain=0 fates=1 phase=1 won=false lull=0.0
+TL t=155.5 frame=9330 clock=150.0000 wave=3 wt=147.5 lvl=6 up=4/4 foes=100 boss=- slain=0 fates=1 phase=1 won=false lull=0.0
+TL t=160.5 frame=9630 clock=155.0000 wave=3 wt=152.5 lvl=6 up=4/4 foes=50 boss=- slain=0 fates=1 phase=1 won=false lull=0.0
+TL t=165.5 frame=9930 clock=160.0000 wave=3 wt=157.5 lvl=7 up=4/4 foes=48 boss=- slain=0 fates=1 phase=1 won=false lull=0.0
+TL t=170.5 frame=10230 clock=165.0000 wave=3 wt=162.5 lvl=7 up=4/4 foes=87 boss=- slain=0 fates=1 phase=1 won=false lull=0.0
+TL t=175.5 frame=10530 clock=170.0000 wave=3 wt=167.5 lvl=7 up=4/4 foes=72 boss=- slain=0 fates=1 phase=1 won=false lull=0.0
+TL t=180.5 frame=10830 clock=175.0000 wave=3 wt=172.5 lvl=7 up=4/4 foes=47 boss=- slain=0 fates=1 phase=1 won=false lull=0.0
+TL t=185.5 frame=11130 clock=180.0000 wave=3 wt=177.5 lvl=7 up=4/4 foes=50 boss=- slain=0 fates=1 phase=1 won=false lull=0.0
+TL t=190.5 frame=11430 clock=185.0000 wave=4 wt=182.5 lvl=8 up=4/4 foes=52 boss=- slain=0 fates=1 phase=1 won=false lull=0.0
+TL t=195.5 frame=11730 clock=190.0000 wave=4 wt=187.5 lvl=8 up=4/4 foes=36 boss=- slain=0 fates=1 phase=1 won=false lull=0.0
+TL t=200.5 frame=12030 clock=195.0000 wave=4 wt=192.5 lvl=8 up=4/4 foes=52 boss=- slain=0 fates=1 phase=1 won=false lull=0.0
+TL t=205.5 frame=12330 clock=200.0000 wave=4 wt=197.5 lvl=8 up=4/4 foes=63 boss=- slain=0 fates=1 phase=1 won=false lull=0.0
+TL t=210.5 frame=12630 clock=205.0000 wave=4 wt=202.5 lvl=8 up=4/4 foes=72 boss=- slain=0 fates=1 phase=1 won=false lull=0.0
+TL t=215.5 frame=12930 clock=210.0000 wave=4 wt=207.5 lvl=8 up=4/4 foes=34 boss=- slain=0 fates=1 phase=1 won=false lull=0.0
+TL t=220.5 frame=13230 clock=215.0000 wave=4 wt=212.5 lvl=8 up=4/4 foes=63 boss=- slain=0 fates=1 phase=1 won=false lull=0.0
+TL t=225.5 frame=13530 clock=220.0000 wave=4 wt=217.5 lvl=9 up=4/4 foes=49 boss=- slain=0 fates=1 phase=1 won=false lull=0.0
+TL t=230.5 frame=13830 clock=225.0000 wave=4 wt=222.5 lvl=9 up=4/4 foes=42 boss=- slain=0 fates=1 phase=1 won=false lull=0.0
+TL t=235.5 frame=14130 clock=230.0000 wave=4 wt=227.5 lvl=9 up=4/4 foes=57 boss=- slain=0 fates=1 phase=1 won=false lull=0.0
+TL t=240.5 frame=14430 clock=235.0000 wave=4 wt=232.5 lvl=9 up=4/4 foes=37 boss=- slain=0 fates=1 phase=1 won=false lull=0.0
+TL t=245.5 frame=14730 clock=240.0000 wave=4 wt=237.5 lvl=9 up=4/4 foes=51 boss=- slain=0 fates=1 phase=1 won=false lull=0.0
+TL t=250.5 frame=15030 clock=245.0000 wave=5 wt=242.5 lvl=9 up=4/4 foes=47 boss=- slain=0 fates=1 phase=1 won=false lull=0.0
+TL t=255.5 frame=15330 clock=250.0000 wave=5 wt=247.5 lvl=9 up=4/4 foes=37 boss=- slain=0 fates=1 phase=1 won=false lull=0.0
+TL t=260.5 frame=15630 clock=255.0000 wave=5 wt=252.5 lvl=9 up=4/4 foes=49 boss=- slain=0 fates=1 phase=1 won=false lull=0.0
+TL t=265.5 frame=15930 clock=260.0000 wave=5 wt=257.5 lvl=9 up=4/4 foes=57 boss=- slain=0 fates=1 phase=1 won=false lull=0.0
+TL t=270.5 frame=16230 clock=265.0000 wave=5 wt=262.5 lvl=10 up=4/4 foes=34 boss=- slain=0 fates=1 phase=1 won=false lull=0.0
+TL t=275.5 frame=16530 clock=270.0000 wave=5 wt=267.5 lvl=10 up=4/4 foes=31 boss=- slain=0 fates=1 phase=1 won=false lull=0.0
+TL t=280.5 frame=16830 clock=275.0000 wave=5 wt=272.5 lvl=10 up=4/4 foes=88 boss=- slain=0 fates=1 phase=1 won=false lull=0.0
+TL t=284.2 frame=17053 clock=278.7167 wave=5 wt=276.2 lvl=11 up=4/4 foes=77 boss=- slain=0 fates=2 phase=1 won=false lull=0.0
+shot fate_5
+TL t=285.5 frame=17130 clock=280.0000 wave=5 wt=277.5 lvl=11 up=4/4 foes=42 boss=- slain=0 fates=2 phase=1 won=false lull=0.0
+TL t=290.5 frame=17430 clock=285.0000 wave=5 wt=282.5 lvl=11 up=4/4 foes=43 boss=- slain=0 fates=2 phase=1 won=false lull=0.0
+TL t=295.5 frame=17730 clock=290.0000 wave=5 wt=287.5 lvl=12 up=4/4 foes=42 boss=- slain=0 fates=2 phase=1 won=false lull=0.0
+TL t=300.5 frame=18030 clock=295.0000 wave=5 wt=292.5 lvl=12 up=4/4 foes=19 boss=- slain=0 fates=2 phase=1 won=false lull=0.0
+TL t=305.5 frame=18330 clock=300.0000 wave=5 wt=297.5 lvl=12 up=4/4 foes=48 boss=- slain=0 fates=2 phase=1 won=false lull=0.0
+shot act_fade
+TL t=310.5 frame=18630 clock=305.0000 wave=6 wt=302.5 lvl=12 up=4/4 foes=39 boss=- slain=0 fates=2 phase=1 won=false lull=0.0
+TL t=310.6 frame=18632 clock=305.0333 wave=6 wt=302.5 lvl=12 up=4/4 foes=42 boss=chandelier slain=0 fates=2 phase=1 won=false lull=0.0
+shot arrival
+TL t=315.5 frame=18930 clock=310.0000 wave=6 wt=307.5 lvl=13 up=4/4 foes=16 boss=chandelier slain=0 fates=2 phase=1 won=false lull=0.0
+TL t=320.5 frame=19230 clock=315.0000 wave=6 wt=312.5 lvl=13 up=4/4 foes=24 boss=chandelier slain=0 fates=2 phase=1 won=false lull=0.0
+shot gift_wheel_fly
+shot gift_wheel_land
+TL t=325.5 frame=19530 clock=320.0000 wave=6 wt=317.5 lvl=13 up=4/4 foes=15 boss=chandelier slain=0 fates=2 phase=1 won=false lull=0.0
+TL t=330.5 frame=19830 clock=325.0000 wave=6 wt=322.5 lvl=13 up=4/4 foes=33 boss=chandelier slain=0 fates=2 phase=1 won=false lull=0.0
+TL t=335.0 frame=20097 clock=329.4500 wave=6 wt=326.9 lvl=13 up=4/4 foes=0 boss=- slain=1 fates=2 phase=1 won=false lull=20.0
+TL t=335.0 frame=20098 clock=329.4513 wave=6 wt=326.9 lvl=13 up=4/4 foes=0 boss=- slain=1 fates=2 phase=1 won=false lull=20.0
+TL t=335.0 frame=20099 clock=329.4527 wave=6 wt=326.9 lvl=13 up=4/4 foes=0 boss=- slain=1 fates=2 phase=1 won=false lull=20.0
+TL t=335.0 frame=20100 clock=329.4540 wave=6 wt=326.9 lvl=13 up=4/4 foes=0 boss=- slain=1 fates=2 phase=1 won=false lull=20.0
+TL t=335.5 frame=20133 clock=330.0040 wave=6 wt=327.5 lvl=13 up=4/4 foes=0 boss=- slain=1 fates=2 phase=1 won=false lull=19.4
+shot lull
+TL t=340.5 frame=20433 clock=335.0040 wave=6 wt=332.5 lvl=14 up=4/4 foes=0 boss=- slain=1 fates=2 phase=1 won=false lull=14.4
+TL t=345.5 frame=20733 clock=340.0040 wave=6 wt=337.5 lvl=14 up=4/4 foes=0 boss=- slain=1 fates=2 phase=1 won=false lull=9.4
+TL t=350.5 frame=21033 clock=345.0040 wave=6 wt=342.5 lvl=14 up=4/4 foes=0 boss=- slain=1 fates=2 phase=1 won=false lull=4.4
+shot lull_end
+TL t=355.5 frame=21333 clock=350.0040 wave=6 wt=347.5 lvl=14 up=4/4 foes=4 boss=- slain=1 fates=2 phase=1 won=false lull=0.0
+TL t=360.5 frame=21633 clock=355.0040 wave=6 wt=352.5 lvl=14 up=4/4 foes=54 boss=- slain=1 fates=2 phase=1 won=false lull=0.0
+TL t=365.5 frame=21933 clock=360.0040 wave=6 wt=357.5 lvl=14 up=4/4 foes=44 boss=- slain=1 fates=2 phase=1 won=false lull=0.0
+TL t=370.5 frame=22233 clock=365.0040 wave=7 wt=362.5 lvl=14 up=4/4 foes=83 boss=- slain=1 fates=2 phase=1 won=false lull=0.0
+TL t=375.5 frame=22533 clock=370.0040 wave=7 wt=367.5 lvl=14 up=4/4 foes=55 boss=- slain=1 fates=2 phase=1 won=false lull=0.0
+TL t=380.5 frame=22833 clock=375.0040 wave=7 wt=372.5 lvl=14 up=4/4 foes=61 boss=- slain=1 fates=2 phase=1 won=false lull=0.0
+TL t=385.5 frame=23133 clock=380.0040 wave=7 wt=377.5 lvl=14 up=4/4 foes=47 boss=- slain=1 fates=2 phase=1 won=false lull=0.0
+TL t=390.5 frame=23433 clock=385.0040 wave=7 wt=382.5 lvl=15 up=4/4 foes=61 boss=- slain=1 fates=2 phase=1 won=false lull=0.0
+TL t=395.5 frame=23733 clock=390.0040 wave=7 wt=387.5 lvl=15 up=4/4 foes=30 boss=- slain=1 fates=2 phase=1 won=false lull=0.0
+TL t=400.5 frame=24033 clock=395.0040 wave=7 wt=392.5 lvl=15 up=4/4 foes=38 boss=- slain=1 fates=2 phase=1 won=false lull=0.0
+TL t=405.5 frame=24333 clock=400.0040 wave=7 wt=397.5 lvl=15 up=4/4 foes=32 boss=- slain=1 fates=2 phase=1 won=false lull=0.0
+TL t=410.5 frame=24633 clock=405.0040 wave=7 wt=402.5 lvl=15 up=4/4 foes=65 boss=- slain=1 fates=2 phase=1 won=false lull=0.0
+TL t=415.5 frame=24933 clock=410.0040 wave=7 wt=407.5 lvl=15 up=4/4 foes=34 boss=- slain=1 fates=2 phase=1 won=false lull=0.0
+TL t=420.5 frame=25233 clock=415.0040 wave=7 wt=412.5 lvl=15 up=4/4 foes=72 boss=- slain=1 fates=2 phase=1 won=false lull=0.0
+TL t=425.5 frame=25533 clock=420.0040 wave=7 wt=417.5 lvl=15 up=4/4 foes=74 boss=- slain=1 fates=2 phase=1 won=false lull=0.0
+TL t=430.5 frame=25833 clock=425.0040 wave=8 wt=422.5 lvl=15 up=4/4 foes=52 boss=- slain=1 fates=2 phase=1 won=false lull=0.0
+TL t=434.1 frame=26049 clock=428.6040 wave=8 wt=426.1 lvl=15 up=4/4 foes=80 boss=- slain=1 fates=3 phase=1 won=false lull=0.0
+shot fate_2
+TL t=435.5 frame=26133 clock=430.0040 wave=8 wt=427.5 lvl=16 up=4/4 foes=78 boss=- slain=1 fates=3 phase=1 won=false lull=0.0
+TL t=440.5 frame=26433 clock=435.0040 wave=8 wt=432.5 lvl=16 up=4/4 foes=50 boss=- slain=1 fates=3 phase=1 won=false lull=0.0
+TL t=445.5 frame=26733 clock=440.0040 wave=8 wt=437.5 lvl=16 up=4/4 foes=118 boss=- slain=1 fates=3 phase=1 won=false lull=0.0
+TL t=450.5 frame=27033 clock=445.0040 wave=8 wt=442.5 lvl=16 up=4/4 foes=64 boss=- slain=1 fates=3 phase=1 won=false lull=0.0
+TL t=455.5 frame=27333 clock=450.0040 wave=8 wt=447.5 lvl=16 up=4/4 foes=58 boss=- slain=1 fates=3 phase=1 won=false lull=0.0
+TL t=460.5 frame=27633 clock=455.0040 wave=8 wt=452.5 lvl=16 up=4/4 foes=69 boss=- slain=1 fates=3 phase=1 won=false lull=0.0
+TL t=465.5 frame=27933 clock=460.0040 wave=8 wt=457.5 lvl=16 up=4/4 foes=34 boss=- slain=1 fates=3 phase=1 won=false lull=0.0
+TL t=470.5 frame=28233 clock=465.0040 wave=8 wt=462.5 lvl=16 up=4/4 foes=65 boss=- slain=1 fates=3 phase=1 won=false lull=0.0
+TL t=475.5 frame=28533 clock=470.0040 wave=8 wt=467.5 lvl=16 up=4/4 foes=73 boss=- slain=1 fates=3 phase=1 won=false lull=0.0
+TL t=480.5 frame=28833 clock=475.0040 wave=8 wt=472.5 lvl=17 up=4/4 foes=49 boss=- slain=1 fates=3 phase=1 won=false lull=0.0
+TL t=485.5 frame=29133 clock=480.0040 wave=8 wt=477.5 lvl=17 up=4/4 foes=42 boss=- slain=1 fates=3 phase=1 won=false lull=0.0
+TL t=490.5 frame=29433 clock=485.0040 wave=9 wt=482.5 lvl=17 up=4/4 foes=89 boss=- slain=1 fates=3 phase=1 won=false lull=0.0
+TL t=495.5 frame=29733 clock=490.0040 wave=9 wt=487.5 lvl=17 up=4/4 foes=70 boss=- slain=1 fates=3 phase=1 won=false lull=0.0
+TL t=500.5 frame=30033 clock=495.0040 wave=9 wt=492.5 lvl=17 up=4/4 foes=78 boss=- slain=1 fates=3 phase=1 won=false lull=0.0
+TL t=505.5 frame=30333 clock=500.0040 wave=9 wt=497.5 lvl=17 up=4/4 foes=78 boss=- slain=1 fates=3 phase=1 won=false lull=0.0
+TL t=510.5 frame=30633 clock=505.0040 wave=9 wt=502.5 lvl=17 up=4/4 foes=73 boss=- slain=1 fates=3 phase=1 won=false lull=0.0
+TL t=515.5 frame=30933 clock=510.0040 wave=9 wt=507.5 lvl=17 up=4/4 foes=86 boss=- slain=1 fates=3 phase=1 won=false lull=0.0
+TL t=520.5 frame=31233 clock=515.0040 wave=9 wt=512.5 lvl=17 up=4/4 foes=60 boss=- slain=1 fates=3 phase=1 won=false lull=0.0
+TL t=525.5 frame=31533 clock=520.0040 wave=9 wt=517.5 lvl=17 up=4/4 foes=67 boss=- slain=1 fates=3 phase=1 won=false lull=0.0
+TL t=530.5 frame=31833 clock=525.0040 wave=9 wt=522.5 lvl=18 up=4/4 foes=76 boss=- slain=1 fates=3 phase=1 won=false lull=0.0
+TL t=535.5 frame=32133 clock=530.0040 wave=9 wt=527.5 lvl=18 up=4/4 foes=85 boss=- slain=1 fates=3 phase=1 won=false lull=0.0
+TL t=540.5 frame=32433 clock=535.0040 wave=9 wt=532.5 lvl=18 up=4/4 foes=20 boss=- slain=1 fates=3 phase=1 won=false lull=0.0
+TL t=545.5 frame=32733 clock=540.0040 wave=9 wt=537.5 lvl=19 up=4/4 foes=35 boss=- slain=1 fates=3 phase=1 won=false lull=0.0
+TL t=550.5 frame=33033 clock=545.0040 wave=10 wt=542.5 lvl=19 up=4/4 foes=62 boss=- slain=1 fates=3 phase=1 won=false lull=0.0
+TL t=555.5 frame=33333 clock=550.0040 wave=10 wt=547.5 lvl=19 up=4/4 foes=35 boss=- slain=1 fates=3 phase=1 won=false lull=0.0
+TL t=560.5 frame=33633 clock=555.0040 wave=10 wt=552.5 lvl=19 up=4/4 foes=99 boss=- slain=1 fates=3 phase=1 won=false lull=0.0
+TL t=565.5 frame=33933 clock=560.0040 wave=10 wt=557.5 lvl=20 up=4/4 foes=81 boss=- slain=1 fates=3 phase=1 won=false lull=0.0
+TL t=570.5 frame=34233 clock=565.0040 wave=10 wt=562.5 lvl=20 up=4/4 foes=65 boss=- slain=1 fates=3 phase=1 won=false lull=0.0
+TL t=575.5 frame=34533 clock=570.0040 wave=10 wt=567.5 lvl=21 up=4/4 foes=63 boss=- slain=1 fates=3 phase=1 won=false lull=0.0
+TL t=580.5 frame=34833 clock=575.0040 wave=10 wt=572.5 lvl=21 up=4/4 foes=57 boss=- slain=1 fates=3 phase=1 won=false lull=0.0
+TL t=585.1 frame=35110 clock=579.6207 wave=10 wt=577.1 lvl=21 up=4/4 foes=60 boss=- slain=1 fates=4 phase=1 won=false lull=0.0
+TL t=585.5 frame=35133 clock=580.0040 wave=10 wt=577.5 lvl=21 up=4/4 foes=45 boss=- slain=1 fates=4 phase=1 won=false lull=0.0
+TL t=590.5 frame=35433 clock=585.0040 wave=10 wt=582.5 lvl=21 up=4/4 foes=71 boss=- slain=1 fates=4 phase=1 won=false lull=0.0
+TL t=595.5 frame=35733 clock=590.0040 wave=10 wt=587.5 lvl=22 up=4/4 foes=70 boss=- slain=1 fates=4 phase=1 won=false lull=0.0
+TL t=600.5 frame=36033 clock=595.0040 wave=10 wt=592.5 lvl=22 up=4/4 foes=59 boss=- slain=1 fates=4 phase=1 won=false lull=0.0
+TL t=605.5 frame=36333 clock=600.0040 wave=10 wt=597.5 lvl=22 up=4/4 foes=46 boss=- slain=1 fates=4 phase=1 won=false lull=0.0
+TL t=610.5 frame=36633 clock=605.0040 wave=11 wt=602.5 lvl=23 up=4/4 foes=25 boss=- slain=1 fates=4 phase=1 won=false lull=0.0
+TL t=610.6 frame=36635 clock=605.0373 wave=11 wt=602.5 lvl=23 up=4/4 foes=30 boss=ghostwriter slain=1 fates=4 phase=1 won=false lull=0.0
+TL t=615.5 frame=36933 clock=610.0040 wave=11 wt=607.5 lvl=23 up=4/4 foes=24 boss=ghostwriter slain=1 fates=4 phase=1 won=false lull=0.0
+TL t=620.5 frame=37233 clock=615.0040 wave=11 wt=612.5 lvl=23 up=4/4 foes=26 boss=ghostwriter slain=1 fates=4 phase=1 won=false lull=0.0
+TL t=625.5 frame=37533 clock=620.0040 wave=11 wt=617.5 lvl=23 up=4/4 foes=16 boss=ghostwriter slain=1 fates=4 phase=1 won=false lull=0.0
+TL t=630.5 frame=37833 clock=625.0040 wave=11 wt=622.5 lvl=23 up=4/4 foes=45 boss=ghostwriter slain=1 fates=4 phase=1 won=false lull=0.0
+shot gift_page_fly
+shot gift_page_land
+TL t=635.5 frame=38133 clock=630.0040 wave=11 wt=627.5 lvl=23 up=4/4 foes=31 boss=ghostwriter slain=1 fates=4 phase=1 won=false lull=0.0
+TL t=640.5 frame=38433 clock=635.0040 wave=11 wt=632.5 lvl=23 up=4/4 foes=33 boss=ghostwriter slain=1 fates=4 phase=1 won=false lull=0.0
+TL t=645.5 frame=38733 clock=640.0040 wave=11 wt=637.5 lvl=23 up=4/4 foes=12 boss=ghostwriter slain=1 fates=4 phase=1 won=false lull=0.0
+TL t=650.5 frame=39033 clock=645.0040 wave=11 wt=642.5 lvl=23 up=4/4 foes=27 boss=ghostwriter slain=1 fates=4 phase=1 won=false lull=0.0
+TL t=654.0 frame=39239 clock=648.4373 wave=11 wt=645.9 lvl=23 up=4/4 foes=0 boss=- slain=2 fates=4 phase=1 won=false lull=20.0
+TL t=654.0 frame=39240 clock=648.4387 wave=11 wt=645.9 lvl=23 up=4/4 foes=0 boss=- slain=2 fates=4 phase=1 won=false lull=20.0
+TL t=654.0 frame=39241 clock=648.4400 wave=11 wt=645.9 lvl=23 up=4/4 foes=0 boss=- slain=2 fates=4 phase=1 won=false lull=20.0
+TL t=654.0 frame=39242 clock=648.4413 wave=11 wt=645.9 lvl=23 up=4/4 foes=0 boss=- slain=2 fates=4 phase=1 won=false lull=20.0
+TL t=655.5 frame=39336 clock=650.0080 wave=11 wt=647.5 lvl=23 up=4/4 foes=0 boss=- slain=2 fates=4 phase=1 won=false lull=18.4
+TL t=660.5 frame=39636 clock=655.0080 wave=11 wt=652.5 lvl=23 up=4/4 foes=0 boss=- slain=2 fates=4 phase=1 won=false lull=13.4
+TL t=665.5 frame=39936 clock=660.0080 wave=11 wt=657.5 lvl=23 up=4/4 foes=0 boss=- slain=2 fates=4 phase=1 won=false lull=8.4
+TL t=670.5 frame=40236 clock=665.0080 wave=12 wt=662.5 lvl=23 up=4/4 foes=0 boss=- slain=2 fates=4 phase=1 won=false lull=3.4
+TL t=675.5 frame=40536 clock=670.0080 wave=12 wt=667.5 lvl=23 up=4/4 foes=53 boss=- slain=2 fates=4 phase=1 won=false lull=0.0
+TL t=680.5 frame=40836 clock=675.0080 wave=12 wt=672.5 lvl=23 up=4/4 foes=63 boss=- slain=2 fates=4 phase=1 won=false lull=0.0
+TL t=685.5 frame=41136 clock=680.0080 wave=12 wt=677.5 lvl=24 up=4/4 foes=58 boss=- slain=2 fates=4 phase=1 won=false lull=0.0
+TL t=690.5 frame=41436 clock=685.0080 wave=12 wt=682.5 lvl=24 up=4/4 foes=90 boss=- slain=2 fates=4 phase=1 won=false lull=0.0
+TL t=695.5 frame=41736 clock=690.0080 wave=12 wt=687.5 lvl=24 up=4/4 foes=39 boss=- slain=2 fates=4 phase=1 won=false lull=0.0
+TL t=700.5 frame=42036 clock=695.0080 wave=12 wt=692.5 lvl=24 up=4/4 foes=64 boss=- slain=2 fates=4 phase=1 won=false lull=0.0
+TL t=705.5 frame=42336 clock=700.0080 wave=12 wt=697.5 lvl=24 up=4/4 foes=61 boss=- slain=2 fates=4 phase=1 won=false lull=0.0
+TL t=710.5 frame=42636 clock=705.0080 wave=12 wt=702.5 lvl=24 up=4/4 foes=110 boss=- slain=2 fates=4 phase=1 won=false lull=0.0
+TL t=715.5 frame=42936 clock=710.0080 wave=12 wt=707.5 lvl=24 up=4/4 foes=77 boss=- slain=2 fates=4 phase=1 won=false lull=0.0
+TL t=720.5 frame=43236 clock=715.0080 wave=12 wt=712.5 lvl=24 up=4/4 foes=50 boss=- slain=2 fates=4 phase=1 won=false lull=0.0
+TL t=725.5 frame=43536 clock=720.0080 wave=12 wt=717.5 lvl=24 up=4/4 foes=94 boss=- slain=2 fates=4 phase=1 won=false lull=0.0
+TL t=730.5 frame=43836 clock=725.0080 wave=13 wt=722.5 lvl=24 up=4/4 foes=96 boss=- slain=2 fates=4 phase=1 won=false lull=0.0
+TL t=734.9 frame=44101 clock=729.4247 wave=13 wt=726.9 lvl=25 up=4/4 foes=57 boss=- slain=2 fates=5 phase=1 won=false lull=0.0
+TL t=735.5 frame=44136 clock=730.0080 wave=13 wt=727.5 lvl=25 up=4/4 foes=61 boss=- slain=2 fates=5 phase=1 won=false lull=0.0
+shot fate_3
+TL t=740.5 frame=44436 clock=735.0080 wave=13 wt=732.5 lvl=25 up=4/4 foes=49 boss=- slain=2 fates=5 phase=1 won=false lull=0.0
+TL t=745.5 frame=44736 clock=740.0080 wave=13 wt=737.5 lvl=25 up=4/4 foes=57 boss=- slain=2 fates=5 phase=1 won=false lull=0.0
+TL t=750.5 frame=45036 clock=745.0080 wave=13 wt=742.5 lvl=25 up=4/4 foes=89 boss=- slain=2 fates=5 phase=1 won=false lull=0.0
+TL t=755.5 frame=45336 clock=750.0080 wave=13 wt=747.5 lvl=26 up=4/4 foes=48 boss=- slain=2 fates=5 phase=1 won=false lull=0.0
+TL t=760.5 frame=45636 clock=755.0080 wave=13 wt=752.5 lvl=26 up=4/4 foes=53 boss=- slain=2 fates=5 phase=1 won=false lull=0.0
+TL t=765.5 frame=45936 clock=760.0080 wave=13 wt=757.5 lvl=26 up=4/4 foes=71 boss=- slain=2 fates=5 phase=1 won=false lull=0.0
+TL t=770.5 frame=46236 clock=765.0080 wave=13 wt=762.5 lvl=26 up=4/4 foes=73 boss=- slain=2 fates=5 phase=1 won=false lull=0.0
+TL t=775.5 frame=46536 clock=770.0080 wave=13 wt=767.5 lvl=26 up=4/4 foes=90 boss=- slain=2 fates=5 phase=1 won=false lull=0.0
+TL t=780.5 frame=46836 clock=775.0080 wave=13 wt=772.5 lvl=26 up=4/4 foes=91 boss=- slain=2 fates=5 phase=1 won=false lull=0.0
+TL t=785.5 frame=47136 clock=780.0080 wave=13 wt=777.5 lvl=26 up=4/4 foes=52 boss=- slain=2 fates=5 phase=1 won=false lull=0.0
+TL t=790.5 frame=47436 clock=785.0080 wave=14 wt=782.5 lvl=26 up=4/4 foes=56 boss=- slain=2 fates=5 phase=1 won=false lull=0.0
+TL t=795.5 frame=47736 clock=790.0080 wave=14 wt=787.5 lvl=26 up=4/4 foes=114 boss=- slain=2 fates=5 phase=1 won=false lull=0.0
+TL t=800.5 frame=48036 clock=795.0080 wave=14 wt=792.5 lvl=26 up=4/4 foes=120 boss=- slain=2 fates=5 phase=1 won=false lull=0.0
+TL t=805.5 frame=48336 clock=800.0080 wave=14 wt=797.5 lvl=26 up=4/4 foes=118 boss=- slain=2 fates=5 phase=1 won=false lull=0.0
+TL t=810.5 frame=48636 clock=805.0080 wave=14 wt=802.5 lvl=26 up=4/4 foes=82 boss=- slain=2 fates=5 phase=1 won=false lull=0.0
+TL t=815.5 frame=48936 clock=810.0080 wave=14 wt=807.5 lvl=27 up=4/4 foes=54 boss=- slain=2 fates=5 phase=1 won=false lull=0.0
+TL t=820.5 frame=49236 clock=815.0080 wave=14 wt=812.5 lvl=27 up=4/4 foes=60 boss=- slain=2 fates=5 phase=1 won=false lull=0.0
+TL t=825.5 frame=49536 clock=820.0080 wave=14 wt=817.5 lvl=27 up=4/4 foes=78 boss=- slain=2 fates=5 phase=1 won=false lull=0.0
+TL t=830.5 frame=49836 clock=825.0080 wave=14 wt=822.5 lvl=27 up=4/4 foes=52 boss=- slain=2 fates=5 phase=1 won=false lull=0.0
+TL t=835.5 frame=50136 clock=830.0080 wave=14 wt=827.5 lvl=27 up=4/4 foes=88 boss=- slain=2 fates=5 phase=1 won=false lull=0.0
+TL t=840.5 frame=50436 clock=835.0080 wave=14 wt=832.5 lvl=27 up=4/4 foes=44 boss=- slain=2 fates=5 phase=1 won=false lull=0.0
+TL t=845.5 frame=50736 clock=840.0080 wave=14 wt=837.5 lvl=27 up=4/4 foes=63 boss=- slain=2 fates=5 phase=1 won=false lull=0.0
+TL t=850.5 frame=51036 clock=845.0080 wave=15 wt=842.5 lvl=27 up=4/4 foes=56 boss=- slain=2 fates=5 phase=1 won=false lull=0.0
+TL t=855.5 frame=51336 clock=850.0080 wave=15 wt=847.5 lvl=27 up=4/4 foes=89 boss=- slain=2 fates=5 phase=1 won=false lull=0.0
+TL t=860.5 frame=51636 clock=855.0080 wave=15 wt=852.5 lvl=27 up=4/4 foes=97 boss=- slain=2 fates=5 phase=1 won=false lull=0.0
+TL t=865.5 frame=51936 clock=860.0080 wave=15 wt=857.5 lvl=27 up=4/4 foes=73 boss=- slain=2 fates=5 phase=1 won=false lull=0.0
+TL t=870.5 frame=52236 clock=865.0080 wave=15 wt=862.5 lvl=28 up=4/4 foes=99 boss=- slain=2 fates=5 phase=1 won=false lull=0.0
+TL t=875.5 frame=52536 clock=870.0080 wave=15 wt=867.5 lvl=28 up=4/4 foes=59 boss=- slain=2 fates=5 phase=1 won=false lull=0.0
+TL t=880.5 frame=52836 clock=875.0080 wave=15 wt=872.5 lvl=28 up=4/4 foes=100 boss=- slain=2 fates=5 phase=1 won=false lull=0.0
+TL t=885.5 frame=53136 clock=880.0080 wave=15 wt=877.5 lvl=28 up=4/4 foes=50 boss=- slain=2 fates=5 phase=1 won=false lull=0.0
+TL t=888.2 frame=53299 clock=882.7247 wave=15 wt=880.2 lvl=29 up=4/4 foes=67 boss=- slain=2 fates=6 phase=1 won=false lull=0.0
+shot fate_4
+TL t=890.5 frame=53436 clock=885.0080 wave=15 wt=882.5 lvl=29 up=4/4 foes=52 boss=- slain=2 fates=6 phase=1 won=false lull=0.0
+TL t=895.5 frame=53736 clock=890.0080 wave=15 wt=887.5 lvl=29 up=4/4 foes=61 boss=- slain=2 fates=6 phase=1 won=false lull=0.0
+TL t=900.5 frame=54036 clock=895.0080 wave=15 wt=892.5 lvl=29 up=4/4 foes=77 boss=- slain=2 fates=6 phase=1 won=false lull=0.0
+TL t=905.5 frame=54336 clock=900.0080 wave=15 wt=897.5 lvl=29 up=4/4 foes=51 boss=- slain=2 fates=6 phase=1 won=false lull=0.0
+TL t=910.5 frame=54636 clock=905.0080 wave=16 wt=902.5 lvl=29 up=4/4 foes=57 boss=- slain=2 fates=6 phase=1 won=false lull=0.0
+TL t=910.6 frame=54638 clock=905.0413 wave=16 wt=902.5 lvl=29 up=4/4 foes=68 boss=lich slain=2 fates=6 phase=1 won=false lull=0.0
+shot archlich
+TL t=915.5 frame=54936 clock=910.0080 wave=16 wt=907.5 lvl=29 up=4/4 foes=38 boss=lich slain=2 fates=6 phase=1 won=false lull=0.0
+TL t=920.5 frame=55236 clock=915.0080 wave=16 wt=912.5 lvl=30 up=4/4 foes=35 boss=lich slain=2 fates=6 phase=1 won=false lull=0.0
+TL t=925.5 frame=55536 clock=920.0080 wave=16 wt=917.5 lvl=30 up=4/4 foes=32 boss=lich slain=2 fates=6 phase=1 won=false lull=0.0
+shot gift_ninth_fly
+shot gift_ninth_land
+TL t=930.5 frame=55836 clock=925.0080 wave=16 wt=922.5 lvl=30 up=4/4 foes=39 boss=lich slain=2 fates=6 phase=1 won=false lull=0.0
+TL t=930.9 frame=55860 clock=925.4080 wave=16 wt=922.9 lvl=30 up=4/4 foes=0 boss=- slain=3 fates=6 phase=1 won=true lull=0.0
+TL t=930.9 frame=55861 clock=925.4093 wave=16 wt=922.9 lvl=30 up=4/4 foes=0 boss=- slain=3 fates=6 phase=1 won=true lull=0.0
+TL t=930.9 frame=55862 clock=925.4107 wave=16 wt=922.9 lvl=30 up=4/4 foes=0 boss=- slain=3 fates=6 phase=1 won=true lull=0.0
+TL t=930.9 frame=55863 clock=925.4120 wave=16 wt=922.9 lvl=30 up=4/4 foes=0 boss=- slain=3 fates=6 phase=1 won=true lull=0.0
+TL t=933.9 frame=56043 clock=928.4120 wave=16 wt=922.9 lvl=30 up=4/4 foes=0 boss=- slain=3 fates=6 phase=3 won=true lull=0.0
+shot victory
+shot results
+shot results_damage
+shot tab (fallback: the state never showed)

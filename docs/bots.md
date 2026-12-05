@@ -406,3 +406,19 @@ until the row is **credited** and a second more, or until 40 s of game time.
   across families.
 - Cannot prove: that a row's effect is the right size or looks right (the damage table, the unit tests and the
   pictures do that), or that a human would ever be offered it (the catalog's own tests).
+
+## Filming a run (`tools/film.sh`)
+`tools/film.sh [--seed=7] [--players=4] [--stills] [--plan-only]` films the autotest's run: a timeline pass, a plan
+(`tools/film_plan.py`, tested by `python3 tools/film_plan_test.py`), film passes in Godot's movie mode, the cut. Its
+manual is the script's header. It rides on three autotest flags (rules in `AutotestFilm`, test `test_autotest_film`),
+none of which does anything unless given, all meant for `--fixed-fps 60`:
+- `--timeline`: prints a `TL t= frame= clock= wave= wt= lvl= up= foes= boss= slain= fates= phase= won= lull=` line
+  on each 5th second of `World.time`, on each change of boss, bosses slain, fates, phase or win, and on each frame the
+  boss-fall hit-stop slowed; the game-over line is the last. `frame=` is the movie writer's PNG number of that frame.
+- `--draw=A-B[,C-D...]|none`: `World.time` windows; the arena is visible only inside them (and once the run is over),
+  and the render loop is off while it is hidden. A bad value is told once (`autotest: bad --draw=`) and plays as `none`.
+- `--quit-after-end=S`: quits S seconds into the results (`Arena.game_over_t`), as `--quit` does; `--quit` still wins
+  when it comes first. Without a booked Overtime (an empty profile) the run's end is the game over at the win; with
+  `THE LAST LICH` open the win would wait for the offer's answer, which the autotest gives only under `--overtime=offer`.
+  `tools/film.sh` plays under `tools/private_save.sh` (an empty profile), so a film never meets the offer and always
+  ends on the results.
