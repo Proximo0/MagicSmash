@@ -99,16 +99,23 @@ static func _apply_snapshot(a: Arena, snap: Dictionary, instant: bool) -> void:
 	for s in a.vp.keys():
 		if not seen.has(s):
 			a.vp.erase(s)
+	# The horde: a row an enemy, the view's dictionary of each found once. Ids are unique, so when the view holds no more
+	# enemies than the snapshot has rows, every one of them was seen and none has to go: only a tick that lost some
+	# (a kill, most often) looks for them.
 	var en: PackedFloat32Array = snap.e
-	var eseen := {}
+	var ve: Dictionary = a.ve
+	var rows := 0
 	i = 0
 	while i + World.ENEMY_FLOATS <= en.size():
 		var id := int(en[i + World.E_ID])
-		eseen[id] = true
 		var pos := Vector2(en[i + World.E_X], en[i + World.E_Y])
-		if not a.ve.has(id):
-			a.ve[id] = {"type": int(en[i + World.E_TYPE]), "pos": pos, "t": a._fx_rng.randf() * 5.0, "flip": false, "prev_x": pos.x}
-		var e: Dictionary = a.ve[id]
+		var found: Variant = ve.get(id)
+		var e: Dictionary
+		if found == null:
+			e = {"type": int(en[i + World.E_TYPE]), "pos": pos, "t": a._fx_rng.randf() * 5.0, "flip": false, "prev_x": pos.x}
+			ve[id] = e
+		else:
+			e = found
 		e.target = pos
 		if instant:
 			e.pos = pos
@@ -120,14 +127,21 @@ static func _apply_snapshot(a: Arena, snap: Dictionary, instant: bool) -> void:
 		e.elite = rank > 0.5 and rank < 1.5
 		e.final = rank > 1.5
 		e.status = int(en[i + World.E_STATUS])
+		rows += 1
 		i += World.ENEMY_FLOATS
-	for id in a.ve.keys():
-		if not eseen.has(id):
-			a.ve.erase(id)
+	if ve.size() > rows:
+		var eseen := {}
+		i = 0
+		while i + World.ENEMY_FLOATS <= en.size():
+			eseen[int(en[i + World.E_ID])] = true
+			i += World.ENEMY_FLOATS
+		for id: int in ve.keys():
+			if not eseen.has(id):
+				ve.erase(id)
 	a.vs.clear()
 	var sh: PackedFloat32Array = snap.s
 	i = 0
-	while i + 6 <= sh.size():
+	while i + World.SHOT_FLOATS <= sh.size():
 		var sk := int(sh[i])
 		# [4] evolved (either id: id 2 draws as id 1 until a later job gives it a look of its own), [5] the id.
 		var sk_evo := Spells.shot_evo(sk)
@@ -138,7 +152,7 @@ static func _apply_snapshot(a: Arena, snap: Dictionary, instant: bool) -> void:
 		a.vs.append([Spells.shot_spell(sk), Vector2(sh[i + 1], sh[i + 2]), Vector2(sh[i + 3], sh[i + 4]), own & World.SHOT_SLOT_MASK,
 			sk_evo > 0, sk_evo, own & World.SHOT_STAR != 0, own & World.SHOT_WIDE != 0, own & World.SHOT_ECHO != 0,
 			own & World.SHOT_VOLLEY != 0])
-		i += 6
+		i += World.SHOT_FLOATS
 	a.vhz = snap.get("hz", PackedFloat32Array())
 	a.vr.clear()
 	var rn: PackedFloat32Array = snap.get("r", PackedFloat32Array())

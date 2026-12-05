@@ -55,25 +55,48 @@ const HEX_BLINK := 0.12
 const HEX_BLINK_EVERY := 2.6
 const HEX_FADE := 0.8
 
-## Under the sprites, in one pass, so the sprites batch together: the shadows of the kinds that fly (set down the
-## floor from the sprite, which stays on the body that spells hit), then the halo of each elite and of the Lich,
-## then the ring of motes that turns under each hexed foe.
-static func _draw_enemy_glows(a: Arena, ci: CanvasItem) -> void:
-	var halos: Array = []
-	var hexed: Array = []
+## The living wizards and every enemy on the entities layer, in one pass over the crowd so the sprites batch together:
+## first what lies under them, the shadows (each body's, and the kinds that fly theirs set down the floor from the
+## sprite, which stays on the body that spells hit; one colour, so their order does not show), then the halo of each
+## elite and of the Lich, then the ring of motes that turns under each hexed foe; then the enemies back to front.
+## The wizards themselves stand on their own layer, over the crowd and out of the room's dark (`_draw_wizards`).
+static func _draw_crowd(a: Arena, ci: CanvasItem) -> void:
+	# Back to front: by their feet's y, a Vector2(y, n) a body (n its place in `bodies`). The sort compares y alone, as
+	# it always has, so bodies on the same y (pressed on a wall) keep the order they always had. `wiz`: where the
+	# living wizards stand, for the enemies' facing.
+	var bodies: Array[Dictionary] = []
+	var order: Array[Vector2] = []
+	var wiz := PackedVector2Array()
+	var halos: Array[Dictionary] = []
+	var hexed: Array[Dictionary] = []
+	for p: Dictionary in a.vp.values():
+		if p.alive:
+			var at: Vector2 = p.pos
+			order.append(Vector2(at.y, bodies.size()))
+			bodies.append(p)
+			wiz.append(at)
+			ArenaDrawWorld._shadow(a, ci, at, 12)
+	var first_enemy := bodies.size()
 	for e: Dictionary in a.ve.values():
+		var at: Vector2 = e.pos
+		order.append(Vector2(at.y, bodies.size()))
+		bodies.append(e)
+		var t: int = e.type
+		var sw: int = EnemyView.SHADOW[t]
+		if sw > 0 and t != World.BAT and not (t == World.GARGOYLE and e.state == 1):
+			ArenaDrawWorld._shadow(a, ci, at, sw)
 		if int(e.get("status", 0)) & World.ST_HEXED:
 			hexed.append(e)
 		elif e.has("hex_at"):
 			e.erase("hex_at") # its hex is gone: the next one is timed from its own throw or jump
-		match int(e.type):
+		match t:
 			World.BAT:
-				ArenaDrawWorld._shadow(a, ci, e.pos + Vector2(0, 6), 8)
+				ArenaDrawWorld._shadow(a, ci, at + Vector2(0, 6), 8)
 			World.TOME:
-				ArenaDrawWorld._shadow(a, ci, e.pos + Vector2(0, 5), 10)
+				ArenaDrawWorld._shadow(a, ci, at + Vector2(0, 5), 10)
 			World.GARGOYLE:
 				if e.state == 1:
-					ArenaDrawWorld._shadow(a, ci, e.pos + Vector2(0, 6), 14)
+					ArenaDrawWorld._shadow(a, ci, at + Vector2(0, 6), 14)
 			World.LICH:
 				halos.append(e)
 			Bestiary.CHANDELIER, Bestiary.GHOSTWRITER:
@@ -88,6 +111,11 @@ static func _draw_enemy_glows(a: Arena, ci: CanvasItem) -> void:
 			Sprites.draw_at(ci, "elite_halo", e.pos + Vector2(0, 6), false, false, Color(1, 1, 1, 0.7 + 0.3 * sin(a.time * 6.0 + e.t)))
 	for e: Dictionary in hexed:
 		_draw_hex_ring(a, ci, e, false)
+	order.sort_custom(func(u: Vector2, v: Vector2) -> bool: return u.x < v.x)
+	for k: Vector2 in order:
+		var n := int(k.y)
+		if n >= first_enemy:
+			_draw_enemy(a, ci, bodies[n], wiz)
 
 
 ## The hex's ring round a hexed foe's feet: motes that turn round it on the floor (EVIL EYE's more, hotter, faster).
@@ -106,8 +134,9 @@ static func _draw_hex_ring(a: Arena, ci: CanvasItem, e: Dictionary, front: bool)
 		Sprites.rect(ci, Rect2(at, Vector2(2, 1)), Color(col, 0.95 if front else 0.6))
 
 
-## One enemy: the frame its type and state call for (see `SpritesEnemies`), anchored bottom centre on its feet.
-static func _draw_enemy(a: Arena, ci: CanvasItem, e: Dictionary) -> void:
+## One enemy: the frame its type and state call for (see `SpritesEnemies`), anchored bottom centre on its feet. `wiz`:
+## where the living wizards stand (it faces the nearest).
+static func _draw_enemy(a: Arena, ci: CanvasItem, e: Dictionary, wiz: PackedVector2Array) -> void:
 	var t: int = e.type
 	var st: int = e.state
 	# A snapshot carries the state but not its age, so the view times each state: hops, wind-ups and wakes read it.
@@ -115,27 +144,31 @@ static func _draw_enemy(a: Arena, ci: CanvasItem, e: Dictionary) -> void:
 		e.st = st
 		e.st_t = a.time
 	var since: float = a.time - float(e.st_t)
-	var cyc: Array = a.ENEMY_KEYS[t]
-	var fi := int(e.t * a.ENEMY_ANIM[t]) % cyc.size()
+	var cyc: Array = EnemyView.KEYS[t]
+	var fi := int(e.t * EnemyView.ANIM[t]) % cyc.size()
 	var key: String = cyc[fi]
+	var pos: Vector2 = e.pos
 	# Face the nearest wizard; hold the facing while that wizard is almost straight above or below.
 	var near_dx := 0.0
 	var nd := INF
-	for p in a.vp.values():
-		if p.alive:
-			var d: float = p.pos.distance_squared_to(e.pos)
-			if d < nd:
-				nd = d
-				near_dx = p.pos.x - e.pos.x
+	for q: Vector2 in wiz:
+		var d: float = q.distance_squared_to(pos)
+		if d < nd:
+			nd = d
+			near_dx = q.x - pos.x
 	var turn := absf(near_dx) > 3.0
-	var feet: Vector2 = e.pos + Vector2(0, 1)
+	var feet: Vector2 = pos + Vector2(0, 1)
 	var mod := Color.WHITE
 	if e.slow > 0.0:
 		mod = Color(0.6, 0.9, 1.4)
-	if int(e.get("status", 0)) & World.ST_HEXED:
-		mod = mod * Color.WHITE.lerp(HEX_TINT, 0.5 + 0.5 * sin(a.time * 5.0 + float(e.t)))
-	mod = mod * ArenaDrawSkills.enemy_tint(a, e) # PROVOKE II: its broken guard
-	mod = mod * ArenaRelicView.foe_tint(a, e) # MEDUSA'S GAZE's stone, PROMETHEUS' COAL's fire (CL § 55)
+	# Every tint and coat a foe wears below comes from its status bits (or NOVA II's frost): most foes have none, and
+	# skip the calls.
+	var status := int(e.get("status", 0))
+	if status != 0:
+		if status & World.ST_HEXED:
+			mod = mod * Color.WHITE.lerp(HEX_TINT, 0.5 + 0.5 * sin(a.time * 5.0 + float(e.t)))
+		mod = mod * ArenaDrawSkills.enemy_tint(a, e) # PROVOKE II: its broken guard
+		mod = mod * ArenaRelicView.foe_tint(a, e) # MEDUSA'S GAZE's stone, PROMETHEUS' COAL's fire (CL § 55)
 	match t:
 		World.SLIME:
 			# The hop: it stretches off the floor, hangs in the air and squashes where it lands.
@@ -191,8 +224,8 @@ static func _draw_enemy(a: Arena, ci: CanvasItem, e: Dictionary) -> void:
 			if st == 1:
 				e.down = true
 			elif not e.get("down", false):
-				var moved: bool = e.pos.distance_squared_to(e.get("at", Vector2.INF)) > 0.04
-				e.at = e.pos
+				var moved: bool = pos.distance_squared_to(e.get("at", Vector2.INF)) > 0.04
+				e.at = pos
 				e.still = 0 if moved else int(e.get("still", 0)) + 1
 				e.down = e.still >= 6
 			if st == 1 or not e.down:
@@ -220,32 +253,59 @@ static func _draw_enemy(a: Arena, ci: CanvasItem, e: Dictionary) -> void:
 	if elite:
 		key = "elite_" + key
 	var flash: bool = e.flash > 0.0 and (t != World.LICH or not Save.settings.strobes() or int(a.time * 40.0) % 3 == 0)
-	if not EnemyView.draw_still(ci, e, feet, flash, mod, a.time):
+	# Only the kinds with a still picture ask for it (its name is looked up once a run: _still_name).
+	if _still_name(a, t, e.final).is_empty() or not EnemyView.draw_still(ci, e, feet, flash, mod, a.time):
 		Sprites.draw_at(ci, key, feet, e.flip, flash, mod)
-		ArenaDrawSkills.draw_frost_coat(a, ci, e, key, feet) # NOVA II: its coat of ice
-		ArenaRelicView.draw_coat(a, ci, e, key, feet) # the stone's grey and cracks, the fire's flicker (CL § 55)
+		if status != 0 or e.has("nova_frost"):
+			ArenaDrawSkills.draw_frost_coat(a, ci, e, key, feet) # NOVA II: its coat of ice
+			ArenaRelicView.draw_coat(a, ci, e, key, feet) # the stone's grey and cracks, the fire's flicker (CL § 55)
 	if Bestiary.is_new_kind(t):
 		EnemyView.draw_state(a, ci, e, feet)
 	if elite:
 		# The mark of an elite: a small crown that bobs over its head, above the health bar.
-		Sprites.draw_at(ci, "elite_mark", e.pos + Vector2(0, -5.0 - SpritesEnemies.TOP[t] + roundf(sin(a.time * 4.0 + e.t))))
+		Sprites.draw_at(ci, "elite_mark", pos + Vector2(0, -5.0 - SpritesEnemies.TOP[t] + roundf(sin(a.time * 4.0 + e.t))))
 
 
-## Health bars over the big enemies and the elites, once they are hurt, then the hex's eye over each hexed foe. Drawn
-## after every sprite, so they do not split the sprite batch, and over the room's dark (the wizards' layer).
+## Still.enemy_name(t, final), kept on the arena: the pictures a run can find do not change while it lasts (Art keeps
+## what it found), and the name costs a few string joins and lookups, too many for every foe of every frame.
+static func _still_name(a: Arena, t: int, final: bool) -> String:
+	if a._enemy_stills.is_empty():
+		for k: int in range(Bestiary.count()):
+			a._enemy_stills.append(Still.enemy_name(k))
+		a._enemy_stills.append(Still.enemy_name(Bestiary.LICH, true))
+	return a._enemy_stills[Bestiary.count()] if final and t == Bestiary.LICH else a._enemy_stills[t]
+
+
+## Health bars over the big enemies and the elites, once they are hurt, then the hex's eye over each hexed foe and the
+## sight on each hunted one. Drawn after every sprite, so they do not split the sprite batch, and over the room's dark
+## (the wizards' layer). One pass over the horde finds the hexed and the hunted for the passes after it.
 static func _draw_enemy_bars(a: Arena, ci: CanvasItem) -> void:
+	var hexed: Array[Dictionary] = []
+	var hunted: Array[Dictionary] = []
 	for e: Dictionary in a.ve.values():
 		var t: int = e.type
 		var elite: bool = e.elite
 		if e.hpf < 1.0 and (elite or t == World.ORC or t == World.GARGOYLE):
 			var w := 16.0 if elite else 12.0
 			var bp: Vector2 = (e.pos + Vector2(-w / 2.0, -3.0 - SpritesEnemies.TOP[t])).floor()
-			ci.draw_rect(Rect2(bp - Vector2(1, 1), Vector2(w + 2, 4)), Color("c48a10") if elite else Color("0b0716"))
-			ci.draw_rect(Rect2(bp, Vector2(w, 2)), Color("2a1f45"))
-			ci.draw_rect(Rect2(bp, Vector2(ceilf(w * e.hpf), 2)), Color("ff3b5c"))
-	_draw_hex_marks(a, ci)
-	_draw_lock_marks(a, ci)
+			ci.draw_rect(Rect2(bp - Vector2(1, 1), Vector2(w + 2, 4)), BAR_RIM_ELITE if elite else BAR_RIM)
+			ci.draw_rect(Rect2(bp, Vector2(w, 2)), BAR_BACK)
+			ci.draw_rect(Rect2(bp, Vector2(ceilf(w * e.hpf), 2)), BAR_RED)
+		var st := int(e.get("status", 0))
+		if st & World.ST_HEXED:
+			hexed.append(e)
+		if st & World.STATUS_LOCK:
+			hunted.append(e)
+	_draw_hex_marks(a, ci, hexed)
+	_draw_lock_marks(a, ci, hunted)
 	ArenaDrawSkills.draw_marks(a, ci) # PROVOKE's mark on each foe it holds
+
+
+## A hurt foe's health bar: the rim (an elite's gold), the empty bar and the health left.
+const BAR_RIM := Color("0b0716")
+const BAR_RIM_ELITE := Color("c48a10")
+const BAR_BACK := Color("2a1f45")
+const BAR_RED := Color("ff3b5c")
 
 
 ## A LODESTAR bolt hunts the foe: four corner brackets of a sight round its body (the snapshot's World.STATUS_LOCK), in
@@ -261,12 +321,10 @@ const LOCK_ARM_BIG := 6.0
 const LOCK_TOP := 26.0
 
 
-## The sight on each hunted foe: an arm of LOCK_ARM px (LOCK_ARM_BIG on an elite or a boss) at each corner of a box
+## The sight on each hunted foe (`hunted`, in the horde's order): an arm of LOCK_ARM px (LOCK_ARM_BIG on an elite or a boss) at each corner of a box
 ## LOCK_PAD px wider than the foe's sprite, over a dark shade so it reads on any floor.
-static func _draw_lock_marks(a: Arena, ci: CanvasItem) -> void:
-	for e: Dictionary in a.ve.values():
-		if int(e.get("status", 0)) & World.STATUS_LOCK == 0:
-			continue
+static func _draw_lock_marks(a: Arena, ci: CanvasItem, hunted: Array[Dictionary]) -> void:
+	for e: Dictionary in hunted:
 		var big: bool = e.get("elite", false) or e.get("final", false) or Bestiary.has_flag(int(e.type), Bestiary.F_BOSS)
 		var arm := LOCK_ARM_BIG if big else LOCK_ARM
 		var h := float(SpritesEnemies.TOP[int(e.type)])
@@ -285,14 +343,14 @@ static func _draw_lock_marks(a: Arena, ci: CanvasItem) -> void:
 				Sprites.rect(ci, Rect2(corner.x, vy, 1, arm), LOCK_GOLD)
 
 
-## The near half of each hexed foe's ring, then the eye over it, above its health bar and an elite's crown: EVIL
+## The near half of each hexed foe's ring (`hexed`, in the horde's order), then the eye over it, above its health bar and an elite's crown: EVIL
 ## EYE's for a hex the arena saw EVIL EYE lay (_note_hex). The eye bobs, blinks now and then, and flickers out in the
 ## last HEX_FADE s of its time (timed from the throw or jump the arena saw; the snapshot carries only the bit).
-static func _draw_hex_marks(a: Arena, ci: CanvasItem) -> void:
+static func _draw_hex_marks(a: Arena, ci: CanvasItem, hexed: Array[Dictionary]) -> void:
+	if hexed.is_empty():
+		return
 	var life := Spells.level_value(World.SP_HEX, "life", Spells.MAX_LEVEL, 0)
-	for e: Dictionary in a.ve.values():
-		if int(e.get("status", 0)) & World.ST_HEXED == 0:
-			continue
+	for e: Dictionary in hexed:
 		_draw_hex_ring(a, ci, e, true)
 		if a.time - float(e.get("hex_at", a.time)) > life - HEX_FADE and int(a.time * 12.0) % 2 == 0:
 			continue

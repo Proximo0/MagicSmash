@@ -11,7 +11,7 @@ const KEYS: Array = [["goblin_a", "goblin_c", "goblin_b", "goblin_d"], ["skeleto
 	["tome_a", "tome_b", "tome_c", "tome_b"], ["gargoyle_b", "gargoyle_c"], ["priest_a", "priest_b"],
 	["bloat_a"], ["coffin_a"], ["guard_a"], ["cinderling_a"], ["censor_a"], ["hound_a"], ["shard_a"], ["swords_a"],
 	["chandelier_a"], ["ghostwriter_a"]]
-## The wraith has none; the bat, the tome and the swooping gargoyle get theirs from `_draw_enemy_glows`.
+## The wraith has none; the bat, the tome and the swooping gargoyle get theirs from `ArenaDrawEnemies._draw_crowd`.
 const SHADOW: Array = [10, 10, 12, 8, 0, 16, 10, 26, 0, 0, 16, 10, 14, 14, 14, 10, 12, 14, 14, 12, 0, 0]
 const ANIM: Array = [10.0, 7.0, 0.0, 7.0, 14.0, 5.0, 2.5, 3.0, 3.0, 10.0, 7.0, 3.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
 const NAMES: Array = ["GOBLIN", "SKELETON", "SLIME", "SLIMELING", "BAT", "ORC BRUTE", "DARK MAGE", "LICH LORD", "WRAITH", "CURSED TOME",

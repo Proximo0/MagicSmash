@@ -76,12 +76,23 @@ const WAVE3_ROWS: Array = [["horde_bone_spear_4p", World.SP_BONE], ["horde_vigil
 	["horde_lodestar_echo_4p", World.SP_ARCANE, 1, true]]
 
 
+## The second evolutions row (CL § 52, A2: evolution id 2): each wizard holds a different spell's second evolution,
+## the spell numbered as her seat (ARCANE BOLT, FIREBALL, FROST FAN, STORM: every spell that has one), at the top level.
+const SECOND_ROW := "horde_second_evo_4p"
+## _peak's `extra` for "the spell numbered as the wizard's seat".
+const EXTRA_SEAT := -2
+
+
 ## The Overtime row (docs/content_list.md § 49, its S letter): the four wizards hold Overtime at its last step, half a
 ## minute in (WorldOvertime.stage after a booked win), so its horde, its elites and its health step are on the field.
 const OT_ROW := "horde_overtime_4p"
 
 
-func _peak(mixed: bool = false, extra: int = -1, star: int = 0, lode: bool = false, overtime: bool = false, relics: bool = false) -> Dictionary:
+## The cost of a step at the cap: every wizard holds the first six spells at level 3; `extra` >= 0 also gives each the
+## spell numbered `extra` (EXTRA_SEAT: the one numbered as her seat) at the top level with its evolution `evo` (CL § 52,
+## A2: 0 none, 1 the first, 2 the second; a spell without it holds none). "evo" in the result: every wizard holds it.
+func _peak(mixed: bool = false, extra: int = -1, star: int = 0, lode: bool = false, overtime: bool = false, relics: bool = false,
+		evo: int = 1) -> Dictionary:
 	var slots: Array = [0, 1, 2, 3]
 	# Enemies that cannot die keep the arena full, so the cost measured is the cost at the cap.
 	var t := Tuning.new()
@@ -98,14 +109,17 @@ func _peak(mixed: bool = false, extra: int = -1, star: int = 0, lode: bool = fal
 	var rng := RandomNumberGenerator.new()
 	rng.seed = SEED
 	_top_up(w, rng, mixed)
+	var held := true
 	for p: World.Player in w.players.values():
 		p.invuln = 99999.0
 		for sp: int in range(World.SP_RUNE + 1): # the first six spells: the row as it was before wave 3
 			p.upgrades[Upgrades.weapon_entry(sp)] = 3
-		if extra >= 0:
-			p.upgrades[Upgrades.weapon_entry(extra)] = Spells.MAX_LEVEL
-			if Spells.has_evolution(extra):
-				p.upgrades[Upgrades.evo_entry(extra)] = 1
+		var ext: int = p.slot if extra == EXTRA_SEAT else extra
+		if ext >= 0:
+			p.upgrades[Upgrades.weapon_entry(ext)] = Spells.MAX_LEVEL
+			if evo > 0 and Upgrades.evo_entry(ext, evo) >= 0:
+				p.upgrades[Upgrades.evo_entry(ext, evo)] = 1
+			held = held and Upgrades.evo_of(p.upgrades, ext) == evo
 		if star > 0:
 			p.upgrades[Upgrades.STAR] = star
 		if lode:
@@ -147,7 +161,7 @@ func _peak(mixed: bool = false, extra: int = -1, star: int = 0, lode: bool = fal
 		wall = minf(wall, win_wall)
 		us = minf(us, float(c1 - c0) / per if by_cpu else win_wall)
 	return {"us": us if by_cpu else wall, "wall": wall, "by_cpu": by_cpu, "low": low, "rows": rows_low,
-		"ot": w.ot_state == WorldOvertime.OT_ON and w.ot_step == int(w.tune.ot_minutes)}
+		"ot": w.ot_state == WorldOvertime.OT_ON and w.ot_step == int(w.tune.ot_minutes), "evo": held}
 
 
 ## Fills the arena to Tuning.enemy_cap foes at random spots (MIXED_KINDS when `mixed`, else the four first kinds in
@@ -214,6 +228,10 @@ func run() -> Array:
 		rows.append(row(str(r[0]), k.us <= _budget_us() and k.low >= cap / 2,
 			"us_per_step=%.0f %s (budget %.0f, stopwatch %.0f) enemies>=%d of cap %d" % [
 				k.us, "cpu" if k.by_cpu else "stopwatch", _budget_us(), k.wall, k.low, cap]))
+	var second := _peak(false, EXTRA_SEAT, 0, false, false, false, 2)
+	rows.append(row(SECOND_ROW, second.us <= _budget_us() and second.low >= cap / 2 and second.evo,
+		"us_per_step=%.0f %s (budget %.0f, stopwatch %.0f) enemies>=%d of cap %d second_evolution_each=%s" % [
+			second.us, "cpu" if second.by_cpu else "stopwatch", _budget_us(), second.wall, second.low, cap, second.evo]))
 	var ot := _peak(false, -1, 0, false, true)
 	rows.append(row(OT_ROW, ot.us <= _budget_us() and ot.low >= cap / 2 and ot.ot,
 		"us_per_step=%.0f %s (budget %.0f, stopwatch %.0f) enemies>=%d of cap %d overtime_last_step=%s" % [

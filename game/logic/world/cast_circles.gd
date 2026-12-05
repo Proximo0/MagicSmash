@@ -190,15 +190,7 @@ static func _update_runes(w: World, dt: float) -> void:
 			lights = true
 			_vigil(w, c)
 		if c.pull > 0.0:
-			var reach := c.r * Spells.SEAL_REACH
-			for e: World.Enemy in w._query(c.pos, reach):
-				if e.entering or e.dead:
-					continue
-				var to := c.pos - e.pos
-				var d := to.length()
-				if d > reach or d < 1.0:
-					continue
-				e.pos += to / d * minf(d, c.pull * WorldEnemies._heft(w, e) * dt)
+			_pull_in(w, c, dt)
 		c.tick -= dt
 		if c.tick > 0.0 or c.age > c.life:
 			continue
@@ -216,6 +208,32 @@ static func _update_runes(w: World, dt: float) -> void:
 				_lay_veil(w, p)
 	if lights:
 		_light_heals(w, dt)
+
+
+## The Seal of Solomon: circle `c` draws every foe within Spells.SEAL_REACH times its radius towards its centre, its
+## `pull` px a second times the foe's heft (WorldEnemies._heft), never past the centre. The foes in the cells round it
+## are walked in place (World._query's cells and order, no list made): with a seal or more on every wizard this loop
+## was a third of a step at the enemy cap.
+static func _pull_in(w: World, c: World.Rune, dt: float) -> void:
+	var reach := c.r * Spells.SEAL_REACH
+	var at := c.pos
+	var pull := c.pull
+	var y0 := floori((at.y - reach) / World.CELL)
+	var y1 := floori((at.y + reach) / World.CELL)
+	for x: int in range(floori((at.x - reach) / World.CELL), floori((at.x + reach) / World.CELL) + 1):
+		for y: int in range(y0, y1 + 1):
+			var cell: Variant = w._grid.get(Vector2i(x, y))
+			if cell == null:
+				continue
+			for e: World.Enemy in cell:
+				if e.dead or e.entering:
+					continue
+				var to := at - e.pos
+				var d := to.length()
+				if d > reach or d < 1.0:
+					continue
+				var heft: float = Bestiary.KINDS[e.type][Bestiary.K_HEFT]
+				e.pos += to / d * minf(d, pull * heft * dt)
 
 
 ## The source a circle's ticks are credited to (World.stat_src): its spell. GREEK FIRE's patch is FIREBALL's damage
