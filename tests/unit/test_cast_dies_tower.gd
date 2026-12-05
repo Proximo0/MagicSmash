@@ -194,9 +194,11 @@ func test_the_arena_draws_dies_irae_and_the_star_s_jumps_from_one_zap() -> void:
 
 # ------------------------------------------------------------------------------------------------------ WHIRLWIND --
 
-func test_whirlwind_strikes_every_foe_in_its_reach_at_24() -> void:
+## Its damage is the content list's (§ 2): 10.2 every 0.7 s since the spread job of stage 5 (it was 24 every 0.55 s).
+func test_whirlwind_strikes_every_foe_in_its_reach_at_its_damage() -> void:
 	var row := Spells.evo_row(CLEAVE, WHIRL)
-	assert_near(float(row["dmg"]), 24.0, 0.000001)
+	assert_near(float(row["dmg"]), 10.2, 0.000001)
+	assert_near(float(row["cd"]), 0.7, 0.000001)
 	assert_false(row.has("most"), "the cap is gone")
 	var w := _world()
 	var p: World.Player = w.players[0]
@@ -209,7 +211,7 @@ func test_whirlwind_strikes_every_foe_in_its_reach_at_24() -> void:
 	w._build_grid()
 	WorldCasting._cast(w, p, CLEAVE, Spells.MAX_LEVEL, WHIRL, Vector2.RIGHT)
 	for f: World.Enemy in foes:
-		assert_near(f.maxhp - f.hp, 24.0, 0.0001, "every foe in reach takes 24")
+		assert_near(f.maxhp - f.hp, 10.2, 0.0001, "every foe in reach takes 10.2")
 	assert_near(far.hp, far.maxhp, 0.0001, "a foe out of reach is spared")
 
 

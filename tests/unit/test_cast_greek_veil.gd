@@ -98,7 +98,7 @@ func test_the_rows_hold_the_content_list_s_numbers() -> void:
 	assert_eq(str(greek["name"]), "GREEK FIRE")
 	for key: String in ["patch_r", "patch_life", "patch_dmg", "patch_tick"]:
 		assert_true(greek.has(key), "GREEK FIRE has no " + key)
-	assert_eq([greek["patch_r"], greek["patch_life"], greek["patch_dmg"], greek["patch_tick"]], [28.0, 3.0, 1.2, 0.5])
+	assert_eq([greek["patch_r"], greek["patch_life"], greek["patch_dmg"], greek["patch_tick"]], [28.0, 3.0, 0.9, 0.5])
 	var veil := Spells.evo_row(World.SP_FROST, 2)
 	assert_eq(str(veil["name"]), "WINTER VEIL")
 	assert_eq([veil["veil_r"], veil["veil_dmg"], veil["veil_tick"]], [40.0, 1.6, 0.5])
@@ -129,7 +129,7 @@ func test_a_greek_fire_blast_lays_one_burning_patch_at_its_centre() -> void:
 	assert_near(c.r, 28.0, 0.0001, "patch_r")
 	assert_near(c.life, 3.0, 0.0001, "patch_life")
 	assert_near(c.tick_every, 0.5, 0.0001, "patch_tick")
-	assert_near(c.dmg, 1.2, 0.0001, "patch_dmg")
+	assert_near(c.dmg, 0.9, 0.0001, "patch_dmg")
 	assert_near(c.tick, Spells.RUNE_ARM, 0.0001, "its first tick comes as a rune's")
 	assert_eq(c.pull, 0.0, "it never pulls")
 	assert_eq(c.evo, 2)
@@ -179,7 +179,7 @@ func test_a_patch_burns_a_foe_in_it_from_its_arming_to_its_end() -> void:
 	assert_eq(got.size(), _patch_ticks(), "patch_life / patch_tick ticks: %s" % str(got))
 	assert_eq(got.size(), 6)
 	for t: Array in got:
-		assert_near(float(t[1]), 1.2, 0.0001, "patch_dmg a tick")
+		assert_near(float(t[1]), 0.9, 0.0001, "patch_dmg a tick")
 	assert_true(absi(int(got[0][0]) - roundi(Spells.RUNE_ARM / DT)) <= 1, "the first at RUNE_ARM, not step %d" % int(got[0][0]))
 	for k: int in range(1, got.size()):
 		assert_true(absi(int(got[k][0]) - int(got[k - 1][0]) - roundi(0.5 / DT)) <= 1, "patch_tick apart: %s" % str(got))
@@ -253,7 +253,7 @@ func test_overlapping_patches_each_burn_for_their_own_wizard() -> void:
 	WorldCastCircles._lay_patch(w, _fireball(w, at + Vector2(-8, 0), 2, 0))
 	assert_eq(_of_kind(w, Spells.CIRCLE_FIRE).size(), 3, "patches are never merged")
 	_burn(w, 3.5)
-	var tick := 1.2 * _patch_ticks()
+	var tick := 0.9 * _patch_ticks()
 	assert_near(e.maxhp - e.hp, 3.0 * tick, 0.001, "each patch burns")
 	assert_near(_dealt(w, 0, World.SP_FIRE), 2.0 * tick, 0.001, "seat 0's two patches, as FIREBALL's damage")
 	assert_near(_dealt(w, 1, World.SP_FIRE), tick, 0.001, "seat 1's")
@@ -267,8 +267,8 @@ func test_a_patch_of_a_seat_that_left_burns_on() -> void:
 	WorldCastCircles._lay_patch(w, _fireball(w, e.pos, 2, 1))
 	w.remove_player(1)
 	_burn(w, 3.5)
-	assert_near(e.maxhp - e.hp, 1.2 * _patch_ticks(), 0.001, "it burns as a rune circle does")
-	assert_near(_dealt(w, 1, World.SP_FIRE), 1.2 * _patch_ticks(), 0.001, "for the seat that laid it")
+	assert_near(e.maxhp - e.hp, 0.9 * _patch_ticks(), 0.001, "it burns as a rune circle does")
+	assert_near(_dealt(w, 1, World.SP_FIRE), 0.9 * _patch_ticks(), 0.001, "for the seat that laid it")
 
 
 func test_a_greek_fire_cast_credits_the_empress_once() -> void:

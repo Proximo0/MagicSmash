@@ -509,7 +509,7 @@ evolve every spell by about 1:40; now the first evolution comes at about 4:00 to
   `SWEEP_KNOCK`, `EV_SWEEP` draws a steel arc); its catalogue row requires itself, so only a hero who starts with it is offered it. Its
   evolution WHIRLWIND (job K, `Upgrades.E_CLEAVE`: CLEAVE at level 5 and STRENGTH, the one passive no other
   evolution pairs with, so STRENGTH weighs `PARTNER_WEIGHT` only for a hero holding CLEAVE) swings a full circle
-  (`arc` TAU) reaching 60 px, 24 damage every 0.55 s, and strikes every foe in its reach (job C5, § DIES IRAE, WHIRLWIND, THE TOWER and JUDGEMENT).
+  (`arc` TAU) reaching 60 px, 10.2 damage every 0.7 s (24 every 0.55 s until stage 5's spread job, content list § 53), and strikes every foe in its reach (job C5, § DIES IRAE, WHIRLWIND, THE TOWER and JUDGEMENT).
   Before C5 it struck at most `most` 3 foes a swing, the nearest first, for 36: without the cap the full circle read
   900 dps in `spell_dps`' dense crowd, four times the other evolutions; with it and 48 damage 233, beside ASTRAL
   LANCE's 234. The damage had come down from 48 to 36 once the bot fought at WHIRLWIND's reach (`SmashBot._melee_r`
@@ -525,7 +525,7 @@ evolve every spell by about 1:40; now the first evolution comes at about 4:00 to
   hearts knight 9 (was 7), archer 5 (4), priest 6 (5); `Classes.C_HURT_SAFE`, the seconds a hit leaves a hero
   unhurt (`hurt_player`, was 1.1 for all): knight 2.0, archer 1.6, others 1.1; class stat points knight MIGHT 30
   FOCUS 10 (MIGHT 5 FOCUS 2 since job K, his damage moved into CLEAVE's skin and WHIRLWIND), priest MIGHT 25.
-  CLEAVE's row (only a knight is offered it) grows to 20 damage every 0.7 s at level 5 (was 12 every 0.8 s). `spell_dps --clear` prints each class's weapon with its skin and its
+  CLEAVE's row (only a knight is offered it) grows to 10 damage every 0.7 s at level 5 (20 until stage 5's spread job, content list § 53; 12 every 0.8 s before job K). `spell_dps --clear` prints each class's weapon with its skin and its
   class stats (a HUMAN of class level 1): every one within 15% of the mage's ARCANE BOLT.
 - Developer flag: `--hero=<race>,<class>[,<school>]` (keys, names or indices; school a Wizards index, name or title)
   gives every local seat that hero (`Arena._ready`, after `apply_meta`). Nothing happens without it.
@@ -879,9 +879,11 @@ the deeds parts of `profile.gd`, `Sanctum.DEEDS` and `sanctum_view.gd`, `results
   E_CANDLE, W_HEX after W_CANDLE), `PASSIVE_TASTE` devil 20 (alone about THE MOON: a casual drinks a potion as soon
   as she is hurt); the veteran plans for EVIL EYE (`_plan_open`); no bot seeks to lose hearts.
 - The damage table (`tools/spell_dps.gd`, `SUPPORTS`) measures HEX beside ARCANE BOLT 3: added +11.0 at level 1 on
-  one target, +10.3 sparse, +13.5 at level 5 in the dense crowd, +17.7 on one target; EVIL EYE +17.7 dense, +21.5
-  on one target. It cannot see THE DEVIL (its wizard has every heart), and its orcs (6x health) seldom die, so the
-  jumps and bursts it counts are few.
+  one target, +10.3 sparse, +13.5 at level 5 in the dense crowd, +17.7 on one target; EVIL EYE +148.8 dense, +55.6
+  on one target (damage 33 since stage 5's spread job, content list § 53; it was +17.7 / +21.5 at 8). It cannot see
+  THE DEVIL (its wizard has every heart), and its orcs (6x health) seldom die to HEX, so the jumps and bursts it
+  counts are few; EVIL EYE's throw kills enough of them that its bursts set one another off in some seeds (61 to 500
+  a seed in the crowd).
 - The arena: `World.EV_HEX` (54), `a` = (from x, from y, radius), `b` = slot + `Spells.evo_bits` +
   `WorldCastHex.HEX_KIND_STEP` x the kind (`HEX_THROW`, `HEX_JUMP`, `HEX_BURST`). A throw is a bow of pale motes from
   the staff's tip that closes on the foe in a shrinking ring and a spark ("whisper"); a jump hops up from the slain
@@ -990,7 +992,7 @@ the deeds parts of `profile.gd`, `Sanctum.DEEDS` and `sanctum_view.gd`, `results
   half a cell), and only the blade of each ring nearest the foe's angle is tested: about 90 us a wizard at a 260-foe
   crowd, DANSE MACABRE with THE STAR II and THE EMPRESS III (`sim_horde`'s budget is 4000 us a step). Nothing is cut at
   the game over. `cd` in `test_spells::test_evolution_beats_max_level` reads as the rest a foe gets, `n` as the
-  first ring's blades: level 5 is 2.2 x 4 / 0.5 = 17.6, DANSE MACABRE 3 x 4 / 0.5 = 24 before its second ring.
+  first ring's blades: level 5 is 2.6 x 4 / 0.5 = 20.8, DANSE MACABRE 3 x 4 / 0.5 = 24 before its second ring.
 - Credit: every cut is SPIRIT BLADES' damage (`stat_src` `SP_BLADES`, a lent blade's too), so the damage page and the
   coverage robot (`w_blades`, then `e_blades` once evolved) read it as any spell's. `star` by the cuts of blades THE
   STAR added, `empress` by the cuts on a ring she widened, `quick` by the cuts while THE MAGICIAN turns the ring
@@ -1033,8 +1035,10 @@ the deeds parts of `profile.gd`, `Sanctum.DEEDS` and `sanctum_view.gd`, `results
   health it has left, so no multiplier leaves it standing, and the credit is the health it had). `_cast_chain` reads
   both from the row and passes them and the evolution id after THE STAR's `own` (`_chain_lightning`, `_zap_chain`:
   trailing defaults, so THUNDERFIRE's fork in `WorldCastBolts` calls as before). `spell_dps` dense crowd / one foe:
-  59.5 / 9.6, CHAIN LIGHTNING 5 38.5 / 8.1.
-- WHIRLWIND (`e_cleave`): 24 damage (was 36) and no `most`, so it strikes every foe in its reach (`WorldCastSweep`
+  59.5 / 9.6, CHAIN LIGHTNING 5 38.5 / 8.1 (stage 5's spread job: damage 10, 119.6 / 17.8, CHAIN LIGHTNING 5
+  51.6 / 10.9).
+- WHIRLWIND (`e_cleave`): 24 damage (was 36; stage 5's spread job: 10.2 every 0.7 s, `spell_dps` 401.3 / 8.2 beside
+  CLEAVE 5's 105.0 / 5.3, content list § 53) and no `most`, so it strikes every foe in its reach (`WorldCastSweep`
   keeps the cap's code for a row that has one; none does). `spell_dps`: 799.7 / 21.8 (it was 168.5 / 25.1; CLEAVE 5
   197.2 / 11.6). `sim_horde`'s `horde_cleave_4p` (WHIRLWIND at the cap) stays inside its budget: 2900 to 3300 us a
   step on a shared box, where main measured 2900 to 2950.

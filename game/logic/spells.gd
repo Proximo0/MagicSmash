@@ -29,23 +29,23 @@ const MAX_LEVEL := 5
 const STATS: Array = [
 	{"name": "ARCANE BOLT", "cast": "bolt", "cd": [0.16, 0.15, 0.14, 0.13, 0.12], "dmg": [2.6, 2.75, 2.8, 2.9, 3.0],
 		"n": [1, 1, 2, 2, 3], "speed": 310.0, "r": 3.0, "life": 1.0, "spread": 0.12, "jitter": 0.04},
-	{"name": "FIREBALL", "cast": "bolt", "cd": [1.2, 1.1, 1.0, 0.9, 0.8], "dmg": [2.2, 2.4, 2.6, 2.8, 3.0],
+	{"name": "FIREBALL", "cast": "bolt", "cd": [1.2, 1.1, 1.05, 1.0, 0.95], "dmg": [2.2, 2.3, 2.4, 2.45, 2.5],
 		"n": [1, 1, 2, 2, 2], "speed": 200.0, "r": 4.5, "life": 1.6, "spread": 0.3,
 		"blast": 28.0, "blast_reach": 40.0, "blast_bonus": 1.5},
-	{"name": "FROST FAN", "cast": "bolt", "cd": [1.0, 0.95, 0.9, 0.85, 0.8], "dmg": [2.4, 2.65, 2.8, 3.1, 3.5],
+	{"name": "FROST FAN", "cast": "bolt", "cd": [1.0, 0.95, 0.9, 0.85, 0.8], "dmg": [2.4, 3.2, 4.0, 4.85, 5.7],
 		"n": [3, 4, 5, 6, 7], "speed": 255.0, "r": 2.5, "life": 0.75, "spread": 0.17, "slow": 1.8},
-	{"name": "CHAIN LIGHTNING", "cast": "chain", "cd": [0.9, 0.8, 0.7, 0.65, 0.6], "dmg": [3.1, 3.45, 3.8, 4.3, 5.0],
+	{"name": "CHAIN LIGHTNING", "cast": "chain", "cd": [0.9, 0.8, 0.7, 0.65, 0.6], "dmg": [3.1, 3.9, 4.7, 5.6, 6.7],
 		"n": [3, 4, 5, 6, 7], "speed": 0.0, "r": 0.0, "life": 0.0, "spread": 0.0},
-	{"name": "STARFALL", "cast": "bolt", "cd": [1.1, 1.0, 0.9, 0.8, 0.7], "dmg": [3.4, 3.55, 3.7, 3.9, 4.2],
+	{"name": "STARFALL", "cast": "bolt", "cd": [1.1, 1.0, 0.9, 0.8, 0.7], "dmg": [3.4, 4.7, 6.0, 7.3, 8.6],
 		"n": [2, 2, 3, 3, 4], "speed": 175.0, "r": 3.0, "life": 2.2, "spread": 0.45, "home": 160.0, "turn": 5.5},
 	{"name": "RUNE CIRCLE", "cast": "rune", "cd": [2.6, 2.4, 2.2, 2.0, 1.8], "dmg": [0.66, 0.8, 0.92, 1.08, 1.25],
 		"n": [1, 1, 2, 2, 3], "speed": 0.0, "r": [14.0, 16.0, 18.0, 20.0, 22.0], "life": [2.0, 2.0, 2.25, 2.5, 2.5],
 		"spread": 0.0},
-	{"name": "BONE SPEAR", "cast": "bolt", "cd": [1.5, 1.4, 1.25, 1.1, 1.0], "dmg": [3.0, 3.5, 4.0, 4.5, 5.0],
+	{"name": "BONE SPEAR", "cast": "bolt", "cd": [1.5, 1.4, 1.25, 1.1, 1.0], "dmg": [3.0, 3.65, 4.3, 4.95, 5.6],
 		"n": [2, 2, 2, 2, 2], "speed": 275.0, "r": 3.0, "life": 0.8, "spread": 0.3, "pierce": -1},
 	{"name": "VIGIL CANDLE", "cast": "candle", "cd": [2.0, 2.0, 2.0, 2.0, 2.0], "dmg": [0.8, 0.85, 0.9, 0.95, 1.0],
 		"n": [1, 1, 1, 1, 1], "speed": 0.0, "r": 32.0, "life": 3.5, "spread": 0.0},
-	{"name": "CLEAVE", "cast": "sweep", "cd": [0.9, 0.85, 0.8, 0.75, 0.7], "dmg": [9.0, 11.0, 13.5, 16.5, 20.0],
+	{"name": "CLEAVE", "cast": "sweep", "cd": [0.9, 0.85, 0.8, 0.75, 0.7], "dmg": [9.0, 9.25, 9.5, 9.75, 10.0],
 		"n": [1, 1, 1, 1, 1], "speed": 0.0, "r": 34.0, "life": 0.0, "spread": 0.0, "arc": 1.745},
 	{"name": "HEX", "cast": "hex", "cd": [1.6, 1.45, 1.3, 1.15, 1.0], "dmg": [5.0, 5.5, 6.0, 6.5, 7.0],
 		"n": [2, 3, 4, 5, 6], "speed": 0.0, "r": 0.0, "life": 4.0, "spread": 0.0, "range": 160.0,
@@ -53,7 +53,7 @@ const STATS: Array = [
 	# SPIRIT BLADES (WorldCastBlades): cd is a foe's rest from one wizard's blades, not a cast (cast speed turns the
 	# ring faster instead). knock: px/s a cut pushes the foe away from the ring's centre. edge: px a blade reaches
 	# past a foe's body. lift: px the ring's centre sits above her feet. One number each (level_value).
-	{"name": "SPIRIT BLADES", "cast": "blades", "cd": [0.5, 0.5, 0.5, 0.5, 0.5], "dmg": [1.2, 1.45, 1.7, 1.95, 2.2],
+	{"name": "SPIRIT BLADES", "cast": "blades", "cd": [0.5, 0.5, 0.5, 0.5, 0.5], "dmg": [2.0, 2.15, 2.3, 2.45, 2.6],
 		"n": [2, 2, 3, 3, 4], "speed": 0.0, "r": 30.0, "life": 0.0, "spread": 0.0, "spin": 1.6,
 		"knock": 80.0, "edge": 6.0, "lift": 6.0},
 ]
@@ -75,11 +75,11 @@ const EVOS: Array = [
 	{"name": "THUNDERFIRE", "desc": "ZAPPING BLASTS", "passive": "nova",
 		"cd": 0.9, "dmg": 3.0, "n": 3, "chain": 3},
 	{"name": "BLIZZARD", "desc": "A STORM OF ICE", "passive": "regen",
-		"cd": 0.7, "dmg": 3.2, "n": 9, "pierce": 1, "slow": 3.5},
+		"cd": 0.7, "dmg": 5.2, "n": 9, "pierce": 1, "slow": 3.5},
 	{"name": "TEMPEST", "desc": "TWIN CHAINS", "passive": "swift",
-		"cd": 0.5, "dmg": 4.4, "n": 9, "chains": 2},
+		"cd": 0.5, "dmg": 6.3, "n": 9, "chains": 2},
 	{"name": "COMET RAIN", "desc": "ICY STARBURSTS", "passive": "wisdom",
-		"cd": 0.6, "dmg": 3.0, "n": 5, "burst": 30.0},
+		"cd": 0.6, "dmg": 9.0, "n": 5, "burst": 30.0},
 	{"name": "SEAL OF SOLOMON", "desc": "SIGILS PULL IN", "passive": "magnet",
 		"cd": 1.4, "dmg": 1.0, "n": 3, "r": 32.0, "life": 3.5, "pull": 42.0},
 	{"name": "OSSUARY LANCE", "desc": "SPLINTER HITS", "passive": "justice",
@@ -87,9 +87,9 @@ const EVOS: Array = [
 	{"name": "CONSECRATION", "desc": "HEALING LIGHT", "passive": "lovers",
 		"cd": 1.8, "dmg": 1.8, "n": 2, "r": 32.0, "life": 3.5, "heal_every": 10.0},
 	{"name": "WHIRLWIND", "desc": "A FULL CIRCLE", "passive": "power",
-		"cd": 0.55, "dmg": 24.0, "n": 1, "r": 60.0, "arc": TAU},
+		"cd": 0.7, "dmg": 10.2, "n": 1, "r": 60.0, "arc": TAU},
 	{"name": "EVIL EYE", "desc": "HEXED BURST", "passive": "devil",
-		"cd": 0.9, "dmg": 8.0, "n": 6, "taken": 0.5, "burst_share": 0.5, "burst_r": 26.0, "burst_max": 40.0},
+		"cd": 0.9, "dmg": 33.0, "n": 6, "taken": 0.5, "burst_share": 0.5, "burst_r": 26.0, "burst_max": 40.0},
 	{"name": "DANSE MACABRE", "desc": "A SECOND RING", "passive": "empress",
 		"cd": 0.5, "dmg": 3.0, "n": 4, "r": 30.0, "n2": 4, "r2": 52.0},
 ]
@@ -104,13 +104,13 @@ const EVOS: Array = [
 ## of their damage (no weakening), and a plain foe a jump leaves under `slay` of its health dies.
 const EVOS2: Array = [
 	{"name": "LODESTAR", "desc": "HUNTS BIG PREY", "passive": "star",
-		"cd": 0.12, "dmg": 3.0, "n": 3, "hunt": 160.0, "big_mul": 2.0, "turn": 9.0},
+		"cd": 0.12, "dmg": 4.5, "n": 3, "hunt": 160.0, "big_mul": 2.0, "turn": 9.0},
 	{"name": "GREEK FIRE", "desc": "BURNING GROUND", "passive": "power",
-		"cd": 0.8, "dmg": 3.0, "n": 2, "patch_r": 28.0, "patch_life": 3.0, "patch_dmg": 1.2, "patch_tick": 0.5},
+		"cd": 0.95, "dmg": 2.5, "n": 2, "patch_r": 28.0, "patch_life": 3.0, "patch_dmg": 0.9, "patch_tick": 0.5},
 	{"name": "WINTER VEIL", "desc": "CLOAK OF FROST", "passive": "priestess",
-		"cd": 0.8, "dmg": 3.5, "n": 7, "veil_r": 40.0, "veil_dmg": 1.6, "veil_tick": 0.5},
+		"cd": 0.8, "dmg": 5.7, "n": 7, "veil_r": 40.0, "veil_dmg": 1.6, "veil_tick": 0.5},
 	{"name": "DIES IRAE", "desc": "SLAYS THE WEAK", "passive": "life",
-		"cd": 0.6, "dmg": 5.0, "n": 7, "falloff": 1.0, "slay": 0.2},
+		"cd": 0.6, "dmg": 10.0, "n": 7, "falloff": 1.0, "slay": 0.2},
 	{}, {}, {}, {}, {}, {}, {},
 ]
 
@@ -135,7 +135,7 @@ const CHAIN_FIRST_RANGE := 140.0
 const CHAIN_JUMP_RANGE := 70.0
 const TEMPEST_RANGE_MUL := 1.5
 ## Share of a star's damage that Comet Rain's frost burst deals to each other enemy in its radius.
-const BURST_DMG := 0.3
+const BURST_DMG := 0.06
 ## Damage kept on each further chain jump.
 const CHAIN_FALLOFF := 0.85
 ## Rune circles: seconds between damage ticks, seconds from inscription to the first tick, how far from the
