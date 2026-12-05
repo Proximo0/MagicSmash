@@ -86,6 +86,15 @@ var results_page := 0 # 0 the first page, 1 the damage page (ArenaResultsView)
 var final_score := 0
 var crystals_earned := 0
 var results: Results = null # the run record, from EV_RESULTS
+## The table between runs (TableRules, job U2): the road under the leader's cursor on the second page, when a first-page
+## turn began to wait for a seat still choosing her KEEP (game over s, -1 none), each seat's card turned to her reading
+## on the second page (slot -> true), when a seat that is not the leader last asked for a road (time), and whether this
+## game over has told Net the run is over.
+var road := TableRules.FIRST_ROAD
+var turn_wait := -1.0
+var turned := {}
+var road_note_t := -10.0
+var _run_over_told := false
 
 var shake := 0.0
 var screen_flash := Color(0, 0, 0, 0)
@@ -410,6 +419,7 @@ func _process_view(dt: float) -> void:
 	root.position = (so - cam).round()
 	if game_over:
 		game_over_t += dt
+		_results_tick()
 	_torch_fx(dt)
 	decal_layer.queue_redraw()
 	env_layer.queue_redraw()
@@ -519,19 +529,7 @@ var _enemy_stills: Array[String] = []
 
 func _unhandled_input(event: InputEvent) -> void:
 	if game_over:
-		if ArenaResultsView.keep_input(self, event):
-			return # a seat's own KEEP step (CL § 46), never the page's press
-		if game_over_t > 2.0 and PlayerInput.results_dismiss(event):
-			if ArenaResultsView.next_page(self):
-				return
-			if not is_host:
-				_quit_to_title() # a client leaves the results on its own
-			elif Net.mode == Net.Mode.OFFLINE:
-				Engine.time_scale = 1.0
-				Net.shutdown()
-				G.goto_sanctum()
-			else:
-				_quit_to_title()
+		_results_input(event)
 		return
 	if ArenaOvertime.handle_input(self, event): # seat 1 answers the Overtime offer
 		get_viewport().set_input_as_handled()
@@ -725,6 +723,124 @@ func _quit_to_title() -> void:
 	Engine.time_scale = 1.0
 	Net.send_back_to_title() # a host closes a moment after telling the clients; anyone else at once
 	G.goto_title()
+
+## A press on the results screen (TableRules.results_press): a seat's own KEEP step first (CL § 46), then the table's
+## page, the leader's roads, a seat's own card. Nothing counts before 2 s of the game over, as ever.
+func _results_input(event: InputEvent) -> void:
+	if ArenaResultsView.keep_input(self, event):
+		return # a seat's own KEEP step, never the page's press
+	if game_over_t <= 2.0:
+		return
+	var page := 1 if results_page == ArenaResultsView.DMG_PAGE else 0
+	var waiting := turn_wait >= 0.0
+	if ArenaResultsView.is_results_tap(event):
+		if page == 0:
+			_results_act(TableRules.results_press(TableRules.B_CONFIRM, true, true, 0, not is_host, waiting), G.DEV_KBM)
+			return
+		var hit: Array = ArenaResultsView.roads_tap(self, event.position)
+		if int(hit[0]) == TableRules.CHOOSE:
+			road = int(hit[1])
+		_results_act(int(hit[0]), G.DEV_KBM)
+		return
+	var dev := _results_device(event)
+	var button := _results_button(event, page)
+	if button == TableRules.B_NONE:
+		return
+	var lead := _may_end_run(dev)
+	_results_act(TableRules.results_press(button, lead, _seat_of_device(dev) >= 0, page, not is_host, waiting), dev)
+
+## The device a results press came from: a seat's own `cards` key or button, the confirm's device (right Ctrl is the
+## second keyboard's), a pad, else the keyboard's (PlayerInput.key_device: the arrows are seat 2's while it sits).
+func _results_device(event: InputEvent) -> int:
+	if event is InputEventMouseButton or event is InputEventScreenTouch:
+		return G.DEV_KBM
+	var by := ArenaResultsView.cards_device(event)
+	if by != PlayerInput.NO_DEVICE:
+		return by
+	by = PlayerInput.confirm_device(event)
+	if by != PlayerInput.NO_DEVICE:
+		return by
+	return PlayerInput.key_device(event)
+
+## The TableRules button of a results press: confirm, back, `cards`; on the first page a fresh arrow key turns it as
+## ever (PlayerInput.results_dismiss), on the roads' page up and down move the cursor.
+func _results_button(event: InputEvent, page: int) -> int:
+	if PlayerInput.confirm_device(event) != PlayerInput.NO_DEVICE:
+		return TableRules.B_CONFIRM
+	if PlayerInput.back_pressed(event):
+		return TableRules.B_BACK
+	if ArenaResultsView.cards_device(event) != PlayerInput.NO_DEVICE:
+		return TableRules.B_CARDS
+	if page == 0:
+		return TableRules.B_CONFIRM if PlayerInput.results_dismiss(event) else TableRules.B_NONE
+	var d := PlayerInput.menu_dir(event)
+	if d != 0:
+		return TableRules.B_UP if d < 0 else TableRules.B_DOWN
+	return TableRules.B_NONE
+
+## Carries out what a results press does (TableRules), pressed on `dev`.
+func _results_act(act: int, dev: int) -> void:
+	match act:
+		TableRules.PAGE:
+			if TableRules.must_wait(ArenaResultsView.keep_choosing(self)):
+				turn_wait = game_over_t # the boxes still being chosen keep what they show in WAIT s at most
+				Sfx.play("menu_move")
+			else:
+				ArenaResultsView.next_page(self)
+		TableRules.PAGE_NOW:
+			turn_wait = -1.0
+			ArenaResultsView.next_page(self)
+		TableRules.STAY:
+			turn_wait = -1.0
+			Sfx.play("menu_move", -4.0, 0.8)
+		TableRules.PAGE_BACK:
+			results_page = 0
+			Sfx.play("page_turn")
+		TableRules.MOVE_UP, TableRules.MOVE_DOWN:
+			road = TableRules.road_after(road, -1 if act == TableRules.MOVE_UP else 1)
+			Sfx.play("menu_move")
+		TableRules.CHOOSE:
+			_take_road(road)
+		TableRules.NOT_LEADER:
+			road_note_t = time
+		TableRules.TURN_CARD:
+			var slot := _seat_of_device(dev)
+			if slot >= 0:
+				if turned.has(slot):
+					turned.erase(slot)
+				else:
+					turned[slot] = true
+				Sfx.play("card_flip", -6.0)
+		TableRules.LEAVE_TABLE:
+			Sfx.play("menu_select")
+			_quit_to_title()
+
+## The leader's road: PLAY AGAIN and THE SANCTUM keep every seat (Net.hold_table; PLAY AGAIN goes through the lobby's
+## START, so the Reading is dealt as before any run), QUIT TO TITLE breaks the table up as the pause menu's does.
+func _take_road(r: int) -> void:
+	Sfx.play("menu_select")
+	Engine.time_scale = 1.0
+	if r == TableRules.TITLE or not is_host:
+		_quit_to_title()
+		return
+	Net.hold_table(r)
+	if r == TableRules.SANCTUM:
+		G.goto_sanctum()
+	else:
+		G.goto_title()
+
+## Once a frame of the results. Once the run is booked, the run is over for Net (Net.end_to_lobby: a host takes its
+## guests' heroes again and opens its door) and this machine's seats re-read their heroes, so the class XP the run
+## booked and a guest's own hero reach the next World; a waiting first-page turn goes once nobody is still choosing
+## her KEEP, or after TableRules.WAIT.
+func _results_tick() -> void:
+	if run_booked and not _run_over_told:
+		_run_over_told = true
+		Net.end_to_lobby()
+		Net.refresh_seat_heroes()
+	if turn_wait >= 0.0 and TableRules.turn_due(turn_wait, game_over_t, ArenaResultsView.keep_choosing(self)):
+		turn_wait = -1.0
+		ArenaResultsView.next_page(self)
 
 # ----- Forwarders: the moved code (game/arena/*.gd) keeps these names callable on the Arena -----
 func _with_pick(slot: int, inp: PackedFloat32Array) -> PackedFloat32Array: return ArenaSeats._with_pick(self, slot, inp)

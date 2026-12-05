@@ -357,15 +357,18 @@ the usual `BOT shard=...` and `BOT score=...` lines. Where the shard forces some
   XP, `last_hero_levels` names them; `user://profile.json` does not exist. Cannot prove: a won run that was played to
   the end (the clock is moved 14 minutes, the party has no upgrades from those minutes), FLAWLESS and the deeds that
   depend on how the bots fared.
-- **`-- --again`** (in `bot.gd`, about 30 s). Run 1 ends in a defeat as in the hero shard (hurt at 62 s). Then, as a
-  player: the results screen takes the confirm key (SPACE; the first press turns the results page, the next leaves),
-  the scene is the Sanctum, the net is offline; the shard calls `G.goto_title_lobby(G.DEV_KBM)` (what the portal
-  calls: walking to it is the Sanctum's own business) and, once the title shows its lobby, presses ENTER (player 1's
-  START). Checks: the second run's World has a new clock (under 2 s, minute 1), every wizard at full hearts, player 1 on
-  the same saved hero, the hero shard's start check (stats, hearts incl. the unlock bonuses, `meta_damage`), as many
-  wizards as the lobby seated; then run 2 is felled at 5 s and the profile's `runs` must be the start value + 2; no
-  profile file. It prints the seats of both runs: players 2 to 4 join again after a run (known, not a fault).
-  Cannot prove: the Sanctum's walking and portal, a party that stays seated, LAN.
+- **`-- --again`** (in `bot.gd`). Run 1 ends in a defeat as in the hero shard (hurt at 62 s). Then the
+  ways a seated table goes on (`TableRules`, docs/systems.md "The table between runs"), pressed as the leader on the
+  keyboard: SPACE turns the results to the roads, S steps the cursor to THE SANCTUM, SPACE takes it. Checks there: the
+  net is offline and held for the Sanctum (`Net.hold`), the roster keeps every seat of run 1 and all but the walker
+  stand waiting (`waiting_rows`). The shard calls `G.goto_title_lobby` with the walker's device (what the portal calls:
+  walking to it is the Sanctum's own business); the lobby must hold every seat and device, the hold cleared; ENTER is
+  player 1's START. Run 2 is felled at 5 s, then SPACE twice takes PLAY AGAIN (the first road) and run 3 must begin
+  with no lobby press. Checks on runs 2 and 3: a new clock (under 2 s, minute 1), every wizard at full hearts, player
+  1 on the same saved hero, the hero shard's start check (stats, hearts incl. the unlock bonuses, `meta_damage`), as
+  many wizards as run 1 seated, each seat's class level and XP read again from the profile; the profile's `runs` must
+  be the start value + 3; no profile file. Cannot prove: the Sanctum's walking and portal, LAN (a two-process test of
+  the U2 job played it once: a guest typed the address once and was in runs 2 and 3).
 - **A shard that frees the arena** must not guard on `_arena == null`: a freed node reads as null, so the again shard
   runs off `G.main.current` (the first version of it stalled silently at the results screen for that reason).
 

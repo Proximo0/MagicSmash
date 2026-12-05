@@ -164,7 +164,9 @@ Research doc: https://claude.ai/artifact/HeWHGkv8j31YYkXppPvAsR
   What the Steam Deck's "Exit game" sends is not checked.
 - A LAN guest's run is not booked when the host quits (goes with online play, stage 6).
 - Slow hardware: the game is script-bound. A Celeron N4100 runs four players at 7 to 15 frames a second; the Ryzen
-  laptop holds 60 alone and slips to about 54 with four at the Archlich (`docs/performance.md`, pass 4).
+  laptop holds 60 alone and slips to about 54 with four at the Archlich (`docs/performance.md`, pass 4). The speed
+  pass (pass 5, 5 Dec) took 27% of the script time off at the Archlich with four players and caps the World at 3 steps
+  a drawn frame, so a slow PC slows the game down instead of falling behind; neither PC has been measured since.
 - Seven CI rows are not in the repository's required checks (the owner's setting, asked of him on 28 Nov):
   `bot-heroes`, `bot-boss`, `bot-win`, `bot-again`, `bot-cover`, `tools` and `checks-windows`. Read their result
   before a merge.
@@ -178,7 +180,11 @@ Research doc: https://claude.ai/artifact/HeWHGkv8j31YYkXppPvAsR
   scene. Scale them down before use.
 - Bots hold their spot at a shrine while they pay and hurry to a partner's team shrine (U8, 5 Dec): a casual pair
   pays 32.5 of 36 solo shrines and 5.8 of 6 team pots a run, four casuals 34.0 and 6.0 (seed 7, 4 runs; before
-  16.5 and 2.2, 14.8 and 4.5). The LAN join check compares the version and the wizard row's width only; job U2.
+  16.5 and 2.2, 14.8 and 4.5).
+- A party stays seated between runs (U2, 5 Dec): the results' PLAY AGAIN, THE SANCTUM with the table waiting, LAN
+  guests kept in their lobbies, a join check over the version and every fixed row width. Played by the bots and a
+  two-process LAN test; not played: a LAN guest's lobby with the Reading open, PLAY AGAIN after a Daily Draw, and a
+  guest's KEEP step within one round trip of her host's PLAY AGAIN (it can miss the next run).
 - The Archlich's fight is long for bots since the pairs (about two minutes for one or two wizards); stage 5.
 - `docs/bots.md` has no section on careers (`tools/career.gd`, the station job `wandscareer`).
 - The name HIGH PRIESTESS is 4 px wider than the plate of a 68 px painted card; job V1 of the brief. The exe's icon

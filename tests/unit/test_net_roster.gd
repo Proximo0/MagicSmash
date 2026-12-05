@@ -109,13 +109,67 @@ func test_a_silent_seat_is_played_until_it_speaks() -> void:
 	_restore()
 
 
+## The guest sends Net.join_key() (the version and every fixed row width of the snapshot, World.row_widths); the host
+## compares it with its own. Each width changed in turn, a row kind added, an older build's bare version, another
+## version: refused, the host's version in the words. A run on: refused with its own words.
 func test_join_refusals() -> void:
-	assert_eq(Net.join_refusal(G.VERSION, World.P_FLOATS), "")
-	assert_false(Net.join_refusal("0.0.1", World.P_FLOATS).is_empty(), "another version")
-	assert_false(Net.join_refusal(G.VERSION, World.P_FLOATS - 1).is_empty(), "another snapshot layout")
+	var words := "HOST HAS VERSION %s" % G.VERSION
+	assert_eq(Net.join_key(), TableRules.join_key_of(G.VERSION, World.row_widths()), "the one function both sides call")
+	assert_eq(Net.join_refusal(Net.join_key(), World.P_FLOATS), "")
+	assert_eq(Net.join_refusal(G.VERSION, World.P_FLOATS), words, "a build before the key sends its version alone")
+	assert_eq(Net.join_refusal(TableRules.join_key_of("0.0.1", World.row_widths()), World.P_FLOATS), words, "another version")
+	assert_eq(Net.join_refusal(Net.join_key(), World.P_FLOATS - 1), words, "another wizard row (the old third argument)")
+	var checked := 0
+	for k: String in World.row_widths():
+		for d: int in [-1, 1]:
+			var w := World.row_widths()
+			w[k] = int(w[k]) + d
+			assert_eq(Net.join_refusal(TableRules.join_key_of(G.VERSION, w), World.P_FLOATS), words, "row %s %+d" % [k, d])
+			checked += 1
+	assert_true(checked >= 26, "every width, both ways (%d)" % checked)
+	var more := World.row_widths()
+	more["zz"] = 3
+	assert_eq(Net.join_refusal(TableRules.join_key_of(G.VERSION, more), World.P_FLOATS), words, "a kind of row this build lacks")
 	Net.in_game = true
-	assert_false(Net.join_refusal(G.VERSION, World.P_FLOATS).is_empty(), "a run is on")
+	assert_eq(Net.join_refusal(Net.join_key(), World.P_FLOATS), "A RUN IS ON: JOIN AFTER IT", "a run is on")
 	Net.in_game = false
+
+
+## Godot numbers a node's rpcs by their names sorted as Strings (SceneRPCInterface's SortArrayHelper). Every rpc of the
+## builds before the table (main 86a3e2e06) keeps its number when the new ones sort after them all, and the join and
+## its refusal keep their arguments: an older build that types this host's address still reaches _request_join and is
+## sent _refused with words.
+func test_old_builds_still_reach_the_join_and_its_refusal() -> void:
+	var old: Array = ["_events", "_hello", "_input_packet", "_refused", "_request_join", "_request_leave",
+		"_request_wizard", "_snap", "_start", "_submit_hero", "_sync_roster", "_table_close", "_table_favour",
+		"_table_sync", "_table_vote", "_to_title"]
+	var names: Array = []
+	for n: Variant in (Net.get_script() as Script).get_rpc_config().keys():
+		names.append(String(n))
+	names.sort()
+	assert_true(names.size() > old.size(), "the table's rpc is there")
+	assert_eq(names.slice(0, old.size()), old, "every older rpc keeps its number")
+	assert_true(names.has("_wait_at_table"))
+	var args := {}
+	for m: Dictionary in Net.get_method_list():
+		if m["name"] in ["_request_join", "_refused"]:
+			var types: Array = []
+			for a: Dictionary in m["args"]:
+				types.append(int(a["type"]))
+			args[m["name"]] = types
+	assert_eq(args.get("_request_join"), [TYPE_INT, TYPE_STRING, TYPE_INT], "device, key (an old build's version), layout")
+	assert_eq(args.get("_refused"), [TYPE_STRING, TYPE_INT], "reason, device")
+
+
+## Discovery lists only a game whose packet names this build's join key (an older build's version alone is hidden).
+func test_discovery_lists_only_this_layout() -> void:
+	assert_true(Net.listed_game(PackedStringArray([Net.MAGIC, "HOST", "2", Net.join_key()])))
+	assert_false(Net.listed_game(PackedStringArray([Net.MAGIC, "HOST", "2", G.VERSION])), "a build before the key")
+	assert_false(Net.listed_game(PackedStringArray(["MAGICSMASH2", "HOST", "2", Net.join_key()])), "another protocol")
+	assert_false(Net.listed_game(PackedStringArray([Net.MAGIC, "HOST", "2"])), "a short packet")
+	var w := World.row_widths()
+	w["p"] = int(w["p"]) + 1
+	assert_false(Net.listed_game(PackedStringArray([Net.MAGIC, "HOST", "2", TableRules.join_key_of(G.VERSION, w)])))
 
 
 func test_input_packets_are_cleaned() -> void:

@@ -65,7 +65,8 @@ func goto_title() -> void:
 	if main:
 		main.show_title()
 
-## The Sanctum between runs (offline play only).
+## The Sanctum: from the title's PLAY, or between runs with the table held (the results' THE SANCTUM, TableRules; a LAN
+## host's guests wait in their own lobbies meanwhile).
 func goto_sanctum() -> void:
 	if main:
 		main.show_sanctum()
