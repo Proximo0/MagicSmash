@@ -1,5 +1,5 @@
-STATION machine=ubuntu time=2026-12-05T07:30Z commit=dfae1d2 took=3474s
+STATION machine=ubuntu time=2026-12-05T08:30Z commit=df01d88 took=3264s
 JOB checks PASS
-JOB boss PASS seed7=WON@15:28 seed21=WON@15:25 seed33=WON@15:21 seed101=WON@15:15 seed102=WON@15:30
-JOB golden INFO GOLDEN same seeds=2 against caef36e4077896b2a5cd13393e78be4bef2a0786 since caef36e
+JOB boss PASS seed7=WON@15:17 seed21=WON@15:22 seed33=WON@15:25 seed101=WON@15:15 seed102=WON@15:15
+JOB golden INFO GOLDEN changed seeds=2 of 2 against dfae1d212b7914376764f8635d6b7e6298080a07 since dfae1d2
 STATION PASS jobs=3 failed=0 skipped=0
