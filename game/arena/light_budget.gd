@@ -18,3 +18,8 @@ static func busy(lowest_share: float, floor_share: float) -> float:
 	if lowest_share >= 1.0 or floor_share >= 1.0:
 		return 0.0
 	return clampf((1.0 - lowest_share) / (1.0 - floor_share), 0.0, 1.0)
+
+
+## A value that goes from `calm` (busy 0) to `busy_value` (busy 1): the white a hit flash lays over a foe.
+static func mix(busy_level: float, calm: float, busy_value: float) -> float:
+	return lerpf(calm, busy_value, clampf(busy_level, 0.0, 1.0))

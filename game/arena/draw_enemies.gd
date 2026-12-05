@@ -12,9 +12,16 @@ extends RefCounted
 const EDGE_COLOR := Color(0.03, 0.01, 0.08)
 const EDGE_ALPHA := 0.9
 const EDGE_FLOOR := 0.35
-## What a hit flash is tinted toward on a busy screen (it is a white silhouette: there the foes would all be white).
-const FLASH_DIM := Color(0.74, 0.7, 0.72)
+## A hit flash is the foe's own picture with its white silhouette laid over it: FLASH_CALM of white on a calm screen
+## (a lone hit is seen at a glance), FLASH_BUSY on the busiest one (most foes are being hit: they keep their faces).
+const FLASH_CALM := 0.6
+const FLASH_BUSY := 0.3
 static var _edge := 0.0
+## The boss is drawn once more, part clear, on the wizards' layer (over the additive magic: `draw_boss_again`), so a
+## burst of light over her does not hide her. BOSS_AGAIN is its alpha. `_boss_again` holds [enemy, key, feet, mod,
+## flash, has_still] of this frame's boss, empty when none.
+const BOSS_AGAIN := 0.55
+static var _boss_again: Array = []
 ## At most this many plain foes a frame wear the edge (bosses and elites always do): four more draws each.
 const EDGE_MAX := 40
 static var _edges_left := 0
@@ -77,6 +84,7 @@ static func _draw_crowd(a: Arena, ci: CanvasItem) -> void:
 	_edge = LightBudget.busy(minf(a.fx.light_share, LightBudget.share(float(a.vs.size()), ArenaDrawFx.SHOT_KNEE,
 		ArenaDrawFx.SHOT_FLOOR)), EDGE_FLOOR)
 	_edges_left = EDGE_MAX
+	_boss_again = []
 	# Back to front: by their feet's y, a Vector2(y, n) a body (n its place in `bodies`). The sort compares y alone, as
 	# it always has, so bodies on the same y (pressed on a wall) keep the order they always had. `wiz`: where the
 	# living wizards stand, for the enemies' facing.
@@ -270,19 +278,26 @@ static func _draw_enemy(a: Arena, ci: CanvasItem, e: Dictionary, wiz: PackedVect
 		key = "elite_" + key
 	var flash: bool = e.flash > 0.0 and (t != World.LICH or not Save.settings.strobes() or int(a.time * 40.0) % 3 == 0)
 	# Only the kinds with a still picture ask for it (its name is looked up once a run: _still_name).
-	if flash and _edge > 0.0:
-		mod = mod * Color(1.0, 1.0, 1.0).lerp(FLASH_DIM, _edge) # a hit flash on a busy screen is not pure white
 	var has_still := not _still_name(a, t, e.final).is_empty()
 	var boss := t == World.LICH or t == Bestiary.CHANDELIER or t == Bestiary.GHOSTWRITER
 	if _edge > 0.0 and (boss or elite or _edges_left > 0):
 		if not (boss or elite):
 			_edges_left -= 1
 		EnemyView.draw_edge(ci, e, key, feet, Color(EDGE_COLOR, EDGE_ALPHA * _edge * mod.a), has_still, a.time)
-	if not has_still or not EnemyView.draw_still(ci, e, feet, flash, mod, a.time):
-		Sprites.draw_at(ci, key, feet, e.flip, flash, mod)
+	if not has_still or not EnemyView.draw_still(ci, e, feet, false, mod, a.time):
+		Sprites.draw_at(ci, key, feet, e.flip, false, mod)
 		if status != 0 or e.has("nova_frost"):
 			ArenaDrawSkills.draw_frost_coat(a, ci, e, key, feet) # NOVA II: its coat of ice
 			ArenaRelicView.draw_coat(a, ci, e, key, feet) # the stone's grey and cracks, the fire's flicker (CL § 55)
+		has_still = false
+	if flash:
+		# The white silhouette over the picture, part clear: the foe's colours and shape show through the flash.
+		var white := mod
+		white.a *= LightBudget.mix(_edge, FLASH_CALM, FLASH_BUSY)
+		if not has_still or not EnemyView.draw_still(ci, e, feet, true, white, a.time):
+			Sprites.draw_at(ci, key, feet, e.flip, true, white)
+	if boss:
+		_boss_again = [e, key, feet, mod, flash, has_still]
 	if Bestiary.is_new_kind(t):
 		EnemyView.draw_state(a, ci, e, feet)
 	if elite:
@@ -425,3 +440,17 @@ static func _note_hex(a: Arena, at: Vector2, evil: bool) -> void:
 	if not best.is_empty():
 		best.hex_evil = evil
 		best.hex_at = a.time
+
+
+## The boss again, BOSS_AGAIN clear, on the wizards' layer: over the shots and bursts of light, under the wizards.
+static func draw_boss_again(a: Arena, ci: CanvasItem) -> void:
+	if _boss_again.is_empty():
+		return
+	var e: Dictionary = _boss_again[0]
+	var mod: Color = _boss_again[3]
+	mod.a *= BOSS_AGAIN
+	var key: String = _boss_again[1]
+	var feet: Vector2 = _boss_again[2]
+	var has_still: bool = _boss_again[5]
+	if not has_still or not EnemyView.draw_still(ci, e, feet, false, mod, a.time):
+		Sprites.draw_at(ci, key, feet, e.flip, false, mod)
