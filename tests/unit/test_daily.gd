@@ -106,7 +106,8 @@ func test_a_version_2_save_loads_with_no_daily_scores_or_overtime_bests() -> voi
 	assert_eq(p.daily_day, "")
 	assert_eq(p.daily_day_best, 0)
 	assert_eq(p.daily_best, 0)
-	assert_eq(p.crystals, int(file["crystals"]), "the rest is kept")
+	assert_eq(p.crystals, int(file["crystals"]) + Achievements.crystals_of("FALLS_5"),
+		"the rest is kept, and the deed its 38 runs lost prove is paid (test_deeds)")
 	assert_eq(p.high_score, int(file["high_score"]))
 	assert_eq(p.heroes.size(), (file["heroes"] as Array).size())
 	var d: Dictionary = JSON.parse_string(JSON.stringify(p.to_dict()))

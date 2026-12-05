@@ -169,6 +169,9 @@ var _ot_clear := 0.0
 ## on it (lobby_step_ot.png) and on the Daily Draw with a day's best (daily_lobby.png: the profile in memory, never
 ## saved), its table (daily_table_down.png, daily_table_up.png), then the run it starts.
 var daily_key := ""
+## --deeds-held=all,-EVO_LODESTAR,LEVEL_5: the in-memory profile holds these deeds ("all" every one, "-API" not that
+## one) and the roads its evolution deeds prove, so a picture's run earns only the rest (_hold_deeds; never saved).
+var deeds_held: Array[String] = []
 var _boss_step := ""
 ## The satchel (docs/content_list.md § 46), filmed. --satchel=focus@3,elixir,novas,tome,keepsake:ward/ward@2: each
 ## human seat's roster row holds a hero (her own, else a human mage) with those pockets (a kept piece as key@tier, a
@@ -330,6 +333,9 @@ func _ready() -> void:
 			ot_mode = a.substr(11) if a.begins_with("--overtime=") else "0"
 		if a.begins_with("--daily="):
 			daily_key = a.substr(8)
+		if a.begins_with("--deeds-held="):
+			deeds_held.assign(a.substr(13).split(",", false))
+			_hold_deeds(deeds_held)
 		if a.begins_with("--sheet="):
 			sheet_hero = int(a.split("=")[1])
 		if a.begins_with("--out="):
@@ -367,11 +373,19 @@ func _ready() -> void:
 			at += gap * (0.45 if steps[k].begins_with("@") else 1.0)
 			shots.append([at, steps[k]])
 		quit_at = at + 0.6
-	# --deeds: the Sanctum's lectern and the Book of Deeds, at the top of the list and scrolled down.
+	# --deeds: the Sanctum's lectern and the Book of Deeds, at the top of the list and scrolled down, then the last page
+	# (CL § 50's deeds) on an earned one that opened a card and a locked one that opens one. --deeds-video walks down
+	# that page a deed at a time.
 	if "--deeds" in OS.get_cmdline_user_args():
 		shots = [[1.2, "title_intro"], [3.0, "@sanctum"], [3.1, "@deeds_near"], [3.4, "deeds_sanctum"], [3.5, "@deeds_book"],
-			[4.0, "deeds_book"], [4.1, "@deeds_scroll"], [4.6, "deeds_book_scrolled"]]
-		quit_at = 5.2
+			[4.0, "deeds_book"], [4.1, "@deeds_scroll"], [4.6, "deeds_book_scrolled"], [4.7, "@deeds_new"],
+			[5.2, "deeds_book_new"], [5.3, "@deeds_down"], [5.8, "deeds_book_locked"]]
+		quit_at = 6.4
+	if "--deeds-video" in OS.get_cmdline_user_args():
+		shots = [[1.2, "title_intro"], [3.0, "@sanctum"], [3.1, "@deeds_near"], [3.5, "@deeds_book"], [4.6, "@deeds_new"]]
+		for k: int in range(DeedsBook.VISIBLE - 2):
+			shots.append([6.2 + k * 0.9, "@deeds_down"])
+		quit_at = 6.2 + DeedsBook.VISIBLE * 0.9
 	# --talk: the Sanctum's talkers (shopkeeper, card reader, Morvane after a loss), then --talk-lull: Morvane in a lull.
 	if "--talk" in OS.get_cmdline_user_args():
 		shots = [[1.2, "title_intro"], [3.0, "@sanctum"], [3.5, "@talk_shop"], [4.0, "talk_shopkeeper"], [4.1, "@talk_reader"],
@@ -1144,6 +1158,36 @@ func _deeds_step(name: String) -> void:
 			view.deeds_open = true
 		"@deeds_scroll":
 			view.deeds_book._select(34)
+		"@deeds_new": # the last page: § 50's deeds, four of them earned, THE FIRST PAGE selected
+			for api: String in ["LEVEL_5", "EVO_LODESTAR", "TWO_ROADS", "OVERTIME"]:
+				prof.deeds[api] = true
+			view.deeds_book.top = DeedsBook.count() - DeedsBook.VISIBLE
+			view.deeds_book.sel = Achievements.api_names().find("LEVEL_5")
+		"@deeds_down": # the next deed, as the down key moves it (THE TOWER REMEMBERS after THE FIRST PAGE)
+			view.deeds_book._select(view.deeds_book.sel + 1)
+			Sfx.play("menu_move")
+
+
+## --deeds-held: the in-memory profile (a scripted run never writes it) holds the named deeds, "all" for every one and
+## "-API" taking one out, the roads its evolution deeds prove (Profile.evos_taken), and the runs they tell of (a win
+## with THE LAST LICH, five runs lost with THE TOWER REMEMBERS), as a later run's profile would.
+func _hold_deeds(names: Array[String]) -> void:
+	var held := {}
+	for n: String in names:
+		if n == "all":
+			for api: Variant in Achievements.api_names():
+				held[str(api)] = true
+		elif n.begins_with("-"):
+			held.erase(n.substr(1))
+		else:
+			held[n] = true
+	var prof: Profile = Save.profile
+	for api: String in held:
+		prof.deeds[api] = true
+	for k: String in Achievements.evolutions_of_deeds(prof.deeds):
+		prof.evos_taken[k] = true
+	prof.wins = maxi(prof.wins, 1 if held.has("ARCHLICH") else 0)
+	prof.runs = maxi(prof.runs, prof.wins + (Achievements.RUNS_LOST if held.has("FALLS_5") else 0))
 
 
 ## One setup step of the --heroes shots: a few heroes in the profile (never saved: scripted runs write nothing), the
