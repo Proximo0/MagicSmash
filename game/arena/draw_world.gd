@@ -167,6 +167,11 @@ static func _act_blend(a: Arena) -> float:
 	return 1.0 if a._act_fade < 0.0 else clampf(a._act_fade / 2.0, 0.0, 1.0)
 
 
+## The light budget of the circles on the floor (LightBudget.share).
+const RUNE_KNEE := 8.0
+const RUNE_FLOOR := 0.45
+
+
 ## How far a rune circle has drawn itself in (0..1), from its age.
 static func _rune_grow(a: Arena, c: Array) -> float:
 	return clampf(float(c[2]) / a.RUNE_DRAW_IN, 0.0, 1.0)
@@ -191,11 +196,14 @@ static func _draw_hint(a: Arena, ci: CanvasItem) -> void:
 static func _draw_runes(a: Arena, ci: CanvasItem) -> void:
 	a.fx.draw_floor(ci)
 	var runes: Array = Sprites.strip("fx_rune", Occult.RUNES.size())
+	# The light budget: past RUNE_KNEE circles on the floor each keeps less of its light (never below RUNE_FLOOR), so a
+	# floor full of seals shows the foes standing on it and does not wash to white.
+	var crowd := LightBudget.share(float(a.vr.size()), RUNE_KNEE, RUNE_FLOOR)
 	for c: Array in a.vr:
 		var at: Vector2 = (c[0] as Vector2).floor() + Vector2(0.5, 0.5)
 		var evo: bool = c[5]
 		var r: float = roundf(float(c[1]) * (0.6 + 0.4 * _rune_grow(a, c)))
-		var k := _rune_alpha(a, c)
+		var k := _rune_alpha(a, c) * crowd
 		var ghost := _circle_echoed(c) # an echo of THE HIGH PRIESTESS laid it: silver-blue, and a little paler
 		var every := _circle_tick(c)
 		var since := fposmod(float(c[2]) - Spells.RUNE_ARM, every)

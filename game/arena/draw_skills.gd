@@ -697,15 +697,15 @@ static func _draw_streaks(a: Arena, ci: CanvasItem) -> void:
 
 ## VOLLEY II's arrow, on the shots' layer: a gold shaft with a white-hot head and gold fletching, and the streak it
 ## leaves, a 3 px band of gold fading behind it; a little warm light at its head, no halo round it.
-static func draw_volley_arrow(_a: Arena, ci: CanvasItem, p: Vector2, v: Vector2) -> void:
+static func draw_volley_arrow(_a: Arena, ci: CanvasItem, p: Vector2, v: Vector2, light := 1.0) -> void:
 	var dn := v.normalized()
 	var side := dn.orthogonal() * 2.0
 	var tail := p - dn * VOLLEY_SHAFT
-	Sprites.line(ci, p - dn * VOLLEY_STREAK, tail, Color(VOLLEY_GOLD, 0.2), 1)
-	Sprites.line(ci, p - dn * (VOLLEY_STREAK * 0.7), tail, Color(VOLLEY_GOLD, 0.35))
-	Sprites.glow(ci, p - dn * 2.0, 3.0, Color(VOLLEY_GOLD, 0.45))
-	Sprites.line(ci, tail, p, VOLLEY_GOLD)
-	Sprites.line(ci, p - dn, p + dn * 2.0, VOLLEY_HOT)
+	Sprites.line(ci, p - dn * VOLLEY_STREAK, tail, Color(VOLLEY_GOLD, 0.2 * light), 1)
+	Sprites.line(ci, p - dn * (VOLLEY_STREAK * 0.7), tail, Color(VOLLEY_GOLD, 0.35 * light))
+	Sprites.glow(ci, p - dn * 2.0, 3.0, Color(VOLLEY_GOLD, 0.45 * light))
+	Sprites.line(ci, tail, p, Color(VOLLEY_GOLD, lerpf(1.0, light, 0.7)))
+	Sprites.line(ci, p - dn, p + dn * 2.0, Color(VOLLEY_HOT, lerpf(1.0, light, 0.7)))
 	Sprites.line(ci, tail, tail - dn * 2.0 + side, Color(VOLLEY_GOLD, 0.8))
 	Sprites.line(ci, tail, tail - dn * 2.0 - side, Color(VOLLEY_GOLD, 0.8))
 

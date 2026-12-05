@@ -345,3 +345,7 @@ What is still slow, and why:
 To measure on the PCs (station job `wandsframes`, once Curtis turns them on): the five scenes of Pass 4 (the Archlich
 with 4, 2 and 1 players, wave 10 and wave 5 with 4) on the Celeron and the Ryzen laptop, with the cap line in
 `project.godot`; compare frame p50 / p95 and the `PERF` sections with Pass 4, each section read a tick.
+
+### 5 Dec 2026: the light budget (draw only)
+
+`--autotest=15 --players=4 --seed=7 --perf` (the Archlich, software GL, lowest of three, ms a frame), before / after: `draw_entities` 2.22 / 2.07, `draw_wizards` 0.52 / 0.38, `draw_shots` 0.11 / 0.10, `fx_draw_add` 0.17 / 0.25 (it counts its additive sparks and thins them), `draw_light` 0.33 / 0.31. The dark edge on every foe cost +0.6 ms in `draw_entities` (260 foes x 4 draws), so it stops at `EDGE_MAX` plain foes (bosses and elites always); with the cap the section is level with before.
