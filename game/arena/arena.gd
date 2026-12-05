@@ -41,6 +41,11 @@ var world: World = null
 var is_host := true
 var frame := 0
 var pending_events: Array = []
+## Host: the events of the ticks since the last drawn frame, the flag that such ticks ran, and the snapshot a LAN host
+## sent on the last of them (empty when none was sent on it). See _host_step and _show_world.
+var _held_events: Array = []
+var _view_stale := false
+var _sent_snap: Dictionary = {}
 
 # View state (what gets drawn), filled from snapshots on every peer.
 var vp := {}  # slot -> Dictionary
@@ -305,27 +310,53 @@ func _physics_process(dt: float) -> void:
 	if is_host:
 		for slot in Net.remote_inputs:
 			inputs[slot] = Net.remote_inputs[slot]
-		var t0 := Time.get_ticks_usec()
-		world.step(dt, inputs)
-		PerfMeter.since("world_step", t0)
+		_host_step(dt, inputs)
+
+## Host, one physics tick: the World steps and the tick's events wait in _held_events for the next drawn frame
+## (_show_world), which applies one snapshot for every tick since the last. A slow frame runs several ticks, and each
+## used to build and apply a snapshot nobody saw (docs/performance.md, pass 5). A LAN host still sends one every
+## SNAP_EVERY ticks, with the events since the last it sent.
+func _host_step(dt: float, inputs: Dictionary) -> void:
+	var t0 := Time.get_ticks_usec()
+	world.step(dt, inputs)
+	PerfMeter.since("world_step", t0)
+	var evs := world.take_events()
+	_held_events.append_array(evs)
+	_view_stale = true
+	_sent_snap = {}
+	frame += 1
+	if not Net.is_online():
+		pending_events.clear()
+		return
+	pending_events.append_array(Net.send_events(evs)) # run-ending ones go reliably
+	if frame % SNAP_EVERY == 0:
 		t0 = Time.get_ticks_usec()
 		var snap := world.snapshot()
-		var evs := world.take_events()
-		_apply_snapshot(snap, true)
 		PerfMeter.since("snapshot", t0)
-		t0 = Time.get_ticks_usec()
-		_handle_events(evs)
-		PerfMeter.since("events", t0)
-		pending_events.append_array(Net.send_events(evs) if Net.is_online() else evs) # run-ending ones go reliably
-		frame += 1
-		if frame % SNAP_EVERY == 0 and Net.is_online():
-			snap["ev"] = pending_events
-			Net.send_snapshot(snap)
-			pending_events = []
-		elif not Net.is_online():
-			pending_events.clear()
+		snap["ev"] = pending_events
+		Net.send_snapshot(snap)
+		pending_events = []
+		_sent_snap = snap # if no tick follows before the frame is drawn, the view takes this one
+
+## Host, once a drawn frame: the World as the frame's last tick left it. One snapshot is applied (the one a LAN host
+## sent on that tick, else a new one), then the events of every tick since the last drawn frame, in order: sounds,
+## words, plates and the results each arrive once, as a client gets them with its snapshots.
+func _show_world() -> void:
+	if not _view_stale:
+		return
+	_view_stale = false
+	var t0 := Time.get_ticks_usec()
+	_apply_snapshot(world.snapshot() if _sent_snap.is_empty() else _sent_snap, true)
+	PerfMeter.since("snapshot", t0)
+	t0 = Time.get_ticks_usec()
+	var evs := _held_events
+	_held_events = []
+	_handle_events(evs)
+	PerfMeter.since("events", t0)
 
 func _process(dt: float) -> void:
+	if is_host:
+		_show_world()
 	var t0 := Time.get_ticks_usec()
 	_process_view(dt)
 	PerfMeter.since("arena_process", t0)
@@ -483,6 +514,8 @@ const TAG_UP := 31.0
 const TAG_UP_ORBS := 40.0
 ## Last frame's starfall shots, [pos, vel, evolved]: one that is gone has landed (`_emit_trails`).
 var _stars_seen: Array = []
+## Each enemy type's still picture name, and the Archlich's last (ArenaDrawEnemies._still_name).
+var _enemy_stills: Array[String] = []
 
 func _unhandled_input(event: InputEvent) -> void:
 	if game_over:

@@ -239,6 +239,7 @@ static func _damage_enemy(w: World, e: World.Enemy, dmg: float, slot: int, knock
 
 
 ## How far knockback and pulls move an enemy (Bestiary.K_HEFT): the Lich barely, orcs and gargoyles less than the rest.
+## WorldCastCircles._pull_in reads the same column inline (a hot loop): change both together.
 static func _heft(w: World, e: World.Enemy) -> float:
 	return Bestiary.KINDS[e.type][Bestiary.K_HEFT]
 

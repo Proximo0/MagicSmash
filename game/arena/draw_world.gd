@@ -487,26 +487,7 @@ static func _draw_entities(a: Arena) -> void:
 				Sprites.draw_mid_r(ci, glints[f], pos + Vector2(-4 + (int(floorf(beat)) % 3) * 4, -8))
 		else:
 			Sprites.draw_at(ci, a.PICKUP_KEYS[kind], pos + Vector2(0, -2 + bob))
-	# Collect drawables sorted by y
-	var list := []
-	for p in a.vp.values():
-		if p.alive:
-			list.append([p.pos.y, 0, p])
-	for e in a.ve.values():
-		list.append([e.pos.y, 1, e])
-	list.sort_custom(func(x, y): return x[0] < y[0])
-	for it in list:
-		if it[1] == 0:
-			_shadow(a, ci, it[2].pos, 12)
-		else:
-			var e: Dictionary = it[2]
-			if a.ENEMY_SHADOW[e.type] > 0 and e.type != World.BAT and not (e.type == World.GARGOYLE and e.state == 1):
-				_shadow(a, ci, e.pos, a.ENEMY_SHADOW[e.type])
-	ArenaDrawEnemies._draw_enemy_glows(a, ci)
-	# The wizards themselves stand on their own layer, over the crowd and out of the room's dark (`_draw_wizards`).
-	for it in list:
-		if it[1] == 1:
-			ArenaDrawEnemies._draw_enemy(a, ci, it[2])
+	ArenaDrawEnemies._draw_crowd(a, ci)
 
 
 ## How far below the old P-tag's top a wizard's pip sits, and how far apart two pips must be.

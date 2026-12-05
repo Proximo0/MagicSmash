@@ -24,19 +24,19 @@ static func _draw_hud(a: Arena) -> void:
 		if seat_tag(a.vp, slot) == "":
 			continue
 		var p: Dictionary = a.vp[slot]
-		PixelFont.draw(ci, seat_tag(a.vp, slot), Vector2(x, 2), 1, col, dark) # A: an apprentice
-		PixelFont.draw(ci, "%07d" % p.score, Vector2(x + 18, 2), 1, Color("fff6e0"), dark)
+		hud_text(ci, seat_tag(a.vp, slot), Vector2(x, 2), col, dark) # A: an apprentice
+		hud_text(ci, "%07d" % p.score, Vector2(x + 18, 2), Color("fff6e0"), dark)
 		vitals(a, ci, slot, x, p, dark)
 		build(a, ci, slot, x, p, dark)
 		satchel_marks(a, ci, slot, x, p, dark)
 		if p.combo >= 5:
 			var cc := Color.WHITE if int(a.time * 8) % 2 == 0 else G.player_fx(slot)
-			PixelFont.draw(ci, "x%d" % p.combo, Vector2(x, 17), 1, cc, dark)
+			hud_text(ci, "x%d" % p.combo, Vector2(x, 17), cc, dark)
 		# Gold keeps to its own panel: four digits and more push the coin left.
 		var gold_text := "%d" % p.get("gold", 0)
 		var gx := minf(x + 85, x + PANEL_W - PANEL_PAD * 2 - 1 - PixelFont.text_width(gold_text))
 		Sprites.draw_at(ci, "coin", Vector2(gx - 5, 23))
-		PixelFont.draw(ci, gold_text, Vector2(gx, 17), 1, Color("ffd23d"), dark)
+		hud_text(ci, gold_text, Vector2(gx, 17), Color("ffd23d"), dark)
 	centre(a, ci, dark)
 	reading_card(a, ci, dark)
 	_draw_party_bar(a, ci, dark)
@@ -77,6 +77,62 @@ static func _draw_hud(a: Arena) -> void:
 		ArenaResultsView._draw_game_over(a, ci)
 	elif a.paused:
 		ArenaResultsView._draw_pause(a, ci)
+
+
+## PixelFont.draw at scale 1 (with an opaque outline, or none), two pictures a glyph (its outline, then its lit
+## pixels) cut from one texture instead of one rect a lit pixel: the panels' names, scores and gold were some 900 rects
+## a frame, and one texture keeps a line in one batch. The same pixels: every outline first, then every glyph, as
+## PixelFont lays them. An outline that is not opaque goes to PixelFont (its rects overlap, and each overlap darkens).
+static func hud_text(ci: CanvasItem, text: String, pos: Vector2, color: Color, outline := Color(0, 0, 0, 0)) -> void:
+	if outline.a > 0.0 and outline.a < 1.0:
+		PixelFont.draw(ci, text, pos, 1, color, outline)
+		return
+	var at := PackedVector2Array()
+	for i: int in text.length():
+		var slot: Variant = _hud_slot(text[i])
+		if slot == null: # past HUD_SLOTS
+			PixelFont.draw(ci, text, pos, 1, color, outline)
+			return
+		at.append(slot)
+	pos = pos.floor()
+	var step := float(PixelFont.W + 1)
+	if outline.a > 0.0:
+		var rim := Vector2(PixelFont.W + 2, PixelFont.H + 2)
+		for i: int in at.size():
+			ci.draw_texture_rect_region(_hud_tex, Rect2(pos + Vector2(i * step - 1.0, -1.0), rim), Rect2(at[i], rim), outline)
+	var size := Vector2(PixelFont.W, PixelFont.H)
+	var fill := Vector2(1.0, PixelFont.H + 3)
+	for i: int in at.size():
+		ci.draw_texture_rect_region(_hud_tex, Rect2(pos + Vector2(i * step, 0.0), size), Rect2(at[i] + fill, size), color)
+
+
+## hud_text's texture: a slot a character it has drawn, made at its first use and never changed, each its outline
+## (every pixel within one of PixelFont.cells, W+2 x H+2) over its lit pixels (W x H, from y H+3), white, a pixel
+## apart. A character past HUD_SLOTS goes to PixelFont.
+const HUD_SLOTS := 96
+const HUD_SLOT := Vector2i(PixelFont.W + 3, 2 * PixelFont.H + 4)
+static var _hud_img: Image = null
+static var _hud_tex: ImageTexture = null
+static var _hud_at := {} # character -> its slot's top left
+
+static func _hud_slot(ch: String) -> Variant:
+	var made: Variant = _hud_at.get(ch)
+	if made != null or _hud_at.size() >= HUD_SLOTS:
+		return made
+	if _hud_img == null:
+		_hud_img = Image.create(HUD_SLOTS * HUD_SLOT.x, HUD_SLOT.y, false, Image.FORMAT_RGBA8)
+	var o := Vector2i(_hud_at.size() * HUD_SLOT.x, 0)
+	for c: Vector2 in PixelFont.cells(ch):
+		_hud_img.set_pixel(o.x + 1 + int(c.x), o.y + PixelFont.H + 3 + int(c.y), Color.WHITE)
+		for dx: int in 3:
+			for dy: int in 3:
+				_hud_img.set_pixel(o.x + int(c.x) + dx, o.y + int(c.y) + dy, Color.WHITE)
+	if _hud_tex == null:
+		_hud_tex = ImageTexture.create_from_image(_hud_img)
+	else:
+		_hud_tex.update(_hud_img)
+	_hud_at[ch] = Vector2(o)
+	return _hud_at[ch]
 
 
 ## The Reading's card on the HUD (the run's Reading from the header's W_READING, on every seat's screen): a small card
@@ -425,8 +481,8 @@ static func _draw_party_bar(a: Arena, ci: CanvasItem, dark: Color) -> void:
 	var lc := Color("5dff7a").lerp(Color.WHITE, flash)
 	ci.draw_rect(Rect2(x0, py, pw, 12), Color(dark, 0.92))
 	ci.draw_rect(Rect2(x0, py - 1, pw, 1), Color("2f2450"))
-	PixelFont.draw(ci, lv, Vector2(x0 + 4, py + 3), 1, lc, dark)
-	PixelFont.draw(ci, clock, Vector2(x0 + 4 + lw + gap, py + 3), 1, Color("c9b8ff"), dark)
+	hud_text(ci, lv, Vector2(x0 + 4, py + 3), lc, dark)
+	hud_text(ci, clock, Vector2(x0 + 4 + lw + gap, py + 3), Color("c9b8ff"), dark)
 	if a.lull_left <= 0.0:
 		return
 	# The lull: a gold plate counting down, its bar draining; red in the last three seconds.

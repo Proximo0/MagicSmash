@@ -207,3 +207,141 @@ What the numbers say, for the speed pass (stage 3 of `docs/release_plan.md`, ski
   cap; `draw_entities`; `draw_hud` (4 to 5 ms on the Celeron for a mostly still picture).
 - The gate (stage 5): the worst moment of a four-player run holds 60 frames a second on the Ryzen laptop. Today its
   script cost alone is 14.2 ms of the 16.7.
+
+### Pass 5, 5 Dec 2026: the speed pass (a snapshot a drawn frame, the crowd, the HUD)
+
+Measured on the 4-core dev box (Xvfb, software GL), quiet, the lowest of three runs; before is 4401a120f. `xvfb-run -a
+godot --path . --resolution 480x270 -- --autotest=<wave> --players=<n> --perf`, ms of script a frame (`PERF`). Ticks a
+frame (physics ticks / drawn frames in the measured window) were counted by a temporary counter: a section a tick
+pays (`world_step`, and `snapshot` before) costs that many times its tick cost a frame.
+
+| at the Archlich (wave 15) | 4 players before | 4 players after | 1 player before | 1 player after |
+| --- | --- | --- | --- | --- |
+| frame ms p50 / p95 (software GL) | 21.2 / 30.1 | 17.2 / 23.8 | 14.5 / 20.3 | 11.6 / 14.8 |
+| ticks a frame | 1.34 to 1.52 | 1.07 to 1.29 | 0.92 to 1.04 | 0.72 to 0.84 |
+| draw calls | 95 to 101 | 104 to 111 | 61 to 66 | 59 to 68 |
+| `world_step` | 3.29 | 2.65 | 1.42 | 1.14 |
+| `snapshot` (build and apply) | 1.18 | 0.73 | 0.56 | 0.38 |
+| `events` | 0.15 | 0.10 | 0.05 | 0.03 |
+| `draw_entities` | 3.72 | 2.25 | 2.43 | 1.69 |
+| `draw_hud` | 0.92 | 0.63 | 0.51 | 0.39 |
+| `draw_wizards` | 0.59 | 0.46 | 0.35 | 0.27 |
+| `draw_light` | 0.35 | 0.34 | 0.27 | 0.26 |
+| `fx_process` + `fx_draw` + `fx_draw_add` | 0.57 | 0.49 | 0.26 | 0.24 |
+| `arena_process` | 0.27 | 0.25 | 0.21 | 0.20 |
+| `total_script` | 11.64 | 8.47 (-27%) | 6.64 | 4.99 (-25%) |
+
+Wave 10, four players: `total_script` 11.19 to 7.65 (-32%; `world_step` 3.19 to 2.17, `snapshot` 1.16 to 0.67,
+`draw_entities` 3.23 to 2.07, `draw_hud` 1.08 to 0.76), frames 21.4 / 36.2 to 16.2 / 20.5 ms.
+
+`step_profile` (four bot wizards among 260 foes that cannot die, us a step without the bots, the lowest of three; the
+loadout's spells at the top level, `spell:evolution`, the new `--sets` form). Every state hash is unchanged.
+
+| loadout | before | after | enemies | sep | grid | players | shots | circles | relics |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `0:1` | 2247 | 2233 | 1458 | 46 | 185 | 118 | 273 | 9 | 0 |
+| `1:1` | 2098 | 1983 | 1414 | 45 | 180 | 88 | 121 | 9 | 0 |
+| `2:1` | 1929 | 1890 | 1337 | 44 | 183 | 94 | 89 | 10 | 0 |
+| `3:1` | 2199 | 2165 | 1456 | 44 | 174 | 353 | 1 | 9 | 0 |
+| `4:1` | 2202 | 2202 | 1397 | 44 | 175 | 92 | 343 | 9 | 0 |
+| `5:1` (four SEALs OF SOLOMON) | 4439 | 3781 | 2022 | 45 | 170 | 279 | 1 | 1114 | 0 |
+| `6:1` | 2168 | 2229 | 1496 | 45 | 182 | 90 | 271 | 9 | 0 |
+| `7:1` | 2112 | 2053 | 1414 | 43 | 176 | 154 | 1 | 143 | 0 |
+| `8:1` | 1950 | 1944 | 1412 | 45 | 176 | 166 | 1 | 9 | 0 |
+| `1:1, 2:1, 3:1, 4:1` | 2993 | 3032 | 1324 | 45 | 184 | 384 | 923 | 11 | 0 |
+| `6:1, 1:1, 2:1, 4:1` | 3039 | 3047 | 1326 | 45 | 183 | 114 | 1215 | 10 | 0 |
+| `7:1, 1:1, 2:1, 4:1` | 3195 | 3250 | 1357 | 47 | 186 | 128 | 1267 | 100 | 0 |
+| `4:1, 5:1, 0:1, 2:1` | 6249 | 5719 | 1909 | 47 | 179 | 326 | 2057 | 1021 | 1 |
+| `0:2` | 2185 | 2104 | 1435 | 45 | 182 | 197 | 110 | 9 | 0 |
+| `1:2` | 2078 | 1947 | 1347 | 45 | 178 | 87 | 37 | 127 | 0 |
+| `2:2` | 2083 | 1859 | 1340 | 44 | 176 | 92 | 44 | 43 | 0 |
+| `3:2` | 2074 | 1932 | 1407 | 43 | 175 | 180 | 1 | 8 | 0 |
+| `0:2, 1:2, 2:2, 3:2` | 2512 | 2396 | 1322 | 45 | 182 | 316 | 218 | 161 | 0 |
+| `1:1, 2:1, 3:1, 4:1 --relics` | 3247 | 3238 | 1324 | 46 | 188 | 414 | 941 | 11 | 162 |
+
+`tools/run_sims.sh sim_horde`, us of CPU a step, the lowest of three (budget 4000):
+
+| row | before | after |
+| --- | --- | --- |
+| `horde_peak_cost_4p` | 2350 | 2400 |
+| `horde_mixed_cost_4p` | 2700 | 2700 |
+| `horde_bone_spear_4p` | 2700 | 2650 |
+| `horde_vigil_candle_4p` | 2550 | 2650 |
+| `horde_cleave_4p` | 2450 | 2500 |
+| `horde_vigil_star2_4p` | 3100 | 3100 |
+| `horde_lodestar_echo_4p` | 2700 | 2800 |
+| `horde_second_evo_4p` | new | 2450 |
+| `horde_overtime_4p` | 2300 | 2250 |
+| `horde_relics_4p` | 2500 | 2450 |
+
+Its rows hold six spells at level 3 (no seal), so they moved within the noise. `horde_second_evo_4p` is new: each
+wizard holds a different spell's second evolution at the top level (ARCANE BOLT, FIREBALL, FROST FAN and STORM: every
+one built); `_peak` and `step_profile` take an evolution id (0 none, 1 the first, 2 the second).
+
+What each fix changed:
+
+- (a) The host draws the World once a drawn frame. `Arena._physics_process` built `World.snapshot()`, applied it and
+  handled its events every physics tick, and a frame that ran several ticks drew only the last snapshot (1.3 to 1.5
+  ticks a frame here, about 8 on the Celeron: 22.8 of its 119 ms of script). Now each tick `Arena._host_step` steps
+  the World and holds the tick's events; each frame `Arena._show_world` applies one snapshot, the last tick's (a LAN
+  host reuses the one it sent on that tick), then hands over every held event in order, each once. A LAN host still
+  sends every `SNAP_EVERY` ticks with the events since its last send; a client is unchanged. The snapshot itself is
+  cheaper too: `World.snapshot` writes the horde's and the shots' rows in place into arrays sized once (about 330 to
+  280 us at the cap), and `ArenaViewSync._apply_snapshot` looks each enemy up once and looks for gone ones only when
+  the view holds more than the snapshot (about 330 to 280 us). `snapshot` 1.18 to 0.73 ms a frame, `events` 0.15 to
+  0.10. `tests/unit/test_arena_ticks.gd` proves it: four ticks then a frame apply one snapshot, the last tick's, and
+  deliver every tick's events once and in order; a frame with no new tick applies nothing.
+- (b) The cap on ticks a frame: see the table below. The setting is the lead's (`project.godot`).
+- (c) The step at the enemy cap. The SEAL OF SOLOMON's pull walks the grid cells round each circle in place
+  (`WorldCastCircles._pull_in`) instead of building a `World._query` list a circle a step: the circles phase 1760 to
+  1114 us with four seals, the loadout with the seal 6249 to 5719. `World._query` looks each cell up once. Everything
+  else moved within the noise (about 3%): the enemies phase (each foe's brain, move and separation) is half to three
+  quarters of a step and lives mostly in `Brains`, outside this pass's files; the relics' phase (fangs, ravens,
+  burns) is 160 us.
+- (d) `draw_entities` 3.72 to 2.25 ms. `ArenaDrawEnemies._draw_crowd` walks the crowd once for the shadows, the halos
+  and the hex rings and builds the sort keys, a `Vector2(y, index)` a body sorted by y alone (the same comparator as
+  before, so the same order, ties on a wall included; Godot's own Vector2 sort reorders those ties). Each foe faced
+  the nearest wizard by walking the view's wizard dictionaries: a list of the living wizards' positions is now made
+  once a frame. The still picture's name of each kind (string joins and lookups) is looked up once a run, not once a
+  foe a frame. The tint and coat calls (hex, PROVOKE II, stone, coal, NOVA II's frost) run only for a foe that has a
+  status bit. `draw_wizards` 0.59 to 0.46: the crowd's health bars, hex marks and lock marks come from one walk.
+  Culling off screen was measured and left out: 94% of the crowd is on screen at the Archlich.
+- (e) `draw_hud` 0.92 to 0.63 ms. `ArenaHud.hud_text` draws the panels' names, scores, combo and gold and the party
+  bar's level and clock as two pictures a character (its outline, then its pixels) cut from one texture, instead of
+  PixelFont's rect a lit pixel plus a 3x3 rect a lit pixel for the outline (about 900 rects a frame with four
+  panels). The same pixels: the arena's shots at the Archlich compare equal, pixel for pixel. One texture keeps a line
+  of text in one batch: a texture a glyph had cost 60 more draw calls a frame. Not done: redrawing only what changed.
+
+The pictures: with `--fixed-fps 60` (one tick a frame) and the cosmetic random numbers seeded, all 17 arena shots
+of `--autotest=15 --players=4` are identical before and after, pixel for pixel.
+
+The cap on physics ticks a frame (b). An emulated slow PC (this box, each tick 6 ms and each frame 20 ms longer: the
+Celeron's step of about 8.4 ms and its frame of about 40 ms without the ticks, as this pass leaves them), then this box
+as it is; the Archlich with four players, one run each:
+
+| `max_physics_steps_per_frame` | slow PC: frame ms p50 / p95 | ticks a frame | game speed | this box: frame ms p50 / p95 | game speed |
+| --- | --- | --- | --- | --- | --- |
+| 8 (Godot's default, today) | 87.0 / 126.2 | 5.68 | 1.00 | 16.7 / 22.1 | 1.00 |
+| 4 | 77.2 / 93.7 | 4.00 | 0.84 | | |
+| 3 | 68.6 / 87.1 | 3.00 | 0.70 | 16.0 / 20.5 | 1.00 |
+| 2 | 54.8 / 63.3 | 2.00 | 0.60 | 17.4 / 25.8 | 0.99 |
+
+Three ticks a frame: a PC that draws 20 frames a second or more never meets the cap (a 50 ms frame needs three), so
+the laptop plays as before, while a PC that cannot keep up slows the game down (70% here) and draws a frame every 69
+ms instead of 87 (p95 87 instead of 126). Two already slows this box's slow frames (0.99). The line, under
+`[physics]` in `project.godot`: `common/max_physics_steps_per_frame=3`.
+
+What is still slow, and why:
+- `World.step` at the cap, 2 to 3 ms a tick here: the enemies phase is 1.3 to 1.5 ms of it (about 5 us a foe: its
+  brain, `Brains.think`, then its move and separation); then the hits (each runs `_damage_enemy`: the brain's damage
+  filter, three record adds, an event). The SEAL OF SOLOMON still costs 3.8 ms a step: its pull packs the crowd, and
+  a packed crowd costs more to separate.
+- `draw_entities`, 2.2 ms: a sprite draw and some dictionary reads a foe, and the crowd is on screen.
+- `snapshot`, 0.7 ms a frame: the horde copied into packed rows and back into some 260 view dictionaries. A host
+  could draw from the World itself, a bigger change: the view code is the clients' too.
+- The Celeron: its step at the cap is half a tick, so even with one snapshot a frame it runs four to six ticks a frame
+  at full speed (87 ms frames in the emulation); with the cap it slows down instead.
+
+To measure on the PCs (station job `wandsframes`, once Curtis turns them on): the five scenes of Pass 4 (the Archlich
+with 4, 2 and 1 players, wave 10 and wave 5 with 4) on the Celeron and the Ryzen laptop, with the cap line in
+`project.godot`; compare frame p50 / p95 and the `PERF` sections with Pass 4, each section read a tick.

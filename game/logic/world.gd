@@ -272,6 +272,8 @@ const E_SLOW := 7
 const E_RANK := 8
 const E_STATUS := 9
 const ENEMY_FLOATS := 10
+## A shot's row in the snapshot: kind, x, y, velocity x and y, the owner column (WorldCastBolts._owner_column).
+const SHOT_FLOATS := 6
 ## Bits World adds to E_STATUS (high, clear of the status bits to come; exact in a float32): cloaked (shots pass
 ## through, Enemy.cloak) and a boss turning a phase (Enemy.turn > 0).
 const STATUS_CLOAK := 1 << 20
@@ -1086,11 +1088,12 @@ func _query(pos: Vector2, radius: float) -> Array:
 	var y1 := floori((pos.y + radius) / CELL)
 	for x in range(x0, x1 + 1):
 		for y in range(y0, y1 + 1):
-			var k := Vector2i(x, y)
-			if _grid.has(k):
-				for e in _grid[k]:
-					if not e.dead:
-						out.append(e)
+			var cell: Variant = _grid.get(Vector2i(x, y)) # one lookup a cell, not two
+			if cell == null:
+				continue
+			for e: Enemy in cell:
+				if not e.dead:
+					out.append(e)
 	return out
 
 ## Summary of the whole simulation for determinism checks (same seed + same inputs = same hash).
@@ -1200,15 +1203,47 @@ func snapshot() -> Dictionary:
 		row[P_KEEP] = int(keeps.get(p.slot, -1)) # a row starts at 0, GAUNTLETS OF TYR's index
 		row[P_RELICS] = WorldRelics.relic_bits(p)
 		pl.append_array(row)
+	# The rows below are written in place into arrays sized once: building a little Array a row and appending it cost
+	# twice as much, and the horde's rows are most of a snapshot (docs/performance.md, pass 5).
 	var en := PackedFloat32Array()
-	for e in enemies:
-		en.append_array([e.id, e.type, e.pos.x, e.pos.y, e.flash, e.state, e.hp / e.maxhp, e.slow,
-			2.0 if e.final else (1.0 if e.elite else 0.0),
-			e.status | (STATUS_CLOAK if e.cloak else 0) | (STATUS_TURN if e.turn > 0.0 else 0) \
-			| (STATUS_LOCK if e.lock_tick >= _tick - 1 else 0) | (WorldPlayers.provoke_status(self, e) if e.taunt_t > 0.0 else 0)])
+	en.resize(enemies.size() * ENEMY_FLOATS)
+	var j := 0
+	var locked_since := _tick - 1
+	for e: Enemy in enemies:
+		var at: Vector2 = e.pos
+		en[j + E_ID] = e.id
+		en[j + E_TYPE] = e.type
+		en[j + E_X] = at.x
+		en[j + E_Y] = at.y
+		en[j + E_FLASH] = e.flash
+		en[j + E_STATE] = e.state
+		en[j + E_HP] = e.hp / e.maxhp
+		en[j + E_SLOW] = e.slow
+		en[j + E_RANK] = 2.0 if e.final else (1.0 if e.elite else 0.0)
+		var st: int = e.status
+		if e.cloak:
+			st |= STATUS_CLOAK
+		if e.turn > 0.0:
+			st |= STATUS_TURN
+		if e.lock_tick >= locked_since:
+			st |= STATUS_LOCK
+		if e.taunt_t > 0.0:
+			st |= WorldPlayers.provoke_status(self, e)
+		en[j + E_STATUS] = st
+		j += ENEMY_FLOATS
 	var sh := PackedFloat32Array()
-	for s in shots:
-		sh.append_array([s.kind, s.pos.x, s.pos.y, s.vel.x, s.vel.y, WorldCastBolts._owner_column(s)])
+	sh.resize(shots.size() * SHOT_FLOATS)
+	j = 0
+	for s: Shot in shots:
+		var at: Vector2 = s.pos
+		var vel: Vector2 = s.vel
+		sh[j] = s.kind
+		sh[j + 1] = at.x
+		sh[j + 2] = at.y
+		sh[j + 3] = vel.x
+		sh[j + 4] = vel.y
+		sh[j + 5] = WorldCastBolts._owner_column(s)
+		j += SHOT_FLOATS
 	var rn := PackedFloat32Array()
 	for c: Rune in runes:
 		rn.append_array([c.pos.x, c.pos.y, c.r, c.age, c.life, c.owner + AREA_PLAIN * roundi(c.plain), float(c.evo),
