@@ -1,1 +1,1 @@
-HEARTBEAT machine=ubuntu time=2026-12-05T18:11Z disk_free_gb=810 lanes_busy=3/3 free_mb=11132
+HEARTBEAT machine=ubuntu time=2026-12-05T18:41Z disk_free_gb=810 lanes_busy=2/3 free_mb=11199
