@@ -114,6 +114,47 @@ The list is `docs/content_list.md` part 2. Why it is shaped the way it is:
 - **A boss is a foe, and EIGHT OF WANDS is the clock.** A Reading that says FOES changes bosses too; EIGHT OF
   WANDS speeds the run's one clock, so XP, spawns and bosses all come a fifth sooner (built in job R2).
 
+## Stage 5: the spread job's numbers (5 Dec)
+
+Gates 1 to 3 of `docs/content_list.md` § 53, measured with `spell_dps --gate`: the table, how the middle is counted
+and the three rows still failing, and why, are there. Numbers moved, rules did not; level 1 stayed wherever it held
+gate 1. `x` is a row's level 5 or evolved dense number over the middle spell's (ARCANE BOLT 75.1) or the middle
+evolution's (DANSE MACABRE 166.6).
+
+- FIREBALL damage 2.2/2.4/2.6/2.8/3 to 2.2/2.3/2.4/2.45/2.5 and cooldown 1.2/1.1/1/0.9/0.8 to 1.2/1.1/1.05/1/0.95 s:
+  2.0x to 1.45x (149.7 to 108.8); damage alone stops at 116.7, as the blast's bonus stays.
+- FROST FAN damage 2.4/2.65/2.8/3.1/3.5 to 2.4/3.2/4/4.85/5.7: 0.42x to 0.69x (31.9 to 51.5).
+- WINTER VEIL damage 3.5 to 5.7: its fan is FROST FAN's level 5 (the row's rule); 0.66x to 0.77x.
+- BLIZZARD damage 3.2 to 5.2: 0.51x to 0.83x (85.6 to 137.6), and no longer under FROST FAN 5 on one target (21.9
+  against 19.9).
+- CHAIN LIGHTNING damage 3.1/3.45/3.8/4.3/5 to 3.1/3.9/4.7/5.6/6.7: 0.51x to 0.69x (38.5 to 51.6).
+- TEMPEST damage 4.4 to 6.3: 0.54x to 0.77x (90.2 to 129.1).
+- DIES IRAE damage 5 to 10: 0.36x to 0.72x (59.5 to 119.6).
+- STARFALL damage 3.4/3.55/3.7/3.9/4.2 to 3.4/4.7/6/7.3/8.6: 0.34x to 0.68x (25.2 to 51.4); on one target 23.1 to
+  43.8. The paladin's SMITE is this row.
+- COMET RAIN damage 3 to 9 and `Spells.BURST_DMG` 0.3 to 0.06: on one target, its job (STARFALL's), it dealt 0.99x
+  STARFALL 5 and now 1.39x (60.8); the burst's share falls so its crowd number stays (154.0 to 150.6; a burst deals
+  0.54 a foe, was 0.9).
+- BONE SPEAR damage 3/3.5/4/4.5/5 to 3/3.65/4.3/4.95/5.6: 0.61x, on the band's edge, to 0.69x (46.0 to 51.5). The
+  archer's LONGBOW is this row.
+- LODESTAR damage 3 to 4.5: 0.45x to 0.68x (75.3 to 113.1); on one target 59.7 to 84.4, still double on elites and
+  bosses.
+- GREEK FIRE cooldown 0.8 to 0.95 s, damage 3 to 2.5 and patch damage 1.2 to 0.9 a tick: 1.87x to 1.43x (312.0 to
+  238.6). Its blasts stay FIREBALL 5's, as they were; its burning ground keeps three quarters.
+- CLEAVE damage 9/11/13.5/16.5/20 to 9/9.25/9.5/9.75/10: 2.63x to 1.40x (197.2 to 105.0). Level 1 is the class check
+  (`spell_dps --clear`) and already deals 73.5 in the crowd, so the band leaves the levels little to add.
+- WHIRLWIND damage 24 to 10.2 and cooldown 0.55 to 0.7 s: 4.80x to 2.41x (799.7 to 401.3), as low as the rule that an
+  evolution out-deals its level 5 on paper lets it go (14.6 a second against CLEAVE 5's 14.3); still over the band
+  (§ 53).
+- EVIL EYE damage 8 to 33: 0.11x to 0.89x (it added 17.7, now 148.8), and on one target, its job, from 1.21x what
+  HEX 5 adds to 3.1x (55.6 against 17.7). Its crowd number is its bursts setting one another off, so a seed reads
+  61 or 500 (§ 53); twelve seeds' mean is 1.09x.
+- SPIRIT BLADES damage 1.2/1.45/1.7/1.95/2.2 to 2/2.15/2.3/2.45/2.6: level 1 failed gate 1 (0.3 / 3.2) and deals
+  0.5 / 5.3; level 5 1.12x to 1.33x, each level still adding 0.15. An ORBIT's lent blades cut at the spell's level 1,
+  so for 2.0 where they cut for 1.2.
+- Not moved (§ 53 says why): RUNE CIRCLE's level 1, WHIRLWIND's band, HEX's level 5 in the crowd. The knight
+  (CLEAVE, WHIRLWIND) and FIREBALL, the bots' first pick, lose the most; STARFALL and EVIL EYE gain the most.
+
 ## Loot and gambling rules (from the CursedPawn gacha / lawsuit research)
 
 Research doc: https://claude.ai/artifact/HeWHGkv8j31YYkXppPvAsR

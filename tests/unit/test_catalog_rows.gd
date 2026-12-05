@@ -98,17 +98,18 @@ func test_spells_data_rows() -> void:
 		assert_true(Spells.has_evolution(sp), Spells.spell_name(sp))
 		assert_eq(Spells.evolutions(sp), 2 if sp <= World.SP_STORM else 1, Spells.spell_name(sp))
 		assert_false(Spells.EVOS[sp].has("partner"), "a spell partner is gone")
-	# The list's numbers, under the keys named above Spells.STATS.
+	# The list's numbers, under the keys named above Spells.STATS (SPIRIT BLADES', DIES IRAE's and EVIL EYE's damage
+	# as the spread job of stage 5 moved them: docs/handoff.md).
 	assert_eq(Spells.STATS[World.SP_HEX]["cd"], [1.6, 1.45, 1.3, 1.15, 1.0])
 	assert_eq(Spells.STATS[World.SP_HEX]["dmg"], [5.0, 5.5, 6.0, 6.5, 7.0])
 	assert_eq(Spells.STATS[World.SP_HEX]["n"], [2, 3, 4, 5, 6])
 	assert_eq(Spells.STATS[World.SP_BLADES]["n"], [2, 2, 3, 3, 4])
-	assert_eq(Spells.STATS[World.SP_BLADES]["dmg"], [1.2, 1.45, 1.7, 1.95, 2.2])
+	assert_eq(Spells.STATS[World.SP_BLADES]["dmg"], [2.0, 2.15, 2.3, 2.45, 2.6])
 	assert_eq(Spells.cooldown(World.SP_ARCANE, Spells.MAX_LEVEL, 2), 0.12)
-	assert_eq(Spells.damage(World.SP_STORM, Spells.MAX_LEVEL, 2), 5.0)
+	assert_eq(Spells.damage(World.SP_STORM, Spells.MAX_LEVEL, 2), 10.0)
 	assert_eq(Spells.count(World.SP_STORM, Spells.MAX_LEVEL, 2), 7)
 	assert_eq(Spells.count(World.SP_HEX, Spells.MAX_LEVEL, 1), 6)
-	assert_eq(Spells.damage(World.SP_HEX, Spells.MAX_LEVEL, 1), 8.0)
+	assert_eq(Spells.damage(World.SP_HEX, Spells.MAX_LEVEL, 1), 33.0)
 	assert_eq(Spells.damage(World.SP_BLADES, Spells.MAX_LEVEL, 1), 3.0)
 
 
