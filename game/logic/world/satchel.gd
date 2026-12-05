@@ -24,9 +24,9 @@ const PIECE_STEP := 8
 ## provision too): a kept piece worn at its tier, an ELIXIR set to wait (drink_elixir), a NOVA FLASK's charges added, a
 ## SIBYLLINE BOOK's levels taken on the weapon she holds. Call before the first step (World.apply_hero does).
 static func pack(w: World, p: World.Player, pockets: Array, keepsake: String) -> void:
-	if Loot.is_armor_key(keepsake):
+	if Loot.is_worn_key(keepsake): # armour or a relic
 		var ki := Loot.index_of(keepsake)
-		WorldDrops.wear_armor(p, ki, Loot.KEEPSAKE_TIER)
+		WorldRelics.wear(w, p, ki, Loot.KEEPSAKE_TIER)
 		w.keeps[p.slot] = ki
 		w.record.use("keepsake", p.slot)
 		_show(w, p, SHOW_KEEPSAKE, ki * PIECE_STEP + Loot.KEEPSAKE_TIER)
@@ -37,7 +37,7 @@ static func pack(w: World, p: World.Player, pockets: Array, keepsake: String) ->
 			continue
 		if c.kind == Hero.POCKET_ARMOR:
 			var idx := Loot.index_of(c.key)
-			WorldDrops.wear_armor(p, idx, int(c.tier))
+			WorldRelics.wear(w, p, idx, int(c.tier))
 			w.record.use("pocket", p.slot)
 			_show(w, p, SHOW_KEEP, idx * PIECE_STEP + int(c.tier))
 			continue

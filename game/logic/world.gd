@@ -49,6 +49,7 @@ const PK_CARD := 12 # a monster card (value: Cards index), kept in the collectio
 const PK_CHEST_RARE := 13 # a blue chest any kill can drop: opens rare or better
 const PK_CHEST_ULTRA := 14 # a prismatic chest, far rarer: opens legendary or better
 const PK_TOME_PARTY := 15 # the party tome: levels a random owned spell of every wizard (WorldLevels)
+const PK_CHEST_GILT := 16 # THE GOLDEN FLEECE's gilded chest beside an elite's (WorldRelics): opens rare or better
 ## Every spell tome, in World.SP_* order from the fireball (arcane has no tome).
 const TOMES := [PK_TOME_FIRE, PK_TOME_FROST, PK_TOME_STORM, PK_TOME_STAR, PK_TOME_RUNE]
 
@@ -136,6 +137,10 @@ const EV_SATCHEL := 64 # her satchel acts (WorldSatchel; CL § 46): at the wizar
 const EV_OVERTIME := 65 # Overtime (WorldOvertime) at the party's middle: a = WorldOvertime.OTE_* (the offer opens, seat 1's no, it begins, a new minute, THE TOWER HOLDS), b = the offer's seconds (OTE_NO: 1 when it ran out) or the step
 const EV_BOOKED := 66 # the win is booked as Overtime begins: EV_GAMEOVER's numbers (x run s, y kills, a score, b liches); EV_RESULTS just before it carries the record
 const EV_GIFT := 67 # a boss phase's gift (Bosses.give_gifts): at the boss as it leaves, at its wizard as it lands; a = slot, b = Bosses.GIFT_* + Bosses.GIFT_MOMENT x the moment (+ Bosses.GIFT_LANDS as it lands)
+## A relic acts (WorldRelics; docs/content_list.md § 55): where it acts, a = slot (+ WorldRelics.FIRST the first time
+## this relic of hers acts this run: the arena names it), b = Vector3i(Loot.RELIC_*, WorldRelics.ACT or END, a detail
+## by relic: WorldRelics' header).
+const EV_RELIC := 68
 ## What an urn held. A card from an urn is a PK_CARD whose value is the Cards index + URN_CARD.
 const URN_DUST := 0
 const URN_COIN := 1
@@ -198,7 +203,8 @@ const P_CLASS := P_GOLD + 12
 const P_LOOK := P_GOLD + 13 # a packed look: skin, hair, style
 const P_CLASS_LEVEL := P_GOLD + 14
 const P_KEEP := P_GOLD + 15 # the Loot index of the keepsake she wears (WorldSatchel), -1 for none
-const P_FLOATS := P_GOLD + 16
+const P_RELICS := P_GOLD + 16 # her relics (WorldRelics.relic_bits): 3 bits a relic by Loot.RELIC_*, 0 for none
+const P_FLOATS := P_GOLD + 17
 const BASE_HEARTS := 5
 
 ## The header, snapshot()["w"]: minute, phase, phase s, boss health fraction (-1: none), the four doors' open s,
@@ -270,8 +276,11 @@ const ENEMY_FLOATS := 10
 ## through, Enemy.cloak) and a boss turning a phase (Enemy.turn > 0).
 const STATUS_CLOAK := 1 << 20
 const STATUS_TURN := 1 << 21
-## Enemy.status bits (docs/stage3_brief.md § 4.6; bits 1 to 7 are free): a hex holds it (WorldCastHex, while hex_t runs).
+## Enemy.status bits (docs/stage3_brief.md § 4.6; bits 3 to 7 are free): a hex holds it (WorldCastHex, while hex_t runs);
+## it is stone (MEDUSA'S GAZE, while Enemy.stone_t runs; a boss only slowed); it burns (PROMETHEUS' COAL, Enemy.burn_t).
 const ST_HEXED := 1 << 0
+const ST_STONE := 1 << 1
+const ST_BURNING := 1 << 2
 ## A LODESTAR bolt hunts this foe (Enemy.lock_tick: this step or the last); a bit of E_STATUS, clear of the two above.
 const STATUS_LOCK := 1 << 22
 ## A PROVOKE holds this foe (Enemy.taunt_t runs, its knight stands: WorldPlayers.provoke_status), and, from her class
@@ -490,6 +499,11 @@ var ultra_dropped := false # the ULTRA RARE run's prismatic chest has dropped
 ## slot -> true while an ELIXIR from her pocket waits for the hurt that would take her last heart (drink_elixir).
 var keeps := {}
 var elixirs := {}
+## The relics (WorldRelics): true once any wizard holds one (WorldRelics.relics_step runs only then), the foes burning
+## now (PROMETHEUS' COAL, in the order lit) and the fangs in flight (HYDRA'S TOOTH: WorldRelics.Fang).
+var relics_on := false
+var burning: Array[Enemy] = []
+var fangs: Array = []
 var card_dropped := false # the card run's card has dropped
 var urn_card := false # this run was given an urn card (apply_meta's "urn_card"): a card run whose card waits in an urn
 var next_id := 1
@@ -907,6 +921,7 @@ func step(dt: float, inputs: Dictionary) -> void:
 	WorldCastBolts._update_shots(self, dt)
 	WorldCastCircles._update_runes(self, dt)
 	WorldCasting._update_bursts(self)
+	WorldRelics.relics_step(self, dt) # the relics' strikes, ravens, fangs and burns
 	WorldEnemies._update_eshots(self, dt)
 	if phase != PH_GAMEOVER: # the run is decided: nothing on the floor is taken or broken any more
 		WorldDrops._update_pickups(self, dt)
@@ -1114,6 +1129,7 @@ func state_hash() -> int:
 		h.append(hexes)
 	if not rests.is_empty():
 		h.append(rests)
+	WorldRelics.hash_into(self, h) # only while a wizard holds a relic
 	return hash(h)
 
 # ============================================================ SNAPSHOT ===
@@ -1182,6 +1198,7 @@ func snapshot() -> Dictionary:
 		row[P_LOOK] = p.look
 		row[P_CLASS_LEVEL] = p.cls_level
 		row[P_KEEP] = int(keeps.get(p.slot, -1)) # a row starts at 0, GAUNTLETS OF TYR's index
+		row[P_RELICS] = WorldRelics.relic_bits(p)
 		pl.append_array(row)
 	var en := PackedFloat32Array()
 	for e in enemies:

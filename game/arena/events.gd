@@ -321,6 +321,8 @@ static func _handle_events(a: Arena, evs: Array) -> void:
 					ArenaReadingMarks.on_second_item(a, int(ev[3]) % WorldDrops.CHEST_MORE, pos)
 			World.EV_SATCHEL: # her satchel acts: a kept piece, a keepsake, a provision (CL § 46)
 				ArenaDrawSatchel.on_event(a, ev, pos)
+			World.EV_RELIC: # a relic acts (CL § 55): its look, and the first time its plate
+				ArenaRelicView.on_event(a, ev, pos)
 			World.EV_SHRINE_UP:
 				var sk := int(ev[3])
 				a.fx.ring(pos, 2.0, 30.0, 0.6, a.SHRINE_COLORS[sk], 2.0)

@@ -91,6 +91,7 @@ var _level_seen := {"levelup": 0.0, "tab": 0.0, "tray": 0.0, "lull": 0.0, "lull_
 var _level_shots := {}
 const LEVEL_SHOT_AFTER := {"levelup": 0.4, "tab": 0.75, "tray": 0.4, "lull": 3.6, "lull_end": 0.5, "arrival": 0.9} # tab: its marker
 var give: Array[int] = [] # --give=e_lodestar,priestess: every wizard holds these cards from the first second (art shots)
+var relics_given: Array = [] # --relic=mjolnir[@tier],raven: every wizard holds these relics from the start (CL § 55)
 var hand: Array[int] = [] # --hand=quick,magnet,nova: every wizard's offered cards are replaced by these (art shots)
 var _hand_offer := {}
 var lull_hold := false # --lull: keeps the post-Lich lull running (art shots of the big hand)
@@ -255,6 +256,8 @@ func _ready() -> void:
 				fates_forced.append(clampi(int(f), 0, Gamble.TEAM_OUTCOMES.size() - 1))
 		if a == "--lull":
 			lull_hold = true
+		if a.begins_with("--relic="):
+			relics_given = WorldRelics.from_flag(a.substr(8))
 		if a.begins_with("--give="):
 			for k: String in a.substr(7).split(","):
 				for i: int in range(Upgrades.count()):
@@ -447,6 +450,8 @@ func _process(delta: float) -> void:
 		_level_shot("lull", delta, cur.lull_left > 0.0, false)
 		_level_shot("arrival", delta, ArenaFateView._arrival_rect(cur).position.x < 400.0 and ArenaFateView._arrival_rect(cur).size.x > 0.0, false)
 		_level_shot("lull_end", delta, cur.banner.t > 0.0 and cur.banner.text == "THE HORDE RETURNS", false)
+	if not relics_given.is_empty() and cur and "_reveals" in cur:
+		_relic_shots(cur) # the relics' stills (CL § 55)
 	# State-keyed shot: the first chest reel halfway through its spin (the names rolling).
 	if not _chest_spin_shot and cur and "_reveals" in cur:
 		for r: Dictionary in cur._reveals:
@@ -677,6 +682,8 @@ func _process(delta: float) -> void:
 				for q: World.Player in arena.world.players.values():
 					for idx: int in give:
 						WorldGrants.give(arena.world, q, idx)
+			if arena.world and not relics_given.is_empty():
+				WorldRelics.give_all(arena.world, relics_given)
 			if arena.world and novas_given > 0:
 				for q: World.Player in arena.world.players.values():
 					q.bombs = novas_given
@@ -1387,3 +1394,46 @@ func _shop_step(name: String) -> void:
 			view.roster_open = true
 			view.roster.satchel.open(prof, 0)
 			view.roster.satchel.sel = Cards.SOCKETS + prof.pocket_count()
+
+
+## --relic films (CL § 55): relic_<key>.png the first time past RELIC_SHOT_FROM s of the arena (the horde in) its
+## relic's look is at its height with no plate up (ArenaRelicView.look_up), relic_plate.png as the first plate has been
+## up RELIC_PLATE_AFTER s, relic_reel.png RELIC_REEL_AFTER s after a chest's reel stopped on a relic; RELIC_PAUSE_AT s
+## before the film quits the run pauses and relic_pause.png shows what each wizard holds, RELIC_PAUSE_SHOT s later.
+const RELIC_SHOT_FROM := 10.0
+const RELIC_PAUSE_AT := 1.2
+const RELIC_PAUSE_SHOT := 0.4
+const RELIC_PLATE_AFTER := 0.35
+const RELIC_REEL_AFTER := 0.25
+var _relic_shot := {}
+
+
+func _relic_shots(cur: Node) -> void:
+	var n := ArenaRelicView.of(cur)
+	if n == null:
+		return
+	var due: Array[String] = []
+	for r: int in range(Loot.RELIC_COUNT):
+		var key := "relic_" + Loot.item_key(Loot.relic_index(r))
+		if not _relic_shot.has(key) and cur.time >= RELIC_SHOT_FROM and n.look_up(r):
+			due.append(key)
+	for pl: ArenaRelicView.RvPlate in n.plates:
+		if not _relic_shot.has("relic_plate") and n.plate_shown(pl) and pl.age >= RELIC_PLATE_AFTER:
+			due.append("relic_plate")
+	for rv: Dictionary in cur._reveals:
+		if not _relic_shot.has("relic_reel") and Loot.relic_of(int(rv.item)) >= 0 and float(rv.t) >= cur.REEL_SPIN + RELIC_REEL_AFTER:
+			due.append("relic_reel")
+	var stop := _quit_override if _quit_override > 0.0 else quit_at
+	if not _relic_shot.has("pause_at") and t >= stop - RELIC_PAUSE_AT and not cur.game_over:
+		_relic_shot["pause_at"] = t
+		if not cur.paused:
+			cur._toggle_pause()
+	if _relic_shot.has("pause_at") and not _relic_shot.has("relic_pause") and t >= float(_relic_shot["pause_at"]) + RELIC_PAUSE_SHOT:
+		due.append("relic_pause")
+	if due.is_empty():
+		return
+	var img := get_viewport().get_texture().get_image()
+	for name: String in due:
+		_relic_shot[name] = true
+		img.save_png("%s/%s.png" % [out_dir, name])
+		print("shot ", name)

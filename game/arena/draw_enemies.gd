@@ -135,6 +135,7 @@ static func _draw_enemy(a: Arena, ci: CanvasItem, e: Dictionary) -> void:
 	if int(e.get("status", 0)) & World.ST_HEXED:
 		mod = mod * Color.WHITE.lerp(HEX_TINT, 0.5 + 0.5 * sin(a.time * 5.0 + float(e.t)))
 	mod = mod * ArenaDrawSkills.enemy_tint(a, e) # PROVOKE II: its broken guard
+	mod = mod * ArenaRelicView.foe_tint(a, e) # MEDUSA'S GAZE's stone, PROMETHEUS' COAL's fire (CL § 55)
 	match t:
 		World.SLIME:
 			# The hop: it stretches off the floor, hangs in the air and squashes where it lands.
@@ -222,6 +223,7 @@ static func _draw_enemy(a: Arena, ci: CanvasItem, e: Dictionary) -> void:
 	if not EnemyView.draw_still(ci, e, feet, flash, mod, a.time):
 		Sprites.draw_at(ci, key, feet, e.flip, flash, mod)
 		ArenaDrawSkills.draw_frost_coat(a, ci, e, key, feet) # NOVA II: its coat of ice
+		ArenaRelicView.draw_coat(a, ci, e, key, feet) # the stone's grey and cracks, the fire's flicker (CL § 55)
 	if Bestiary.is_new_kind(t):
 		EnemyView.draw_state(a, ci, e, feet)
 	if elite:

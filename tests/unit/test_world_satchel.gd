@@ -57,7 +57,7 @@ func test_a_keepsake_is_worn_at_the_epic_value() -> void:
 	assert_eq(int(row[World.P_KEEP]), Loot.index_of("might"))
 	assert_eq(int(w.snapshot().p[World.P_KEEP]), -1, "no keepsake: -1 (0 is GAUNTLETS OF TYR)")
 	assert_eq(World.P_KEEP, World.P_CLASS_LEVEL + 1)
-	assert_eq(World.P_FLOATS, World.P_KEEP + 1)
+	assert_eq(World.P_FLOATS, World.P_KEEP + 2, "the relics' P_RELICS after it (WorldRelics)")
 	for i: int in range(60):
 		w2.step(DT, {0: PackedFloat32Array([0, 0, 0, 0, 0, 0])})
 	assert_eq(w2.record.used_by(0, "keepsake"), 1, "once a run")
@@ -169,8 +169,8 @@ func test_the_elixir_waits_for_the_last_heart() -> void:
 	assert_eq(w.record.used_by(0, "prov_elixir"), 0)
 
 
-## Chests: every armour piece a wizard opens is her find (the opener's slot, an apprentice's too), a consumable is
-## none; the prismatic chest holds armour at ULTRA RARE.
+## Chests: every piece she wears that a wizard opens (armour or a relic, CL § 55) is her find (the opener's slot, an
+## apprentice's too), a consumable is none; the prismatic chest holds a piece to wear at ULTRA RARE.
 func test_open_chest_records_armour_finds() -> void:
 	var w := _world(2)
 	var p: World.Player = w.players[1]
@@ -183,7 +183,7 @@ func test_open_chest_records_armour_finds() -> void:
 		WorldDrops._open_chest(w, p, k)
 		var ev: Array = w.take_events().back()
 		var item := int(ev[4]) / 8
-		if Loot.kind(item) == Loot.KIND_ARMOR:
+		if Loot.worn(item):
 			assert_eq(w.record.finds_of(1).size(), before + 1)
 			assert_eq(w.record.finds_of(1).back(), [item, int(ev[4]) % 8])
 		else:
@@ -198,9 +198,9 @@ func test_open_chest_records_armour_finds() -> void:
 		k.value = 5
 		WorldDrops._open_chest(u, u.players[0], k)
 		var f: Array = u.record.finds_of(0)
-		assert_eq(f.size(), 1, "seed %d: the prismatic chest holds armour" % s)
+		assert_eq(f.size(), 1, "seed %d: the prismatic chest holds a piece to wear" % s)
 		assert_eq(int(f[0][1]), Loot.ULTRA)
-		assert_eq(Loot.kind(int(f[0][0])), Loot.KIND_ARMOR)
+		assert_true(Loot.worn(int(f[0][0])))
 
 
 ## Results.finds travel in to_dict (JSON too: a LAN guest books its own seats') and from_dict keeps only good entries.

@@ -59,8 +59,8 @@ func _plain_item(rng: RandomNumberGenerator) -> int:
 
 ## A LEGENDARY or ULTRA RARE chest never rolls an item that does not grow with its tier (the ELIXIR heals to full at
 ## every tier): 10 000 of each find none, and the others share its weight; an ULTRA RARE chest (the prismatic one)
-## holds armour only (CL § 46: its piece is a keepsake), the armour sharing all of it. Below LEGENDARY every seed rolls
-## the item it always did, so every share is unchanged.
+## holds a piece to wear only, armour or a relic (CL § 46, § 55: its piece is a keepsake), the two sharing all of it.
+## Below LEGENDARY every seed rolls the item it always did, so every share is unchanged.
 func test_no_flat_item_at_legendary_or_above() -> void:
 	var elixir := -1
 	var total := 0.0
@@ -70,7 +70,7 @@ func test_no_flat_item_at_legendary_or_above() -> void:
 		total += float(Loot.ITEMS[i][5])
 		if Loot.flat(i):
 			flat_w += float(Loot.ITEMS[i][5])
-		if Loot.kind(i) == Loot.KIND_ARMOR:
+		if Loot.worn(i):
 			armor_w += float(Loot.ITEMS[i][5])
 		if Loot.ITEMS[i][0] == "elixir":
 			elixir = i
@@ -89,7 +89,7 @@ func test_no_flat_item_at_legendary_or_above() -> void:
 		for i: int in range(Loot.count()):
 			var want := 0.0 if Loot.flat(i) else float(Loot.ITEMS[i][5]) / (total - flat_w)
 			if tier == Loot.ULTRA:
-				want = float(Loot.ITEMS[i][5]) / armor_w if Loot.kind(i) == Loot.KIND_ARMOR else 0.0
+				want = float(Loot.ITEMS[i][5]) / armor_w if Loot.worn(i) else 0.0
 			assert_near(float(seen[i]) / n, want, 0.015, "%s at %s" % [Loot.item_name(i), Loot.RARITY_NAMES[tier]])
 	for tier: int in [Loot.COMMON, Loot.RARE, Loot.EPIC]:
 		for s: int in range(1, 2001):

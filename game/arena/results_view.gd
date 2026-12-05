@@ -722,10 +722,11 @@ static func _draw_keep_box(a: Arena, ci: CanvasItem, dark: Color, slot: int, r: 
 	var lw := PixelFont.text_width(KEEP_LEGEND)
 	ci.draw_rect(Rect2(floorf(cx - lw / 2.0) - 2, r.position.y - 3, lw + 4, 7), Color(KEEP_FILL, show))
 	PixelFont.draw_centered(ci, KEEP_LEGEND, cx, r.position.y - 3, 1, Color(col.lerp(KEEP_DIM, 0.5), show), dark)
-	var icon_at := r.position + KEEP_ICON_AT
-	var text_l := KEEP_ICON_AT.x + SatchelArt.ICON + KEEP_SLOT_PAD # the tier and stat lines' room, right of the slot
+	var icon_at := r.position + RelicArt.keep_at(item, KEEP_ICON_AT) # a relic's taller icon sits higher (CL § 55)
+	var icon_px := RelicArt.icon_px(item)
+	var text_l := KEEP_ICON_AT.x + icon_px + KEEP_SLOT_PAD # the tier and stat lines' room, right of the slot
 	var tx := r.position.x + text_l + (r.size.x - 1.0 - text_l) / 2.0
-	var slot_r := Rect2(icon_at - Vector2.ONE * KEEP_SLOT_PAD, Vector2.ONE * (SatchelArt.ICON + 2 * KEEP_SLOT_PAD)) # the piece's slot
+	var slot_r := Rect2(icon_at - Vector2.ONE * KEEP_SLOT_PAD, Vector2.ONE * (icon_px + 2 * KEEP_SLOT_PAD)) # the piece's slot
 	ci.draw_rect(slot_r, Color(dark, show))
 	ci.draw_rect(slot_r, Color(col, 0.55 * show), false, 1.0)
 	if item >= 0:
@@ -820,7 +821,8 @@ static func _draw_keepsake_line(a: Arena, ci: CanvasItem, dark: Color, won: Arra
 	var tag := (ArenaDrawSatchel.seat_tag(by) + " ") if by >= 0 and _keep_column_slots(a).size() > 1 else ""
 	var name := "  " + Loot.item_name(idx) + "  "
 	var tag_w := tag.length() * (PixelFont.W + 1)
-	var w := tag_w + SatchelArt.ICON + 4 + PixelFont.text_width(KEEPSAKE_HEAD + name + KEEPSAKE_TAIL)
+	var icon_px := RelicArt.icon_px(idx) # a relic's 16 px icon (CL § 55)
+	var w := tag_w + icon_px + 4 + PixelFont.text_width(KEEPSAKE_HEAD + name + KEEPSAKE_TAIL)
 	var x0 := floorf(240.0 - w / 2.0)
 	var band := Rect2(x0 - KEEPSAKE_PAD, y - KEEPSAKE_BAND_UP, w + 2.0 * KEEPSAKE_PAD, KEEPSAKE_BAND_H)
 	ci.draw_rect(band, Color(dark, 0.92))
@@ -828,8 +830,8 @@ static func _draw_keepsake_line(a: Arena, ci: CanvasItem, dark: Color, won: Arra
 	if not tag.is_empty():
 		PixelFont.draw(ci, tag, Vector2(x0, y), 1, G.player_color(by).lerp(Color.WHITE, 0.3), dark)
 		x0 += tag_w
-	SatchelArt.draw_piece(ci, idx, Vector2(x0, y - 2), ArenaDrawSatchel.prism(a, 0.0, ArenaDrawSatchel.PRISM_GEM_SAT))
-	var x := x0 + SatchelArt.ICON + 4
+	SatchelArt.draw_piece(ci, idx, Vector2(x0, y - 2 - (icon_px - SatchelArt.ICON) / 2), ArenaDrawSatchel.prism(a, 0.0, ArenaDrawSatchel.PRISM_GEM_SAT))
+	var x := x0 + icon_px + 4
 	ArenaDrawSatchel.prism_words(a, ci, KEEPSAKE_HEAD, x, y, 1.0, dark)
 	x += KEEPSAKE_HEAD.length() * (PixelFont.W + 1)
 	PixelFont.draw(ci, name, Vector2(x, y), 1, KEEP_INK, dark)
@@ -908,6 +910,7 @@ static func _draw_pause(a: Arena, ci: CanvasItem) -> void:
 	if a.time - a.pause_note_t < a.PAUSE_NOTE_SECS:
 		PixelFont.draw_centered(ci, "ONLY P%d CAN END THE RUN" % (a._first_seat() + 1), 240, panel.end.y + 12, 1,
 			Color("ff8a8a"), Occult.INK)
+	ArenaRelicView.draw_pause(a, ci) # what each wizard holds: her relics' icons (CL § 55)
 	if not G.touch_active:
 		Glyphs.draw_hint_centered(ci, 240, PAUSE_HINT_Y, PAUSE_ASK_HINT if a.pause_ask else PAUSE_HINT,
 			Glyphs.table_family(), Color(1, 1, 1, 0.45), Occult.INK)

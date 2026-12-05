@@ -428,7 +428,7 @@ static func _draw_reveals(a: Arena, ci: CanvasItem, dark: Color) -> void:
 		var title: String = Loot.item_name(posmod(int(r.t * REEL_NAME_RATE) + int(r.slot) * 3 + 7 * more, Loot.count())) if spinning \
 				else Loot.item_name(r.item)
 		# The item's own picture (`icons/loot_<key>`) sits at the left of the box once the reel has stopped.
-		var mark: Texture2D = null if spinning else Still.icon(Still.loot_icon(int(r.item)), LOOT_ICON)
+		var mark: Texture2D = null if spinning else RelicArt.reel_icon(int(r.item), LOOT_ICON) # a relic's own (CL § 55)
 		var pad: float = LOOT_ICON + 3.0 if mark != null else 0.0
 		var title_w: float = _widest_item_name() if spinning else PixelFont.text_width(title, 1)
 		var w: float = maxf(PixelFont.text_width(label, 1), title_w) + REVEAL_PAD * 2.0 + pad
