@@ -1,8 +1,5 @@
-STATION machine=ubuntu time=2026-12-04T23:33Z commit=ce3505d took=4101s
-JOB checks FAIL
-  bot        shards=9 failed=1
-  botcover1 FAIL stopped at the 240 s limit; its last BOT line: none
-  CHECK_ALL FAIL (see rows above)
-JOB boss FAIL seed7=WON@15:58 seed21=WON@16:07 seed33=WON@15:26 seed101=WON@15:36 seed102=BROKEN(SCRIPT ERROR: Parse Error: Identifier "Daily" not declared in the current scope.)
-JOB golden INFO GOLDEN same seeds=2 against 23bf2bf8d2f26ab8525277f6df7eeebe9f2a9789 since 23bf2bf
-STATION FAIL jobs=3 failed=2 skipped=0
+STATION machine=ubuntu time=2026-12-05T01:01Z commit=5d63b5f took=6627s
+JOB checks PASS
+JOB boss PASS seed7=WON@15:21 seed21=WON@16:03 seed33=WON@15:33 seed101=WON@15:31 seed102=WON@15:42
+JOB golden INFO GOLDEN same seeds=2 against ce3505d86b4207e6df838474cc8b987f43c25b8d since ce3505d
+STATION PASS jobs=3 failed=0 skipped=0
