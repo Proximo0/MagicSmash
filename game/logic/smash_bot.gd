@@ -119,10 +119,38 @@ const TOWER_HEARTS: int = 1
 ## A shrine the bot can pay for pulls it from this far.
 const SHRINE_RANGE: float = 220.0
 const SHRINE_VALUE: float = 2.5
-## On a shrine this close (World counts tune.shrine_radius, 14 px by default) the bot stands still to bet.
-const SHRINE_STAND: float = 12.0
+## On a rescue's or an answered call's goal this close the bot stands still (a shrine has its own circle, below).
+const GOAL_STAND: float = 12.0
 ## Seconds a bot stands in a team shrine whose pot does not grow (no partner came) before she gives it up for good.
 const SHRINE_PATIENCE: float = 4.0
+## At a shrine her circle is the World's (tune.shrine_radius, read on each think, _shrine_r): every rule that reads a
+## row's "wizards still needed" judges whether she stands in it as the World does. She walks to and stands in the
+## hold circle, that radius less SHRINE_EDGE round the row's position, and holds it while she pays (_think).
+## SHRINE_EDGE: px her feet keep inside the World's circle while she holds. At the default 14 px the hold circle is
+## the 12 px she stood within before she read the World's radius, and the 2 px left take a step of walk at her speed
+## (WALK_SPEED / 60 = 1.7 px) that her hands may carry out beyond what a decision foresaw.
+const SHRINE_EDGE: float = 2.0
+## At this many hearts or fewer she does not hold: she dodges with every heading, as off a shrine. Two is where the
+## casual and the veteran nova when cornered, so a bot that holds is never one that would nova to save herself.
+const SHRINE_HOLD_HP: int = 2
+## Harm (enemies, enemy shots, hazard rows) that even the least harmed end point inside the hold circle costs her,
+## past which she leaves the circle to dodge for that think: what makes her cornered off a shrine.
+const SHRINE_BAIL: float = CORNERED
+## The worth of a team shrine a partner waits at (shrine_pick), less the risk round it, whatever its distance: above
+## every class spot (GUARD_VALUE, HEAL_VALUE, MELEE_VALUE), so her class play does not draw her from a partner who
+## waits, and as much as the best pickup's PICKUP_VALUE before its distance.
+const SHRINE_PARTNER_VALUE: float = 4.0
+## One step of the World (60 Hz; the arena's bots run on its frames): her hands carry a decision out step by step,
+## and her next think comes on the first step at or after its time (_shrine_hands_end, _shrine_carry).
+const SHRINE_TICK: float = 1.0 / 60.0
+## A held move stops this far inside the hold circle's edge (px), so rounding never leaves her a hair outside it, where
+## she would not hold.
+const SHRINE_SNUG: float = 0.05
+## Holding, a step inside the hold circle costs this much of her goal term (in hold radii) beside how far it takes her
+## from the middle, so she stands still unless harm moves her: every held heading ends at the circle's edge, and
+## without it one that crosses the circle from its edge would weigh the same as standing (the novice's noise, 0.5,
+## and the keep term, W_KEEP, would walk her to and fro).
+const SHRINE_STILL: float = 0.25
 
 ## What the run's Reading asks of a player (job R2b: Swords and Pentacles), read from the World in _sense_from.
 ## THREE OF SWORDS's three hearts: her caution x READ_CAREFUL and READ_MARGIN px more from a foe's body. SEVEN OF
@@ -280,6 +308,10 @@ var _wait_at := Vector2.INF # the team shrine she is waiting at
 var _wait_frac: float = -1.0 # its pot when it last grew
 var _wait_stood: float = 0.0 # seconds stood there since it last grew
 var _wait_last: float = 0.0 # the time of the last shrine_pick
+var _shrine_r: float = Tuning.shared().shrine_radius # the World's shrine circle, px (_sense_from, decide read it)
+var _shrine_at := Vector2.INF # the shrine _consider_shrine made her goal on this think (INF: her goal is no shrine)
+var _partner_at := Vector2.INF # the team shrine a partner waits at that the last shrine_pick gave (SHRINE_PARTNER_VALUE)
+var _humans_at: Array[Vector2] = [] # the other living human wizards (_sense_from), for shrine_pick
 var _arena := Rect2(25, 44, 750, 392) # G.ARENA shrunk to where a wizard's feet may go
 var _leash := Rect2(-1e6, -1e6, 2e6, 2e6)
 var _anchor := Vector2.ZERO
@@ -402,11 +434,13 @@ func wants_senses(time: float) -> bool:
 
 
 ## One tick of input. `center` is the arena centre (the solo bot roams around it). `goal` is a shrine the bot can
-## afford (Vector2.INF for none): it walks there and stands to bet, still dodging. `ctx` adds what a person would
+## afford (Vector2.INF for none; shrine_pick gives it): it walks into the shrine's circle and holds its spot there
+## while it pays, dodging inside the circle. `ctx` adds what a person would
 ## also see (all keys optional): "hp", "max_hp", "bombs", "speed", "enemy_vel" and "enemy_r" (parallel to
 ## `enemies`), "shot_vel" and "shot_r" (parallel to `enemy_shots`), "pickup_kinds" (World.PK_*, parallel to
 ## `pickups`), "mates" (living teammates' positions), "party" (the party centre), "arena" (Rect2 the feet may
-## stand in), "leash" (Rect2 the leash allows), "boss" (Vector2 or INF), "fallen" (fallen allies' positions), and
+## stand in), "leash" (Rect2 the leash allows), "boss" (Vector2 or INF), "fallen" (fallen allies' positions),
+## "shrine_r" (the World's tune.shrine_radius; Tuning.shared()'s when absent, which the arena's World plays with), and
 ## the seat's class (seat_class: "skill", "cls_level", "role", "melee_r"; "unhurt", "mate_hp" and "mate_max" parallel
 ## to "mates"): a seat with no "skill" plays as a wizard with no hero.
 func decide(slot: int, me: Vector2, center: Vector2, time: float, enemies: Array[Vector2],
@@ -422,6 +456,7 @@ func decide(slot: int, me: Vector2, center: Vector2, time: float, enemies: Array
 		_boss = ctx.get("boss", Vector2.INF)
 		_hz = ctx.get("hz", PackedFloat32Array())
 		_read_door = bool(ctx.get("door_shrine", false)) # ACE OF PENTACLES (the arena's bots: ArenaSeats)
+		_shrine_r = float(ctx.get("shrine_r", Tuning.shared().shrine_radius))
 		var ev: Array = ctx.get("enemy_vel", [])
 		var er: Array = ctx.get("enemy_r", [])
 		_begin_senses()
@@ -605,27 +640,47 @@ static func shrine_goal(me: Vector2, gold: float, rows: Array, table_gold: float
 	return best
 
 
-## shrine_goal with her patience: standing in a team shrine whose pot has not grown for SHRINE_PATIENCE seconds (of
-## her standing there), she gives that shrine up, so she never waits forever for a partner. She takes it up again
-## once the row says a partner stands in it (or she is the last wizard left): it needs nobody more while she stands
-## there, at most one more while she is away. `time` is the clock the decisions run on (World.time, or the view's).
-func shrine_pick(me: Vector2, gold: float, table_gold: float, rows: Array, time: float) -> Vector2:
+## shrine_goal with her patience and her party. `humans` holds the other living human wizards' positions (never an
+## apprentice's, whose bets the World never takes, nor her own). She stands in a shrine when the World counts her in
+## it (within _shrine_r). `time` is the clock the decisions run on (World.time, or the view's).
+## - Patience: standing in a team shrine whose pot has not grown for SHRINE_PATIENCE seconds (of her standing there),
+##   she gives that shrine up, so she never waits forever for a partner. She takes it up again once the row says a
+##   partner stands in it (or she is the last wizard left): it needs nobody more while she stands there, at most one
+##   more while she is away.
+## - Standing in a team shrine she keeps it, with or without gold of her own, while the table's gold covers what its
+##   pot lacks (a wizard with no gold still counts as the second).
+## - A team shrine waits for her when she is not in it, another human lives and its row needs one more wizard (so a
+##   partner stands in it). One the table can pay is her pick from any distance, ahead of every nearer shrine, unless
+##   she holds another (in its hold circle above SHRINE_HOLD_HP hearts: she finishes that bet first). Her own gold is
+##   not needed.
+## - A solo shrine one of `humans` stands in while she does not is left to that mate, as a shrine she gave up is.
+func shrine_pick(me: Vector2, gold: float, table_gold: float, rows: Array, time: float, humans: Array = []) -> Vector2:
 	var dt: float = maxf(0.0, time - _wait_last)
 	_wait_last = time
+	_partner_at = Vector2.INF
 	var live: Array[Vector2] = []
+	var skip: Array[Vector2] = []
+	var kept := Vector2.INF # a team shrine she stands in whose lack the table covers
+	var partner := Vector2.INF # the nearest team shrine a partner waits at whose lack the table covers
 	for r: Array in rows:
 		var at := Vector2(r[1], r[2])
 		live.append(at)
+		var standing: bool = me.distance_to(at) < _shrine_r
 		if int(r[0]) != Gamble.TEAM:
+			if not standing and _shrine_mate_in(at, humans):
+				skip.append(at)
 			continue
-		var standing: bool = me.distance_to(at) < SHRINE_STAND
 		if _shrine_quit.has(at):
 			if int(r[6]) + int(standing) > 1:
 				continue
 			_shrine_quit.erase(at)
 			if _wait_at == at:
 				_wait_at = Vector2.INF # her patience there starts over
+		var covered: bool = table_gold >= float(r[5]) * (1.0 - float(r[4]))
 		if not standing:
+			if covered and not humans.is_empty() and int(r[6]) == 1 \
+					and (not partner.is_finite() or me.distance_to(at) < me.distance_to(partner)):
+				partner = at
 			continue
 		var frac: float = r[4]
 		if at != _wait_at or frac > _wait_frac:
@@ -636,8 +691,19 @@ func shrine_pick(me: Vector2, gold: float, table_gold: float, rows: Array, time:
 			_wait_stood += dt
 			if _wait_stood >= SHRINE_PATIENCE:
 				_shrine_quit.append(at)
+				continue
+		if covered:
+			kept = at
 	_shrine_quit.assign(_shrine_quit.filter(func(q: Vector2) -> bool: return live.has(q)))
-	return shrine_goal(me, gold, rows, table_gold, _shrine_quit)
+	skip.append_array(_shrine_quit)
+	var pick := shrine_goal(me, gold, rows, table_gold, skip)
+	if kept.is_finite() and (not pick.is_finite() or me.distance_to(kept) < me.distance_to(pick)):
+		pick = kept
+	var holds: bool = pick.is_finite() and me.distance_to(pick) < _shrine_r - SHRINE_EDGE and _hp > SHRINE_HOLD_HP
+	if partner.is_finite() and not holds:
+		_partner_at = partner
+		return partner
+	return pick
 
 
 ## The gold of the living human wizards together, from the view's player dictionaries (Arena.vp values).
@@ -739,6 +805,7 @@ func _begin_goal() -> void:
 	_goal = Vector2.INF
 	_goal_stand = false
 	_goal_best = 0.0
+	_shrine_at = Vector2.INF
 
 
 func _pickup_worth(kind: int) -> float:
@@ -793,12 +860,97 @@ func _consider_shrine(me: Vector2, at: Vector2) -> void:
 		if e < PICKUP_RISK_R:
 			risk += 1.0 - e / PICKUP_RISK_R
 	var u: float = SHRINE_VALUE / (1.0 + at.distance_to(me) / 120.0) - risk * (1.0 - _greed) * 1.5
-	if _goal_prev.is_finite() and at.distance_to(_goal_prev) < 2.0:
+	if at == _partner_at:
+		u = SHRINE_PARTNER_VALUE - risk * (1.0 - _greed) * 1.5 # a partner waits there, however far
+	elif _goal_prev.is_finite() and at.distance_to(_goal_prev) < 2.0:
 		u *= 1.5 # a bet once started is finished
+	# A shrine she holds (in its hold circle above SHRINE_HOLD_HP hearts) is her goal whatever else is worth: INF beats
+	# the pickups, weighed before it (a potion's worth grows with her missing hearts, so no finite worth would always
+	# win), and the guard, heal and melee spots weighed after it (_consider_role, _consider_melee) must beat
+	# _goal_best, which nothing finite does. A rescue sets its goal without comparing (_consider_rescue).
+	if me.distance_to(at) < _shrine_r - SHRINE_EDGE and _hp > SHRINE_HOLD_HP:
+		u = INF
 	if u > _goal_best:
 		_goal_best = u
 		_goal = at
 		_goal_stand = true
+		_shrine_at = at
+
+
+## True when one of `humans` (positions) stands in the World's circle of the shrine at `at`.
+func _shrine_mate_in(at: Vector2, humans: Array) -> bool:
+	for h: Vector2 in humans:
+		if h.distance_to(at) < _shrine_r:
+			return true
+	return false
+
+
+## Where her hands will have taken her when the decision she makes at `time` reaches them: her position plus the
+## moves on their way (the one carried out now, _out, then the queue _q_t / _q_out), step by step as her hands carry
+## them out (_held: a decision on each step from its time on), at her speed, inside the arena.
+func _shrine_hands_end(me: Vector2, time: float) -> Vector2:
+	if not _started:
+		return me # the first decision acts at once
+	var at: Vector2 = me
+	var move := Vector2(_out[0], _out[1]).limit_length(1.0)
+	var k: int = 0
+	var tick: float = time
+	while tick < time + _react:
+		while k < _q_t.size() and _q_t[k] <= tick:
+			var q: PackedFloat32Array = _q_out[k]
+			move = Vector2(q[0], q[1]).limit_length(1.0)
+			k += 1
+		at = (at + move * _speed * SHRINE_TICK).clamp(_arena.position, _arena.end)
+		tick += SHRINE_TICK
+	return at
+
+
+## Seconds her hands will carry out the decision she makes at `time`: the steps until her next think (the first step
+## at or after _next_think), and her reaction delay too for the first decision of a run, which acts at once.
+func _shrine_carry(time: float) -> float:
+	var tick: float = time
+	var carry: float = 0.0 if _started else _react
+	while tick < _next_think:
+		tick += SHRINE_TICK
+		carry += SHRINE_TICK
+	return carry
+
+
+## How far she may walk from `from` (inside the hold circle of radius `hold_r` round her goal) along the unit heading
+## `d` before she reaches its edge, px (0 for standing still).
+func _shrine_reach(from: Vector2, d: Vector2, hold_r: float) -> float:
+	if d == Vector2.ZERO:
+		return 0.0
+	var rel: Vector2 = from - _goal
+	var ahead: float = -rel.dot(d)
+	return maxf(0.0, ahead + sqrt(maxf(0.0, hold_r * hold_r - rel.length_squared() + ahead * ahead)))
+
+
+## Walking in from `from` along the unit heading `d`: how far to the point of her line nearest her goal, px, when that
+## point is ahead and inside the hold circle (she comes to rest there instead of walking through it); else INF.
+func _shrine_rest(from: Vector2, d: Vector2, hold_r: float) -> float:
+	var rel: Vector2 = _goal - from
+	var ahead: float = rel.dot(d)
+	if ahead <= 0.0 or rel.length_squared() - ahead * ahead >= hold_r * hold_r:
+		return INF
+	return ahead
+
+
+## The share of a full move (0..1) that a decision on a shrine goal sends along `want` (the World reads a move's
+## length), carried out from `lands` (where her hands will have taken her) for `carry` s at her speed. Holding, she
+## goes no further than the hold circle's edge. Walking in (and holding from outside the circle), she comes to rest
+## where _shrine_rest says; holding, a line that misses the circle waits for the next think. Inside the circle
+## without holding (her hearts), a heading is a dodge and goes in full.
+func _shrine_move_share(lands: Vector2, want: Vector2, carry: float, hold: bool, hold_r: float) -> float:
+	var walk: float = _speed * carry
+	if want == Vector2.ZERO or walk <= 0.0:
+		return 1.0
+	if lands.distance_squared_to(_goal) < hold_r * hold_r:
+		return clampf(_shrine_reach(lands, want, hold_r - SHRINE_SNUG) / walk, 0.0, 1.0) if hold else 1.0
+	var rest: float = _shrine_rest(lands, want, hold_r)
+	if rest < INF:
+		return minf(1.0, rest / walk)
+	return 0.0 if hold else 1.0
 
 
 func _sense_world(w: World, p: World.Player) -> void:
@@ -846,6 +998,7 @@ func _sense_from(w: World, p: World.Player, ctx: Dictionary) -> void:
 	var party := Vector2.ZERO
 	var alive: int = 0
 	var table_gold: float = 0.0
+	_humans_at.clear()
 	for q: World.Player in ctx.alive:
 		party += q.pos
 		alive += 1
@@ -853,6 +1006,8 @@ func _sense_from(w: World, p: World.Player, ctx: Dictionary) -> void:
 			table_gold += q.gold
 		if q == p:
 			continue
+		if not q.ai:
+			_humans_at.append(q.pos)
 		_mates.append(q.pos)
 		_mate_hp.append(q.hp)
 		_mate_max.append(q.max_hp)
@@ -893,7 +1048,8 @@ func _sense_from(w: World, p: World.Player, ctx: Dictionary) -> void:
 		_consider_pickup(me, k.pos, k.kind)
 	if not apprentice:
 		var rows: Array = ctx.shrines
-		var shrine := shrine_pick(me, p.gold, table_gold, rows, w.time) if not rows.is_empty() else Vector2.INF
+		_shrine_r = w.tune.shrine_radius
+		var shrine := shrine_pick(me, p.gold, table_gold, rows, w.time, _humans_at) if not rows.is_empty() else Vector2.INF
 		if shrine.is_finite() and w.read_door_shrine and _door_shrine_mate(w, p, shrine):
 			shrine = Vector2.INF # ACE OF PENTACLES: the wizard nearest a solo shrine bets at it, alone
 		if shrine.is_finite():
@@ -1003,6 +1159,7 @@ func _consider_rescue(me: Vector2, fallen: Array) -> void:
 		_goal = best
 		_goal_stand = true
 		_goal_best = RESCUE_VALUE
+		_shrine_at = Vector2.INF # a rescue is no shrine
 
 
 ## How an enemy will move. A veteran reads the tells: an orc or a tome rearing up, a gargoyle about to swoop.
@@ -1056,9 +1213,39 @@ func _think(me: Vector2, time: float) -> void:
 	var hz: PackedFloat32Array = Hazards.near(_hz, me, travel + Hazards.BOT_MARGIN) if not _hz.is_empty() else _hz
 	var hz_push: Vector2 = Hazards.steer(hz, me, _speed, _react) if not hz.is_empty() else Vector2.ZERO
 	var hz_prep: PackedFloat32Array = Hazards.prepare(hz, me, travel, _react) if not hz.is_empty() else hz
-	for i: int in range(DIR_COUNT + 1):
+	# A shrine goal. She holds it on this think when she stands in its hold circle above SHRINE_HOLD_HP hearts: every
+	# heading then ends inside that circle, and if even the least harmed of those end points is harmed past SHRINE_BAIL
+	# a second pass weighs every heading as off a shrine (bailed). Walking in, she judges from where her hands will have
+	# taken her (lands) when this decision reaches them; it is carried out for `carry` s at most.
+	var shrine: bool = _shrine_at.is_finite() and _goal == _shrine_at
+	var hold_r: float = _shrine_r - SHRINE_EDGE
+	var hold: bool = shrine and goal_d < hold_r and _hp > SHRINE_HOLD_HP
+	var lands: Vector2 = _shrine_hands_end(me, time) if shrine else me
+	var lands_d: float = lands.distance_to(_goal) if shrine else 0.0
+	var carry: float = _shrine_carry(time) if shrine else 0.0
+	# She walks in unless her hands will bring her in, or the shrine's centre lies past her leash and she already stands
+	# by the leash's nearest point to it: held out, she waits there (else she walks toward it, as anywhere).
+	var walk_in: bool = shrine and not hold and lands_d >= hold_r \
+		and (_leash.has_point(_goal) or me.distance_to(_goal.clamp(_leash.position, _leash.end)) >= hold_r)
+	var hold_harm: float = INF
+	var bailed: bool = false
+	var heads: int = DIR_COUNT + 1
+	for j: int in range(heads * 2 if hold else heads):
+		var i: int = j % heads
+		if j == heads:
+			if hold_harm <= SHRINE_BAIL:
+				break
+			hold = false
+			bailed = true
+			best_i = DIR_COUNT
+			best_s = -INF
+			best_danger = 0.0
 		var d: Vector2 = _dirs[i] if i < DIR_COUNT else Vector2.ZERO
 		var end: Vector2 = me + d * travel
+		if hold:
+			end = me + d * minf(travel, _shrine_reach(me, d, hold_r))
+		elif walk_in:
+			end = me + d * minf(travel, _shrine_rest(me, d, hold_r))
 		var score: float = 0.0
 		# Walls and the leash: the feet stop at them, and a person keeps off them.
 		var clamped: Vector2 = Vector2(clampf(end.x, _arena.position.x, _arena.end.x), clampf(end.y, _arena.position.y, _arena.end.y))
@@ -1112,17 +1299,27 @@ func _think(me: Vector2, time: float) -> void:
 				shot_worst = maxf(shot_worst, sh)
 		danger += (shot_worst + CROWD_SHARE * (shot - shot_worst)) * W_SHOT
 		score -= danger + crowd * W_OPEN
+		var bare: float = score # before the hazard rows, whose harm counts toward SHRINE_BAIL
 		if not hz.is_empty():
 			if hz_push != Vector2.ZERO:
 				score += W_HAZARD * minf(hz_push.length(), 2.0) * (d.dot(hz_push.normalized()) - 1.0)
 			score -= W_HAZARD * minf(Hazards.threat_path(hz_prep, me, end), 2.0)
+		if hold:
+			hold_harm = minf(hold_harm, danger + bare - score)
 		# Where it wants to be: the goal, else its roaming ground.
 		if _goal.is_finite():
 			# Progress to the closest point of the path, so a goal nearer than the lookahead walk still pulls.
 			var seg: Vector2 = end - me
 			var along: float = clampf((_goal - me).dot(seg) / maxf(seg.length_squared(), 0.0001), 0.0, 1.0)
 			var g: float = (goal_d - (me + seg * along).distance_to(_goal)) / maxf(travel, 1.0)
-			if _goal_stand and goal_d < SHRINE_STAND:
+			if hold:
+				g = (goal_d - end.distance_to(_goal)) / hold_r - (0.0 if i == DIR_COUNT else SHRINE_STILL) # a step only for harm
+			elif walk_in: # progress from where her hands will have taken her
+				var ahead: float = clampf((_goal - lands).dot(seg) / maxf(seg.length_squared(), 0.0001), 0.0, 1.0)
+				g = (lands_d - (lands + seg * ahead).distance_to(_goal)) / maxf(travel, 1.0)
+			elif shrine and not bailed:
+				g = 1.0 if i == DIR_COUNT else -1.0 # in the hold circle (or bound for it) she stands to bet; held out, she waits
+			elif _goal_stand and not shrine and goal_d < GOAL_STAND:
 				g = 1.0 if i == DIR_COUNT else -1.0
 			score += goal_w * g
 		if anchor_d > _anchor_r and not _goal.is_finite():
@@ -1165,6 +1362,8 @@ func _think(me: Vector2, time: float) -> void:
 					var other: Vector2 = cur.rotated(-signf(a) * lim)
 					want = other if Hazards.threat_path(hz_prep, me, me + other * travel) <= wanted else Vector2.ZERO
 	_dir = want
+	# On a shrine goal the move her hands carry out is cut short (_shrine_move_share); a bailed think's dodge is not.
+	var hand: float = _shrine_move_share(lands, want, carry, hold, hold_r) if shrine and not bailed else 1.0
 	# When the bot is boxed in it circles the other way next time.
 	if best_danger > CORNERED * 0.5 and rng.randf() < 0.1:
 		_spin = -_spin
@@ -1181,9 +1380,13 @@ func _think(me: Vector2, time: float) -> void:
 		aim = _elite_at - me # THE GOLDEN FLEECE: an elite slain may gild a second chest
 	elif _nd < AIM_RANGE:
 		aim = _near - me
-	var go := want
-	if _read_door and _goal_stand and _goal.is_finite() and not (nova and _skill == Classes.SK_VOLLEY):
-		go = want * clampf(_goal.distance_to(me) / maxf(_speed * (_react + _interval), 1.0), READ_ARRIVE, 1.0)
+	var cut: float = hand
+	if nova and _skill == Classes.SK_VOLLEY:
+		cut = 1.0 # the World rolls her along a full move only
+	elif _read_door and _goal_stand and _goal.is_finite(): # ACE OF PENTACLES: she slows as she comes to her spot
+		cut = minf(cut, clampf(_goal.distance_to(me) / maxf(_speed * (_react + _interval), 1.0), READ_ARRIVE, 1.0))
+	# Vector2 * float as main scales it (want * 1.0 is want), so a think on no shrine sends main's move bit for bit.
+	var go: Vector2 = want * cut
 	var out := PackedFloat32Array([go.x, go.y, aim.x, aim.y, 1.0 if aim != Vector2.ZERO else 0.0, 0.0])
 	_q_t.append(time + _react)
 	_q_out.append(out)

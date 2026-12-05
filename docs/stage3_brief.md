@@ -316,7 +316,8 @@ Both are built; their sections in `docs/systems.md` hold the detail. What later 
   hides a wizard (see-through or not drawn).
 - A team shrine is paid by the whole table into one pot (`Tuning.team_cost_mul`, `team_pay_time`): every wizard
   standing in it pays her share while she stands. A bot waits `SmashBot.SHRINE_PATIENCE` s alone, gives it up, and
-  comes back when a partner steps in.
+  comes back when a partner steps in, hurries from anywhere to a team shrine where a partner waits, and stays the
+  second with no gold of her own.
 
 ## 5. What the lead does at each landing
 

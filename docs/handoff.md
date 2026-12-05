@@ -176,8 +176,9 @@ Research doc: https://claude.ai/artifact/HeWHGkv8j31YYkXppPvAsR
   (Crashpad builds on mini_chromium, for one) has not been walked: walk it before the public release (stage 7).
 - The kit's frame stamp and render toggles are sized for a 1080p 3D game, so they are not in the 480x270 main
   scene. Scale them down before use.
-- Bots at a shrine step in and out of its circle as they dodge, so few shrines get paid (10 to 14 of 37 in a run);
-  job U8 of the brief. The LAN join check compares the version and the wizard row's width only; job U2.
+- Bots hold their spot at a shrine while they pay and hurry to a partner's team shrine (U8, 5 Dec): a casual pair
+  pays 32.5 of 36 solo shrines and 5.8 of 6 team pots a run, four casuals 34.0 and 6.0 (seed 7, 4 runs; before
+  16.5 and 2.2, 14.8 and 4.5). The LAN join check compares the version and the wizard row's width only; job U2.
 - The Archlich's fight is long for bots since the pairs (about two minutes for one or two wizards); stage 5.
 - `docs/bots.md` has no section on careers (`tools/career.gd`, the station job `wandscareer`).
 - The name HIGH PRIESTESS is 4 px wider than the plate of a 68 px painted card; job V1 of the brief. The exe's icon

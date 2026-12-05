@@ -303,6 +303,7 @@ func _play(persona: int, wizards: int, seed_value: int, party: Array[int] = [], 
 		"xp_dropped": 0, "gold": 0.0, "spent": 0.0, "bets": {}, "bosses": [], "damage": {}, "damage_total": 0.0,
 		"kills": [], "shrines": 0, "arch": -1.0, "arch_slain": false, "wiz_hits": [], "wiz_pressure": [],
 		"human_down": -1.0, "skills": {}, "loot": {}, "unfinished": false,
+		"shrine_use": {"placed_solo": 0, "placed_team": 0, "paid_solo": 0, "paid_team": 0, "refunded": 0, "inside": 0.0, "exits": 0},
 	}
 	var cards_seen: Dictionary = {} # Pickup -> true, for the monster cards that dropped (by source, _card_source)
 	var offers: Dictionary = {}
@@ -324,6 +325,11 @@ func _play(persona: int, wizards: int, seed_value: int, party: Array[int] = [], 
 	var xp_seen: Dictionary = {} # Pickup -> true, for the XP motes on the floor
 	var tick: int = 0
 	var cap: float = _minutes * 60.0
+	# Shrine use (the "shrine use" line): the team shrines with gold in their pot before a step, and the shrines each
+	# living human wizard stood in (the World's circle) after the last step, by slot.
+	var su: Dictionary = r.shrine_use
+	var pots: Array[World.Shrine] = []
+	var stood_in: Dictionary = {} # slot -> Array of World.Shrine
 	while w.phase != World.PH_GAMEOVER and w.wave_time < cap:
 		var minute: int = int(w.wave_time / 60.0)
 		while picks_min.size() <= minute:
@@ -358,7 +364,32 @@ func _play(persona: int, wizards: int, seed_value: int, party: Array[int] = [], 
 		var boss_before: World.Enemy = w.boss
 		var kills_before: int = w.total_kills()
 		var foes_before: Array[World.Enemy] = w.enemies.duplicate()
+		pots.clear()
+		for sh: World.Shrine in w.shrines:
+			if sh.kind == Gamble.TEAM and sh.pot > 0.0:
+				pots.append(sh)
 		w.step(DT, inputs)
+		# A pot that went back (WorldShrines._refund_pot empties it; a full pot keeps its gold) is a refund.
+		for sh: World.Shrine in pots:
+			if sh.pot <= 0.0 and not w.shrines.has(sh):
+				su.refunded += 1
+		if not w.shrines.is_empty() or not stood_in.is_empty():
+			var now_in: Dictionary = {}
+			for p: World.Player in w.players.values():
+				if not p.alive or p.ai:
+					continue
+				var ins: Array = []
+				for sh: World.Shrine in w.shrines:
+					if p.pos.distance_to(sh.pos) < w.tune.shrine_radius:
+						ins.append(sh)
+				if not ins.is_empty():
+					now_in[p.slot] = ins
+					su.inside += DT
+				# An exit: out of a circle she stood in after the last step, the shrine still up, she living after both.
+				for sh: World.Shrine in stood_in.get(p.slot, []):
+					if not ins.has(sh) and w.shrines.has(sh):
+						su.exits += 1
+			stood_in = now_in
 		for k: World.Pickup in w.pickups:
 			if k.kind == World.PK_CARD and not cards_seen.has(k):
 				cards_seen[k] = true
@@ -398,6 +429,17 @@ func _play(persona: int, wizards: int, seed_value: int, party: Array[int] = [], 
 					var key: String = _bet_name(int(ev[4]))
 					r.bets[key] = int(r.bets.get(key, 0)) + 1
 					r.shrines += 1
+				World.EV_SHRINE_UP: # a = the kind
+					if int(ev[3]) == Gamble.TEAM:
+						su.placed_team += 1
+					else:
+						su.placed_solo += 1
+				World.EV_SHRINE: # a = the slot that drew (+ 8: a card a WHEEL OF FORTUNE deals, no bet), b = kind * 16 + outcome
+					if int(ev[3]) < 8:
+						if int(ev[4]) / 16 == Gamble.TEAM:
+							su.paid_team += 1
+						else:
+							su.paid_solo += 1
 				World.EV_VICTORY:
 					r.won = true
 				World.EV_SKILL:
@@ -694,6 +736,9 @@ func _aggregate(persona: int, wizards: int, runs: Array) -> Dictionary:
 		if not at.is_empty():
 			visits.append({"n": at.size(), "final": final, "kind": kind, "at": _stats(at), "fight": _stats(fight),
 				"downs": _stats(bd), "slain": slain})
+	var use: Dictionary = _sum_dicts(runs, "shrine_use") # shrines placed, paid, refunded, stood in: per-run means
+	for k: Variant in use:
+		use[k] = float(use[k]) / runs.size()
 	return {
 		"persona": SmashBot.persona_name(persona), "wizards": wizards, "runs": runs, "wins": wins, "unfinished": unfinished,
 		"end": _stats(ends), "wipe": _stats(wipes), "first_down": _stats(firsts), "out": _stats(outs),
@@ -708,6 +753,7 @@ func _aggregate(persona: int, wizards: int, runs: Array) -> Dictionary:
 		"kills": _mean_series(runs, "kills"), "shrines": shrines / runs.size(), "arch": _stats(arch),
 		"arch_slain": arch_slain, "wiz_hits_per_min": wiz_hits, "wiz_pressure": wiz_press,
 		"skills": _sum_dicts(runs, "skills"), "loot": _sum_dicts(runs, "loot"), "loot_runs": _loot_runs(runs),
+		"shrine_use": use,
 	}
 
 
@@ -752,6 +798,9 @@ func _print_group(g: Dictionary) -> void:
 	print("xp lost  %d of %d motes  gold %.0f earned %.0f spent  bets %s" % [g.xp_expired, g.xp_dropped, g.gold,
 		g.spent, _counts(g.bets)])
 	print("shrines %.1f per run  archlich fight %s  slain %d" % [g.shrines, _span(g.arch), g.arch_slain])
+	var su: Dictionary = g.shrine_use
+	print("shrine use placed solo %.1f team %.1f  paid solo %.1f team %.1f  refunded %.1f  inside %.1f s  exits %.1f  per run" % [
+		su.placed_solo, su.placed_team, su.paid_solo, su.paid_team, su.refunded, su.inside, su.exits])
 	var wl: PackedStringArray = []
 	for i: int in range(int(g.wizards)):
 		wl.append("w%d press %.1f hits/min %.2f" % [i + 1, float(g.wiz_pressure[i]), float(g.wiz_hits_per_min[i])])
