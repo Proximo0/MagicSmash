@@ -564,8 +564,9 @@ evolve every spell by about 1:40; now the first evolution comes at about 4:00 to
   prompt is such a line: the footer, the leave question, invite, join, P1's add and remove hints
   (`LobbyRules.add_hint()` / `remove_hint()` return `[action, words]`, drawn with the family of P1's device), the
   join board, the tale and the name board. The results page prompt is `[confirm, DAMAGE]` or `[confirm, CONTINUE]`
-  (touch keeps TAP FOR DAMAGE / TAP TO CONTINUE); the pause menu has its own foot line, and the Book of Deeds its key
-  line. Under Steam Input and on a Steam Deck the engine reports `Steam Virtual Gamepad`, so the player gets Xbox
+  (touch keeps TAP FOR DAMAGE / TAP TO CONTINUE), the second page's line of presses under the roads
+  `ArenaResultsView.ROAD_HINT` (a LAN guest's `GUEST_HINT`; "The table between runs"); the pause menu has its own foot
+  line, and the Book of Deeds its key line. Under Steam Input and on a Steam Deck the engine reports `Steam Virtual Gamepad`, so the player gets Xbox
   pictures; only a `Platform` call can mend that.
 - Lobby (`game/ui/title.gd`; what a press does is `LobbyRules.decide`, pure, tested in `test_lobby_rules`): player 1's
   (the first seat's) Y or + adds an apprentice, X or - removes one, START (or Enter) begins the run, A never starts it.
@@ -578,16 +579,18 @@ evolve every spell by about 1:40; now the first evolution comes at about 4:00 to
   (`LobbyRules.add_hint`, `remove_hint`): the lowest free seat, the one the next apprentice takes, shows
   `+: APPRENTICE` (a pad: `Y:`), and the last apprentice's seat swaps its name with `-: REMOVE` (a pad: `X:`) every
   `SEAT_HINT_SWAP` 2 s; a LAN client sees neither. Shots: `--autotest --seats`.
-- Sanctum hub: the device that walks it (`G.local_devices[0]`, else the keyboard) alone leaves it with back. It rides
-  through the shopkeeper's UNLOCKS in `G.title_lobby_device` and is seated again on the way back, so the portal seats
-  the same device as player 1.
+- Sanctum hub: the device that walks it (`G.local_devices[0]`, else the keyboard; with the table held, this machine's
+  lowest seat's) alone leaves it with back; the portal seats the same device as player 1, or, with the table held,
+  opens the lobby with every seat still in ("The table between runs").
 - LAN fixes: run-ending and saved-data events (`Net.RELIABLE_EVENTS`) go by reliable RPC (`Net.send_events`,
   channel 3), the rest stay on the snapshot; a client that sees the host's game-over phase for 1.5 s without them
-  ends the run itself. The ENet throttle is off on connect. The host answers every join (`_refused`: version or
-  snapshot layout, a run on, full), hides other versions from discovery and refuses connections during a run. A
-  remote input packet must be 6 or 8 finite numbers (`Net.clean_input`), and `WorldPlayers._update_player` drops a
-  non-finite one. A client leaves the results screen with fire; the host tells clients to go to the title and closes
-  0.25 s later, and a client closes its side quietly when the message comes.
+  ends the run itself. The ENet throttle is off on connect. The host answers every join (`_refused`: another join key
+  (`Net.join_key`: the version and every row width of the snapshot), a run on, full), hides other keys from discovery
+  and refuses connections during a run (between runs its door is open again: `Net.end_to_lobby`). A remote input
+  packet must be 6 or 8 finite numbers (`Net.clean_input`), and `WorldPlayers._update_player` drops a non-finite one.
+  A guest leaves the results' table with back and otherwise follows her host's road (`Net._wait_at_table`); a host
+  leaving tells clients to go to the title and closes 0.25 s later, and a client closes its side quietly when the
+  message comes.
 
 ## Heroes in a run
 - Lobby: every human seat holds a hero. `Net.seat_heroes` (device -> index into `Save.profile.heroes`, -1 a guest that
@@ -1257,3 +1260,49 @@ the deeds parts of `profile.gd`, `Sanctum.DEEDS` and `sanctum_view.gd`, `results
 - On screen (`ArenaRelicView`, `game/arena/relic_view.gd`, attached in `Arena._ready`; pictures `RelicArt`, `game/art/relic_art.gd`: a 16 px icon per relic, the raven's two flaps, the ankh). MJOLNIR: a bold bolt from the screen's top under the HUD to the foe (`bolt_path`: down beside her, never through her body), a flash, a ring, sparks, a scorch, thunder (`explode` low, `zap`) and a shake. MEDUSA: red eyes over her, a ring out to the gaze's reach, a hiss (`whisper`, `rune_bad`); a stone foe puffs grey dust, is tinted grey with a grey coat and cracks and holds its frame (`foe_tint`, `draw_coat`, asked by `ArenaDrawEnemies`); it cracks off in shards as it wakes (`hit_4`). COAL: a spark (`shoot_fire`); a burning foe flickers orange and sheds embers. RAVEN: circles over every wizard who holds it (from `P_RELICS`), dives (`arrow`) leaving dark feathers, strikes in feathers (`hit_2`) and flies back. ANUBIS: a gold ankh rises over her, her HUD hearts ringed in gold (`heal`, a soft `bell_toll`). OBOL: a coin pops off her in a gold flash (`coin`) and flips on an arc, a trail of sparks behind it, to her HUD's newest nova pip, which lights as it lands (`ArenaDrawArcana.tower_flash`, `charge`). HYDRA: a venom burst (`slime`) and the fangs flying out, glowing; a strike sparks (`hit_3`). FLEECE: a gold column, ring and sparkle and GILDED CHEST where the gilded chest drops (`star`, `powerup`); the chest is its own gold sprite (`chest_gilt`) with the rare chests' pillar of light and NINE OF PENTACLES' X2. The first act of each of her relics puts a plate over her (`RvPlate`: its icon in a frame of her tier's colour, its name at 2x, 1.5 s, PLATE_HEAD px above her body so her raven, eyes and ankh show under it), placed clear of every wizard's body, of a banner and of a chest's reel over her (`plate_rect`, `reel_box`), kept off by the floating words (`Fx.keep_clear`; words already up are lifted over it, `_lift_words`); two at once take turns. The reel lands on a relic's own icon (`RelicArt.reel_icon`); the KEEP box, the keepsake line and the satchel's box over her draw it through `SatchelArt.draw_piece`. Holdings: the HUD panels have no room for eight icons, so the pause screen lists each wizard's relics in tier frames (`draw_pause`).
 - Bots (`SmashBot`): with the OBOL a coin or gem is worth `RELIC_GOLD` times more (it is nova charges); with the FLEECE she aims at the nearest elite in range first (its kill is a second chest); a gilded chest is worth more than a rare one. MEDUSA and the rest change no best play (they act by themselves).
 - Tools: `--autotest --relic=mjolnir@2,raven` puts the relics (key[@tier]) on every wizard at the start (films, the coverage robot); with it `relic_<key>.png` is shot as each relic's look is at its height (`look_up`), `relic_plate.png` and `relic_reel.png`. The coverage family `relics` (`tests/bot/cover/relics.gd`) deals each and proves its credit in a real run. `sim_horde`'s `horde_relics_4p` holds the step's cost at the cap with all eight on every wizard at ULTRA RARE (their damage off so the foes stay: the ravens, the coal's sparks and burns); the nearest-foe search (`_nearest`) asks the World's grid.
+
+## The table between runs (stage 3, job U2: a party that stays seated)
+- Rules: `TableRules` (`game/logic/table_rules.gd`, pure; `tests/unit/test_table_rules.gd`), carried out by
+  `Arena._results_input` / `_results_act` / `_take_road` / `_results_tick`, `ArenaResultsView._draw_roads`,
+  `Title._open_held_lobby`, `SanctumView` and `Net` (`hold`, `hold_table`, `end_to_lobby`, `_wait_at_table`). Tests
+  `test_table_rules`, `test_results_flow`, `test_net_roster`; the bot's again shard plays it.
+- The first page: any seat's confirm (a fresh arrow key, a tap, as before; a pad with no seat does nothing) turns it.
+  While another seat's KEEP box shows unmarked (`ArenaResultsView.keep_choosing`) the turn waits `TableRules.WAIT` 3 s
+  at most (`Arena.turn_wait`) and the prompt says UNMARKED BOXES KEEP WHAT THEY SHOW and the seconds left (each step is
+  saved at once, so her box holds what it shows); it goes at once when she marks it or on a second press, and back
+  stays on the page.
+- The second page (the damage cards) ends in three roads at `ArenaResultsView.ROAD_Y` 222, 232, 242, in the pause
+  menu's idiom: PLAY AGAIN (where the cursor starts), THE SANCTUM, QUIT TO TITLE. Only the leader (`Arena._may_end_run`:
+  the keyboard, mouse or touch, or this machine's lowest seat's device) moves the cursor, takes a road and goes back to
+  the first page (the boxes can be changed again); another seat's confirm shows P1 CHOOSES WHERE THE TABLE GOES for a
+  moment. Each seat's own `cards` (E, I for the second keyboard, LB; a click or tap on the mouse seat's card) turns her
+  card to her reading (the first page's card) and back. A tap on a road takes it; on the title above the cards it
+  takes the page back. The cards give up damage rows (the smallest shares) only when the class rows the first page had
+  no room for would reach the roads (`damage_rows_shown`).
+- PLAY AGAIN holds the table (`Net.hold` `HOLD_AGAIN`) and goes to the title, which opens the lobby with every seat in
+  and presses its START at once (`Title._open_held_lobby`, `_begin`, R3's own path): the Reading is dealt as before
+  every run once it is open, else the run starts; the same Seal (`_clamp_lobby_seal`), a new seed, each seat's hero
+  read again from the profile (`Net.refresh_seat_heroes` once the run is booked and again in the lobby, so the class XP
+  the run gave plays). The Daily Draw is chosen again in each lobby, as `Net.shutdown` always made it: after one, PLAY
+  AGAIN starts a plain run at the Seal the day set (`Daily.SEAL`), the Reading dealt when it is open.
+- THE SANCTUM holds it (`HOLD_HUB`): the leader's seat walks, drawn as her seat's hero (`SanctumView._walker_row`);
+  every other roster row stands still at `TableRules.WAITING_SPOTS` with its P<n> (A<n> an apprentice) tag
+  (`waiting_rows`; not in the room's logic: no pots, no blocking). Once Morvane's word is over the room says THE TABLE
+  WAITS AT THE PORTAL; a waiting local seat's back frees her seat (P3 LEAVES THE TABLE); a hero picked in the mirror is
+  the walker's seat hero. The portal opens the lobby with every seat still in (`TableRules.title_opens`: `OPEN_HELD`);
+  the walker's own back goes to the title and breaks the table up, as QUIT TO TITLE and every other way to the title do.
+- LAN. At the game over (once booked) the host takes heroes and joins again (`Net.end_to_lobby`: `in_game` false, the
+  door open, discovery on), so a guest's KEEP pick (re-sent at each step, `keep_step`) and class XP reach it and a
+  dropped or new guest can join for the next run; `begin_game` shuts the door again. When the host takes PLAY AGAIN or
+  THE SANCTUM, `Net._wait_at_table(road)` sends each guest to her own LAN LOBBY with her seats (`HOLD_GUEST`); while her
+  host walks the Sanctum its foot says THE HOST IS IN THE SANCTUM: YOUR SEAT IS KEPT, and the host's held lobby tells
+  them it is back (`tell_guests_lobby`). The host's START then brings them into the run with no address typed. On a
+  guest's results the roads' place says P<n> CHOOSES WHERE THE TABLE GOES; her back leaves the table.
+  `_wait_at_table` is the file's last rpc and its name sorts after every older one: Godot numbers a node's rpcs by
+  their sorted names, so an older build still reaches `_request_join` and gets its refusal (`test_net_roster` pins it).
+- The join check: `Net.join_key()` = `TableRules.join_key_of(G.VERSION, World.row_widths())`, the version and every fixed
+  row width of the snapshot by its row's key ("0.9.0/e=10,es=5,f=4,hz=10,k=4,o=8,ot=4,p=70,r=8,s=6,sh=7,u=2,w=20"). A
+  guest sends it with each join and the discovery packet carries it (`Net.listed_game`); any difference is refused with
+  HOST HAS VERSION and the host's version. `World.row_widths()` lists the rows; a test builds a real snapshot and checks
+  each row against it, and changes each width in turn.
+- Scripted runs keep their flow: no Reading, no press waited for (the turn's wait is bounded), nothing written.

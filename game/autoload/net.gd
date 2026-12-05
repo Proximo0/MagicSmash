@@ -61,6 +61,11 @@ var _table_sent := ""
 var _table_beat := 0.0
 ## slot -> PackedFloat32Array input from remote clients (host only)
 var remote_inputs := {}
+## The table between runs (TableRules.HOLD_*, job U2): why the party is held, so the next title opens the lobby with
+## every seat still in instead of breaking the table up. Session only, never saved.
+var hold := TableRules.HOLD_NONE
+## A LAN guest between runs: where her host is (a road it took, TableRules.IN_LOBBY), -1 for nowhere she was told.
+var host_where := -1
 var my_peer := 1
 var found_games := {} # ip -> {name, players, seen}
 var host_name := "WIZARD"
@@ -166,6 +171,8 @@ func stop_discovery() -> void:
 func shutdown() -> void:
 	table = null
 	daily = "" # a Daily Draw is chosen again in each lobby
+	hold = TableRules.HOLD_NONE
+	host_where = -1
 	in_game = false
 	closing = false
 	_close_gen += 1
@@ -199,7 +206,7 @@ func _process(delta: float) -> void:
 		_bcast_timer -= delta
 		if _bcast_timer <= 0.0:
 			_bcast_timer = 1.0
-			var msg := "%s|%s|%d|%s" % [MAGIC, host_name, roster.size(), G.VERSION]
+			var msg := "%s|%s|%d|%s" % [MAGIC, host_name, roster.size(), join_key()]
 			_broadcast.put_packet(msg.to_utf8_buffer())
 	if _listen:
 		var changed := false
@@ -207,7 +214,7 @@ func _process(delta: float) -> void:
 			var pkt := _listen.get_packet().get_string_from_utf8()
 			var ip := _listen.get_packet_ip()
 			var parts := pkt.split("|")
-			if parts.size() >= 4 and parts[0] == MAGIC and parts[3] == G.VERSION: # other versions stay hidden
+			if listed_game(parts): # other versions and snapshot layouts stay hidden
 				if not found_games.has(ip):
 					changed = true
 				found_games[ip] = {"name": clean_name(parts[1]), "players": int(parts[2]), "seen": Time.get_ticks_msec()}
@@ -521,7 +528,7 @@ func add_local_device(device: int) -> void:
 		return
 	if mode == Mode.CLIENT:
 		G.local_devices.append(device)
-		_request_join.rpc_id(1, device, G.VERSION, World.P_FLOATS)
+		_request_join.rpc_id(1, device, join_key(), World.P_FLOATS)
 		if _heroes_wanted():
 			seat_heroes[device] = _first_free_hero(device)
 			_send_seat_hero(device)
@@ -726,13 +733,15 @@ func _push_roster() -> void:
 		_sync_roster.rpc(roster, seal, daily)
 
 ## A client asks for a seat for one of its devices. The host answers every join: a seat (the roster), or a
-## refusal (_refused) for another version or snapshot layout, a run already on, or a full table.
+## refusal (_refused) for another version or snapshot layout, a run already on, or a full table. `key` is the guest's
+## join_key() (a build before it sends its bare version, which never matches); `layout` its wizard row's width, as
+## every build has sent it, so this rpc's arguments are what they always were.
 @rpc("any_peer", "reliable")
-func _request_join(device: int, version: String, layout: int) -> void:
+func _request_join(device: int, key: String, layout: int) -> void:
 	if mode != Mode.HOST:
 		return
 	var peer := multiplayer.get_remote_sender_id()
-	var why := join_refusal(version, layout)
+	var why := join_refusal(key, layout)
 	if why.is_empty() and _add_to_roster(peer, device) < 0:
 		why = "THE GAME IS FULL"
 	if not why.is_empty():
@@ -740,13 +749,24 @@ func _request_join(device: int, version: String, layout: int) -> void:
 		return
 	_push_roster()
 
-## Why the host refuses a join from `version` with snapshot rows of `layout` floats ("" when it does not).
-func join_refusal(version: String, layout: int) -> String:
-	if version != G.VERSION or layout != World.P_FLOATS:
+## Why the host refuses a join from a build of key `key` (join_key) whose wizard rows are `layout` floats ("" when it
+## does not): another version or any other row width of the snapshot names the host's version.
+func join_refusal(key: String, layout: int) -> String:
+	if key != join_key() or layout != World.P_FLOATS:
 		return "HOST HAS VERSION %s" % G.VERSION
 	if in_game:
 		return "A RUN IS ON: JOIN AFTER IT"
 	return ""
+
+## The key a LAN guest's build must match: this build's version and every fixed row width of the snapshot
+## (TableRules.join_key_of over World.row_widths). The one function both sides call: the guest sends it with each join,
+## the host compares it, and the discovery packet carries it.
+func join_key() -> String:
+	return TableRules.join_key_of(G.VERSION, World.row_widths())
+
+## Whether a discovery packet's fields (MAGIC, name, seats, key) name a game this build can join.
+func listed_game(parts: PackedStringArray) -> bool:
+	return parts.size() >= 4 and parts[0] == MAGIC and parts[3] == join_key()
 
 ## Host -> a client it refused: a client without a seat leaves (the title shows why); one that has a seat only
 ## drops the device that asked.
@@ -817,7 +837,7 @@ func _on_connected() -> void:
 	my_peer = multiplayer.get_unique_id()
 	_throttle_off(1)
 	for d in G.local_devices:
-		_request_join.rpc_id(1, d, G.VERSION, World.P_FLOATS)
+		_request_join.rpc_id(1, d, join_key(), World.P_FLOATS)
 
 func _on_failed() -> void:
 	shutdown()
@@ -839,12 +859,35 @@ func begin_game() -> void:
 @rpc("authority", "reliable")
 func _start() -> void:
 	in_game = true
+	hold = TableRules.HOLD_NONE # the table is playing again
+	host_where = -1
 	G.run_heroes.assign(played_heroes())
 	game_started.emit()
 	G.goto_game()
 
+## The run is over on this machine (its game over, Arena._results_tick): the table sits between runs. A host takes its
+## guests' heroes again (_submit_hero: the class XP the run gave, a KEEP's pocket) and opens its door, so a guest
+## whose machine dropped can come back by its address and a new one can join for the next run (PLAY AGAIN brings
+## her in; begin_game shuts the door again).
 func end_to_lobby() -> void:
 	in_game = false
+	if mode == Mode.HOST and multiplayer.multiplayer_peer is ENetMultiplayerPeer:
+		multiplayer.multiplayer_peer.refuse_new_connections = false
+
+## The leader took a road that keeps the table (TableRules.hold_for: PLAY AGAIN, THE SANCTUM): the next title opens the
+## lobby with every seat still in. A LAN host tells its guests to wait in their lobbies with their seats.
+func hold_table(road: int) -> void:
+	if mode == Mode.CLIENT:
+		return
+	hold = TableRules.hold_for(road)
+	if mode == Mode.HOST and hold != TableRules.HOLD_NONE:
+		_wait_at_table.rpc(road)
+
+## A LAN host is back at its own lobby with the table (the Sanctum's portal, PLAY AGAIN): its guests stop being told
+## it is away.
+func tell_guests_lobby() -> void:
+	if mode == Mode.HOST:
+		_wait_at_table.rpc(TableRules.IN_LOBBY)
 
 ## Client -> host, every physics frame.
 func send_input(slot: int, data: PackedFloat32Array) -> void:
@@ -931,3 +974,17 @@ func _to_title() -> void:
 func _close_quietly() -> void:
 	shutdown()
 	G.goto_title()
+
+## Host -> guests between runs: the table goes on; wait in your lobby with your seats (`where`: the road the host took,
+## or TableRules.IN_LOBBY once it is back at its own). A guest still on her results goes to her lobby; one already
+## there only learns where her host is. The last function of the file, and its name sorts after every older rpc's:
+## Godot numbers a node's rpcs by their sorted names, so theirs keep their numbers and an older build that types this
+## host's address still reaches _request_join and gets its refusal (test_net_roster pins both orders).
+@rpc("authority", "reliable")
+func _wait_at_table(where: int) -> void:
+	if mode != Mode.CLIENT:
+		return
+	host_where = where
+	if hold != TableRules.HOLD_GUEST:
+		hold = TableRules.HOLD_GUEST
+		G.goto_title()

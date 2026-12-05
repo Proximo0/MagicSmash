@@ -88,10 +88,14 @@ func _ready() -> void:
 		G.title_message = ""
 		state = S.MAIN
 		t = 4.0
-	if Net.mode != Net.Mode.OFFLINE and not Net.closing: # a host on its way out closes by itself in a moment
-		Net.shutdown()
-	G.local_devices.clear()
 	leave_ask = false
+	var opens := TableRules.title_opens(Net.hold, G.title_lobby_device != -99)
+	if opens == TableRules.OPEN_HELD or opens == TableRules.OPEN_BEGIN:
+		_open_held_lobby(opens == TableRules.OPEN_BEGIN)
+		return
+	if Net.hold != TableRules.HOLD_NONE or (Net.mode != Net.Mode.OFFLINE and not Net.closing): # a host on its way
+		Net.shutdown() # out closes by itself in a moment; a table held for the Sanctum is broken up by its back
+	G.local_devices.clear()
 	if G.title_shop:
 		# From the Sanctum's shopkeeper: straight to the unlocks; back returns to the Sanctum.
 		shop.open(Save.profile)
@@ -107,6 +111,28 @@ func _ready() -> void:
 		state = S.LOBBY
 		t = 4.0
 		dim = 1.0
+		_flash_burst()
+
+## The table held between runs (TableRules.title_opens, job U2): the lobby with every seat still in, each seat's hero
+## read again from the profile (the class XP the run gave), the same Seal; for PLAY AGAIN its START at once (_begin:
+## the Reading is dealt when it is open, else the run starts). A Daily Draw is chosen again in each lobby as ever, so
+## after one this lobby starts a plain run at the Seal the day set (Daily.SEAL). A LAN host tells its guests it is
+## back; a guest waits here (Net.HOLD_GUEST) until her host starts.
+func _open_held_lobby(begin: bool) -> void:
+	G.title_lobby_device = -99
+	if Net.hold != TableRules.HOLD_GUEST:
+		Net.hold = TableRules.HOLD_NONE
+		if Net.daily != "":
+			Net.set_daily("")
+	Net.refresh_seat_heroes()
+	_clamp_lobby_seal()
+	state = S.LOBBY
+	t = 4.0
+	dim = 1.0
+	Net.tell_guests_lobby()
+	if begin:
+		_begin.call_deferred()
+	else:
 		_flash_burst()
 
 func _layer(additive: bool, draw_fn: Callable) -> Node2D:
@@ -667,8 +693,8 @@ func _draw_lobby(ci: CanvasItem) -> void:
 	_draw_seal_row(ci)
 	var foot: Array = LOBBY_FOOT_HINT
 	var foot_family := Glyphs.table_family()
-	if Net.mode == Net.Mode.CLIENT:
-		foot = ["WAITING FOR HOST TO START..."]
+	if Net.mode == Net.Mode.CLIENT: # while her host walks the Sanctum, her seat is kept (TableRules)
+		foot = [TableRules.HOST_IN_SANCTUM if Net.host_where == TableRules.SANCTUM else "WAITING FOR HOST TO START..."]
 	elif G.touch_active:
 		foot = ["TAP HERE TO START"]
 	elif leave_ask:

@@ -108,3 +108,14 @@ last acked snapshot halves it if mobile data matters.
   the desktop build; an APK has no folder beside it, so the Android preset's `include_filter` must name the file
   (`tools/export_android.sh` warns when it does not). Without the file the game falls back to the LAN backend.
 - Server credentials live only on the verifier.
+
+## FOUR OF WANDS as built (ENet, host-authoritative, `game/autoload/net.gd`)
+
+- **The join key** stands for the pattern's version and content hash: `Net.join_key()` is the build's version and every
+  fixed row width of the snapshot (`TableRules.join_key_of(G.VERSION, World.row_widths())`). The guest sends it with each
+  join (`_request_join`), the discovery packet carries it, and the host refuses any other key with HOST HAS VERSION and
+  its version. A new rpc goes last in the file with a name that sorts after every older one (Godot numbers rpcs by
+  their sorted names), so an older build still reaches the join and reads its refusal.
+- **Between runs the session stays up** (job U2, `docs/systems.md` "The table between runs"): the host takes heroes and
+  joins again at the game over, and its PLAY AGAIN or THE SANCTUM sends each guest to her own lobby with her seats
+  (`_wait_at_table`) until the next START, so nobody types an address twice.

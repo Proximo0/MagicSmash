@@ -45,6 +45,9 @@ const USE_ACTION := &"use"
 const KEYS_HINT: Array = [&"move", "WALK  ", &"use", "USE  ", &"back", "TITLE"]
 ## The use prompt for the thing in reach ([hint parts, centre, family]), drawn last so nothing in the room covers it.
 var _prompt: Array = []
+## The table held between runs (TableRules, job U2: Net.hold is HOLD_HUB): the leader's seat walks, every other seat
+## stands at TableRules.WAITING_SPOTS until the portal opens the lobby with them all in. Whether the room has said so.
+var _table_said := false
 
 
 func _ready() -> void:
@@ -53,6 +56,8 @@ func _ready() -> void:
 	_alcove_tex = SanctumArt.alcove()
 	if not G.local_devices.is_empty():
 		device = G.local_devices[0]
+	if table_held():
+		device = _walker_device()
 	var prof: Profile = Save.profile
 	room = Sanctum.new(_rng.randi(), prof.pots_mask_now(), prof.has_secret("alcove"))
 	var m := CanvasItemMaterial.new()
@@ -94,6 +99,9 @@ func _process(delta: float) -> void:
 		glow.queue_redraw()
 		return
 	dlg.update(delta)
+	if not _table_said and not dlg.active and table_held() and Net.roster.size() > 1:
+		_table_said = true # once Morvane's word is over, under it as the design has it
+		_say(TableRules.TABLE_WAITS, 4.0)
 	if roster_open:
 		roster.update(delta)
 	if deeds_open:
@@ -303,6 +311,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if roster_open:
 		if roster.handle(event):
 			roster_open = false
+			if table_held(): # the hero picked in the mirror is the one her seat brings to the lobby
+				Net.refresh_seat_heroes()
+				if roster.picked >= 0:
+					Net.set_seat_hero(device, roster.picked)
 		return
 	if deeds_open:
 		if deeds_book.handle(event):
@@ -317,8 +329,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			_deck = {}
 		return
 	if PlayerInput.back_pressed(event):
-		# Only the device that walks the hub may leave it (Esc is the keyboard's).
+		# Only the device that walks the hub may leave it (Esc is the keyboard's); a waiting seat's back leaves the table.
 		if PlayerInput.key_device(event) != device and not (event is InputEventKey and device == G.DEV_KB2):
+			_leave_waiting_seat(PlayerInput.key_device(event))
 			return
 		Sfx.play("menu_select")
 		G.goto_title()
@@ -545,6 +558,7 @@ func _draw_pots() -> void:
 
 
 func _draw_wizard() -> void:
+	_draw_waiting_seats()
 	var f := room.facing
 	var dirkey := "down"
 	var flip := false
@@ -554,13 +568,91 @@ func _draw_wizard() -> void:
 		dirkey = "side"
 		flip = f.x < 0
 	var fr := "a" if not room.moving or int(room.walk_t) % 2 == 0 else "b"
-	var key := "wiz%d_%s_%s" % [G.wizard_of(0), dirkey, fr]
+	var walker := _walker_row()
+	var key := "wiz%d_%s_%s" % [int(walker.get("wizard", G.wizard_of(0))) % 4, dirkey, fr]
 	var c := Color(0.05, 0.0, 0.1, 0.45)
 	draw_rect(Rect2(room.pos + Vector2(-4, -1), Vector2(8, 3)), c)
 	if _leaving < 0.0:
 		var still := Still.hero_name(Save.profile.active_hero().cls, false, Save.profile.active_hero().race)
+		if not walker.is_empty(): # the table's walker is her seat's hero
+			still = Still.hero_name(int(walker.get("cls", 0)), false, int(walker.get("race", -1)))
 		if still.is_empty() or not Still.draw(self, still, room.pos + Vector2(0, 1), -1 if f.x < 0.0 else 1, t, room.moving):
 			Sprites.draw_at(self, key, room.pos + Vector2(0, 1), flip)
+
+
+## Whether the table waits here between runs (the leader took THE SANCTUM: Net.hold is HOLD_HUB).
+static func table_held() -> bool:
+	return Net.hold == TableRules.HOLD_HUB
+
+
+## The device that walks while the table is held: this machine's lowest human seat (the table's leader).
+func _walker_device() -> int:
+	var best := -1
+	var dev := device
+	for r: Dictionary in Net.roster:
+		if int(r.peer) == Net.my_peer and not bool(r.get("ai", false)) and (best < 0 or int(r.slot) < best):
+			best = int(r.slot)
+			dev = int(r.device)
+	return dev
+
+
+## The walker's roster row while the table is held (her hero and wizard), else empty: a lone walker is the profile's
+## hero, as ever.
+func _walker_row() -> Dictionary:
+	if not table_held():
+		return {}
+	for r: Dictionary in Net.roster:
+		if int(r.peer) == Net.my_peer and int(r.device) == device and not bool(r.get("ai", false)):
+			return r
+	return {}
+
+
+## The seats that wait while the table is held: every roster row but the walker's (this machine's other seats, its
+## apprentices, a LAN host's guests), in slot order, one per TableRules.WAITING_SPOTS.
+func waiting_rows() -> Array:
+	var out: Array = []
+	if not table_held():
+		return out
+	var walker_slot := int(_walker_row().get("slot", -1))
+	for r: Dictionary in Net.roster:
+		if int(r.slot) != walker_slot:
+			out.append(r)
+	out.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return int(x.slot) < int(y.slot))
+	return out.slice(0, TableRules.WAITING_SPOTS.size())
+
+
+## The waiting seats, still on their spots, each her hero (an apprentice's own picture) and her tag over her head (P<n>,
+## A<n> for an apprentice) in her wizard's colour. Not in the room's logic: they break no pots, the walker passes them.
+func _draw_waiting_seats() -> void:
+	var rows := waiting_rows()
+	for i: int in range(rows.size()):
+		var r: Dictionary = rows[i]
+		var spot: Vector2 = TableRules.WAITING_SPOTS[i]
+		var wiz := int(r.get("wizard", r.slot)) % Sprites.PLAYER_COLORS.size()
+		var ai := bool(r.get("ai", false))
+		draw_rect(Rect2(spot + Vector2(-4, -1), Vector2(8, 3)), Color(0.05, 0.0, 0.1, 0.45))
+		var still := Still.hero_name(int(r.get("cls", 0)), ai, int(r.get("race", -1)))
+		if still.is_empty() or not Still.draw(self, still, spot + Vector2(0, 1), 1, t + i * 0.5, false):
+			Sprites.draw_at(self, "wiz%d_down_a" % wiz, spot + Vector2(0, 1))
+		PixelFont.draw_centered(self, ("A%d" if ai else "P%d") % (int(r.slot) + 1), spot.x, spot.y - WAITING_TAG_UP, 1,
+			Sprites.PLAYER_COLORS[wiz].robe, Occult.INK)
+
+
+## How far over a waiting seat's feet her tag's words sit, px.
+const WAITING_TAG_UP := 26
+
+
+## A waiting seat of this machine pressed back while the table is held: her seat is freed (she can join again in the
+## lobby with one press) and the room says so. Anyone else's back does nothing, as ever.
+func _leave_waiting_seat(dev: int) -> void:
+	if not table_held() or dev == device or not G.local_devices.has(dev):
+		return
+	for r: Dictionary in Net.roster:
+		if int(r.peer) == Net.my_peer and int(r.device) == dev and not bool(r.get("ai", false)):
+			Net.remove_local_device(dev)
+			Sfx.play("menu_select")
+			_say(TableRules.LEAVES_TABLE % (int(r.slot) + 1))
+			return
 
 
 ## A soft light: stacked discs, each fainter and wider, so the edge fades instead of showing a ring.

@@ -295,6 +295,22 @@ const STATUS_EXPOSED := 1 << 19
 ## (-1: none since it was made), evolved its ring's evolution id.
 const O_FLOATS := 8
 const O_BLADE := 0
+## The other rows snapshot() writes, by their widths (the numbers it writes them with): an enemy shot in "es" (kind, x,
+## y, vx, vy), a pickup in "k" (kind, x, y, life), an urn in "u" (x, y), and the fates in force in "f"
+## (WorldShrines.snapshot_fates: nova sealed s, no potions s, gem rush s, the fool's double).
+const ES_FLOATS := 5
+const K_FLOATS := 4
+const U_FLOATS := 2
+const F_FLOATS := 4
+
+
+## Every fixed row width the snapshot carries, by its key in snapshot() (its "lk" is a list of rows, not rows). Both
+## sides of a LAN join compare them all (Net.join_key, TableRules.join_key_of): a new kind of row or a new width is
+## checked without anyone remembering the join, and test_table_rules holds them to a real snapshot.
+static func row_widths() -> Dictionary:
+	return {"p": P_FLOATS, "e": ENEMY_FLOATS, "s": SHOT_FLOATS, "r": RUNE_FLOATS, "es": ES_FLOATS, "k": K_FLOATS,
+		"sh": SHRINE_FLOATS, "u": U_FLOATS, "o": O_FLOATS, "hz": Hazards.FLOATS, "w": W_FLOATS, "f": F_FLOATS,
+		"ot": WorldOvertime.FLOATS}
 
 ## How long a wraith stays solid and faded, s; how long a gargoyle sits as stone and swoops, s; and the share of
 ## damage stone takes.

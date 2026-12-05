@@ -51,13 +51,14 @@ static func has_damage_page(a: Arena) -> bool:
 	return class_rows_later(a)
 
 
-## The results press: from the first page to the damage page (true), or false when it is time to leave.
+## The first page's turn: to the second (the damage cards, NO DAMAGE when none, and the table's roads). True when it
+## turned; the table leaves the results from the second page only (TableRules: the leader's road).
 static func next_page(a: Arena) -> bool:
-	if a.results_page == 0 and has_damage_page(a):
-		a.results_page = DMG_PAGE
-		Sfx.play("page_turn")
-		return true
-	return false
+	if a.results_page == DMG_PAGE:
+		return false
+	a.results_page = DMG_PAGE
+	Sfx.play("page_turn")
+	return true
 
 
 ## The blinking line that leaves the results page (touch keeps its TAP words).
@@ -104,8 +105,14 @@ static func _draw_game_over(a: Arena, ci: CanvasItem) -> void:
 	for i: int in range(deeds.size()): # what a deed opens in its own colour (DeedsBook.draw_result_line)
 		DeedsBook.draw_result_line(ci, deeds[i], 240, DEED_FIRST_Y + drop + i * DEED_STEP,
 			Color("c9b8ff") if deeds[i] == CLIMB_HINT else Color("ffd94d"), dark)
-	if a.game_over_t > 2.0 and int(a.time * 2.5) % 2 == 0:
-		var leads := has_damage_page(a) # a client leaves by itself too
+	var leads := has_damage_page(a)
+	if a.turn_wait >= 0.0: # a turn waits for a seat still choosing her KEEP: what an unmarked box keeps, and the count
+		var left := TableRules.TURN_WAITS % TableRules.wait_left(a.turn_wait, a.game_over_t)
+		var wait_msg: Array = [&"confirm", ("DAMAGE" if leads else "CONTINUE") + " NOW   ", left]
+		if G.touch_active:
+			wait_msg = ["TAP: NOW   " + left]
+		Glyphs.draw_hint_centered(ci, 240, int(lay.prompt_y), wait_msg, Glyphs.table_family(), Occult.GOLD, dark)
+	elif a.game_over_t > 2.0 and int(a.time * 2.5) % 2 == 0:
 		var msg: Array = RESULTS_DAMAGE_HINT if leads else RESULTS_CONTINUE_HINT
 		if G.touch_active:
 			msg = ["TAP FOR DAMAGE" if leads else "TAP TO CONTINUE"]
@@ -242,29 +249,31 @@ static func _cards_found(a: Arena) -> Array:
 
 
 ## The second page: under each wizard's card her sources by damage, most first, each as NAME and share with a bar
-## in the wizard's colour. The press that leaves comes from here.
+## in the wizard's colour, or, turned with her own `cards`, her reading (the first page's card); under them the class
+## rows the first page had no room for; then the table's roads for the leader (TableRules: PLAY AGAIN, THE SANCTUM,
+## QUIT TO TITLE), on a LAN guest's machine whose road it is, and the line of presses (_draw_roads).
 static func _draw_damage_page(a: Arena, ci: CanvasItem, dark: Color) -> void:
 	PixelFont.draw_centered(ci, "DAMAGE", 240, DMG_TITLE_Y, 1, Color("ff4df2"), dark)
-	var slots: Array = []
-	for slot in 4:
-		if a.vp.has(slot):
-			slots.append(slot)
+	var slots := _keep_column_slots(a)
 	var colw := 112.0
 	var x0 := 240.0 - colw * slots.size() / 2.0
-	var most := 1 # the tallest column sets every card's height
-	for slot: int in slots:
-		most = maxi(most, a.results.damage_rows(slot).size() if a.results != null else 0)
+	var later := class_rows_later(a)
+	var most := damage_rows_most(a, later)
+	var titles := _award_titles(a)
 	for i in slots.size():
 		var slot: int = slots[i]
 		var cx := x0 + colw * (i + 0.5)
 		var show := clampf((a.game_over_t - 0.8 - i * 0.25) / 0.3, 0.0, 1.0)
+		if a.turned.has(slot):
+			_draw_result_card(a, ci, dark, slot, cx, DMG_Y, slots.size() > 1, titles, show)
+			continue
 		var col := G.player_color(slot)
-		var card := Rect2(cx - colw / 2.0 + 4, DMG_Y - 4, colw - 8, DMG_ROW_Y + 12 + DMG_ROW_STEP * most)
+		var card := Rect2(cx - colw / 2.0 + 4, DMG_Y - 4, colw - 8, damage_card_h(most))
 		ci.draw_rect(card, Color(col.r * 0.25, col.g * 0.2, col.b * 0.3, 0.75 * show))
 		ci.draw_rect(card, Color(Occult.GOLD, 0.7 * show), false, 1.0)
 		ci.draw_rect(card.grow(-2), Color(col.r, col.g, col.b, 0.45 * show), false, 1.0)
 		PixelFont.draw_centered(ci, "P%d" % (slot + 1), cx, DMG_Y + 2, 2, col, dark)
-		var rows: Array = a.results.damage_rows(slot) if a.results != null else []
+		var rows: Array = a.results.damage_rows(slot, most) if a.results != null else []
 		if rows.is_empty():
 			PixelFont.draw_centered(ci, "NO DAMAGE", cx, DMG_Y + DMG_ROW_Y + 8, 1, Color("8a7aa8"), dark)
 			continue
@@ -278,11 +287,148 @@ static func _draw_damage_page(a: Arena, ci: CanvasItem, dark: Color) -> void:
 			ci.draw_rect(bar, Color(0, 0, 0, 0.5 * show))
 			ci.draw_rect(Rect2(bar.position, Vector2(DMG_BAR_W * float(r[2]) / 100.0, DMG_BAR_H)), Color(col, show))
 			y += DMG_ROW_STEP
-	if class_rows_later(a): # the class rows the first page had no room for, under the cards
-		_draw_class_lines(a, ci, dark, DMG_Y - 4 + DMG_ROW_Y + 12 + DMG_ROW_STEP * most + DMG_CLASS_GAP - PLATE_TOP)
-	if a.game_over_t > 2.0 and int(a.time * 2.5) % 2 == 0:
-		var msg: Array = ["TAP TO CONTINUE"] if G.touch_active else RESULTS_CONTINUE_HINT
-		Glyphs.draw_hint_centered(ci, 240, DEED_PROMPT_Y, msg, Glyphs.table_family(), Color.WHITE, dark)
+	if later: # the class rows the first page had no room for, under the cards
+		_draw_class_lines(a, ci, dark, damage_class_y(most))
+	_draw_roads(a, ci, dark)
+
+
+## The table's roads on the second page (TableRules, job U2). The leader's machine: three rows in the pause menu's idiom
+## (the chosen one gold on its band with the cursor, the others dim), the cursor on PLAY AGAIN first; a LAN guest's: who
+## chooses, in their place. Under them the line of presses, steady; for a moment after a seat that is not the leader
+## asked for a road, the note that says who chooses.
+static func _draw_roads(a: Arena, ci: CanvasItem, dark: Color) -> void:
+	if not a.is_host:
+		PixelFont.draw_centered(ci, TableRules.GUEST_CHOOSES % host_first_seat(), 240, ROAD_Y + ROAD_STEP, 1, Occult.DIM, dark)
+	else:
+		for i: int in range(TableRules.ROADS.size()):
+			var sel := i == a.road
+			var label: String = TableRules.ROADS[i]
+			var y := ROAD_Y + i * ROAD_STEP
+			if sel:
+				var w := PixelFont.text_width(label)
+				Occult.highlight(ci, Rect2(240 - w / 2.0 - ROAD_PAD, y - 2, w + 2 * ROAD_PAD, ROAD_BAND_H), a.time)
+				Occult.cursor(ci, Vector2(240 - w / 2.0 - ROAD_CURSOR, y + 3), a.time)
+			PixelFont.draw_centered(ci, label, 240, y, 1, Occult.GOLD if sel else Occult.DIM, Occult.INK)
+	if a.is_host and a.time - a.road_note_t < a.PAUSE_NOTE_SECS:
+		PixelFont.draw_centered(ci, TableRules.NOT_LEADER_NOTE % (a._first_seat() + 1), 240, DEED_PROMPT_Y, 1,
+			Color("ff8a8a"), dark)
+		return
+	var msg: Array = ROAD_HINT if a.is_host else GUEST_HINT
+	if G.touch_active:
+		msg = [ROADS_TOUCH if a.is_host else GUEST_TOUCH]
+	Glyphs.draw_hint_centered(ci, 240, DEED_PROMPT_Y, msg, Glyphs.table_family(), Color(1, 1, 1, 0.6), dark)
+
+
+## The line of presses under the roads (the leader's machine) and under a guest's line, and their touch words.
+const ROAD_HINT: Array = [&"up_down", "MOVE   ", &"confirm", "CHOOSE   ", &"back", "BACK   ", &"cards", "TURN YOUR CARD"]
+const GUEST_HINT: Array = [&"back", "LEAVE THE TABLE   ", &"cards", "TURN YOUR CARD"]
+const ROADS_TOUCH := "TAP A ROAD    TAP THE TITLE TO GO BACK"
+const GUEST_TOUCH := "TAP HERE TO LEAVE THE TABLE"
+## The roads' rows: the first's words' top, the step, the chosen band's height and its room each side of the words, the
+## cursor's centre left of them; and how far over the first band the page's other rows must end.
+const ROAD_Y := 222
+const ROAD_STEP := 10
+const ROAD_BAND_H := 11
+const ROAD_PAD := 16
+const ROAD_CURSOR := 9
+const ROAD_CLEAR := 3
+## A card turned to her reading on the second page is the first page's card: this tall.
+const READING_H := 88
+
+
+## The P<n> of the host's first seat (the table's leader), for a guest's line: the lowest human seat of the host's machine.
+static func host_first_seat() -> int:
+	var best := -1
+	for r: Dictionary in Net.roster:
+		if int(r.get("peer", 0)) == 1 and not bool(r.get("ai", false)) and (best < 0 or int(r.slot) < best):
+			best = int(r.slot)
+	return maxi(best, 0) + 1
+
+
+## A damage card's height for `most` rows.
+static func damage_card_h(most: int) -> int:
+	return DMG_ROW_Y + 12 + DMG_ROW_STEP * most
+
+
+## The first class row's y on the second page: a plate's top DMG_CLASS_GAP px under the cards of `most` rows, or under a
+## card turned to her reading when that is taller, so turning a card never covers them.
+static func damage_class_y(most: int) -> int:
+	return DMG_Y - 4 + maxi(damage_card_h(most), READING_H) + DMG_CLASS_GAP - PLATE_TOP
+
+
+## The most damage rows a card shows on the second page: the tallest column's (Results.DAMAGE_ROWS at most), unless the
+## class rows the first page had no room for (`rows`, class_lines) would then reach the roads; then as many as leave
+## them room (the smallest shares go first).
+static func damage_rows_shown(most: int, rows: Array) -> int:
+	if rows.is_empty():
+		return most
+	var bottom := class_lines_size(rows).y
+	var m := most
+	while m > 1 and damage_class_y(m) + bottom > ROAD_Y - 2 - ROAD_CLEAR:
+		m -= 1
+	return m
+
+
+## The rows the cards of this game over show on the second page (damage_rows_shown; 1 at least).
+static func damage_rows_most(a: Arena, later: bool) -> int:
+	var most := 1 # the tallest column sets every card's height
+	for slot: int in _keep_column_slots(a):
+		most = maxi(most, a.results.damage_rows(slot).size() if a.results != null else 0)
+	return damage_rows_shown(most, class_lines(Save.profile) if later else [])
+
+
+## Seat `slot`'s card on the second page (its damage card, or her reading when turned: the taller of the two), for a tap.
+static func damage_card_rect(a: Arena, slot: int) -> Rect2:
+	var cx := column_center(a, slot)
+	if cx < 0.0:
+		return Rect2()
+	var h := maxi(damage_card_h(damage_rows_most(a, class_rows_later(a))), READING_H)
+	return Rect2(cx - KEEP_COLW / 2.0 + 4, DMG_Y - 4, KEEP_COLW - 8, h)
+
+
+## A road's row for a tap: the chosen band's height, as wide as the widest road's band.
+static func road_rect(i: int) -> Rect2:
+	var w := 0
+	for label: String in TableRules.ROADS:
+		w = maxi(w, PixelFont.text_width(label))
+	return Rect2(240 - w / 2.0 - ROAD_PAD, ROAD_Y + i * ROAD_STEP - 2, w + 2 * ROAD_PAD, ROAD_STEP)
+
+
+## What a tap or a click on the second page does: [TableRules action, road]. The mouse seat's own card turns; on the
+## leader's machine a road's row takes it and the title above the cards takes the page back; on a guest's, the line of
+## presses at the foot leaves the table.
+static func roads_tap(a: Arena, at: Vector2) -> Array:
+	var slot := a._seat_of_device(G.DEV_KBM)
+	if slot >= 0 and damage_card_rect(a, slot).has_point(at):
+		return [TableRules.TURN_CARD, -1]
+	if not a.is_host:
+		return [TableRules.LEAVE_TABLE if at.y >= DEED_PROMPT_Y - 4 else TableRules.NONE, -1]
+	for i: int in range(TableRules.ROADS.size()):
+		if road_rect(i).has_point(at):
+			return [TableRules.CHOOSE, i]
+	if at.y < DMG_Y - 4:
+		return [TableRules.PAGE_BACK, -1]
+	return [TableRules.NONE, -1]
+
+
+## A press of the screen on the results: a touch, or the left mouse button.
+static func is_results_tap(event: InputEvent) -> bool:
+	if event is InputEventScreenTouch:
+		return event.pressed
+	return event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT
+
+
+## The device whose `cards` key or button this is (E the keyboard's, I the second keyboard's while it sits, a pad's left
+## bumper), or PlayerInput.NO_DEVICE: on the second page it turns that seat's own card.
+static func cards_device(event: InputEvent) -> int:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.physical_keycode in PlayerInput.binding_list(&"cards", "kb2") and G.local_devices.has(G.DEV_KB2):
+			return G.DEV_KB2
+		if event.physical_keycode in PlayerInput.binding_list(&"cards", "keys"):
+			return G.DEV_KBM
+	if event is InputEventJoypadButton and event.pressed and event.button_index in PlayerInput.binding_list(&"cards", "pad"):
+		return event.device
+	return PlayerInput.NO_DEVICE
 
 
 ## The tarot card each award is read as on the results screen (TarotArt emblem keys); no award draws The Star.
@@ -293,51 +439,58 @@ const AWARD_ARCANA := {"MVP": "power", "SLAYER": "death", "HIGH ROLLER": "magnet
 ## One column per wizard: name, award, then score, level, kills, damage and gold, revealed one by one. A party's
 ## columns add FELL/RAISED (times fallen / rituals helped finish), at 9 px a row so the card still holds them.
 static func _draw_result_columns(a: Arena, ci: CanvasItem, dark: Color, y0: int) -> void:
-	var slots: Array = []
-	for slot in 4:
-		if a.vp.has(slot):
-			slots.append(slot)
+	var slots := _keep_column_slots(a)
 	if slots.is_empty():
 		return
+	var titles := _award_titles(a)
+	var colw := 112.0
+	var x0 := 240.0 - colw * slots.size() / 2.0
+	for i in slots.size():
+		var show := clampf((a.game_over_t - 0.8 - i * 0.25) / 0.3, 0.0, 1.0)
+		if show > 0.0:
+			_draw_result_card(a, ci, dark, slots[i], x0 + colw * (i + 0.5), y0, slots.size() > 1, titles, show)
+
+
+## Slot -> the award its wizard earned this run (Results.awards), for the cards' corners.
+static func _award_titles(a: Arena) -> Dictionary:
 	var titles := {}
 	if a.results != null:
 		for aw: Array in a.results.awards():
 			titles[int(aw[0])] = aw[1]
+	return titles
+
+
+## One wizard's reading card centred on `cx`, its words from `y0` (its top 4 px over them): the first page's column,
+## and on the second page the card a seat turns with her `cards`. `party`: the table has two seats or more.
+static func _draw_result_card(a: Arena, ci: CanvasItem, dark: Color, slot: int, cx: float, y0: int, party: bool,
+		titles: Dictionary, show: float) -> void:
 	var colw := 112.0
-	var x0 := 240.0 - colw * slots.size() / 2.0
 	var rows := [["SCORE", "score"], ["LEVEL", "level"], ["KILLS", "kills"], ["DAMAGE", "damage"], ["GOLD", "gold"]]
-	var party := slots.size() > 1
 	if party:
 		rows.append(["FELL/RAISED", "fallen"])
-	for i in slots.size():
-		var slot: int = slots[i]
-		var cx := x0 + colw * (i + 0.5)
-		var show := clampf((a.game_over_t - 0.8 - i * 0.25) / 0.3, 0.0, 1.0)
-		if show <= 0.0:
-			continue
-		var col := G.player_color(slot)
-		# Each wizard's reading: a card face with their award's arcana in the corner.
-		var card := Rect2(cx - colw / 2.0 + 4, y0 - 4, colw - 8, 88)
-		ci.draw_rect(card, Color(col.r * 0.25, col.g * 0.2, col.b * 0.3, 0.75 * show))
-		ci.draw_rect(card, Color(Occult.GOLD, 0.7 * show), false, 1.0)
-		ci.draw_rect(card.grow(-2), Color(col.r, col.g, col.b, 0.45 * show), false, 1.0)
-		var award: String = titles.get(slot, "")
-		var arcana: String = AWARD_ARCANA.get(award, "w_star")
-		var em := Rect2(card.position + Vector2(5, 4), Vector2(24, 24))
-		ci.draw_rect(em.grow(1), Color(dark, show))
-		ci.draw_texture_rect(TarotArt.emblem(arcana), em, false, Color(1, 1, 1, show))
-		PixelFont.draw_centered(ci, "P%d" % (slot + 1), cx + 14, y0 + 2, 2, col, dark)
-		if award != "":
-			PixelFont.draw_centered(ci, award, cx + 14, y0 + 18, 1, Color("ffd94d"), dark)
-		var y := y0 + (28 if party else 30)
-		for r: Array in rows:
-			var v: float = float(a.vp[slot].score) if r[1] == "score" else (a.results.stat(slot, r[1]) if a.results != null else 0.0)
-			PixelFont.draw(ci, r[0], Vector2(cx - 46, y), 1, Color("8a7aa8"), dark)
-			var txt := "%d" % int(v)
-			if r[1] == "fallen":
-				txt = "%d/%d" % [a.results.downs(slot), a.results.revives(slot)] if a.results != null else "0/0"
-			PixelFont.draw(ci, txt, Vector2(cx + 46 - PixelFont.text_width(txt, 1), y), 1, Color.WHITE, dark)
-			y += 9 if party else 10
+	var col := G.player_color(slot)
+	# Each wizard's reading: a card face with their award's arcana in the corner.
+	var card := Rect2(cx - colw / 2.0 + 4, y0 - 4, colw - 8, READING_H)
+	ci.draw_rect(card, Color(col.r * 0.25, col.g * 0.2, col.b * 0.3, 0.75 * show))
+	ci.draw_rect(card, Color(Occult.GOLD, 0.7 * show), false, 1.0)
+	ci.draw_rect(card.grow(-2), Color(col.r, col.g, col.b, 0.45 * show), false, 1.0)
+	var award: String = titles.get(slot, "")
+	var arcana: String = AWARD_ARCANA.get(award, "w_star")
+	var em := Rect2(card.position + Vector2(5, 4), Vector2(24, 24))
+	ci.draw_rect(em.grow(1), Color(dark, show))
+	ci.draw_texture_rect(TarotArt.emblem(arcana), em, false, Color(1, 1, 1, show))
+	PixelFont.draw_centered(ci, "P%d" % (slot + 1), cx + 14, y0 + 2, 2, col, dark)
+	if award != "":
+		PixelFont.draw_centered(ci, award, cx + 14, y0 + 18, 1, Color("ffd94d"), dark)
+	var y := y0 + (28 if party else 30)
+	for r: Array in rows:
+		var v: float = float(a.vp[slot].score) if r[1] == "score" else (a.results.stat(slot, r[1]) if a.results != null else 0.0)
+		PixelFont.draw(ci, r[0], Vector2(cx - 46, y), 1, Color("8a7aa8"), dark)
+		var txt := "%d" % int(v)
+		if r[1] == "fallen":
+			txt = "%d/%d" % [a.results.downs(slot), a.results.revives(slot)] if a.results != null else "0/0"
+		PixelFont.draw(ci, txt, Vector2(cx + 46 - PixelFont.text_width(txt, 1), y), 1, Color.WHITE, dark)
+		y += 9 if party else 10
 
 
 ## The team's best moments (at most `n` rows, never more than moment_rows), with the run time each happened at; a
@@ -566,6 +719,16 @@ static func keep_kept(a: Arena, slot: int) -> bool:
 	return (a.get_meta("keep_kept", {}) as Dictionary).has(slot)
 
 
+## How many of this machine's seats still choose: a KEEP box shows and is not marked KEPT (a first-page turn waits
+## for them: TableRules.must_wait).
+static func keep_choosing(a: Arena) -> int:
+	var n := 0
+	for slot: Variant in Save.profile.last_keep:
+		if keep_rect(a, int(slot)).has_area() and not keep_kept(a, int(slot)):
+			n += 1
+	return n
+
+
 ## The press line's parts for a box, KEPT or not, in `family`'s pictures (a touch screen's words name the tap).
 static func keep_press(kept: bool, family: int) -> Array:
 	if family == Glyphs.TOUCH:
@@ -632,6 +795,8 @@ static func keep_step(a: Arena, slot: int, dir: int) -> bool:
 	if Save.profile.keep_pick(slot, at if at < size else -1):
 		Save.write()
 		Sfx.play("menu_move")
+		if Net.mode == Net.Mode.CLIENT: # her host keeps her hero for the table's next run (PLAY AGAIN)
+			Net.refresh_seat_heroes()
 	else:
 		Sfx.play("rune_bad", -8.0)
 	_keep_note(a, "keep_steps", slot, a.time)
