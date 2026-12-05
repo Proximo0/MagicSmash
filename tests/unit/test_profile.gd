@@ -275,7 +275,10 @@ func test_an_old_profile_loads_unchanged() -> void:
 		'"sockets": ["", "", "orc"], "secrets": ["moon"], "pots_run": 9, "pots_mask": 3, "wishes": 5}')
 	var p := Profile.from_dict(old)
 	assert_eq(p.high_score, 4321)
-	assert_eq(p.crystals, 77)
+	# Two wins in nine runs prove THE FIRST PAGE, and a won old save keeps JUDGEMENT: both paid once (test_deeds).
+	var proven := Achievements.crystals_of("LEVEL_5") + Achievements.crystals_of("FALLS_5")
+	assert_eq(p.crystals, 77 + proven)
+	assert_eq(p.deeds.keys(), ["LEVEL_5", "FALLS_5"])
 	assert_eq(p.runs, 9)
 	assert_eq(p.wins, 2)
 	assert_eq(p.level("luck"), 2)
@@ -291,7 +294,7 @@ func test_an_old_profile_loads_unchanged() -> void:
 	var back: Dictionary = JSON.parse_string(JSON.stringify(p.to_dict()))
 	for k: String in old:
 		if k != "version":
-			assert_eq(back[k], old[k], k)
+			assert_eq(back[k], old[k] + proven if k == "crystals" else old[k], k)
 	var bad := Profile.from_dict({"seal_unlocked": 99, "seal_best": -50, "seal_prizes": ["3", "x", 77]})
 	assert_eq(bad.seal_unlocked, Seals.MAX)
 	assert_eq(bad.seal_best, Seals.MIN - 1)
@@ -314,9 +317,10 @@ func test_a_version_1_profile_becomes_one_human_mage() -> void:
 	var back: Dictionary = JSON.parse_string(JSON.stringify(p.to_dict()))
 	assert_eq(int(back["version"]), Profile.VERSION)
 	assert_eq(Profile.VERSION, 3, "version 3 added the satchel (test_satchel); a version 1 save still loads whole")
+	var proven := Achievements.crystals_of("LEVEL_5") + Achievements.crystals_of("FALLS_5") # its wins prove (test_deeds)
 	for k: String in old:
 		if k != "version":
-			assert_eq(back[k], old[k], k)
+			assert_eq(back[k], old[k] + proven if k == "crystals" else old[k], k)
 	assert_eq((back["heroes"] as Array).size(), 1)
 
 

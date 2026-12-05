@@ -14,8 +14,8 @@ const V2_TOP_KEYS: Array[String] = ["best_time", "cards", "crystals", "deeds", "
 	"secrets", "sockets", "talked", "unlocks", "urns", "version", "wins", "wishes"]
 const V2_HERO_KEYS: Array[String] = ["cls", "level", "look", "name", "points", "race", "school", "sockets", "xp"]
 ## The keys version 3 added to the profile: the satchel's keepsakes, then Overtime's bests and the Daily Draw's scores
-## (docs/content_list.md § 49, joined with defaults).
-const V3_TOP_KEYS: Array[String] = ["keepsakes", "ot_best", "daily_day", "daily_day_best", "daily_best"]
+## (docs/content_list.md § 49) and the evolutions taken (§ 50's TWO ROADS), joined with defaults.
+const V3_TOP_KEYS: Array[String] = ["keepsakes", "ot_best", "daily_day", "daily_day_best", "daily_best", "evos"]
 
 var _dir := ""
 
@@ -93,8 +93,11 @@ func test_main_s_version_2_save_loses_nothing() -> void:
 	var p := Save.read_profile(path, path + ".old", true)
 	assert_false(p.newer, "a version 2 save is not newer")
 	var back := _json(p.to_dict())
+	# What its record proves joins it (CL § 50, test_deeds): 38 runs lost are THE TOWER REMEMBERS, paid once.
+	assert_eq(back["deeds"], (file["deeds"] as Array) + ["FALLS_5"], "every deed it held, then the proven one")
+	assert_eq(int(back["crystals"]), int(file["crystals"]) + Achievements.crystals_of("FALLS_5"))
 	for k: String in file:
-		if k != "version":
+		if k != "version" and k != "deeds" and k != "crystals":
 			assert_eq(back[k] if k != "heroes" else _old_hero_keys(back[k]), file[k], k)
 	assert_eq(int(back["version"]), Profile.VERSION)
 	var opened: Array = (JSON.parse_string(FileAccess.get_file_as_string(V2_OPENED)) as Dictionary)["opened"]

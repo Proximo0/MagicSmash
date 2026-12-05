@@ -108,15 +108,17 @@ func test_a_clean_slate() -> void:
 	assert_false(p.buy(Profile.meta_index("respec")), "off the shelf until the shop draws it")
 
 
-## A new profile: the start list, and the keys of the deeds not built yet (THE STAR, JUDGEMENT) for everyone.
+## A new profile: the start list, and the keys of a deed not built yet for everyone (none is left: THE STAR and
+## JUDGEMENT wait for THE FIRST PAGE and THE TOWER REMEMBERS, test_deeds).
 func test_a_new_profile_opens_the_start_list() -> void:
 	var want := START.duplicate()
 	for row: Array in Profile.OPENS:
 		if row[0] == "deed" and Achievements.row_of(row[1]).is_empty():
 			want.append_array(row[2])
 	assert_eq(_keys(Profile.new().opened()), _sorted(want))
-	assert_true(Profile.new().opened().has("star"), "LEVEL_5 is not built: THE STAR is open")
-	assert_true(Profile.new().opened().has("life"), "FALLS_5 is not built: JUDGEMENT is open")
+	assert_eq(_keys(Profile.new().opened()), _sorted(START), "every deed of the track is built")
+	assert_false(Profile.new().opened().has("star"), "THE STAR waits for LEVEL_5")
+	assert_false(Profile.new().opened().has("life"), "JUDGEMENT waits for FALLS_5")
 	assert_false(Profile.new().opened().has("overtime"))
 
 
@@ -124,6 +126,7 @@ func test_a_new_profile_opens_the_start_list() -> void:
 func test_each_deed_opens_its_keys() -> void:
 	var base := Profile.new().opened()
 	var want := {
+		"LEVEL_5": ["star"], "FALLS_5": ["life"],
 		"BOSS_CHANDELIER": ["reading", "r_wands_1", "r_cups_1", "r_swords_1", "r_pent_1", "r_wands_4"],
 		"EVOLVE": ["nova"],
 		"TEN_MINUTES": ["KNIGHT", "w_cleave", "DWARF"],
@@ -178,13 +181,13 @@ func test_a_saved_hero_opens_her_class_and_race() -> void:
 	assert_false(p.to_dict().has("opened"), "opened() is never stored")
 
 
-## A new profile against today's catalog: the four class weapons, their arcana, THE TOWER and the evolutions
-## they hold back; an evolution opens when every row it needs is open.
+## A new profile against today's catalog: the four class weapons, their arcana, THE TOWER, THE STAR, JUDGEMENT and the
+## evolutions they hold back (LODESTAR, DIES IRAE among them); an evolution opens when every row it needs is open.
 func test_locked_rows_of_a_new_profile() -> void:
 	var p := Profile.new()
 	var want: Array[int] = []
 	for k: String in ["nova", "e_fire", "w_bone", "w_candle", "justice", "lovers", "e_bone", "e_candle", "w_cleave",
-			"e_cleave"] + DECK_ROWS:
+			"e_cleave", "star", "life", "e_lodestar", "e_dies"] + DECK_ROWS:
 		want.append(_cat(k))
 	want.sort()
 	assert_eq(p.locked_rows(), want)
@@ -195,6 +198,8 @@ func test_locked_rows_of_a_new_profile() -> void:
 	p.deeds["BOSS_GHOSTWRITER"] = true
 	p.deeds["OMENS"] = true
 	p.deeds["EVOLVE"] = true
+	p.deeds["LEVEL_5"] = true
+	p.deeds["FALLS_5"] = true
 	var decks: Array[int] = []
 	for k: String in DECK_ROWS:
 		decks.append(_cat(k))

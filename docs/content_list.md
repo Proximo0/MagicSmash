@@ -80,7 +80,7 @@ A passive takes a passive slot (3 until the first boss falls, 4 after: `Upgrades
 | JUSTICE (`justice`) | chance 0.06/0.12/0.18 that a slain foe bursts for 0.6 of its max health within 30 px (JUSTICE_SHARE, JUSTICE_RADIUS); card text "FOES BURST" | Level-up card, weight 7, max level 3 | evolution OSSUARY LANCE (with BONE SPEAR) | game/logic/upgrades.gd:113 | test_world_wave3.gd |
 | THE LOVERS (`lovers`) | cast speed +0.08/0.16/0.24 within 60 px of an ally (an apprentice counts); half of it when alone (LOVERS_ALONE 0.5); card text "HASTE TOGETHER" | Level-up card, weight 7, max level 3 | evolution CONSECRATION (with VIGIL CANDLE) | game/logic/upgrades.gd:115 | test_world_wave3.gd |
 | THE EMPRESS (`empress`) | areas x1.1/1.2/1.3 (`WorldCasting._area`): a blast's radius and its bonus reach, COMET RAIN's frost burst, a rune circle's and a candle light's radius, a sweep's reach, a splinter's flight, the spirit blades' rings, WINTER VEIL's mist; card text "WIDER AREAS"; dealt only to a wizard who holds an area spell (`Upgrades.AREA_ROWS`); seen: a green-gold band between each area's edge without her and with her (blast bloom, circle and light rim, the tip of a sweep), a pulse of her areas and popping words at the pick | Level-up card, weight 7, max level 3; opens with THE DUELLIST'S DECK (`deck_blades`, on sale in the shop since #321) | evolution DANSE MACABRE (with SPIRIT BLADES) | game/logic/upgrades.gd:145 | test_cast_hooks.gd, test_catalog_rows.gd, test_tarot_art.gd +1 |
-| THE STAR (`star`) | +1/+2 missiles for every spell (`WorldCasting._missiles`): bolts, the jumps of each chain, rune circles, candle lights; a sweep's half arc grows by `Tuning.star_sweep_arc` 0.5 of itself a missile instead; each missile she adds to a bolt cast flies at a foe of its own (`WorldCastBolts._star_aims`, `Tuning.star_seek_range`, `star_seek_foes`; LODESTAR's then hunt its prey); seen: a gold star-shot with a trail over the spell's look, gold chain jumps, a star glint at the staff (big for 4 s after the pick); card text "MORE MISSILES" | Level-up card, weight 5, max level 2; opens with the deed LEVEL_5 (not in `Achievements.LIST` yet, so every profile has her) | evolution LODESTAR (with ARCANE BOLT) | game/logic/upgrades.gd:150 | test_cast_hooks.gd, test_catalog_rows.gd, test_tarot_art.gd +1 |
+| THE STAR (`star`) | +1/+2 missiles for every spell (`WorldCasting._missiles`): bolts, the jumps of each chain, rune circles, candle lights; a sweep's half arc grows by `Tuning.star_sweep_arc` 0.5 of itself a missile instead; each missile she adds to a bolt cast flies at a foe of its own (`WorldCastBolts._star_aims`, `Tuning.star_seek_range`, `star_seek_foes`; LODESTAR's then hunt its prey); seen: a gold star-shot with a trail over the spell's look, gold chain jumps, a star glint at the staff (big for 4 s after the pick); card text "MORE MISSILES" | Level-up card, weight 5, max level 2; opens with the deed LEVEL_5 (THE FIRST PAGE, § 50; shut on a new profile) | evolution LODESTAR (with ARCANE BOLT) | game/logic/upgrades.gd:150 | test_cast_hooks.gd, test_catalog_rows.gd, test_tarot_art.gd +1 |
 | THE DEVIL (`devil`) | damage x(1 + 0.12/0.18/0.24 for each heart she is missing), at most `devil_hearts` 4 hearts counted (`WorldEnemies._devil_mul`); card text "PAIN IS POWER" | Level-up card, weight 6, max level 3; opens with THE WITCH'S DECK (`deck_hex`, on sale in the shop since #321: a bought deck opens it for every later run; scripted runs deal it) | evolution EVIL EYE (with HEX) | game/logic/upgrades.gd:147; game/debug/tuning.gd:19 | test_cast_hex.gd, test_catalog_rows.gd, test_tarot_art.gd +1 |
 | THE HIGH PRIESTESS (`priestess`) | every 4th/3rd/2nd cast of each spell, counted per spell, is cast again ECHO_DELAY 0.15 s later from where she stands then, at the first cast's aim, level, evolution and THE STAR's missiles (`WorldCastEcho`); every 4th/3rd/2nd touch of her SPIRIT BLADES cuts its foe twice; an echo never counts toward the next, and one still waiting is dropped when she falls or leaves; card text "ECHOED CASTS"; seen: a silver-blue ring, flash and chime at the staff (`EV_ECHO`), pale ringed ghost shots (`World.SHOT_ECHO`), silver-rimmed circles (`Spells.ECHO_MARK` on the kind), her words at the pick | Level-up card, weight 6, max level 3; opens with THE VEILED DECK (`deck_priestess`, on sale in the shop since job C3: a bought deck opens her for every later run; scripted runs deal her) | evolution WINTER VEIL (with FROST FAN) | game/logic/upgrades.gd:143; game/logic/world/cast_echo.gd:32; game/logic/spells.gd:120 | test_cast_lodestar_echo.gd, test_catalog_rows.gd, test_unlocks.gd +4 |
 
@@ -965,11 +965,11 @@ Open on a new profile:
 
 | Deed that opens it (code key) | What opens | About when | Change | Test |
 |---|---|---|---|---|
-| THE FIRST PAGE (`LEVEL_5`) | THE STAR | The first run | new deed | U B C |
+| THE FIRST PAGE (`LEVEL_5`) | THE STAR | The first run | built (job deeds, § 50) | U B C |
 | BRING DOWN THE HOUSE (`BOSS_CHANDELIER`) | The Reading, with ACE OF WANDS, ACE OF CUPS, ACE OF SWORDS, ACE OF PENTACLES and FOUR OF WANDS | Run 2 or 3 | new unlock | U B C |
 | EVOLUTION (`EVOLVE`) | THE TOWER | Run 2 to 4 | new unlock | U C |
 | HOLD THE TOWER (`TEN_MINUTES`) | The KNIGHT (with CLEAVE and WHIRLWIND) and the DWARF | Run 4 to 6 | new unlock | U C |
-| THE TOWER REMEMBERS (`FALLS_5`) | JUDGEMENT | The fifth run lost | new deed | U C |
+| THE TOWER REMEMBERS (`FALLS_5`) | JUDGEMENT | The fifth run lost | built (job deeds, § 50) | U C |
 | THE LAST WORD (`BOSS_GHOSTWRITER`) | The ARCHER, BONE SPEAR and JUSTICE | Run 5 to 8 | new unlock | U C |
 | OMEN-PROOF (`OMENS`) | The PRIEST, the ORC, VIGIL CANDLE and THE LOVERS | Run 6 to 10 | new unlock | U C |
 | THE LAST LICH (`ARCHLICH`) | The PALADIN, Overtime, the Daily Draw and TEN OF PENTACLES | The first win | new unlock | U C |
@@ -1116,17 +1116,28 @@ evolution has its deed. The new ones live in the Book of Deeds; which deeds go t
 
 | Name (code key) | What it does | Obtained / unlocked | Pairs with | Change | Test |
 |---|---|---|---|---|---|
-| THE FIRST PAGE (`LEVEL_5`) | "Reach party level 5 in a run." Pays 5 crystals | End of a run | Opens THE STAR | new | U |
-| THE TOWER REMEMBERS (`FALLS_5`) | "Fall in five runs." Rule: 5 runs lost over all runs. Pays 10 | End of a run | Opens JUDGEMENT | new | U |
-| TRUE NORTH (`EVO_LODESTAR`) | "Evolve Arcane Bolt into Lodestar." Pays 15 | End of a run | LODESTAR | new | U |
-| IT BURNS ON WATER (`EVO_GREEK`) | "Evolve Fireball into Greek Fire." Pays 15 | End of a run | GREEK FIRE | new | U |
-| COLD COMFORT (`EVO_VEIL`) | "Evolve Frost Fan into Winter Veil." Pays 15 | End of a run | WINTER VEIL | new | U |
-| DAY OF WRATH (`EVO_DIES`) | "Evolve Chain Lightning into Dies Irae." Pays 15 | End of a run | DIES IRAE | new | U |
-| THE LONG STARE (`EVO_HEX`) | "Evolve Hex into Evil Eye." Pays 15 | End of a run | EVIL EYE | new | U |
-| SHALL WE DANCE (`EVO_BLADES`) | "Evolve Spirit Blades into Danse Macabre." Pays 15 | End of a run | DANSE MACABRE | new | U |
-| TWO ROADS (`TWO_ROADS`) | "Evolve one spell both ways." Rule: both evolutions of one school spell taken, over all runs. Pays 25 | End of a run | The four school spells | new | U |
-| AFTER HOURS (`OVERTIME`) | "Last the whole of Overtime." Rule: reached +10:00. Pays 30 | End of a run | Overtime | new | U |
-| CARD OF THE DAY (`DAILY`) | "Win a Daily Draw." Pays 20 | End of a run | The Daily Draw | new | U |
+| THE FIRST PAGE (`LEVEL_5`) | "Reach party level 5 in a run." Pays 5 crystals | End of a run | Opens THE STAR | built (job deeds): `Achievements.LIST` (game/logic/achievements.gd:67), rule `level` (`RULES`, :166: the party's highest level stat); `test_deeds.gd` (`test_the_first_page_needs_party_level_five_won_or_lost`, `test_the_star_and_judgement_close_on_a_new_profile`) | U |
+| THE TOWER REMEMBERS (`FALLS_5`) | "Fall in five runs." Rule: 5 runs lost over all runs. Pays 10 | End of a run | Opens JUDGEMENT | built (job deeds): `Achievements.LIST` (:68), rule `falls_all` (:167: `Profile.deed_facts` runs_lost = runs - wins); `test_deeds.gd` (`test_the_tower_remembers_needs_five_runs_lost`, `test_falls_are_counted_over_runs`) | U |
+| TRUE NORTH (`EVO_LODESTAR`) | "Evolve Arcane Bolt into Lodestar." Pays 15 | End of a run | LODESTAR | built (job deeds): `Achievements.LIST` (:69), rule `evo` with the evolution id (:168: `Upgrades.evo_entry(spell, 2)`); `test_deeds.gd` (`test_each_new_evolution_earns_its_deed_and_only_it`) | U |
+| IT BURNS ON WATER (`EVO_GREEK`) | "Evolve Fireball into Greek Fire." Pays 15 | End of a run | GREEK FIRE | built (job deeds): `Achievements.LIST` (:70), rule `evo` (:169); `test_deeds.gd` (`test_each_new_evolution_earns_its_deed_and_only_it`) | U |
+| COLD COMFORT (`EVO_VEIL`) | "Evolve Frost Fan into Winter Veil." Pays 15 | End of a run | WINTER VEIL | built (job deeds): `Achievements.LIST` (:71), rule `evo` (:170); `test_deeds.gd` (`test_each_new_evolution_earns_its_deed_and_only_it`) | U |
+| DAY OF WRATH (`EVO_DIES`) | "Evolve Chain Lightning into Dies Irae." Pays 15 | End of a run | DIES IRAE | built (job deeds): `Achievements.LIST` (:72), rule `evo` (:171); `test_deeds.gd` (`test_each_new_evolution_earns_its_deed_and_only_it`) | U |
+| THE LONG STARE (`EVO_HEX`) | "Evolve Hex into Evil Eye." Pays 15 | End of a run | EVIL EYE | built (job deeds): `Achievements.LIST` (:73), rule `evo` (:172); `test_deeds.gd` (`test_each_new_evolution_earns_its_deed_and_only_it`) | U |
+| SHALL WE DANCE (`EVO_BLADES`) | "Evolve Spirit Blades into Danse Macabre." Pays 15 | End of a run | DANSE MACABRE | built (job deeds): `Achievements.LIST` (:74), rule `evo` (:173); `test_deeds.gd` (`test_each_new_evolution_earns_its_deed_and_only_it`) | U |
+| TWO ROADS (`TWO_ROADS`) | "Evolve one spell both ways." Rule: both evolutions of one school spell taken, over all runs. Pays 25 | End of a run | The four school spells | built (job deeds): `Achievements.LIST` (:75), rule `two_roads` (:174: `Achievements.both_roads` over `Profile.evos_taken` and the run's evolutions); `test_deeds.gd` (`test_two_roads_needs_both_evolutions_of_one_spell`, `test_two_roads_over_two_runs`, `test_the_record_round_trips_through_the_save`) | U |
+| AFTER HOURS (`OVERTIME`) | "Last the whole of Overtime." Rule: reached +10:00. Pays 30 | End of a run | Overtime | built (job deeds): `Achievements.LIST` (:76), rule `overtime` (:175: the record's Overtime seconds >= `OVERTIME_SECONDS`, booked by `Profile.finish_overtime` -> `Achievements.overtime_deeds`); `test_deeds.gd` (`test_after_hours_needs_the_whole_of_overtime`, `test_after_hours_from_an_overtime_record`) | U |
+| CARD OF THE DAY (`DAILY`) | "Win a Daily Draw." Pays 20 | End of a run | The Daily Draw | built (job deeds): `Achievements.LIST` (:77), rule `daily` (:176: a won run whose `daily` key is a date, `Profile._book_deeds`); `test_deeds.gd` (`test_card_of_the_day_needs_a_won_daily_draw`, `test_card_of_the_day_from_a_won_daily_draw`) | U |
+
+Built with them (job deeds): the profile keeps every evolution it has taken (`Profile.evos_taken`, saved as `evos`).
+A save written before them proves what its record can on load (`Profile._read_deed_record` ->
+`Achievements.proven_deeds`, paid once): THE FIRST PAGE for any win, THE TOWER REMEMBERS for five runs lost or any win
+(a profile that has won keeps THE STAR and JUDGEMENT), AFTER HOURS for an Overtime best of 10:00, TWO ROADS for both
+evolutions of a school spell (the evolution deeds it holds count as taken). A deed that opens something says so: on
+the results lines, named first, "THE STAR OPENS" in green (`Achievements.result_lines`, `DeedsBook.draw_result_line`),
+in the Book a small card before its pay and "OPENS ..." / "OPENED ..." in the panel (`DeedsBook.opens_text`), and the
+results screen rings once for a run's deeds (`DeedsBook.deed_chime`). Tests: `test_deeds.gd`
+(`test_an_old_save_keeps_what_its_record_proves`, `test_a_deed_that_opens_a_card_says_so`,
+`test_the_book_shows_the_new_deeds`, `test_the_results_ring_once_for_the_deeds`), `test_unlocks.gd`, `test_satchel.gd`.
 
 ## 51. Rows that go, rows that change, and part 1's open notes
 

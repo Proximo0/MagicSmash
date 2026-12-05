@@ -637,28 +637,49 @@ The golden run of seed 21 changes from 60 s on (the knockback cap and the orc's 
 Achievements you can see and are paid for, without Steam. Files: `game/logic/achievements.gd`, `game/ui/deeds_book.gd`,
 the deeds parts of `profile.gd`, `Sanctum.DEEDS` and `sanctum_view.gd`, `results_view.gd`.
 - **Catalogue.** `Achievements.LIST` rows are `[api, name, description, crystals, secret?]`: the first 14 are
-  Steam's (order and names fixed), 38 more follow (win with each class and race, the tank/healer/ranged trinity, each
-  evolution but RUNE CIRCLE's, the two act bosses, ARCHMAGE and Seals I to VIII, revive, kill, hero level, card and
-  secret totals, apprentices only, a fast four-hero win). Rewards 5 to 50 crystals. A row past the 14 has its rule in
-  `Achievements.RULES` (`api -> [kind, argument]`, checked by `_rule_met`); numbers are named constants there.
+  Steam's (order and names fixed), 51 more follow, 65 in all (win with each class and race, the tank/healer/ranged
+  trinity, every other evolution (RUNE CIRCLE's is Steam's THE KEY OF SOLOMON), the two act bosses, ARCHMAGE and
+  Seals I to VIII, revive, kill, hero level, card and secret totals, apprentices only, a fast four-hero win; CL § 50's
+  eleven: party level 5, five runs lost, both evolutions of one spell, Overtime to +10:00, a won Daily Draw). Rewards
+  5 to 50 crystals. A row past the 14 has its rule in `Achievements.RULES` (`api -> [kind, argument, evolution id?]`,
+  checked by `_rule_met`; `evo` takes the spell and which of its two evolutions, 1 when left out); numbers are named
+  constants there.
 - **`Achievements.earned(record, won, seconds, party = {})`** returns every api name the run (and the profile's
   totals) earns. `party` keys, all optional (a missing fact earns nothing): `classes`, `races` (one per hero a person
-  plays, apprentices left out, built by `Achievements.party_of` from the snapshot), `seal`, and the totals `Profile.deed_facts()`
-  adds: `revives_total`, `kills_total`, `hero_level` (highest class level), `cards`, `secrets`. Apprentices are
-  `record.ai`. A win at a Seal counts for every step below it. Only the Lich Lord and the Archlich were already
-  deeds (LICH, ARCHLICH needs a win); no new deed for the Archlich.
+  plays, apprentices left out, built by `Achievements.party_of` from the snapshot), `seal`, `daily` (the run was a
+  Daily Draw, `Profile._book_deeds`), and the totals `Profile.deed_facts()` adds: `revives_total`, `kills_total`,
+  `hero_level` (highest class level), `cards`, `secrets`, `runs_lost` (runs - wins), `evos` (every evolution the
+  profile has taken). From the record: the party's level (its highest `level` stat) and Overtime's seconds
+  (`record.overtime.secs`). Apprentices are `record.ai`. A win at a Seal counts for every step below it. Only the
+  Lich Lord and the Archlich were already deeds (LICH, ARCHLICH needs a win); no new deed for the Archlich.
 - **Saved.** `Profile.deeds` (api name -> true, in the order earned) is saved as a list; an old save has none,
   and a name this build does not know is kept (`deeds_earned()` counts the catalogue's only). `finish_run` books
   the new ones after the totals and hero XP, adds their crystals to `crystals` once (the return value stays the
   run's own pay) and sets `last_pay.deeds` (api names) and `last_pay.deeds_pay`. A run dictionary with no
   `results` earns no deeds. `Platform.finish_run(record, won, seconds, party)` still sends every earned name.
+  `Profile.evos_taken` (evolution key -> true, saved as `evos`) grows with each run's evolutions (TWO ROADS).
+  AFTER HOURS is booked at Overtime's end (`finish_overtime` -> `Achievements.overtime_deeds`, `_earn_late`: paid,
+  first in `last_pay.deeds`), the win having been booked when Overtime began.
+- **Old saves.** On load (`Profile._read_deed_record`) the evolution deeds a profile holds count as taken, and a save
+  with no `evos` key (written before CL § 50) gets what its record proves, paid once (`Achievements.proven_deeds`):
+  THE FIRST PAGE for any win, THE TOWER REMEMBERS for five runs lost or any win (so a profile that had won keeps THE
+  STAR and JUDGEMENT open), AFTER HOURS for an Overtime best of 10:00, TWO ROADS for both roads of a spell. A save
+  that never won and lost fewer than five runs has THE STAR and JUDGEMENT shut until earned.
 - **Results screen.** Under the pay line, `Achievements.result_lines`: "DEED: NAME +N", three lines at most in all, the
-  last "+K MORE DEEDS" when they do not fit; with deeds the ending line gives way (`ArenaResultsView.DEED_*`).
+  last "+K MORE DEEDS" when they do not fit; with deeds the ending line gives way (`ArenaResultsView.DEED_*`). A deed
+  that opens something on the unlock track (`Profile.OPENS`) is named first and says so after it in green ("THE
+  STAR OPENS", `Achievements.opens_words`, shortened to "A AND N MORE" in `RESULT_CHARS`; drawn by
+  `DeedsBook.draw_result_line`). The lines ring once as they appear (`DeedsBook.deed_chime`: a coin, and a card
+  turned when one opens something).
 - **The station.** `Sanctum.DEEDS` (a lectern at 338,112; a plain rect stand-in, `_draw_lectern`) opens `DeedsBook`
   (`active`, `open(profile)`, `handle`, `update`, `draw`): 12 rows on view, up/down move, left/right a page, back closes,
-  earned rows gold with a tick, locked dim, locked secrets `???`, the selected description at the bottom.
-- Shots: `xvfb-run -a godot --path . -- --autotest --deeds --out=<dir>`; the results lines show on
-  `--autotest --players=2 --end=20:win`.
+  earned rows gold with a tick, locked dim, locked secrets `???`, the selected description at the bottom. A deed
+  that opens something has a small card before its pay, and the panel's third line says what ("OPENS JUDGEMENT",
+  "OPENED THE STAR": `DeedsBook.opens_text`, never for a hidden secret).
+- Shots: `xvfb-run -a godot --path . -- --autotest --deeds --out=<dir>` (the first page, scrolled, and the last page
+  on THE FIRST PAGE earned and THE TOWER REMEMBERS locked); `--deeds-video` walks down the last page for a film; the
+  results lines show on `--autotest --players=2 --end=20:win`. `--deeds-held=all,-EVO_LODESTAR,LEVEL_5` sets the
+  in-memory profile's deeds for any autotest run ("all", "-API" drops one).
 
 ## Results: damage by spell, first-visit lines, deleted heroes (21 Nov)
 - **Damage page.** `Results.damage_rows(slot, limit)` -> `[source, damage, share]`, most damage first, ties to the lower
@@ -780,8 +801,8 @@ the deeds parts of `profile.gd`, `Sanctum.DEEDS` and `sanctum_view.gd`, `results
   bone loadout (`sim_horde` with four wizards holding THE STAR II went over the step budget on the bone and vigil
   loadouts in the A4 cost review; job C4 made `_place_circles` count once a cast and built the vigil row,
   `horde_vigil_star2_4p`). Unlocks
-  (content list § 39) are not built: THE STAR opens with the deed LEVEL_5, which is not in `Achievements.LIST` yet,
-  so every profile has her; THE EMPRESS opens only with THE DUELLIST'S DECK (`Profile.OPENS` `deck_blades`, on
+  (content list § 39): THE STAR opens with the deed LEVEL_5 (THE FIRST PAGE)
+  and JUDGEMENT with FALLS_5 (THE TOWER REMEMBERS), shut on a new profile; THE EMPRESS opens only with THE DUELLIST'S DECK (`Profile.OPENS` `deck_blades`, on
   sale since #321), so a profile locks her (`locked_rows`, `World.apply_meta`) until it buys the deck. Scripted runs, bots and tools have no mask (brief § 4.3) and deal both.
 - Use counters (`Results.use`, § 4.4), at the event, never at a hit or once an enemy in a step's loop: `quick` a
   cast whose cooldown THE MAGICIAN shortened (not one the cast floor holds; `_auto_cast`), `lovers` a cast with an

@@ -199,6 +199,9 @@ var ot_best := {}
 var daily_day := ""
 var daily_day_best := 0
 var daily_best := 0
+## The evolutions this profile's runs have taken (catalog keys -> true, in the order taken), for TWO ROADS (CL § 50);
+## saved as "evos". A save without it was written before § 50's deeds: its evolution deeds are its roads.
+var evos_taken := {}
 
 
 ## The hero the next run plays.
@@ -842,7 +845,10 @@ func _book_deeds(run: Dictionary, record: Results, won: bool, seconds: float) ->
 	var given: Variant = run.get("party", {})
 	if given is Dictionary:
 		party = (given as Dictionary).duplicate()
+	for k: String in Achievements.evolutions_in(record):
+		evos_taken[k] = true
 	party.merge(deed_facts(), true)
+	party["daily"] = Daily.is_key(str(run.get("daily", "")))
 	var fresh: Array = []
 	var pay := 0
 	for api: Variant in Achievements.earned(record, won, seconds, party):
@@ -893,7 +899,24 @@ func finish_overtime(ot: Dictionary) -> int:
 		daily_best = maxi(daily_best, score)
 	var earned := crystals_for_run(secs, kills, 0)
 	crystals += earned
+	_earn_late(Achievements.overtime_deeds(secs))
 	return earned
+
+
+## Deeds earned after the run was booked (Overtime's end: AFTER HOURS): each new one is kept and paid once, and named
+## first on the results screen, before the run's own (last_pay deeds and deeds_pay).
+func _earn_late(apis: Array) -> void:
+	var fresh: Array = last_pay.get("deeds", [])
+	var pay := 0
+	for v: Variant in apis:
+		var api := str(v)
+		if not deeds.has(api):
+			deeds[api] = true
+			fresh.insert(0, api)
+			pay += Achievements.crystals_of(api)
+	crystals += pay
+	last_pay["deeds"] = fresh
+	last_pay["deeds_pay"] = int(last_pay.get("deeds_pay", 0)) + pay
 
 
 ## Overtime's best time at ladder step `level`, s (0: never played there).
@@ -911,7 +934,7 @@ func deed_facts() -> Dictionary:
 		if secrets.has(str(row[0])):
 			found += 1
 	return {"revives_total": revives_total, "kills_total": kills_total, "hero_level": top, "cards": cards_owned(),
-		"monster_cards": monster_cards_owned(), "secrets": found}
+		"monster_cards": monster_cards_owned(), "secrets": found, "runs_lost": runs - wins, "evos": evos_taken.keys()}
 
 
 func has_deed(api: String) -> bool:
@@ -933,7 +956,7 @@ func to_dict() -> Dictionary:
 		"seal_unlocked": seal_unlocked, "seal_best": seal_best, "seal_prizes": seal_prizes.keys(), "kills_total": kills_total,
 		"revives_total": revives_total, "urns": urns, "deeds": deeds.keys(), "talked": talked.keys(), "heroes": heroes.map(func(h: Hero) -> Dictionary: return h.to_dict()), "hero": hero,
 		"keepsakes": keepsakes.duplicate(), "ot_best": ot_best.duplicate(), "daily_day": daily_day,
-		"daily_day_best": daily_day_best, "daily_best": daily_best}
+		"daily_day_best": daily_day_best, "daily_best": daily_best, "evos": evos_taken.keys()}
 
 
 ## Saved keys from_dict reads with int() or float(), and the same in each saved hero (Hero.from_dict).
@@ -956,6 +979,25 @@ static func _read_run_modes(p: Profile, d: Dictionary) -> void:
 		p.daily_day = day
 		p.daily_day_best = maxi(0, int(d.get("daily_day_best", 0)))
 	p.daily_best = maxi(0, int(d.get("daily_best", 0)))
+
+
+## The record § 50's deeds read, from saved data (from_dict, after the deeds, runs and Overtime's bests): the
+## evolutions taken ("evos"; a key that is no evolution is dropped) joined by those its evolution deeds prove, then
+## every deed the record proves (Achievements.proven_deeds) is earned and paid once. A save without "evos" was written
+## before these deeds: a won one keeps THE STAR and JUDGEMENT open, as it had them (CL § 44).
+static func _read_deed_record(p: Profile, d: Dictionary) -> void:
+	var ev: Variant = d.get("evos", [])
+	if ev is Array:
+		for k: Variant in ev:
+			if Achievements.is_evolution_key(str(k)):
+				p.evos_taken[str(k)] = true
+	for k: String in Achievements.evolutions_of_deeds(p.deeds):
+		p.evos_taken[k] = true
+	var old := not d.has("evos") and not p.newer
+	for api: String in Achievements.proven_deeds(p.runs, p.wins, p.ot_best, p.evos_taken.keys(), old):
+		if not p.deeds.has(api):
+			p.deeds[api] = true
+			p.crystals += Achievements.crystals_of(api)
 
 
 ## Whether int() and float() take `v` without a script error: a JSON number, bool or string (a list, a map or null
@@ -1059,6 +1101,7 @@ static func from_dict(d: Dictionary) -> Profile:
 		for k: Variant in tk:
 			p.talked[str(k)] = true
 	_read_run_modes(p, d)
+	_read_deed_record(p, d)
 	# Heroes. A version 1 save has none: it becomes one HUMAN MAGE holding its sockets (it never saved a school,
 	# so she casts slot 0's ARCANE BOLT). Top-level "sockets" is a copy of the active hero's, kept for old builds.
 	var hs: Variant = d.get("heroes", [])

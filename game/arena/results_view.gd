@@ -100,8 +100,9 @@ static func _draw_game_over(a: Arena, ci: CanvasItem) -> void:
 	if not Save.profile.last_pay.is_empty(): # the run's step and what it paid
 		PixelFont.draw_centered(ci, Seals.pay_line(Save.profile.last_pay) + ArenaOvertime.pay_words(a), 240, y_foot + 10, 1,
 			Color("ffb347"), dark)
-	for i: int in range(deeds.size()):
-		PixelFont.draw_centered(ci, deeds[i], 240, DEED_FIRST_Y + drop + i * DEED_STEP, 1,
+	DeedsBook.ring_results(a, Save.profile.last_pay.get("deeds", []))
+	for i: int in range(deeds.size()): # what a deed opens in its own colour (DeedsBook.draw_result_line)
+		DeedsBook.draw_result_line(ci, deeds[i], 240, DEED_FIRST_Y + drop + i * DEED_STEP,
 			Color("c9b8ff") if deeds[i] == CLIMB_HINT else Color("ffd94d"), dark)
 	if a.game_over_t > 2.0 and int(a.time * 2.5) % 2 == 0:
 		var leads := has_damage_page(a) # a client leaves by itself too
@@ -216,6 +217,7 @@ static func _draw_class_plate(ci: CanvasItem, box: Rect2, sk: int, k: float) -> 
 ## lost run on a profile with no win yet), CLIMB_HINT last, within the same Achievements.RESULT_LINES lines (fewer
 ## cards and deeds shown, the rest counted in "+K MORE DEEDS", or "+K MORE" when a card is among them).
 static func foot_lines(deed_names: Array, hint: bool, cards: Array = []) -> Array[String]:
+	deed_names = Achievements.shown_order(deed_names) # a deed that opens something is named first
 	var lines: Array[String] = Achievements.result_lines(deed_names, cards)
 	if not hint:
 		return lines

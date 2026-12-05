@@ -132,27 +132,30 @@ func test_the_trinity_needs_a_tank_a_healer_and_a_ranged_hero() -> void:
 	assert_false(Achievements.earned(r, false, 100.0, {"classes": [1, 3, 2]}).has("TRINITY"), "lost")
 
 
+## Every evolution, both of a school spell's, has its own evo deed (RUNE CIRCLE's is THE KEY OF SOLOMON) and earns it
+## with EVOLUTION and nothing else.
 func test_each_evolution_has_a_deed_and_earns_it() -> void:
 	var seen := 0
 	for sp: int in range(Spells.COUNT):
-		if not Spells.has_evolution(sp) or sp == World.SP_RUNE or sp == World.SP_HEX or sp == World.SP_BLADES \
-				or Upgrades.UNBUILT.has(Upgrades.evo_entry(sp)): # EVIL EYE's and DANSE MACABRE's deeds come with job D1
-			continue # an unbuilt evolution's deed comes with its row
-		var api := ""
-		for a: String in Achievements.RULES:
-			if Achievements.RULES[a][0] == "evo" and Achievements.RULES[a][1] == sp:
-				api = a
-		assert_false(api.is_empty(), "no deed for the evolution of spell %d" % sp)
-		assert_true(Achievements.row_of(api)[Achievements.C_DESC].to_upper().contains(str(Spells.EVOS[sp].name)),
-			api + " names its evolution")
-		var r := Results.new([0])
-		assert_false(Achievements.earned(r, false, 10.0).has(api))
-		r.note(50.0, Results.M_EVOLVE, 0, Upgrades.evo_entry(sp))
-		var got: Array = Achievements.earned(r, false, 60.0)
-		assert_true(got.has(api), api)
-		assert_eq(got.size(), 2 + (1 if sp == World.SP_RUNE else 0), "EVOLVE and only this spell's deed")
-		seen += 1
-	assert_eq(seen, 8)
+		for id: int in range(1, Spells.evolutions(sp) + 1):
+			if sp == World.SP_RUNE or Upgrades.UNBUILT.has(Upgrades.evo_entry(sp, id)):
+				continue # an unbuilt evolution's deed comes with its row
+			var api := ""
+			for a: String in Achievements.RULES:
+				var rule: Array = Achievements.RULES[a]
+				if rule[0] == "evo" and rule[1] == sp and (int(rule[2]) if rule.size() > 2 else 1) == id:
+					api = a
+			assert_false(api.is_empty(), "no deed for evolution %d of spell %d" % [id, sp])
+			assert_true(Achievements.row_of(api)[Achievements.C_DESC].to_upper().contains(str(Spells.evo_row(sp, id).name)),
+				api + " names its evolution")
+			var r := Results.new([0])
+			assert_false(Achievements.earned(r, false, 10.0).has(api))
+			r.note(50.0, Results.M_EVOLVE, 0, Upgrades.evo_entry(sp, id))
+			var got: Array = Achievements.earned(r, false, 60.0)
+			assert_true(got.has(api), api)
+			assert_eq(got.size(), 2, "EVOLVE and only this evolution's deed")
+			seen += 1
+	assert_eq(seen, 14, "eight first evolutions and § 50's six")
 
 
 func test_act_bosses_earn_their_deeds() -> void:
@@ -241,11 +244,12 @@ func test_result_lines_cap_at_three_with_a_more_line() -> void:
 	assert_eq(Achievements.result_lines(["KILLS_1K"], [card, card, card])[2], "+2 MORE")
 
 
-## The owner's numbers: ULTRA RARE (an ULTRA RARE run is about 1 in 100) pays 50, the first card 25, at the end of LIST.
+## The owner's numbers: ULTRA RARE (an ULTRA RARE run is about 1 in 100) pays 50, the first card 25, the last of
+## § 27's 54 (§ 50's eleven follow it).
 func test_ultra_and_first_card_pay() -> void:
 	assert_eq(Achievements.crystals_of("ULTRA"), 50)
 	assert_eq(Achievements.crystals_of("FIRST_CARD"), 25)
-	assert_eq(str(Achievements.LIST[-1][Achievements.C_API]), "FIRST_CARD")
+	assert_eq(str(Achievements.LIST[53][Achievements.C_API]), "FIRST_CARD")
 	var prof := Profile.new()
 	assert_false(Achievements.earned(Results.new([0]), false, 10.0, prof.deed_facts()).has("FIRST_CARD"))
 	prof.add_card(Cards.for_enemy(World.BAT))
