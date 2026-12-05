@@ -1,0 +1,31 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+SCRIPT ERROR: Compile Error: Identifier not found: Save
+          at: GDScript::reload (res://game/autoload/g.gd:44)
+SCRIPT ERROR: Compile Error: Failed to compile depended scripts.
+          at: GDScript::reload (res://game/logic/boss_ghostwriter.gd:0)
+SCRIPT ERROR: Compile Error: Failed to compile depended scripts.
+          at: GDScript::reload (res://game/logic/boss_lich.gd:0)
+SCRIPT ERROR: Compile Error: Failed to compile depended scripts.
+          at: GDScript::reload (res://game/logic/bosses.gd:0)
+SCRIPT ERROR: Compile Error: Failed to compile depended scripts.
+          at: GDScript::reload (res://game/logic/world.gd:0)
+SCRIPT ERROR: Compile Error: Failed to compile depended scripts.
+          at: GDScript::reload (res://tools/full_run.gd:0)
+ERROR: Failed to load script "res://tools/full_run.gd" with error "Compilation failed".
+   at: load (modules/gdscript/gdscript_resource_format.cpp:46)
+ 1:00 P1 lv3 4x4hp P2 lv3 3x5hp P3 lv3 3x4hp P4 lv3 4x5hp enemies=121 boss=-
+ 2:00 P1 lv6 4x5hp P2 lv6 3x5hp P3 lv6 3x5hp P4 lv6 5x5hp enemies=72 boss=-
+ 3:00 P1 lv8 4x5hp P2 lv8 3x4hp P3 lv8 3x5hp P4 lv8 5x5hp enemies=62 boss=-
+ 4:00 P1 lv10 4x5hp P2 lv10 3x5hp P3 lv10 3x5hp P4 lv10 5x5hp enemies=91 boss=-
+ 5:00 P1 lv11 4x5hp P2 lv11 3x5hp P3 lv11 3x5hp P4 lv11 5x4hp enemies=112 boss=-
+ 6:00 P1 lv14 4x5hp P2 lv14 3x4hp P3 lv14 3x4hp P4 lv14 5x6hp enemies=64 boss=-
+ 7:00 P1 lv15 5x5hp P2 lv15 3x5hp P3 lv15 3x5hp P4 lv15 5x6hp enemies=121 boss=-
+ 8:00 P1 lv17 5x5hp P2 lv17 3x4hp P3 lv17 3x4hp P4 lv17 5x5hp enemies=109 boss=-
+ 9:00 P1 lv18 5x4hp P2 lv18 3x4hp P3 lv18 3x4hp P4 lv18 5x5hp enemies=98 boss=-
+10:00 P1 lv19 5x4hp P2 lv19 3x4hp P3 lv19 3x5hp P4 lv19 5x6hp enemies=106 boss=-
+11:00 P1 lv22 5x5hp P2 lv22 3x6hp P3 lv22 3x5hp P4 lv22 5x6hp enemies=95 boss=-
+12:00 P1 lv22 5x5hp P2 lv22 3x4hp P3 lv22 3x5hp P4 lv22 5x3hp enemies=176 boss=-
+13:00 P1 lv25 5x5hp P2 lv25 3x6hp P3 lv25 3x4hp P4 lv25 5x6hp enemies=149 boss=-
+14:00 P1 lv25 5x5hp P2 lv25 3x6hp P3 lv25 3x3hp P4 lv25 5x6hp enemies=132 boss=-
+15:00 P1 lv26 5x4hp P2 lv26 3x5hp P3 lv26 3x0hp P4 lv26 5x6hp enemies=160 boss=-
