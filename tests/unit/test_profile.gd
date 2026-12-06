@@ -21,18 +21,18 @@ func test_meta_rows_match_effects() -> void:
 		assert_true(PixelFont.text_width(Profile.META[i][2], 1) <= 200, key + " description too wide")
 
 
-## CL § 45: the fifteen rows in order with their names and prices; the fourteen that stay bought cost 6,170.
+## CL § 45: the fifteen rows in order with their names and prices; the fourteen that stay bought cost 8,420.
 func test_the_shop_rows_and_prices() -> void:
 	var want := [
-		["vigor", "WARDED ROBES", [40, 160]],
-		["might", "RUNED STAFF", [30, 70, 150, 300, 600]],
+		["vigor", "WARDED ROBES", [150, 350]],
+		["might", "RUNED STAFF", [150, 200, 250, 700, 1100]],
 		["wisdom", "FORBIDDEN LORE", [30, 80, 200]],
 		["fortune", "MIDAS' PURSE", [20, 60, 150]],
-		["novas", "BOTTLED STAR", [40, 140]],
+		["novas", "BOTTLED STAR", [100, 300]],
 		["luck", "FOUR-LEAF RUNE", [80, 240]],
 		["redraw", "THE SECOND GLANCE", [60, 220]],
 		["banish", "THE BLACK RIBBON", [60, 220]],
-		["start_level", "THE HEAD START", [120, 400]],
+		["start_level", "THE HEAD START", [300, 700]],
 		["satchel", "THE SATCHEL", [300, 900]],
 		["favour", "THE READER'S FAVOUR", [250, 750]],
 		["respec", "A CLEAN SLATE", [50]],
@@ -48,8 +48,8 @@ func test_the_shop_rows_and_prices() -> void:
 		if row[0] != "respec":
 			for c: int in row[3]:
 				kept += c
-	assert_eq(kept, 6170, "the fourteen rows that stay bought")
-	assert_near(float(Profile.EFFECTS["might"][1]), 0.04)
+	assert_eq(kept, 8420, "the fourteen rows that stay bought")
+	assert_near(float(Profile.EFFECTS["might"][1]), 0.20)
 	assert_eq(Profile.EFFECTS["redraw"], ["redraws", 1.0])
 	assert_eq(Profile.EFFECTS["banish"], ["banishes", 1.0])
 	assert_eq(Profile.EFFECTS["start_level"], ["start_level", 1.0])
@@ -74,13 +74,33 @@ func test_buy_spends_crystals_up_to_max() -> void:
 func test_runs_earn_crystals() -> void:
 	var p := Profile.new()
 	var earned: int = p.finish_run({"score": 12345, "seconds": 300.0, "kills": 600, "liches": 1})
-	assert_eq(earned, 10 + 2 + Profile.CRYSTAL_LICH)
+	assert_eq(earned, 15 + 2 + Profile.CRYSTAL_LICH, "five minutes (time_crystals), 600 kills and a Lich")
 	assert_eq(p.crystals, earned)
 	assert_eq(p.high_score, 12345)
 	p.finish_run({"score": 10, "seconds": 20.0})
 	assert_eq(p.high_score, 12345, "a worse run keeps the best score")
 	assert_eq(p.runs, 2)
 	assert_eq(p.wins, 0)
+
+
+## Rule c (docs/handoff.md, "Stage 5: the climb"): a run's seconds pay one crystal per CRYSTAL_SECONDS at its start and
+## one more per CRYSTAL_SECONDS for every CRYSTAL_RAMP s it has lasted, so a later minute pays more than an earlier one
+## and a run that goes twice as far pays more than twice as much: 5, 10 and 15 minutes pay 15, 40 and 75 (10, 20 and
+## 30 before the rule).
+func test_rule_c_later_minutes_pay_more() -> void:
+	assert_eq(Profile.time_crystals(0.0), 0)
+	assert_eq(Profile.time_crystals(-5.0), 0, "no time, no pay")
+	assert_eq([Profile.time_crystals(300.0), Profile.time_crystals(600.0), Profile.time_crystals(900.0)], [15, 40, 75])
+	var before := 0
+	var last := 0
+	for m: int in range(1, 26):
+		var paid := Profile.time_crystals(m * 60.0)
+		assert_true(paid - before >= last, "minute %d pays %d, minute %d paid %d" % [m, paid - before, m - 1, last])
+		last = paid - before
+		before = paid
+	assert_true(last >= 4 * int(60.0 / Profile.CRYSTAL_SECONDS), "minute 25 pays four times minute 1's (%d)" % last)
+	assert_true(Profile.crystals_for_run(600.0, 0, 0) > 2 * Profile.crystals_for_run(300.0, 0, 0), "twice as far, more than twice")
+	assert_eq(Profile.crystals_for_run(600.0, 500, 1, true), 40 + 2 + Profile.CRYSTAL_LICH + Profile.CRYSTAL_WIN)
 
 
 func test_a_won_run_pays_the_win_bonus_and_counts() -> void:

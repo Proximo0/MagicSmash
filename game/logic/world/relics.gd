@@ -4,8 +4,11 @@ extends RefCounted
 ## argument is the World. A wizard's relics live on her Player (`relics`: each one's strength by Loot.RELIC_*, her
 ## copies' RARITY_MUL added up, so a second copy adds to the first; the counters each keeps), a foe's stone and burn on
 ## the Enemy (World.ST_STONE, ST_BURNING in its status), HYDRA'S TOOTH's fangs in World.fangs. Every number is the
-## Tuning "Relics" group's; a hit is in "foe health" (WorldWaves._hp_scale: a goblin has 2), so it keeps pace with the
-## horde, and is hers (WorldEnemies._damage_enemy with her seat: her damage counts), credited to SRC_RELIC + the relic.
+## Tuning "Relics" group's; a hit is in "foe health" (WorldWaves._hp_scale: a goblin has 2) and is hers
+## (WorldEnemies._damage_enemy with her seat: her damage counts), credited to SRC_RELIC + the relic. On the horde a foe
+## health is the minute's she found her latest copy of the relic, grown tune.relic_hp_growth a minute since (unit): it
+## fells a plain foe of the minute it is found and falls behind the horde's enemy_hp_growth after. On a boss it is
+## tune.relic_boss_share of the boss's own full health (per_foe_health), whatever the minute.
 ##
 ## The hooks, one line each: WorldEnemies._kill_enemy (relic_kill), _damage_enemy (relic_hit), _update_enemy
 ## (stone_hold), WorldPlayers.hurt_player (relic_hurt), WorldDrops._update_pickups and _collect (obol_pull, relic_gold),
@@ -48,7 +51,8 @@ const GILT_ASIDE := Vector2(-18, -2)
 const GILT_POP := Vector2(0, 30)
 
 
-## A fang of HYDRA'S TOOTH in flight (World.fangs): where it is, its velocity, s left, its hit and the seat it serves.
+## A fang of HYDRA'S TOOTH in flight (World.fangs): where it is, its velocity, s left, its hit on the horde (a boss
+## takes its share instead: per_foe_health) and the seat it serves.
 class Fang:
 	var pos := Vector2.ZERO
 	var vel := Vector2.ZERO
@@ -62,15 +66,17 @@ static func credit_key(r: int) -> String:
 	return "relic_" + Loot.item_key(Loot.relic_index(r))
 
 
-## Wizard `p` takes relic row `idx` (a Loot index) at `tier`: its strength added to hers (a first copy, or more of it).
-## Not a relic row: nothing.
+## Wizard `p` takes relic row `idx` (a Loot index) at `tier`: its strength added to hers (a first copy, or more of it),
+## and its hits on the horde counted from this minute's foe health again (unit). Not a relic row: nothing.
 static func give(w: World, p: World.Player, idx: int, tier: int) -> void:
 	var r := Loot.relic_of(idx)
 	if r < 0:
 		return
 	if p.relics.is_empty():
 		p.relics.resize(Loot.RELIC_COUNT)
+		p.relic_wave.resize(Loot.RELIC_COUNT)
 	p.relics[r] += Loot.value(idx, clampi(tier, Loot.COMMON, Loot.ULTRA))
+	p.relic_wave[r] = w.wave
 	if r == Loot.RELIC_RAVEN and p.raven_dive < 0.0 and p.raven_t <= 0.0:
 		p.raven_t = w.tune.relic_raven_every # the raven comes and circles before its first dive
 	w.relics_on = true
@@ -88,6 +94,22 @@ static func wear(w: World, p: World.Player, idx: int, tier: int, cap: int = 0) -
 ## Wizard `p`'s strength in relic `r` (0: she holds none).
 static func power(p: World.Player, r: int) -> float:
 	return float(p.relics[r]) if r >= 0 and r < p.relics.size() else 0.0
+
+
+## One foe health of relic `r`'s hit on the horde for wizard `p`: the foe health of the minute she found her latest
+## copy of it, grown tune.relic_hp_growth a minute since (the horde's grows enemy_hp_growth: at or above it the relic
+## keeps pace, the minute's own foe health).
+static func unit(w: World, p: World.Player, r: int) -> float:
+	var since := maxi(0, w.wave - p.relic_wave[r]) if r >= 0 and r < p.relic_wave.size() else 0
+	return WorldWaves._hp_scale(w) * pow(minf(1.0, w.tune.relic_hp_growth / w.tune.enemy_hp_growth), since)
+
+
+## The damage one foe health of relic `r`'s hit does to foe `e` for wizard `p` (null: a seat that left): on a boss
+## tune.relic_boss_share of its own full health, on any other foe the relic's unit.
+static func per_foe_health(w: World, e: World.Enemy, p: World.Player, r: int) -> float:
+	if e.flags & Bestiary.F_BOSS:
+		return w.tune.relic_boss_share * e.maxhp
+	return unit(w, p, r) if p != null else WorldWaves._hp_scale(w)
 
 
 ## The highest tier whose one copy strength `pw` reaches (COMMON .. ULTRA), -1 for none: two COMMON copies are as
@@ -154,9 +176,10 @@ static func relic_kill(w: World, e: World.Enemy, p: World.Player) -> void:
 
 
 ## PROMETHEUS' COAL: a hit of `src` on foe `e` (WorldEnemies._damage_enemy) may set it burning: for relic_coal_secs,
-## at relic_coal_dps of foe health a second, a tick every relic_coal_tick s (relics_step). A hit that kills it sends
-## the spark to the nearest foe within relic_coal_leap of it instead (most hits kill early on). A spark on a burning
-## foe starts its seconds again. A relic's own hits (its burns too) light nothing.
+## at relic_coal_dps of foe health a second (per_foe_health as it is lit), a tick every relic_coal_tick s
+## (relics_step). A hit that kills it sends the spark to the nearest foe within relic_coal_leap of it instead (most
+## hits kill early on). A spark on a burning foe starts its seconds again. A relic's own hits (its burns too) light
+## nothing.
 static func relic_hit(w: World, e: World.Enemy, src: World.Player) -> void:
 	var pw := power(src, Loot.RELIC_COAL)
 	if pw <= 0.0 or _relic_source(w.stat_src):
@@ -171,7 +194,7 @@ static func relic_hit(w: World, e: World.Enemy, src: World.Player) -> void:
 		e = near[0]
 	var fresh := e.burn_t <= 0.0
 	e.burn_t = w.tune.relic_coal_secs
-	e.burn_dps = w.tune.relic_coal_dps * WorldWaves._hp_scale(w)
+	e.burn_dps = w.tune.relic_coal_dps * per_foe_health(w, e, src, Loot.RELIC_COAL)
 	e.burn_slot = src.slot
 	if not fresh:
 		return
@@ -288,8 +311,8 @@ static func hash_into(w: World, h: Array) -> void:
 	var rows: Array = []
 	for p: World.Player in w.players.values():
 		if not p.relics.is_empty():
-			rows.append([p.slot, p.relics, p.relic_shown, p.relic_kills, p.relic_strikes, p.relic_heal_kills, p.relic_gold,
-				p.raven_t, p.raven_dive, p.raven_foe.id if p.raven_foe != null else -1])
+			rows.append([p.slot, p.relics, p.relic_wave, p.relic_shown, p.relic_kills, p.relic_strikes, p.relic_heal_kills,
+				p.relic_gold, p.raven_t, p.raven_dive, p.raven_foe.id if p.raven_foe != null else -1])
 	for e: World.Enemy in w.enemies:
 		if e.stone_t > 0.0 or e.burn_t > 0.0:
 			rows.append([e.id, e.stone_t, e.stone_slot, e.burn_t, e.burn_dps, e.burn_tick, e.burn_slot])
@@ -328,12 +351,11 @@ static func _strike(w: World, p: World.Player) -> void:
 	if foes.is_empty():
 		return
 	p.relic_strikes -= 1
-	var dmg := w.tune.relic_mjolnir_dmg * WorldWaves._hp_scale(w)
 	var a := p.slot + _first(p, Loot.RELIC_MJOLNIR)
 	for k: int in range(foes.size()):
 		var e: World.Enemy = foes[k]
 		_show(w, e.pos, a if k == 0 else p.slot, Loot.RELIC_MJOLNIR, ACT, k)
-		_hit(w, e, dmg, p.slot, Loot.RELIC_MJOLNIR)
+		_hit(w, e, w.tune.relic_mjolnir_dmg * per_foe_health(w, e, p, Loot.RELIC_MJOLNIR), p.slot, Loot.RELIC_MJOLNIR)
 	w.record.use(credit_key(Loot.RELIC_MJOLNIR), p.slot)
 
 
@@ -353,8 +375,8 @@ static func _raven(w: World, p: World.Player, dt: float) -> void:
 			_show(w, p.pos, p.slot, Loot.RELIC_RAVEN, END, -1)
 			return
 		_show(w, foe.pos, p.slot, Loot.RELIC_RAVEN, END, foe.id)
-		_hit(w, foe, w.tune.relic_raven_dmg * power(p, Loot.RELIC_RAVEN) * WorldWaves._hp_scale(w), p.slot,
-			Loot.RELIC_RAVEN)
+		_hit(w, foe, w.tune.relic_raven_dmg * power(p, Loot.RELIC_RAVEN) * per_foe_health(w, foe, p, Loot.RELIC_RAVEN),
+			p.slot, Loot.RELIC_RAVEN)
 		w.record.use(credit_key(Loot.RELIC_RAVEN), p.slot)
 		return
 	if not p.alive:
@@ -378,7 +400,7 @@ static func _burst(w: World, e: World.Enemy, p: World.Player) -> void:
 	if n <= 0:
 		return
 	var turn := w.rng.randi() % FANG_TURNS
-	var dmg := w.tune.relic_hydra_dmg * WorldWaves._hp_scale(w)
+	var dmg := w.tune.relic_hydra_dmg * unit(w, p, Loot.RELIC_HYDRA)
 	for k: int in range(n):
 		var f := Fang.new()
 		f.pos = e.pos
@@ -408,7 +430,8 @@ static func _fly_fangs(w: World, dt: float) -> void:
 			if e.dead or WorldEnemies._faded(w, e) or e.pos.distance_to(f.pos) > e.r + FANG_HIT:
 				continue
 			_show(w, f.pos, f.slot, Loot.RELIC_HYDRA, END, e.id)
-			_hit(w, e, f.dmg, f.slot, Loot.RELIC_HYDRA)
+			_hit(w, e, w.tune.relic_hydra_dmg * w.tune.relic_boss_share * e.maxhp if e.flags & Bestiary.F_BOSS else f.dmg,
+				f.slot, Loot.RELIC_HYDRA)
 			f.life = 0.0
 			gone = true
 			break

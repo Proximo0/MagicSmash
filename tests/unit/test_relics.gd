@@ -151,10 +151,10 @@ func test_strength_by_tier_and_copies() -> void:
 	var t := Tuning.new()
 	assert_eq(Loot.relic_words(Loot.RELIC_MJOLNIR, 1.0, t), "2 BOLTS")
 	assert_eq(Loot.relic_words(Loot.RELIC_MJOLNIR, 3.0, t), "6 BOLTS")
-	assert_eq(Loot.relic_words(Loot.RELIC_ANUBIS, 2.0, t), "HEAL EVERY 20")
+	assert_eq(Loot.relic_words(Loot.RELIC_ANUBIS, 2.0, t), "HEAL EVERY 40")
 	assert_eq(Loot.relic_words(Loot.RELIC_OBOL, 1.5, t), "NOVA/100 GOLD")
 	assert_eq(Loot.relic_words(Loot.RELIC_FLEECE, 5.0, t), "100% 2ND CHEST")
-	assert_eq(Loot.armor_words(_idx("coal"), Loot.RARE), "30% IGNITE")
+	assert_eq(Loot.armor_words(_idx("coal"), Loot.RARE), "15% IGNITE")
 	for i: int in range(KEYS.size()):
 		for tier: int in range(Loot.COMMON, Loot.LEGENDARY + 1):
 			var words := Loot.armor_words(_idx(KEYS[i]), tier)
@@ -333,7 +333,7 @@ func test_anubis_heals_a_heart() -> void:
 	var p: World.Player = w.players[0]
 	WorldRelics.give(w, p, _idx("anubis"), Loot.EPIC)
 	var every := Loot.relic_kills_per_heart(2.0, w.tune)
-	assert_eq(every, 20)
+	assert_eq(every, 40)
 	p.hp = p.max_hp - 2
 	w.take_events()
 	_kills(w, p, every - 1)
@@ -455,6 +455,89 @@ func test_a_chest_gives_its_relic() -> void:
 	WorldDrops._chest_item(w, p, _idx("raven"), Loot.LEGENDARY)
 	assert_near(WorldRelics.power(p, Loot.RELIC_RAVEN), 3.0)
 	assert_eq(w.record.finds_of(0), [[_idx("raven"), Loot.LEGENDARY]])
+
+
+# ------------------------------------------------ the climb's two rules --
+
+## Rule a (docs/handoff.md, "Stage 5: the climb"): a relic's hit on a boss counts in the boss's own health,
+## relic_boss_share of its full health for each foe health the hit is worth, whatever the minute: a bolt of MJOLNIR
+## SHARD takes the same share at minute 2 and at minute 14, where a foe of the horde has grown enemy_hp_growth^12 times.
+func test_rule_a_a_relic_hit_on_a_boss_is_a_share_of_its_own_health() -> void:
+	for minute: int in [2, 14]:
+		var w := _world()
+		w.wave = minute
+		var p: World.Player = w.players[0]
+		WorldRelics.give(w, p, _idx("mjolnir"), Loot.COMMON)
+		var boss := _foe(w, p.pos + Vector2(30, 0), 20000.0, World.LICH)
+		_kills(w, p, int(w.tune.relic_mjolnir_kills))
+		_step(w)
+		var share := w.tune.relic_mjolnir_dmg * w.tune.relic_boss_share
+		assert_true(share > 0.0 and share < 0.05, "a bolt takes a small share: %.4f" % share)
+		assert_near(boss.hp, 20000.0 * (1.0 - share), 0.01, "minute %d: one bolt, %.2f%% of its health" % [minute, 100.0 * share])
+		assert_true(w.tune.relic_mjolnir_dmg * WorldWaves._hp_scale(w) != 20000.0 * share, "not the horde's foe health")
+
+
+## Rule a for the other three relics that strike: the raven's dive, a fang of HYDRA'S TOOTH and PROMETHEUS' COAL's burn
+## each take their foe health times relic_boss_share of a boss's full health.
+func test_rule_a_the_raven_a_fang_and_a_burn_on_a_boss() -> void:
+	var w := _world()
+	w.wave = 12
+	var p: World.Player = w.players[0]
+	WorldRelics.give(w, p, _idx("raven"), Loot.EPIC)
+	var boss := _foe(w, p.pos + Vector2(40, 10), 30000.0, World.LICH)
+	_step(w, int(w.tune.relic_raven_every / DT) + int(w.tune.relic_raven_flight / DT) + 3)
+	var dive := w.tune.relic_raven_dmg * 2.0 * w.tune.relic_boss_share * 30000.0
+	assert_near(boss.hp, 30000.0 - dive, 0.01, "an EPIC raven's dive")
+	var q := _world()
+	q.wave = 12
+	var r: World.Player = q.players[0]
+	q.tune.relic_hydra_chance = 1.0
+	WorldRelics.give(q, r, _idx("hydra"), Loot.COMMON)
+	var victim := _foe(q, Vector2(300, 120), 1.0)
+	var big := _foe(q, victim.pos + Vector2(30, 0), 30000.0, World.LICH)
+	WorldEnemies._kill_enemy(q, victim, 0)
+	q.fangs.resize(1)
+	(q.fangs[0] as WorldRelics.Fang).vel = Vector2(q.tune.relic_hydra_speed, 0)
+	_step(q, int(q.tune.relic_hydra_life / DT) + 2)
+	assert_near(big.hp, 30000.0 - q.tune.relic_hydra_dmg * q.tune.relic_boss_share * 30000.0, 0.01, "a fang")
+	var c := _world()
+	c.wave = 12
+	var s: World.Player = c.players[0]
+	c.tune.relic_coal_chance = 1.0
+	WorldRelics.give(c, s, _idx("coal"), Loot.COMMON)
+	var lit := _foe(c, s.pos + Vector2(60, 0), 30000.0, World.LICH)
+	WorldEnemies._damage_enemy(c, lit, 1.0, 0, Vector2.ZERO)
+	assert_near(lit.burn_dps, c.tune.relic_coal_dps * c.tune.relic_boss_share * 30000.0, 0.001, "a burn a second")
+
+
+## Rule b: a relic's hit on the horde is in the foe health of the minute she found it (her latest copy), grown by
+## relic_hp_growth a minute since, while the horde's grows by enemy_hp_growth: found at minute 3, a bolt fells a goblin
+## of minute 3; at minute 9 it fells no goblin of minute 9; a copy found at minute 9 strikes in minute 9's foe health.
+func test_rule_b_a_relic_strikes_in_the_foe_health_of_the_minute_she_found_it() -> void:
+	var w := _world()
+	var p: World.Player = w.players[0]
+	var goblin: float = Bestiary.KINDS[World.GOBLIN][Bestiary.K_HP]
+	w.wave = 3
+	WorldRelics.give(w, p, _idx("mjolnir"), Loot.COMMON)
+	var at3 := WorldWaves._hp_scale(w)
+	var first := _foe(w, p.pos + Vector2(30, 0), goblin * at3)
+	_kills(w, p, int(w.tune.relic_mjolnir_kills))
+	_step(w)
+	assert_true(first.dead, "found at minute 3, a bolt fells a goblin of minute 3")
+	w.enemies = w.enemies.filter(func(e: World.Enemy) -> bool: return not e.dead)
+	w.wave = 9
+	var bolt := w.tune.relic_mjolnir_dmg * at3 * pow(w.tune.relic_hp_growth, 6)
+	assert_true(w.tune.relic_hp_growth < w.tune.enemy_hp_growth, "the relic's grows slower than the horde's")
+	assert_true(bolt < goblin * WorldWaves._hp_scale(w), "minute 9: a goblin of the minute outlives a bolt")
+	var later := _foe(w, p.pos + Vector2(30, 0), 1000.0)
+	_kills(w, p, int(w.tune.relic_mjolnir_kills))
+	_step(w)
+	assert_near(later.hp, 1000.0 - bolt, 0.01, "minute 3's foe health, grown relic_hp_growth a minute")
+	WorldRelics.give(w, p, _idx("mjolnir"), Loot.COMMON)
+	_kills(w, p, int(w.tune.relic_mjolnir_kills))
+	_step(w)
+	assert_near(later.hp, 1000.0 - bolt - w.tune.relic_mjolnir_dmg * WorldWaves._hp_scale(w), 0.01,
+		"a copy found at minute 9: minute 9's foe health")
 
 
 # ------------------------------------------------------------- the satchel --

@@ -95,18 +95,18 @@ func test_the_cursor_moves_between_shelves_and_things() -> void:
 # ----------------------------------------------------------------------- a buy --
 
 func test_a_buy_pays_and_levels() -> void:
-	var p := _profile(100)
+	var p := _profile(200)
 	var s := _shop(p)
 	var i := _index_of("vigor")
-	assert_eq(s.price(i), 40)
+	assert_eq(s.price(i), 150)
 	assert_eq(s.why(i), "")
 	assert_true(s.buy(i))
-	assert_eq(p.crystals, 60)
+	assert_eq(p.crystals, 50)
 	assert_eq(p.level("vigor"), 1)
-	assert_eq(s.price(i), 160)
+	assert_eq(s.price(i), 350)
 	assert_false(s.buy(i), "too dear")
 	assert_eq(s.refusal(i), "NOT ENOUGH CRYSTALS")
-	assert_eq(p.crystals, 60, "nothing paid for a refusal")
+	assert_eq(p.crystals, 50, "nothing paid for a refusal")
 
 
 func test_max_and_a_gate_are_said_in_words() -> void:
@@ -135,7 +135,7 @@ func test_a_deck_is_bought_once() -> void:
 
 
 func test_the_next_level_words() -> void:
-	assert_eq(Shop.level_words("might", 2), "+8% DAMAGE")
+	assert_eq(Shop.level_words("might", 2), "+40% DAMAGE")
 	assert_eq(Shop.level_words("vigor", 1), "+1 HEART")
 	assert_eq(Shop.level_words("vigor", 2), "+2 HEARTS")
 	assert_eq(Shop.level_words("start_level", 1), "THE PARTY STARTS AT LEVEL 2")

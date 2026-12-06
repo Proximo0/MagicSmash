@@ -29,13 +29,19 @@ func test_different_seed_different_run() -> void:
 	assert_true(a.state_hash() != b.state_hash(), "seeds 7 and 8 gave the same run")
 
 
+## The horde's budget starts small (tune.horde_rate_base) and grows each second (horde_rate_per_min), so the first
+## group comes some seconds into the fight, well inside its first half minute.
 func test_first_wave_spawns_after_intro() -> void:
 	var w := World.new([0], 3)
 	assert_eq(w.phase, World.PH_INTRO)
 	for _i: int in range(60 * 6):
 		w.step(DT, {})
 	assert_eq(w.phase, World.PH_FIGHT)
-	assert_true(w.enemies.size() > 0, "no enemies 6 s into wave 1")
+	var steps := 0
+	while w.enemies.is_empty() and steps < 60 * 24:
+		w.step(DT, {})
+		steps += 1
+	assert_true(w.enemies.size() > 0, "no enemies 30 s into wave 1")
 
 
 func test_player_stays_inside_arena() -> void:
@@ -101,6 +107,10 @@ func test_world_keeps_running_while_wizards_hold_cards() -> void:
 			_player(w, s).invuln = 99999.0
 		for _i: int in range(60 * 12):
 			w.step(DT, {})
+		var steps := 0
+		while w.enemies.is_empty() and steps < 60 * 30: # the first group comes inside the fight's first half minute
+			w.step(DT, {})
+			steps += 1
 		w.gain_xp(_player(w), w.xp_needed())
 		w.step(DT, {})
 		assert_true(w.is_picking(), "%d wizards: no cards were dealt" % slots.size())

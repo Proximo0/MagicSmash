@@ -51,12 +51,12 @@ func test_a_gated_level_cannot_be_bought() -> void:
 	assert_false(p.buy(i), "level 4 before the SEAL IV win")
 	assert_eq(p.closed_why(i), "WIN SEAL IV")
 	p.seal_best = 5
-	assert_eq(p.next_cost(i), 300)
+	assert_eq(p.next_cost(i), Profile.META[i][3][3])
 	assert_eq(p.closed_why(i), "")
 	assert_true(p.buy(i))
 	assert_true(p.buy(i))
 	assert_eq(p.closed_why(i), "MAX")
-	assert_near(float(p.bonuses()["damage"]), 0.20)
+	assert_near(float(p.bonuses()["damage"]), 5.0 * float(Profile.EFFECTS["might"][1]), 0.0001, "five levels")
 
 
 ## The shelf: the twelve rows of today, in order; every unbuilt row is off it and says NOT YET.

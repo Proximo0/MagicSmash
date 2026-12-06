@@ -376,4 +376,6 @@ func test_solo_run_is_pinned() -> void:
 ## Re-pinned when stage 5's spread job moved spell numbers (docs/handoff.md): of them only SPIRIT BLADES' level 1
 ## damage (1.2 to 2.0) reaches this stretch, through the blades an ORBIT lends at the spell's level 1; with that one
 ## number as it was the run still hashes 3054719383, the old pin.
-const SOLO_PIN := 482262970 # HEX, THE DEVIL, SPIRIT BLADES and their evolutions in the deck, and the ORBIT lending blades
+## Re-pinned when stage 5's climb job moved the horde's, the XP curve's and the relics' numbers (docs/handoff.md, "Stage
+## 5: the climb"); with the old numbers the run hashes 482262970.
+const SOLO_PIN := 3785331678 # HEX, THE DEVIL, SPIRIT BLADES and their evolutions in the deck, and the ORBIT lending blades

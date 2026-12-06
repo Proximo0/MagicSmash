@@ -21,12 +21,12 @@ const FIELDS: Array = [
 	["star_seek_height", 120.0, 20.0, 300.0, 5.0, "Casting", "THE STAR: her missiles seek only foes within this many px above or below the staff (the screen is 270 tall), so none dives at a foe the player cannot see."],
 	["star_seek_foes", 48.0, 4.0, 300.0, 4.0, "Casting", "THE STAR: the most foes one volley's search looks at for her missiles' foes (nearest rings first)."],
 	["horde_start_budget", 0.0, 0.0, 100.0, 1.0, "Spawning", "Spawn budget the horde starts with, so the first enemies come at once."],
-	["horde_rate_base", 1.5, 0.0, 40.0, 0.1, "Spawning", "Spawn budget earned per second at the start of a run (a goblin costs 1, an orc 9)."],
-	["horde_rate_per_min", 5.0, 0.0, 20.0, 0.1, "Spawning", "Spawn budget per second added for each minute survived."],
+	["horde_rate_base", 1.0, 0.0, 40.0, 0.1, "Spawning", "Spawn budget earned per second at the start of a run (a goblin costs 1, an orc 9)."],
+	["horde_rate_per_min", 4.0, 0.0, 20.0, 0.1, "Spawning", "Spawn budget per second added for each minute survived."],
 	["spawn_party_scale", 1.0, 0.0, 1.5, 0.05, "Spawning", "Extra budget per extra wizard: budget x (1 + this x (players - 1))."],
 	["down_spawn_weight", 1.0, 0.0, 1.0, 0.05, "Spawning", "How much a fallen wizard counts toward the party size the horde scales with (1 = a full wizard)."],
 	["apprentice_scale", 0.7, 0.0, 1.0, 0.05, "Spawning", "How much an apprentice (computer wizard) counts toward the party size the horde scales with."],
-	["horde_boss_mul", 0.35, 0.0, 1.0, 0.05, "Spawning", "Spawn budget multiplier while the Lich is alive."],
+	["horde_boss_mul", 1.0, 0.0, 1.0, 0.05, "Spawning", "Spawn budget multiplier while the Lich is alive."],
 	["rift_share", 0.6, 0.0, 1.0, 0.05, "Spawning", "Share of horde groups that open a rift in the arena instead of coming through a door."],
 	["rift_warning", 0.9, 0.2, 3.0, 0.05, "Spawning", "Seconds a rift's marker shows before its enemies appear."],
 	["leash_x", 440.0, 100.0, 700.0, 10.0, "Spawning", "Furthest two wizards may be apart across, px (they share one screen)."],
@@ -52,7 +52,7 @@ const FIELDS: Array = [
 	["urn_count", 5.0, 0.0, 20.0, 1.0, "Loot", "Urns standing along the arena walls; broken ones are replaced each minute."],
 	["urn_rare_chance", 0.03, 0.0, 0.5, 0.01, "Loot", "Chance an urn holds a rare chest."],
 	["floor_tomes", 0.0, 0.0, 1.0, 1.0, "Loot", "1 = spell tomes drop on the floor as before and there is no party tome; 0 (the default) = no floor tomes, the party tome drops instead (each Lich, party_tome_elite of elites, party_tome_urn of urns)."],
-	["party_tome_elite", 1.0, 0.0, 1.0, 0.05, "Loot", "Chance an elite drops a party tome (with floor_tomes 0; each Lich always drops one)."],
+	["party_tome_elite", 0.35, 0.0, 1.0, 0.05, "Loot", "Chance an elite drops a party tome (with floor_tomes 0; each Lich always drops one)."],
 	["party_tome_urn", 0.02, 0.0, 1.0, 0.01, "Loot", "Chance a broken urn holds a party tome (with floor_tomes 0)."],
 	["coin_drop_chance", 0.1, 0.0, 1.0, 0.01, "Loot", "Chance a kill (not an orc or a mage) drops a gold coin."],
 	["tome_drop_chance", 0.005, 0.0, 0.2, 0.001, "Loot", "Chance a kill (not an orc or a mage) drops a spell tome (grants or levels that spell)."],
@@ -76,24 +76,24 @@ const FIELDS: Array = [
 	["team_pay_time", 2.0, 0.2, 10.0, 0.1, "Shrines", "Seconds the wizards standing in a team shrine take to pay its whole price into the pot (when they never run dry)."],
 	["team_reel", 3.0, 0.5, 8.0, 0.1, "Shrines", "Seconds the team shrine's reel spins while everyone watches."],
 	["boss_every_min", 5.0, 1.0, 20.0, 1.0, "Spawning", "The Lich arrives at the start of every this-many-th minute."],
-	["boss_rest_mul", 1.8, 0.25, 5.0, 0.05, "Spawning", "Multiplier on the seconds the Lich and the Archlich drift between attacks."],
+	["boss_rest_mul", 0.5, 0.25, 5.0, 0.05, "Spawning", "Multiplier on the seconds the Lich and the Archlich drift between attacks."],
 	["run_minutes", 15.0, 1.0, 30.0, 1.0, "Run", "Minutes of horde before the Archlich, the final boss, comes. Slaying it wins the run."],
-	["final_hp_mul", 3.2, 1.0, 40.0, 0.5, "Run", "The Archlich has this many times the HP the Lich would have on that minute."],
+	["final_hp_mul", 20.0, 1.0, 40.0, 0.5, "Run", "The Archlich has this many times the HP the Lich would have on that minute."],
 	["victory_delay", 3.0, 0.5, 10.0, 0.5, "Run", "Seconds between the Archlich falling and the results screen."],
 	["enemy_hp_per_min", 0.0, 0.0, 0.5, 0.01, "Scaling", "Enemy HP growth per minute: HP x (1 + this x (minute - 1))."],
 	["enemy_speed_per_min", 0.05, 0.0, 0.1, 0.005, "Scaling", "Enemy speed growth per minute, up to enemy_speed_min_cap."],
 	["enemy_speed_min_cap", 12.0, 1.0, 60.0, 1.0, "Scaling", "Minute after which enemies stop getting faster."],
 	["boss_hp_per_player", 0.5, 0.0, 2.0, 0.05, "Scaling", "Lich HP growth per extra wizard."],
 	["boss_hp_per_cycle", 2.0, 0.0, 2.0, 0.05, "Scaling", "Lich HP growth each time it returns."],
-	["boss_hp_mul", 3.0, 0.1, 20.0, 0.1, "Scaling", "Multiplier on the Lich's (and so the Archlich's) HP."],
-	["enemy_hp_per_player", 0.3, 0.0, 2.0, 0.05, "Scaling", "Horde and elite HP growth per extra wizard: HP x (1 + this x (players - 1))."],
+	["boss_hp_mul", 4.0, 0.1, 20.0, 0.1, "Scaling", "Multiplier on the Lich's (and so the Archlich's) HP."],
+	["enemy_hp_per_player", 0.1, 0.0, 2.0, 0.05, "Scaling", "Horde and elite HP growth per extra wizard: HP x (1 + this x (players - 1))."],
 	["enemy_shot_cd_mul", 2.0, 0.25, 5.0, 0.05, "Scaling", "Multiplier on the seconds between a skeleton's arrows and a dark mage's volleys."],
 	["arrow_speed", 120.0, 40.0, 300.0, 5.0, "Scaling", "Speed of a skeleton's arrow, px/s."],
 	["enemy_speed_mul", 0.85, 0.3, 3.0, 0.05, "Scaling", "Multiplier on every enemy's walk speed (the Lich's too)."],
 	["mage_orb_speed", 85.0, 30.0, 300.0, 5.0, "Scaling", "Speed of a dark mage's orbs, px/s."],
 	["final_hp_per_player", -0.15, -0.3, 1.0, 0.01, "Scaling", "The Archlich's HP changes by this fraction per extra wizard, on top of boss_hp_per_player."],
-	["enemy_hp_growth", 1.20, 1.0, 1.5, 0.01, "Scaling", "Compound enemy HP growth per minute on top of enemy_hp_per_min: HP x this ^ (minute - 1)."],
-	["enemy_hp_mul", 0.70, 0.1, 10.0, 0.05, "Scaling", "Multiplier on every horde enemy's and elite's HP (not the Lich's: boss_hp_mul)."],
+	["enemy_hp_growth", 1.65, 1.0, 2.0, 0.01, "Scaling", "Compound enemy HP growth per minute on top of enemy_hp_per_min: HP x this ^ (minute - 1)."],
+	["enemy_hp_mul", 0.46, 0.1, 10.0, 0.05, "Scaling", "Multiplier on every horde enemy's and elite's HP (not the Lich's: boss_hp_mul)."],
 	["xp_first_level", 20.0, 1.0, 200.0, 1.0, "XP", "XP needed to go from level 1 to level 2."],
 	["xp_per_level", 55.0, 0.0, 200.0, 1.0, "XP", "Extra XP needed per level beyond the first (linear part)."],
 	["xp_growth", 1.04, 1.0, 1.5, 0.01, "XP", "Per-level multiplier on the XP needed (exponential part)."],
@@ -143,32 +143,36 @@ const FIELDS: Array = [
 	["ot_hold", 5.0, 1.0, 20.0, 0.5, "Overtime", "Seconds THE TOWER HOLDS stands on screen before the results."],
 	# The relics (docs/content_list.md § 55, WorldRelics). A relic's strength is the sum of RARITY_MUL over her copies of
 	# it (a COMMON one 1, a RARE 1.5, an EPIC 2, a LEGENDARY 3, an ULTRA RARE 5); "foe health" is the minute's
-	# (WorldWaves._hp_scale: a goblin has 2 of it), so a relic's hits keep pace with the horde.
-	["relic_mjolnir_kills", 12.0, 1.0, 100.0, 1.0, "Relics", "MJOLNIR SHARD: kills a wizard makes for each strike of lightning."],
+	# (WorldWaves._hp_scale: a goblin has 2 of it) she found her latest copy in, grown relic_hp_growth a minute since
+	# (WorldRelics.unit), so a hit fells a foe of its minute and falls behind the horde after; on a boss each foe health
+	# is relic_boss_share of its full health (WorldRelics.per_foe_health).
+	["relic_mjolnir_kills", 24.0, 1.0, 100.0, 1.0, "Relics", "MJOLNIR SHARD: kills a wizard makes for each strike of lightning."],
 	["relic_mjolnir_bolts", 2.0, 0.5, 10.0, 0.5, "Relics", "MJOLNIR SHARD: bolts a strike sends for each point of strength (rounded, at least 1)."],
 	["relic_mjolnir_dmg", 6.0, 0.0, 50.0, 0.5, "Relics", "MJOLNIR SHARD: a bolt's damage, in foe health."],
 	["relic_mjolnir_reach", 150.0, 20.0, 400.0, 10.0, "Relics", "MJOLNIR SHARD: the bolts strike the nearest foes within this many px of her."],
 	["relic_medusa_r", 64.0, 8.0, 200.0, 4.0, "Relics", "MEDUSA'S GAZE: foes within this many px of her turn to stone when she loses a heart."],
 	["relic_medusa_secs", 3.0, 0.5, 20.0, 0.5, "Relics", "MEDUSA'S GAZE: seconds a foe stays stone for each point of strength (a boss is only slowed so long)."],
-	["relic_coal_chance", 0.2, 0.0, 1.0, 0.05, "Relics", "PROMETHEUS' COAL: chance a hit of hers sets a foe burning, for each point of strength (at most 1)."],
+	["relic_coal_chance", 0.1, 0.0, 1.0, 0.05, "Relics", "PROMETHEUS' COAL: chance a hit of hers sets a foe burning, for each point of strength (at most 1)."],
 	["relic_coal_secs", 3.0, 0.5, 20.0, 0.5, "Relics", "PROMETHEUS' COAL: seconds a burn lasts (another spark on a burning foe starts it again)."],
 	["relic_coal_dps", 0.8, 0.0, 10.0, 0.1, "Relics", "PROMETHEUS' COAL: a burn's damage a second, in foe health."],
 	["relic_coal_tick", 0.5, 0.1, 2.0, 0.05, "Relics", "PROMETHEUS' COAL: seconds between a burn's ticks."],
 	["relic_coal_leap", 28.0, 0.0, 80.0, 2.0, "Relics", "PROMETHEUS' COAL: a killing hit's spark leaps to the nearest foe this near the one that fell, px."],
-	["relic_raven_every", 1.2, 0.2, 10.0, 0.1, "Relics", "HUGINN'S FEATHER: seconds between the raven's dives."],
+	["relic_raven_every", 2.4, 0.2, 10.0, 0.1, "Relics", "HUGINN'S FEATHER: seconds between the raven's dives."],
 	["relic_raven_reach", 120.0, 20.0, 400.0, 10.0, "Relics", "HUGINN'S FEATHER: the raven dives at the nearest foe within this many px of her."],
 	["relic_raven_dmg", 3.0, 0.0, 50.0, 0.5, "Relics", "HUGINN'S FEATHER: a dive's damage for each point of strength, in foe health."],
 	["relic_raven_flight", 0.15, 0.05, 1.0, 0.05, "Relics", "HUGINN'S FEATHER: seconds a dive takes to reach its foe (the hit lands then)."],
-	["relic_anubis_kills", 40.0, 1.0, 200.0, 1.0, "Relics", "ANUBIS' SCALES: kills for each heart healed, divided by her strength (rounded, at least 1)."],
+	["relic_anubis_kills", 80.0, 1.0, 200.0, 1.0, "Relics", "ANUBIS' SCALES: kills for each heart healed, divided by her strength (rounded, at least 1)."],
 	["relic_obol_reach", 2.0, 1.0, 5.0, 0.25, "Relics", "CHARON'S OBOL: coins and gems fly to her from this many times her XP magnet's reach."],
 	["relic_obol_gold", 150.0, 10.0, 1000.0, 10.0, "Relics", "CHARON'S OBOL: gold she picks up for each nova charge, divided by her strength."],
-	["relic_hydra_chance", 0.15, 0.0, 1.0, 0.05, "Relics", "HYDRA'S TOOTH: chance a foe she kills bursts into fangs, for each point of strength (at most 1)."],
+	["relic_hydra_chance", 0.075, 0.0, 1.0, 0.05, "Relics", "HYDRA'S TOOTH: chance a foe she kills bursts into fangs, for each point of strength (at most 1)."],
 	["relic_hydra_fangs", 3.0, 1.0, 8.0, 1.0, "Relics", "HYDRA'S TOOTH: fangs a burst throws, evenly round."],
 	["relic_hydra_dmg", 3.0, 0.0, 50.0, 0.5, "Relics", "HYDRA'S TOOTH: a fang's damage, in foe health."],
 	["relic_hydra_speed", 220.0, 40.0, 600.0, 10.0, "Relics", "HYDRA'S TOOTH: a fang's speed, px/s."],
 	["relic_hydra_life", 0.6, 0.1, 3.0, 0.05, "Relics", "HYDRA'S TOOTH: seconds a fang flies before it falls."],
-	["relic_hydra_cap", 32.0, 3.0, 400.0, 1.0, "Relics", "HYDRA'S TOOTH: fangs in flight at most, over every wizard: a burst past it throws only what is left, so a chain of kills cannot grow without end."],
+	["relic_hydra_cap", 16.0, 3.0, 400.0, 1.0, "Relics", "HYDRA'S TOOTH: fangs in flight at most, over every wizard: a burst past it throws only what is left, so a chain of kills cannot grow without end."],
 	["relic_fleece_chance", 0.25, 0.0, 1.0, 0.05, "Relics", "GOLDEN FLEECE: chance an elite she slays drops a gilded chest, for each point of strength (at most 1: an ULTRA RARE fleece always)."],
+	["relic_hp_growth", 1.0, 1.0, 2.0, 0.01, "Relics", "A relic's foe health on the horde is the minute's she found it (her latest copy), times this each minute since (the horde's grows enemy_hp_growth a minute; at or above it, a relic keeps pace)."],
+	["relic_boss_share", 0.0006, 0.0, 0.05, 0.0001, "Relics", "A relic's hit on a boss takes this share of the boss's full health for each foe health it is worth, whatever the minute."],
 ]
 
 static var _shared: Tuning = null
@@ -218,6 +222,8 @@ var relic_hydra_speed: float
 var relic_hydra_life: float
 var relic_hydra_cap: float
 var relic_fleece_chance: float
+var relic_hp_growth: float
+var relic_boss_share: float
 var horde_boss_mul: float
 var rift_share: float
 var rift_warning: float
