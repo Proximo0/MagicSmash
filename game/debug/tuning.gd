@@ -80,10 +80,12 @@ const FIELDS: Array = [
 	["run_minutes", 15.0, 1.0, 30.0, 1.0, "Run", "Minutes of horde before the Archlich, the final boss, comes. Slaying it wins the run."],
 	["final_hp_mul", 20.0, 1.0, 40.0, 0.5, "Run", "The Archlich has this many times the HP the Lich would have on that minute."],
 	["victory_delay", 3.0, 0.5, 10.0, 0.5, "Run", "Seconds between the Archlich falling and the results screen."],
+	["boss_room_share", 0.0035, 0.0, 0.05, 0.0005, "Run", "The boss rule: a hit on a boss she did not cast (her relics' hits, the raven's dives and COAL's burns included, and JUSTICE's bursts) takes at most this share of the boss's full health a second; the boss's room for such hits holds boss_room_secs seconds' worth and fills again that fast (WorldEnemies.uncast_room). Her spells are not held."],
+	["boss_room_secs", 20.0, 1.0, 60.0, 1.0, "Run", "The boss rule: seconds of boss_room_share a boss's room holds (full when first met), so a lump of such hits after a lull lands whole and only a stream past the share a second is held (WorldEnemies.uncast_room)."],
 	["enemy_hp_per_min", 0.0, 0.0, 0.5, 0.01, "Scaling", "Enemy HP growth per minute: HP x (1 + this x (minute - 1))."],
 	["enemy_speed_per_min", 0.05, 0.0, 0.1, 0.005, "Scaling", "Enemy speed growth per minute, up to enemy_speed_min_cap."],
 	["enemy_speed_min_cap", 12.0, 1.0, 60.0, 1.0, "Scaling", "Minute after which enemies stop getting faster."],
-	["boss_hp_per_player", 0.1, 0.0, 2.0, 0.05, "Scaling", "Boss HP growth per extra wizard: the act bosses' and the Lich's (so the Archlich's), Bosses.PARTY_HP; past the second wizard enemy_hp_past_two more."],
+	["boss_hp_per_player", 0.0, 0.0, 2.0, 0.05, "Scaling", "Boss HP growth per extra wizard: the act bosses' and the Lich's (so the Archlich's), Bosses.PARTY_HP; past the second wizard enemy_hp_past_two more."],
 	["boss_hp_per_cycle", 2.0, 0.0, 2.0, 0.05, "Scaling", "Lich HP growth each time it returns."],
 	["boss_hp_mul", 4.0, 0.1, 20.0, 0.1, "Scaling", "Multiplier on the Lich's (and so the Archlich's) HP."],
 	["enemy_hp_per_player", 0.1, 0.0, 2.0, 0.05, "Scaling", "Horde and elite HP growth per extra wizard: HP x (1 + this x (players - 1))."],
@@ -155,11 +157,11 @@ const FIELDS: Array = [
 	["relic_medusa_r", 64.0, 8.0, 200.0, 4.0, "Relics", "MEDUSA'S GAZE: foes within this many px of her turn to stone when she loses a heart."],
 	["relic_medusa_secs", 3.0, 0.5, 20.0, 0.5, "Relics", "MEDUSA'S GAZE: seconds a foe stays stone for each point of strength (a boss is only slowed so long)."],
 	["relic_coal_chance", 0.1, 0.0, 1.0, 0.05, "Relics", "PROMETHEUS' COAL: chance a hit of hers sets a foe burning, for each point of strength (at most 1)."],
-	["relic_coal_secs", 3.0, 0.5, 20.0, 0.5, "Relics", "PROMETHEUS' COAL: seconds a burn lasts (another spark on a burning foe starts it again)."],
-	["relic_coal_dps", 0.8, 0.0, 10.0, 0.1, "Relics", "PROMETHEUS' COAL: a burn's damage a second, in foe health."],
+	["relic_coal_secs", 1.5, 0.5, 20.0, 0.5, "Relics", "PROMETHEUS' COAL: seconds a burn lasts (another spark on a burning foe starts it again)."],
+	["relic_coal_dps", 0.2, 0.0, 10.0, 0.1, "Relics", "PROMETHEUS' COAL: a burn's damage a second, in foe health."],
 	["relic_coal_tick", 0.5, 0.1, 2.0, 0.05, "Relics", "PROMETHEUS' COAL: seconds between a burn's ticks."],
 	["relic_coal_leap", 28.0, 0.0, 80.0, 2.0, "Relics", "PROMETHEUS' COAL: a killing hit's spark leaps to the nearest foe this near the one that fell, px."],
-	["relic_raven_every", 2.4, 0.2, 10.0, 0.1, "Relics", "HUGINN'S FEATHER: seconds between the raven's dives."],
+	["relic_raven_every", 1.2, 0.2, 10.0, 0.1, "Relics", "HUGINN'S FEATHER: seconds between the raven's dives."],
 	["relic_raven_reach", 120.0, 20.0, 400.0, 10.0, "Relics", "HUGINN'S FEATHER: the raven dives at the nearest foe within this many px of her."],
 	["relic_raven_dmg", 3.0, 0.0, 50.0, 0.5, "Relics", "HUGINN'S FEATHER: a dive's damage for each point of strength, in foe health."],
 	["relic_raven_flight", 0.15, 0.05, 1.0, 0.05, "Relics", "HUGINN'S FEATHER: seconds a dive takes to reach its foe (the hit lands then)."],
@@ -280,6 +282,8 @@ var boss_rest_mul: float
 var run_minutes: float
 var final_hp_mul: float
 var victory_delay: float
+var boss_room_share: float
+var boss_room_secs: float
 var enemy_hp_per_min: float
 var enemy_speed_per_min: float
 var enemy_speed_min_cap: float

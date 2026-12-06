@@ -153,6 +153,10 @@ class Enemy:
 	var burn_dps := 0.0
 	var burn_tick := 0.0
 	var burn_slot := -1
+	## The boss rule (WorldEnemies.uncast_room), a boss's only: the health that hits she did not cast may still take
+	## from it, and the World.time it was last counted (-1: never, a full room).
+	var uncast_left := 0.0
+	var uncast_t := -1.0
 
 class Shot:
 	var pos := Vector2.ZERO

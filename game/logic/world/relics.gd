@@ -8,7 +8,8 @@ extends RefCounted
 ## (WorldEnemies._damage_enemy with her seat: her damage counts), credited to SRC_RELIC + the relic. On the horde a foe
 ## health is the minute's she found her latest copy of the relic, grown tune.relic_hp_growth a minute since (unit): it
 ## fells a plain foe of the minute it is found and falls behind the horde's enemy_hp_growth after. On a boss it is
-## tune.relic_boss_share of the boss's own full health (per_foe_health), whatever the minute.
+## tune.relic_boss_share of the boss's own full health (per_foe_health), whatever the minute, taken within the boss's
+## room for hits she did not cast (WorldEnemies.uncast_room, the boss rule).
 ##
 ## The hooks, one line each: WorldEnemies._kill_enemy (relic_kill), _damage_enemy (relic_hit), _update_enemy
 ## (stone_hold), WorldPlayers.hurt_player (relic_hurt), WorldDrops._update_pickups and _collect (obol_pull, relic_gold),
@@ -465,11 +466,12 @@ static func _burn(w: World, dt: float) -> void:
 # ================================================================== HELPERS ===
 
 ## A relic's hit on foe `e` for seat `slot`: `dmg` through WorldEnemies._damage_enemy (sure: no facing or shield turns
-## it), credited to Results.SRC_RELIC + `r` (World.stat_src put back after: it may land inside another's loop).
+## it), credited to Results.SRC_RELIC + `r` (World.stat_src put back after: it may land inside another's loop). She
+## did not cast it, so a boss takes it within its room for such hits (WorldEnemies.uncast_room, the boss rule).
 static func _hit(w: World, e: World.Enemy, dmg: float, slot: int, r: int) -> void:
 	var was := w.stat_src
 	w.stat_src = Results.SRC_RELIC + r
-	WorldEnemies._damage_enemy(w, e, dmg, slot, Vector2.ZERO, true)
+	WorldEnemies._damage_enemy(w, e, dmg, slot, Vector2.ZERO, true, true)
 	w.stat_src = was
 
 
