@@ -52,3 +52,4 @@
 2026-12-04T23:08Z ubuntu 23bf2bf JOB checks FAIL  
 2026-12-04T23:33Z ubuntu ce3505d JOB checks FAIL JOB boss FAIL seed7=WON@15:58 seed21=WON@16:07 seed33=WON@15:26 seed101=WON@15:36 seed102=BROKEN(SCRIPT ERROR: Parse Error: Identifier "Daily" not declared in the current scope.)  
 2026-12-05T00:33Z ubuntu queue 2026-12-05T00:33:07Z FAIL id=261128000023-2491 kind=shell secs=3091 wandsrun key=cb9d80dbbd17 seed=186799 wizards=4: timed out after 1800 s; rerun: godot --headless --path . -s tools/full_run.gd -- --wizards=4 --seed=186799 
+2026-12-06T07:48Z ubuntu queue 2026-12-06T07:48:19Z FAIL id=261128000026-9154 kind=shell secs=6900 wandscareer key=6e27686fc527 seed=918733 timed out after 6900 s: casual:mage career 1: boss1 r1/8m  arch r10/90m  win r18/203m  urn r8/60m  runs 18  unfinished 0  min 203  crystals 2392 
