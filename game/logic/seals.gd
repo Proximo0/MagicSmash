@@ -27,7 +27,7 @@ const BASE := {
 }
 
 ## APPRENTICE and ARCHMAGE: their own scalars (docs/content_list.md § 43).
-const APPRENTICE := {"hp": 0.75, "boss": 0.7, "hearts": 2, "potions": 2.0, "ultra": false}
+const APPRENTICE := {"hp": 0.2, "boss": 0.1, "hearts": 4, "potions": 2.0, "ultra": false}
 const ARCHMAGE := {"hp": 1.20, "boss": 1.25}
 ## What each Seal adds on top of the step below it.
 const PER_SEAL := {"hp": 0.08, "horde": 0.05, "boss": 0.10}

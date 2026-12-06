@@ -17,15 +17,15 @@ const MAX_HEROES := 8
 ## level. Effects per level are in EFFECTS. Append new unlocks at the end; keys are what the save file stores.
 ## A CLEAN SLATE (`respec`) is bought each time and never gains a level (clean_slate).
 const META: Array = [
-	["vigor", "WARDED ROBES", "+1 HEART", [40, 160]],
-	["might", "RUNED STAFF", "+4% DAMAGE", [30, 70, 150, 300, 600]],
+	["vigor", "WARDED ROBES", "+1 HEART", [150, 350]],
+	["might", "RUNED STAFF", "+20% DAMAGE", [150, 200, 250, 700, 1100]],
 	["wisdom", "FORBIDDEN LORE", "+6% XP", [30, 80, 200]],
 	["fortune", "MIDAS' PURSE", "+15% GOLD", [20, 60, 150]],
-	["novas", "BOTTLED STAR", "+1 NOVA", [40, 140]],
+	["novas", "BOTTLED STAR", "+1 NOVA", [100, 300]],
 	["luck", "FOUR-LEAF RUNE", "LUCKIER CHESTS", [80, 240]],
 	["redraw", "THE SECOND GLANCE", "+1 REDRAW EACH RUN", [60, 220]],
 	["banish", "THE BLACK RIBBON", "+1 BANISH EACH RUN", [60, 220]],
-	["start_level", "THE HEAD START", "THE PARTY STARTS A LEVEL UP", [120, 400]],
+	["start_level", "THE HEAD START", "THE PARTY STARTS A LEVEL UP", [300, 700]],
 	["satchel", "THE SATCHEL", "+1 POCKET FOR EVERY HERO", [300, 900]],
 	["favour", "THE READER'S FAVOUR", "DEAL THE READING AGAIN, THEN 4", [250, 750]],
 	["respec", "A CLEAN SLATE", "HER STAT POINTS BACK TO SPEND", [50]],
@@ -39,7 +39,7 @@ const RESPEC := "respec"
 ## effect (THE SATCHEL's pockets live on the heroes: pocket_count; the decks open content: OPENS).
 const EFFECTS := {
 	"vigor": ["hearts", 1.0],
-	"might": ["damage", 0.04],
+	"might": ["damage", 0.20],
 	"wisdom": ["xp", 0.06],
 	"fortune": ["gold", 0.15],
 	"novas": ["novas", 1.0],
@@ -130,9 +130,12 @@ const OPENS: Array = [
 ## The catalog kinds the unlock track can lock (locked_rows).
 const LOCKABLE_KINDS: Array[int] = [Upgrades.SPELL, Upgrades.PASSIVE, Upgrades.INSTANT, Upgrades.EVOLUTION]
 
-## Crystals a run pays: one per CRYSTAL_SECONDS survived, one per CRYSTAL_KILLS kills, CRYSTAL_LICH per Lich slain
-## (the Archlich counts as one) and CRYSTAL_WIN for a won run.
+## Crystals a run pays: for its time one per CRYSTAL_SECONDS at the start, one more per CRYSTAL_SECONDS for every
+## CRYSTAL_RAMP s it has lasted (time_crystals: a later minute pays more, so a run that goes further pays clearly
+## more), one per CRYSTAL_KILLS kills, CRYSTAL_LICH per Lich slain (the Archlich counts as one) and CRYSTAL_WIN for a
+## won run. Overtime's time pays the flat one per CRYSTAL_SECONDS (finish_overtime).
 const CRYSTAL_SECONDS := 30.0
+const CRYSTAL_RAMP := 300.0
 const CRYSTAL_KILLS := 250
 const CRYSTAL_LICH := 10
 const CRYSTAL_WIN := 25
@@ -741,7 +744,14 @@ func unsocket(s: int) -> void:
 
 ## `mul` (Seals.crystal_mul) scales only the Lich and win bounties, so losing fast at a high step pays nothing extra.
 static func crystals_for_run(seconds: float, kills: int, liches: int, won: bool = false, mul: float = 1.0) -> int:
-	return int(seconds / CRYSTAL_SECONDS) + kills / CRYSTAL_KILLS + bounty(liches, won, mul)
+	return time_crystals(seconds) + kills / CRYSTAL_KILLS + bounty(liches, won, mul)
+
+
+## The crystals `seconds` of a run pay: the rate is one per CRYSTAL_SECONDS at the start and grows by one per
+## CRYSTAL_SECONDS every CRYSTAL_RAMP s (its integral, rounded down), so 5, 10 and 15 minutes pay 15, 40 and 75.
+static func time_crystals(seconds: float) -> int:
+	var s := maxf(0.0, seconds)
+	return int(s / CRYSTAL_SECONDS * (1.0 + s / (2.0 * CRYSTAL_RAMP)))
 
 
 ## The Lich and win bounties at a step's multiplier, rounded.
@@ -882,9 +892,9 @@ func daily_best_on(day: String) -> int:
 
 
 ## Overtime's part of a won run, booked once it ends (ArenaOvertime.book_overtime; the win itself was booked as it
-## began): `ot` holds seconds and kills (Overtime's own), seal, score (the run's final) and daily. Time and kills pay
-## crystals as any run's do; the step keeps its best time; the score can raise the best scores. No new run is
-## counted. Returns the crystals paid.
+## began): `ot` holds seconds and kills (Overtime's own), seal, score (the run's final) and daily. Its time pays one
+## crystal per CRYSTAL_SECONDS (flat: the ramp of time_crystals is the run's own) and its kills as any run's do; the
+## step keeps its best time; the score can raise the best scores. No new run is counted. Returns the crystals paid.
 func finish_overtime(ot: Dictionary) -> int:
 	var secs := maxf(0.0, float(ot.get("seconds", 0.0)))
 	var kills := maxi(0, int(ot.get("kills", 0)))
@@ -897,7 +907,7 @@ func finish_overtime(ot: Dictionary) -> int:
 	if Daily.is_key(day) and day == daily_day:
 		daily_day_best = maxi(daily_day_best, score)
 		daily_best = maxi(daily_best, score)
-	var earned := crystals_for_run(secs, kills, 0)
+	var earned := int(secs / CRYSTAL_SECONDS) + kills / CRYSTAL_KILLS
 	crystals += earned
 	_earn_late(Achievements.overtime_deeds(secs))
 	return earned

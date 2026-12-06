@@ -155,6 +155,160 @@ evolution's (DANSE MACABRE 166.6).
 - Not moved (§ 53 says why): RUNE CIRCLE's level 1, WHIRLWIND's band, HEX's level 5 in the crowd. The knight
   (CLEAVE, WHIRLWIND) and FIREBALL, the bots' first pick, lose the most; STARFALL and EVIL EYE gain the most.
 
+## Stage 5: the climb (5 Dec, job "climb", rounds 1 to 3)
+
+Rounds 1 and 2 moved numbers only and could not make a climb: a run either died in minutes 4 to 11 or passed minute
+8 and won, because past minute 8 relics (whose hits counted in the minute's foe health) and chest items outgrew the
+horde, so the first win was a dice roll near run 5. Round 3 changed three rules (a to c below; d was not needed) and
+then the numbers. Measured with `tools/career.gd` (casual, `--until=win`, WIZARD; `docs/bots.md` § Careers).
+
+- **The proof.** Six solo careers (seeds 1, 1001 ... 5001) won first in run 21, 16, 10, 11, 15 and 12, at 205, 154,
+  116, 102, 115 and 115 minutes: median run 13.5, 115 minutes (round 2: run 5, 40 minutes; main: run 1). Four pair
+  careers (seeds 1, 1001, 2001, 3001) won in run 17, 10, 10 and 6, at 199, 110, 133 and 67 minutes (median run 10, 122
+  minutes; round 2: run 1 to 4). Two four-wizard careers (seeds 1, 1001) won in run 1 at 21 minutes and in run 8 at
+  133 minutes (round 2: run 3 and 7). Of the 85 solo runs 70 met the chandelier (42 slew it), 35 the ghost writer (11
+  slew it), 12 the Archlich and 6 won; the wins' Archlich fights took 0.9, 1.6, 2.2, 3.2, 3.3 and 5.3 minutes, 6 of
+  the 12 heroes who met it fell to it, and no run reached the 25-minute cap (the longest ended at 20:16). A lost solo
+  run lasts 8.9 minutes (15 of 79 ended before 5:00). Pairs: 15 of 43 runs met the Archlich and 4 won (fights 1.1,
+  1.8, 3.9 and 6.0 minutes); fours: 6 of 9 met it and 2 won (5.6 and 3.5 minutes; the four losses fell 0.6 to 6.9
+  minutes in).
+- **The shape.** A fresh hero's first run ends at 3:52 to 8:36 (median 6:25; 4 of the 6 met the chandelier, 1 slew
+  it). Pooled by career time, the median run ends at 6.3 minutes in the first half hour, 9.4 in the second, 10.8 in
+  the third and 14.2 in the fourth, and 0, 0, 5 and 30% of runs win. The ghost writer first falls at 48, 55, 64, 70,
+  101 and 154 minutes; the Archlich is first met at 55 to 118 minutes (5 of 6 in the second hour); no career won
+  before run 10 or minute 100. Something opens after 5 to 9 runs of 10 to 21 (about every second run), and the shop
+  sells after 8 to 13 (most runs). The median career (seed 5001, won in run 12 at 115 minutes), run by run: 3:52 (no
+  boss; EIGHT OF WANDS and THE STAR open; bought MIDAS' PURSE and FORBIDDEN LORE), 6:23 (the chandelier met), 4:46
+  (FOUR OF PENTACLES; a purse level), 10:34 (the chandelier slain, the ghost writer met; THE KNIGHT, CLEAVE AND THE
+  DWARF, THREE OF SWORDS, THE TOWER, THE READING and 5 of its cards; THE SECOND GLANCE and THE BLACK RIBBON), 7:28
+  (JUDGEMENT; a lore level), 10:40 (NINE OF CUPS; FOUR-LEAF RUNE), 4:18 (BOTTLED STAR), 16:05 (the ghost writer slain,
+  the Archlich met; THE PRIEST, THE ORC, VIGIL CANDLE, THE LOVERS, THE ARCHER, BONE SPEAR and JUSTICE; WARDED ROBES),
+  13:37 (RUNED STAFF), 10:24 (SEVEN OF SWORDS), 10:23 (a purse level), won at 16:38 (class level 6, 1,415 crystals
+  earned in the career).
+- **Not reached.** The solo median is 115 minutes, five under the two hours, and its run 13.5 is past run 12: runs
+  last 9.6 minutes on average, not the 15 the gate's run numbers assume, so 2 to 3 hours is run 12 to 19 here. Pairs
+  won in run 10 at the median (the gate asks 5 to 8): they meet the Archlich as early as a solo hero (run 5 to 9) and
+  lose 11 of 15 fights to it, where solo heroes lose 6 of 12. One four-wizard career won its first run, at 21 minutes
+  (the gate: never under 90); four wizards pass minute 15 in their first run. Every party number multiplies by 1 + x a
+  wizard over one, so a step that holds four back holds two back a third as much, and pairs are already behind their
+  mark: the four line needs a rule that sets a party of four apart from a pair, not a number. The Archlich's winning
+  fights ran over 4 minutes once in 6 solo wins (5.3), once in 4 pair wins (6.0) and once in 2 four wins (5.6);
+  `final_hp_per_player` -0.25 should bring the parties' fights inside 4 minutes (a pair's Archlich at 1.125 of a solo
+  one's health, a four's at 0.625; not measured) and make both win sooner, fours most. The ghost writer first falls
+  within the first hour in 2 of 6 solo careers (at 48 and 55 minutes; the rest at 64, 70, 101 and 154).
+- **APPRENTICE and the Seals.** A fresh casual hero at APPRENTICE wins 17 of 24 runs (seeds 201 to 224: 8 of 12 and 9
+  of 12), the Archlich falling in 0.3 to 4.4 minutes, at level 23 to 27; 22 of the 24 met it. Tried on seeds 201 to
+  212: round 2's 0.35, 0.35 and +2 hearts won 3 (4 of the 7 who met the Archlich fell to it); 0.2, 0.2 and +2 won 3
+  (and with +4 hearts 6 of 24, seeds 201 to 224); 0.2, 0.1 and +2 won 6. The Archlich's rest (`boss_rest_mul` 0.5) is
+  what an apprentice dies to, so its health and her hearts are the levers a Seal has. The Seals' order holds: only
+  APPRENTICE's own values moved, and every step above WIZARD still multiplies WIZARD's numbers (`Seals.BASE`,
+  `ARCHMAGE`, `PER_SEAL`, the cumulative rules).
+- **Relics in a late run** (the owner's line: each felt when it acts; no number below half of main's). Twelve solo
+  runs (seeds 201 to 212) from seed 1's profile at 180 minutes, the hour before its first win: 2 won, at level 27 and
+  26 (main: 25 to 28), the rest ended at 5:06 to 17:48. MJOLNIR SHARD strikes 20 to 40 times a minute late (one in 24
+  kills): held at strength 5.5 and 7 its bolts dealt 27 and 36% of the run's damage, at 1.5 and 3 found by minute 10
+  only 1 and 2%, since a bolt fells a foe of its own minute and wounds the later horde: a late copy is the one that
+  counts. MEDUSA'S GAZE turned the foes around her to stone 30 to 310 times a run (once for each heart she lost), a
+  gap in the crowd each time; it deals no damage. PROMETHEUS' COAL is the strongest late: 130 to 22,000 burns a run
+  and 3 to 69% of the damage (61 and 69% where she held strength 2 and 7 found at minute 11 and 13). HUGINN'S FEATHER
+  dives 16 to 22 times a minute but dealt 0 to 1% of the damage: its dive, 3 foe health a point of strength of the
+  minute she found it (1 to 10 here), wounds a late foe rather than felling it, the weakest relic late (a copy found
+  late brings it back to the minute). ANUBIS' SCALES healed 16 to 370 hearts a run (17 a minute at strength 6): late
+  it is what keeps her standing. CHARON'S OBOL brought 300 to 3,000 coins and gems from afar and nova charges a run.
+  HYDRA'S TOOTH burst 300 to 4,500 times a run, 4 to 29% of the damage. GOLDEN FLEECE: 0 to 11 gilded chests a run in
+  the 4 runs that held it. All are visible when they act as on main (no drawing changed).
+
+The rules (round 3; each has a unit test that names it):
+
+- **Rule a, a relic on a boss** (`WorldRelics.per_foe_health`, `game/logic/world/relics.gd`): each foe health a relic's
+  hit is worth takes `relic_boss_share` 0.0006 of the boss's own full health, whatever the minute (a MJOLNIR bolt,
+  6, takes 0.36% of the Archlich). Before, it was the minute's horde foe health, so a boss fight's length rode on
+  the horde's growth and the Archlich needed `final_hp_mul` 30 at growth 1.5. Now the bosses' health and the horde's
+  growth are set apart. `test_relics.gd`: `test_rule_a_a_relic_hit_on_a_boss_is_a_share_of_its_own_health` (one bolt
+  takes the same share at minutes 2 and 14), `test_rule_a_the_raven_a_fang_and_a_burn_on_a_boss`.
+- **Rule b, a relic on the horde** (`WorldRelics.unit`; `Player.relic_wave` in `game/logic/world/entities.gd`): a hit
+  counts in the foe health of the minute she found her latest copy of that relic, grown `relic_hp_growth` 1.0 a
+  minute since (it stays), while the horde's grows `enemy_hp_growth` a minute. It fells a plain foe of its minute (a
+  goblin has 2 foe health; the weakest hit, a burn, deals 2.4) and falls behind after; a new copy brings it to the
+  minute again. So minutes 10 to 15 are a wall a fresh hero does not pass. `test_relics.gd`:
+  `test_rule_b_a_relic_strikes_in_the_foe_health_of_the_minute_she_found_it`.
+- **Rule c, crystals** (`Profile.time_crystals`, `CRYSTAL_RAMP` 300 in `game/logic/profile.gd`): a run's seconds pay
+  1 crystal per 30 s at the start and 1 more per 30 s for every 300 s lasted: 5, 10 and 15 minutes pay 15, 40 and 75
+  (were 10, 20, 30), so a run that goes further pays clearly more. Overtime keeps the flat 1 per 30 s.
+  `test_profile.gd`: `test_rule_c_later_minutes_pay_more`.
+- **Rule d** (a ceiling on one chest-item stat) was not used: item stats already stop at `Loot.STAT_CAPS`, and the
+  runs that win early do it with relics and early evolutions, not one stat.
+- The career tool reads each boss from the run's moments (`Career.fallen`): a boss that gave way to the next one is
+  met, not slain (it printed slain before). `test_career.gd`: `test_a_boss_that_left_is_met_not_slain`.
+
+Every number the climb moved from main (main, then the value now; round 1 or 2's in parentheses where it differed):
+
+`game/debug/tuning.gd`:
+- `enemy_hp_growth` 1.20 to 1.65 (round 1 1.5, round 2 1.35; its range now reaches 2.0): with rule b a relic no
+  longer rides it, so each minute after 8 asks two thirds more of the hero's own spells and items; the late minutes
+  are the wall, and how far a run gets follows the meta.
+- `enemy_hp_mul` 0.70 to 0.46 (0.45, 0.6): with the growth a foe has two thirds of main's health at minute 1, about
+  main's at minute 2, 2.3 times it at minute 5, 11 at minute 10 and 56 at minute 15.
+- `horde_boss_mul` 0.35 to 1.0 (round 1's; 0.8 in round 2): the horde keeps coming at full strength through a boss
+  fight, so a long fight costs.
+- `horde_rate_base` 1.5 to 1.0 and `horde_rate_per_min` 5 to 4 (rounds 1 and 2, kept): gentler first minutes (the
+  first foe in 4 to 6 s).
+- `party_tome_elite` 1.0 to 0.35 (kept): fewer free spell levels, the release plan's.
+- `elite_interval` 45, `potion_drop_chance` 0.05: main's (round 1 moved them; put back in round 2), chest drops as
+  on main.
+- `xp_first_level` 20, `xp_per_level` 55, `xp_growth` 1.04: main's again (round 2: 10, 15, 1.5, which ended a won
+  run at level 12 to 15 and halved its picks and evolutions).
+- `boss_hp_mul` 3.0 to 4.0 (9, 7): the chandelier (3,600 solo) and the ghost writer (15,200) fall in a minute or two
+  to a hero ready for them and outlast one who is not.
+- `final_hp_mul` 3.2 to 20 (30, 2.5): with `boss_hp_mul` 4 the Archlich has 152,000 health solo (main 18,240); a
+  relic takes its share of it whatever it is (rule a), so the hero's spells must bring the rest: the Archlich is
+  the wall of the second hour.
+- `boss_rest_mul` 1.8 to 0.5 (round 2: 1.2; only the Archlich reads it, `boss_lich.gd`): it rests 0.7 to 1.25 s
+  between attacks (2.5 to 4.5 on main), so a hero too weak for it falls in the fight rather than wearing it down
+  for ten minutes.
+- `enemy_hp_per_player` 0.3 to 0.1: a pair's foe has 1.1 times a solo one's health (twice the foes, as on main), so
+  a pair is ahead of a solo hero: at main's 0.3 the first pair career tried (seed 1, with an earlier set of these
+  numbers) won in run 13 at 164 minutes. At 0.15 seeds 1 and 1001 won in run 9 and 9 (92, 94 minutes), at 0.1 in
+  run 17 and 10: between the two the pairs' line moves inside the careers' noise.
+- `final_hp_per_player` -0.15, main's: at 0 the seed 1 pair met the Archlich in runs 6, 8 and 9 and fell each time
+  (no win in 12 runs), and at +0.1 a four's winning fight took 7.5 minutes; at -0.15 a pair's Archlich has 1.275
+  times a solo one's health and a four's 1.375.
+- `relic_mjolnir_kills` 12 to 24 (80, 24): MJOLNIR SHARD strikes every 24th kill; `relic_mjolnir_dmg` 6 and
+  `relic_mjolnir_bolts` 2, main's (round 2: 3 and 2).
+- `relic_medusa_secs` 3, main's (1, 1.5).
+- `relic_coal_chance` 0.2 to 0.1 (0.05, 0.1): PROMETHEUS' COAL lights one hit in ten; `relic_coal_dps` 0.8, main's
+  (round 2: 0.4).
+- `relic_raven_every` 1.2 to 2.4 s (2, 2.4); `relic_raven_dmg` 3, main's (1, 1.5).
+- `relic_anubis_kills` 40 to 80 (90, 80).
+- `relic_hydra_chance` 0.15 to 0.075 (0.03, 0.075); `relic_hydra_dmg` 3, main's (round 2: 1.5); `relic_hydra_cap` 32
+  to 16 (new): with main's fang damage back, at most 16 fangs in flight over every wizard so a long chain of kills
+  cannot clear a late screen by itself.
+  Each relic fires half as often as on main (round 2's rates, kept) and hits as hard as on main (rounds 1 and 2 cut
+  the hits too): with rules a and b a hit fells a foe of its minute and takes a fixed share of a boss, so how often
+  it fires is what a relic is worth, and at these rates relics still dealt 53 and 74% of the two late wins'
+  damage (above). Main's rates were not measured with rules a and b.
+- `relic_hp_growth` 1.0 (new, rule b) and `relic_boss_share` 0.0006 (new, rule a).
+
+`game/logic/profile.gd` (the shop and crystals):
+- `CRYSTAL_RAMP` 300 (new, rule c).
+- WARDED ROBES (`vigor`) 40, 160 to 150, 350 (round 2: 120, 300); BOTTLED STAR (`novas`) 40, 140 to 100, 300 (100,
+  250); THE HEAD START (`start_level`) 120, 400 to 300, 700 (250, 600): a heart, a nova and a level are goals of
+  the climb, not the first buys; the cheap rows (MIDAS' PURSE, FORBIDDEN LORE, the provisions) keep a buy after most
+  runs.
+- RUNED STAFF (`might`) +4% a level at 30, 70, 150, 300, 600 to +20% a level at 150, 200, 250, 700, 1,100 (levels 4
+  and 5 still open at the SEAL IV win): +4% was not felt; each level is now a step of a third of a minute of the
+  horde's growth, bought in the second hour (the median career's first in run 9 at 78 minutes; seed 1's career
+  owned one level at 120 minutes and two at 180). An old profile's three levels are worth 60%. The whole shelf
+  costs 8,420 (6,170).
+
+`game/logic/seals.gd`, `game/logic/achievements.gd`:
+- `Seals.APPRENTICE` `hp` 0.75 to 0.2, `boss` 0.7 to 0.1 and `hearts` 2 to 4 (round 1: 0.2, 0.1, 2; round 2: 0.35,
+  0.35, 2): with this round's numbers an apprentice's Archlich (resting half as long as main's) felled most who met
+  it, so a new player who picks APPRENTICE won 3 of 12 at round 2's values; at these she wins 17 of 24 (above).
+- MASS GRAVE (`KILLS_10K`) 10,000 to 50,000 kills over all runs (round 1, kept): it opens SEVEN OF SWORDS (a tome
+  from every elite, elites twice as often), which the climb puts near the first win (the median career opened it in
+  run 10 of 12).
+
 ## Loot and gambling rules (from the CursedPawn gacha / lawsuit research)
 
 Research doc: https://claude.ai/artifact/HeWHGkv8j31YYkXppPvAsR
@@ -227,7 +381,6 @@ Research doc: https://claude.ai/artifact/HeWHGkv8j31YYkXppPvAsR
   two-process LAN test; not played: a LAN guest's lobby with the Reading open, PLAY AGAIN after a Daily Draw, and a
   guest's KEEP step within one round trip of her host's PLAY AGAIN (it can miss the next run).
 - The Archlich's fight is long for bots since the pairs (about two minutes for one or two wizards); stage 5.
-- `docs/bots.md` has no section on careers (`tools/career.gd`, the station job `wandscareer`).
 - The name HIGH PRIESTESS is 4 px wider than the plate of a 68 px painted card; job V1 of the brief. The exe's icon
   is a stand-in (`docs/release_build.md`), and part 1 of `docs/content_list.md` marks every card that has no
   painted card yet (`(!) no painted card`); both are stage 4's.

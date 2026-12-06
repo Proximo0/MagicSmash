@@ -2,15 +2,16 @@ extends "res://tests/bot/cover/family.gd"
 ## The coverage family "relics" (docs/content_list.md § 55): each relic row of Loot.ITEMS, dealt by WorldRelics.give
 ## before the first step (as a chest gives one) and credited by its use counter, "relic_" + its key
 ## (WorldRelics.credit_key), where its effect lands. What a run's first CEILING seconds may not bring is staged in the
-## smallest way: MJOLNIR SHARD stands one kill short of its strike; MEDUSA'S GAZE has two tough goblins at her side
-## (away from the other seat) for the hit that turns them; ANUBIS' SCALES (ULTRA RARE) stands one kill short of its
+## smallest way: MJOLNIR SHARD stands one kill short of its strike; MEDUSA'S GAZE starts without her start-of-run
+## safety, with a tough goblin on her and one at her side (away from the other seat), so its first touch is the hit
+## that turns them (the horde's pace never decides it); ANUBIS' SCALES (ULTRA RARE) stands one kill short of its
 ## heart and she lacks a heart more than a potion gives back; CHARON'S OBOL (ULTRA RARE) stands a coin short of its
 ## charge; HYDRA'S TOOTH is ULTRA RARE (most kills burst); THE GOLDEN FLEECE is ULTRA RARE (every elite) and an elite
 ## with one hit in it stands on her far side from the other seat (the kill must be hers).
 
-## Where the staged foes stand from her, px (the other seat starts to her right): MEDUSA's goblins at her left and
-## their health, the FLEECE's elite further left.
-const BESIDE: Array[Vector2] = [Vector2(-22, 0), Vector2(-16, 16)]
+## Where the staged foes stand from her, px (the other seat starts to her right): MEDUSA's goblins, one within touch
+## (World.Enemy.r + 5) and one at her left, and their health; the FLEECE's elite further left.
+const BESIDE: Array[Vector2] = [Vector2(-4, 0), Vector2(-16, 16)]
 const TOUGH := 40.0
 const AHEAD := Vector2(-60, 0)
 
@@ -36,6 +37,7 @@ func deal(w: World, p: World.Player, key: String) -> void:
 			p.relic_kills = maxi(0, int(w.tune.relic_mjolnir_kills) - 1)
 		Loot.RELIC_MEDUSA:
 			WorldRelics.give(w, p, idx, Loot.COMMON)
+			p.invuln = 0.0
 			for at: Vector2 in BESIDE:
 				var g := _foe(w, p.pos + at, World.GOBLIN)
 				g.hp = TOUGH

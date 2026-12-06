@@ -3,18 +3,22 @@ extends RefCounted
 ## after each run the real Profile.finish_run books it (crystals, deeds, class XP), crystals buy the cheapest
 ## affordable META level (list order on ties) until none is affordable, and each hero spends its stat points
 ## alternating MIGHT and VIGOR. The next run starts with World.apply_meta(profile.bonuses()) and the heroes (their
-## own sockets only through apply_hero: bonuses() has no cards, so each counts once).
+## own sockets only through apply_hero: bonuses() has no cards, so each counts once). Once a Reading card is open each
+## run plays the card the game's table would keep with nobody voting (table_reading: the first dealt from the run's
+## seed); --no-table plays none, --reading=<key> that one every run.
 ## Usage: godot --headless --path . -s tools/tool.gd -- career [--careers=6] [--seed=1] [--persona=casual]
 ##   [--hero=mage] | [--party=casual:knight,casual:priest,apprentice:archer,...] [--seal=0] [--max-runs=40]
-##   [--until=win] [--minutes=25] [--checkpoints=60,120,180 --out=DIR] [--tune=field:value,...]
+##   [--until=win] [--minutes=25] [--checkpoints=60,120,180 --out=DIR] [--tune=field:value,...] [--detail]
+##   [--no-table]
 ## Each human seat plays its own hero on the one profile (a fresh level 1 HUMAN of its class); an apprentice seat is
 ## seated as the game seats it (World makes it a hero of its class). Runs are capped at --minutes of run clock (25
 ## leaves room past the Archlich's ~16:00 win); a run that reaches the cap is UNFINISHED (its own count and a "U"
 ## in ends), never a loss, though Profile.finish_run still books it as the game books any run that is not won. --checkpoints writes the profile (after that run's
 ## spending) as DIR/career<k>_<mark>.json the first time the career's play time passes each mark, in minutes; the
 ## playtest's --profile=FILE plays seeds from one. Prints one line per career and a CAREER line of medians
-## ("urn": the run and minute a career found the urn_card secret, by luck or by Profile.URN_CARD_AFTER urns).
-## How to read it: docs/bots.md "Careers".
+## ("urn": the run and minute a career found the urn_card secret, by luck or by Profile.URN_CARD_AFTER urns;
+## "opened": the runs after which something opened, a deed's rows, a deck or a shop level bought, of the runs played);
+## --detail prints a line for each run above its career's (run_line). How to read it: docs/bots.md "Careers".
 
 const PlaytestLib := preload("res://tools/playtest_lib.gd")
 ## Seeds: career k's run i plays seed --seed + SEED_STRIDE x k + i.
@@ -27,6 +31,12 @@ var _max_runs := 40
 var _until_win := false
 var _marks: Array[float] = []
 var _out := ""
+## --detail: one line a run under its career (run_line): the end, the bosses met, the Reading kept, crystals, the
+## deeds earned with what they open, and what was bought.
+var _detail := false
+## The Reading table (table_reading), as the game deals it before each run once a card is open; --no-table plays
+## every run without one (as the tool did before), and a --reading=<key> plays that card in every run instead.
+var _table := true
 
 
 func run(args: PackedStringArray) -> int:
@@ -49,6 +59,12 @@ func run(args: PackedStringArray) -> int:
 				_marks.append(float(x))
 		elif arg.begins_with("--out="):
 			_out = v
+		elif arg == "--detail":
+			_detail = true
+		elif arg == "--no-table":
+			_table = false
+	if lib._reading != "":
+		_table = false
 	if not _marks.is_empty() and _out == "":
 		push_error("--checkpoints needs --out=DIR")
 		return 2
@@ -64,9 +80,9 @@ func run(args: PackedStringArray) -> int:
 	for k: int in range(_careers):
 		var row := _career(lib, k, party, classes)
 		rows.append(row)
-		print("%s career %d: boss1 %s  arch %s  win %s  urn %s  runs %d  unfinished %d  min %.0f  crystals %d earned %d spent  level %s  ends %s" % [
+		print("%s career %d: boss1 %s  arch %s  win %s  urn %s  runs %d  unfinished %d  min %.0f  crystals %d earned %d spent  level %s  opened %d/%d  ends %s" % [
 			name, k + 1, _at(row, "boss"), _at(row, "arch"), _at(row, "win"), _at(row, "urn"), row.runs, row.unfinished, row.minutes,
-			row.earned, row.spent, str(row.win_level) if int(row.win_level) > 0 else "-", " ".join(row.ends)])
+			row.earned, row.spent, str(row.win_level) if int(row.win_level) > 0 else "-", row.opened, row.runs, " ".join(row.ends)])
 	var summary: PackedStringArray = []
 	for key: String in ["boss", "arch", "win"]:
 		summary.append(_reached_text(rows, key))
@@ -92,14 +108,18 @@ func _career(lib: PlaytestLib, k: int, party: Array[int], classes: Array) -> Dic
 			seat_hero[s] = n
 			n += 1
 	var row := {"runs": 0, "unfinished": 0, "minutes": 0.0, "earned": 0, "spent": 0, "win_level": 0, "ends": [],
-		"boss_run": 0, "boss_min": 0.0, "arch_run": 0, "arch_min": 0.0, "win_run": 0, "win_min": 0.0, "urn_run": 0, "urn_min": 0.0}
+		"boss_run": 0, "boss_min": 0.0, "arch_run": 0, "arch_min": 0.0, "win_run": 0, "win_min": 0.0, "urn_run": 0, "urn_min": 0.0,
+		"opened": 0}
 	var marks_left: Array[float] = _marks.duplicate()
 	for i: int in range(_max_runs):
+		var seed_value: int = lib._seed + SEED_STRIDE * k + i
+		if _table:
+			lib._reading = table_reading(prof, seed_value, party.size())
 		lib._bonuses = prof.bonuses()
 		lib._seat_heroes = {}
 		for s: int in seat_hero:
 			lib._seat_heroes[s] = (prof.heroes[seat_hero[s]] as Hero).to_dict()
-		var r: Dictionary = lib._play(party[0], party.size(), lib._seed + SEED_STRIDE * k + i, party, classes)
+		var r: Dictionary = lib._play(party[0], party.size(), seed_value, party, classes)
 		var w: World = lib._last_world
 		var before := prof.crystals
 		for c: int in w.cards_found:
@@ -112,13 +132,19 @@ func _career(lib: PlaytestLib, k: int, party: Array[int], classes: Array) -> Dic
 		if int((r.loot as Dictionary).get("card_urn", 0)) > 0 and not w.cards_found.is_empty():
 			prof.find_secret("urn_card")
 		prof.finish_run({"score": w.total_score(), "seconds": float(r.end), "kills": w.total_kills(),
-			"liches": w.liches_slain, "won": bool(r.won), "seal": lib._seal, "results": w.record,
+			"liches": w.liches_slain, "won": bool(r.won), "seal": lib._seal, "results": w.record, "reading": lib._reading,
 			"party": Achievements.party_of(players, lib._seal), "heroes": seat_hero.values(), "urns": w.urns_broken})
-		row.earned = int(row.earned) + prof.crystals - before
+		var gained := prof.crystals - before
+		row.earned = int(row.earned) + gained
 		var bought := spend_crystals(prof)
 		row.spent = _spent_total(prof)
 		for h: Hero in prof.heroes:
 			spend_points(h)
+		var opens := opened_text(prof.last_pay.get("deeds", []) as Array, bought)
+		if opens != "" or not bought.is_empty():
+			row.opened = int(row.opened) + 1
+		if _detail:
+			print(run_line(i + 1, r, lib._reading, (prof.heroes[0] as Hero).level, gained, opens, bought, fallen(w.record)))
 		row.runs = i + 1
 		if bool(r.unfinished):
 			row.unfinished = int(row.unfinished) + 1
@@ -160,6 +186,46 @@ static func fresh_profile(party: Array[int], classes: Array) -> Profile:
 	return prof
 
 
+## The Reading a run of `prof` plays, as the game deals it (the title's ReadingTable.make with the profile's open cards,
+## `seats` every seat, the run's seed): nobody votes, so the table keeps the card Readings.vote keeps then, the first
+## dealt (an unbiased draw from the open cards). "" while no card is open (no table).
+static func table_reading(prof: Profile, seed_value: int, seats: int) -> String:
+	var tb := ReadingTable.make(seed_value, prof.opened(), seats, prof.level("favour"))
+	if tb.empty():
+		return ""
+	return tb.hand[Readings.vote([], seats)]
+
+
+## What a run opened on the unlock track: each deed earned (`deeds`, api names) that opens something, with it in words
+## (Achievements.opens_words), and each deck `bought`; "" for nothing.
+static func opened_text(deeds: Array, bought: Array[String]) -> String:
+	var parts: PackedStringArray = []
+	for api: Variant in deeds:
+		var words := Achievements.opens_words(str(api), 60)
+		if words != "":
+			parts.append("%s: %s" % [api, words])
+	for key: String in bought:
+		if key.begins_with("deck_"):
+			parts.append("%s: %s" % [key, str(Profile.META[Profile.meta_index(key)][2])])
+	return "; ".join(parts)
+
+
+## --detail's line for run `n`: its end (W won, U unfinished), the bosses it met (slain when `slain`, the run's fallen,
+## names it, else met), the hero's level after it, the Reading kept, the crystals it paid (deeds too), what it opened
+## and what was bought after it.
+static func run_line(n: int, r: Dictionary, reading: String, level: int, gained: int, opens: String,
+		bought: Array[String], slain: Dictionary) -> String:
+	var met: PackedStringArray = []
+	for b: Dictionary in r.bosses:
+		var who := "archlich" if bool(b.final) else str(b.kind)
+		met.append("%s %s" % [who, "slain" if slain.has(who) else "met"])
+	var t := float(r.end)
+	return "  run %d  %d:%02d%s  L%d  bosses %s  reading %s  +%d crystals  opened %s  bought %s" % [n, int(t) / 60,
+		int(t) % 60, "W" if bool(r.won) else ("U" if bool(r.unfinished) else ""), level,
+		", ".join(met) if not met.is_empty() else "none", reading if reading != "" else "-", gained,
+		opens if opens != "" else "-", ",".join(bought) if not bought.is_empty() else "-"]
+
+
 ## The spending policy: buys the cheapest affordable level on the shelf (Profile.shelf, list order on ties) until
 ## none is affordable; a level a Seal win holds back costs -1 and is passed over, and A CLEAN SLATE (no level) is
 ## never bought. Returns the keys bought, in order.
@@ -191,6 +257,22 @@ static func spend_points(h: Hero) -> int:
 			return n
 		n += 1
 	return n
+
+
+## The bosses run record `rec` saw fall (Results.moments): an act boss by its Bestiary key, "archlich" for the final
+## one, "lich" for a Lich's visit. The playtest's boss rows call a boss that gave way to the next one slain; this does
+## not.
+static func fallen(rec: Results) -> Dictionary:
+	var out := {}
+	for m: Array in rec.moments:
+		match int(m[1]):
+			Results.M_ACT_BOSS:
+				out[str(Bestiary.KINDS[int(m[3])][Bestiary.K_KEY])] = true
+			Results.M_ARCHLICH:
+				out["archlich"] = true
+			Results.M_LICH:
+				out["lich"] = true
+	return out
 
 
 ## Crystals spent on unlocks so far (the sum of the levels' costs).

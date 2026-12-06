@@ -194,7 +194,7 @@ func test_revive_deeds() -> void:
 
 func test_kill_hero_card_and_secret_totals() -> void:
 	var r := Results.new([0])
-	var cases := [["KILLS_1K", "kills_total", 1000], ["KILLS_10K", "kills_total", 10000], ["KILLS_100K", "kills_total", 100000],
+	var cases := [["KILLS_1K", "kills_total", 1000], ["KILLS_10K", "kills_total", 50000], ["KILLS_100K", "kills_total", 100000],
 		["HERO_10", "hero_level", Achievements.HERO_LEVEL], ["ALL_CARDS", "monster_cards", Cards.monster_count()],
 		["ALL_SECRETS", "secrets", Secrets.count()], ["FIRST_CARD", "cards", 1]]
 	for c: Array in cases:

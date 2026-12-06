@@ -237,6 +237,51 @@ The tool reads `Spells.COUNT`, `Upgrades.CATALOG` and the `World` event stream, 
 evolutions show up without changes. It names enemies from a 12-entry list (`_enemy_name`; a 13th kind prints as
 `enemy12`) and shrine outcomes from `Gamble`'s constants.
 
+## Careers
+
+```
+godot --headless --path . -s tools/tool.gd -- career --careers=6 --seed=1 --until=win --detail
+godot --headless --path . -s tools/tool.gd -- career --careers=4 --seed=1 --until=win --party=casual:mage,casual:mage
+godot --headless --path . -s tools/tool.gd -- career --careers=1 --seed=1 --until=win \
+  --checkpoints=60,120,180 --out=DIR
+godot --headless --path . -s tools/playtest.gd -- --runs=12 --wizards=1 --persona=casual --minutes=25 \
+  --profile=DIR/career1_120.json
+```
+
+A career (`tools/career.gd`) is a bot climbing from a new profile: run after run on one in-memory `Profile` (never
+saved, but start it under `tools/private_save.sh` like any run). After each run the real `Profile.finish_run` books
+it (crystals, deeds, class XP), the crystals buy the cheapest shop level on the shelf until none is affordable (list
+order on ties; A CLEAN SLATE never), and each hero spends her stat points on MIGHT and VIGOR in turn. Once the
+Reading is open every run plays the card the table deals first with nobody voting (`table_reading`, from the run's
+seed); `--no-table` plays none and `--reading=KEY` that card every run. Seeds: career k (from 0) plays its run i
+(from 0) on `--seed + 1000 k + i`, so `--seed=1 --careers=6` and six one-career calls on seeds 1, 1001 ... 5001 are
+the same careers. `--until=win` stops a career at its first win, `--max-runs` caps it (40), `--minutes` caps a run's
+clock (25: a run at the cap is `U`, unfinished), `--seal` plays another step (WIZARD 0, APPRENTICE -1), and `--tune`
+and `--meta` (its keys over the profile's own bonuses) work as in the playtest. A career costs about a minute of wall
+time for every eight minutes of play on the shared 4-core box (one, two or four wizards alike, 5 Dec): a two-hour
+climb takes about a quarter of an hour. Run at most two at once.
+
+Reading a career:
+
+- `--detail` prints a line per run: `run 3  11:41  L3  bosses chandelier slain, ghostwriter met  reading r_cups_1
+  +140 crystals  opened JACKPOT: FOUR OF PENTACLES  bought banish`: the run clock at the end (`W` won, `U`
+  unfinished), the first hero's class level after it, each boss met and whether it fell (from the run's moments,
+  `Career.fallen`: an act boss that gave way to the next one is met, not slain), the Reading played, the
+  crystals booked (deeds included), each deed earned with what it opens on the unlock track (and any deck bought),
+  and the shop levels bought after it.
+- The career line: `boss1`, `arch`, `win` and `urn` as run/minutes (`r8/79m`: the eighth run, 79 minutes of play in
+  all) for the first boss slain, the first Archlich met, the first win and the urn card found; `runs`, `unfinished`,
+  `min` (play minutes in all), crystals earned and spent, the class level at the win, `opened` (runs after which a
+  deed opened rows, a deck or a shop level was bought, of the runs played), and `ends`: each run's end, level and
+  purchases.
+- The `CAREER` line sums the careers: how many reached each mark and the median run and minute.
+- `--checkpoints=60,120,180 --out=DIR` writes the profile (after that run's spending) the first time the career's
+  play passes each mark (`DIR/career<k>_<mark>.json`); the playtest's `--profile=FILE` plays a group from it, a
+  quick read of how strong a player is after an hour. Income moves with the tuning, so final numbers come from whole
+  careers.
+- The station job `wandscareer` (`tools/station/jobs/`) runs `--careers=2 --until=win` from the run's seed; its
+  `limit` (3000 s) holds two careers of up to about three hours of play each.
+
 ## Win rates: two 100-run arms
 
 A group of four is a record of lines, not a win rate. On main `9ea2f5b6` the stations' runs (28 Nov, 1,315 runs

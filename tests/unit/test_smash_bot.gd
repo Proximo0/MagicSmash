@@ -289,8 +289,9 @@ func test_a_fallen_bot_drifts_to_the_nearest_standing_mate() -> void:
 ## A checksum of what classless bots press (three casual wizards and a classless apprentice, seed 5, 10 s of run
 ## clock, the apprentice's input included): the pin was taken
 ## before the class play landed, so a seat with no class plays exactly as before. Refresh it only for a change
-## that is meant to move classless bots (the world itself: spells, enemies).
-const CLASSLESS_PIN := 337621597
+## that is meant to move classless bots (the world itself: spells, enemies). Re-pinned when stage 5's climb job moved
+## the horde's numbers (docs/handoff.md, "Stage 5: the climb"); with the old numbers it still sums to 337621597.
+const CLASSLESS_PIN := 13362100
 
 
 func test_a_seat_with_no_class_plays_as_before() -> void:

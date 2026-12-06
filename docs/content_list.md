@@ -248,7 +248,7 @@ is never rolled at LEGENDARY or above.
 | MONSTER CARD (`World.PK_CARD`) | a monster card kept in the collection (Cards index) | Card run (1 run in 100): one card, first kill of its kind after a seeded moment, or in an urn | none | game/logic/world.gd:46 | test_world.gd, test_world_apprentice.gd, test_world_seals.gd |
 | RARE CHEST (blue) (`World.PK_CHEST_RARE`) | opens RARE or better | Any kill at `rare_drop_chance` 0.0015; urn at `urn_rare_chance` 0.03 | none | game/logic/world.gd:47 | test_world.gd, test_world_apprentice.gd |
 | PRISMATIC CHEST (`World.PK_CHEST_ULTRA`) | opens LEGENDARY or better (ULTRA RARE unless APPRENTICE) | The one chest of an ULTRA RARE run | none | game/logic/world.gd:48 | test_world.gd, test_world_apprentice.gd, test_world_seals.gd |
-| PARTY TOME (`World.PK_TOME_PARTY`) | levels a random owned spell of every wizard | Each Lich drops one; elite chance `party_tome_elite` 1.0; urn `party_tome_urn` 0.02 (floor_tomes 0) | none | game/logic/world.gd:49 | test_world_builds.gd |
+| PARTY TOME (`World.PK_TOME_PARTY`) | levels a random owned spell of every wizard | Each Lich drops one; elite chance `party_tome_elite` 0.35; urn `party_tome_urn` 0.02 (floor_tomes 0) | none | game/logic/world.gd:49 | test_world_builds.gd |
 
 ## 15. Monster cards
 
@@ -290,10 +290,11 @@ in pots or sealed decks (`Sanctum._card_weight` 0).
 
 ## 17. Enemy kinds
 
-Columns of each KINDS row: hp and speed before the minute's scaling (tuning `enemy_hp_mul` 0.70, `enemy_speed_per_min`
-0.05 up to minute 12), radius px, score, contact (hearts a touch takes), xp, heft (knock-back scale), flags. Names are
-as the HUD prints them (enemy_view.gd NAMES). Kinds 12-19 are the eight added by the bestiary job; 20-21 are the act
-bosses. 10 of the 22 kinds (12-21) have no monster card row.
+Columns of each KINDS row: hp and speed before the minute's scaling (tuning `enemy_hp_mul` 0.46 x `enemy_hp_growth`
+1.65 to the power of the minute less one, `enemy_speed_per_min` 0.05 up to minute 12), radius px, score, contact
+(hearts a touch takes), xp, heft (knock-back scale), flags. Names are as the HUD prints them (enemy_view.gd NAMES).
+Kinds 12-19 are the eight added by the bestiary job; 20-21 are the act bosses. 10 of the 22 kinds (12-21) have no
+monster card row.
 
 | Name (code key) | What it does | Obtained / unlocked | Pairs with | Source | Test |
 |---|---|---|---|---|---|
@@ -378,16 +379,17 @@ px), or the group pours from every door at once. `[wave, kind, count, ring]` row
 
 ## 21. Bosses
 
-`Bosses.SCHEDULE` (bosses.gd:9): [run second, kind, final]. Health is KINDS hp x tuning `boss_hp_mul` (3.0) x party
+`Bosses.SCHEDULE` (bosses.gd:9): [run second, kind, final]. Health is KINDS hp x tuning `boss_hp_mul` (4.0) x party
 share (1, 1.5, 2, 2.5 for 1-4 wizards; apprentices count 0.7) x the Seal's `boss` multiplier; the Archlich also x
-FINAL_HP 5.0 x tuning `final_hp_mul` 3.2 x (1 - 0.15 per extra wizard). A boss turning a phase holds still and cannot
-be hurt.
+FINAL_HP 5.0 x tuning `final_hp_mul` 20 x (1 - 0.15 per extra wizard); a foe of the horde has x (1 +
+`enemy_hp_per_player` 0.1 per extra wizard; 0.3 until the climb of 5 Dec). A boss turning a phase holds still and
+cannot be hurt.
 
 | Name (code key) | What it does | Obtained / unlocked | Pairs with | Source | Test |
 |---|---|---|---|---|---|
 | THE BONE CHANDELIER (`chandelier`) | Act I boss; hp 900, speed 34, radius 16. Phase 1 ALOFT (above half health): DRIP, DROP, RAIN, DROP in order. Phase 2 THE WHEEL (its chain snaps): ROLL, RAIN, ROLL, LAST CANDLE, HOP. Takes x1.5 damage while grounded or dizzy. Slaying it: achievement BRING DOWN THE HOUSE and the moment SLEW THE BONE CHANDELIER | Comes at 5:00 of every run (Bosses.SCHEDULE) | Act I (Lore: THE OSSUARY) | game/logic/bosses.gd:9; game/logic/boss_chandelier.gd:3 | test_achievements.gd, test_bestiary.gd, test_boss_chandelier.gd +6 |
 | THE GHOST WRITER (`ghostwriter`) | Act II boss; hp 3800, speed 150, radius 14. A planchette that spells each attack letter by letter. Phase 1: FIRE, NAME, SHELF, ERRATA, NAME. Phase 2 (under half health): NAME+FIRE, SHELF+NAME, GOODBYE, ERRATA; NAME calls two wizards in a party of 3 or 4. Slaying it: achievement THE LAST WORD and the moment SLEW THE GHOST WRITER | Comes at 10:00 of every run (Bosses.SCHEDULE) | Act II (Lore: THE BURNING LIBRARY) | game/logic/bosses.gd:9; game/logic/boss_ghostwriter.gd:3 | test_achievements.gd, test_bestiary.gd, test_boss_chandelier.gd +6 |
-| MORVANE, LICH LORD / THE ARCHLICH (`lich`, final) (!) no non-final Lich visit | Final boss (the Lich made final: hp 380 x 5.0 x the multipliers above). Three phases: LICH LORD (calm set); at 75% health THE ASCENSION (3 s turn, field clears, all heal 2) then ASCENDANT (enraged set, COMETFALL every 3rd attack); at 35% THE NINTH PAGE (2.5 s turn; NAME every 4th attack, LAST CANDLE every 30 s). Slaying it wins the run (achievements THE LAST LICH, LICH BANE; moment SLEW THE ARCHLICH) | Comes at 15:00 of every run (Bosses.SCHEDULE, final row) | Act III (Lore: THE STARLESS SANCTUM); Lore names: MORVANE, LICH LORD / MORVANE ASCENDANT / THE ARCHLICH | game/logic/bosses.gd:9; game/logic/boss_lich.gd:3 | test_bestiary.gd, test_boss_chandelier.gd, test_boss_ghostwriter.gd +7 |
+| MORVANE, LICH LORD / THE ARCHLICH (`lich`, final) (!) no non-final Lich visit | Final boss (the Lich made final: hp 380 x 5.0 x the multipliers above; it drifts 1.4 to 2.5 s x tuning `boss_rest_mul` 0.5 between attacks). Three phases: LICH LORD (calm set); at 75% health THE ASCENSION (3 s turn, field clears, all heal 2) then ASCENDANT (enraged set, COMETFALL every 3rd attack); at 35% THE NINTH PAGE (2.5 s turn; NAME every 4th attack, LAST CANDLE every 30 s). Slaying it wins the run (achievements THE LAST LICH, LICH BANE; moment SLEW THE ARCHLICH) | Comes at 15:00 of every run (Bosses.SCHEDULE, final row) | Act III (Lore: THE STARLESS SANCTUM); Lore names: MORVANE, LICH LORD / MORVANE ASCENDANT / THE ARCHLICH | game/logic/bosses.gd:9; game/logic/boss_lich.gd:3 | test_bestiary.gd, test_boss_chandelier.gd, test_boss_ghostwriter.gd +7 |
 
 Also in bosses.gd: `VISITS` (line 13) lists two more rows, [420 s, ward 150] and [720 s, ward 400], marked in a
 comment as Morvane's visits; nothing in `game/` or `tests/` reads it. `Bosses.SCHEDULE` has no row for them.
@@ -450,7 +452,7 @@ of luck. First-win prize: 50 x step squared crystals from ARCHMAGE up.
 
 | Name (code key) | What it does | Obtained / unlocked | Pairs with | Source | Test |
 |---|---|---|---|---|---|
-| APPRENTICE (step -1) | enemy hp x0.75, boss x0.7, +2 hearts, potions x2, no ULTRA RARE loot; gentler foes; crystal bounty x0.5; chest luck +0 | Open from the start | none | game/logic/seals.gd:13 | test_achievements.gd, test_lobby_rules.gd, test_profile.gd +4 |
+| APPRENTICE (step -1) | enemy hp x0.2, boss x0.1, +4 hearts (x0.75, x0.7 and +2 until the climb of 5 Dec), potions x2, no ULTRA RARE loot; gentler foes; crystal bounty x0.5; chest luck +0 | Open from the start | none | game/logic/seals.gd:13 | test_achievements.gd, test_lobby_rules.gd, test_profile.gd +4 |
 | WIZARD (step 0) | the game as tuned; all values neutral; crystal bounty x1; chest luck +0 | Open from the start | none | game/logic/seals.gd:13 | test_achievements.gd, test_deeds_book.gd, test_gamble.gd +5 |
 | ARCHMAGE (step 1) | tougher foes and bosses (hp x1.08, boss x1.15); crystal bounty x1.5; chest luck +1; first win pays 50 crystals | Open from the start | none | game/logic/seals.gd:13 | test_achievements.gd, test_profile.gd, test_seals.gd +1 |
 | SEAL I (step 2) | HUNGER: FEWER POTIONS FROM KILLS (values {potions: 0.6}); hp x1.11, horde x1.03, boss x1.21; crystal bounty x2; chest luck +2; first win pays 200 crystals and the card THE HUNGER | Opens when the step below is won | Seal card THE HUNGER | game/logic/seals.gd:49 | test_achievements.gd, test_seals.gd |
@@ -465,21 +467,22 @@ of luck. First-win prize: 50 x step squared crystals from ARCHMAGE up.
 ## 25. Sanctum shop (the shopkeeper's unlocks)
 
 Bought with crystals; every unlock stays for every run (and for the whole party: the host's profile powers a co-op
-run). Crystals are earned only: per run 1 per 30 s survived, 1 per 250 kills, 10 per Lich slain (the Archlich counts),
-25 for a win; the Lich and win bounties are x the step's crystal multiplier (`Profile.crystals_for_run`,
-profile.gd:36-39).
+run). Crystals are earned only: per run its time (`Profile.time_crystals`: 1 per 30 s at the start and 1 more per 30 s
+for every 300 s lasted, so 5, 10 and 15 minutes pay 15, 40 and 75; flat 1 per 30 s before the climb of 5 Dec, and
+Overtime's time still pays that), 1 per 250 kills, 10 per Lich slain (the Archlich counts), 25 for a win; the Lich
+and win bounties are x the step's crystal multiplier (`Profile.crystals_for_run`, profile.gd:36-39).
 
 | Name (code key) | What it does | Obtained / unlocked | Pairs with | Source | Test |
 |---|---|---|---|---|---|
-| WARDED ROBES (`vigor`) | 1 per level (hearts += 1); text "+1 HEART" | Crystals: level 1 costs 40; level 2 costs 160 (total 200) | none | game/logic/profile.gd:17; effect game/logic/profile.gd:38 | bot/bot_heroes.gd, test_profile.gd |
-| RUNED STAFF (`might`) | 0.04 per level (damage += 0.04), 5 levels; text "+4% DAMAGE"; levels 4 and 5 open at the SEAL IV win (`Profile.GATES`) | Crystals: 30, 70, 150, 300, 600 (total 1,150) | none | game/logic/profile.gd:18; effect game/logic/profile.gd:39; gate game/logic/profile.gd:53 | bot/bot_heroes.gd, test_profile.gd, test_unlocks.gd |
+| WARDED ROBES (`vigor`) | 1 per level (hearts += 1); text "+1 HEART" | Crystals: level 1 costs 150; level 2 costs 350 (total 500) | none | game/logic/profile.gd:17; effect game/logic/profile.gd:38 | bot/bot_heroes.gd, test_profile.gd |
+| RUNED STAFF (`might`) | 0.20 per level (damage += 0.20), 5 levels; text "+20% DAMAGE"; levels 4 and 5 open at the SEAL IV win (`Profile.GATES`) | Crystals: 150, 200, 250, 700, 1100 (total 2,400) | none | game/logic/profile.gd:18; effect game/logic/profile.gd:39; gate game/logic/profile.gd:53 | bot/bot_heroes.gd, test_profile.gd, test_unlocks.gd |
 | FORBIDDEN LORE (`wisdom`) | 0.06 per level (xp += 0.06); text "+6% XP" | Crystals: level 1 costs 30; level 2 costs 80; level 3 costs 200 (total 310) | none | game/logic/profile.gd:19; effect game/logic/profile.gd:40 | test_profile.gd |
 | MIDAS' PURSE (`fortune`) | 0.15 per level (gold += 0.15); text "+15% GOLD" | Crystals: level 1 costs 20; level 2 costs 60; level 3 costs 150 (total 230) | none | game/logic/profile.gd:20; effect game/logic/profile.gd:41 | test_profile.gd |
-| BOTTLED STAR (`novas`) | 1 per level (novas += 1); text "+1 NOVA" | Crystals: level 1 costs 40; level 2 costs 140 (total 180) | none | game/logic/profile.gd:21; effect game/logic/profile.gd:42 | test_profile.gd |
+| BOTTLED STAR (`novas`) | 1 per level (novas += 1); text "+1 NOVA" | Crystals: level 1 costs 100; level 2 costs 300 (total 400) | none | game/logic/profile.gd:21; effect game/logic/profile.gd:42 | test_profile.gd |
 | FOUR-LEAF RUNE (`luck`) | 1 per level (luck += 1); text "LUCKIER CHESTS" | Crystals: level 1 costs 80; level 2 costs 240 (total 320) | none | game/logic/profile.gd:22; effect game/logic/profile.gd:43 | test_profile.gd, test_seals.gd |
 | THE SECOND GLANCE (`redraw`) | 1 per level (redraws += 1): every wizard starts the run with Upgrades.REDRAWS + its level (WorldLevels._shop_start, the first step); text "+1 REDRAW EACH RUN"; level 2 opens at the SEAL V win | Crystals: 60, 220 (total 280) | The level-up hand | game/logic/profile.gd:23; effect game/logic/world/levels.gd:61 | test_shop_options.gd, test_unlocks.gd |
 | THE BLACK RIBBON (`banish`) | 1 per level (banishes += 1), as THE SECOND GLANCE; text "+1 BANISH EACH RUN"; level 2 opens at the SEAL II win | Crystals: 60, 220 (total 280) | The level-up hand | game/logic/profile.gd:24; effect game/logic/world/levels.gd:61 | test_shop_options.gd, test_unlocks.gd |
-| THE HEAD START (`start_level`) | 1 per level: the party starts at level 1 + its level and keeps the lead all run (World.xp_needed never prices those levels: World.head_start_levels); each wizard draws that many hands while the intro holds (at most Tuning.head_start_wait, 12 s; WorldLevels._intro_held) and a local seat's tray opens by itself; use counter shop_start_level; text "THE PARTY STARTS A LEVEL UP"; level 2 opens at the SEAL VII win | Crystals: 120, 400 (total 520) | The pair she plans | game/logic/profile.gd:25; effect game/logic/world/levels.gd:61, game/logic/world.gd:718 | test_shop_options.gd, test_unlocks.gd, cover robot family shop |
+| THE HEAD START (`start_level`) | 1 per level: the party starts at level 1 + its level and keeps the lead all run (World.xp_needed never prices those levels: World.head_start_levels); each wizard draws that many hands while the intro holds (at most Tuning.head_start_wait, 12 s; WorldLevels._intro_held) and a local seat's tray opens by itself; use counter shop_start_level; text "THE PARTY STARTS A LEVEL UP"; level 2 opens at the SEAL VII win | Crystals: 300, 700 (total 1,000) | The pair she plans | game/logic/profile.gd:25; effect game/logic/world/levels.gd:61, game/logic/world.gd:718 | test_shop_options.gd, test_unlocks.gd, cover robot family shop |
 
 Since 28 Nov the prices and RUNED STAFF's five levels are those of § 45. `Profile.META` also holds § 45's six
 other rows (THE SATCHEL to THE VEILED DECK). The three decks are on sale (THE WITCH'S and THE DUELLIST'S since #321,
@@ -565,7 +568,7 @@ Each is paid in crystals once. The first 14 are the Steam names (their rules are
 | SECOND WIND (`REVIVE_3`) | "Raise 3 fallen allies in one run." Rule: raised 3 fallen allies in one run. Pays 10 crystals | Earned at the end of a run (Book only) | none | game/logic/achievements.gd:54 | test_achievements.gd, test_still.gd |
 | UNIONISED DEAD (`REVIVE_25`) | "Raise 25 fallen allies over all your runs." Rule: raised 25 fallen allies over all runs. Pays 20 crystals | Earned at the end of a run (Book only) | none | game/logic/achievements.gd:55 | test_achievements.gd |
 | BODY COUNT (`KILLS_1K`) | "Slay 1,000 foes over all your runs." Rule: 1000 kills over all runs. Pays 10 crystals | Earned at the end of a run (Book only) | none | game/logic/achievements.gd:56 | test_achievements.gd, test_profile.gd, test_still.gd |
-| MASS GRAVE (`KILLS_10K`) | "Slay 10,000 foes over all your runs." Rule: 10000 kills over all runs. Pays 25 crystals | Earned at the end of a run (Book only) | none | game/logic/achievements.gd:57 | test_achievements.gd, test_profile.gd |
+| MASS GRAVE (`KILLS_10K`) | "Slay 50,000 foes over all your runs." Rule: 50000 kills over all runs. Pays 25 crystals | Earned at the end of a run (Book only) | none | game/logic/achievements.gd:57 | test_achievements.gd, test_profile.gd |
 | THE LONG HARVEST (`KILLS_100K`) | "Slay 100,000 foes over all your runs." Rule: 100000 kills over all runs. Pays 50 crystals | Earned at the end of a run (Book only) | none | game/logic/achievements.gd:58 | test_achievements.gd |
 | JOURNEYMAN (`HERO_10`) | "Raise a hero to class level 10." Rule: a hero reached class level 10. Pays 15 crystals | Earned at the end of a run (Book only) | none | game/logic/achievements.gd:59 | test_achievements.gd |
 | THE FULL DECK (`ALL_CARDS`) | "Collect every monster card." Rule: every monster card found. Pays 40 crystals | Earned at the end of a run (Book only) | none | game/logic/achievements.gd:60 | test_achievements.gd, test_profile.gd |
@@ -669,7 +672,7 @@ Talk lines total 36 (SHOPKEEPER 12, CARD READER 12, MORVANE 12).
 Story text (lore.gd): 4 prologue pages (THE BLACK COMET, MORVANE, THE TOWER, THE LAST COVEN); 15 minute banner lines
 (2 blank: a boss's minute shows its act card; each other minute's banner names its new foes, `ArenaFateView.minute_words`); 12 elite epithets; 2 victory lines and 2 defeat lines; boss titles `MORVANE, LICH
 LORD`, `MORVANE ASCENDANT`, `THE ARCHLICH`. Elites: one every 45 s (tuning `elite_interval`), hp x8, drop gems, a
-chest and a party tome.
+chest and, about one time in three (`party_tome_elite` 0.35), a party tome.
 
 ## 34. Families found that the job text did not name
 
@@ -937,7 +940,7 @@ arcana's gift turned against the table. Rules pile up: SEAL V is played under th
 
 | Name (code key) | What it does | Obtained / unlocked | Pairs with | Change | Test |
 |---|---|---|---|---|---|
-| APPRENTICE (step -1) | As built: gentler foes, +2 hearts, twice the potions, half the crystals | Open on a new profile | none | as built | U C |
+| APPRENTICE (step -1) | As built: gentler foes, +4 hearts (+2 until the climb of 5 Dec), twice the potions, half the crystals | Open on a new profile | none | as built | U C |
 | WIZARD (step 0) | The game as tuned | Open on a new profile | The Daily Draw is always played here | as built | U C |
 | ARCHMAGE (step 1) | Enemy health x1.20, boss health x1.25 | A win at WIZARD | Its first win opens FIVE OF CUPS | built (R2b): `game/logic/seals.gd:12` (`START_UNLOCKED` 0), `:31`; `test_seals.gd` (`test_archmage_is_won_on_a_new_profile_and_kept_on_an_old_one`, a real old save) | U C |
 | SEAL I, HUNGER (step 2) | THE EMPRESS REVERSED. Potions from kills x0.6. Health x1.28, horde x1.05, boss x1.35 | A win at ARCHMAGE | Card THE HUNGER; its first win opens TEN OF SWORDS | changed: numbers up | U B C |
@@ -990,20 +993,21 @@ Open on a new profile:
 ## 45. The shop
 
 Crystals are earned only (§ 25, as built). The shopkeeper has three shelves and a counter: fourteen rows that stay
-bought (6,170 crystals to own them all; 940 today), A CLEAN SLATE, and three provisions that are used up. An old
-profile keeps the levels it bought; RUNED STAFF's three old levels are worth 12% in place of 15%.
+bought (8,420 crystals to own them all since the climb's round 3 of 5 Dec, 6,170 before; 940 today), A CLEAN SLATE,
+and three provisions that are used up. An old profile keeps the levels it bought; RUNED STAFF's three old levels are
+worth 60% in place of 15%.
 
 | Name (code key) | What it does | Obtained / unlocked | Pairs with | Change | Test |
 |---|---|---|---|---|---|
-| WARDED ROBES (`vigor`) | +1 heart a level, 2 levels | 40, 160 crystals | none | changed: prices (were 30, 90) | U |
-| RUNED STAFF (`might`) | +4% damage a level, 5 levels; levels 4 and 5 open at the SEAL IV win | 30, 70, 150, 300, 600 | none | changed: was +5% for 3 levels (20, 50, 110) | U |
+| WARDED ROBES (`vigor`) | +1 heart a level, 2 levels | 150, 350 crystals | none | changed: prices (were 30, 90; 40, 160 until the climb, 5 Dec) | U |
+| RUNED STAFF (`might`) | +20% damage a level, 5 levels; levels 4 and 5 open at the SEAL IV win | 150, 200, 250, 700, 1100 | none | changed: was +5% for 3 levels (20, 50, 110); +4% at 30, 70, 150, 300, 600 until the climb, 5 Dec | U |
 | FORBIDDEN LORE (`wisdom`) | +6% XP a level, 3 levels | 30, 80, 200 | none | changed: prices (were 20, 50, 110) | U |
 | MIDAS' PURSE (`fortune`) | +15% gold a level, 3 levels | 20, 60, 150 | none | changed: prices (were 15, 40, 90) | U |
-| BOTTLED STAR (`novas`) | +1 nova a level, 2 levels | 40, 140 | none | changed: prices (were 25, 70) | U |
+| BOTTLED STAR (`novas`) | +1 nova a level, 2 levels | 100, 300 | none | changed: prices (were 25, 70; 40, 140 until the climb, 5 Dec) | U |
 | FOUR-LEAF RUNE (`luck`) | +1 chest luck a level, 2 levels | 80, 240 | none | changed: prices (were 60, 160) | U |
 | THE SECOND GLANCE (`redraw`) | +1 redraw each run a level, 2 levels; level 2 opens at the SEAL V win | 60, 220 | The level-up hand | new | U |
 | THE BLACK RIBBON (`banish`) | +1 banish each run a level, 2 levels; level 2 opens at the SEAL II win | 60, 220 | The level-up hand | new | U |
-| THE HEAD START (`start_level`) | The party starts at level 2, then 3, and keeps the lead all run (each later level costs what it would without it): each wizard draws those hands before the first door opens. Level 2 opens at the SEAL VII win | 120, 400 | The pair she plans | new | U B |
+| THE HEAD START (`start_level`) | The party starts at level 2, then 3, and keeps the lead all run (each later level costs what it would without it): each wizard draws those hands before the first door opens. Level 2 opens at the SEAL VII win | 300, 700 (120, 400 until the climb, 5 Dec) | The pair she plans | new | U B |
 | THE SATCHEL (`satchel`) | One more pocket a level, 2 levels (§ 46); level 2 opens at the SEAL III win | 300, 900 | The satchel | built (job P2): `game/logic/profile.gd:28` row (off `UNBUILT`, `:68`), `:229` `pocket_count`; seen in the shop list with its price, its gate (WIN SEAL III) and MAX (`--autotest --shop`); `test_satchel.gd` (`test_pockets_and_the_satchel_on_the_shelf`, `test_the_satchel_s_row_fits_the_shop_list`) | U |
 | THE READER'S FAVOUR (`favour`) | Level 1: the table may have the Reading dealt again once. Level 2: the Reading deals four cards. Level 2 opens at the SEAL VI win | 250, 750 | The Reading | new | U B |
 | A CLEAN SLATE (`respec`) | Gives the active hero her stat points back to spend again | 50, each time | Hero stat points (§ 9) | built (job P3): off `UNBUILT` (`game/logic/profile.gd:68`), `clean_slate` (`:571`, `Hero.refund_points`); sold at the counter of the shop screen (`game/ui/shop.gd`); `test_shop_screen.gd` (`test_a_clean_slate_refunds_and_pays`) | U |
@@ -1295,14 +1299,23 @@ first time each of hers acts in a run a plate names it over her. Kept, booked an
 
 | Name (code key) | What it does | Obtained / unlocked | Pairs with | Change | Test |
 |---|---|---|---|---|---|
-| MJOLNIR SHARD (`mjolnir`) | Every 12th kill she makes, lightning strikes the nearest foes within 150 px: 2 bolts x her strength, 6 foe health each; strikes earned with no foe near wait (3 at most). Seen: a bolt from the screen's top, a flash, a scorch, thunder | Chests, from the first run | Any kill-fast build | new: `game/logic/loot.gd:69`; `WorldRelics.relic_kill`, `_strike` (`game/logic/world/relics.gd:128`, `:325`); `ArenaRelicView._bolt`; `test_relics.gd`, `test_relic_view.gd` | U B |
+| MJOLNIR SHARD (`mjolnir`) | Every 24th kill she makes, lightning strikes the nearest foes within 150 px: 2 bolts x her strength, 6 foe health each (her relic's foe health, below); strikes earned with no foe near wait (3 at most). Seen: a bolt from the screen's top, a flash, a scorch, thunder | Chests, from the first run | Any kill-fast build | new: `game/logic/loot.gd:69`; `WorldRelics.relic_kill`, `_strike` (`game/logic/world/relics.gd:128`, `:325`); `ArenaRelicView._bolt`; `test_relics.gd`, `test_relic_view.gd` | U B |
 | MEDUSA'S GAZE (`medusa`) | When she loses a heart, every foe within 64 px turns to stone for 3 s x her strength: it cannot move or hurt; a boss is only slowed. Seen: red eyes over her, a gaze ring, grey cracked statues, shards as they wake | Chests | Close-range builds, the hurt that would follow a hit | new: `game/logic/loot.gd:70`; `relic_hurt`, `stone_hold` (`relics.gd:187`, `:212`); `ArenaRelicView._gaze`, `foe_tint`, `draw_coat`; `test_relics.gd`, `test_relic_view.gd` | U B |
-| PROMETHEUS' COAL (`coal`) | Each hit of hers may (20% x strength) set the foe burning: 0.8 foe health a second for 3 s; a killing hit's spark leaps to the nearest foe within 28 px. Seen: a spark, an orange flicker, embers | Chests | Many small hits (bolts, blades) | new: `game/logic/loot.gd:71`; `relic_hit`, `_burn` (`relics.gd:159`, `:417`); `test_relics.gd`, `test_relic_view.gd` | U B |
-| HUGINN'S FEATHER (`raven`) | A raven circles her and every 1.2 s dives at the nearest foe within 120 px: 3 foe health x her strength | Chests | Anything: a steady second weapon | new: `game/logic/loot.gd:72`; `_raven` (`relics.gd:342`); `ArenaRelicView._dive`, `_strike`, `RelicArt.RAVEN_UP/DOWN`; `test_relics.gd`, `test_relic_view.gd` | U B |
-| ANUBIS' SCALES (`anubis`) | Every 40 / strength kills she makes heal a heart (kept waiting while she is full). Seen: a gold ankh rises over her, her HUD hearts ringed in gold | Chests | Long fights; MEDUSA'S GAZE | new: `game/logic/loot.gd:73`; `relic_kill` (`relics.gd:128`); `test_relics.gd`, `test_relic_view.gd` | U B |
+| PROMETHEUS' COAL (`coal`) | Each hit of hers may (10% x strength) set the foe burning: 0.8 foe health a second for 3 s; a killing hit's spark leaps to the nearest foe within 28 px. Seen: a spark, an orange flicker, embers | Chests | Many small hits (bolts, blades) | new: `game/logic/loot.gd:71`; `relic_hit`, `_burn` (`relics.gd:159`, `:417`); `test_relics.gd`, `test_relic_view.gd` | U B |
+| HUGINN'S FEATHER (`raven`) | A raven circles her and every 2.4 s dives at the nearest foe within 120 px: 3 foe health x her strength | Chests | Anything: a steady second weapon | new: `game/logic/loot.gd:72`; `_raven` (`relics.gd:342`); `ArenaRelicView._dive`, `_strike`, `RelicArt.RAVEN_UP/DOWN`; `test_relics.gd`, `test_relic_view.gd` | U B |
+| ANUBIS' SCALES (`anubis`) | Every 80 / strength kills she makes heal a heart (kept waiting while she is full). Seen: a gold ankh rises over her, her HUD hearts ringed in gold | Chests | Long fights; MEDUSA'S GAZE | new: `game/logic/loot.gd:73`; `relic_kill` (`relics.gd:128`); `test_relics.gd`, `test_relic_view.gd` | U B |
 | CHARON'S OBOL (`obol`) | Coins and gems fly to her from twice her reach; each 150 / strength gold she picks up is a nova charge. Seen: a coin flips from her into her HUD's newest nova pip | Chests | MIDAS' PURSE, greed armour, THE TOWER | new: `game/logic/loot.gd:74`; `obol_pull`, `relic_gold` (`relics.gd:249`, `:267`); bots value gold x2; `test_relics.gd`, `test_relic_view.gd` | U B |
-| HYDRA'S TOOTH (`hydra`) | A foe she kills may (15% x strength) burst into 3 fangs that fly out (220 px/s, 0.6 s) and hit the first foe each meets for 3 foe health; at most 32 fangs in flight over every wizard | Chests | Crowds; MJOLNIR SHARD's kills | new: `game/logic/loot.gd:75`; `_burst`, `_fly_fangs` (`relics.gd:374`, `:394`); `test_relics.gd`, `test_relic_view.gd` | U B |
+| HYDRA'S TOOTH (`hydra`) | A foe she kills may (7.5% x strength) burst into 3 fangs that fly out (220 px/s, 0.6 s) and hit the first foe each meets for 3 foe health; at most 16 fangs in flight over every wizard | Chests | Crowds; MJOLNIR SHARD's kills | new: `game/logic/loot.gd:75`; `_burst`, `_fly_fangs` (`relics.gd:374`, `:394`); `test_relics.gd`, `test_relic_view.gd` | U B |
 | GOLDEN FLEECE (`fleece`) | An elite she slays may (25% x strength; ULTRA RARE always) drop a second chest, gilded, that opens RARE or better. Seen: a gold column, GILDED CHEST, a gold chest with a pillar of light. Named GOLDEN FLEECE, not THE GOLDEN FLEECE: the KEEP box holds a name of 100 px at most | Chests | Elite hunting; the bots go for elites with it | new: `game/logic/loot.gd:76`; `relic_kill` (`relics.gd:128`), `World.PK_CHEST_GILT`; bots aim at elites; `test_relics.gd`, `test_relic_view.gd` | U B |
+
+The climb (round 3, 5 Dec): each relic fires half as often as on 4 Dec (MJOLNIR every 24th kill, COAL 10%, the raven
+every 2.4 s, ANUBIS every 80 kills, HYDRA 7.5%) and hits as hard (MJOLNIR 6, COAL 0.8 a second, the raven 3, a fang 3,
+MEDUSA 3 s), HYDRA's fangs in flight at most 16 (32); no number is below half of the 4 Dec one. A relic's foe health
+on the horde is the minute's she found her latest copy of it (`WorldRelics.unit`, `relic_hp_growth` 1.0: it stays
+there while the horde's grows `enemy_hp_growth` a minute), so a hit fells a plain foe of the minute it is found and
+falls behind after; a new copy brings it up to the minute again. On a boss each foe health a hit is worth is
+`relic_boss_share` 0.0006 of the boss's own full health (`WorldRelics.per_foe_health`), whatever the minute: a MJOLNIR
+bolt takes 0.36% of the Archlich's.
 
 As built (4 Dec): numbers in Tuning's "Relics" group; the wizard row's `P_RELICS`; `World.EV_RELIC` 68; the coverage
 family `relics`; `--autotest --relic=<key>[@tier],...` for films. Holdings are shown on the pause screen (the HUD

@@ -89,6 +89,9 @@ class Player:
 	## SCALES's kills towards a heart; CHARON'S OBOL's gold towards a nova charge; HUGINN'S FEATHER's raven: s until it
 	## dives, the foe it dives at and s left of the dive (-1: circling).
 	var relics := PackedFloat32Array()
+	## The minute (World.wave) she found her latest copy of each relic, by Loot.RELIC_*: a relic's hit on the horde is
+	## that minute's foe health, grown tune.relic_hp_growth a minute since (WorldRelics.unit).
+	var relic_wave := PackedInt32Array()
 	var relic_shown := 0
 	var relic_kills := 0
 	var relic_strikes := 0
