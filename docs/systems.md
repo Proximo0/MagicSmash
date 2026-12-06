@@ -79,6 +79,18 @@ How each system works: read only the section for the system you touch (`grep -n 
 - The horde earns spawn budget every second, `(horde_rate_base + horde_rate_per_min x minutes) x party scale`,
   and spends it on groups rolled from `World.HORDE` (type, cost, unlock time, weight, group size). It holds at
   `Tuning.enemy_cap` (260) and slows to `horde_boss_mul` while the Lich is up.
+- A foe's health grows with the party (`World.horde_hp_share`, read by `WorldWaves._hp_scale`, so elites and a
+  relic's foe health follow): `enemy_hp_per_player` for each wizard past the first (an apprentice counts her share)
+  and, the party rule (6 Dec, job "party"), `enemy_hp_past_two` more for each human wizard past the second
+  (`World.humans_past_two`: an apprentice counts in the first step only; a boss's too, below): at 0.1 and 0.5 a foe
+  has 1.1, 1.7 and 2.3 times a solo one's health with 2, 3 and 4 wizards. One or two wizards keep the straight line;
+  a party of three or four is no shortcut past the climb. The numbers and why: `docs/handoff.md`, "Stage 5: the
+  climb", Parties.
+- A boss's health grows `boss_hp_per_player` (0.1) a wizard past the first and, the same party rule, `enemy_hp_past_two`
+  more a human wizard past the second (`Bosses.party_hp_from`, `party_share`, `PARTY_HP` 1, 1.1, 1.7, 2.3), the
+  Archlich's also x (1 + `final_hp_per_player` x (wizards - 1)); a solo hero's table, her apprentices beside her (FOUR
+  OF WANDS seats one), grows `apprentice_boss_step` (0.5) a wizard instead (6 Dec), so the parties' steps do not move
+  her bosses.
 - An elite every `elite_interval` s (a skeleton, then orcs and mages) has `elite_hp_mul` x HP, a gold aura and
   pays 5x score and XP plus gems and a tome. A boss arrives every `boss_every_min` minutes: THE BONE CHANDELIER
   at 5:00, THE GHOST WRITER at 10:00 (`Bosses.SCHEDULE`; any later visit is the Lich); killing one still clears
@@ -223,6 +235,11 @@ How each system works: read only the section for the system you touch (`grep -n 
     `CRYSTAL_RAMP` 300 s lasted: 5, 10 and 15 minutes pay 15, 40 and 75; the climb's rule c, so a run that goes further
     pays clearly more), 1 per 250 kills and 10 per Lich; Overtime's time pays the flat 1 per 30 s. Crystals are earned
     in play and never sold.
+  - A party's run books one wizard's share of its kills (`Profile.wizards_in`: the run's kills over the wizards who
+    played it, `party.classes`, apprentices left out; the parties' second rule, 6 Dec): the kill total the kill deeds
+    read (`kills_total`: BODY COUNT, MASS GRAVE, THE LONG HARVEST) and the kill crystals; Overtime after it books the
+    same share (`Profile.last_wizards`). The run's record and the results screen keep the party's real count. A solo
+    hero books every kill, as before. Why: `docs/handoff.md`, "Stage 5: the climb", Parties.
   - The title menu's UNLOCKS screen spends crystals on the rows of `Profile.shelf()` (the nine not on
     `Profile.UNBUILT`): hearts, damage, XP, gold, novas, chest luck, redraws, banishes, THE HEAD START.
   - In co-op the host's unlocks apply to every wizard (`World.apply_meta`), so Remote Play guests get the same

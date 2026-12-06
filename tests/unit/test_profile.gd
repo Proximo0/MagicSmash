@@ -287,6 +287,34 @@ func test_kills_and_revives_add_up() -> void:
 	assert_eq(q.revives_total, 7)
 
 
+## The parties' second rule (6 Dec, job "party"): a run books one wizard's share of its kills, the party's kills over
+## the wizards who played (its party's classes: Achievements.party_of leaves an apprentice out, so her kills stay in
+## the total), in the kill total the kill deeds read (MASS GRAVE: 50,000) and in the kill crystals; a solo run books
+## every kill as before. Overtime's kills book the share of the run they follow. The record keeps the real count.
+func test_a_party_books_one_wizards_share_of_its_kills() -> void:
+	var solo := Profile.new()
+	var four := Profile.new()
+	var pair := Profile.new()
+	var solo_pay: int = solo.finish_run({"seconds": 600.0, "kills": 50000, "results": Results.new([0, 1]),
+		"party": {"classes": [Classes.MAGE]}})
+	var four_pay: int = four.finish_run({"seconds": 600.0, "kills": 50000, "results": Results.new([0, 1, 2, 3]),
+		"party": {"classes": [Classes.MAGE, Classes.KNIGHT, Classes.ARCHER, Classes.PRIEST]}})
+	var pair_pay: int = pair.finish_run({"seconds": 600.0, "kills": 1001, "party": {"classes": [Classes.MAGE, Classes.MAGE]}})
+	assert_eq([solo.kills_total, four.kills_total, pair.kills_total], [50000, 12500, 500],
+		"one wizard (an apprentice beside her) books every kill, four a quarter, two half (rounded down)")
+	assert_eq(solo_pay, Profile.crystals_for_run(600.0, 50000, 0))
+	assert_eq(four_pay, Profile.crystals_for_run(600.0, 12500, 0), "the kill crystals are the share's")
+	assert_eq(pair_pay, Profile.crystals_for_run(600.0, 500, 0))
+	assert_true(solo.has_deed("KILLS_10K"), "MASS GRAVE for 50,000 of her own")
+	assert_false(four.has_deed("KILLS_10K"), "not for a quarter of them")
+	assert_true(four.has_deed("KILLS_1K"), "BODY COUNT reads the share too: 12,500")
+	var bare := Profile.new()
+	bare.finish_run({"kills": 300})
+	assert_eq(bare.kills_total, 300, "a run that names no party books as one wizard")
+	four.finish_overtime({"seconds": 60.0, "kills": 4000})
+	assert_eq(four.kills_total, 13500, "Overtime's kills: the share of the run it follows")
+
+
 ## A profile saved before the ladder (this exact dictionary, as JSON gives it back) loads as it did, with the
 ## ladder at its start.
 func test_an_old_profile_loads_unchanged() -> void:

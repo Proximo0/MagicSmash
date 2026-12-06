@@ -260,8 +260,8 @@ static func spend_points(h: Hero) -> int:
 
 
 ## The bosses run record `rec` saw fall (Results.moments): an act boss by its Bestiary key, "archlich" for the final
-## one, "lich" for a Lich's visit. The playtest's boss rows call a boss that gave way to the next one slain; this does
-## not.
+## one, "lich" for a Lich's visit. A boss that gave way to the next one is not here (the playtest's boss rows read the
+## same moments: PlaytestLib.boss_fell).
 static func fallen(rec: Results) -> Dictionary:
 	var out := {}
 	for m: Array in rec.moments:

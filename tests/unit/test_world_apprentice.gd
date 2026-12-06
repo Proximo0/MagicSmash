@@ -70,16 +70,35 @@ func test_health_counts_an_apprentice_as_part_of_a_wizard() -> void:
 	var w := World.new([0, 1, 2], 3, null, {}, {1: {"ai": true}, 2: {"ai": true}})
 	var k: float = w.tune.apprentice_scale
 	assert_near(w.party_weight(), 1.0 + 2.0 * k, 0.0001)
-	var table: Array = Bosses.party_hp_from(w.tune)
+	var table: Array = [1.0, 1.0 + w.tune.apprentice_boss_step, 1.0 + 2.0 * w.tune.apprentice_boss_step] # a solo hero's
 	var share := Bosses.party_share(w)
 	assert_true(share > float(table[0]) and share < float(table[2]), "between solo and three wizards")
-	assert_near(share, 1.0 + w.tune.boss_hp_per_player * 2.0 * k, 0.0001, "a straight line on the default table")
+	assert_near(share, 1.0 + w.tune.apprentice_boss_step * 2.0 * k, 0.0001, "a straight line on a solo hero's table")
 	var alone := World.new([0], 3, null, {}, {0: {"ai": true}})
 	assert_eq(alone.party_weight(), 1.0, "never under one wizard")
 	var solo := World.new([0], 3)
 	var e1 := solo.spawn_enemy(World.GOBLIN, 0, Vector2(300, 200))
 	var e2 := w.spawn_enemy(World.GOBLIN, 0, Vector2(300, 200))
-	assert_near(e2.hp / e1.hp, 1.0 + w.tune.enemy_hp_per_player * 2.0 * k, 0.01)
+	assert_near(e2.hp / e1.hp, 1.0 + w.tune.enemy_hp_per_player * 2.0 * k, 0.01,
+		"the horde's line counts each apprentice's share; the party rule past two counts humans only (World.horde_hp_share)")
+
+
+## The apprentice apart (6 Dec, job "party"): a solo hero's table with apprentices (FOUR OF WANDS seats one) builds
+## its boss share on apprentice_boss_step (0.5, #348's boss_hp_per_player), not on boss_hp_per_player (0.1, the human
+## parties'), so with one apprentice her bosses keep #348's 1.35 times a solo one's health and her Archlich 1.35 x
+## (1 - 0.15 x 0.7), bit for bit. Two humans or more read the party table, an apprentice beside them or not.
+func test_a_solo_heros_apprentice_keeps_her_bosses() -> void:
+	var w := World.new([0, 1], 3, null, {}, {1: {"ai": true}})
+	var share := Bosses.party_share(w)
+	assert_eq(share, lerpf(1.0, 1.0 + 0.5, 0.7), "#348's 1.35, bit for bit")
+	var want: float = w.tune.boss_hp_mul * Bosses.health(World.LICH, w.wave, 1, w.seal_boss, 0.0, w.schedule, [share], 0.0) \
+		* Bosses.FINAL_HP * w.tune.final_hp_mul * (1.0 + -0.15 * (w.party_weight() - 1.0))
+	assert_eq(Bosses.final_health_in(w, World.LICH), want, "#348's Archlich, bit for bit")
+	var pair := World.new([0, 1], 3)
+	assert_eq(Bosses.party_share(pair), 1.0 + pair.tune.boss_hp_per_player, "a human pair reads the party table")
+	var pair_and_one := World.new([0, 1, 2], 3, null, {}, {2: {"ai": true}})
+	assert_near(Bosses.party_share(pair_and_one), lerpf(1.0 + pair.tune.boss_hp_per_player, 1.0 + 2.0 * pair.tune.boss_hp_per_player,
+		pair.tune.apprentice_scale), 0.000001, "an apprentice beside two humans: the party's step, not the rule past two")
 
 
 func test_no_loot_for_apprentices() -> void:

@@ -380,10 +380,13 @@ px), or the group pours from every door at once. `[wave, kind, count, ring]` row
 ## 21. Bosses
 
 `Bosses.SCHEDULE` (bosses.gd:9): [run second, kind, final]. Health is KINDS hp x tuning `boss_hp_mul` (4.0) x party
-share (1, 1.5, 2, 2.5 for 1-4 wizards; apprentices count 0.7) x the Seal's `boss` multiplier; the Archlich also x
-FINAL_HP 5.0 x tuning `final_hp_mul` 20 x (1 - 0.15 per extra wizard); a foe of the horde has x (1 +
-`enemy_hp_per_player` 0.1 per extra wizard; 0.3 until the climb of 5 Dec). A boss turning a phase holds still and
-cannot be hurt.
+share (1, 1.1, 1.7, 2.3 for 1-4 wizards: `boss_hp_per_player` 0.1 a wizard and, past the second human wizard, the
+party rule's `enemy_hp_past_two` 0.5 more; 1, 1.5, 2, 2.5 until 6 Dec; apprentices count 0.7, in the first step only; a
+solo hero's table, her apprentices beside her, still grows 0.5 a wizard, `apprentice_boss_step`) x the Seal's
+`boss` multiplier; the Archlich also x FINAL_HP 5.0 x tuning `final_hp_mul` 20 x (1 - 0.15 per extra wizard,
+`final_hp_per_player`); a foe of the horde has x (1 + `enemy_hp_per_player` 0.1 per extra wizard + `enemy_hp_past_two`
+0.5 per human wizard past the second: 1.1, 1.7 and 2.3 for 2, 3 and 4 wizards; the per-player step was 0.3 until the
+climb of 5 Dec, the past-two step new on 6 Dec). A boss turning a phase holds still and cannot be hurt.
 
 | Name (code key) | What it does | Obtained / unlocked | Pairs with | Source | Test |
 |---|---|---|---|---|---|
@@ -469,7 +472,7 @@ of luck. First-win prize: 50 x step squared crystals from ARCHMAGE up.
 Bought with crystals; every unlock stays for every run (and for the whole party: the host's profile powers a co-op
 run). Crystals are earned only: per run its time (`Profile.time_crystals`: 1 per 30 s at the start and 1 more per 30 s
 for every 300 s lasted, so 5, 10 and 15 minutes pay 15, 40 and 75; flat 1 per 30 s before the climb of 5 Dec, and
-Overtime's time still pays that), 1 per 250 kills, 10 per Lich slain (the Archlich counts), 25 for a win; the Lich
+Overtime's time still pays that), 1 per 250 kills (a party's run: of one wizard's share, `Profile.wizards_in`, 6 Dec), 10 per Lich slain (the Archlich counts), 25 for a win; the Lich
 and win bounties are x the step's crystal multiplier (`Profile.crystals_for_run`, profile.gd:36-39).
 
 | Name (code key) | What it does | Obtained / unlocked | Pairs with | Source | Test |
@@ -567,9 +570,9 @@ Each is paid in crystals once. The first 14 are the Steam names (their rules are
 | THE LAST SEAL (`WIN_SEAL_8`) [secret] | "Win a run at Seal VIII." Rule: won at SEAL VIII or above. Pays 50 crystals | Earned at the end of a run (Book only) | none | game/logic/achievements.gd:53 | test_achievements.gd, test_deeds_book.gd |
 | SECOND WIND (`REVIVE_3`) | "Raise 3 fallen allies in one run." Rule: raised 3 fallen allies in one run. Pays 10 crystals | Earned at the end of a run (Book only) | none | game/logic/achievements.gd:54 | test_achievements.gd, test_still.gd |
 | UNIONISED DEAD (`REVIVE_25`) | "Raise 25 fallen allies over all your runs." Rule: raised 25 fallen allies over all runs. Pays 20 crystals | Earned at the end of a run (Book only) | none | game/logic/achievements.gd:55 | test_achievements.gd |
-| BODY COUNT (`KILLS_1K`) | "Slay 1,000 foes over all your runs." Rule: 1000 kills over all runs. Pays 10 crystals | Earned at the end of a run (Book only) | none | game/logic/achievements.gd:56 | test_achievements.gd, test_profile.gd, test_still.gd |
-| MASS GRAVE (`KILLS_10K`) | "Slay 50,000 foes over all your runs." Rule: 50000 kills over all runs. Pays 25 crystals | Earned at the end of a run (Book only) | none | game/logic/achievements.gd:57 | test_achievements.gd, test_profile.gd |
-| THE LONG HARVEST (`KILLS_100K`) | "Slay 100,000 foes over all your runs." Rule: 100000 kills over all runs. Pays 50 crystals | Earned at the end of a run (Book only) | none | game/logic/achievements.gd:58 | test_achievements.gd |
+| BODY COUNT (`KILLS_1K`) | "Slay 1,000 foes over all your runs." Rule: 1000 kills over all runs; a party's run counts one wizard's share of its kills (`Profile.wizards_in`, 6 Dec). Pays 10 crystals | Earned at the end of a run (Book only) | none | game/logic/achievements.gd:56 | test_achievements.gd, test_profile.gd, test_still.gd |
+| MASS GRAVE (`KILLS_10K`) | "Slay 50,000 foes over all your runs." Rule: 50000 kills over all runs; a party's run counts one wizard's share of its kills (`Profile.wizards_in`: the kills over the wizards who played, apprentices left out; 6 Dec: a party no longer opens SEVEN OF SWORDS in its first hour, fours at 136 to 149 minutes and pairs at 91 to 105). Pays 25 crystals | Earned at the end of a run (Book only) | none | game/logic/achievements.gd:57 | test_achievements.gd, test_profile.gd |
+| THE LONG HARVEST (`KILLS_100K`) | "Slay 100,000 foes over all your runs." Rule: 100000 kills over all runs; a party's run counts one wizard's share of its kills (`Profile.wizards_in`, 6 Dec). Pays 50 crystals | Earned at the end of a run (Book only) | none | game/logic/achievements.gd:58 | test_achievements.gd |
 | JOURNEYMAN (`HERO_10`) | "Raise a hero to class level 10." Rule: a hero reached class level 10. Pays 15 crystals | Earned at the end of a run (Book only) | none | game/logic/achievements.gd:59 | test_achievements.gd |
 | THE FULL DECK (`ALL_CARDS`) | "Collect every monster card." Rule: every monster card found. Pays 40 crystals | Earned at the end of a run (Book only) | none | game/logic/achievements.gd:60 | test_achievements.gd, test_profile.gd |
 | NOTHING LEFT UNSAID (`ALL_SECRETS`) [secret] | "Find every secret in the game." Rule: every secret found. Pays 30 crystals | Earned at the end of a run (Book only) | none | game/logic/achievements.gd:61 | test_achievements.gd, test_still.gd |
@@ -1201,8 +1204,12 @@ Stage 5 moves numbers until these hold. They are written now so that every row i
 6. **Readings.** At WIZARD, the win rate with each Reading is within 15 points of the rate with none.
 7. **Seals.** Each step's win rate sits between its neighbours', and a career that wins SEAL VIII has lost at every
    Seal at least once.
-8. **The climb.** Half of solo robot careers reach the first win between 2 and 3 hours, and four players never in
-   under 1.5 (the release plan). Something opens about every second run until that win.
+8. **The climb.** Half of solo robot careers reach the first win between 2 and 3 hours, half of pair careers by run
+   5 to 8, and four players never in under 1.5 (the release plan). Something opens about every second run until that
+   win. Parties on 6 Dec (the party rule, `enemy_hp_past_two` 0.5 a human wizard past the second on foes and bosses;
+   `boss_hp_per_player` 0.1; a party books one wizard's share of its kills): pairs' median first win in run 10, not
+   held (7 and 10 on numbers that differ only in FOUR OF WANDS runs); fours' at 103 to 206 minutes, median 166
+   (`docs/handoff.md`, "Stage 5: the climb", Parties).
 9. **Speed.** Every S row holds the step budget, and the worst moment of a four-player run holds 60 frames a second
    on the Ryzen laptop.
 

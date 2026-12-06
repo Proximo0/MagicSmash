@@ -52,6 +52,26 @@ func test_the_tuning_levers_give_the_tables() -> void:
 	assert_eq(t.boss_hp_per_cycle, Bosses.CYCLE_HP)
 
 
+## The party rule reaches the bosses (6 Dec, job "party"): past two wizards a boss's health grows enemy_hp_past_two
+## more a wizard, as a foe's does (World.horde_hp_share), so a pair's bosses can be light while a four's stay heavy.
+func test_party_rule_past_two_wizards_the_bosses_grow_tougher() -> void:
+	var t := Tuning.new()
+	assert_true(t.set_value("boss_hp_per_player", 0.1))
+	assert_true(t.set_value("enemy_hp_past_two", 0.3))
+	var table: Array = Bosses.party_hp_from(t)
+	assert_near(float(table[0]), 1.0, 0.0001, "one wizard")
+	assert_near(float(table[1]), 1.1, 0.0001, "a pair: the per-wizard step alone")
+	assert_near(float(table[2]), 1.5, 0.0001, "three: 1 + 0.1 x 2 + 0.3")
+	assert_near(float(table[3]), 1.9, 0.0001, "four: 1 + 0.1 x 3 + 0.3 x 2")
+	assert_near(Bosses.party_share(World.new(range(4), 3, t)), 1.9, 0.0001, "a four's bosses read the row")
+	assert_near(Bosses.party_share(World.new([0, 1, 2], 3, t, {}, {2: {"ai": true}})), lerpf(1.1, 1.2, t.apprentice_scale),
+		0.0001, "two humans and an apprentice: the first step counts her, the rule only humans past the second")
+	assert_near(Bosses.party_share(World.new([0, 1, 2, 3], 3, t, {}, {3: {"ai": true}})), lerpf(1.2, 1.3, t.apprentice_scale) + 0.3,
+		0.0001, "three humans and an apprentice: one human past the second")
+	t.set_value("enemy_hp_past_two", 0.0)
+	assert_near(float(Bosses.party_hp_from(t)[3]), 1.3, 0.0001, "at 0 the line is straight")
+
+
 func test_phases_turn_at_their_lines() -> void:
 	assert_eq(Bosses.phase(World.LICH, 0.51), 0)
 	assert_eq(Bosses.phase(World.LICH, 0.49), 1)

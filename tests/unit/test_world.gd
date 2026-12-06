@@ -1388,6 +1388,42 @@ func test_xp_needed_scales_with_party_size() -> void:
 	assert_eq(World.new([0, 1, 2, 3], 3, flat).xp_needed(), base)
 
 
+## The party rule (the climb for parties, 6 Dec): each human wizard past the second adds enemy_hp_past_two to a foe of
+## the horde's health on top of enemy_hp_per_player's step a wizard, so a party of four is no shortcut past the climb
+## while one or two wizards keep their line. At 0.1 and 1.0 a goblin has 1.1, 2.2 and 3.3 times a solo one's health
+## with 2, 3 and 4 wizards (1.1, 1.2 and 1.3 without the rule); an apprentice counts her party_weight share in the
+## first step only. The default (0.1 and 0.5): 1.1, 1.7 and 2.3 (docs/handoff.md, Stage 5, Parties).
+func test_party_rule_past_two_wizards_the_horde_grows_tougher() -> void:
+	var d := Tuning.new()
+	assert_near(d.enemy_hp_per_player, 0.1, 0.0001, "the default per-player step")
+	assert_near(d.enemy_hp_past_two, 0.5, 0.0001, "the default rule")
+	var dhp: Array[float] = []
+	for n: int in range(1, 5):
+		dhp.append(World.new(range(n), 3, d).spawn_enemy(World.GOBLIN, 0, Vector2(300, 200)).hp)
+	assert_near(dhp[1] / dhp[0], 1.1, 0.0001, "by default a pair's goblin has 1.1 times a solo one's health")
+	assert_near(dhp[2] / dhp[0], 1.7, 0.0001, "three wizards': 1.7 times")
+	assert_near(dhp[3] / dhp[0], 2.3, 0.0001, "four wizards': 2.3 times")
+	var t := Tuning.new()
+	assert_true(t.set_value("enemy_hp_per_player", 0.1))
+	assert_true(t.set_value("enemy_hp_past_two", 1.0), "the rule's lever is a Tuning row")
+	var hp: Array[float] = []
+	for n: int in range(1, 5):
+		hp.append(World.new(range(n), 3, t).spawn_enemy(World.GOBLIN, 0, Vector2(300, 200)).hp)
+	assert_near(hp[1] / hp[0], 1.1, 0.0001, "a pair: the per-player step alone")
+	assert_near(hp[2] / hp[0], 2.2, 0.0001, "three: 1 + 0.1 x 2 + 1.0 x 1")
+	assert_near(hp[3] / hp[0], 3.3, 0.0001, "four: 1 + 0.1 x 3 + 1.0 x 2")
+	var two_and_two := World.new([0, 1, 2, 3], 3, t, {}, {2: {"ai": true}, 3: {"ai": true}})
+	var k := t.apprentice_scale
+	assert_near(two_and_two.spawn_enemy(World.GOBLIN, 0, Vector2(300, 200)).hp / hp[0], 1.0 + 0.1 * (1.0 + 2.0 * k),
+		0.0001, "two humans and two apprentices: the per-player step counts them, the rule only humans past the second")
+	var three_and_one := World.new([0, 1, 2, 3], 3, t, {}, {3: {"ai": true}})
+	assert_near(three_and_one.spawn_enemy(World.GOBLIN, 0, Vector2(300, 200)).hp / hp[0], 1.0 + 0.1 * (2.0 + k) + 1.0,
+		0.0001, "three humans and an apprentice: one human past the second")
+	t.set_value("enemy_hp_past_two", 0.0)
+	assert_near(World.new([0, 1, 2, 3], 3, t).spawn_enemy(World.GOBLIN, 0, Vector2(300, 200)).hp / hp[0], 1.3, 0.0001,
+		"at 0 the line is straight, as before the rule")
+
+
 func test_one_large_gain_queues_several_levels() -> void:
 	var w := World.new([0, 1], 3)
 	w.gain_xp(_player(w, 0), 2000)
