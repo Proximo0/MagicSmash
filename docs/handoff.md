@@ -272,7 +272,7 @@ Every number the climb moved from main (main, then the value now; round 1 or 2's
   run 17 and 10: between the two the pairs' line moves inside the careers' noise.
 - `final_hp_per_player` -0.15, main's: at 0 the seed 1 pair met the Archlich in runs 6, 8 and 9 and fell each time
   (no win in 12 runs), and at +0.1 a four's winning fight took 7.5 minutes; at -0.15 a pair's Archlich has 1.275
-  times a solo one's health and a four's 1.375.
+  times a solo one's health and a four's 1.375 (0.935 and 1.265 since the Parties part below).
 - `relic_mjolnir_kills` 12 to 24 (80, 24): MJOLNIR SHARD strikes every 24th kill; `relic_mjolnir_dmg` 6 and
   `relic_mjolnir_bolts` 2, main's (round 2: 3 and 2).
 - `relic_medusa_secs` 3, main's (1, 1.5).
@@ -308,6 +308,105 @@ Every number the climb moved from main (main, then the value now; round 1 or 2's
 - MASS GRAVE (`KILLS_10K`) 10,000 to 50,000 kills over all runs (round 1, kept): it opens SEVEN OF SWORDS (a tome
   from every elite, elites twice as often), which the climb puts near the first win (the median career opened it in
   run 10 of 12).
+
+### Parties (6 Dec, job "party")
+
+Round 3 left pairs short of their mark (median run 10, 122 minutes; the gate: run 5 to 8) and fours a shortcut (a fresh
+four won its first run, at 21 minutes; the gate: never under 90). Every party number grew one step a wizard past the
+first, and a party's kills all counted toward the kill deeds, so what held fours back held pairs back too. Two rules now
+set party sizes apart, and the boss step moved for pairs. Measured as round 3 (`tools/career.gd`, casual, WIZARD,
+`--until=win`; probes through `--tune`, on a copy of the branch that also logs who dealt the Archlich's health). A solo
+hero does not move, FOUR OF WANDS's apprentice included: GOLDEN same at 1 player, and seed 1001's solo career runs as
+main's, line for line.
+
+- **Round 3's solo line is not main's.** Its six careers (the proof above) ran with `enemy_hp_per_player` 0.3, before
+  #348 set it to 0.1 (the tune they ran with did not carry the pairs' number), and that number also sets a solo hero's
+  horde in a FOUR OF WANDS run (her apprentice is 0.7 of a wizard). Main and this branch give seed 1001 its first win in
+  run 16 at 132 minutes (154 in the proof; the two careers part at run 7, its first FOUR OF WANDS run). Seeds 1, 2001
+  and 4001 also met FOUR OF WANDS before their win and were not rerun; 3001 and 5001 did not and stand.
+- **The first rule, a party past two** (`World.humans_past_two`; `World.horde_hp_share`, read by `WorldWaves._hp_scale`,
+  so an elite and a relic's foe health follow; `Bosses.party_share` and `party_hp_from` for the bosses): each human
+  wizard past the second adds `enemy_hp_past_two` to a foe's health on top of `enemy_hp_per_player`'s step a wizard, and
+  to a boss's on top of `boss_hp_per_player`'s. Foes have 1.1, 1.7 and 2.3 times a solo foe's health with 2, 3 and 4
+  wizards (1.1, 1.2 and 1.3 before), bosses 1.1, 1.7 and 2.3 (1.5, 2 and 2.5), so a four's Archlich has 1.265 times a
+  solo one's health (1.375) and a pair's 0.935 (1.275). One wizard and a pair keep the straight lines. The rule is for a
+  table of three or four players: an apprentice counts in the first step only, so a pair's FOUR OF WANDS run meets 1.17
+  times a solo horde and bosses, as without the rule (counting her share too, at 0.4 on both, the seed 1001 pair first
+  won in run 13 at 116 minutes; run 7 at 61 without). `test_world.gd`:
+  `test_party_rule_past_two_wizards_the_horde_grows_tougher`; `test_bosses.gd`:
+  `test_party_rule_past_two_wizards_the_bosses_grow_tougher`.
+- `enemy_hp_past_two` 0 (new) to 0.5, the lowest in steps of 0.1 that held the four line: with the bosses on
+  `boss_hp_per_player` alone (0.3), at 0.2 a fresh four (seed 3001) won its second run, at 27 minutes; at 0.3 seeds 3001
+  and 1 first won at 111 and 180 minutes, at 0.5 at 119 and 227. With the pairs' 0.1 and the bosses on it alone (a
+  four's Archlich at 0.715) seed 5001 won at 72 minutes at 0.3 and seed 1001 at 52 at 0.4. With the rule on the bosses
+  too, at 0.3 seed 5001 won at 74 minutes, and at 0.4 the six won at 67, 105, 110, 160, 195 and 256: seed 4001's four
+  won run 7, its first Archlich, in 1.1 minutes, 39% of it by MJOLNIR SHARD. At 0.5, the proof's six (below). Round 1
+  needed 0.85 while a four's kills all counted.
+- **The second rule, one wizard's share of the kills** (`Profile.wizards_in`, read by `Profile.finish_run` and
+  `finish_overtime`): a run books its kills over the wizards who played it (the party's `classes`, apprentices left out)
+  toward the kill total the kill deeds read (BODY COUNT, MASS GRAVE, THE LONG HARVEST) and the kill crystals (1 a 250);
+  the record, the results screen and the score keep the real count, and a solo hero books every kill. Steam has no kill
+  count: its achievements follow the deeds. In round 1 four wizards opened MASS GRAVE's SEVEN OF SWORDS (a tome from
+  every elite, elites twice as often) at 37 to 44 minutes and pairs at 41 to 58 (a solo career at about 88), and three
+  of four four-wizard wins were SEVEN OF SWORDS runs, one by a four that had never met the ghost writer. Now pairs open
+  it at 91 to 105 minutes (two of six won first) and fours at 136 to 149 (five of six; seed 2001 won first), and one
+  first win in six was a SEVEN OF SWORDS run for each (the seed 2001 pair, the seed 4001 four). `test_profile.gd`:
+  `test_a_party_books_one_wizards_share_of_its_kills`.
+- `boss_hp_per_player` 0.5 to 0.1 (`Bosses.PARTY_HP` 1, 1.1, 1.7, 2.3 with the rule): with the second rule pairs needed
+  it: at 0.3 seeds 1, 1001 and 2001 won in run 6, 16 and 14, at 0.2 seeds 1001 and 2001 in run 15 and 2, at 0.1 the six
+  in a median run of 7 while the rule still counted an apprentice's share (foes only, at 0.3) and of 10 on this branch.
+  At 0 the median was 9.5 (seeds 1, 2001, 3001, 4001 and 5001 in run 17, 8, 9, 8 and 10, seed 1001 not by run 12): no
+  nearer, inside six careers' noise (the shape, below).
+- `apprentice_boss_step` 0.5 (new): a solo hero's table (one human, apprentices beside her) grows by it alone rather
+  than by the parties' steps, so with FOUR OF WANDS's apprentice her bosses keep 1.35 times a solo one's health and her
+  Archlich 1.21, bit for bit (round 1 moved them to 1.21 and 1.04). `final_hp_per_player` stays -0.15 (round 1's -0.2
+  moved her Archlich too). `test_world_apprentice.gd`: `test_a_solo_heros_apprentice_keeps_her_bosses`.
+- **The playtest's boss rows** (`PlaytestLib.track_boss`, `tools/playtest_lib.gd`): a row closes when its boss is gone
+  or the run ends, and the boss is slain only when the record saw it fall (`Results` moments, the reading of
+  `Career.fallen`), so an act boss still up when the next one is due (it gives way, `Bosses._leave`) is met, not slain.
+  Only the `slain k/n` of a `boss n` line (and the JSON row's `slain`) changes; fights, downs and the Archlich's numbers
+  in the PLAYTEST line do not. Seen in a group with the bosses at 3 times their health (seeds 201 to 204 from seed 1's
+  profile at 120 minutes): the chandelier that gave way at 10:00 (seed 204) is met, so boss 1 reads slain 2/4 where it
+  read 3/4. `test_playtest_lib.gd`: `test_a_boss_that_gave_way_is_met_not_slain`.
+- **The proof.** Pairs (seeds 1, 1001, 2001, 3001, 4001, 5001) first won in run 11, 7, 14, 5, 9 and 11, at 107, 61, 130,
+  49, 105 and 96 minutes: median run 10, 100.5 minutes (round 3: 10, 122); the gate (run 5 to 8) is not held. Fours (the
+  same seeds) first won in run 21, 22, 11, 17, 18 and 21, at 201, 206, 103, 163, 166 and 166 minutes: every one over 90,
+  median run 19.5, 166 minutes (round 3: seeds 1 and 1001 in run 1 and 8, at 21 and 133). Solo: GOLDEN same at 1 player
+  against main (seeds 7 and 21, every second to 5:30), and seed 1001 (a FOUR OF WANDS career) runs as main's line for
+  line; APPRENTICE and the solo feel lines (items, relics, a won run's level 25 to 28, Seals in order) are main's. A won
+  run's level: pairs 22 to 28 (median 26), fours 19 to 28 (median 21).
+- **The Archlich's fights.** Won: pairs 0.8, 1.3, 1.7, 1.7, 2.2 and 9.6 minutes, fours 0.5, 0.9, 1.3, 3.7, 4.1 and 5.7;
+  none ran to the cap (the 9.6 ended at 24:43 of 25). Pairs lost 5 of 11 fights, at 0.4 to 2.7 minutes with 2 to 49% of
+  its health dealt, fours 6 of 12, at 0.4 to 4.1 minutes with 3 to 56%. The wins under a minute (a pair's 0.8, fours'
+  0.5 and 0.9; all nine of the 42 wins this job logged; round 1's three were not logged) have one thing in common: most
+  of the Archlich's health went to damage set off by kills, JUSTICE's bursts, MJOLNIR SHARD and HYDRA'S TOOTH (54 to
+  81%; 70% of the pair's, 54 and 71% of the fours'). A relic's hit takes a fixed share of a boss's health
+  (`relic_boss_share`, rule a) and a JUSTICE burst 0.6 of the slain foe's, so they grow with how fast a party kills, not
+  with the Archlich's health: no health number, the pairs' `boss_hp_per_player` included, lengthens them. The three over
+  4 minutes leaned on PROMETHEUS' COAL, 31 to 40% of each (the pairs' 9.6: COAL 40%, ARCANE BOLT 27%).
+- **The shape.** A fresh pair's first three runs end at 4:12 to 13:49 (median 7:41), a fresh four's at 4:37 to 10:03
+  (median 5:41). Runs grow with the meta, slowly: the median end of a four's runs before its first win rises from 5:32
+  to 8:30 over the first half of its career to 7:11 to 10:33 over the second (a pair's from 5:32 to 9:30 to 6:50 to
+  12:25). Four of six fours lost an Archlich fight before their first win; seed 5001's met the chandelier and did not
+  fell it in its first 17 runs, felled it in run 18 and won in run 21. Every pair felled the chandelier in a run before
+  its first win (the first by run 6) and met the ghost writer (by run 6): none won straight after runs that never felled
+  it, as seeds 1 and 3001 did in round 1. A pair's first win moved up to 11 runs between numbers that differ only in its
+  FOUR OF WANDS runs (seed 1001: run 5, 7 and 13; seed 2001: 3 and 14; seed 1: 17 and 11), and the same six seeds read a
+  median of 7 and of 10: six careers read the pairs' median to 2 or 3 runs.
+- **A four's first win is progression.** Partly. Groups of four runs (seeds 201 to 204) from the seed 4001, 2001 and
+  3001 fours' profiles: from just before the first win none of 12 won (one met the Archlich and fell; the rest ended at
+  6:57 to 13:34, level 11 to 19), from just after it 2 of 12 did (at level 22 and 21, fights 5.4 and 2.0 minutes). The
+  playtest deals no Reading, where a career plays the table's card each run, so a group is a little weaker than a
+  career's run. A four's first win is a good run on a meta that wins about one in six (round 1: 0 of 4 from the seed
+  2001 four's profile at its first win).
+- **Not reached.** (1) The pairs' gate: median run 10 (5 to 8). `boss_hp_per_player` is the pairs' only number
+  (`enemy_hp_per_player` and `final_hp_per_player` also set a solo hero's FOUR OF WANDS runs, kept), and at 0 the median
+  was 9.5. The second rule slowed them: a pair books half its kills (half the kill crystals, MASS GRAVE at 91 to 105
+  minutes where round 1's pairs had it at 41 to 58). Reading the gate needs more careers (12 or more); moving it needs a
+  rule, not built. (2) The fights under a minute need a rule too, not built: a relic's boss share and a JUSTICE burst on
+  a boss counted against the party (for example over `World.party_weight`); the three over 4 minutes would need the
+  Archlich's own numbers, which move solo, not moved. (3) A four's won run ends at level 19 to 28 (median 21), under
+  main's 25 to 28 (pairs 22 to 28); the party's XP numbers (`xp_party_scale`) were not moved.
 
 ## Loot and gambling rules (from the CursedPawn gacha / lawsuit research)
 

@@ -219,7 +219,10 @@ Reading a group's table:
 - `taken`: each upgrade taken / offered.
 - `evolved`: runs with an evolution, and when the first came.
 - `xp lost`: XP motes that faded on the floor, of all that dropped; gold earned and spent; shrine bets by outcome.
-- `boss n`: each Lich visit and the Archlich: arrival, fight length, downs during it, slain.
+- `boss n`: each boss that came (the act bosses, a Lich's visits, the Archlich): arrival, fight length, downs during
+  it, slain. Slain only when the run's record saw it fall (`PlaytestLib.track_boss` reads the moments, as
+  `Career.fallen` does): an act boss still up when the next one is due gives way (`Bosses._leave`) and is met, not
+  slain; its fight ends at that minute. Until 6 Dec such a boss counted slain.
 - `kills` (per minute, in the minute table), `shrines`: outcomes landed per run (a WHEEL OF FORTUNE's dealt cards
   too, so not shrines used) with the Archlich fight time and slain count (also in the `PLAYTEST` line), and `per
   wiz`: each wizard's pressure and hits per minute, for party parity.

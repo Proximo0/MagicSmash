@@ -83,10 +83,12 @@ const FIELDS: Array = [
 	["enemy_hp_per_min", 0.0, 0.0, 0.5, 0.01, "Scaling", "Enemy HP growth per minute: HP x (1 + this x (minute - 1))."],
 	["enemy_speed_per_min", 0.05, 0.0, 0.1, 0.005, "Scaling", "Enemy speed growth per minute, up to enemy_speed_min_cap."],
 	["enemy_speed_min_cap", 12.0, 1.0, 60.0, 1.0, "Scaling", "Minute after which enemies stop getting faster."],
-	["boss_hp_per_player", 0.5, 0.0, 2.0, 0.05, "Scaling", "Lich HP growth per extra wizard."],
+	["boss_hp_per_player", 0.1, 0.0, 2.0, 0.05, "Scaling", "Boss HP growth per extra wizard: the act bosses' and the Lich's (so the Archlich's), Bosses.PARTY_HP; past the second wizard enemy_hp_past_two more."],
 	["boss_hp_per_cycle", 2.0, 0.0, 2.0, 0.05, "Scaling", "Lich HP growth each time it returns."],
 	["boss_hp_mul", 4.0, 0.1, 20.0, 0.1, "Scaling", "Multiplier on the Lich's (and so the Archlich's) HP."],
 	["enemy_hp_per_player", 0.1, 0.0, 2.0, 0.05, "Scaling", "Horde and elite HP growth per extra wizard: HP x (1 + this x (players - 1))."],
+	["apprentice_boss_step", 0.5, 0.0, 2.0, 0.05, "Scaling", "Boss HP growth per wizard on a solo hero's table: her apprentices (apprentice_scale of a wizard each; FOUR OF WANDS seats one) add this, where human parties grow by boss_hp_per_player. 0.5, the step before the parties' climb, keeps her bosses and Archlich as they were."],
+	["enemy_hp_past_two", 0.5, 0.0, 3.0, 0.05, "Scaling", "The party rule: horde, elite and boss HP growth for each human wizard past the second, on top of enemy_hp_per_player (a boss: boss_hp_per_player): HP x (1 + enemy_hp_per_player x (wizards - 1) + this x (humans - 2)). One or two wizards keep the straight line; three or four wizards are no shortcut past the climb; an apprentice counts in the first step only."],
 	["enemy_shot_cd_mul", 2.0, 0.25, 5.0, 0.05, "Scaling", "Multiplier on the seconds between a skeleton's arrows and a dark mage's volleys."],
 	["arrow_speed", 120.0, 40.0, 300.0, 5.0, "Scaling", "Speed of a skeleton's arrow, px/s."],
 	["enemy_speed_mul", 0.85, 0.3, 3.0, 0.05, "Scaling", "Multiplier on every enemy's walk speed (the Lich's too)."],
@@ -285,6 +287,8 @@ var boss_hp_per_player: float
 var boss_hp_per_cycle: float
 var boss_hp_mul: float
 var enemy_hp_per_player: float
+var enemy_hp_past_two: float
+var apprentice_boss_step: float
 var enemy_shot_cd_mul: float
 var arrow_speed: float
 var enemy_speed_mul: float

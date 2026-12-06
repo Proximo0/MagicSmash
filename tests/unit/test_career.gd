@@ -108,8 +108,8 @@ func test_a_run_names_what_it_opened() -> void:
 	assert_true(t.contains("deck_hex"), t)
 
 
-## A run's line names a boss slain only when the run's record saw it fall (Results.moments): the playtest's boss rows
-## call a boss that gave way to the next one (it left at the next boss's minute) slain too.
+## A run's line names a boss slain only when the run's record saw it fall (Results.moments): a boss that gave way to the
+## next one (it left at the next boss's minute) was met, as the playtest's boss rows read it (PlaytestLib.boss_fell).
 func test_a_boss_that_left_is_met_not_slain() -> void:
 	var rec := Results.new([0])
 	rec.note(310.0, Results.M_ACT_BOSS, 0, Bestiary.CHANDELIER)

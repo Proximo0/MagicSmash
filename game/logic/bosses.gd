@@ -12,9 +12,10 @@ const ACT_KINDS: Array = [Bestiary.CHANDELIER, Bestiary.GHOSTWRITER]
 ## Morvane's visits: [run s, ward base]. Not World.boss; nothing reads this until the act-boss job.
 const VISITS: Array = [[420.0, 150.0], [720.0, 400.0]]
 ## A boss's health multiplier by party size (1 to 4 wizards), and its growth each time the same kind returns (the
-## Lich's second visit has 1.25x). The values the default Tuning gives (boss_hp_per_player, boss_hp_per_cycle, still
-## the balance levers): World passes party_hp_from(tune) and the cycle row, the same numbers bit for bit.
-const PARTY_HP: Array = [1.0, 1.5, 2.0, 2.5]
+## Lich's second visit has 1.25x). The values the default Tuning gives (boss_hp_per_player and the party rule's
+## enemy_hp_past_two, boss_hp_per_cycle, still the balance levers): World passes party_hp_from(tune) and the cycle row,
+## the same numbers bit for bit.
+const PARTY_HP: Array = [1.0, 1.1, 1.7, 2.3]
 const CYCLE_HP := 2.0
 ## Choosing who takes a card left on the floor at the win (_pay_floor_cards): squared px added to a fallen wizard's
 ## and to an apprentice's distance, so a standing human always comes first, then a standing apprentice.
@@ -79,23 +80,36 @@ static func final_time(sched: Array = SCHEDULE) -> float:
 	return sched[-1][0] if not sched.is_empty() else INF
 
 
-## PARTY_HP from the Tuning's boss_hp_per_player.
+## PARTY_HP from the Tuning's boss_hp_per_player and, the party rule (6 Dec, job "party"), enemy_hp_past_two more for
+## each human wizard past the second, as a foe's health grows (World.horde_hp_share): a pair's bosses light, a four's
+## heavy.
 static func party_hp_from(tune: Tuning) -> Array:
+	return _hp_table(tune.boss_hp_per_player, tune.enemy_hp_past_two)
+
+
+## A boss health table by party size (1 to PARTY_HP.size() wizards) growing `step` a wizard past the first and
+## `past_two` more a wizard past the second.
+static func _hp_table(step: float, past_two: float = 0.0) -> Array:
 	var out: Array = []
 	for n: int in range(1, PARTY_HP.size() + 1):
-		out.append(1.0 + tune.boss_hp_per_player * (n - 1))
+		out.append(1.0 + step * (n - 1) + past_two * maxi(0, n - 2))
 	return out
 
 
 ## The PARTY_HP share for World `w`'s party: the row of its size, or, with apprentices (each counts
-## tune.apprentice_scale of a wizard, World.party_weight), a straight line between the two rows around its weight.
+## tune.apprentice_scale of a wizard, World.party_weight), a straight line between the two rows around its weight, on
+## tune.boss_hp_per_player; then the party rule's tune.enemy_hp_past_two for each human past the second
+## (World.humans_past_two: an apprentice adds to the first step only). For a party of humans it is party_hp_from's row,
+## bit for bit. A solo hero's table (one human, apprentices beside her) is built on tune.apprentice_boss_step instead,
+## so her bosses keep the health they had before the human parties' steps moved.
 static func party_share(w: World) -> float:
-	var table := party_hp_from(w.tune)
+	var solo := w.humans().size() <= 1
+	var table := _hp_table(w.tune.apprentice_boss_step if solo else w.tune.boss_hp_per_player)
 	var n := clampf(w.party_weight(), 1.0, float(table.size()))
 	var lo := int(floor(n))
-	if lo >= table.size() or n == float(lo):
-		return float(table[lo - 1])
-	return lerpf(float(table[lo - 1]), float(table[lo]), n - float(lo))
+	var share := float(table[lo - 1]) if lo >= table.size() or n == float(lo) \
+		else lerpf(float(table[lo - 1]), float(table[lo]), n - float(lo))
+	return share if solo else share + w.tune.enemy_hp_past_two * w.humans_past_two()
 
 
 ## A boss's health in World `w` now (its schedule, party size and Tuning levers).

@@ -319,11 +319,11 @@ static func _process_spawns(w: World) -> void:
 
 
 ## The health multiplier of a horde enemy spawned this minute: the flat lever, the difficulty step, a little per
-## minute, compound growth
-## per minute and a share per extra wizard.
+## minute, compound growth per minute and the party's share (World.horde_hp_share: a step per extra wizard, more past
+## the second).
 static func _hp_scale(w: World) -> float:
 	return w.tune.enemy_hp_mul * w.seal_hp * (1.0 + w.tune.enemy_hp_per_min * (w.wave - 1)) * pow(w.tune.enemy_hp_growth, w.wave - 1) \
-		* (1.0 + w.tune.enemy_hp_per_player * (w.party_weight() - 1.0)) * WorldOvertime.hp_mul(w)
+		* w.horde_hp_share() * WorldOvertime.hp_mul(w)
 
 
 ## Overtime's horde (WorldOvertime._tick, in place of _direct_horde): the mix and group sizes the horde had when the

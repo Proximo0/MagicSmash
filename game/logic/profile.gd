@@ -183,6 +183,8 @@ var deeds := {}
 var last_pay := {}
 ## Levels the last finish_run gave each saved hero (profile index -> levels gained; not saved).
 var last_hero_levels := {}
+## The wizards who played the last booked run (wizards_in; not saved): finish_overtime books that run's share.
+var last_wizards := 1
 ## KEEP on the results screen (not saved; its pocket is): what the last finish_run let each seat of this machine keep,
 ## slot -> {"hero": profile index, "list": keep_list of her finds, "pick": the list's piece in her pocket, -1 none}.
 ## A seat is here only when she plays a saved hero who found armour and had a free pocket; the first piece is kept at
@@ -747,6 +749,16 @@ static func crystals_for_run(seconds: float, kills: int, liches: int, won: bool 
 	return time_crystals(seconds) + kills / CRYSTAL_KILLS + bounty(liches, won, mul)
 
 
+## The wizards who played booked run `run`: its party's classes (Achievements.party_of leaves an apprentice out), at
+## least 1. The profile books one wizard's share of a party's kills (the parties' second rule, 6 Dec: four wizards
+## no longer reach MASS GRAVE and the kill crystals four times as fast), so a solo run books every kill.
+static func wizards_in(run: Dictionary) -> int:
+	var party: Variant = run.get("party", {})
+	if party is Dictionary:
+		return maxi(1, ((party as Dictionary).get("classes", []) as Array).size())
+	return 1
+
+
 ## The crystals `seconds` of a run pay: the rate is one per CRYSTAL_SECONDS at the start and grows by one per
 ## CRYSTAL_SECONDS every CRYSTAL_RAMP s (its integral, rounded down), so 5, 10 and 15 minutes pay 15, 40 and 75.
 static func time_crystals(seconds: float) -> int:
@@ -782,7 +794,8 @@ func prize_left(level: int) -> int:
 
 ## Books a finished run: best score and time, wins, crystals earned. Returns the crystals it paid. `run` holds
 ## score, seconds, kills, liches, won, seal, reading (the Reading's key), and revives or results (the run's Results,
-## whose rituals are added up); missing keys count 0 / false. The step (seal) scales the bounties; a win opens the next step and, the first
+## whose rituals are added up); missing keys count 0 / false. Of the kills it books one wizard's share (wizards_in):
+## the kill total the kill deeds read and the kill crystals; the record keeps the party's real count. The step (seal) scales the bounties; a win opens the next step and, the first
 ## time at a step, pays its prize and Seal card. `heroes` (profile hero indices, each counted once) are the
 ## saved heroes this machine's seats played: each earns the run's class XP (last_hero_levels says the levels gained).
 ## `seats` (slot -> hero index, -1 none: satchel_seats) with a record books the satchel: keepsakes and KEEP
@@ -790,7 +803,9 @@ func prize_left(level: int) -> int:
 func finish_run(run: Dictionary) -> int:
 	var score := int(run.get("score", 0))
 	var seconds := float(run.get("seconds", 0.0))
-	var kills := int(run.get("kills", 0))
+	last_wizards = wizards_in(run)
+	@warning_ignore("integer_division")
+	var kills := int(run.get("kills", 0)) / last_wizards # one wizard's share (wizards_in)
 	var liches := int(run.get("liches", 0))
 	var won := bool(run.get("won", false))
 	var seal := clampi(int(run.get("seal", 0)), Seals.MIN, Seals.MAX)
@@ -897,7 +912,8 @@ func daily_best_on(day: String) -> int:
 ## step keeps its best time; the score can raise the best scores. No new run is counted. Returns the crystals paid.
 func finish_overtime(ot: Dictionary) -> int:
 	var secs := maxf(0.0, float(ot.get("seconds", 0.0)))
-	var kills := maxi(0, int(ot.get("kills", 0)))
+	@warning_ignore("integer_division")
+	var kills := maxi(0, int(ot.get("kills", 0))) / last_wizards # the share of the run it follows
 	var step := str(clampi(int(ot.get("seal", 0)), Seals.MIN, Seals.MAX))
 	var score := int(ot.get("score", 0))
 	kills_total += kills

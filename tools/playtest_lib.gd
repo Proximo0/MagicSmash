@@ -362,6 +362,7 @@ func _play(persona: int, wizards: int, seed_value: int, party: Array[int] = [], 
 					near_shots.append(e_s)
 					break
 		var boss_before: World.Enemy = w.boss
+		var moments_before: int = w.record.moments.size()
 		var kills_before: int = w.total_kills()
 		var foes_before: Array[World.Enemy] = w.enemies.duplicate()
 		pots.clear()
@@ -458,19 +459,7 @@ func _play(persona: int, wizards: int, seed_value: int, party: Array[int] = [], 
 				for idx: int in p.choices:
 					r.offered[Upgrades.key(idx)] = int(r.offered.get(Upgrades.key(idx), 0)) + 1
 		# Lich visits and the Archlich.
-		if w.boss != null and boss_before == null:
-			boss_row = {"at": w.wave_time, "final": w.boss.final, "fight": -1.0, "downs": 0, "kind": str(Bestiary.KINDS[w.boss.type][0])}
-		if not boss_row.is_empty():
-			if w.boss != null and w.boss.final:
-				boss_row.final = true
-			if w.boss == null or w.phase == World.PH_GAMEOVER:
-				boss_row.fight = w.wave_time - float(boss_row.at)
-				boss_row.slain = w.boss == null
-				if boss_row.final:
-					r.arch = boss_row.fight
-					r.arch_slain = boss_row.slain
-				(r.bosses as Array).append(boss_row)
-				boss_row = {}
+		boss_row = track_boss(w, boss_before, moments_before, boss_row, r)
 		if tick % SAMPLE == 0 and w.phase == World.PH_FIGHT and not w.won and not w.is_picking():
 			var near: float = INF
 			var crowd: int = 0
@@ -533,6 +522,38 @@ func _play(persona: int, wizards: int, seed_value: int, party: Array[int] = [], 
 		r.damage[_source_name(src)] = amount
 		r.damage_total += amount
 	return r
+
+
+## One step of the boss rows (r.bosses), after w.step: `row` is the open row ({} when none), `before` the boss up
+## before the step and `moments` the record's moment count then. A row opens when a boss comes and closes when its
+## boss is gone or the run ends; the boss is slain only when the record saw a boss fall in the step (boss_fell, the
+## reading of Career.fallen), so one that gave way to the next boss at its minute (Bosses._leave) is met, not slain.
+## A standing boss made final (Bosses._make_final) keeps its row. The final boss's row also sets r.arch and
+## r.arch_slain. Returns the open row.
+static func track_boss(w: World, before: World.Enemy, moments: int, row: Dictionary, r: Dictionary) -> Dictionary:
+	if not row.is_empty():
+		if w.boss != null and w.boss == before and w.boss.final:
+			row.final = true
+		if w.boss != before or w.phase == World.PH_GAMEOVER:
+			row.fight = w.wave_time - float(row.at)
+			row.slain = boss_fell(w.record, moments)
+			if row.final:
+				r.arch = row.fight
+				r.arch_slain = row.slain
+			(r.bosses as Array).append(row)
+			row = {}
+	if row.is_empty() and w.boss != null and w.boss != before:
+		row = {"at": w.wave_time, "final": w.boss.final, "fight": -1.0, "downs": 0, "kind": str(Bestiary.KINDS[w.boss.type][0])}
+	return row
+
+
+## True when record `rec` noted a boss falling (an act boss, a Lich's visit or the Archlich: the moments Career.fallen
+## reads) after its first `since` moments.
+static func boss_fell(rec: Results, since: int) -> bool:
+	for i: int in range(since, rec.moments.size()):
+		if int(rec.moments[i][1]) in [Results.M_ACT_BOSS, Results.M_LICH, Results.M_ARCHLICH]:
+			return true
+	return false
 
 
 ## Where a monster card that just dropped came from: "urn", "seal" (a Seal's Archlich), else the kill that dropped

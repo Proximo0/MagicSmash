@@ -886,6 +886,22 @@ func party_weight() -> float:
 		n += tune.apprentice_scale if p.ai else 1.0
 	return maxf(n, 1.0)
 
+## The horde's health for the party's size (WorldWaves._hp_scale): 1 + tune.enemy_hp_per_player for each wizard past
+## the first (as party_weight counts them: an apprentice a share) and tune.enemy_hp_past_two more for each human
+## wizard past the second (the party rule, humans_past_two: one or two wizards keep the straight line, a party of three
+## or four is no shortcut past the climb, and an apprentice adds to the first step only).
+func horde_hp_share() -> float:
+	return 1.0 + tune.enemy_hp_per_player * (party_weight() - 1.0) + tune.enemy_hp_past_two * humans_past_two()
+
+## The human wizards past the second (0 for one or two; apprentices left out): the party rule's count, for the horde
+## (horde_hp_share) and the bosses (Bosses.party_share).
+func humans_past_two() -> float:
+	var n := 0
+	for p: Player in players.values():
+		if not p.ai:
+			n += 1
+	return float(maxi(0, n - 2))
+
 func emit(code: int, x: float = 0.0, y: float = 0.0, a: Variant = 0, b: Variant = 0) -> void:
 	events.append([code, x, y, a, b])
 
