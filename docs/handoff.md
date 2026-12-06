@@ -408,6 +408,98 @@ main's, line for line.
   Archlich's own numbers, which move solo, not moved. (3) A four's won run ends at level 19 to 28 (median 21), under
   main's 25 to 28 (pairs 22 to 28); the party's XP numbers (`xp_party_scale`) were not moved.
 
+### Boss fights and relics (6 Dec, job "bossfight")
+
+The owner's feel line for the Archlich (round 3's brief, point 4): "a winning party kills it in 1 to 4 minutes; no fight
+runs to the cap". #349's careers won it in 0.5 to 9.6 minutes, and in all nine of its wins under a minute damage set off
+by kills (JUSTICE's bursts, MJOLNIR SHARD's bolts, HYDRA'S TOOTH's fangs) dealt 54 to 81% of its health: that damage
+came as fast as the party killed, so no health number could lengthen those fights. Late runs leaned on PROMETHEUS'
+COAL (up to 83% of a run's damage) and barely felt HUGINN'S FEATHER (about 1%). One rule (two new numbers) and four
+numbers moved. Measured as before (`tools/career.gd`, casual, WIZARD, `--until=win`; late runs `tools/playtest.gd
+--profile`), on copies of the branch that also log who dealt the Archlich's health and each relic's share of a run
+(scratch only; such a copy plays a career line for line as the branch, checked on seed 1's first four solo runs and
+first three pair runs). A source below is summed over a party's wizards (a pair's two ARCANE BOLTs are one).
+
+- **Main's solo line, the before.** Six solo careers on main (a614743d4; seeds 1, 1001, 2001, 3001, 4001, 5001) first
+  won in run 23, 16, 10, 11, 15 and 12, at 236, 132, 107, 102, 114 and 115 minutes: median run 13.5, 114.5 minutes, one
+  of six inside gate 8's 2 to 3 hours. A won run ended at level 24 to 29. Their winning Archlich fights took 0.5 to 3.2
+  minutes, and JUSTICE dealt 72.5% of a 1.6-minute one; they lost 5 Archlich fights. Two pair careers on main (seeds
+  6001, 7001) first won in run 6 at 58 minutes and run 16 at 186.
+- **The boss rule** (`WorldEnemies.uncast_room`, `_damage_enemy`'s `uncast`; `Enemy.uncast_left`, `uncast_t`; in
+  `World.state_hash` once a hit has met the boss on the field): a hit on a boss she did not cast, every relic's
+  (`WorldRelics._hit`: MJOLNIR SHARD's bolts, HYDRA'S TOOTH's fangs, the raven's dives, PROMETHEUS' COAL's burns) and
+  JUSTICE's bursts, takes at most `boss_room_share` of the boss's full health a second. A boss holds one room for them
+  all: full when first met, `boss_room_secs` seconds' worth, filling again at that rate; a hit takes what it can of the
+  room. The hit still lands, flashes and is credited; her spells are not held. Built first for the kill-set only with a
+  one-second room (0.4% a second): kills come in lumps, so a pair's winning fight (seed 1) got 10 of the 111% of the
+  Archlich its kill-set offered and ran 5.8 minutes; a room of 10 seconds, then 20, lets a lump through. Widened to
+  every relic (the lead's call) so the raven and the burns count against the same room. `test_relics.gd`:
+  `test_boss_rule_a_hit_she_did_not_cast_takes_at_most_a_share_of_a_boss_a_second` (a burst of 5,000 on a Lich of
+  20,000 takes the room, 1,400; half a second later 35; a bolt and a fang land whole; a minute of bursts takes 5,530,
+  not 300,000; a spell is not held; the hash holds the room), `test_boss_rule_the_raven_and_a_burn_share_the_room`
+  (with the room spent, a dive worth 1,200 and a burn of 600 a second take only what came back). Both seen red first.
+  No number did it: `relic_boss_share` and JUSTICE's burst scale what a kill does, not how fast kills come.
+- `boss_room_share` 0.0035 (new) and `boss_room_secs` 20 (new): the most the room may hold so that no source it holds
+  can take half a boss in a fight under 2 minutes: 0.35% x (120 + 20) seconds = 49% (the test's first check). More
+  would break that line; less makes the fights of heroes who lean on relics and JUSTICE longer than 4 minutes (the room
+  alone deals 21% a minute).
+- `relic_coal_dps` 0.8 to 0.2 and `relic_coal_secs` 3 to 1.5: the one relic number below half of its value before the
+  climb (00bfc703a, 5 Dec: 0.8 and 3 s; the floor 0.4 and 1.5), the lead's call, on this measure: late runs from seed
+  1's main profiles (at 120 minutes and at its first win), 24 seeds each: on main COAL dealt over 40% of the damage in 6
+  of the 24 runs that held it (up to 83%); at the floor, 4 of 26 (up to 63%); at 0.2, at most 39% over 48 runs (held
+  from before minute 8, a median 5.3%). With the proof's numbers (the raven's too) it dealt 44% of one run of the 28
+  that held it, 40% or less in the rest. Its chance (10% a strength) and leap (28 px) stay: the leaping spark is what a
+  player sees.
+- `relic_raven_every` 2.4 to 1.2, its number before the climb (damage 3 kept): held from before minute 8 the raven dealt
+  a median 1.25% of a late run on main, 1.5% now (48 runs). Four times main (1.2 s, 6 damage) reached 3.5% (top
+  17.5%) but made the raven the largest source of a pair's winning Archlich fight (seed 3001, run 3: 35.8% of 3.7
+  minutes, ARCANE BOLT 28.1%), which the lead's condition for it ruled out; three times (4.5), 2.0%. In the proof the
+  raven was the largest source of 6 lost Archlich fights and of no win.
+- `boss_hp_per_player` 0.1 to 0 (`Bosses.PARTY_HP` 1, 1.0, 1.5, 2.0; a pair's Archlich 0.85 of a solo one's, a four's
+  1.1, were 0.935 and 1.265): a boss holds one room whatever the party, so a party's relics and JUSTICE take a boss no
+  faster than a solo hero's. At 0.1 two four careers won in 4.5 and 4.2 minutes (seeds 2001, 1001) and seed 1's had not
+  won by run 31 (340 minutes). A solo hero's bosses do not move (her apprentice reads `apprentice_boss_step`).
+- **The proof** (the branch's own numbers, no `--tune`; each log with its command line in the job's `final/`):
+  - Solo: seeds 1 to 5001 first won in run 27, 19, 18, 11, 14 and 22, at 250, 146, 152, 108, 124 and 222 minutes:
+    median run 18.5, 149 minutes. Three of six inside 2 to 3 hours (1001, 2001, 4001), 3001 under, 1 and 5001 over.
+  - Pairs: seeds 1 to 7001 first won in run 22, 25, 14, 3, 13, 23, 9 and 19 (33 to 334 minutes): median run 16.5,
+    175.5 minutes (#349 on seeds 1 to 5001: 11, 7, 14, 5, 9 and 11, median 10).
+  - Fours: seeds 1 to 5001 first won in run 31, 20, 19, 20, 20 and 30, at 308, 201, 189, 174, 196 and 285 minutes:
+    every one over 90, median 198.5 (#349: 166).
+  - The Archlich fell in 1.4 to 3.1 minutes solo, 1.9 to 3.8 for pairs, 58 seconds to 2.2 minutes for fours; no fight
+    ran to the cap (the longest, lost, 6.5 minutes). The most a source the rule holds took of a won fight under 2
+    minutes: HYDRA'S TOOTH 22.8% solo and 23.5% for pairs, JUSTICE 25.8% for fours; of any won fight, HYDRA'S TOOTH
+    44.9% (3.1 minutes, solo). A spell took more: ARCANE BOLT 56.9% of a 1.4-minute solo win, 63.4% of a pair's 2.9,
+    57.3% of the one win under a minute (seed 1's four, 58 seconds, her spells 74%: not tuned, the lead's call). Lost
+    Archlich fights: 10 solo, 30 pairs, 10 fours (main's solo careers: 5).
+  - A won run ended at level 24 to 30 solo (three of six inside 25 to 28), 22 to 30 for pairs (two of eight), 23 to 32
+    for fours. APPRENTICE, a fresh casual hero: 11 of 24 won (seeds 201 to 224: 5 of 12 and 6 of 12; main 17 of 24, 8
+    and 9), 20 met the Archlich and 11 felled her (main 22 and 17). The Seals above WIZARD were not measured: the rule
+    is a share of each boss's own health and every step above WIZARD still multiplies WIZARD's numbers.
+- **Relics in a late run** (48 runs from seed 1's main profiles at 120 minutes and at its first win; main's 48 in
+  brackets): the largest share of a run's damage was MJOLNIR SHARD's 26% (30), COAL's 44% (83), the raven's 13% (8) and
+  HYDRA'S TOOTH's 41% (49), one run each over 40% for COAL (seed 218, strength 12) and HYDRA (seed 206); held from
+  before minute 8 the median shares were 5.8% (6.4), 4.8% (11.2), 1.5% (1.25) and 7.6% (9.2), and each fell under 3%
+  in some runs (the lowest 0.0 to 0.4%). How each reads, as drawn: MJOLNIR SHARD, a bolt from the screen's top, flash,
+  scorch and thunder every 24th kill; COAL, a spark and an orange flicker on the foe and a killing spark leaping on,
+  the burn now over in 1.5 s; the raven, a bird circling her and diving twice as often, small hits; HYDRA'S TOOTH,
+  fangs bursting from the slain in a crowd. On a boss each still lands and flashes; the room holds only its damage.
+- **Why the climb is slower: COAL.** Three pair careers at the branch's numbers but COAL's 0.8 and 3 s (`--tune`, seeds
+  1, 1001, 5001) first won in run 16, 10 and 12 (the proof: 22, 25 and 23; #349: 11, 7 and 11) and lost one Archlich
+  fight among them (the proof: 23). Pairs lose her fights by falling in them: 16 of the proof's 30 losses ended within 2
+  minutes having dealt at most 27% of her health. The room held damage in 7 of the 30 (seed 1001 run 20: 199% of her
+  health of JUSTICE held back; the pair fell at 4.2 minutes having dealt 59%).
+- **Pair levers tried, not kept.** `spawn_party_scale` 0.7 and `enemy_hp_per_player` 0 (three pair careers, seeds 1,
+  1001, 2001, at `boss_hp_per_player` 0.1): first wins in run 10, 18 and 14 (the proof: 22, 25 and 14), at level 22, 19
+  and 24, the won fights 4.1 to 5.0 minutes: past the fight line and under the level line. Fewer foes also meant fewer
+  levels (a level costs `xp_party_scale` more a wizard).
+- **Not reached.** (1) The pairs' gate: median run 16.5 (5 to 8; #349 10). What would: COAL nearer its old burn, which
+  breaks the relic line (no relic over 40%), or a rule that keeps a pair standing in the Archlich's fight (not a listed
+  lever): the lead's choice. (2) One win under a minute (above). (3) The relic lines: the raven's early median 1.5%
+  (3% asked), COAL and HYDRA over 40% in one late run each, every damage relic under 3% in some early-held runs. (4)
+  APPRENTICE 11 of 24 (main 17); its Seal values were not this job's levers. (5) The Seals' order, not measured. (6)
+  Levels: half the solo wins and six of eight pair wins end outside 25 to 28.
+
 ## Loot and gambling rules (from the CursedPawn gacha / lawsuit research)
 
 Research doc: https://claude.ai/artifact/HeWHGkv8j31YYkXppPvAsR

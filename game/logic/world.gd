@@ -1138,6 +1138,8 @@ func state_hash() -> int:
 		h.append(hazards.map(func(z: Hazards.Hazard) -> Array: return [z.owner, z.aux, z.slot, z.fired, z.follow, z.lock, z.boss]))
 	if boss != null and boss.turn > 0.0:
 		h.append(boss.turn)
+	if boss != null and boss.uncast_t >= 0.0: # the boss rule's room (WorldEnemies.uncast_room), once a hit met it
+		h.append([boss.uncast_left, boss.uncast_t])
 	if not gifts.is_empty():
 		h.append(gifts)
 	if ot_state != 0:

@@ -84,9 +84,10 @@ func test_health_counts_an_apprentice_as_part_of_a_wizard() -> void:
 
 
 ## The apprentice apart (6 Dec, job "party"): a solo hero's table with apprentices (FOUR OF WANDS seats one) builds
-## its boss share on apprentice_boss_step (0.5, #348's boss_hp_per_player), not on boss_hp_per_player (0.1, the human
-## parties'), so with one apprentice her bosses keep #348's 1.35 times a solo one's health and her Archlich 1.35 x
-## (1 - 0.15 x 0.7), bit for bit. Two humans or more read the party table, an apprentice beside them or not.
+## its boss share on apprentice_boss_step (0.5, #348's boss_hp_per_player), not on boss_hp_per_player (the human
+## parties', 0 since the boss fights of 6 Dec), so with one apprentice her bosses keep #348's 1.35 times a solo one's
+## health and her Archlich 1.35 x (1 - 0.15 x 0.7), bit for bit. Two humans or more read the party table, an
+## apprentice beside them or not.
 func test_a_solo_heros_apprentice_keeps_her_bosses() -> void:
 	var w := World.new([0, 1], 3, null, {}, {1: {"ai": true}})
 	var share := Bosses.party_share(w)

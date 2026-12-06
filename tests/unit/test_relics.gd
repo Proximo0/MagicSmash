@@ -540,6 +540,117 @@ func test_rule_b_a_relic_strikes_in_the_foe_health_of_the_minute_she_found_it() 
 		"a copy found at minute 9: minute 9's foe health")
 
 
+## The boss rule: a hit on a boss she did not cast (JUSTICE's bursts, MJOLNIR SHARD's bolts, HYDRA'S TOOTH's fangs;
+## the raven and a burn below) takes at most boss_room_share of its full health a second (WorldEnemies.uncast_room), so
+## it no longer grows with how fast the party kills; its room holds boss_room_secs seconds of it, so hits that come in a
+## lump after a lull land whole. A Lich of 20,000 at 0.35% a second and 20 seconds has 1,400 of room: a JUSTICE burst of
+## 5,000 takes the 1,400 (a goblin in the same burst takes all 5,000), one half a second later the 35 that came back; a
+## bolt and a fang land whole; a minute of such bursts takes 1,400 + 59 x 70 = 5,530 (28%), not 300,000. A spell's hit
+## is not held.
+func test_boss_rule_a_hit_she_did_not_cast_takes_at_most_a_share_of_a_boss_a_second() -> void:
+	var w := _world()
+	var p: World.Player = w.players[0]
+	var cap := w.tune.boss_room_share
+	var secs := w.tune.boss_room_secs
+	assert_true(cap > 0.0 and secs >= 1.0 and cap * (120.0 + secs) < 0.5,
+		"two minutes of it from a full room stay under half a boss: %.4f a second, %.0f s of room" % [cap, secs])
+	var boss := _foe(w, p.pos + Vector2(40, 0), 20000.0, World.LICH)
+	var goblin := _foe(w, p.pos + Vector2(40, 12), 20000.0)
+	w._build_grid()
+	var per_s := cap * 20000.0
+	var room := per_s * secs
+	assert_true(room < 5000.0, "a burst of 5,000 is more than the room, %.0f" % room)
+	w.bursts.append([boss.pos, 5000.0, p.slot])
+	WorldCasting._update_bursts(w)
+	assert_near(boss.hp, 20000.0 - room, 0.01, "a burst of 5,000 takes the full room, %.0f" % room)
+	assert_near(goblin.hp, 15000.0, 0.01, "a foe of the horde takes the burst whole")
+	w.time += 0.5
+	w.bursts.append([boss.pos, 5000.0, p.slot])
+	WorldCasting._update_bursts(w)
+	assert_near(boss.hp, 20000.0 - room - 0.5 * per_s, 0.01, "half a second later: the half second's room that came back")
+	# A bolt and a fang, each less than the room, land whole once it has come back.
+	w.time += secs
+	WorldRelics.give(w, p, _idx("mjolnir"), Loot.COMMON)
+	var bolt := w.tune.relic_mjolnir_dmg * w.tune.relic_boss_share * 20000.0
+	assert_true(bolt > 0.0 and bolt < room, "a bolt (%.0f) is less than the room" % bolt)
+	var was := boss.hp
+	_kills(w, p, int(w.tune.relic_mjolnir_kills))
+	_step(w)
+	assert_near(boss.hp, was - bolt, 0.01, "a bolt lands whole")
+	w.time += secs
+	w.tune.relic_hydra_chance = 1.0
+	WorldRelics.give(w, p, _idx("hydra"), Loot.COMMON)
+	var victim := _foe(w, boss.pos + Vector2(-30, 0), 1.0)
+	WorldEnemies._kill_enemy(w, victim, p.slot)
+	w.fangs.resize(1)
+	(w.fangs[0] as WorldRelics.Fang).vel = Vector2(w.tune.relic_hydra_speed, 0)
+	was = boss.hp
+	_step(w, int(w.tune.relic_hydra_life / DT) + 2)
+	var fang := w.tune.relic_hydra_dmg * w.tune.relic_boss_share * 20000.0
+	assert_near(boss.hp, was - fang, 0.01, "a fang (%.0f) lands whole" % fang)
+	# The room spent, a spell's hit still lands whole: only what she did not cast is held.
+	w.time += secs
+	w.bursts.append([boss.pos, 5000.0, p.slot])
+	WorldCasting._update_bursts(w)
+	was = boss.hp
+	WorldEnemies._damage_enemy(w, boss, 3000.0, p.slot, Vector2.ZERO)
+	assert_near(boss.hp, was - 3000.0, 0.01, "a spell's hit is not held")
+	# A minute of bursts a second apart, after a lull that fills the room: the full room, then a second's worth each.
+	w.time += 2.0 * secs
+	was = boss.hp
+	for _i: int in range(60):
+		w.bursts.append([boss.pos, 5000.0, p.slot])
+		WorldCasting._update_bursts(w)
+		w.time += 1.0
+	var minute := room + 59.0 * per_s
+	assert_near(was - boss.hp, minute, 0.5, "a minute of bursts: %.0f, %.0f%% of the boss" % [minute, minute / 200.0])
+	assert_true(not boss.dead and w.record.used_by(0, "justice") == 63, "each burst still shows and is credited")
+	var h := w.state_hash()
+	boss.uncast_left += 1.0
+	assert_true(w.state_hash() != h, "the hash holds the boss's room")
+
+
+## The boss rule covers every hit on a boss she did not cast: the raven's dive and PROMETHEUS' COAL's burn share the room
+## with the bursts. With the room spent by a JUSTICE burst, a dive (made worth 1,200 here) takes only the room that came
+## back while the raven flew, and a burn (made 600 a second) only what comes back between its ticks; each still lands,
+## shows and is credited.
+func test_boss_rule_the_raven_and_a_burn_share_the_room() -> void:
+	var w := _world()
+	w.tune.relic_raven_dmg = 100.0
+	var p: World.Player = w.players[0]
+	WorldRelics.give(w, p, _idx("raven"), Loot.COMMON)
+	var boss := _foe(w, p.pos + Vector2(40, 10), 20000.0, World.LICH)
+	w._build_grid()
+	var per_s := w.tune.boss_room_share * 20000.0
+	w.bursts.append([boss.pos, 50000.0, p.slot])
+	WorldCasting._update_bursts(w)
+	var spent_at := w.time
+	var was := boss.hp
+	_step(w, int(w.tune.relic_raven_every / DT) + int(w.tune.relic_raven_flight / DT) + 3)
+	var dive := 100.0 * w.tune.relic_boss_share * 20000.0
+	var back := per_s * (boss.uncast_t - spent_at)
+	assert_true(boss.uncast_t > spent_at and back < 0.5 * dive, "the room that came back (%.0f) is under the dive (%.0f)" % [back, dive])
+	assert_near(was - boss.hp, back, 0.01, "the dive takes only the room that came back")
+	assert_eq(w.record.used_by(0, "relic_raven"), 1, "the dive is credited")
+	var c := _world()
+	c.tune.relic_coal_chance = 1.0
+	c.tune.relic_coal_dps = 600.0 / (c.tune.relic_boss_share * 20000.0)
+	var s: World.Player = c.players[0]
+	WorldRelics.give(c, s, _idx("coal"), Loot.COMMON)
+	var lit := _foe(c, s.pos + Vector2(60, 0), 20000.0, World.LICH)
+	c._build_grid()
+	c.bursts.append([lit.pos, 50000.0, s.slot])
+	WorldCasting._update_bursts(c)
+	var spent := c.time
+	WorldEnemies._damage_enemy(c, lit, 1.0, 0, Vector2.ZERO)
+	assert_near(lit.burn_dps, 600.0, 0.01, "a burn of 600 a second")
+	was = lit.hp
+	_step(c, int(c.tune.relic_coal_secs / DT) + 4)
+	var burnt := per_s * (lit.uncast_t - spent)
+	assert_true(burnt < 0.5 * 600.0 * c.tune.relic_coal_secs, "the room that came back (%.0f) is under the burn" % burnt)
+	assert_near(was - lit.hp, burnt, 0.01, "the burn takes only the room that came back between its ticks")
+
+
 # ------------------------------------------------------------- the satchel --
 
 ## KEEP offers a relic below ULTRA RARE as it offers armour; an ULTRA RARE relic is a keepsake; a pocket and a

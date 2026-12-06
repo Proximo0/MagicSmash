@@ -15,7 +15,7 @@ const VISITS: Array = [[420.0, 150.0], [720.0, 400.0]]
 ## Lich's second visit has 1.25x). The values the default Tuning gives (boss_hp_per_player and the party rule's
 ## enemy_hp_past_two, boss_hp_per_cycle, still the balance levers): World passes party_hp_from(tune) and the cycle row,
 ## the same numbers bit for bit.
-const PARTY_HP: Array = [1.0, 1.1, 1.7, 2.3]
+const PARTY_HP: Array = [1.0, 1.0, 1.5, 2.0]
 const CYCLE_HP := 2.0
 ## Choosing who takes a card left on the floor at the win (_pay_floor_cards): squared px added to a fallen wizard's
 ## and to an apprentice's distance, so a standing human always comes first, then a standing apprentice.

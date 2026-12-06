@@ -380,13 +380,20 @@ px), or the group pours from every door at once. `[wave, kind, count, ring]` row
 ## 21. Bosses
 
 `Bosses.SCHEDULE` (bosses.gd:9): [run second, kind, final]. Health is KINDS hp x tuning `boss_hp_mul` (4.0) x party
-share (1, 1.1, 1.7, 2.3 for 1-4 wizards: `boss_hp_per_player` 0.1 a wizard and, past the second human wizard, the
-party rule's `enemy_hp_past_two` 0.5 more; 1, 1.5, 2, 2.5 until 6 Dec; apprentices count 0.7, in the first step only; a
-solo hero's table, her apprentices beside her, still grows 0.5 a wizard, `apprentice_boss_step`) x the Seal's
+share (1, 1.0, 1.5, 2.0 for 1-4 wizards: `boss_hp_per_player` 0 a wizard and, past the second human wizard, the party
+rule's `enemy_hp_past_two` 0.5 more; 1, 1.1, 1.7, 2.3 with the step at 0.1 until the boss fights of 6 Dec, 1, 1.5, 2,
+2.5 before the party rule; apprentices count 0.7, in the first step only; a solo hero's table, her apprentices beside
+her, still grows 0.5 a wizard, `apprentice_boss_step`) x the Seal's
 `boss` multiplier; the Archlich also x FINAL_HP 5.0 x tuning `final_hp_mul` 20 x (1 - 0.15 per extra wizard,
 `final_hp_per_player`); a foe of the horde has x (1 + `enemy_hp_per_player` 0.1 per extra wizard + `enemy_hp_past_two`
 0.5 per human wizard past the second: 1.1, 1.7 and 2.3 for 2, 3 and 4 wizards; the per-player step was 0.3 until the
 climb of 5 Dec, the past-two step new on 6 Dec). A boss turning a phase holds still and cannot be hurt.
+
+The boss rule (6 Dec, job "bossfight"; `WorldEnemies.uncast_room`): a hit on a boss she did not cast, a relic's (MJOLNIR
+SHARD's bolts, HYDRA'S TOOTH's fangs, the raven's dives, PROMETHEUS' COAL's burns) or a JUSTICE burst's, takes at most
+`boss_room_share` 0.35% of the boss's full health a second, from one room a boss holds for them all: `boss_room_secs` 20
+seconds' worth, full when first met, filling again that fast. Her spells are not held. Before it, kill-set damage dealt
+54 to 81% of every Archlich that fell in under a minute, as fast as the party killed.
 
 | Name (code key) | What it does | Obtained / unlocked | Pairs with | Source | Test |
 |---|---|---|---|---|---|
@@ -1209,7 +1216,10 @@ Stage 5 moves numbers until these hold. They are written now so that every row i
    win. Parties on 6 Dec (the party rule, `enemy_hp_past_two` 0.5 a human wizard past the second on foes and bosses;
    `boss_hp_per_player` 0.1; a party books one wizard's share of its kills): pairs' median first win in run 10, not
    held (7 and 10 on numbers that differ only in FOUR OF WANDS runs); fours' at 103 to 206 minutes, median 166
-   (`docs/handoff.md`, "Stage 5: the climb", Parties).
+   (`docs/handoff.md`, "Stage 5: the climb", Parties). After the boss fights of 6 Dec (the boss rule, COAL's and the
+   raven's numbers, `boss_hp_per_player` 0): solo first wins at 108 to 250 minutes, median 149, three of six between 2
+   and 3 hours (main: one of six, median 114.5); pairs' median in run 16.5, not held (COAL's cut costs them most);
+   fours' at 174 to 308 minutes, median 198.5 (`docs/handoff.md`, "Stage 5: the climb", Boss fights and relics).
 9. **Speed.** Every S row holds the step budget, and the worst moment of a four-player run holds 60 frames a second
    on the Ryzen laptop.
 
@@ -1308,8 +1318,8 @@ first time each of hers acts in a run a plate names it over her. Kept, booked an
 |---|---|---|---|---|---|
 | MJOLNIR SHARD (`mjolnir`) | Every 24th kill she makes, lightning strikes the nearest foes within 150 px: 2 bolts x her strength, 6 foe health each (her relic's foe health, below); strikes earned with no foe near wait (3 at most). Seen: a bolt from the screen's top, a flash, a scorch, thunder | Chests, from the first run | Any kill-fast build | new: `game/logic/loot.gd:69`; `WorldRelics.relic_kill`, `_strike` (`game/logic/world/relics.gd:128`, `:325`); `ArenaRelicView._bolt`; `test_relics.gd`, `test_relic_view.gd` | U B |
 | MEDUSA'S GAZE (`medusa`) | When she loses a heart, every foe within 64 px turns to stone for 3 s x her strength: it cannot move or hurt; a boss is only slowed. Seen: red eyes over her, a gaze ring, grey cracked statues, shards as they wake | Chests | Close-range builds, the hurt that would follow a hit | new: `game/logic/loot.gd:70`; `relic_hurt`, `stone_hold` (`relics.gd:187`, `:212`); `ArenaRelicView._gaze`, `foe_tint`, `draw_coat`; `test_relics.gd`, `test_relic_view.gd` | U B |
-| PROMETHEUS' COAL (`coal`) | Each hit of hers may (10% x strength) set the foe burning: 0.8 foe health a second for 3 s; a killing hit's spark leaps to the nearest foe within 28 px. Seen: a spark, an orange flicker, embers | Chests | Many small hits (bolts, blades) | new: `game/logic/loot.gd:71`; `relic_hit`, `_burn` (`relics.gd:159`, `:417`); `test_relics.gd`, `test_relic_view.gd` | U B |
-| HUGINN'S FEATHER (`raven`) | A raven circles her and every 2.4 s dives at the nearest foe within 120 px: 3 foe health x her strength | Chests | Anything: a steady second weapon | new: `game/logic/loot.gd:72`; `_raven` (`relics.gd:342`); `ArenaRelicView._dive`, `_strike`, `RelicArt.RAVEN_UP/DOWN`; `test_relics.gd`, `test_relic_view.gd` | U B |
+| PROMETHEUS' COAL (`coal`) | Each hit of hers may (10% x strength) set the foe burning: 0.2 foe health a second for 1.5 s; a killing hit's spark leaps to the nearest foe within 28 px. Seen: a spark, an orange flicker, embers | Chests | Many small hits (bolts, blades) | new: `game/logic/loot.gd:71`; `relic_hit`, `_burn` (`relics.gd:159`, `:417`); `test_relics.gd`, `test_relic_view.gd` | U B |
+| HUGINN'S FEATHER (`raven`) | A raven circles her and every 1.2 s dives at the nearest foe within 120 px: 3 foe health x her strength | Chests | Anything: a steady second weapon | new: `game/logic/loot.gd:72`; `_raven` (`relics.gd:342`); `ArenaRelicView._dive`, `_strike`, `RelicArt.RAVEN_UP/DOWN`; `test_relics.gd`, `test_relic_view.gd` | U B |
 | ANUBIS' SCALES (`anubis`) | Every 80 / strength kills she makes heal a heart (kept waiting while she is full). Seen: a gold ankh rises over her, her HUD hearts ringed in gold | Chests | Long fights; MEDUSA'S GAZE | new: `game/logic/loot.gd:73`; `relic_kill` (`relics.gd:128`); `test_relics.gd`, `test_relic_view.gd` | U B |
 | CHARON'S OBOL (`obol`) | Coins and gems fly to her from twice her reach; each 150 / strength gold she picks up is a nova charge. Seen: a coin flips from her into her HUD's newest nova pip | Chests | MIDAS' PURSE, greed armour, THE TOWER | new: `game/logic/loot.gd:74`; `obol_pull`, `relic_gold` (`relics.gd:249`, `:267`); bots value gold x2; `test_relics.gd`, `test_relic_view.gd` | U B |
 | HYDRA'S TOOTH (`hydra`) | A foe she kills may (7.5% x strength) burst into 3 fangs that fly out (220 px/s, 0.6 s) and hit the first foe each meets for 3 foe health; at most 16 fangs in flight over every wizard | Chests | Crowds; MJOLNIR SHARD's kills | new: `game/logic/loot.gd:75`; `_burst`, `_fly_fangs` (`relics.gd:374`, `:394`); `test_relics.gd`, `test_relic_view.gd` | U B |
@@ -1323,6 +1333,15 @@ there while the horde's grows `enemy_hp_growth` a minute), so a hit fells a plai
 falls behind after; a new copy brings it up to the minute again. On a boss each foe health a hit is worth is
 `relic_boss_share` 0.0006 of the boss's own full health (`WorldRelics.per_foe_health`), whatever the minute: a MJOLNIR
 bolt takes 0.36% of the Archlich's.
+
+The boss fights (6 Dec, job "bossfight"; `docs/handoff.md`, "Boss fights and relics"): PROMETHEUS' COAL burns 0.2 foe
+health a second for 1.5 s (0.8 and 3 s since 4 Dec), the one relic number below half its value before the climb: at
+half (0.4 and 1.5 s) it still dealt over 40% of a late run's damage in 4 of the 26 that held it. HUGINN'S FEATHER
+dives every 1.2 s again, as on 4 Dec (2.4 s on 5 Dec). Every relic's hit on a boss, the raven's dives and the burns
+included, takes no more than the boss rule's room lets through (§ 21). In 48 late solo runs (seed 1's profiles at two
+hours and at its first win) the largest share of a run's damage was MJOLNIR SHARD's 26%, COAL's 44%, the raven's 13%
+and HYDRA'S TOOTH's 41% (on main 30, 83, 8 and 49%); held from before minute 8 the median shares were 5.8, 4.8, 1.5
+and 7.6% (main 6.4, 11.2, 1.25 and 9.2%).
 
 As built (4 Dec): numbers in Tuning's "Relics" group; the wizard row's `P_RELICS`; `World.EV_RELIC` 68; the coverage
 family `relics`; `--autotest --relic=<key>[@tier],...` for films. Holdings are shown on the pause screen (the HUD

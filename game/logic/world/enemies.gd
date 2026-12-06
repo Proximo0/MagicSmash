@@ -209,7 +209,10 @@ static func _taken_mul(w: World, e: World.Enemy) -> float:
 ## `sure`: a hit that ignores facing and shields (the nova, hazards); see Brains.filter_damage. A wizard's hit (an
 ## apprentice's too) is multiplied by _dealt_mul and _taken_mul and by nothing else; a hit no wizard made (a hazard's
 ## or a boss's, slot -1, or a seat that left) by neither: a hex raises what every wizard deals (content list § 38).
-static func _damage_enemy(w: World, e: World.Enemy, dmg: float, slot: int, knock: Vector2, sure: bool = false) -> void:
+## `uncast`: a hit she did not cast (a relic's, a JUSTICE burst's), which a boss takes only within its room for such
+## hits (uncast_room, the boss rule).
+static func _damage_enemy(w: World, e: World.Enemy, dmg: float, slot: int, knock: Vector2, sure: bool = false,
+		uncast: bool = false) -> void:
 	if w.phase == World.PH_GAMEOVER:
 		return # the run is over: no kill may turn it into a victory or add to the score
 	if e.dead or _faded(w, e):
@@ -220,6 +223,8 @@ static func _damage_enemy(w: World, e: World.Enemy, dmg: float, slot: int, knock
 	var src: World.Player = w.players.get(slot)
 	if src != null:
 		dmg *= _dealt_mul(w, src) * _taken_mul(w, e)
+	if uncast and e.flags & Bestiary.F_BOSS:
+		dmg = uncast_room(w, e, dmg)
 	w.record.add(slot, "damage", minf(dmg, maxf(0.0, e.hp)))
 	w.record.add_source(w.stat_src, minf(dmg, maxf(0.0, e.hp)))
 	w.record.add_slot_source(slot, w.stat_src, minf(dmg, maxf(0.0, e.hp)))
@@ -236,6 +241,22 @@ static func _damage_enemy(w: World, e: World.Enemy, dmg: float, slot: int, knock
 			w.record.use(w.reading, slot)
 			w.emit(World.EV_READING, e.pos.x, e.pos.y, Readings.SHOW_ROW + Readings.index_of(w.reading), Vector3i(slot, 0, World.READ_ACTS))
 		_kill_enemy(w, e, slot)
+
+
+## The boss rule: a hit on boss `e` she did not cast (a relic's: MJOLNIR SHARD's bolts, HYDRA'S TOOTH's fangs, the
+## raven's dives, PROMETHEUS' COAL's burns; and JUSTICE's bursts) takes at most tune.boss_room_share of its full health
+## a second: such hits come as fast as the party kills and finds relics, not as the boss is tough. Its room for them
+## holds tune.boss_room_secs seconds' worth (full when first met: kills come in lumps, and a lump after a lull lands
+## whole) and fills again that fast (World.time); a hit takes what it can of the room. Returns what hit `dmg` (her
+## multipliers in) deals; it still lands and shows. Her spells are not held.
+static func uncast_room(w: World, e: World.Enemy, dmg: float) -> float:
+	var per_s := w.tune.boss_room_share * e.maxhp
+	var full := per_s * w.tune.boss_room_secs
+	e.uncast_left = full if e.uncast_t < 0.0 else minf(full, e.uncast_left + per_s * (w.time - e.uncast_t))
+	e.uncast_t = w.time
+	var took := clampf(dmg, 0.0, e.uncast_left)
+	e.uncast_left -= took
+	return took
 
 
 ## How far knockback and pulls move an enemy (Bestiary.K_HEFT): the Lich barely, orcs and gargoyles less than the rest.

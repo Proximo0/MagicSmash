@@ -243,8 +243,9 @@ static func _justice(w: World, e: World.Enemy, slot: int) -> void:
 
 
 ## The queued JUSTICE bursts go off: every enemy within Upgrades.JUSTICE_RADIUS takes the burst's damage (each burst
-## credits the card). Kills they make never burst (w.bursting), so the queue empties in one pass. Not an area THE
-## EMPRESS widens: § 4.5 of docs/stage3_brief.md names a spell's frost burst, not this one.
+## credits the card; she did not cast it, so a boss takes it within its room for such hits, WorldEnemies.uncast_room). Kills
+## they make never burst (w.bursting), so the queue empties in one pass. Not an area THE EMPRESS widens: § 4.5 of
+## docs/stage3_brief.md names a spell's frost burst, not this one.
 static func _update_bursts(w: World) -> void:
 	if w.bursts.is_empty():
 		return
@@ -258,5 +259,6 @@ static func _update_bursts(w: World) -> void:
 		w.emit(World.EV_BURST, at.x, at.y, Upgrades.JUSTICE_RADIUS, int(b[2]))
 		for e: World.Enemy in w._query(at, Upgrades.JUSTICE_RADIUS + World.CELL * 0.5):
 			if not e.dead and e.pos.distance_to(at) <= Upgrades.JUSTICE_RADIUS + e.r:
-				WorldEnemies._damage_enemy(w, e, float(b[1]), int(b[2]), (e.pos - at).normalized() * Spells.BLAST_KNOCK)
+				WorldEnemies._damage_enemy(w, e, float(b[1]), int(b[2]), (e.pos - at).normalized() * Spells.BLAST_KNOCK,
+					false, true) # not cast: a boss takes it within its room (the boss rule)
 	w.bursting = false
