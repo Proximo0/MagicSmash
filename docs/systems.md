@@ -88,8 +88,10 @@ How each system works: read only the section for the system you touch (`grep -n 
   climb", Parties.
 - A boss's health grows `boss_hp_per_player` (0, the boss fights of 6 Dec; 0.1 before) a wizard past the first and,
   the same party rule, `enemy_hp_past_two` more a human wizard past the second (`Bosses.party_hp_from`, `party_share`,
-  `PARTY_HP` 1, 1.0, 1.5, 2.0), the Archlich's also x (1 + `final_hp_per_player` x (wizards - 1)): a boss holds one
-  room for the hits she did not cast whatever the party (the boss rule, § Relics), so a party's boss is not made
+  `PARTY_HP` 1, 1.0, 1.5, 2.0), the Archlich's also x (1 + `final_hp_per_player` x (wizards - 1)) x (1 +
+  `final_hp_past_two` 0.5 x humans past the second; the fours job of 7 Dec: x1.5 for three wizards, x2 for four; a
+  solo hero's apprentices and a pair's never feel it, `Bosses.final_health_in`): a boss holds one room for the hits
+  she did not cast whatever the party (the boss rule, § Relics), so a party's boss is not made
   longer by a step on top. A solo hero's table, her apprentices beside her (FOUR OF WANDS seats one), grows
   `apprentice_boss_step` (0.5) a wizard instead (6 Dec), so the parties' steps do not move her bosses.
 - An elite every `elite_interval` s (a skeleton, then orcs and mages) has `elite_hp_mul` x HP, a gold aura and

@@ -42,8 +42,37 @@ func test_the_final_health_is_written_out() -> void:
 		w.wave_time = 900.0
 		var e: World.Enemy = w._spawn_boss(World.LICH, true)
 		var want: float = float(Bestiary.KINDS[World.LICH][Bestiary.K_HP]) * w.tune.boss_hp_mul * Bosses.PARTY_HP[n - 1] \
-			* Bosses.FINAL_HP * w.tune.final_hp_mul * (1.0 + w.tune.final_hp_per_player * (n - 1))
+			* Bosses.FINAL_HP * w.tune.final_hp_mul * (1.0 + w.tune.final_hp_per_player * (n - 1)) \
+			* (1.0 + w.tune.final_hp_past_two * maxi(0, n - 2))
 		assert_near(e.maxhp, want, 0.01, "%d wizards" % n)
+
+
+## The fours job (7 Dec): the Archlich's health grows final_hp_past_two for each human wizard past the second, so a
+## party of three or four meets her heavier and one or two wizards (with or without apprentices) are untouched.
+func test_the_archlich_grows_tougher_for_each_human_past_two() -> void:
+	var t := Tuning.new()
+	assert_near(t.final_hp_past_two, 0.5, 0.0001, "the default")
+	var base: Dictionary = {}
+	for n: int in [1, 2, 3, 4]:
+		var w := World.new(range(n), 3, t)
+		w.phase = World.PH_FIGHT
+		w.wave = 16
+		w.wave_time = 900.0
+		var e: World.Enemy = w._spawn_boss(World.LICH, true)
+		var plain := Tuning.new()
+		plain.set_value("final_hp_past_two", 0.0)
+		var w0 := World.new(range(n), 3, plain)
+		w0.phase = World.PH_FIGHT
+		w0.wave = 16
+		w0.wave_time = 900.0
+		var e0: World.Enemy = w0._spawn_boss(World.LICH, true)
+		base[n] = e.maxhp / e0.maxhp
+	assert_near(float(base[1]), 1.0, 0.0001, "solo")
+	assert_near(float(base[2]), 1.0, 0.0001, "a pair")
+	assert_near(float(base[3]), 1.5, 0.0001, "three: 1 + 0.5 x 1")
+	assert_near(float(base[4]), 2.0, 0.0001, "four: 1 + 0.5 x 2")
+	var wa := World.new([0, 1, 2], 3, t, {}, {2: {"ai": true}})
+	assert_near(wa.humans_past_two(), 0.0, 0.0001, "a pair's apprentice is no human past two")
 
 
 func test_the_tuning_levers_give_the_tables() -> void:

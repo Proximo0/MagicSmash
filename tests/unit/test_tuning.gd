@@ -150,6 +150,17 @@ func test_faster_horde_rate_spawns_more_enemies() -> void:
 		"rate 20 should field far more than rate 2 (%d vs %d)" % [b.spawn_queue.size() + b.enemies.size(), a.spawn_queue.size() + a.enemies.size()])
 
 
+func test_final_hp_past_two_row() -> void:
+	var t := Tuning.new()
+	assert_near(t.final_hp_past_two, 0.5, 0.0001, "a three meets her 1.5 times as heavy, a four twice (0 before the fours job, 7 Dec)")
+	assert_true(t.set_value("final_hp_past_two", 0.25))
+	assert_near(t.final_hp_past_two, 0.25, 0.0001)
+	t.set_value("final_hp_past_two", 9.0)
+	assert_near(t.final_hp_past_two, 3.0, 0.0001, "clamped to 3")
+	t.set_value("final_hp_past_two", -1.0)
+	assert_near(t.final_hp_past_two, 0.0, 0.0001, "never below 0: a party is never helped")
+
+
 func test_shared_xp_rows_have_their_defaults_and_ranges() -> void:
 	var t := Tuning.new()
 	assert_near(t.xp_party_scale, 0.7, 0.0001, "a party's level costs 0.7 more a wizard (1.0 until the pace job, 7 Dec)")

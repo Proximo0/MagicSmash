@@ -118,10 +118,12 @@ static func health_in(w: World, type: int) -> float:
 
 
 ## The final boss's health in World `w`: its kind's health with no cycle growth (FINAL_HP stands for it), times
-## final_hp_mul and the final_hp_per_player share.
+## final_hp_mul, the final_hp_per_player share and, for each human wizard past the second, final_hp_past_two more (the
+## fours job, 7 Dec: a party of three or four meets her heavier; one or two wizards and apprentices never feel it).
 static func final_health_in(w: World, type: int) -> float:
 	return w.tune.boss_hp_mul * health(type, w.wave, 1, w.seal_boss, 0.0, w.schedule, [party_share(w)], 0.0) \
-		* FINAL_HP * w.tune.final_hp_mul * (1.0 + w.tune.final_hp_per_player * (w.party_weight() - 1.0))
+		* FINAL_HP * w.tune.final_hp_mul * (1.0 + w.tune.final_hp_per_player * (w.party_weight() - 1.0)) \
+		* (1.0 + w.tune.final_hp_past_two * w.humans_past_two())
 
 
 ## How many rows of `type` come at or before run second `t` (the Lich's visits so far).

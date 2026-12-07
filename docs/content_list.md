@@ -384,8 +384,9 @@ share (1, 1.0, 1.5, 2.0 for 1-4 wizards: `boss_hp_per_player` 0 a wizard and, pa
 rule's `enemy_hp_past_two` 0.5 more; 1, 1.1, 1.7, 2.3 with the step at 0.1 until the boss fights of 6 Dec, 1, 1.5, 2,
 2.5 before the party rule; apprentices count 0.7, in the first step only; a solo hero's table, her apprentices beside
 her, still grows 0.5 a wizard, `apprentice_boss_step`) x the Seal's `boss` multiplier; the Archlich also x FINAL_HP 5.0
-x tuning `final_hp_mul` 7.5 (20 until the late game, 6 Dec) x (1 - 0.15 per extra wizard, `final_hp_per_player`); a foe
-of the horde has x (1 + `enemy_hp_per_player` 0.1 per extra wizard + `enemy_hp_past_two` 0.5 per human wizard past the
+x tuning `final_hp_mul` 7.5 (20 until the late game, 6 Dec) x (1 - 0.15 per extra wizard, `final_hp_per_player`) x
+(1 + 0.5 per human wizard past the second, `final_hp_past_two`, the fours job of 7 Dec); a foe of the horde has x (1 +
+`enemy_hp_per_player` 0.1 per extra wizard + `enemy_hp_past_two` 0.5 per human wizard past the
 second: 1.1, 1.7 and 2.3 for 2, 3 and 4 wizards; the per-player step was 0.3 until the climb of 5 Dec, the past-two step
 new on 6 Dec). A boss turning a phase holds still and cannot be hurt.
 
@@ -1229,7 +1230,10 @@ Stage 5 moves numbers until these hold. They are written now so that every row i
    the XP curve 1.03 a level, a party's level 0.7 more a wizard): twelve solo careers first won at 66 to 166 minutes,
    median 147.5, seven between 2 and 3 hours and one under 1.5 (seed 5001, run 5); eight pairs at a median run 6.5,
    held; six fours at 38 to 163 minutes, two under 1.5 (seed 3001 in run 3, 5001 at 89 minutes), not held
-   (`docs/handoff.md`, "Stage 5: the climb", Pace).
+   (`docs/handoff.md`, "Stage 5: the climb", Pace). After the fours job of 7 Dec (the Archlich's health x (1 +
+   `final_hp_past_two` 0.5 per human wizard past the second): x1.5 for three, x2 for four): six fours first won at
+   112 to 163 minutes, median 141, none under 1.5; four threes at 29 to 136 minutes (seed 1001 in run 2 at 29, not
+   held for threes); solo and pairs not moved (`docs/handoff.md`, "Stage 5: the climb", Fours).
 9. **Speed.** Every S row holds the step budget, and the worst moment of a four-player run holds 60 frames a second
    on the Ryzen laptop.
 
