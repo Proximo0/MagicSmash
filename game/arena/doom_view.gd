@@ -86,6 +86,12 @@ static func tolls(second: int) -> bool:
 	return second <= TOLL_AT
 
 
+## While the clock runs (`left`, the snapshot's boss_doom, 0 or more) the run minutes keep quiet: the clock and its omen
+## tell the time, where a minute's banner would only repeat Lore.MINUTES' last line ("HE IS COMING") over the fight.
+static func minutes_quiet(left: float) -> bool:
+	return left >= 0.0
+
+
 ## The run was lost to THE LAST PAGE: it is over, the Archlich still stands in the snapshot, the doom reads -1 now and
 ## was last seen at most FELL_SLACK s from its end.
 static func fell(seen: float, now: float, over: bool, boss_standing: bool) -> bool:

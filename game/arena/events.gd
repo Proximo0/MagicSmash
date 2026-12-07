@@ -276,8 +276,9 @@ static func _handle_events(a: Arena, evs: Array) -> void:
 					# A boss minute opens an act: its card holds the screen, and the boss's banner waits for it (EV_BOSS).
 					Sfx.play("portal")
 				elif w > 1:
-					ArenaFateView.minute_banner(a, w) # the minute's omen, its new foes, a near boss
-					Sfx.play("wave_start", -4.0)
+					if not DoomView.minutes_quiet(a.doom_left): # THE LAST PAGE's clock tells the time while it runs
+						ArenaFateView.minute_banner(a, w) # the minute's omen, its new foes, a near boss
+						Sfx.play("wave_start", -4.0)
 				else:
 					ArenaFateView._act_card(a, 0)
 					Sfx.play("wave_start")
