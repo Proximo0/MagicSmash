@@ -1,4 +1,3 @@
-2026-12-05T00:33:07Z FAIL id=261128000023-2491 kind=shell secs=3091 wandsrun key=cb9d80dbbd17 seed=186799 wizards=4: timed out after 1800 s; rerun: godot --headless --path . -s tools/full_run.gd -- --wizards=4 --seed=186799
 2026-12-05T00:46:10Z INFO id=261128000023-2491 kind=shell secs=1149 wandsrun key=cb9d80dbbd17 runs=2 won=2 lost=0 wall_s=1147 seeds=136984,136985
 2026-12-05T00:54:10Z INFO id=261128000023-2491 kind=shell secs=1643 wandsrun key=cb9d80dbbd17 runs=2 won=2 lost=0 wall_s=1641 seeds=69722,69723
 2026-12-05T01:11:57Z INFO id=261128000023-2491 kind=shell secs=529 wandsrun key=f452c8281f87 runs=2 won=2 lost=0 wall_s=486 seeds=764880,764881
@@ -299,3 +298,4 @@
 2026-12-07T11:07:19Z INFO id=261128000023-2491 kind=shell secs=402 wandsrun key=e1d2660e0e13 runs=2 won=0 lost=2 wall_s=401 seeds=127539,127540
 2026-12-07T11:20:13Z INFO id=261128000023-2491 kind=shell secs=601 wandsrun key=e1d2660e0e13 runs=2 won=0 lost=2 wall_s=600 seeds=677055,677056
 2026-12-07T11:29:47Z INFO id=261128000023-2491 kind=shell secs=458 wandsrun key=e1d2660e0e13 runs=2 won=0 lost=2 wall_s=458 seeds=282577,282578
+2026-12-07T11:40:17Z INFO id=261128000023-2491 kind=shell secs=367 wandsrun key=e1d2660e0e13 runs=2 won=0 lost=2 wall_s=366 seeds=356905,356906
