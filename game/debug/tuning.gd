@@ -98,6 +98,7 @@ const FIELDS: Array = [
 	["enemy_speed_mul", 0.85, 0.3, 3.0, 0.05, "Scaling", "Multiplier on every enemy's walk speed (the Lich's too)."],
 	["mage_orb_speed", 85.0, 30.0, 300.0, 5.0, "Scaling", "Speed of a dark mage's orbs, px/s."],
 	["final_hp_per_player", -0.15, -0.3, 1.0, 0.01, "Scaling", "The Archlich's HP changes by this fraction per extra wizard, on top of boss_hp_per_player."],
+	["final_hp_past_two", 0.5, 0.0, 3.0, 0.05, "Scaling", "The Archlich's HP grows this fraction for each human wizard past the second (World.humans_past_two), on top of final_hp_per_player: x (1 + this x (humans - 2)). One or two wizards (and any apprentice) never feel it."],
 	["enemy_hp_growth", 1.55, 1.0, 2.0, 0.01, "Scaling", "Compound enemy HP growth per minute on top of enemy_hp_per_min: HP x this ^ (minute - 1)."],
 	["enemy_hp_mul", 0.46, 0.1, 10.0, 0.05, "Scaling", "Multiplier on every horde enemy's and elite's HP (not the Lich's: boss_hp_mul)."],
 	["xp_first_level", 20.0, 1.0, 200.0, 1.0, "XP", "XP needed to go from level 1 to level 2."],
@@ -308,6 +309,7 @@ var enemy_speed_mul: float
 var enemy_hp_growth: float
 var mage_orb_speed: float
 var final_hp_per_player: float
+var final_hp_past_two: float
 var enemy_hp_mul: float
 var xp_first_level: float
 var xp_per_level: float

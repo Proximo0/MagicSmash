@@ -717,6 +717,49 @@ check's seat lines (`J/out/late/verify/instrument_seats.diff`: ARCH, RELICS, AFI
   its lost runs ending sooner (5 to 10 minutes), so it stays 0.5. `xp_party_scale` also prices a solo hero's FOUR OF
   WANDS runs (her apprentice counts), so it is not a party-only number.
 
+### Fours (7 Dec, job "fours")
+
+The brief (gate 8): four wizards never first win in under 1.5 hours, parties of three measured; solo and pairs held.
+After the pace job two of six four careers first won under 90 minutes (seed 3001 in run 3 at 38, 5001 in run 9 at 89;
+median 96). One new Tuning row, one rule in `Bosses.final_health_in`, nothing a solo hero or a pair feels.
+
+- **The rule.** `final_hp_past_two` 0.0 to 0.5 (new row beside `final_hp_per_player`, range 0 to 3): the Archlich's
+  health x (1 + 0.5 x human wizards past the second, `World.humans_past_two`): x1.5 for three wizards, x2 for four,
+  x1 for one or two (a solo hero's apprentices and a pair's FOUR OF WANDS apprentice never count). A four's Archlich is
+  125,400 (was 62,700, 1.1 times a solo's), a three's 89,775 (76,309 with an apprentice seat; was 59,850 and 50,873).
+  Why this lever: a four's level costs 3.1 times a solo's, yet four wizards met the Archlich at level 19 to 27 in run
+  3 to 13 and killed her in 1.4 to 3.9 minutes with 62,700 to go; the horde's past-two share (`enemy_hp_past_two` 1.0, the
+  pace job) moves the lost runs too and did not hold it. Her health asks only that fight to take longer: a four's
+  early, weak meeting now ends at THE LAST PAGE (4:00) instead of a quick win. Tests: `test_bosses.gd`
+  `test_the_archlich_grows_tougher_for_each_human_past_two` (x1, x1, x1.5, x2 and a pair's apprentice at 0 past two),
+  `test_the_final_health_is_written_out` (now with the factor), `test_tuning.gd` `test_final_hp_past_two_row`. All
+  three were written after the code; the independent check and the repair saw them red on main's rules.
+- **Fours, six careers** (casual mages, `--until=win`; seeds 1, 1001 ... 5001): first wins in run 10, 10, 10, 7, 13 and
+  12, at 147, 135, 137, 112, 163 and 145 minutes (before:
+  92, 100, 136, 38, 163, 89): all inside 90 to 240, median 141 (before 96). Won runs end at level 32, 24, 24, 26, 27 and 24.
+- **Threes, four careers** (seeds 1, 1001, 2001, 3001; three casual mages, a seat of FOUR OF WANDS fills the fourth in
+  some runs): first wins at 121, 29, 97 and 136 minutes (run 11, 2, 6, 11): three of four hold 90 minutes, seed 1001
+  does not. Her health at 0.5 is x1.5 and at 1.0 (x2, tried on seed 1001 alone) it still first won in run 2 at 29
+  minutes at level 28 in a 2.7-minute fight (2.1 at 0.5): that career met her in its second run at level 27 (a
+  three's level costs less XP than a four's: `xp_party_scale` 0.7 a wizard), so a bigger step on her health only
+  lengthens the fight, it does not make it lose before the doom. Not held for that seed; a bigger step would also push
+  the fours' later wins over four hours.
+- **Her fights.** Fours: 6 won, shortest 1.58 minutes (seed 4001, ARCANE BOLT 35%), longest 3.78 (seed 2001, HUGINN'S
+  FEATHER 42%; ARCANE BOLT led four of six wins, 27.5 to 69.7%); 22 lost, 11 ended at the doom, the closest 0.4% of her
+  health left (500 of 125,400, fallen at 3:38; at the doom 3.7% left). Threes: 4 won, 1.57 to 2.58 minutes (seed 3001
+  ARCANE BOLT 56%; seed 1 ARCANE BOLT 45%), 8 lost, 4 at the doom, the closest 0.9% left (800 of 89,775).
+- **Won runs** end at level 24 to 32 (fours, median 25) and 25 to 27 (threes).
+- **Solo and pairs do not move:** solo seeds 1 and 5001 and pair seeds 1 and 3001 on the branch, `--detail` lines
+  against the pace proof's: matched line for line, every run line, ARCH line and the career line (a
+  `diff` of the whole logs leaves only the pace logs' trailing `EXIT 0`): solo seed 5001 first won in run 5 at 66
+  minutes and seed 1 in run 12 at 145; pair seed 3001 in run 3 at 35 and seed 1 in run 8 at 121 (the doom's change
+  for a waiting solo wizard, `Bosses.last_page`, moved none of them). Logs `J/out/fours/final/fS_*`, `fP_*`.
+- **Not proved.** Threes' 90-minute line (seed 1001, above); only 4 three careers and 6 four careers; a four's
+  career now loses 6 to 12 runs before its first win (first wins in run 7 to 13), with 3 to 4 lost Archlich fights
+  each, so it is a slower career than a pair's; not measured with other personas or a win rate (100-run arms). The
+  four and three careers ran on an instrumented copy under `--tune=final_hp_past_two:0.5`; the independent check
+  re-ran four 3001 and three 1001 on the plain branch, line for line the same.
+
 ## Loot and gambling rules (from the CursedPawn gacha / lawsuit research)
 
 Research doc: https://claude.ai/artifact/HeWHGkv8j31YYkXppPvAsR
