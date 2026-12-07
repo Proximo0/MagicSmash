@@ -351,3 +351,17 @@ with 4, 2 and 1 players, wave 10 and wave 5 with 4) on the Celeron and the Ryzen
 `--autotest=15 --players=4 --seed=7 --perf` (the Archlich, software GL, lowest of three, ms a frame), before / after: `draw_entities` 2.22 / 2.07, `draw_wizards` 0.52 / 0.38, `draw_shots` 0.11 / 0.10, `fx_draw_add` 0.17 / 0.25 (it counts its additive sparks and thins them), `draw_light` 0.33 / 0.31. The dark edge on every foe cost +0.6 ms in `draw_entities` (260 foes x 4 draws), so it stops at `EDGE_MAX` plain foes (bosses and elites always); with the cap the section is level with before.
 
 Hit flash that keeps the foe's face (6 Dec 2026): a struck foe is its picture plus its white silhouette at 0.6 to 0.3 alpha (two draws, not one), and the boss is drawn again over the magic. `--autotest=15 --players=4 --seed=7 --perf`, software GL, lowest of three, ms a frame, before / after: `draw_entities` 2.19 / 1.95, `draw_wizards` 0.41 / 0.37 (noise on a shared box; no worse).
+
+### 7 Dec 2026: the CI horde row on a slow runner (a second look, no game change)
+
+GitHub's runners differ in speed. `sims-horde` over 43 runs, 4 to 7 Dec, us of CPU a step for `horde_peak_cost_4p` /
+`horde_vigil_star2_4p`: 27 runs read 1550-2600 / 2050-3400, 16 read 2800-3250 / 3650-4200 with no code change, and 6
+of those failed the 4000 budget, main's own push runs twice (a614743d4, the parties change, read 4200). So the row now
+runs `tools/sims_horde_ci.sh`: a row over budget is measured again with the budget lifted, and, still over, main
+(the pull request's base, or main before a push) runs on the same runner. The row passes if main is over the budget
+there too and this commit costs at most 10% more (the cheaper of its two runs; `tools/sims_ab.py`, self-test
+`tools/sims_ab_test.py`). Where main fits the budget the budget alone decides, so it never fails a row the budget
+passes, and a change cannot creep past the line 10% at a time. On this box, with the budget halved to stand in for a
+slow runner (`SIM_BUDGET_SCALE=0.5`), 8 rows failed, were measured again, then against main, and all 8 passed; with the
+tolerance at -50% 9 failed. Beside three busy engine processes the same code read up to 16% apart here (CI's
+runner is its own: #351's two runs, 1 to 5%).
