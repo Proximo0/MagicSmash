@@ -362,7 +362,9 @@ runes and magic books, fantasy mixed with history and myth, and no placeholder t
   tick in the last 10 (`page_turn`, the last 3 `bell_toll`); one omen banner at 60 s left (`Lore.DOOM_OMEN`); when the
   run ends with the doom last seen under `DoomView.FELL_SLACK` (0.5 s) from its end and her still standing, a
   `THE LAST PAGE` banner holds the results for `DoomView.HOLD` s (`Arena.doom_hold`) and the results' title reads
-  `THE LAST PAGE IS READ`. Test: `tests/unit/test_doom_view.gd`.
+  `THE LAST PAGE IS READ`. While the clock runs a run minute's banner and its sound keep quiet
+  (`DoomView.minutes_quiet`, `ArenaEvents` EV_WAVE): the clock tells the time, where the minute's line would repeat
+  `Lore.MINUTES`' last one over the fight. Test: `tests/unit/test_doom_view.gd`.
 - **The Archlich's turn on screen** (`ArchTurnView`, `game/arena/arch_turn_view.gd`; `ArenaDrawEnemies` LICH branch,
   `ArenaDrawBoss.bar`; 7 Dec): from the enemy row's `World.STATUS_TURN` alone (so a LAN client sees it): while she turns
   (nothing hurts her) her body fades toward its rim (alpha about 0.4, `body_tint`) with a pale silhouette pulsing over it (`PALE_ALPHA`, `PULSE_HZ` 0.4), a ring of

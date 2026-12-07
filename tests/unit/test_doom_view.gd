@@ -66,3 +66,10 @@ func test_only_the_doom_ends_a_run_as_the_last_page() -> void:
 	assert_false(DoomView.fell(0.4, 0.3, true, true), "a doom still pending")
 	assert_false(DoomView.fell(0.4, -1.0, false, true), "the run is not over")
 	assert_false(DoomView.fell(-1.0, -1.0, true, true), "no doom was ever seen")
+
+
+func test_the_minutes_keep_quiet_while_the_clock_runs() -> void:
+	assert_true(DoomView.minutes_quiet(240.0), "her clock at 4:00: no minute banner over the fight")
+	assert_true(DoomView.minutes_quiet(65.0), "a minute before the omen: still quiet")
+	assert_true(DoomView.minutes_quiet(0.0), "the last instant before the page")
+	assert_false(DoomView.minutes_quiet(-1.0), "no clock (before the Archlich, after a win, a doom tuned to 0): the minutes speak")
