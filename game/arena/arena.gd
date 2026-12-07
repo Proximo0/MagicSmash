@@ -69,6 +69,11 @@ var phase := 0
 var phase_t := 0.0
 var boss_f := -1.0
 var boss_final := false # the boss on screen is the Archlich
+var doom_left := -1.0 # THE LAST PAGE (DoomView): the snapshot's boss_doom, the last value seen (>= 0), the omen shown, the doom fallen, the banner's hold
+var doom_seen := -1.0
+var doom_omened := false
+var doom_fell := false
+var doom_hold := 0.0
 var vw := PackedFloat32Array() # the header, snapshot "w" (ArenaDrawBoss reads the boss rows)
 var victory := false # the Archlich fell: the run is won
 var run_t := 0.0 # seconds of fighting, from the snapshot

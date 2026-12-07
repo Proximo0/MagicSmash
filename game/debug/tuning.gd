@@ -82,6 +82,8 @@ const FIELDS: Array = [
 	["victory_delay", 3.0, 0.5, 10.0, 0.5, "Run", "Seconds between the Archlich falling and the results screen."],
 	["boss_room_share", 0.0035, 0.0, 0.05, 0.0005, "Run", "The boss rule: a hit on a boss she did not cast (her relics' hits, the raven's dives and COAL's burns included, and JUSTICE's bursts) takes at most this share of the boss's full health a second; the boss's room for such hits holds boss_room_secs seconds' worth and fills again that fast (WorldEnemies.uncast_room). Her spells are not held."],
 	["boss_room_secs", 20.0, 1.0, 60.0, 1.0, "Run", "The boss rule: seconds of boss_room_share a boss's room holds (full when first met), so a lump of such hits after a lull lands whole and only a stream past the share a second is held (WorldEnemies.uncast_room)."],
+	["arch_pace_secs", 100.0, 0.0, 600.0, 5.0, "Run", "The pace rule: the Archlich turns a phase no sooner than (1 - its line) x this many seconds into her fight (ASCENDANT's 75% at 0.25 x it, THE NINTH PAGE's 35% at 0.65 x it): a party that brings her to a line sooner waits while she turns, untouchable (Bosses.pace_hold). 0: every turn its own length."],
+	["arch_doom_secs", 240.0, 0.0, 600.0, 5.0, "Run", "The pace rule's other end, THE LAST PAGE: this many seconds into her fight the Archlich turns a last time and the party falls, every wizard out: the run is lost, booked and paid as any loss (Bosses.last_page). World.snapshot's boss_doom counts it down. 0: no doom."],
 	["enemy_hp_per_min", 0.0, 0.0, 0.5, 0.01, "Scaling", "Enemy HP growth per minute: HP x (1 + this x (minute - 1))."],
 	["enemy_speed_per_min", 0.05, 0.0, 0.1, 0.005, "Scaling", "Enemy speed growth per minute, up to enemy_speed_min_cap."],
 	["enemy_speed_min_cap", 12.0, 1.0, 60.0, 1.0, "Scaling", "Minute after which enemies stop getting faster."],
@@ -100,12 +102,12 @@ const FIELDS: Array = [
 	["enemy_hp_mul", 0.46, 0.1, 10.0, 0.05, "Scaling", "Multiplier on every horde enemy's and elite's HP (not the Lich's: boss_hp_mul)."],
 	["xp_first_level", 20.0, 1.0, 200.0, 1.0, "XP", "XP needed to go from level 1 to level 2."],
 	["xp_per_level", 55.0, 0.0, 200.0, 1.0, "XP", "Extra XP needed per level beyond the first (linear part)."],
-	["xp_growth", 1.04, 1.0, 1.5, 0.01, "XP", "Per-level multiplier on the XP needed (exponential part)."],
+	["xp_growth", 1.03, 1.0, 1.5, 0.005, "XP", "Per-level multiplier on the XP needed (exponential part). 1.03 since the pace job (7 Dec; main's 1.04 before): more levels late, never fewer early."],
 	["xp_gem_life", 90.0, 5.0, 120.0, 1.0, "XP", "Seconds an XP gem stays on the floor."],
 	["xp_gem_cap", 120.0, 10.0, 1000.0, 10.0, "XP", "Most XP gems on the floor; past it a new gem's XP joins the nearest gem instead."],
 	["xp_magnet_radius", 44.0, 8.0, 120.0, 1.0, "XP", "XP gems within this distance fly to a wizard, px (Magnet multiplies it)."],
 	["xp_magnet_speed", 170.0, 40.0, 500.0, 5.0, "XP", "Speed of an XP gem flying to a wizard, px/s."],
-	["xp_party_scale", 1.0, 0.0, 2.0, 0.05, "XP", "XP a level costs grows by this fraction per extra wizard (the spawn budget grows with the party too)."],
+	["xp_party_scale", 0.7, 0.0, 2.0, 0.05, "XP", "XP a level costs grows by this fraction per extra wizard (the spawn budget grows with the party too). 0.7 since the pace job (7 Dec; 1.0 before): a pair's won run ends at level 25 to 28 as a solo one does."],
 	["pick_shock_radius", 44.0, 0.0, 120.0, 2.0, "XP", "Taking a card pushes every enemy this close to the wizard away, px (no damage). 0 = off."],
 	["pick_shock_push", 220.0, 0.0, 600.0, 10.0, "XP", "Knockback of a card's shock, px/s, scaled like other knockback (the Nova's is 260)."],
 	["level_choices", 3.0, 1.0, 3.0, 1.0, "XP", "Upgrades offered at each level-up (snapshots and the card tray hold 3)."],
@@ -289,6 +291,8 @@ var final_hp_mul: float
 var victory_delay: float
 var boss_room_share: float
 var boss_room_secs: float
+var arch_pace_secs: float
+var arch_doom_secs: float
 var enemy_hp_per_min: float
 var enemy_speed_per_min: float
 var enemy_speed_min_cap: float

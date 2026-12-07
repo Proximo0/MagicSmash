@@ -60,6 +60,46 @@ func test_xp_curve_starts_at_first_level_and_grows() -> void:
 		prev = need
 
 
+## The pace job (7 Dec): the XP curve gives more levels late and never fewer early. Against main's curve (20, 55 a
+## level, x1.04 a level; a party's level 1.0 more a wizard): no level costs more, alone or in a party of two or four;
+## the XP that brought main's solo wizard to a level from 20 on (a won run ended at 23 to 25 after the late game)
+## brings her one level further, and a pair's (21 to 24) two or more further.
+func test_xp_curve_more_levels_late_never_fewer_early() -> void:
+	var t := Tuning.new()
+	assert_near(t.xp_growth, 1.03, 0.0001)
+	for n: int in [1, 2, 4]:
+		var was_scale := 1.0 + 1.0 * (n - 1)
+		var now_scale := 1.0 + t.xp_party_scale * (n - 1)
+		for level: int in range(1, 41):
+			var was := roundi((20.0 + 55.0 * (level - 1)) * pow(1.04, level - 1)) * was_scale
+			assert_true(t.xp_to_next(level) * now_scale <= was + 0.5,
+				"%d wizards: level %d costs %.0f, main's %.0f" % [n, level, t.xp_to_next(level) * now_scale, was])
+	for level: int in range(2, 29):
+		var solo := _level_for(t, _main_xp_to(level), 1.0)
+		var pair := _level_for(t, _main_xp_to(level) * 2.0, 1.0 + t.xp_party_scale)
+		assert_true(solo >= level and pair >= level, "never fewer: main's %d is %d alone, %d a pair" % [level, solo, pair])
+		if level >= 20:
+			assert_true(solo >= level + 1, "more late: main's level %d is %d alone" % [level, solo])
+			assert_true(pair >= level + 2, "more late: a pair's main %d is %d" % [level, pair])
+
+
+## The XP main's curve needs from level 1 to `level`.
+func _main_xp_to(level: int) -> float:
+	var sum := 0.0
+	for l: int in range(1, level):
+		sum += roundi((20.0 + 55.0 * (l - 1)) * pow(1.04, l - 1))
+	return sum
+
+
+## The level `xp` reaches on `t`'s curve, each level costing `scale` times its xp_to_next.
+func _level_for(t: Tuning, xp: float, scale: float) -> int:
+	var level := 1
+	while xp >= t.xp_to_next(level) * scale:
+		xp -= t.xp_to_next(level) * scale
+		level += 1
+	return level
+
+
 func test_spell_cd_mul_scales_cast_rate() -> void:
 	# Doubling every spell cooldown halves how often the starting arcane bolt casts.
 	var slow := Tuning.new()
@@ -112,7 +152,7 @@ func test_faster_horde_rate_spawns_more_enemies() -> void:
 
 func test_shared_xp_rows_have_their_defaults_and_ranges() -> void:
 	var t := Tuning.new()
-	assert_near(t.xp_party_scale, 1.0)
+	assert_near(t.xp_party_scale, 0.7, 0.0001, "a party's level costs 0.7 more a wizard (1.0 until the pace job, 7 Dec)")
 	t.set_value("xp_party_scale", 5.0)
 	assert_near(t.xp_party_scale, 2.0, 0.0001, "xp_party_scale is not clamped to 2")
 

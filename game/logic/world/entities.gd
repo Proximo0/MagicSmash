@@ -157,6 +157,9 @@ class Enemy:
 	## from it, and the World.time it was last counted (-1: never, a full room).
 	var uncast_left := 0.0
 	var uncast_t := -1.0
+	## The pace rule (Bosses.fight_secs), the Archlich's only: her age (`t`) when she became the Archlich, so her fight's
+	## clock is t - final_t.
+	var final_t := 0.0
 
 class Shot:
 	var pos := Vector2.ZERO

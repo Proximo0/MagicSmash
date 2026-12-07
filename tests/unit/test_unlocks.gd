@@ -237,7 +237,7 @@ func test_a_bought_deck_deals_its_cards_to_the_next_run() -> void:
 	for k: String in ["w_hex", "devil", "e_hex"]:
 		assert_false(seat.banned.has(_cat(k)), k + " is dealt after THE WITCH'S DECK")
 	assert_true(seat.banned.has(blades), "the other deck's cards stay shut")
-	assert_eq(back.crystals, 1000 - 150)
+	assert_eq(back.crystals, 1000 - 200, "THE WITCH'S DECK costs 200 (150 until the pace job, 7 Dec)")
 
 
 ## How often a run built from profile `prof` (Profile.bonuses -> World.apply_meta: the table's mask in each wizard's

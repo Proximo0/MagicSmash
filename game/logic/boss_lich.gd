@@ -22,6 +22,8 @@ const NAME := 7
 const ASCEND_TURN := 3.0
 const ASCEND_HEAL := 2
 const PAGE_TURN := 2.5
+## Her turns made (Enemy.enter_dir.y) once THE LAST PAGE has turned (Bosses.last_page, the pace rule's doom).
+const LAST_PAGE := 3
 const COMET_EVERY := 3
 const NAME_EVERY := 4
 const COMETS := 3
@@ -207,7 +209,9 @@ static func _lich_waypoint(w: World, c: Vector2) -> Vector2:
 	return Bosses.inside(Vector2(c.x + dx, y))
 
 
-## The Archlich turns to phase `ph`: THE ASCENSION clears the field and heals, THE NINTH PAGE starts its candles.
+## The Archlich turns to phase `ph`: THE ASCENSION clears the field and heals, THE NINTH PAGE starts its candles. A
+## turn lasts its own ASCEND_TURN or PAGE_TURN, or longer when the party brought her to its line sooner than her pace
+## allows (the pace rule, Bosses.pace_hold): she stands untouchable until her clock reaches it.
 static func _arch_turn(w: World, e: World.Enemy, ph: int) -> void:
 	Bosses.drop_warnings(w, e)
 	e.enter_dir.y = float(ph)
@@ -223,10 +227,10 @@ static func _arch_turn(w: World, e: World.Enemy, ph: int) -> void:
 		for p: World.Player in w.players.values():
 			if p.alive:
 				p.hp = mini(p.max_hp, p.hp + ASCEND_HEAL)
-		w.phase_turn(e, ASCEND_TURN)
+		w.phase_turn(e, maxf(ASCEND_TURN, Bosses.pace_hold(w, e, Bosses.ARCH_ASCEND))) # the pace rule: never sooner
 	else:
 		w.boss_meter = 0.0 # the first LAST CANDLE as the page turns
-		w.phase_turn(e, PAGE_TURN)
+		w.phase_turn(e, maxf(PAGE_TURN, Bosses.pace_hold(w, e, Bosses.ARCH_PAGE)))
 		WorldPlayers.raise_fallen(w, -1) # § 49: the fallen rise, then a nova charge for each wizard
 		Bosses.give_gifts(w, e, Bosses.GIFT_NOVA, Bosses.AT_NINTH)
 

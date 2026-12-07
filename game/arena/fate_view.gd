@@ -48,6 +48,9 @@ static func _clock(secs: float) -> String:
 
 ## Advances chest reels; when a reel stops it plays its tier's sound and burst.
 static func _update_reveals(a: Arena, dt: float) -> void:
+	if a.doom_hold > 0.0 and a.game_over: # THE LAST PAGE's banner holds the screen: the results start after it
+		a.doom_hold -= dt
+		a.game_over_t = -dt # the frame's own += dt leaves it at 0
 	for r: Dictionary in a._reveals:
 		var prev: float = r.t
 		r.t += dt
@@ -466,6 +469,29 @@ static func minute_banner(a: Arena, w: int) -> void:
 	var sched: Array = a.world.schedule if a.world != null else Bosses.SCHEDULE
 	var words := minute_words(w, sched, ArenaHud.reading_key(a), a.world.tune.new_kinds if a.world != null else 1.0)
 	omen_banner(a, words.text, words.line, ACT_INK[clampi(Lore.act_of(w - 1), 0, 2)], words.foes)
+
+
+## THE LAST PAGE (DoomView) from the snapshot's `left` (boss_doom, -1 for none): keeps the last value, shows the omen
+## once, ticks the last seconds and, when the run ended on the doom, the banner (its hold keeps the results off for a
+## moment). Everything from the snapshot, so a LAN client sees what the host does.
+static func doom_sync(a: Arena, left: float) -> void:
+	var prev := a.doom_left
+	a.doom_left = left
+	if left >= 0.0:
+		a.doom_seen = left
+	if DoomView.omen_due(left, a.doom_omened):
+		a.doom_omened = true
+		omen_banner(a, Lore.DOOM_OMEN, [[Lore.DOOM_OMEN_LINE, OMEN_INK]], ARCHLICH_INK)
+		Sfx.play("bell_toll", -3.0)
+	var sec := DoomView.tick_second(prev, left)
+	if sec >= 0:
+		Sfx.play("bell_toll" if DoomView.tolls(sec) else "page_turn", -4.0 if DoomView.tolls(sec) else -2.0)
+	if not a.doom_fell and DoomView.fell(a.doom_seen, left, a.phase == World.PH_GAMEOVER, a.boss_f > 0.0 and a.boss_final):
+		a.doom_fell = true
+		a.doom_hold = DoomView.HOLD
+		_put_banner(a, {"text": Lore.DOOM_TITLE, "sub": Lore.DOOM_SUB, "t": DoomView.HOLD, "max": DoomView.HOLD,
+			"color": ARCHLICH_INK, "act": ""}, false)
+		Sfx.play("bell_toll", -1.0)
 
 
 ## Shows an omen's banner after the banners up, for MINUTE_SECS (_draw_omen): `text` at MINUTE_SCALE in `color`, `line`

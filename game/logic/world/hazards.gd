@@ -74,18 +74,22 @@ static func _update_hazards(w: World, dt: float) -> void:
 
 
 ## What a row does once, as it turns hot (Hazards.tick hands each row over once): a blast that hurts and shoves
-## enemies (credited to its slot), a ring of enemy shots, or an enemy landing.
+## enemies (credited to its slot, and to no spell: World.stat_src -1 while it lands), a ring of enemy shots, or an
+## enemy landing.
 static func _fire(w: World, h: Hazards.Hazard) -> void:
 	var row: Array = Hazards.KINDS[h.kind]
 	match int(row[Hazards.K_ON_HOT]):
 		Hazards.ON_BLAST:
 			var dmg: float = float(row[Hazards.K_FOE_DMG]) * WorldWaves._hp_scale(w)
+			var was := w.stat_src
+			w.stat_src = -1 # no spell made it: the results credit it to none (a cast leaves its spell here)
 			for e: World.Enemy in w._query(h.a, h.r + World.CELL):
 				if e.dead or e.id == h.owner or e.flags & Bestiary.F_BOSS:
 					continue # a blast spares its maker and every boss (a bloat's pop never fells a boss uncredited)
 				if Hazards.contains(h, e.pos):
 					var push: Vector2 = (e.pos - h.a).normalized() * float(row[Hazards.K_FOE_SHOVE])
 					WorldEnemies._damage_enemy(w, e, dmg, h.slot, push, true)
+			w.stat_src = was
 		Hazards.ON_SHOTS:
 			var n: int = h.aux % Hazards.SHOT_KIND
 			for i in n:

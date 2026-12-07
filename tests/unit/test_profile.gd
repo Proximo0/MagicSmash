@@ -21,11 +21,12 @@ func test_meta_rows_match_effects() -> void:
 		assert_true(PixelFont.text_width(Profile.META[i][2], 1) <= 200, key + " description too wide")
 
 
-## CL § 45: the fifteen rows in order with their names and prices; the fourteen that stay bought cost 8,420.
+## CL § 45: the fifteen rows in order with their names and prices; the fourteen that stay bought cost 8,460 (the pace
+## job, 7 Dec: RUNED STAFF 160, 180, 200 for its first three levels, +35% each; the two decks 200, after its levels).
 func test_the_shop_rows_and_prices() -> void:
 	var want := [
 		["vigor", "WARDED ROBES", [150, 350]],
-		["might", "RUNED STAFF", [150, 200, 250, 700, 1100]],
+		["might", "RUNED STAFF", [160, 180, 200, 700, 1100]],
 		["wisdom", "FORBIDDEN LORE", [30, 80, 200]],
 		["fortune", "MIDAS' PURSE", [20, 60, 150]],
 		["novas", "BOTTLED STAR", [100, 300]],
@@ -36,8 +37,8 @@ func test_the_shop_rows_and_prices() -> void:
 		["satchel", "THE SATCHEL", [300, 900]],
 		["favour", "THE READER'S FAVOUR", [250, 750]],
 		["respec", "A CLEAN SLATE", [50]],
-		["deck_hex", "THE WITCH'S DECK", [150]],
-		["deck_blades", "THE DUELLIST'S DECK", [150]],
+		["deck_hex", "THE WITCH'S DECK", [200]],
+		["deck_blades", "THE DUELLIST'S DECK", [200]],
 		["deck_priestess", "THE VEILED DECK", [200]],
 	]
 	assert_eq(Profile.META.size(), want.size())
@@ -48,8 +49,9 @@ func test_the_shop_rows_and_prices() -> void:
 		if row[0] != "respec":
 			for c: int in row[3]:
 				kept += c
-	assert_eq(kept, 8420, "the fourteen rows that stay bought")
-	assert_near(float(Profile.EFFECTS["might"][1]), 0.20)
+	assert_eq(kept, 8460, "the fourteen rows that stay bought")
+	assert_near(float(Profile.EFFECTS["might"][1]), 0.35, 0.0001, "RUNED STAFF: +35% a level (the pace job, 7 Dec)")
+	assert_eq(str(Profile.META[Profile.meta_index("might")][2]), "+35% DAMAGE")
 	assert_eq(Profile.EFFECTS["redraw"], ["redraws", 1.0])
 	assert_eq(Profile.EFFECTS["banish"], ["banishes", 1.0])
 	assert_eq(Profile.EFFECTS["start_level"], ["start_level", 1.0])

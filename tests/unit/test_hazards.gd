@@ -165,6 +165,44 @@ func test_a_blast_hurts_enemies_once_and_credits_the_slot() -> void:
 	assert_true(w.record.stat(0, "damage") > 0.0, "the slot gets the credit")
 
 
+## A blast no spell made is credited to no spell (7 Dec, job "pace"): a cast leaves World.stat_src at its spell, and the
+## results credited the next blast that hurt the horde to it: a boss's blast row (no seat), a bloat's pop (the seat that
+## slew it) and a boss's crush (Bosses.crush). Each now goes to source -1 (Results.source_name: OTHER), in its seat's
+## row too; a spell's own hit still goes to the spell.
+func test_a_blast_no_spell_made_is_credited_to_no_spell() -> void:
+	var w := _quiet()
+	(w.players[0] as World.Player).invuln = 999.0
+	var at := Vector2(650, 100)
+	var orcs: Array[World.Enemy] = []
+	for i: int in range(3):
+		var o: World.Enemy = w.spawn_enemy(World.ORC, 0, at + Vector2(6 * i, 0))
+		o.hp = 5000.0
+		orcs.append(o)
+	var boss: World.Enemy = w._spawn_boss(World.LICH, false)
+	boss.pos = at + Vector2(0, 200)
+	w._build_grid()
+	w.stat_src = World.SP_ARCANE # an ARCANE BOLT was the last cast
+	w.add_hazard(Hazards.BLAST, at, at, 30.0, 0.0, 0.2, -1, boss.id).warn = 0.0 # the boss's blast, hot at once
+	WorldHazards._update_hazards(w, DT)
+	w.stat_src = World.SP_ARCANE
+	w.add_hazard(Hazards.BLAST, at, at, 30.0, 0.0, 0.2, 0).warn = 0.0 # a bloat's pop, credited to seat 0
+	WorldHazards._update_hazards(w, DT)
+	w.stat_src = World.SP_ARCANE
+	Bosses.crush(w, at, 30.0, 2.0, 0.0)
+	var dealt := 0.0
+	for o: World.Enemy in orcs:
+		dealt += 5000.0 - o.hp
+	assert_true(dealt > 0.0, "the blasts hurt the horde")
+	assert_near(float(w.record.source_damage.get(-1, 0.0)), dealt, 0.01, "all of it credited to no spell")
+	assert_eq(float(w.record.source_damage.get(World.SP_ARCANE, 0.0)), 0.0, "none of it to ARCANE BOLT")
+	assert_eq(float((w.record.slot_source_damage.get(0, {}) as Dictionary).get(World.SP_ARCANE, 0.0)), 0.0,
+		"nor in seat 0's row (the pop)")
+	assert_true(float((w.record.slot_source_damage.get(0, {}) as Dictionary).get(-1, 0.0)) > 0.0, "the pop is seat 0's")
+	assert_eq(w.stat_src, World.SP_ARCANE, "the source is put back after each blast")
+	w._damage_enemy(orcs[0], 10.0, 0, Vector2.ZERO)
+	assert_near(float(w.record.source_damage.get(World.SP_ARCANE, 0.0)), 10.0, 0.01, "a spell's hit is still the spell's")
+
+
 func test_rows_spawn_and_shoot() -> void:
 	var w := _quiet()
 	var p: World.Player = w.players[0]

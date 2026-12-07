@@ -1304,6 +1304,7 @@ func snapshot() -> Dictionary:
 		"w": PackedFloat32Array([wave, phase, phase_t, bf, door_open[0], door_open[1], door_open[2], door_open[3], wave_time,
 			1.0 if boss != null and boss.final else 0.0, lull_left, seal, slots.x, slots.y,
 			btype, bphase, boss_t, boss_arg, boss_meter, Readings.index_of(reading)]),
+		"boss_doom": Bosses.doom_left(self), # the seconds to THE LAST PAGE while the Archlich stands, else -1
 	}
 	WorldShrines.snapshot_fates(self, snap)
 	WorldOvertime.snapshot_ot(self, snap)
