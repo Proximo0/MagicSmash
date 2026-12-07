@@ -1,5 +1,8 @@
-STATION machine=ubuntu time=2026-12-07T15:45Z commit=c1222f6 took=8295s
-JOB checks PASS
+STATION machine=ubuntu time=2026-12-07T19:24Z commit=b0f653e took=12978s
+JOB checks FAIL
+  sims       SIMS passed=9 failed=1 total=10
+  SIM sim_horde FAIL ended without printing its SIMS totals (crash, script error or timeout)
+  CHECK_ALL FAIL (see rows above)
 JOB boss PASS seed7=LOST@7:02 seed21=LOST@7:01 seed33=LOST@6:41 seed101=LOST@10:12 seed102=LOST@19:02
-JOB golden INFO GOLDEN changed seeds=2 of 2 against a6aecb4845355d2875003663f51f6512f4942d10 since a6aecb4
-STATION PASS jobs=3 failed=0 skipped=0
+JOB golden INFO GOLDEN same seeds=2 against c1222f6fcfbece86e445aa91c3d59180e929f2fc since c1222f6
+STATION FAIL jobs=3 failed=1 skipped=0
