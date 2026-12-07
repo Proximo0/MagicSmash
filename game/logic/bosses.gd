@@ -152,6 +152,61 @@ static func phase(type: int, hp_frac: float, final: bool = false) -> int:
 	return 0 if hp_frac >= PHASE_AT else 1
 
 
+## The pace rule (7 Dec, job "pace"): the Archlich keeps her own pace, so a winning fight with her lasts minutes, not
+## seconds or a quarter of an hour, whatever the party deals. She cannot be hurried past a phase (pace_hold: a party
+## that brings her to a line sooner than her clock allows waits while she turns), and a party that has not felled her
+## by her doom falls to THE LAST PAGE (last_page). Her fight's clock: seconds since she became the Archlich.
+static func fight_secs(e: World.Enemy) -> float:
+	return e.t - e.final_t
+
+
+## The pace rule's first end: the Archlich turns to the phase whose line is `line` (ARCH_ASCEND, ARCH_PAGE) no sooner
+## than (1 - line) x tune.arch_pace_secs into her fight; the seconds a turn starting now must still hold for that.
+static func pace_hold(w: World, e: World.Enemy, line: float) -> float:
+	return maxf(0.0, (1.0 - line) * w.tune.arch_pace_secs - fight_secs(e))
+
+
+## The pace rule's other end, THE LAST PAGE: tune.arch_doom_secs into her fight (0: never) the Archlich turns a last
+## time (phase_turn) and the party falls: every wizard standing or fallen is out, each booked a death (EV_PDIE shows
+## it), and a solo wizard waiting to return from a death (booked when she fell) loses her return, so World.step's end
+## check loses the run as any loss. Once (BossLich.LAST_PAGE in her turns made) and only while the run is undecided;
+## think asks before anything else. True when it turned.
+static func last_page(w: World, e: World.Enemy) -> bool:
+	if not e.final or w.tune.arch_doom_secs <= 0.0 or fight_secs(e) < w.tune.arch_doom_secs \
+			or int(e.enter_dir.y) >= BossLich.LAST_PAGE or w.won or w.phase == World.PH_GAMEOVER:
+		return false
+	e.enter_dir.y = float(BossLich.LAST_PAGE)
+	drop_warnings(w, e)
+	phase_turn(w, e, BossLich.PAGE_TURN) # her look as a page turns (not World.phase_turn: no FIVE OF CUPS heal)
+	for p: World.Player in w.players.values():
+		if not p.alive and not p.down:
+			p.lives = 0 # out already, or waiting out a solo respawn: no return after the last page
+			p.respawn = 0.0
+			continue
+		p.hp = 0
+		p.alive = false
+		p.down = false
+		p.lives = 0
+		p.haste = 0.0
+		p.orbit = 0.0
+		WorldCastBlades._drop_blades(w, p.slot)
+		p.combo = 0
+		w.record.add(p.slot, "deaths", 1)
+		w.emit(World.EV_PDIE, p.pos.x, p.pos.y - 6, p.slot, 0)
+	return true
+
+
+## The seconds until THE LAST PAGE (last_page) while the Archlich stands and the run is undecided, counting down from
+## tune.arch_doom_secs (World.snapshot's "boss_doom", the arena's countdown); -1 when no doom is pending: no Archlich,
+## the doom off (0), the run won or lost.
+static func doom_left(w: World) -> float:
+	var e := w.boss
+	if e == null or e.dead or not e.final or w.tune.arch_doom_secs <= 0.0 or w.won or w.phase == World.PH_GAMEOVER:
+		return -1.0
+	return maxf(0.0, w.tune.arch_doom_secs - fight_secs(e))
+
+
+
 ## The boss's brain. Its rows about to land act first (_landings). While it turns a phase (phase_turn) it holds
 ## still and nothing hurts it.
 static func think(w: World, e: World.Enemy, dt: float, tgt: World.Player, dirv: Vector2, dist: float) -> Vector2:
@@ -162,6 +217,8 @@ static func think(w: World, e: World.Enemy, dt: float, tgt: World.Player, dirv: 
 		e.count = 0.0
 		e.timer2 = 0.0
 	_landings(w, e, dt)
+	if e.final and last_page(w, e): # the pace rule's doom: before a turn's hold, so no turn delays it
+		return Vector2.ZERO
 	if e.turn > 0.0:
 		e.turn = maxf(0.0, e.turn - dt)
 		return Vector2.ZERO
@@ -381,13 +438,17 @@ static func trail(w: World, e: World.Enemy, dir: Vector2, speed: float, secs: fl
 	w.add_hazard(Hazards.FLAME, e.pos - dir * speed * secs, e.pos, hw, 0.0, hot, -1, e.id)
 
 
-## Hurts the enemies (not bosses) within `r` px of `at` by `dmg` x the minute's enemy hp scale, shoving them out.
+## Hurts the enemies (not bosses) within `r` px of `at` by `dmg` x the minute's enemy hp scale, shoving them out;
+## credited to no seat and no spell (World.stat_src -1 while it lands: a cast leaves its spell there).
 static func crush(w: World, at: Vector2, r: float, dmg: float, shove: float) -> void:
 	var hit := dmg * WorldWaves._hp_scale(w)
+	var was := w.stat_src
+	w.stat_src = -1
 	for o: World.Enemy in w._query(at, r + World.CELL):
 		if o.dead or o.flags & Bestiary.F_BOSS or o.pos.distance_to(at) > r + o.r:
 			continue
 		w.damage_enemy(o, hit, -1, (o.pos - at).normalized() * shove, true)
+	w.stat_src = was
 
 
 ## Brings a boss in now at door 0 (World.spawn_enemy makes it World.boss); `final` makes it the run's last.
@@ -426,6 +487,7 @@ static func _leave(w: World, e: World.Enemy) -> void:
 ## Turns a Lich into the Archlich: final_hp_mul times the HP, full health, a bigger body and a meaner pattern.
 static func _make_final(w: World, e: World.Enemy) -> void:
 	e.final = true
+	e.final_t = e.t # her fight's clock starts (fight_secs)
 	e.maxhp = final_health_in(w, e.type)
 	e.hp = e.maxhp
 	e.r += 3.0

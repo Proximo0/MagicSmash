@@ -279,7 +279,8 @@ How each system works: read only the section for the system you touch (`grep -n 
   - At `run_minutes` (15:00) the Archlich comes: a Lich with `Bosses.FINAL_HP` (5) x `final_hp_mul` (3.6) x the
     HP and a bigger body. Three phases: LICH LORD (the calm set) to 75%; THE ASCENSION (3 s, the field clears,
     wizards heal 2) and ASCENDANT (the enraged set, an elite with every summon, COMETFALL every third attack) to
-    35%; THE NINTH PAGE (2.5 s turn) adds a NAME every fourth attack and LAST CANDLE every 30 s. A boss of another
+    35%; THE NINTH PAGE (2.5 s turn) adds a NAME every fourth attack and LAST CANDLE every 30 s (the pace rule, "The
+    Archlich's pace" below, holds a turn that comes early and ends her fight at THE LAST PAGE). A boss of another
     kind still standing at 15:00 leaves; a Lich ascends. No boss comes after it; the horde keeps the boss rate.
     The Lich and the Archlich drift between waypoints taken from the party's middle (`BossLich.DRIFT_*`: 140 px
     to a side, 60 to 100 px above, below it at the top wall). They choose an attack only inside the screen the
@@ -355,6 +356,18 @@ runes and magic books, fantasy mixed with history and myth, and no placeholder t
   banner up (`_put_banner`). `omen_banner` is the same look for any omen (Overtime's minutes). A boss's minute keeps
   its act card (ACT II at 5:00, ACT III at 10:00; before 4 Dec a "MINUTE 6" banner replaced it at once). Tests:
   `tests/unit/test_minute_banner.gd`.
+- **THE LAST PAGE on screen** (`DoomView`, `game/arena/doom_view.gd`; `ArenaFateView.doom_sync`, `ArenaDrawBoss.doom_clock`;
+  7 Dec): from the snapshot's `boss_doom` alone (so a LAN client sees it): a boxed M:SS at the Archlich bar's right
+  end, calm until the omen, its rim breathing in her pink from 60 s left, red and pulsing from 30 s, each flash on its
+  tick in the last 10 (`page_turn`, the last 3 `bell_toll`); one omen banner at 60 s left (`Lore.DOOM_OMEN`); when the
+  run ends with the doom last seen under `DoomView.FELL_SLACK` (0.5 s) from its end and her still standing, a
+  `THE LAST PAGE` banner holds the results for `DoomView.HOLD` s (`Arena.doom_hold`) and the results' title reads
+  `THE LAST PAGE IS READ`. Test: `tests/unit/test_doom_view.gd`.
+- **The Archlich's turn on screen** (`ArchTurnView`, `game/arena/arch_turn_view.gd`; `ArenaDrawEnemies` LICH branch,
+  `ArenaDrawBoss.bar`; 7 Dec): from the enemy row's `World.STATUS_TURN` alone (so a LAN client sees it): while she turns
+  (nothing hurts her) her body fades toward its rim (alpha about 0.4, `body_tint`) with a pale silhouette pulsing over it (`PALE_ALPHA`, `PULSE_HZ` 0.4), a ring of
+  `Occult` runes turns round her, and her bar's fill is pale bone breathing; her bar carries a bone notch at
+  `Bosses.ARCH_ASCEND` and `ARCH_PAGE` always. Tests `tests/unit/test_arch_turn_view.gd`.
 - **Acts:** `ArenaBg.build(act)` bakes each act's floor and walls (the painters are `game/art/arena_art_*.gd`) and
   `ArenaBg.scene(act)` lists what the arena draws live over it (flames, light pools, doors, the seal). The arena
   crossfades both and changes the music (`music_battle`, `music_library`, `music_sanctum`) and ambient particles.
@@ -1307,6 +1320,27 @@ the deeds parts of `profile.gd`, `Sanctum.DEEDS` and `sanctum_view.gd`, `results
   fights on main (19 lost) a wizard raised with half her hearts fell again within 15 s in 43 of 76 rituals (a median
   12 s; getting up by herself, whole, 30 s), the horde dealing 70% of the hearts lost (`docs/handoff.md`, "The late
   game"). Test: `test_world_fallen.gd`, `test_pair_rule_in_a_boss_fight_a_ritual_raises_her_whole`.
+
+## The Archlich's pace (7 Dec, job "pace")
+- The floor (`Bosses.pace_hold`, asked by `BossLich._arch_turn`): she turns to ASCENDANT no sooner than (1 - 0.75) x
+  `arch_pace_secs` (100: 25 s) into her fight and to THE NINTH PAGE no sooner than (1 - 0.35) x it (65 s); a party
+  that brings her to a line sooner sees her turn at once and hold it, untouchable as in any turn, till then, so no
+  won fight lasts under a minute. Her fight's clock: `Bosses.fight_secs`, her age since `Bosses._make_final`
+  (`Enemy.final_t`). Test `test_bosses.gd`, `test_pace_rule_she_cannot_be_hurried_past_a_phase`.
+- The doom, THE LAST PAGE (`Bosses.last_page`, asked first by `Bosses.think`, so no turn delays it): `arch_doom_secs`
+  (240) into her fight, while she stands and the run is undecided, she turns a last time (`Bosses.phase_turn`: her
+  turn and `EV_PHASE`'s sound; her turns made `BossLich.LAST_PAGE`) and every wizard standing or fallen is out (lives
+  0, a death booked, `EV_PDIE`'s "IS OUT!"), a solo wizard waiting to return from a death too (lives 0, her respawn
+  dropped, her death already booked), so `World.step`'s end check loses the run, booked and paid as any loss at that
+  minute. `World.snapshot()["boss_doom"]` (`Bosses.doom_left`) is the seconds left to it while she stands, counting
+  down from `arch_doom_secs`, -1 with none pending (no Archlich, the doom off at 0, the run decided); the arena draws
+  it (THE LAST PAGE on screen, `DoomView`). Not a card's rule: `SmashBot` needs nothing. Tests `test_bosses.gd`,
+  `test_pace_rule_the_last_page_at_her_doom_the_party_falls`,
+  `test_pace_rule_the_last_page_takes_a_solo_wizard_waiting_to_return`.
+- A blast no spell made is credited to no spell (`WorldHazards._fire`'s ON_BLAST, `Bosses.crush`): `World.stat_src`
+  is -1 while it lands and put back after. A cast leaves its spell in `stat_src` and nothing put it back, so the
+  results credited a boss's or a bloat's blast on the horde, and the chandelier's crush, to the last spell cast (0.8
+  to 15.2% of a first-win run). Test `test_hazards.gd`, `test_a_blast_no_spell_made_is_credited_to_no_spell`.
 
 ## The table between runs (stage 3, job U2: a party that stays seated)
 - Rules: `TableRules` (`game/logic/table_rules.gd`, pure; `tests/unit/test_table_rules.gd`), carried out by

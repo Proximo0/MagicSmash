@@ -609,6 +609,114 @@ a copy of main played #350's careers line for line: solo seeds 1 and 5001 first 
   first win: under half in at least 4 of 20 counted by seat (38.6, 43.6, 46.7 and 48.0%); in two solo wins her relics
   out-dealt her spells.
 
+### Pace (7 Dec, job "pace")
+
+The brief: every won Archlich fight 1 to 4 minutes at every party size and build, none to the run cap; half of twelve
+solo careers first winning between 2 and 3 hours and none under 1.5; every four career at 1.5 hours or more; the pairs'
+median first win in run 5 to 8; won runs ending at level 25 to 28, solo and pairs, as on main before the climb; her own
+damage, counted by seat, at least half of every first win and no relic over 35% of one; held: each damage relic's median
+share of a late run at least 2%, APPRENTICE's fresh solo hero 15 to 18 of 24. After the late game: 4 of 20 won fights
+outside 1 to 4 minutes (0.9 to 7.0), two of six solo first wins inside 2 to 3 hours (54 to 205 minutes), won runs at
+level 23 to 25 solo and 21 to 24 for pairs, her own share under half in 4 of 20 first wins. One rule with two ends (two
+new numbers), a crediting fix and six numbers moved (RUNED STAFF's effect and prices, two decks' price, the XP curve's
+growth and party step, APPRENTICE's foe health). Measured as the late game was (casual careers at WIZARD,
+`--until=win`, at most 40 runs; late runs `tools/playtest.gd --profile`), on copies of the branch with the independent
+check's seat lines (`J/out/late/verify/instrument_seats.diff`: ARCH, RELICS, AFIGHT and SEATS lines; scratch only).
+
+- **The pace rule, its floor** (`Bosses.pace_hold`, asked by `BossLich._arch_turn`; `arch_pace_secs` 100, new): she
+  turns to ASCENDANT no sooner than 25 s into her fight and to THE NINTH PAGE no sooner than 65 s; a party that brings
+  her to a line sooner sees her turn at once and hold it, untouchable as in any turn, so no won fight lasts under a
+  minute (at 80 an APPRENTICE win took 0.9 minutes). It reads as her phase change already does. Test (seen red first):
+  `test_bosses.gd`, `test_pace_rule_she_cannot_be_hurried_past_a_phase`.
+- **The pace rule, its doom: THE LAST PAGE** (`Bosses.last_page`; `arch_doom_secs` 240, new): 4:00 into her fight, if
+  she still stands, she turns a last time (her turn and its sound) and every wizard is out ("IS OUT!"), a solo wizard
+  waiting to return from a death too; the run is lost, booked and paid as any loss at that minute.
+  `World.snapshot()["boss_doom"]` (`Bosses.doom_left`) counts the seconds down while she stands, -1 with none pending;
+  the arena shows it as THE LAST PAGE's clock beside her bar, an omen at 60 s, a banner at the doom and the results'
+  title (`DoomView`, docs/systems.md). No card adds it: `SmashBot` needs nothing. Tests (seen red first):
+  `test_bosses.gd`, `test_pace_rule_the_last_page_at_her_doom_the_party_falls`,
+  `test_pace_rule_the_last_page_takes_a_solo_wizard_waiting_to_return`.
+- **Why a doom and not a weakening.** The brief's example was built first (from `arch_weak_secs` 120 a wizard's hit on
+  her doubled every `arch_weak_double` 20 s; both rows and their code are gone): any run that lived about 3 minutes in
+  her fight won, with the shop or without. 24 late runs (seeds 201 to 224) from the late proof's seed 1 profile at 60
+  minutes won 4 (from its 150-minute profile also 4; with the shop's damage, hearts and novas taken away 1; with 3 more
+  hearts 6; with +100% damage 14), almost all after 2:00 as she weakened, the slowest needing about 12 minutes without
+  it. Solo careers first won at 39 minutes (run 3, no damage bought), 96 and 140; with RUNED STAFF at +35% a level, a
+  20% harder horde and the weakening from 2:50, at 54 (run 5, a FOUR OF WANDS apprentice) and 220; COAL dealt 36.8 and
+  41.0% of two of the first three wins. Ending her fight at 4:00 instead (`final_hp_mul` 9, two careers): first wins at
+  187 and 189 minutes, in fights of 2.3 and 2.5 minutes, her own share 77 and 84%.
+- **RUNED STAFF** +20% to +35% a level, its first three prices 150, 200, 250 to 160, 180, 200 (levels 4 and 5 kept at
+  700 and 1100); THE WITCH'S DECK and THE DUELLIST'S DECK 150 to 200, so the staff's first three levels come before them
+  (the career bot buys the cheapest level first). With the doom a run wins only when the party deals her health inside
+  4 minutes, so the climb's damage must come from the shop: in the proof seven of twelve solo first wins came on three
+  staff levels (+105%), three on one and two on none; pairs won on 0 to 3 levels, fours on 0 to 3 (four of six on none).
+  At +50% (three solo and two pair careers) won runs ended at level 29 to 31 and a solo career first won at 108 minutes
+  on one staff level, her own share 48.6%.
+- **XP:** `xp_growth` 1.04 to 1.03 and `xp_party_scale` 1.0 to 0.7. No level costs more than on main for 1, 2 or 4
+  wizards; the XP of main's solo level 23 to 25 reaches 24 to 26, a pair's 21 to 24 reaches 23 to 27 (curve alone).
+  Test: `test_tuning.gd`, `test_xp_curve_more_levels_late_never_fewer_early`. At 1.025 (solo, pairs 1.0) won runs ended
+  at 23 to 30. In the proof a first win ended at level 25 to 30 solo (25 to 28 in ten of twelve), 24 to 28 for pairs
+  (25 to 28 in seven of eight), 19 to 27 for fours; APPRENTICE's wins at 23 to 28, the late runs' at 25 to 27.
+- **APPRENTICE** (`Seals.APPRENTICE` hp 0.45 to 0.30; boss 0.1, +4 hearts and potions x2 kept): with the doom
+  (`final_hp_mul` 8) a fresh solo hero won 14 of 24 at 0.45 and at 0.40, 14 at 0.40 with +5 hearts, 13 at 0.40 with a
+  horde of 0.85, 15 at 0.35 with +5 hearts and 17 at 0.30; the horde dealt over 80% of the hearts lost in her fight.
+  Test: `test_seals.gd`, `test_apprentice_foes_have_less_health`.
+- **The crediting fix** (`WorldHazards._fire`'s blast, `Bosses.crush`): `World.stat_src` is -1 while a blast no spell
+  made lands, and put back after. A cast leaves its spell there and nothing put it back, so the results credited a
+  boss's or a bloat's blast on the horde, and the chandelier's crush, to the last spell cast. No foe moves (the blasts
+  spare bosses, COAL lights from neither): in the proof's first wins the seatless blasts were 0.1 to 9.5% of a run,
+  now no spell's (OTHER on the results card), and the bloats a wizard popped 0.0 to 11.1%, now out of her own share
+  (counted by seat it was 46.1, 51.3, 52.5 and 52.7% in seeds 6001, 9001, 10001 and 3001's solo wins with them, 40.1,
+  43.6, 45.7 and 50.02% without). Test (seen red first): `test_hazards.gd`,
+  `test_a_blast_no_spell_made_is_credited_to_no_spell`.
+- **The proof** (the branch's numbers, no `--tune`; each log with both command lines in `J/out/pace/final/`):
+  - Solo: seeds 1 to 11001 first won in run 12, 9, 11, 15, 12, 5, 8, 10, 14, 13, 13 and 12, at 145, 108, 162, 160,
+    152, 66, 100, 112, 150, 111, 166 and 157 minutes: median run 12, 147.5 minutes; seven of twelve inside 2 to 3 hours,
+    one under 1.5 (seed 5001, run 5, on no staff level: a level-26 ARCANE BOLT build felled her in 2.6 minutes).
+  - Pairs: seeds 1 to 7001 first won in run 8, 10, 4, 3, 7, 2, 6 and 8, at 121, 135, 46, 35, 100, 33, 98 and 116
+    minutes: median run 6.5 (the late game: 7). The three before run 5 were FOUR OF WANDS runs (an apprentice beside
+    them).
+  - Fours: seeds 1 to 5001 first won in run 7, 8, 10, 3, 13 and 9, at 92, 100, 136, 38, 163 and 89 minutes: two under
+    90 (below, Not reached).
+  - The Archlich: every won fight lasted 1 to 4 minutes: solo 1.6 (ARCANE BOLT 71%) to 3.5 (ARCANE BOLT 62%), pairs
+    1.4 (ARCANE BOLT 75%) to 2.9 (ARCANE BOLT 24%), fours 1.4 (ARCANE BOLT 49%) to 3.9 (ARCANE BOLT 20%); none ran to
+    the run cap. The most a relic or a burst took of her in a won fight under 2 minutes: JUSTICE 26.3% solo, HUGINN'S
+    FEATHER 11.6% pairs and 18.9% fours. Lost fights: 27 solo, 18 pairs, 10 fours; at the doom 4, 4 and 3 of them, her health
+    left under 10% in one (solo, 7%) and under 25% in 2 solo, 3 pairs' and 1 four's.
+  - Her own damage by seat in each first win: solo 40.1 to 90.0% (under half in seeds 6001, 9001 and 10001: 40.1, 43.6
+    and 45.7%; seed 3001's 50.02%, at the line), pairs 52.4 to 83.3%, fours 65.6 to 81.0%. The largest relic: COAL's
+    43.8% of seed 6001's solo run (5.2% of her fight), then COAL's 31.5% (seed 9001); pairs 9.6% at most, fours 18.9%.
+  - Relics in a late run (48 runs from seed 1's main profiles at 120 minutes and at its first win, as before): held from
+    before minute 8 the median shares were MJOLNIR SHARD 4.0%, COAL 2.8%, the raven 2.2% and HYDRA'S TOOTH 2.5%, each at
+    least 2% (the largest 14.5, 17.7, 10.3 and 15.7%); 5 of the 48 won, her own share 77 to 90%.
+  - APPRENTICE, a fresh casual hero: 17 of 24 won (seeds 201 to 224: 8 and 9), in fights of 1.1 to 2.6 minutes.
+  - GOLDEN against df4e4f189: the state hash parts by 1 s at 1, 2 and 4 players (seeds 7 and 21), as the snapshot row
+    gained `boss_doom`; the game's own fields (`GOLDEN_FIELDS=1`, every second) part at 83 and 84 s solo (the XP curve
+    from level 3), 18 and 19 s for pairs and 19 and 18 s for fours (a pair's level 2 costs 34 XP, was 40; a four's 62,
+    was 80). `tools/run_sims.sh sim_horde`: SIMS passed=10 failed=0 total=10.
+- **Tried, not kept.** The weakening (above). With the doom, RUNED STAFF +35% and `final_hp_mul` 8 (rounds 1 and 2,
+  `--tune`): solo first wins at 143, 174, 188 and 194 minutes, pairs in run 8 and 10; 7.5, main's, brings both earlier.
+  RUNED STAFF at 200, 200 and 200 (round 1): a row's prices must rise (`test_profile.gd`), so 160, 180, 200. At +50% a
+  level (round 3): won runs at level 29 to 31, a solo first win at 108 minutes on one staff level with her own share
+  48.6%, a pair in run 4. `xp_growth` 1.025 with pairs at 1.0: won runs at 23 to 30. A horde 20% harder late
+  (`enemy_hp_growth` 1.57, under the weakening): APPRENTICE 16 of 24, and with the +35% staff the first wins at 54 and
+  220 minutes above.
+- **Not reached.** (1) No solo first win under 1.5 hours: seed 5001 first won in run 5 at 66 minutes, on no staff
+  level (the doom bounds a fight, not a lucky build: 365 a second deals her 57,000 in 2.6 minutes). (2) Her own damage
+  at least half of every first win and no relic over 35%: three solo wins under half (40.1, 43.6 and 45.7%), seed
+  3001's at 50.02%, and COAL's 43.8% of seed 6001's run (5.2% of her fight); the bloats she popped counted in her share
+  before the crediting fix (46.1, 51.3 and 52.5% with them). Every pair and four held it. (3) The four line: two of six
+  four careers first won under 90 minutes, seed 3001 in run 3 at 38 and seed 5001 in run 9 at 89 (main: 91 to 207,
+  the late proof). What lets a four win so soon is the party XP above: a four's level costs 3.1 times a solo's on a
+  curve growing 1.03 a level (main 4 times, 1.04), so the XP of main's level 17 is level 19 here. On seed 3001's run
+  3 (FOUR OF WANDS: a heart each at a full table) four wizards met her at level 19 and dealt her 62,700 (1.1 times a
+  solo's health: party share 2.0 x 0.55) in 2.3 minutes, 457 a second, ARCANE BOLT 67%.
+  Main's same career (run again, line for line the late proof's) fell at 10:07 in run 3 and first won in run 9 at 134
+  minutes, also at level 19, in a 4.9-minute fight the doom now ends. The party-only number, `enemy_hp_past_two` 1.0
+  (fours only; a pair's career runs line for line), did not hold it: seed 3001's four first won in run 8 at 80 minutes,
+  its lost runs ending sooner (5 to 10 minutes), so it stays 0.5. `xp_party_scale` also prices a solo hero's FOUR OF
+  WANDS runs (her apprentice counts), so it is not a party-only number.
+
 ## Loot and gambling rules (from the CursedPawn gacha / lawsuit research)
 
 Research doc: https://claude.ai/artifact/HeWHGkv8j31YYkXppPvAsR

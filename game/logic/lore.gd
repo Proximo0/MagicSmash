@@ -62,6 +62,13 @@ const OMENS: Array = [
 const LICH_NAME := "MORVANE, LICH LORD"
 const ARCHLICH_NAME := "MORVANE ASCENDANT"
 const ARCHLICH_TITLE := "THE ARCHLICH"
+## THE LAST PAGE (Bosses.last_page): the omen at 60 s left, the doom banner and the results' title when the run ends on it.
+const DOOM_OMEN := "THE LAST PAGE TURNS"
+const DOOM_OMEN_LINE := "SLAY " + ARCHLICH_NAME + " BEFORE IT IS READ"
+const DOOM_TITLE := "THE LAST PAGE"
+const DOOM_SUB := ARCHLICH_NAME + " HAS READ IT. THE COVEN FALLS"
+const DOOM_LOSS := "THE LAST PAGE IS READ"
+const DOOM_CLOCK := "LAST PAGE"
 
 ## Epithets an elite is announced with, so each tough one reads as someone from the tale.
 const ELITE_EPITHETS: Array = [

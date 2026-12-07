@@ -65,6 +65,9 @@ static func next_page(a: Arena) -> bool:
 const RESULTS_DAMAGE_HINT: Array = [&"confirm", "DAMAGE"]
 const RESULTS_CONTINUE_HINT: Array = [&"confirm", "CONTINUE"]
 
+## The widest the results' title may stand, px.
+const TITLE_MAX_W := 456
+
 static func _draw_game_over(a: Arena, ci: CanvasItem) -> void:
 	var fade := clampf(a.game_over_t / 1.0, 0.0, 1.0)
 	var dark := Color("0b0716")
@@ -72,11 +75,16 @@ static func _draw_game_over(a: Arena, ci: CanvasItem) -> void:
 	if a.game_over_t < 0.6:
 		return
 	var title := "VICTORY!" if a.victory else "THE TOWER FALLS"
+	if a.doom_fell and not a.victory:
+		title = Lore.DOOM_LOSS # the run ended on THE LAST PAGE (DoomView)
 	if ArenaOvertime.results_title(a) != "":
 		title = ArenaOvertime.results_title(a) # THE TOWER HELD through Overtime
-	var tw := PixelFont.text_width(title, 4)
-	PixelFont.draw(ci, title, Vector2(240 - tw / 2.0, 10) + Vector2(2, 2), 4, dark)
-	PixelFont.draw_gradient(ci, title, Vector2(240 - tw / 2.0, 10), 4, Color("ffd94d"), Color("8bff9e") if a.victory else Color("ff3b5c"), a.time * 3.0, 2.0)
+	var ts := 4 # the title's scale: a long one (THE LAST PAGE IS READ) steps down to fit the screen
+	while ts > 1 and PixelFont.text_width(title, ts) > TITLE_MAX_W:
+		ts -= 1
+	var tw := PixelFont.text_width(title, ts)
+	PixelFont.draw(ci, title, Vector2(240 - tw / 2.0, 10) + Vector2(2, 2), ts, dark)
+	PixelFont.draw_gradient(ci, title, Vector2(240 - tw / 2.0, 10), ts, Color("ffd94d"), Color("8bff9e") if a.victory else Color("ff3b5c"), a.time * 3.0, 2.0)
 	var sub := ("WON AT " if a.victory else "SURVIVED ") + ArenaFateView._clock(a.run_t) + "    TEAM SCORE %07d" % a.final_score
 	if ArenaOvertime.results_sub(a) != "":
 		sub = ArenaOvertime.results_sub(a) # the win's time and Overtime's

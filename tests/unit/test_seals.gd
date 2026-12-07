@@ -30,6 +30,14 @@ func test_titles_and_numerals() -> void:
 	assert_eq(Seals.RULES.size(), Seals.MAX - 1)
 
 
+## APPRENTICE's foes: 0.30 of the health (0.45 from the late game of 6 Dec to the pace job of 7 Dec): with the Archlich's
+## pace rule a fresh solo hero won 13 to 14 of 24 at 0.45 and 0.40, 17 at 0.30 (seeds 201 to 224; docs/handoff.md, Pace).
+func test_apprentice_foes_have_less_health() -> void:
+	assert_near(float(Seals.values(-1)["hp"]), 0.30, 0.0001)
+	assert_eq(int(Seals.values(-1)["hearts"]), 4)
+	assert_near(float(Seals.values(-1)["boss"]), 0.1, 0.0001)
+
+
 ## Each step moves its own values and only those: ARCHMAGE its four scalars, each Seal the three per-Seal
 ## scalars and its rule's values; crystals and luck rise every step from ARCHMAGE.
 func test_each_step_moves_its_values_and_only_those() -> void:

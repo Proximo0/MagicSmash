@@ -18,7 +18,7 @@ const MAX_HEROES := 8
 ## A CLEAN SLATE (`respec`) is bought each time and never gains a level (clean_slate).
 const META: Array = [
 	["vigor", "WARDED ROBES", "+1 HEART", [150, 350]],
-	["might", "RUNED STAFF", "+20% DAMAGE", [150, 200, 250, 700, 1100]],
+	["might", "RUNED STAFF", "+35% DAMAGE", [160, 180, 200, 700, 1100]],
 	["wisdom", "FORBIDDEN LORE", "+6% XP", [30, 80, 200]],
 	["fortune", "MIDAS' PURSE", "+15% GOLD", [20, 60, 150]],
 	["novas", "BOTTLED STAR", "+1 NOVA", [100, 300]],
@@ -29,8 +29,8 @@ const META: Array = [
 	["satchel", "THE SATCHEL", "+1 POCKET FOR EVERY HERO", [300, 900]],
 	["favour", "THE READER'S FAVOUR", "DEAL THE READING AGAIN, THEN 4", [250, 750]],
 	["respec", "A CLEAN SLATE", "HER STAT POINTS BACK TO SPEND", [50]],
-	["deck_hex", "THE WITCH'S DECK", "OPENS HEX AND THE DEVIL", [150]],
-	["deck_blades", "THE DUELLIST'S DECK", "OPENS SPIRIT BLADES, THE EMPRESS", [150]],
+	["deck_hex", "THE WITCH'S DECK", "OPENS HEX AND THE DEVIL", [200]],
+	["deck_blades", "THE DUELLIST'S DECK", "OPENS SPIRIT BLADES, THE EMPRESS", [200]],
 	["deck_priestess", "THE VEILED DECK", "OPENS THE HIGH PRIESTESS", [200]],
 ]
 const RESPEC := "respec"
@@ -39,7 +39,7 @@ const RESPEC := "respec"
 ## effect (THE SATCHEL's pockets live on the heroes: pocket_count; the decks open content: OPENS).
 const EFFECTS := {
 	"vigor": ["hearts", 1.0],
-	"might": ["damage", 0.20],
+	"might": ["damage", 0.35],
 	"wisdom": ["xp", 0.06],
 	"fortune": ["gold", 0.15],
 	"novas": ["novas", 1.0],

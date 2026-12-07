@@ -389,6 +389,10 @@ of the horde has x (1 + `enemy_hp_per_player` 0.1 per extra wizard + `enemy_hp_p
 second: 1.1, 1.7 and 2.3 for 2, 3 and 4 wizards; the per-player step was 0.3 until the climb of 5 Dec, the past-two step
 new on 6 Dec). A boss turning a phase holds still and cannot be hurt.
 
+The Archlich's pace rule (7 Dec, job "pace"; `Bosses.pace_hold`, `Bosses.last_page`): her turns to ASCENDANT and THE
+NINTH PAGE come no sooner than 25 and 65 s into her fight (`arch_pace_secs` 100), and at `arch_doom_secs` 240 s, if she
+still stands, THE LAST PAGE ends the run, lost (rows THE ASCENSION, THE NINTH PAGE and THE LAST PAGE below).
+
 The boss rule (6 Dec, job "bossfight"; `WorldEnemies.uncast_room`): a hit on a boss she did not cast, a relic's (MJOLNIR
 SHARD's bolts, HYDRA'S TOOTH's fangs, the raven's dives, PROMETHEUS' COAL's burns) or a JUSTICE burst's, takes at most
 `boss_room_share` 0.35% of the boss's full health a second, from one room a boss holds for them all: `boss_room_secs` 20
@@ -399,7 +403,7 @@ seconds' worth, full when first met, filling again that fast. Her spells are not
 |---|---|---|---|---|---|
 | THE BONE CHANDELIER (`chandelier`) | Act I boss; hp 900, speed 34, radius 16. Phase 1 ALOFT (above half health): DRIP, DROP, RAIN, DROP in order. Phase 2 THE WHEEL (its chain snaps): ROLL, RAIN, ROLL, LAST CANDLE, HOP. Takes x1.5 damage while grounded or dizzy. Slaying it: achievement BRING DOWN THE HOUSE and the moment SLEW THE BONE CHANDELIER | Comes at 5:00 of every run (Bosses.SCHEDULE) | Act I (Lore: THE OSSUARY) | game/logic/bosses.gd:9; game/logic/boss_chandelier.gd:3 | test_achievements.gd, test_bestiary.gd, test_boss_chandelier.gd +6 |
 | THE GHOST WRITER (`ghostwriter`) | Act II boss; hp 3800, speed 150, radius 14. A planchette that spells each attack letter by letter. Phase 1: FIRE, NAME, SHELF, ERRATA, NAME. Phase 2 (under half health): NAME+FIRE, SHELF+NAME, GOODBYE, ERRATA; NAME calls two wizards in a party of 3 or 4. Slaying it: achievement THE LAST WORD and the moment SLEW THE GHOST WRITER | Comes at 10:00 of every run (Bosses.SCHEDULE) | Act II (Lore: THE BURNING LIBRARY) | game/logic/bosses.gd:9; game/logic/boss_ghostwriter.gd:3 | test_achievements.gd, test_bestiary.gd, test_boss_chandelier.gd +6 |
-| MORVANE, LICH LORD / THE ARCHLICH (`lich`, final) (!) no non-final Lich visit | Final boss (the Lich made final: hp 380 x 5.0 x the multipliers above; it drifts 1.4 to 2.5 s x tuning `boss_rest_mul` 0.5 between attacks). Three phases: LICH LORD (calm set); at 75% health THE ASCENSION (3 s turn, field clears, all heal 2) then ASCENDANT (enraged set, COMETFALL every 3rd attack); at 35% THE NINTH PAGE (2.5 s turn; NAME every 4th attack, LAST CANDLE every 30 s). Slaying it wins the run (achievements THE LAST LICH, LICH BANE; moment SLEW THE ARCHLICH) | Comes at 15:00 of every run (Bosses.SCHEDULE, final row) | Act III (Lore: THE STARLESS SANCTUM); Lore names: MORVANE, LICH LORD / MORVANE ASCENDANT / THE ARCHLICH | game/logic/bosses.gd:9; game/logic/boss_lich.gd:3 | test_bestiary.gd, test_boss_chandelier.gd, test_boss_ghostwriter.gd +7 |
+| MORVANE, LICH LORD / THE ARCHLICH (`lich`, final) (!) no non-final Lich visit | Final boss (the Lich made final: hp 380 x 5.0 x the multipliers above; it drifts 1.4 to 2.5 s x tuning `boss_rest_mul` 0.5 between attacks). Three phases: LICH LORD (calm set); at 75% health THE ASCENSION (3 s turn, field clears, all heal 2) then ASCENDANT (enraged set, COMETFALL every 3rd attack); at 35% THE NINTH PAGE (2.5 s turn; NAME every 4th attack, LAST CANDLE every 30 s). Her fight is paced (7 Dec): a turn that comes early is held, and at 4:00 THE LAST PAGE loses the run (the pace rule above). Slaying it wins the run (achievements THE LAST LICH, LICH BANE; moment SLEW THE ARCHLICH) | Comes at 15:00 of every run (Bosses.SCHEDULE, final row) | Act III (Lore: THE STARLESS SANCTUM); Lore names: MORVANE, LICH LORD / MORVANE ASCENDANT / THE ARCHLICH | game/logic/bosses.gd:9; game/logic/boss_lich.gd:3 | test_bestiary.gd, test_boss_chandelier.gd, test_boss_ghostwriter.gd +7 |
 
 Also in bosses.gd: `VISITS` (line 13) lists two more rows, [420 s, ward 150] and [720 s, ward 400], marked in a
 comment as Morvane's visits; nothing in `game/` or `tests/` reads it. `Bosses.SCHEDULE` has no row for them.
@@ -429,8 +433,9 @@ boss file's `ATTACKS` plus the comments that name them.
 | SUMMON MINIONS (state 4) | calls minions from every door (not in a lost run's results screen) | Used by THE LICH LORD (LICH LORD, ASCENDANT) | THE LICH LORD | game/logic/boss_lich.gd:131 | test_bosses.gd, test_world.gd, test_world_seals.gd |
 | TELEPORT THEN BURST (state 5) | enraged set only: teleports to the far side of the nearest wizard, then bursts; the enraged Lich also moves 1.5x faster | Used by THE LICH LORD (ASCENDANT (and a Lich under half health)) | THE LICH LORD | game/logic/boss_lich.gd:142 | test_bosses.gd, test_world.gd, test_world_seals.gd |
 | COMETFALL | 3 heavy BLASTs r30 (warn 1.4) that leave FIRE r22, one on each aimed wizard and the rest within 60 px of the party; every 3rd attack from ASCENDANT | Used by THE ARCHLICH (ASCENDANT, NINTH PAGE) | THE ARCHLICH | game/logic/boss_lich.gd:14 | test_bosses.gd |
-| THE ASCENSION (phase turn) | at 75% health: a 3 s turn, the field clears, every wizard heals 2 hearts; then ASCENDANT (enraged set, COMETFALL every 3rd attack) | Used by THE ARCHLICH (LICH LORD to ASCENDANT) | THE ARCHLICH | game/logic/boss_lich.gd:22 | test_bosses.gd |
-| THE NINTH PAGE (phase turn) | at 35% health: a 2.5 s turn, then ASCENDANT plus NAME every 4th attack and a LAST CANDLE every 30 s | Used by THE ARCHLICH (ASCENDANT to NINTH PAGE) | THE ARCHLICH | game/logic/boss_lich.gd:24 | test_bosses.gd, test_sanctum.gd |
+| THE ASCENSION (phase turn) | at 75% health: a 3 s turn, the field clears, every wizard heals 2 hearts; then ASCENDANT (enraged set, COMETFALL every 3rd attack). The pace rule (7 Dec): no sooner than 25 s into her fight (0.25 x `arch_pace_secs` 100); a party that brings her there sooner sees the turn held, untouchable, till then | Used by THE ARCHLICH (LICH LORD to ASCENDANT) | THE ARCHLICH | game/logic/boss_lich.gd:22 | test_bosses.gd |
+| THE NINTH PAGE (phase turn) | at 35% health: a 2.5 s turn, then ASCENDANT plus NAME every 4th attack and a LAST CANDLE every 30 s. The pace rule (7 Dec): no sooner than 65 s into her fight (0.65 x `arch_pace_secs` 100), held as THE ASCENSION is, so no won fight lasts under a minute | Used by THE ARCHLICH (ASCENDANT to NINTH PAGE) | THE ARCHLICH | game/logic/boss_lich.gd:24 | test_bosses.gd, test_sanctum.gd |
+| THE LAST PAGE (the doom) | the pace rule's other end (7 Dec): `arch_doom_secs` 240 into her fight (4:00), if she still stands, she turns a last time and the party falls, every wizard out (a solo wizard waiting to return too): the run is lost, booked and paid as any loss. `World.snapshot()["boss_doom"]` counts the seconds down; the arena shows THE LAST PAGE's clock beside her bar, an omen at 60 s ("THE LAST PAGE TURNS"), a banner at the doom and the results' title THE LAST PAGE IS READ (`game/arena/doom_view.gd`, test_doom_view.gd) | Used by THE ARCHLICH (any phase) | THE ARCHLICH | game/logic/bosses.gd:173 | test_bosses.gd |
 
 `ATTACKS` rows in code: THE BONE CHANDELIER 9, THE GHOST WRITER 8, the Lich file 4 (several rows make one named attack
 above, so the named-attack count is 20, not 21). The Lich's calm states 1-5 carry only the comments named in the
@@ -462,7 +467,7 @@ of luck. First-win prize: 50 x step squared crystals from ARCHMAGE up.
 
 | Name (code key) | What it does | Obtained / unlocked | Pairs with | Source | Test |
 |---|---|---|---|---|---|
-| APPRENTICE (step -1) | enemy hp x0.45 (x0.2 from the climb of 5 Dec to the late game of 6 Dec), boss x0.1, +4 hearts (x0.75, x0.7 and +2 until the climb of 5 Dec), potions x2, no ULTRA RARE loot; gentler foes; crystal bounty x0.5; chest luck +0 | Open from the start | none | game/logic/seals.gd:13 | test_achievements.gd, test_lobby_rules.gd, test_profile.gd +4 |
+| APPRENTICE (step -1) | enemy hp x0.30 (x0.45 from the late game of 6 Dec to the pace job of 7 Dec, x0.2 from the climb of 5 Dec to the late game), boss x0.1, +4 hearts (x0.75, x0.7 and +2 until the climb of 5 Dec), potions x2, no ULTRA RARE loot; gentler foes; crystal bounty x0.5; chest luck +0 | Open from the start | none | game/logic/seals.gd:13 | test_achievements.gd, test_lobby_rules.gd, test_profile.gd +4 |
 | WIZARD (step 0) | the game as tuned; all values neutral; crystal bounty x1; chest luck +0 | Open from the start | none | game/logic/seals.gd:13 | test_achievements.gd, test_deeds_book.gd, test_gamble.gd +5 |
 | ARCHMAGE (step 1) | tougher foes and bosses (hp x1.08, boss x1.15); crystal bounty x1.5; chest luck +1; first win pays 50 crystals | Open from the start | none | game/logic/seals.gd:13 | test_achievements.gd, test_profile.gd, test_seals.gd +1 |
 | SEAL I (step 2) | HUNGER: FEWER POTIONS FROM KILLS (values {potions: 0.6}); hp x1.11, horde x1.03, boss x1.21; crystal bounty x2; chest luck +2; first win pays 200 crystals and the card THE HUNGER | Opens when the step below is won | Seal card THE HUNGER | game/logic/seals.gd:49 | test_achievements.gd, test_seals.gd |
@@ -485,7 +490,7 @@ and win bounties are x the step's crystal multiplier (`Profile.crystals_for_run`
 | Name (code key) | What it does | Obtained / unlocked | Pairs with | Source | Test |
 |---|---|---|---|---|---|
 | WARDED ROBES (`vigor`) | 1 per level (hearts += 1); text "+1 HEART" | Crystals: level 1 costs 150; level 2 costs 350 (total 500) | none | game/logic/profile.gd:17; effect game/logic/profile.gd:38 | bot/bot_heroes.gd, test_profile.gd |
-| RUNED STAFF (`might`) | 0.20 per level (damage += 0.20), 5 levels; text "+20% DAMAGE"; levels 4 and 5 open at the SEAL IV win (`Profile.GATES`) | Crystals: 150, 200, 250, 700, 1100 (total 2,400) | none | game/logic/profile.gd:18; effect game/logic/profile.gd:39; gate game/logic/profile.gd:53 | bot/bot_heroes.gd, test_profile.gd, test_unlocks.gd |
+| RUNED STAFF (`might`) | 0.35 per level (damage += 0.35), 5 levels; text "+35% DAMAGE" (0.20, "+20% DAMAGE" until the pace job, 7 Dec); levels 4 and 5 open at the SEAL IV win (`Profile.GATES`) | Crystals: 160, 180, 200, 700, 1100 (total 2,340; 150, 200, 250, 700, 1100 until 7 Dec) | none | game/logic/profile.gd:18; effect game/logic/profile.gd:39; gate game/logic/profile.gd:53 | bot/bot_heroes.gd, test_profile.gd, test_unlocks.gd |
 | FORBIDDEN LORE (`wisdom`) | 0.06 per level (xp += 0.06); text "+6% XP" | Crystals: level 1 costs 30; level 2 costs 80; level 3 costs 200 (total 310) | none | game/logic/profile.gd:19; effect game/logic/profile.gd:40 | test_profile.gd |
 | MIDAS' PURSE (`fortune`) | 0.15 per level (gold += 0.15); text "+15% GOLD" | Crystals: level 1 costs 20; level 2 costs 60; level 3 costs 150 (total 230) | none | game/logic/profile.gd:20; effect game/logic/profile.gd:41 | test_profile.gd |
 | BOTTLED STAR (`novas`) | 1 per level (novas += 1); text "+1 NOVA" | Crystals: level 1 costs 100; level 2 costs 300 (total 400) | none | game/logic/profile.gd:21; effect game/logic/profile.gd:42 | test_profile.gd |
@@ -1003,14 +1008,14 @@ Open on a new profile:
 ## 45. The shop
 
 Crystals are earned only (§ 25, as built). The shopkeeper has three shelves and a counter: fourteen rows that stay
-bought (8,420 crystals to own them all since the climb's round 3 of 5 Dec, 6,170 before; 940 today), A CLEAN SLATE,
-and three provisions that are used up. An old profile keeps the levels it bought; RUNED STAFF's three old levels are
-worth 60% in place of 15%.
+bought (8,460 crystals to own them all since the pace job of 7 Dec, 8,420 from the climb's round 3 of 5 Dec, 6,170
+before; 940 today), A CLEAN SLATE, and three provisions that are used up. An old profile keeps the levels it bought;
+RUNED STAFF's three old levels are worth 105% (60% from the climb of 5 Dec, 15% before).
 
 | Name (code key) | What it does | Obtained / unlocked | Pairs with | Change | Test |
 |---|---|---|---|---|---|
 | WARDED ROBES (`vigor`) | +1 heart a level, 2 levels | 150, 350 crystals | none | changed: prices (were 30, 90; 40, 160 until the climb, 5 Dec) | U |
-| RUNED STAFF (`might`) | +20% damage a level, 5 levels; levels 4 and 5 open at the SEAL IV win | 150, 200, 250, 700, 1100 | none | changed: was +5% for 3 levels (20, 50, 110); +4% at 30, 70, 150, 300, 600 until the climb, 5 Dec | U |
+| RUNED STAFF (`might`) | +35% damage a level, 5 levels; levels 4 and 5 open at the SEAL IV win | 160, 180, 200, 700, 1100 | none | changed: was +5% for 3 levels (20, 50, 110); +4% at 30, 70, 150, 300, 600 until the climb, 5 Dec; +20% at 150, 200, 250, 700, 1100 until the pace job, 7 Dec (the first win comes from her damage: `docs/handoff.md`, "Stage 5: the climb", Pace) | U |
 | FORBIDDEN LORE (`wisdom`) | +6% XP a level, 3 levels | 30, 80, 200 | none | changed: prices (were 20, 50, 110) | U |
 | MIDAS' PURSE (`fortune`) | +15% gold a level, 3 levels | 20, 60, 150 | none | changed: prices (were 15, 40, 90) | U |
 | BOTTLED STAR (`novas`) | +1 nova a level, 2 levels | 100, 300 | none | changed: prices (were 25, 70; 40, 140 until the climb, 5 Dec) | U |
@@ -1021,8 +1026,8 @@ worth 60% in place of 15%.
 | THE SATCHEL (`satchel`) | One more pocket a level, 2 levels (§ 46); level 2 opens at the SEAL III win | 300, 900 | The satchel | built (job P2): `game/logic/profile.gd:28` row (off `UNBUILT`, `:68`), `:229` `pocket_count`; seen in the shop list with its price, its gate (WIN SEAL III) and MAX (`--autotest --shop`); `test_satchel.gd` (`test_pockets_and_the_satchel_on_the_shelf`, `test_the_satchel_s_row_fits_the_shop_list`) | U |
 | THE READER'S FAVOUR (`favour`) | Level 1: the table may have the Reading dealt again once. Level 2: the Reading deals four cards. Level 2 opens at the SEAL VI win | 250, 750 | The Reading | new | U B |
 | A CLEAN SLATE (`respec`) | Gives the active hero her stat points back to spend again | 50, each time | Hero stat points (§ 9) | built (job P3): off `UNBUILT` (`game/logic/profile.gd:68`), `clean_slate` (`:571`, `Hero.refund_points`); sold at the counter of the shop screen (`game/ui/shop.gd`); `test_shop_screen.gd` (`test_a_clean_slate_refunds_and_pays`) | U |
-| THE WITCH'S DECK (`deck_hex`) | Opens HEX and THE DEVIL, and with them EVIL EYE | 150, once | § 38 to 40 | built (#321): `game/logic/profile.gd:29` row, `:98` opener; `test_unlocks.gd` (`test_a_bought_deck_deals_its_cards_to_the_next_run`) | U |
-| THE DUELLIST'S DECK (`deck_blades`) | Opens SPIRIT BLADES and THE EMPRESS, and with them DANSE MACABRE | 150, once | § 38 to 40 | built (#321): `game/logic/profile.gd:30`, `:99`; `test_unlocks.gd`, `test_profile.gd` | U |
+| THE WITCH'S DECK (`deck_hex`) | Opens HEX and THE DEVIL, and with them EVIL EYE | 200, once (150 until the pace job, 7 Dec: now after RUNED STAFF's third level) | § 38 to 40 | built (#321): `game/logic/profile.gd:29` row, `:98` opener; `test_unlocks.gd` (`test_a_bought_deck_deals_its_cards_to_the_next_run`) | U |
+| THE DUELLIST'S DECK (`deck_blades`) | Opens SPIRIT BLADES and THE EMPRESS, and with them DANSE MACABRE | 200, once (150 until the pace job, 7 Dec) | § 38 to 40 | built (#321): `game/logic/profile.gd:30`, `:99`; `test_unlocks.gd`, `test_profile.gd` | U |
 | THE VEILED DECK (`deck_priestess`) | Opens THE HIGH PRIESTESS, and with her WINTER VEIL | 200, once | § 39, 40 | built (job C3): `game/logic/profile.gd:31` row, `:100` opener; `test_unlocks.gd` (`test_the_veiled_deck_deals_the_high_priestess_to_the_next_run`) | U |
 
 Provisions are sold at the counter into a satchel pocket and are used up by the next run (§ 46). Their keys are the
@@ -1220,6 +1225,11 @@ Stage 5 moves numbers until these hold. They are written now so that every row i
    raven's numbers, `boss_hp_per_player` 0): solo first wins at 108 to 250 minutes, median 149, three of six between 2
    and 3 hours (main: one of six, median 114.5); pairs' median in run 16.5, not held (COAL's cut costs them most);
    fours' at 174 to 308 minutes, median 198.5 (`docs/handoff.md`, "Stage 5: the climb", Boss fights and relics).
+   After the pace job of 7 Dec (THE LAST PAGE ends her fight at 4:00; RUNED STAFF +35% a level at 160, 180 and 200;
+   the XP curve 1.03 a level, a party's level 0.7 more a wizard): twelve solo careers first won at 66 to 166 minutes,
+   median 147.5, seven between 2 and 3 hours and one under 1.5 (seed 5001, run 5); eight pairs at a median run 6.5,
+   held; six fours at 38 to 163 minutes, two under 1.5 (seed 3001 in run 3, 5001 at 89 minutes), not held
+   (`docs/handoff.md`, "Stage 5: the climb", Pace).
 9. **Speed.** Every S row holds the step budget, and the worst moment of a four-player run holds 60 frames a second
    on the Ryzen laptop.
 

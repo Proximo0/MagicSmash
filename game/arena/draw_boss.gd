@@ -25,6 +25,11 @@ const ARRIVALS: Dictionary = {
 const ALOFT_LIFT := 24.0
 const ALOFT_OVER := 0.6
 const WORD_SCALE := 2
+## THE LAST PAGE's clock box (doom_clock), right of the bar's end sigil.
+const DOOM_BOX_X := 406.0
+const DOOM_BOX_W := 70.0
+## The room the two runes beside the digits take, px.
+const DOOM_RUNE_PAD := 18
 ## The type of the last boss the header showed (its death banner reads it once the header has cleared).
 static var last_type := -1
 
@@ -69,10 +74,52 @@ static func bar(a: Arena, ci: CanvasItem, dark: Color) -> void:
 		var glow := Color(rim, 0.55 + 0.45 * maxf(0.0, sin(a.time * 3.0 - k)))
 		Occult.rune(ci, Vector2(240 - nw / 2.0 - 12 - k * 7, 249), k + 2, glow)
 		Occult.rune(ci, Vector2(240 + nw / 2.0 + 8 + k * 7, 249), k + 5, glow)
-	ci.draw_rect(Rect2(bx, 260, bw * a.boss_f, 4), CYAN if a.boss_f > 0.5 else RED)
+	var fill := CYAN if a.boss_f > 0.5 else RED
+	if a.boss_final:
+		fill = ArchTurnView.fill(fill, BONE, a.time, ArchTurnView.turning(a.ve.values()))
+	ci.draw_rect(Rect2(bx, 260, bw * a.boss_f, 4), fill)
 	ci.draw_rect(Rect2(bx, 260, bw * a.boss_f, 1), Color.WHITE)
 	if BARS.has(type):
 		ci.draw_rect(Rect2(bx + bw * Bosses.PHASE_AT, 258, 1, 8), BONE)
+	elif a.boss_final:
+		for nx: float in ArchTurnView.notch_xs(bx, bw):
+			ci.draw_rect(Rect2(nx, 258, 1, 8), BONE)
+	if a.boss_final and a.doom_left >= 0.0:
+		doom_clock(a, ci, dark, rim)
+
+
+## THE LAST PAGE's clock at the bar's right end: a boxed M:SS at scale 2 under its small name, a rune either side. Its
+## rim, name and runes are calm bone until the omen, then breathe in her pink, then pulse red in the last 30 s, each
+## flash on its tick in the last 10 (DoomView).
+static func doom_clock(a: Arena, ci: CanvasItem, dark: Color, rim: Color) -> void:
+	var left := a.doom_left
+	var edge := DoomView.rim_ink(left, a.time, rim)
+	var box := Rect2(DOOM_BOX_X, 236, DOOM_BOX_W, 32)
+	ci.draw_rect(box, dark)
+	ci.draw_rect(Rect2(box.position.x, box.position.y, box.size.x, 1), edge)
+	ci.draw_rect(Rect2(box.position.x, box.end.y - 1, box.size.x, 1), edge)
+	ci.draw_rect(Rect2(box.position.x, box.position.y, 1, box.size.y), edge)
+	ci.draw_rect(Rect2(box.end.x - 1, box.position.y, 1, box.size.y), edge)
+	if DoomView.omened(left): # from the omen a faint halo round the box breathes with the rim, a whole pixel out
+		var halo := Color(edge, 0.4)
+		ci.draw_rect(Rect2(box.position.x - 1, box.position.y - 1, box.size.x + 2, 1), halo)
+		ci.draw_rect(Rect2(box.position.x - 1, box.end.y, box.size.x + 2, 1), halo)
+		ci.draw_rect(Rect2(box.position.x - 1, box.position.y, 1, box.size.y), halo)
+		ci.draw_rect(Rect2(box.end.x, box.position.y, 1, box.size.y), halo)
+	var cx := box.position.x + box.size.x / 2.0
+	PixelFont.draw_centered(ci, Lore.DOOM_CLOCK, cx, 240, 1, edge, dark)
+	var text := DoomView.clock_text(left)
+	var sc := 2 # a tuned doom of 10:00 or more would not fit the box with its runes at scale 2: it steps down
+	if PixelFont.text_width(text, sc) + DOOM_RUNE_PAD > DOOM_BOX_W:
+		sc = 1
+	var tw := PixelFont.text_width(text, sc)
+	var ty := 250.0 if sc == 2 else 254.0
+	PixelFont.draw(ci, text, Vector2(roundf(cx - tw / 2.0) + 1, ty + 1), sc, dark)
+	PixelFont.draw(ci, text, Vector2(roundf(cx - tw / 2.0), ty), sc, DoomView.ink(left, a.time))
+	# A glowing rune either side of the digits, as on the name: the clock is the bar's, not a debug timer.
+	var glow := Color(edge, 0.6 + 0.4 * maxf(0.0, sin(a.time * 3.0)))
+	Occult.rune(ci, Vector2(roundf(cx - tw / 2.0) - 8, ty + 2), 3, glow)
+	Occult.rune(ci, Vector2(roundf(cx + tw / 2.0) + 4, ty + 2), 6, glow)
 
 
 ## The spelled word over the Ghost Writer, large: the letters so far bright, the rest as dim dots; a NAME in the

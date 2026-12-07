@@ -129,13 +129,13 @@ func test_a_deck_is_bought_once() -> void:
 	var s := _shop(p)
 	var d := _index_of("deck_hex")
 	assert_true(s.buy(d))
-	assert_eq(p.crystals, 150)
+	assert_eq(p.crystals, 100, "THE WITCH'S DECK costs 200")
 	assert_true(p.opened().has("w_hex"))
 	assert_eq(s.why(d), Profile.WHY_MAX)
 
 
 func test_the_next_level_words() -> void:
-	assert_eq(Shop.level_words("might", 2), "+40% DAMAGE")
+	assert_eq(Shop.level_words("might", 2), "+70% DAMAGE", "RUNED STAFF 2: +35% a level")
 	assert_eq(Shop.level_words("vigor", 1), "+1 HEART")
 	assert_eq(Shop.level_words("vigor", 2), "+2 HEARTS")
 	assert_eq(Shop.level_words("start_level", 1), "THE PARTY STARTS AT LEVEL 2")

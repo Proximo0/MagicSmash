@@ -8,9 +8,12 @@ extends TestCase
 const DT := 1.0 / 60.0
 
 
-## A fight with `n` wizards round the middle (hurt to 1 heart, 2 novas) and boss `type` in, its first think run.
+## A fight with `n` wizards round the middle (hurt to 1 heart, 2 novas) and boss `type` in, its first think run. The
+## Archlich (`final`) plays without her pace rule (her turns at once and their own length; test_bosses.gd tests it).
 func _gift_world(n: int, type: int, final: bool = false) -> Array:
-	var w := World.new(range(n), 5)
+	var pace_off := Tuning.new()
+	assert_true(pace_off.set_value("arch_pace_secs", 0.0))
+	var w := World.new(range(n), 5, pace_off if final else null)
 	w.phase = World.PH_FIGHT
 	w.wave = 16 if final else 6
 	w.wave_time = 900.0 if final else 300.0

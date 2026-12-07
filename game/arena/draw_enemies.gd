@@ -131,6 +131,8 @@ static func _draw_crowd(a: Arena, ci: CanvasItem) -> void:
 		if e.type == World.LICH:
 			var glow := Color(1, 1, 1, 0.75 + 0.25 * sin(a.time * 4.0))
 			Sprites.draw_at(ci, "archlich_halo" if e.final else "lich_halo", e.pos + Vector2(0, 9), false, false, glow)
+			if e.final and int(e.get("status", 0)) & World.STATUS_TURN:
+				ArchTurnView.draw_ring(ci, e.pos + Vector2(0, -6), a.time, ArenaDrawBoss.BONE) # her turn: warded
 		else:
 			Sprites.draw_at(ci, "elite_halo", e.pos + Vector2(0, 6), false, false, Color(1, 1, 1, 0.7 + 0.3 * sin(a.time * 6.0 + e.t)))
 	for e: Dictionary in hexed:
@@ -229,6 +231,8 @@ static func _draw_enemy(a: Arena, ci: CanvasItem, e: Dictionary, wiz: PackedVect
 				key = "lich_cast"
 			if e.final:
 				key = "arch" + key
+				if status & World.STATUS_TURN:
+					mod = ArchTurnView.body_tint(mod, a.time) # her turn: faded toward her rim, nothing can hurt her
 		World.WRAITH:
 			feet.y -= 1.0 + roundf(sin(e.t * 3.0))
 			if st == 1:
@@ -296,6 +300,11 @@ static func _draw_enemy(a: Arena, ci: CanvasItem, e: Dictionary, wiz: PackedVect
 		white.a *= LightBudget.mix(_edge, FLASH_CALM, FLASH_BUSY)
 		if not has_still or not EnemyView.draw_still(ci, e, feet, true, white, a.time):
 			Sprites.draw_at(ci, key, feet, e.flip, true, white)
+	if t == World.LICH and e.final and status & World.STATUS_TURN:
+		# A slow pale pulse over her faded body (a modulate can only darken, so the bone shows as a silhouette).
+		var pale := Color(0.8, 0.86, 1.0, ArchTurnView.PALE_ALPHA * ArchTurnView.pulse(a.time))
+		if not has_still or not EnemyView.draw_still(ci, e, feet, true, pale, a.time):
+			Sprites.draw_at(ci, key, feet, e.flip, true, pale)
 	if boss:
 		_boss_again = [e, key, feet, mod, flash, has_still]
 	if Bestiary.is_new_kind(t):
