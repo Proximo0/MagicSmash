@@ -34,8 +34,10 @@ jobs:
           - { name: unit, cmd: "tools/run_tests.sh" }
           - { name: lint, cmd: "tools/lint.sh" }
           # sim_horde asserts a time budget, so it gets a runner to itself; every other sim runs in the "sims" row.
+          # Runners differ about 1.5x in speed: a row over its budget is measured again, then against main on the same
+          # runner (tools/sims_horde_ci.sh, its rule in tools/sims_ab.py; SIMS_BASE below).
           - { name: sims, cmd: "tools/run_sims.sh --except=sim_horde" }
-          - { name: sims-horde, cmd: "tools/run_sims.sh sim_horde" }
+          - { name: sims-horde, cmd: "tools/sims_horde_ci.sh" }
           # Play-bot fan-out: one runner per shard (shard n plays seed 101+n with 1+n%4 wizards). Keep --nshards
           # equal to the number of rows of shards 0 to 2; bot-heroes, bot-boss, bot-win and bot-again (saved heroes, a private
           # save folder from tools/private_save.sh) are rows of their own.
@@ -55,6 +57,10 @@ jobs:
       - uses: ./.github/actions/setup-godot
       - name: Run ${{ matrix.name }}
         shell: bash
+        env:
+          # The commit sims-horde measures beside this one when a row goes over its budget: the pull request's base, or
+          # main before this push. The other rows ignore it.
+          SIMS_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           set -o pipefail
           tools/import.sh  # imports once and leaves a stamp, so the tool below does not import again
@@ -108,7 +114,8 @@ jobs:
   # The land script, the guard and the versions rule test themselves: throwaway repositories, a stub gh, no engine,
   # no network (docs/agent/land.md). So do the stations' skip rule (tools/station/skip_test.sh, a few seconds), their
   # claim of one watching station per clone (tools/station/claim_test.sh, about 45 s), the reader of their reports
-  # (tools/station/read_test.sh, a second) and the comparison of two balance arms (tools/balance_compare_test.py, a second).
+  # (tools/station/read_test.sh, a second), the comparison of two balance arms (tools/balance_compare_test.py, a second)
+  # and the horde sims' second look (tools/sims_ab_test.py, a second).
   tools:
     name: tools
     runs-on: ubuntu-latest
@@ -132,3 +139,6 @@ jobs:
       - name: Self-test of the film's plan (tools/film_plan.py, no engine or ffmpeg)
         shell: bash
         run: python3 tools/film_plan_test.py
+      - name: Self-test of the horde sims' second look on a slow runner (tools/sims_ab.py, no engine)
+        shell: bash
+        run: python3 tools/sims_ab_test.py
