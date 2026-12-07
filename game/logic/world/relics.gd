@@ -2,14 +2,15 @@ class_name WorldRelics
 extends RefCounted
 ## The relics (docs/content_list.md § 55): chest finds that change how she plays, for World. Static helpers; the first
 ## argument is the World. A wizard's relics live on her Player (`relics`: each one's strength by Loot.RELIC_*, her
-## copies' RARITY_MUL added up, so a second copy adds to the first; the counters each keeps), a foe's stone and burn on
-## the Enemy (World.ST_STONE, ST_BURNING in its status), HYDRA'S TOOTH's fangs in World.fangs. Every number is the
-## Tuning "Relics" group's; a hit is in "foe health" (WorldWaves._hp_scale: a goblin has 2) and is hers
-## (WorldEnemies._damage_enemy with her seat: her damage counts), credited to SRC_RELIC + the relic. On the horde a foe
-## health is the minute's she found her latest copy of the relic, grown tune.relic_hp_growth a minute since (unit): it
-## fells a plain foe of the minute it is found and falls behind the horde's enemy_hp_growth after. On a boss it is
-## tune.relic_boss_share of the boss's own full health (per_foe_health), whatever the minute, taken within the boss's
-## room for hits she did not cast (WorldEnemies.uncast_room, the boss rule).
+## copies' RARITY_MUL joined by the copies rule (stacked: a later copy adds the less the stronger she holds it, toward
+## tune.relic_strength_cap); the counters each keeps), a foe's stone and burn on the Enemy (World.ST_STONE, ST_BURNING
+## in its status), HYDRA'S TOOTH's fangs in World.fangs. Every number is the Tuning "Relics" group's; a hit is in "foe
+## health" (WorldWaves._hp_scale: a goblin has 2) and is hers (WorldEnemies._damage_enemy with her seat: her damage
+## counts), credited to SRC_RELIC + the relic. On the horde a foe health is the minute's she found her first copy of
+## the relic, each later copy tune.relic_copy_minutes nearer this minute (give), grown tune.relic_hp_growth a minute
+## since (unit): it fells a plain foe of the minute it is found and falls behind the horde's enemy_hp_growth after.
+## On a boss it is tune.relic_boss_share of the boss's own full health (per_foe_health), whatever the minute, taken
+## within the boss's room for hits she did not cast (WorldEnemies.uncast_room, the boss rule).
 ##
 ## The hooks, one line each: WorldEnemies._kill_enemy (relic_kill), _damage_enemy (relic_hit), _update_enemy
 ## (stone_hold), WorldPlayers.hurt_player (relic_hurt), WorldDrops._update_pickups and _collect (obol_pull, relic_gold),
@@ -67,8 +68,10 @@ static func credit_key(r: int) -> String:
 	return "relic_" + Loot.item_key(Loot.relic_index(r))
 
 
-## Wizard `p` takes relic row `idx` (a Loot index) at `tier`: its strength added to hers (a first copy, or more of it),
-## and its hits on the horde counted from this minute's foe health again (unit). Not a relic row: nothing.
+## Wizard `p` takes relic row `idx` (a Loot index) at `tier`. The copies rule: a first copy is whole, its strength and
+## this minute's foe health (unit); a later copy adds its strength the less the stronger she holds it (stacked) and
+## brings its hits on the horde tune.relic_copy_minutes minutes nearer this minute's foe health. Not a relic row:
+## nothing.
 static func give(w: World, p: World.Player, idx: int, tier: int) -> void:
 	var r := Loot.relic_of(idx)
 	if r < 0:
@@ -76,8 +79,9 @@ static func give(w: World, p: World.Player, idx: int, tier: int) -> void:
 	if p.relics.is_empty():
 		p.relics.resize(Loot.RELIC_COUNT)
 		p.relic_wave.resize(Loot.RELIC_COUNT)
-	p.relics[r] += Loot.value(idx, clampi(tier, Loot.COMMON, Loot.ULTRA))
-	p.relic_wave[r] = w.wave
+	var held := p.relics[r] > 0.0
+	p.relics[r] = stacked(w.tune, p.relics[r], Loot.value(idx, clampi(tier, Loot.COMMON, Loot.ULTRA)))
+	p.relic_wave[r] = mini(w.wave, p.relic_wave[r] + int(w.tune.relic_copy_minutes)) if held else w.wave
 	if r == Loot.RELIC_RAVEN and p.raven_dive < 0.0 and p.raven_t <= 0.0:
 		p.raven_t = w.tune.relic_raven_every # the raven comes and circles before its first dive
 	w.relics_on = true
@@ -92,14 +96,23 @@ static func wear(w: World, p: World.Player, idx: int, tier: int, cap: int = 0) -
 		WorldDrops.wear_armor(p, idx, tier, cap)
 
 
+## The copies rule: a relic's strength after a copy worth `add` joins `held` (0: her first copy, whole). A later copy
+## adds `add` x (1 - held / tune.relic_strength_cap), so copies stack toward that strength and none adds past it (0: no
+## ceiling, copies add up).
+static func stacked(t: Tuning, held: float, add: float) -> float:
+	if held <= 0.0 or t.relic_strength_cap <= 0.0:
+		return held + add
+	return held + add * maxf(0.0, 1.0 - held / t.relic_strength_cap)
+
+
 ## Wizard `p`'s strength in relic `r` (0: she holds none).
 static func power(p: World.Player, r: int) -> float:
 	return float(p.relics[r]) if r >= 0 and r < p.relics.size() else 0.0
 
 
-## One foe health of relic `r`'s hit on the horde for wizard `p`: the foe health of the minute she found her latest
-## copy of it, grown tune.relic_hp_growth a minute since (the horde's grows enemy_hp_growth: at or above it the relic
-## keeps pace, the minute's own foe health).
+## One foe health of relic `r`'s hit on the horde for wizard `p`: the foe health of her copies' minute (relic_wave: her
+## first copy's, each later one tune.relic_copy_minutes nearer, give), grown tune.relic_hp_growth a minute since (the
+## horde's grows enemy_hp_growth: at or above it the relic keeps pace, the minute's own foe health).
 static func unit(w: World, p: World.Player, r: int) -> float:
 	var since := maxi(0, w.wave - p.relic_wave[r]) if r >= 0 and r < p.relic_wave.size() else 0
 	return WorldWaves._hp_scale(w) * pow(minf(1.0, w.tune.relic_hp_growth / w.tune.enemy_hp_growth), since)

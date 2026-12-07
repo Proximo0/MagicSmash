@@ -78,7 +78,7 @@ const FIELDS: Array = [
 	["boss_every_min", 5.0, 1.0, 20.0, 1.0, "Spawning", "The Lich arrives at the start of every this-many-th minute."],
 	["boss_rest_mul", 0.5, 0.25, 5.0, 0.05, "Spawning", "Multiplier on the seconds the Lich and the Archlich drift between attacks."],
 	["run_minutes", 15.0, 1.0, 30.0, 1.0, "Run", "Minutes of horde before the Archlich, the final boss, comes. Slaying it wins the run."],
-	["final_hp_mul", 20.0, 1.0, 40.0, 0.5, "Run", "The Archlich has this many times the HP the Lich would have on that minute."],
+	["final_hp_mul", 7.5, 1.0, 40.0, 0.5, "Run", "The Archlich has this many times the HP the Lich would have on that minute."],
 	["victory_delay", 3.0, 0.5, 10.0, 0.5, "Run", "Seconds between the Archlich falling and the results screen."],
 	["boss_room_share", 0.0035, 0.0, 0.05, 0.0005, "Run", "The boss rule: a hit on a boss she did not cast (her relics' hits, the raven's dives and COAL's burns included, and JUSTICE's bursts) takes at most this share of the boss's full health a second; the boss's room for such hits holds boss_room_secs seconds' worth and fills again that fast (WorldEnemies.uncast_room). Her spells are not held."],
 	["boss_room_secs", 20.0, 1.0, 60.0, 1.0, "Run", "The boss rule: seconds of boss_room_share a boss's room holds (full when first met), so a lump of such hits after a lull lands whole and only a stream past the share a second is held (WorldEnemies.uncast_room)."],
@@ -96,7 +96,7 @@ const FIELDS: Array = [
 	["enemy_speed_mul", 0.85, 0.3, 3.0, 0.05, "Scaling", "Multiplier on every enemy's walk speed (the Lich's too)."],
 	["mage_orb_speed", 85.0, 30.0, 300.0, 5.0, "Scaling", "Speed of a dark mage's orbs, px/s."],
 	["final_hp_per_player", -0.15, -0.3, 1.0, 0.01, "Scaling", "The Archlich's HP changes by this fraction per extra wizard, on top of boss_hp_per_player."],
-	["enemy_hp_growth", 1.65, 1.0, 2.0, 0.01, "Scaling", "Compound enemy HP growth per minute on top of enemy_hp_per_min: HP x this ^ (minute - 1)."],
+	["enemy_hp_growth", 1.55, 1.0, 2.0, 0.01, "Scaling", "Compound enemy HP growth per minute on top of enemy_hp_per_min: HP x this ^ (minute - 1)."],
 	["enemy_hp_mul", 0.46, 0.1, 10.0, 0.05, "Scaling", "Multiplier on every horde enemy's and elite's HP (not the Lich's: boss_hp_mul)."],
 	["xp_first_level", 20.0, 1.0, 200.0, 1.0, "XP", "XP needed to go from level 1 to level 2."],
 	["xp_per_level", 55.0, 0.0, 200.0, 1.0, "XP", "Extra XP needed per level beyond the first (linear part)."],
@@ -119,6 +119,7 @@ const FIELDS: Array = [
 	["ritual_drain", 8.0, 0.5, 30.0, 0.5, "Fallen", "Seconds a full ritual circle takes to drain with no ally near."],
 	["ritual_push", 80.0, 0.0, 200.0, 2.0, "Fallen", "Enemies this near a spirit are set down this far away when a ritual starts and ends, px."],
 	["ritual_safe", 2.0, 0.0, 6.0, 0.1, "Fallen", "Seconds the risen wizard and her raisers are safe from damage."],
+	["boss_ritual_hearts", 1.0, 0.5, 1.0, 0.05, "Fallen", "The pair rule: while a boss stands, a fallen wizard of a party of two or more human wizards rises (an ally's ritual, SANCTUARY, THE NINTH PAGE, an apprentice's free get-up) with this share of her hearts, rounded up; any other rise, half (WorldPlayers._rise)."],
 	["down_time", 10.0, 1.0, 60.0, 0.5, "Fallen", "Seconds a fallen wizard with more than one life stays down before getting up by herself, for a life."],
 	["last_stand", 1.5, 0.0, 10.0, 0.1, "Fallen", "With nobody standing, the longest-down wizard with a life to spare gets up within this many seconds."],
 	["call_gap", 2.0, 0.1, 10.0, 0.1, "Fallen", "Seconds between two calls for help (a nova pressed while down)."],
@@ -163,7 +164,7 @@ const FIELDS: Array = [
 	["relic_coal_leap", 28.0, 0.0, 80.0, 2.0, "Relics", "PROMETHEUS' COAL: a killing hit's spark leaps to the nearest foe this near the one that fell, px."],
 	["relic_raven_every", 1.2, 0.2, 10.0, 0.1, "Relics", "HUGINN'S FEATHER: seconds between the raven's dives."],
 	["relic_raven_reach", 120.0, 20.0, 400.0, 10.0, "Relics", "HUGINN'S FEATHER: the raven dives at the nearest foe within this many px of her."],
-	["relic_raven_dmg", 3.0, 0.0, 50.0, 0.5, "Relics", "HUGINN'S FEATHER: a dive's damage for each point of strength, in foe health."],
+	["relic_raven_dmg", 12.0, 0.0, 50.0, 0.5, "Relics", "HUGINN'S FEATHER: a dive's damage for each point of strength, in foe health."],
 	["relic_raven_flight", 0.15, 0.05, 1.0, 0.05, "Relics", "HUGINN'S FEATHER: seconds a dive takes to reach its foe (the hit lands then)."],
 	["relic_anubis_kills", 80.0, 1.0, 200.0, 1.0, "Relics", "ANUBIS' SCALES: kills for each heart healed, divided by her strength (rounded, at least 1)."],
 	["relic_obol_reach", 2.0, 1.0, 5.0, 0.25, "Relics", "CHARON'S OBOL: coins and gems fly to her from this many times her XP magnet's reach."],
@@ -175,8 +176,10 @@ const FIELDS: Array = [
 	["relic_hydra_life", 0.6, 0.1, 3.0, 0.05, "Relics", "HYDRA'S TOOTH: seconds a fang flies before it falls."],
 	["relic_hydra_cap", 16.0, 3.0, 400.0, 1.0, "Relics", "HYDRA'S TOOTH: fangs in flight at most, over every wizard: a burst past it throws only what is left, so a chain of kills cannot grow without end."],
 	["relic_fleece_chance", 0.25, 0.0, 1.0, 0.05, "Relics", "GOLDEN FLEECE: chance an elite she slays drops a gilded chest, for each point of strength (at most 1: an ULTRA RARE fleece always)."],
-	["relic_hp_growth", 1.0, 1.0, 2.0, 0.01, "Relics", "A relic's foe health on the horde is the minute's she found it (her latest copy), times this each minute since (the horde's grows enemy_hp_growth a minute; at or above it, a relic keeps pace)."],
+	["relic_hp_growth", 1.0, 1.0, 2.0, 0.01, "Relics", "A relic's foe health on the horde is the minute's she found her first copy (each later copy relic_copy_minutes nearer this minute), times this each minute since (the horde's grows enemy_hp_growth a minute; at or above it, a relic keeps pace)."],
 	["relic_boss_share", 0.0006, 0.0, 0.05, 0.0001, "Relics", "A relic's hit on a boss takes this share of the boss's full health for each foe health it is worth, whatever the minute."],
+	["relic_strength_cap", 4.0, 0.0, 20.0, 0.5, "Relics", "The copies rule: a later copy of a relic adds its strength x (1 - her strength / this), so copies stack toward this strength and none adds past it; a first copy is whole (0: no ceiling, copies add up) (WorldRelics.stacked)."],
+	["relic_copy_minutes", 1.0, 0.0, 99.0, 1.0, "Relics", "The copies rule: a later copy of a relic brings its hits on the horde this many minutes nearer the minute's foe health (99: to the minute); a first copy strikes in the minute's (WorldRelics.give)."],
 ]
 
 static var _shared: Tuning = null
@@ -228,6 +231,8 @@ var relic_hydra_cap: float
 var relic_fleece_chance: float
 var relic_hp_growth: float
 var relic_boss_share: float
+var relic_strength_cap: float
+var relic_copy_minutes: float
 var horde_boss_mul: float
 var rift_share: float
 var rift_warning: float
@@ -321,6 +326,7 @@ var ritual_step: float
 var ritual_drain: float
 var ritual_push: float
 var ritual_safe: float
+var boss_ritual_hearts: float
 var down_time: float
 var last_stand: float
 var call_gap: float

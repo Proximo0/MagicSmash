@@ -290,11 +290,11 @@ in pots or sealed decks (`Sanctum._card_weight` 0).
 
 ## 17. Enemy kinds
 
-Columns of each KINDS row: hp and speed before the minute's scaling (tuning `enemy_hp_mul` 0.46 x `enemy_hp_growth`
-1.65 to the power of the minute less one, `enemy_speed_per_min` 0.05 up to minute 12), radius px, score, contact
-(hearts a touch takes), xp, heft (knock-back scale), flags. Names are as the HUD prints them (enemy_view.gd NAMES).
-Kinds 12-19 are the eight added by the bestiary job; 20-21 are the act bosses. 10 of the 22 kinds (12-21) have no
-monster card row.
+Columns of each KINDS row: hp and speed before the minute's scaling (tuning `enemy_hp_mul` 0.46 x `enemy_hp_growth` 1.55
+(1.65 until the late game, 6 Dec) to the power of the minute less one, `enemy_speed_per_min` 0.05 up to minute 12),
+radius px, score, contact (hearts a touch takes), xp, heft (knock-back scale), flags. Names are as the HUD prints them
+(enemy_view.gd NAMES). Kinds 12-19 are the eight added by the bestiary job; 20-21 are the act bosses. 10 of the 22 kinds
+(12-21) have no monster card row.
 
 | Name (code key) | What it does | Obtained / unlocked | Pairs with | Source | Test |
 |---|---|---|---|---|---|
@@ -383,11 +383,11 @@ px), or the group pours from every door at once. `[wave, kind, count, ring]` row
 share (1, 1.0, 1.5, 2.0 for 1-4 wizards: `boss_hp_per_player` 0 a wizard and, past the second human wizard, the party
 rule's `enemy_hp_past_two` 0.5 more; 1, 1.1, 1.7, 2.3 with the step at 0.1 until the boss fights of 6 Dec, 1, 1.5, 2,
 2.5 before the party rule; apprentices count 0.7, in the first step only; a solo hero's table, her apprentices beside
-her, still grows 0.5 a wizard, `apprentice_boss_step`) x the Seal's
-`boss` multiplier; the Archlich also x FINAL_HP 5.0 x tuning `final_hp_mul` 20 x (1 - 0.15 per extra wizard,
-`final_hp_per_player`); a foe of the horde has x (1 + `enemy_hp_per_player` 0.1 per extra wizard + `enemy_hp_past_two`
-0.5 per human wizard past the second: 1.1, 1.7 and 2.3 for 2, 3 and 4 wizards; the per-player step was 0.3 until the
-climb of 5 Dec, the past-two step new on 6 Dec). A boss turning a phase holds still and cannot be hurt.
+her, still grows 0.5 a wizard, `apprentice_boss_step`) x the Seal's `boss` multiplier; the Archlich also x FINAL_HP 5.0
+x tuning `final_hp_mul` 7.5 (20 until the late game, 6 Dec) x (1 - 0.15 per extra wizard, `final_hp_per_player`); a foe
+of the horde has x (1 + `enemy_hp_per_player` 0.1 per extra wizard + `enemy_hp_past_two` 0.5 per human wizard past the
+second: 1.1, 1.7 and 2.3 for 2, 3 and 4 wizards; the per-player step was 0.3 until the climb of 5 Dec, the past-two step
+new on 6 Dec). A boss turning a phase holds still and cannot be hurt.
 
 The boss rule (6 Dec, job "bossfight"; `WorldEnemies.uncast_room`): a hit on a boss she did not cast, a relic's (MJOLNIR
 SHARD's bolts, HYDRA'S TOOTH's fangs, the raven's dives, PROMETHEUS' COAL's burns) or a JUSTICE burst's, takes at most
@@ -462,7 +462,7 @@ of luck. First-win prize: 50 x step squared crystals from ARCHMAGE up.
 
 | Name (code key) | What it does | Obtained / unlocked | Pairs with | Source | Test |
 |---|---|---|---|---|---|
-| APPRENTICE (step -1) | enemy hp x0.2, boss x0.1, +4 hearts (x0.75, x0.7 and +2 until the climb of 5 Dec), potions x2, no ULTRA RARE loot; gentler foes; crystal bounty x0.5; chest luck +0 | Open from the start | none | game/logic/seals.gd:13 | test_achievements.gd, test_lobby_rules.gd, test_profile.gd +4 |
+| APPRENTICE (step -1) | enemy hp x0.45 (x0.2 from the climb of 5 Dec to the late game of 6 Dec), boss x0.1, +4 hearts (x0.75, x0.7 and +2 until the climb of 5 Dec), potions x2, no ULTRA RARE loot; gentler foes; crystal bounty x0.5; chest luck +0 | Open from the start | none | game/logic/seals.gd:13 | test_achievements.gd, test_lobby_rules.gd, test_profile.gd +4 |
 | WIZARD (step 0) | the game as tuned; all values neutral; crystal bounty x1; chest luck +0 | Open from the start | none | game/logic/seals.gd:13 | test_achievements.gd, test_deeds_book.gd, test_gamble.gd +5 |
 | ARCHMAGE (step 1) | tougher foes and bosses (hp x1.08, boss x1.15); crystal bounty x1.5; chest luck +1; first win pays 50 crystals | Open from the start | none | game/logic/seals.gd:13 | test_achievements.gd, test_profile.gd, test_seals.gd +1 |
 | SEAL I (step 2) | HUNGER: FEWER POTIONS FROM KILLS (values {potions: 0.6}); hp x1.11, horde x1.03, boss x1.21; crystal bounty x2; chest luck +2; first win pays 200 crystals and the card THE HUNGER | Opens when the step below is won | Seal card THE HUNGER | game/logic/seals.gd:49 | test_achievements.gd, test_seals.gd |
@@ -1311,15 +1311,16 @@ card lores, the card reader's lines on pairs. All of it in the pixel font's lett
 
 Chest finds that change how she plays (lead, 4 Dec: Curtis, "it was fun but short and not enough items"). Eight rows
 appended to the chest's table as a new kind, rolled like armour (weight 6 each: about 8 of a solo run's ~20 chests),
-strength by tier (RARITY_MUL), a second copy adding to the first. Each is seen in the room every time it acts; the
-first time each of hers acts in a run a plate names it over her. Kept, booked and made keepsakes as armour is (§ 46).
+strength by tier (RARITY_MUL), a later copy adding less the stronger she holds it (the copies rule, 6 Dec). Each is seen
+in the room every time it acts; the first time each of hers acts in a run a plate names it over her. Kept, booked and
+made keepsakes as armour is (§ 46).
 
 | Name (code key) | What it does | Obtained / unlocked | Pairs with | Change | Test |
 |---|---|---|---|---|---|
 | MJOLNIR SHARD (`mjolnir`) | Every 24th kill she makes, lightning strikes the nearest foes within 150 px: 2 bolts x her strength, 6 foe health each (her relic's foe health, below); strikes earned with no foe near wait (3 at most). Seen: a bolt from the screen's top, a flash, a scorch, thunder | Chests, from the first run | Any kill-fast build | new: `game/logic/loot.gd:69`; `WorldRelics.relic_kill`, `_strike` (`game/logic/world/relics.gd:128`, `:325`); `ArenaRelicView._bolt`; `test_relics.gd`, `test_relic_view.gd` | U B |
 | MEDUSA'S GAZE (`medusa`) | When she loses a heart, every foe within 64 px turns to stone for 3 s x her strength: it cannot move or hurt; a boss is only slowed. Seen: red eyes over her, a gaze ring, grey cracked statues, shards as they wake | Chests | Close-range builds, the hurt that would follow a hit | new: `game/logic/loot.gd:70`; `relic_hurt`, `stone_hold` (`relics.gd:187`, `:212`); `ArenaRelicView._gaze`, `foe_tint`, `draw_coat`; `test_relics.gd`, `test_relic_view.gd` | U B |
 | PROMETHEUS' COAL (`coal`) | Each hit of hers may (10% x strength) set the foe burning: 0.2 foe health a second for 1.5 s; a killing hit's spark leaps to the nearest foe within 28 px. Seen: a spark, an orange flicker, embers | Chests | Many small hits (bolts, blades) | new: `game/logic/loot.gd:71`; `relic_hit`, `_burn` (`relics.gd:159`, `:417`); `test_relics.gd`, `test_relic_view.gd` | U B |
-| HUGINN'S FEATHER (`raven`) | A raven circles her and every 1.2 s dives at the nearest foe within 120 px: 3 foe health x her strength | Chests | Anything: a steady second weapon | new: `game/logic/loot.gd:72`; `_raven` (`relics.gd:342`); `ArenaRelicView._dive`, `_strike`, `RelicArt.RAVEN_UP/DOWN`; `test_relics.gd`, `test_relic_view.gd` | U B |
+| HUGINN'S FEATHER (`raven`) | A raven circles her and every 1.2 s dives at the nearest foe within 120 px: 12 foe health x her strength (3 until 6 Dec) | Chests | Anything: a steady second weapon | new: `game/logic/loot.gd:72`; `_raven` (`relics.gd:342`); `ArenaRelicView._dive`, `_strike`, `RelicArt.RAVEN_UP/DOWN`; `test_relics.gd`, `test_relic_view.gd` | U B |
 | ANUBIS' SCALES (`anubis`) | Every 80 / strength kills she makes heal a heart (kept waiting while she is full). Seen: a gold ankh rises over her, her HUD hearts ringed in gold | Chests | Long fights; MEDUSA'S GAZE | new: `game/logic/loot.gd:73`; `relic_kill` (`relics.gd:128`); `test_relics.gd`, `test_relic_view.gd` | U B |
 | CHARON'S OBOL (`obol`) | Coins and gems fly to her from twice her reach; each 150 / strength gold she picks up is a nova charge. Seen: a coin flips from her into her HUD's newest nova pip | Chests | MIDAS' PURSE, greed armour, THE TOWER | new: `game/logic/loot.gd:74`; `obol_pull`, `relic_gold` (`relics.gd:249`, `:267`); bots value gold x2; `test_relics.gd`, `test_relic_view.gd` | U B |
 | HYDRA'S TOOTH (`hydra`) | A foe she kills may (7.5% x strength) burst into 3 fangs that fly out (220 px/s, 0.6 s) and hit the first foe each meets for 3 foe health; at most 16 fangs in flight over every wizard | Chests | Crowds; MJOLNIR SHARD's kills | new: `game/logic/loot.gd:75`; `_burst`, `_fly_fangs` (`relics.gd:374`, `:394`); `test_relics.gd`, `test_relic_view.gd` | U B |
@@ -1342,6 +1343,17 @@ included, takes no more than the boss rule's room lets through (§ 21). In 48 la
 hours and at its first win) the largest share of a run's damage was MJOLNIR SHARD's 26%, COAL's 44%, the raven's 13%
 and HYDRA'S TOOTH's 41% (on main 30, 83, 8 and 49%); held from before minute 8 the median shares were 5.8, 4.8, 1.5
 and 7.6% (main 6.4, 11.2, 1.25 and 9.2%).
+
+The late game (6 Dec, job "late"; `docs/handoff.md`, "The late game"): the copies rule. A first copy is whole, its
+strength and this minute's foe health, as before; a later copy adds its RARITY_MUL x (1 - her strength /
+`relic_strength_cap` 4) and brings the relic's hits on the horde `relic_copy_minutes` (1) minute nearer this minute's
+foe health (it was: to the minute), so a relic stays near the strength and the minute she first found it at. HUGINN'S
+FEATHER dives for 12 foe health a strength (3 since 4 Dec): under the rule, held from before minute 8, it dealt a median
+0.5 to 1.2% of a late run at 3. In 48 late solo runs (seed 1's main profiles at two hours and at its first win) the
+largest share of a run's damage was MJOLNIR SHARD's 11.2%, COAL's 29.1%, the raven's 7.3% and HYDRA'S TOOTH's 13.2%
+(#350: MJOLNIR SHARD's 26%, COAL's 44%, the raven's 13% and HYDRA'S TOOTH's 41%); held from before minute 8 the median
+shares were 3.2, 2.1, 2.6 and 2.6% (#350: 5.8, 4.8, 1.5 and 7.6%). In the proof's 20 first wins no relic dealt over
+31.9% of the run but COAL's 43% in one, a first copy found in a 7-minute Archlich fight.
 
 As built (4 Dec): numbers in Tuning's "Relics" group; the wizard row's `P_RELICS`; `World.EV_RELIC` 68; the coverage
 family `relics`; `--autotest --relic=<key>[@tier],...` for films. Holdings are shown on the pause screen (the HUD

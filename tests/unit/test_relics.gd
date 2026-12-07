@@ -123,8 +123,9 @@ func test_chests_roll_relics() -> void:
 
 # ------------------------------------------------------- strength and copies --
 
-## A relic's strength is its copies' RARITY_MUL added up; P_RELICS carries each one's band (3 bits a relic: 0 none, else
-## the tier whose strength it reaches + 1); the KEEP box's words read the numbers it plays with.
+## A relic's strength is its copies' RARITY_MUL joined by the copies rule (a later copy adds the less the stronger she
+## holds it: below); P_RELICS carries each one's band (3 bits a relic: 0 none, else the tier whose strength it reaches
+## + 1); the KEEP box's words read the numbers it plays with.
 func test_strength_by_tier_and_copies() -> void:
 	var w := _world()
 	var p: World.Player = w.players[0]
@@ -135,11 +136,11 @@ func test_strength_by_tier_and_copies() -> void:
 	assert_true(w.relics_on)
 	assert_near(WorldRelics.power(p, Loot.RELIC_COAL), 1.0)
 	WorldRelics.give(w, p, _idx("coal"), Loot.RARE)
-	assert_near(WorldRelics.power(p, Loot.RELIC_COAL), 2.5, 0.0001, "a second copy adds to the first")
+	assert_near(WorldRelics.power(p, Loot.RELIC_COAL), 2.125, 0.0001, "a second copy adds 1.5 x (1 - 1 / 4)")
 	WorldRelics.give(w, p, _idx("fleece"), Loot.ULTRA)
 	assert_near(WorldRelics.power(p, Loot.RELIC_FLEECE), 5.0)
 	var bits := WorldRelics.relic_bits(p)
-	assert_eq(WorldRelics.bits_level(bits, Loot.RELIC_COAL), Loot.EPIC + 1, "2.5: past an EPIC's strength")
+	assert_eq(WorldRelics.bits_level(bits, Loot.RELIC_COAL), Loot.EPIC + 1, "2.125: past an EPIC's strength")
 	assert_eq(WorldRelics.bits_level(bits, Loot.RELIC_FLEECE), Loot.ULTRA + 1)
 	assert_eq(WorldRelics.bits_level(bits, Loot.RELIC_RAVEN), 0)
 	assert_true(bits < 1 << 24, "exact in a float32")
@@ -510,9 +511,10 @@ func test_rule_a_the_raven_a_fang_and_a_burn_on_a_boss() -> void:
 	assert_near(lit.burn_dps, c.tune.relic_coal_dps * c.tune.relic_boss_share * 30000.0, 0.001, "a burn a second")
 
 
-## Rule b: a relic's hit on the horde is in the foe health of the minute she found it (her latest copy), grown by
-## relic_hp_growth a minute since, while the horde's grows by enemy_hp_growth: found at minute 3, a bolt fells a goblin
-## of minute 3; at minute 9 it fells no goblin of minute 9; a copy found at minute 9 strikes in minute 9's foe health.
+## Rule b: a relic's hit on the horde is in the foe health of the minute she found it, grown by relic_hp_growth a
+## minute since, while the horde's grows by enemy_hp_growth: found at minute 3, a bolt fells a goblin of minute 3; at
+## minute 9 it fells no goblin of minute 9; a copy found at minute 9 brings it a minute nearer (the copies rule's
+## relic_copy_minutes 1, below): minute 4's foe health.
 func test_rule_b_a_relic_strikes_in_the_foe_health_of_the_minute_she_found_it() -> void:
 	var w := _world()
 	var p: World.Player = w.players[0]
@@ -536,8 +538,65 @@ func test_rule_b_a_relic_strikes_in_the_foe_health_of_the_minute_she_found_it() 
 	WorldRelics.give(w, p, _idx("mjolnir"), Loot.COMMON)
 	_kills(w, p, int(w.tune.relic_mjolnir_kills))
 	_step(w)
-	assert_near(later.hp, 1000.0 - bolt - w.tune.relic_mjolnir_dmg * WorldWaves._hp_scale(w), 0.01,
-		"a copy found at minute 9: minute 9's foe health")
+	var lag := w.tune.relic_hp_growth / w.tune.enemy_hp_growth
+	assert_near(later.hp, 1000.0 - bolt - w.tune.relic_mjolnir_dmg * WorldWaves._hp_scale(w) * pow(lag, 5), 0.01,
+		"a copy found at minute 9: minute 4's foe health")
+
+
+# --------------------------------------------------- the late game's copies rule --
+
+## The copies rule (docs/handoff.md, "The late game"; WorldRelics.stacked): a first copy of a relic is whole; a later
+## one adds its strength x (1 - her strength / relic_strength_cap 4), so copies stack toward 4 and none adds past it. A
+## COMMON COAL is 1 (10% ignite); a RARE copy then adds 1.5 x 0.75 (2.125, not 2.5); each RARE copy after takes 0.625 of
+## what is left to 4, so ten copies make 3.956 (40% ignite) where copies that add up made 14.5 (100%). An ULTRA RARE
+## first copy is 5, whole; a copy after it adds nothing. With no ceiling (0) copies add up.
+func test_copies_rule_a_later_copy_adds_less_toward_the_ceiling() -> void:
+	var w := _world()
+	var p: World.Player = w.players[0]
+	assert_near(w.tune.relic_strength_cap, 4.0, 0.0001, "the ceiling")
+	WorldRelics.give(w, p, _idx("coal"), Loot.COMMON)
+	assert_near(WorldRelics.power(p, Loot.RELIC_COAL), 1.0, 0.0001, "a first copy is whole")
+	WorldRelics.give(w, p, _idx("coal"), Loot.RARE)
+	assert_near(WorldRelics.power(p, Loot.RELIC_COAL), 2.125, 0.0001, "a second adds 1.5 x (1 - 1 / 4)")
+	for _i: int in range(8):
+		WorldRelics.give(w, p, _idx("coal"), Loot.RARE)
+	var pw := WorldRelics.power(p, Loot.RELIC_COAL)
+	assert_near(pw, 4.0 - 3.0 * pow(0.625, 9), 0.0005, "ten copies: 3.956")
+	assert_true(pw < 4.0, "never past the ceiling")
+	assert_eq(Loot.relic_words(Loot.RELIC_COAL, pw, w.tune), "40% IGNITE")
+	WorldRelics.give(w, p, _idx("hydra"), Loot.ULTRA)
+	assert_near(WorldRelics.power(p, Loot.RELIC_HYDRA), 5.0, 0.0001, "an ULTRA RARE first copy is whole")
+	WorldRelics.give(w, p, _idx("hydra"), Loot.ULTRA)
+	assert_near(WorldRelics.power(p, Loot.RELIC_HYDRA), 5.0, 0.0001, "past the ceiling a copy adds nothing")
+	assert_eq(WorldRelics.bits_level(WorldRelics.relic_bits(p), Loot.RELIC_HYDRA), Loot.ULTRA + 1)
+	var t := Tuning.new()
+	t.relic_strength_cap = 0.0
+	assert_near(WorldRelics.stacked(t, 2.0, 1.5), 3.5, 0.0001, "no ceiling: copies add up")
+	assert_near(WorldRelics.stacked(t, 0.0, 1.5), 1.5, 0.0001)
+
+
+## The copies rule (WorldRelics.give): a later copy brings her relic's hits on the horde relic_copy_minutes (1) minute
+## nearer the minute's foe health, never past the minute. MJOLNIR SHARD found at minute 3 and again at minute 9 strikes
+## in minute 4's foe health (copies that brought it to the minute made it minute 9's, enemy_hp_growth^5, about 9 times as
+## hard); more copies that minute bring it to minutes 5, 6, 7 and 8, then 9 and no further.
+func test_copies_rule_a_later_copy_brings_its_hits_a_minute_nearer() -> void:
+	var w := _world()
+	var p: World.Player = w.players[0]
+	assert_near(w.tune.relic_copy_minutes, 1.0, 0.0001, "a minute a copy")
+	w.wave = 3
+	WorldRelics.give(w, p, _idx("mjolnir"), Loot.COMMON)
+	w.wave = 9
+	var lag := w.tune.relic_hp_growth / w.tune.enemy_hp_growth
+	var big := _foe(w, p.pos + Vector2(30, 0), 1e9)
+	var minutes: Array[int] = [4, 5, 6, 7, 8, 9, 9]
+	for k: int in range(minutes.size()):
+		WorldRelics.give(w, p, _idx("mjolnir"), Loot.COMMON)
+		var was := big.hp
+		_kills(w, p, int(w.tune.relic_mjolnir_kills))
+		_step(w)
+		var bolt := w.tune.relic_mjolnir_dmg * WorldWaves._hp_scale(w) * pow(lag, 9 - minutes[k])
+		assert_near(was - big.hp, bolt, bolt * 0.0001, "copy %d: minute %d's foe health" % [k + 2, minutes[k]])
+	assert_true(pow(lag, -5.0) > 8.9, "minute 9's foe health is nearly 9 times minute 4's")
 
 
 ## The boss rule: a hit on a boss she did not cast (JUSTICE's bursts, MJOLNIR SHARD's bolts, HYDRA'S TOOTH's fangs;
