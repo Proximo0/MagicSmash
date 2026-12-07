@@ -51,3 +51,35 @@ func test_a_boss_that_gave_way_is_met_not_slain() -> void:
 	assert_false(bool(r.bosses[0].slain))
 	assert_eq(float(r.arch), -1.0, "no final boss met")
 
+
+
+## The damage table (r.damage, the `damage:` line, the JSON): each relic by its own key, and every source's hits added,
+## never one source's written over another's: two relics, a spell, the nova and JUSTICE keep their own rows, and two
+## sources with no name of their own (the retired orbit and one past every list) add up under "other".
+func test_the_damage_table_names_each_relic_and_adds_its_hits() -> void:
+	var dealt := {
+		Results.SRC_RELIC + Loot.RELIC_MJOLNIR: 120.0,
+		Results.SRC_RELIC + Loot.RELIC_COAL: 30.0,
+		Results.SRC_RELIC + Loot.RELIC_HYDRA: 7.5,
+		World.SP_ARCANE: 400.0,
+		Results.SRC_NOVA: 50.0,
+		Results.SRC_JUSTICE: 25.0,
+		Results.SRC_ORBIT: 4.0,
+		Results.SRC_RELIC + Loot.RELIC_COUNT: 6.0,
+	}
+	var table: Dictionary = PlaytestLib.damage_table(dealt)
+	assert_near(float(table.get("mjolnir", 0.0)), 120.0, 0.001, "MJOLNIR SHARD by its key")
+	assert_near(float(table.get("coal", 0.0)), 30.0, 0.001, "PROMETHEUS' COAL by its key, not over MJOLNIR's")
+	assert_near(float(table.get("hydra", 0.0)), 7.5, 0.001)
+	assert_near(float(table.get(Upgrades.key(Upgrades.weapon_entry(World.SP_ARCANE)).trim_prefix("w_"), 0.0)), 400.0, 0.001)
+	assert_near(float(table.get("nova", 0.0)), 50.0, 0.001)
+	assert_near(float(table.get("justice", 0.0)), 25.0, 0.001)
+	assert_near(float(table.get("orbit", 0.0)), 4.0, 0.001)
+	assert_near(float(table.get("other", 0.0)), 6.0, 0.001, "a source past every list")
+	var total := 0.0
+	for k: String in table:
+		total += float(table[k])
+	assert_near(total, 642.5, 0.001, "every hit counted once")
+	assert_eq(table.size(), 8)
+	var twice := PlaytestLib.damage_table({Results.SRC_RELIC + Loot.RELIC_COUNT: 6.0, Results.SRC_RELIC + Loot.RELIC_COUNT + 1: 3.0})
+	assert_near(float(twice.get("other", 0.0)), 9.0, 0.001, "two nameless sources add up")

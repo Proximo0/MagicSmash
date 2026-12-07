@@ -500,6 +500,115 @@ first three pair runs). A source below is summed over a party's wizards (a pair'
   APPRENTICE 11 of 24 (main 17); its Seal values were not this job's levers. (5) The Seals' order, not measured. (6)
   Levels: half the solo wins and six of eight pair wins end outside 25 to 28.
 
+### The late game (6 Dec, job "late")
+
+Round 3's brief for the late game: her build carries a winning run (in every first win her spells, the nova and her
+arcana's bursts deal at least half the run's damage and no relic over 35%; each damage relic, held from before minute 8,
+a median share of at least 2%), a pair's first win at a median run 5 to 8 (none before run 4, none past 4 hours),
+APPRENTICE's fresh solo hero wins 15 to 18 of 24, and gate 8, the fight line and the level line held. In #350's solo
+first wins relics dealt 75 to 91% of the run's damage, one relic over 40% in each; its pairs first won at a median run
+16.5; APPRENTICE won 11 of 24. Two rules (three new numbers) and four numbers moved. Measured as before (casual careers
+at WIZARD, `--until=win`; late runs `tools/playtest.gd --profile`), on copies of the branch that also log each Archlich
+fight (hearts lost by cause, downs and raises), who dealt her health and each relic's share of a run (scratch only; such
+a copy of main played #350's careers line for line: solo seeds 1 and 5001 first won in run 27 and 22, pairs 1001 and
+5001 in run 25 and 23, as #350's proof).
+
+- **Why relics carried a run.** A relic's strength was the sum of its copies (a won run finds a copy about every minute;
+  COAL reached 7), each copy brought its hits back to that minute's foe health (`WorldRelics.unit`), and the horde grows
+  `enemy_hp_growth` a minute: in the last minutes, which hold most of a run's damage, the relics kept pace with the
+  horde and her spells did not.
+- **The copies rule** (`WorldRelics.give`, `WorldRelics.stacked`): a first copy is whole, its strength and this minute's
+  foe health, as before; a later copy adds its RARITY_MUL x (1 - the strength she holds / `relic_strength_cap`), so
+  copies stack toward the cap and none adds past it (a COMMON then a RARE: 2.125, was 2.5; an ULTRA RARE first copy
+  keeps its 5), and brings the relic's hits on the horde `relic_copy_minutes` nearer this minute's foe health (was: to
+  this minute). Tests (`test_relics.gd`, both seen red first):
+  `test_copies_rule_a_later_copy_adds_less_toward_the_ceiling`,
+  `test_copies_rule_a_later_copy_brings_its_hits_a_minute_nearer` (MJOLNIR SHARD found at minute 3 and again at 9
+  strikes in minute 4's foe health, a ninth of minute 9's). No card adds it: SmashBot needs nothing.
+- `relic_strength_cap` 4 (new; 0 adds copies up) and `relic_copy_minutes` 1 (new; 99 brings a copy to the minute): in 24
+  late runs from #350's first-win profiles the largest share of a run fell from MJOLNIR SHARD's 27%, COAL's 35% and
+  HYDRA'S TOOTH's 25% to 17, 23 and 30% with the cap alone, and to 12, 12 and 12% with both. 4 is a LEGENDARY first
+  copy's 3 and a little more.
+- `enemy_hp_growth` 1.65 to 1.55: the horde's health at minute 15 is 0.42 of what it was ((1.55 / 1.65)^14), so her
+  spells keep pace late. With the copies rule at 1.65 the late runs from those profiles met the Archlich in 2 of 24 (17
+  of 24 at 1.55 with a cap of 3) and two solo careers (`final_hp_mul` 10) first won at 180 and 276 minutes; at 1.6 six
+  (`final_hp_mul` 6 and 8, `horde_boss_mul` 0.5) at 170 to 269.
+- `final_hp_mul` 20 to 7.5 (her health solo 57,000, was 152,000): with the copies rule the relics take far less of her,
+  so her spells must. At 8 eleven careers (six solo, five pairs; `--tune`) won fights of 1.2 to 4.1 minutes; 7.5 to
+  bring the longest under 4.
+- `relic_raven_dmg` 3 to 12 (4 x its 5 Dec value): under the copies rule the raven, held from before minute 8, dealt a
+  median 0.5 to 1.2% of a late run at 3 (24 runs each); at 12, 2.8% (48 runs, `final_hp_mul` 8), its top 6.6%. On a boss
+  a dive goes through the boss rule's room as before, so it takes no more of a boss a second.
+- **The pair diagnosis** (on main, the instrumented copy: two pair careers, seeds 1001 and 5001, 21 Archlich fights, 19
+  lost; two solo careers, 10 fights, 8 lost; four profiles of #350's fours, 10 fights, 6 lost). A pair loses her fight
+  to the horde: 70% of the hearts lost in the lost fights (her radial 10%, volley 9, spiral 6, body 2), 15 of the 19
+  last downs; 7 of the 19 ended within a minute of her coming, 9 within two. In those 21 fights a wizard raised by a
+  ritual (half her hearts) fell again within 15 s in 43 of 76 rituals (a median 12 s; getting up by herself, with all
+  her hearts and a life, 30 s), and 36 downs in lost fights were never stood up. Solo: the horde 73% (her attacks 25%).
+  Fours: 146 rituals in 10 fights (38% fell again within 15 s, a median 18 s), the horde 58%, her attacks 40% (volley
+  15%); they won 4 of 10 (pairs 2 of 21).
+- **The pair rule** (`WorldPlayers._rise`; `boss_ritual_hearts` 1.0, new): while a boss stands, a fallen wizard of a
+  party of two or more human wizards rises (an ally's ritual, SANCTUARY, THE NINTH PAGE, an apprentice's free get-up)
+  with that share of her hearts, rounded up; any other rise, half, as before. A solo hero (her apprentices are not
+  humans) does not move: GOLDEN at 1 player moves only by the numbers above. Test (`test_world_fallen.gd`, seen red
+  first): `test_pair_rule_in_a_boss_fight_a_ritual_raises_her_whole` (a pair with a Lich standing: all 5 hearts; with
+  none: 3; a solo hero raised by her apprentice in a boss fight: 3). In the proof's pair fights a raised wizard fell
+  again within 15 s in 9 of 66 rituals (a median 28 s), and pairs won 8 of 20 fights. With the numbers above and without
+  the rule (`final_hp_mul` 8) five pair careers first won in run 4, 8, 9, 10 and 15 (median 9).
+- **APPRENTICE** (`Seals.APPRENTICE` hp 0.2 to 0.45; boss 0.1, +4 hearts, potions x2 kept): with the numbers above a
+  fresh solo hero won 22 of 24 at 0.2 (the late horde is 0.42 of what it was); 18 at 0.30, 19 at 0.35, 16 at 0.45, 10 at
+  0.55 (seeds 201 to 224, `final_hp_mul` 8 for 0.2, 0.30 and 0.35). At 0.45, 5 of its 8 losses came in her fight, the horde
+  dealing 88% of the hearts lost there. The Seals above WIZARD keep their numbers.
+- **The playtest's damage table** (`tools/playtest_lib.gd`, `damage_table`, `_source_name`): every relic was "other" and
+  each source's damage replaced the last; each relic now has its row (its item key) and a name two sources share adds
+  their hits. Test `test_playtest_lib.gd`: `test_the_damage_table_names_each_relic_and_adds_its_hits`.
+- **The proof** (the branch's numbers, no `--tune`; each log with its command line in the job's `final/`):
+  - Solo: seeds 1 to 5001 first won in run 15, 5, 10, 15, 14 and 9, at 205, 54, 139, 164, 188 and 95 minutes: median run
+    12, 151.5 minutes. Two of six inside 2 to 3 hours (2001, 3001), 1001 and 5001 under, 1 and 4001 over (#350: three,
+    median 149).
+  - Pairs: seeds 1 to 7001 first won in run 10, 7, 5, 8, 6, 6, 7 and 7, at 124, 97, 69, 121, 67, 89, 66 and 77 minutes:
+    median run 7, 83 minutes, none before run 5 or past 124 minutes (#350: median run 16.5, 33 to 334 minutes).
+  - Fours: seeds 1 to 5001 first won in run 15, 12, 8, 9, 10 and 18, at 207, 110, 91, 134, 115 and 198 minutes: every
+    one at 90 or more, median 124.5 (#350: 174 to 308).
+  - The Archlich fell in 1.0 to 7.0 minutes solo, 1.3 to 5.5 for pairs, 0.9 to 4.9 for fours; no fight ran to the cap.
+    Outside 1 to 4 minutes: seed 1's solo win, 7.0 (a JUSTICE build: the room let 45% of the 219% its bursts offered
+    through, her spells dealt 39%), seed 4001's pair, 5.5 (two wizards and an apprentice at level 22, her spells 73%,
+    raised whole again and again), seed 3001's four, 4.9, and seed 2001's four, 0.9 (ARCANE BOLT 72%). The most a source
+    the room holds took of a won fight under 2 minutes: the raven's 15.0% solo, 17.3% pairs, 13.7% fours; of any won
+    fight, JUSTICE 45.2% (seed 1's 7.0 minutes). A spell took more: ARCANE BOLT 84.1% of a 1.9-minute solo win. Lost
+    Archlich fights: 17 solo, 12 pairs, 16 fours (#350: 10, 30 and 10).
+  - Relics dealt 13.2 to 45.5% of each first win's damage (#350: 75 to 91%). Counted by seat (her spells, the nova and
+    her arcana; not an apprentice's spells, not the bosses' and bloats' blasts that the results credit to the last spell
+    cast), her own damage was under half in at least 4 of the 20 first wins: 38.6% in seed 3001's solo win and 43.6% in
+    seed 1's (her relics 45.5 and 45.4%, more than her spells), 48.0% in seed 4001's solo win and 46.7% for seed 4001's
+    pair; 53.1 to 84.9% in the five others the independent check counted by seat. The largest relic: COAL's 43.0% in seed 1's solo win (found at 20:24, in the sixth minute of the 7-minute
+    fight), then COAL's 31.9% (seed 2001's pair); per relic, lowest to highest: MJOLNIR SHARD 0.1 to 8.6%, COAL 0.9 to
+    43.0, the raven 1.0 to 11.1, HYDRA'S TOOTH 1.2 to 18.5.
+  - Relics in a late run (48 runs from seed 1's main profiles at 120 minutes and at its first win, as #350; #350's in
+    brackets): the largest share of a run's damage was MJOLNIR SHARD's 11.2% (26.0), COAL's 29.1% (44.1), the raven's
+    7.3% (13.1) and HYDRA'S TOOTH's 13.2% (41.1); held from before minute 8 the median shares were 3.2% (5.8), 2.1%
+    (4.8), 2.6% (1.5) and 2.6% (7.6), each at least 2%. Each relic still shows when it acts (no event or look changed).
+  - A won run ended at level 23 to 25 solo (25 in three of six: seeds 1, 2001, 3001), 21 to 24 for pairs (none of eight
+    at 25 to 28; #350 two), 18 to 25 for fours. APPRENTICE, a fresh casual hero: 16 of 24 won (seeds 201 to 224: 8 and
+    8), 21 met the Archlich and 16 felled her (#350: 11 of 24, 20 and 11).
+- **Tried, not kept.** A thinner horde in her fight (`horde_boss_mul` 0.1 to 0.75 with `final_hp_mul` 5 to 18): fewer
+  kills feed fewer bursts into the room, so the fights grew longer (at 0.25 and 10: wins of 4.2 to 4.8 minutes; at 0.5
+  and 5: 4.2 to 4.5) and the won runs' levels fell (21 to 25). `boss_rest_mul` 1.0 (with growth 1.6, `horde_boss_mul`
+  0.4, `final_hp_mul` 6): two solo careers had not won by run 18 and 19.
+- **Not reached.** (1) Gate 8's solo half: two of six inside 2 to 3 hours (median 151.5 minutes, 54 to 205); the careers
+  spread wider than the window (#350: three of six, 108 to 250). (2) The fight line: four of the 20 won fights outside 1
+  to 4 minutes (0.9 to 7.0). A fight's length is her health over the party's damage on her, and that damage spreads more
+  than four times between builds: a JUSTICE build's bursts pass the room a little at a time (7.0), a weak pair kept
+  standing by the rule wins slowly (5.5), a strong four fast (0.9). Her health moves both ends together and the room is
+  not a lever; holding every win inside 1 to 4 minutes needs a rule on her fight's pace (not built). (3) The relic line
+  in one first win: COAL's 43% of seed 1's 22-minute run, a first copy (whole, as the brief keeps it) found in that
+  7-minute fight, the run's last minutes holding most of its damage; every other first win 31.9% or less. (4) The pairs'
+  level line: none of eight won runs at 25 to 28 (21 to 24; #350 two of eight, its pairs winning in run 9 to 25). Pairs
+  now win in their first or second fight with her, at 16 to 19 minutes, with fewer runs behind them; the XP curve is not
+  a lever, and longer pair fights would move the pairs' run line the other way. (5) Her own damage at least half of every
+  first win: under half in at least 4 of 20 counted by seat (38.6, 43.6, 46.7 and 48.0%); in two solo wins her relics
+  out-dealt her spells.
+
 ## Loot and gambling rules (from the CursedPawn gacha / lawsuit research)
 
 Research doc: https://claude.ai/artifact/HeWHGkv8j31YYkXppPvAsR

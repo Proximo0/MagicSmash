@@ -517,10 +517,9 @@ func _play(persona: int, wizards: int, seed_value: int, party: Array[int] = [], 
 	for m: Array in w.record.moments:
 		if int(m[1]) == Results.M_EVOLVE:
 			(r.evolutions as Array).append([float(m[0]), Upgrades.key(int(m[3]))])
+	r.damage = damage_table(w.record.source_damage)
 	for src: int in w.record.source_damage:
-		var amount: float = w.record.source_damage[src]
-		r.damage[_source_name(src)] = amount
-		r.damage_total += amount
+		r.damage_total += float(w.record.source_damage[src])
 	return r
 
 
@@ -604,7 +603,17 @@ func _enemy_name(e: World.Enemy) -> String:
 	return ("arch" + n) if e.final else n
 
 
-func _source_name(src: int) -> String:
+## The damage table of a run (r.damage): source name -> damage, from a Results.source_damage. Each relic has its own
+## row (its item key, _source_name) and a name two sources share ("other") adds their hits.
+static func damage_table(source_damage: Dictionary) -> Dictionary:
+	var out := {}
+	for src: int in source_damage:
+		var name := _source_name(src)
+		out[name] = float(out.get(name, 0.0)) + float(source_damage[src])
+	return out
+
+
+static func _source_name(src: int) -> String:
 	if src == Results.SRC_NOVA:
 		return "nova"
 	if src == Results.SRC_ORBIT:
@@ -613,6 +622,8 @@ func _source_name(src: int) -> String:
 		return "justice"
 	if src >= 0 and src < Spells.COUNT:
 		return Upgrades.key(Upgrades.weapon_entry(src)).trim_prefix("w_")
+	if src >= Results.SRC_RELIC and src < Results.SRC_RELIC + Loot.RELIC_COUNT:
+		return Loot.item_key(Loot.relic_index(src - Results.SRC_RELIC)) # "mjolnir", "coal", ...
 	return "other"
 
 

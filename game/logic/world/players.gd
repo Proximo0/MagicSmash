@@ -491,10 +491,14 @@ static func _ritual_push(w: World, at: Vector2) -> void:
 
 
 ## The fallen wizard stands again where her spirit is, with half her hearts (rounded up) and her novas, safe for
-## tune.ritual_safe. `by` is the slot that raised her (-1: none).
+## tune.ritual_safe. The pair rule (6 Dec, job "late"): while a boss stands, a wizard of a party of two or more human
+## wizards stands with tune.boss_ritual_hearts of her hearts. `by` is the slot that raised her (-1: none).
 static func _rise(w: World, p: World.Player, by: int) -> void:
 	_stand(w, p)
-	p.hp = ceili(p.max_hp / 2.0)
+	if w.boss != null and w.humans().size() >= 2:
+		p.hp = ceili(p.max_hp * w.tune.boss_ritual_hearts)
+	else:
+		p.hp = ceili(p.max_hp / 2.0)
 	p.invuln = maxf(p.invuln, w.tune.ritual_safe)
 	w.emit(World.EV_REVIVE, p.pos.x, p.pos.y, p.slot, by)
 	w.emit(World.EV_SPAWN, p.pos.x, p.pos.y, p.slot, 0)

@@ -301,6 +301,39 @@ func test_a_slain_lich_raises_every_fallen() -> void:
 	assert_eq(a.hp, ceili(a.max_hp / 2.0))
 
 
+## The pair rule (docs/handoff.md, "The late game"; WorldPlayers._rise): while a boss stands, a ritual raises a fallen
+## wizard of a party of two or more human wizards with boss_ritual_hearts (1.0) of her hearts, not half: a pair's
+## Archlich fights were lost to the horde, a wizard raised at half hearts falling again within seconds. Outside a boss
+## fight, and a solo hero raised beside her apprentice, half as ever (a solo run plays as before).
+func test_pair_rule_in_a_boss_fight_a_ritual_raises_her_whole() -> void:
+	var w := _party()
+	assert_near(w.tune.boss_ritual_hearts, 1.0, 0.0001, "the rule's share: all her hearts")
+	var p := _fell(w, 1)
+	var q: World.Player = w.players[0]
+	q.pos = p.pos
+	q.invuln = 99.0
+	w.spawn_enemy(World.LICH, 0, G.ARENA.get_center() + Vector2(200, 100))
+	assert_true(w.boss != null, "a boss stands")
+	_run(w, w.tune.ritual_time + 0.05)
+	assert_true(p.alive and not p.down, "risen")
+	assert_eq(p.hp, p.max_hp, "a pair in a boss fight: all her hearts")
+	var calm := _party()
+	var r := _fell(calm, 1)
+	calm.players[0].pos = r.pos
+	_run(calm, calm.tune.ritual_time + 0.05)
+	assert_true(r.alive and not r.down, "risen")
+	assert_eq(r.hp, ceili(r.max_hp / 2.0), "no boss: half, as ever")
+	var solo := World.new([0, 1], 3, Tuning.new(), {}, {1: {"ai": true}})
+	solo.phase_t = 1e6
+	solo.spawn_enemy(World.LICH, 0, G.ARENA.get_center() + Vector2(200, 100))
+	var hero: World.Player = solo.players[0]
+	hero.invuln = 0.0
+	solo.hurt_player(hero, 99)
+	assert_true(hero.down, "a solo hero beside an apprentice falls as a party's wizard")
+	WorldPlayers._rise(solo, hero, 1)
+	assert_eq(hero.hp, ceili(hero.max_hp / 2.0), "one human wizard: half, as ever")
+
+
 func test_nova_while_down_calls_every_two_seconds_and_never_fires_later() -> void:
 	var w := _party()
 	_run(w, DT, {1: _nova(0)})
