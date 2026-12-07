@@ -1,0 +1,5 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+casual:mage career 1: boss1 r2/14m  arch r7/68m  win r11/131m  urn r5/48m  runs 11  unfinished 0  min 131  crystals 1607 earned 1440 spent  level 7  opened 10/11  ends 4:03/L1+fortune,wisdom 9:52/L2+fortune,redraw 13:44/L3+banish,wisdom 13:20/L3+luck 7:22/L4+novas 4:17/L4 15:11/L4+vigor 18:32/L5+might,fortune 16:44/L6+deck_hex 10:43/L6+deck_blades 17:17W/L7+might
+casual:mage career 2: boss1 r2/21m  arch r4/44m  win r13/189m  urn r5/61m  runs 13  unfinished 0  min 189  crystals 2363 earned 2330 spent  level 8  opened 11/13  ends 5:52/L1+fortune,wisdom 14:38/L3+fortune,redraw,banish,wisdom 4:30/L3 18:35/L4+luck,novas 16:59/L4+vigor,might 16:34/L5+fortune 16:46/L5+deck_hex 18:06/L6+deck_blades 17:16/L6+might 10:36/L7+wisdom 14:28/L7+deck_priestess 17:25/L7 16:42W/L8+luck,might
+CAREER casual:mage seal=0 careers=2 | boss 2/2 run 2 min 17 | arch 2/2 run 6 min 56 | win 2/2 run 12 min 160 | unfinished 0/24 runs | urn 2/2 run 5 min 54
