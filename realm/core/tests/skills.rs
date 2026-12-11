@@ -36,7 +36,7 @@ fn stunned(f: &mut Field, kind_id: u8, level: u8, x: i32, y: i32) -> u32 {
     i
 }
 
-/// Expected damage: base x weapon level x MIGHT x field level x cards x effects (no target bonus).
+/// Expected damage: base x weapon level x MIGHT x class level x cards x effects (no target bonus).
 fn expect(f: &Field, id: u16, base: u32) -> u32 {
     let h = &f.heroes()[id as usize];
     let wl = h.sheet.weapon_level(f.field_id());

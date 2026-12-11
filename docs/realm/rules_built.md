@@ -282,3 +282,12 @@ Open: the class XP an hour at 45 to 60 falls by about the kills' 16% to 27%, so 
 balance.md) wants a `balance probe`/`fit` rerun; the draws an outing are far fewer (an opening draw and the elites,
 where a 5-minute outing at 50 used to level 20 to 40 times), which the card-heavy builds feel most.
 
+**Against the job's bar** (build_plan X1: pace per field within 15% of before): met on the five rows from class
+level 10 to 40 (within 11%), missed on the three rows from 45 to 55 (16%, 27% and 19% fewer kills). A larger percent
+a level does not close it: at 55 the damage term is already above the old one (+108% against a time-weighted +95%)
+and she still kills 19% fewer, because the bots pick cards and the old outing drew 20 to 40 of them there. What is
+missing at the top is draws, not damage: it closes with the shrines (job Q1 calls `grant_draw(hero, GRANT_SHRINE)`)
+or a draw rate tuned for THE TOWER and THE WORLD'S EDGE, measured again with `measure pace`. Not done in X1.
+The table is the 27 Nov run; `realm/core` has not changed since except by this job (rebased on main 11 Dec 2026).
+`measure pace` now prints the class-level damage percent in the column that held the field level's.
+

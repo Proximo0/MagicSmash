@@ -14,7 +14,7 @@ const HOOKS: Dictionary = {
 	"melee": ["hit", 0.05],
 	"skill": ["spell", 0.1],
 	"ult": ["crit", 0.3],
-	"level": ["level_up", 0.3],
+	"grant": ["level_up", 0.3],
 	"down": ["hero_death", 0.4],
 	"ally_down": ["hurt", 0.3],
 	"raise": ["bell", 0.3],
@@ -65,7 +65,7 @@ func from_events(ev: PackedInt32Array, me: int) -> void:
 					big = big or (ev[o + 4] & (FieldFx.ELITE | FieldFx.CHAMPION)) != 0
 			FieldFx.EV_GRANT:
 				if mine:
-					hook("level")
+					hook("grant")
 			FieldFx.EV_DOWN:
 				hook("down" if mine else "ally_down")
 			FieldFx.EV_RAISE:

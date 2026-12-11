@@ -343,7 +343,7 @@ fn kite() {
 // ---- pace: kills a class-level hero makes alone in each field
 
 /// One class bot of `class` at `level`, alone in `field` on the ring of her level, for `minutes`: (kills, the
-/// time-weighted damage percent of her field level).
+/// damage percent of the class level the field counts).
 fn pace_run(field: u8, class: u8, level: u8, seed: u64, minutes: u32) -> (u64, u64) {
     let row = &FIELDS[field as usize];
     let span = (row.top - row.bottom).max(1) as i32;
@@ -356,26 +356,23 @@ fn pace_run(field: u8, class: u8, level: u8, seed: u64, minutes: u32) -> (u64, u
     let w = *f.terrain().waystones.iter().min_by_key(|p| (r(p) - ring as f64).abs() as i64).unwrap();
     let id = f.join(&s, &Outing::new(), w.0, w.1);
     let mut bot = bots::Bot::new(id, seed, bots::Plan::alone(ring));
-    let ticks = minutes * 60 * TICK_HZ;
-    let mut dmg = 0u64;
-    for _ in 0..ticks {
+    for _ in 0..minutes * 60 * TICK_HZ {
         let input = bot.act(&f);
         f.step(&[input]);
-        dmg += field_dmg_pct(&f, id);
     }
-    (f.counters().0, dmg / ticks as u64)
+    (f.counters().0, class_dmg_pct(&f, id))
 }
 
-/// The damage percent of the outing (100: there is no field level since 27 Nov; the pre-change run printed
-/// `100 + 4 x (field level - 1)`, at most 260, here, see rules_built.md).
-fn field_dmg_pct(_f: &Field, _id: u16) -> u64 {
-    100
+/// The damage percent of the class level the field counts (rules 2). Before 27 Nov 2026 this column was the
+/// time-weighted `100 + 4 x (field level - 1)` of the outing's field level, at most 260 (rules_built.md).
+fn class_dmg_pct(f: &Field, id: u16) -> u64 {
+    100 + CLASS_LEVEL_DMG_PCT as u64 * (f.heroes()[id as usize].class_level.max(1) as u64 - 1)
 }
 
 fn pace() {
     let seeds = arg(2, 3);
     let minutes = arg(3, 5) as u32;
-    println!("pace: one class bot alone on the ring of her level, {seeds} seeds, {minutes} min; kills/run (field-level dmg %)");
+    println!("pace: one class bot alone on the ring of her level, {seeds} seeds, {minutes} min; kills/run (class-level dmg %)");
     println!("field class-level | KNIGHT MAGE ARCHER PRIEST PALADIN | mean kills");
     let mut jobs = Vec::new();
     for field in 0..6u8 {
