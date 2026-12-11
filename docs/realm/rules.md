@@ -287,7 +287,7 @@ monster walks in (its edge is a wall to monsters and to the flow field; a hero i
 strikes a hero inside it (contact, bolts, lobbed and bursting circles), and a monster found inside walks out.
 The entrance and each intermission have a SHRINE at their centre: a hero up who comes within 28 px of one is given
 one card draw, once a shrine an outing (the touched shrines go with her to another copy of the field). The draw goes
-through the same queue as a level's draw (`grant_draw` in the core). Waystone wards have no shrine.
+through the same queue as a level's draw (`touch_shrines` in the core's `quiet.rs`). Waystone wards have no shrine.
 
 **Level ceiling.** In a field, a hero counts as at most its top level + 2: class level for stat points and skill
 ranks, and gear above the ceiling scales down likewise, so a veteran helps without erasing the field.

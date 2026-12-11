@@ -259,9 +259,11 @@ What is built (rules 4 "Routing", 6 "Terrain", 6.1):
   like those 64 cells behind when no hero is within 64 cells (before, an unreached monster was kept forever: a boss's
   summons piled up while the party rose at the gate).
 - **Shrines**: at the centre of the entrance and each intermission; a hero up within 28 px gets one draw through
-  `Field::grant_draw` (deck.rs: `owed += 1`, then the usual queue), once a shrine an outing: `Hero::shrines` /
-  `Outing::shrines` (a bit each), saved (`STATE_VERSION` 4) and carried on the join record (server `wire.rs`, one
-  byte after `struck_ago`). Another job's level-free draws should call the same `grant_draw`.
+  `Field::touch_shrines` (`quiet.rs`: `owed += 1`, then the deck's usual queue; `deck.rs` is not changed), once a
+  shrine an outing: `Hero::shrines` / `Outing::shrines` (a bit each), saved (`STATE_VERSION` 4) and carried on the
+  join record (server `wire.rs`, one byte after `struck_ago`). Job X1 adds the deck's own
+  `grant_draw(hero, source)` with a shrine source: once both are in, the shrine's draw goes through it, and the
+  second of the two to merge takes `STATE_VERSION` 5 (both go from 3 to 4).
 - **Client**: `world().quiet` (godot `frame.rs`/`lib.rs`: x, y, radius px, shrine or -1 per zone), drawn by
   `field_world.gd` as a pale ring with a shrine stone and flame; fed by one line in `realm_client.gd`.
 - **Fuller fields** (`terrain_gen.rs`): rock outcrops, tree clusters, deep water (`WATER = WALL | MIRE`, drained to
@@ -291,6 +293,6 @@ What is built (rules 4 "Routing", 6 "Terrain", 6.1):
   px, and retreats to the nearest quiet zone under 40%.
 - **Test changed**: `vaults.rs` "the archlich not killed" uses a party of three (four left it at 2% health, and the
   new routing tipped that over).
-- **Open**: the playbot changes are not run here (no Godot on this machine: run `realm/check_client.sh` and a
-  playbot soak); quiet zones are not PvP safe ground (pvp.rs is another job's); a hero resting with no draught and no
+- **Open**: the playbot's delve has had no soak (`realm/check_client.sh` does not run the playbot: a playbot soak
+  on a station is owed); quiet zones are not PvP safe ground (pvp.rs is another job's); a hero resting with no draught and no
   TEMPERANCE only waits 10 s (no field heals by itself); the zones' exact radii and counts are first guesses.

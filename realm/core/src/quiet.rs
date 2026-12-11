@@ -3,8 +3,8 @@
 
 use crate::tables::*;
 use crate::terrain::{Gen, W, cell_xy, idx, inside};
-use crate::util::at_angle;
-use crate::{CELL_SHIFT, CELLS, FIELD, SUB};
+use crate::util::{at_angle, d2};
+use crate::{CELL_SHIFT, CELLS, FIELD, Field, SUB};
 
 /// A quiet zone: its centre (sub units), radius in cells, and its shrine's index (bit in `Hero::shrines`), or
 /// `NO_SHRINE` for a waystone's ward.
@@ -84,4 +84,32 @@ pub(crate) fn place_quiet(g: &mut Gen, gate: (i32, i32), waystones: &[(i32, i32)
         v.push(QuietZone { x, y, r: QUIET_WARD_R, shrine: NO_SHRINE });
     }
     v
+}
+
+impl Field {
+    /// A shrine's draw for hero `i` (rules 5): one more owed, rolled through the queue as any draw is. It lives here,
+    /// beside the shrines, so the deck's own draw sources stay the deck's.
+    fn shrine_draw(&mut self, i: usize) {
+        let h = &mut self.heroes[i];
+        if !h.present {
+            return;
+        }
+        h.owed = h.owed.saturating_add(1);
+        self.fill_offers(i);
+    }
+
+    /// A shrine within `SHRINE_PX` of an up hero in a quiet zone that she has not touched this outing: one draw.
+    pub(crate) fn touch_shrines(&mut self, i: usize) {
+        let h = &self.heroes[i];
+        if !h.alive() || self.terrain.at(h.x, h.y) & QUIET == 0 {
+            return;
+        }
+        let r = (SHRINE_PX * SUB) as i64;
+        let (x, y, done) = (h.x, h.y, h.shrines);
+        let hit = self.terrain.shrines().find(|&(k, (sx, sy))| (k as usize) < SHRINES_MAX && done & (1 << k) == 0 && d2(x, y, sx, sy) <= r * r);
+        if let Some((k, _)) = hit {
+            self.heroes[i].shrines |= 1 << k;
+            self.shrine_draw(i);
+        }
+    }
 }
