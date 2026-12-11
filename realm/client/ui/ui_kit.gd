@@ -195,7 +195,7 @@ static func text(ci: CanvasItem, pos: Vector2, s: String, size: int = 14, col: C
 
 
 ## `s` broken into lines no wider than `width` at a requested size (at spaces; a word wider than a line stands alone).
-static func wrap(s: String, size: int, width: float) -> PackedStringArray:
+static func fit_lines(s: String, size: int, width: float) -> PackedStringArray:
 	var p: Array = pick(size)
 	var f: Font = face(String(p[0]))
 	var fs: int = crisp(String(p[0]), int(p[1]))
@@ -215,7 +215,7 @@ static func wrap(s: String, size: int, width: float) -> PackedStringArray:
 
 ## Wrapped text inside a width; returns the height used.
 static func paragraph(ci: CanvasItem, pos: Vector2, s: String, width: float, size: int = 13, col: Color = BONE_DIM) -> float:
-	var lines: PackedStringArray = wrap(s, size, width)
+	var lines: PackedStringArray = fit_lines(s, size, width)
 	var lh: float = line_height(size)
 	for i in lines.size():
 		text(ci, pos + Vector2(0, i * lh), lines[i], size, col)

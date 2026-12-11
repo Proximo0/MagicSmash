@@ -14,8 +14,6 @@ const PAD: int = 1
 const MAX_FRAMES: int = 256
 ## A shelf of the atlas is at most this wide (a texture is at most 16,384 px a side).
 const ATLAS_W: int = 4096
-## The largest texture side a renderer is promised.
-const MAX_TEXTURE: int = 16384
 ## The item's culling rectangle is not computed from the buffer: cover the whole field and beyond.
 const FIELD_RECT: Rect2 = Rect2(-512, -512, 17408, 17408)
 const SHADER: Shader = preload("res://figures.gdshader")
@@ -92,14 +90,7 @@ func _init(parent: Node, entries: Array[Dictionary], z: int, bob_stills: bool = 
 		var t: Texture2D = e["tex"]
 		cell = cell.max(Vector2i(t.get_width() / int(e["anim"]), t.get_height()))
 		sizes.append(Vector2i(t.get_width(), t.get_height()))
-	# Shelves 4,096 px wide unless that makes the atlas taller than a texture may be (16,384): then wider shelves.
-	# (27 Nov: the bosses' strips made the monsters' atlas 5,506 x 16,789, which no renderer takes: every monster
-	# was drawn as a black box.)
 	var lay: Dictionary = layout(sizes)
-	var shelf_w: int = ATLAS_W
-	while (lay["size"] as Vector2i).y > MAX_TEXTURE and shelf_w < MAX_TEXTURE:
-		shelf_w *= 2
-		lay = layout(sizes, shelf_w)
 	var atlas_size: Vector2i = lay["size"]
 	var places: Array[Vector2i] = []
 	places.assign(lay["at"])

@@ -56,7 +56,7 @@ func _draw() -> void:
 			draw_rect(r, Color(UiKit.GOLD, 0.55 + 0.35 * sin(time * 6.0)), false, 2.0)
 	if toast_until > time and not toast_text.is_empty():
 		# At most TOAST_W wide (the town's buttons stand either side of the top centre), wrapped to more lines.
-		var lines: PackedStringArray = UiKit.wrap(toast_text, 16, TOAST_W)
+		var lines: PackedStringArray = UiKit.fit_lines(toast_text, 16, TOAST_W)
 		var w: float = 0.0
 		for l in lines:
 			w = maxf(w, UiKit.text_width(l, 16))
