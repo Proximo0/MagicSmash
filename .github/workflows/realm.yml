@@ -3,6 +3,10 @@
 # load test for hosting on a Windows PC; `client-windows` exports the Godot client (realm/client) for Windows with
 # the native module inside, an artifact to download and run to see the frame rate on a real card; both run the same bench and the hashes must match (lockstep needs
 # every machine to compute the same field).
+# Linux ships the same four packages as Windows (realm/README.md, "Linux builds"): `linux` packs the server and the host
+# folder, `client-linux` exports the client and the playtest kit. `linux` runs inside the Steam Linux Runtime 3 SDK, so
+# that what it builds starts on glibc 2.31 and newer, and in that runtime's container on Steam. `linux-zig` is its
+# fallback with no container (cargo-zigbuild, the same glibc 2.31): it runs when `linux` fails, or when asked by hand.
 name: realm
 
 on:
@@ -14,6 +18,11 @@ on:
   #   schedule:
   #     - cron: "17 3 * * *"
   workflow_dispatch:
+    inputs:
+      zig:
+        description: "Build the Linux programs with cargo-zigbuild as well (the linux-zig job, the fallback for the sniper container), and ship those"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -74,20 +83,51 @@ jobs:
           echo "realm=$realm" >> "$GITHUB_OUTPUT"
           echo "animator=$animator" >> "$GITHUB_OUTPUT"
 
+  # Runs inside the Steam Linux Runtime 3 ("sniper") SDK image: Debian 11, glibc 2.31. Linked on the runner itself
+  # (Ubuntu 24.04, glibc 2.39) the gateway, the store and realm-ops ask for glibc 2.39 and the server and the module
+  # for 2.34: none of them starts on Debian 11 or in the sniper container a native Linux game on Steam runs in, and
+  # the gateway not on Ubuntu 22.04 or Debian 12 either. Built here, and tested here, they start on all of those
+  # (realm/glibc_check.sh holds each shipped file to 2.31).
   linux:
     needs: [changes]
     if: needs.changes.outputs.realm == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    container: registry.gitlab.steamos.cloud/steamrt/sniper/sdk:latest
+    # 40, not 20: the image is pulled first, and a run with a cold cache (the first ones under the new cache key, and
+    # every toolchain change) builds every crate on top of the 12 minutes a warm run takes.
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      # The version in every Linux artifact's name: client-linux takes it from here, so the two jobs cannot differ.
+      v: ${{ steps.ver.outputs.v }}
+    env:
+      # rustup is not in the SDK image. Its installer, pinned by version and checked against its SHA-256.
+      RUSTUP_VERSION: "1.29.3"
+      RUSTUP_SHA256: "b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55"
     steps:
       - uses: actions/checkout@v4
       - id: ver
-        shell: bash
-        run: echo "v=$(git describe --always --dirty)" >> "$GITHUB_OUTPUT"
+        run: |
+          # The container runs as root and the checkout belongs to the runner's user: git refuses it until told.
+          # Should git not answer in the image at all, the commit's first seven digits are what it prints anyway.
+          git config --global --add safe.directory "$GITHUB_WORKSPACE" || true
+          v=$(git describe --always --dirty) || v="${GITHUB_SHA::7}"
+          echo "v=$v" >> "$GITHUB_OUTPUT"
       - name: Rust ${{ env.RUST_TOOLCHAIN }}
-        run: rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal && rustup default "$RUST_TOOLCHAIN"
+        run: |
+          url="https://static.rust-lang.org/rustup/archive/${RUSTUP_VERSION}/x86_64-unknown-linux-gnu/rustup-init"
+          curl -fsSL -o "$RUNNER_TEMP/rustup-init" "$url" || wget -q -O "$RUNNER_TEMP/rustup-init" "$url"
+          echo "$RUSTUP_SHA256  $RUNNER_TEMP/rustup-init" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/rustup-init"
+          "$RUNNER_TEMP/rustup-init" -y --no-modify-path --profile minimal --default-toolchain "$RUST_TOOLCHAIN"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - uses: Swatinem/rust-cache@v2.7.8
         with:
+          # A cache of its own: one filled on the runner itself holds build scripts and proc macros linked against
+          # glibc 2.39, which do not start in here.
+          key: sniper
           workspaces: |
             realm
             realm/godot
@@ -106,6 +146,33 @@ jobs:
       - name: Bench hash
         working-directory: realm
         run: ./target/release/realm-server $BENCH | grep "^BENCH" | grep -Eo "hash=[0-9a-f]+" > ../hash-linux.txt && cat ../hash-linux.txt
+      - name: Operations rehearsal (backup, wreck, restore, drill, release, rollback)
+        working-directory: realm
+        run: ./target/release/realm-ops rehearse
+      # Each Linux package is one .tar.gz: an artifact is a zip, and upload-artifact's zip drops the run permission of
+      # every program and script in it (its README: tar the files to keep permissions).
+      - name: Gather the server package
+        run: |
+          mkdir -p realm-server-linux
+          cp realm/target/release/realm-server realm/target/release/realm-loadtest realm/target/release/realm-gateway realm/store/target/release/realm-store realm/run_server.sh realm-server-linux/
+          tar -czf realm-server-linux.tar.gz realm-server-linux
+      - name: Gather the host package (scripts, config and releases/V in one folder)
+        run: |
+          cp realm/store/target/release/realm-store realm/target/release/
+          realm/target/release/realm-ops package --bins=realm/target/release --out=realm-host-linux --version="${{ steps.ver.outputs.v }}" --host=realm/ops/host
+          tar -czf realm-host-linux.tar.gz realm-host-linux
+      - name: Every shipped program starts on glibc 2.31
+        run: realm/glibc_check.sh 2.31 realm/godot/target/release/librealm_godot.so realm-server-linux/realm-* realm-host-linux/releases/*/realm-*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: realm-server-linux-${{ steps.ver.outputs.v }}
+          path: realm-server-linux.tar.gz
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: realm-host-linux-${{ steps.ver.outputs.v }}
+          path: realm-host-linux.tar.gz
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: realm-godot-linux-${{ steps.ver.outputs.v }}
@@ -115,6 +182,88 @@ jobs:
         with:
           name: hash-linux
           path: hash-linux.txt
+
+  # The fallback for `linux`, which depends on Valve's registry answering: the same packages built on the runner itself
+  # with cargo-zigbuild (MIT), which links with zig (MIT) against the glibc asked for, 2.31, so it needs no container
+  # (realm/build_old_glibc.sh; both tools pinned by SHA-256 in realm/zigbuild.requirements.txt). It runs when `linux`
+  # failed (the image could not be pulled, or anything in it broke) and when a run by hand ticks `zig`. Its artifacts
+  # carry the names `linux` gives them and replace those, so client-linux and same-hash take them as they come.
+  # The tests run on the runner's own build; the zig-linked server must then reach the bench hash Windows reaches
+  # (same-hash) and the zig-linked realm-ops must pass its rehearsal, and every file is held to glibc 2.31.
+  linux-zig:
+    needs: [changes, linux]
+    if: ${{ always() && needs.changes.outputs.realm == 'true' && (needs.linux.result == 'failure' || inputs.zig == true) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    outputs:
+      v: ${{ steps.ver.outputs.v }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: ver
+        run: echo "v=$(git describe --always --dirty)" >> "$GITHUB_OUTPUT"
+      - name: Rust ${{ env.RUST_TOOLCHAIN }}
+        run: rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal && rustup default "$RUST_TOOLCHAIN"
+      - uses: Swatinem/rust-cache@v2.7.8
+        with:
+          # A cache of its own: this job also holds the zig-linked target folders.
+          key: zig
+          workspaces: |
+            realm
+            realm/godot
+            realm/store
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: cargo-zigbuild and zig (pinned, each wheel checked against its SHA-256)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/zig"
+          "$RUNNER_TEMP/zig/bin/pip" install --quiet --require-hashes --only-binary :all: -r realm/zigbuild.requirements.txt
+          echo "$RUNNER_TEMP/zig/bin" >> "$GITHUB_PATH"
+      - name: realm/check.sh
+        run: realm/check.sh
+      - name: Native module tests
+        working-directory: realm/godot
+        run: cargo test --release -j"$(nproc)"
+      - name: realm/store/check.sh
+        run: realm/store/check.sh
+      - name: Build everything for glibc 2.31 (realm/build_old_glibc.sh)
+        run: realm/build_old_glibc.sh 2.31 "$GITHUB_WORKSPACE/zig-out"
+      - name: Bench hash (the zig-linked server)
+        run: zig-out/realm-server $BENCH | grep "^BENCH" | grep -Eo "hash=[0-9a-f]+" > hash-linux.txt && cat hash-linux.txt
+      - name: Operations rehearsal (the zig-linked realm-ops)
+        run: zig-out/realm-ops rehearse
+      - name: Gather the server package
+        run: |
+          mkdir -p realm-server-linux
+          cp zig-out/realm-server zig-out/realm-loadtest zig-out/realm-gateway zig-out/realm-store realm/run_server.sh realm-server-linux/
+          tar -czf realm-server-linux.tar.gz realm-server-linux
+      - name: Gather the host package (scripts, config and releases/V in one folder)
+        run: |
+          zig-out/realm-ops package --bins=zig-out --out=realm-host-linux --version="${{ steps.ver.outputs.v }}" --host=realm/ops/host
+          tar -czf realm-host-linux.tar.gz realm-host-linux
+      - name: Every shipped program starts on glibc 2.31
+        run: realm/glibc_check.sh 2.31 zig-out/librealm_godot.so realm-server-linux/realm-* realm-host-linux/releases/*/realm-*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: realm-server-linux-${{ steps.ver.outputs.v }}
+          path: realm-server-linux.tar.gz
+          if-no-files-found: error
+          overwrite: true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: realm-host-linux-${{ steps.ver.outputs.v }}
+          path: realm-host-linux.tar.gz
+          if-no-files-found: error
+          overwrite: true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: realm-godot-linux-${{ steps.ver.outputs.v }}
+          path: zig-out/librealm_godot.so
+          if-no-files-found: error
+          overwrite: true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hash-linux
+          path: hash-linux.txt
+          overwrite: true
 
   windows:
     needs: [changes]
@@ -274,6 +423,153 @@ jobs:
           path: build/realm-playtest
           if-no-files-found: error
 
+  # The Linux twin of client-windows: the same two exports with the module the `linux` job built, each packed as one
+  # .tar.gz (see `linux`), then unpacked and started once to prove that the kit a player downloads runs.
+  client-linux:
+    # The container's build, or the zig one when that failed or was asked for (the same artifact names either way).
+    needs: [linux, linux-zig]
+    if: ${{ always() && (needs.linux.result == 'success' || needs.linux-zig.result == 'success') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GODOT_VERSION: "4.7.2"
+      V: ${{ needs.linux-zig.outputs.v || needs.linux.outputs.v }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: realm-godot-linux-${{ env.V }}
+          path: realm/client/bin
+      - name: Godot and its Linux export templates
+        run: |
+          base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
+          curl -fsSL -o godot.zip "$base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q godot.zip && sudo mv "Godot_v${GODOT_VERSION}-stable_linux.x86_64" /usr/local/bin/godot
+          curl -fsSL -o templates.tpz "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          dir="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$dir"
+          unzip -q -j templates.tpz "templates/linux_release.x86_64" "templates/linux_debug.x86_64" -d "$dir"
+      - name: Import and export the client
+        run: |
+          # The first import of a fresh clone does its work and then aborts while quitting: the second is clean.
+          godot --headless --path realm/client --import || true
+          godot --headless --path realm/client --import
+          test -f realm/client/.godot/extension_list.cfg
+          mkdir -p build/realm-client-linux
+          godot --headless --path realm/client --export-release "Linux" ../../build/realm-client-linux/HordeAndHearth.x86_64
+          cp realm/client/bin/librealm_godot.so build/realm-client-linux/
+          ls -l build/realm-client-linux
+      - name: Export the playtest kit (debug build, trusts the LAN server's own certificate; realm/playtest)
+        run: |
+          mkdir -p build/realm-playtest-linux
+          godot --headless --path realm/client --export-debug "Linux" ../../build/realm-playtest-linux/HordeAndHearth.x86_64
+          cp realm/client/bin/librealm_godot.so realm/playtest/play.sh realm/playtest/README.txt build/realm-playtest-linux/
+          ls -l build/realm-playtest-linux
+      - name: Pack both kits, each file held to glibc 2.31
+        run: |
+          realm/glibc_check.sh 2.31 build/realm-*-linux/HordeAndHearth.x86_64 build/realm-*-linux/librealm_godot.so
+          tar -C build -czf build/realm-client-linux.tar.gz realm-client-linux
+          tar -C build -czf build/realm-playtest-linux.tar.gz realm-playtest-linux
+      - name: Smoke (each kit, unpacked as a player gets it, starts headless and loads the native module)
+        run: |
+          for kit in realm-client-linux realm-playtest-linux; do
+            rm -rf smoke && mkdir smoke && tar -xzf "build/$kit.tar.gz" -C smoke
+            code=0
+            timeout 120 "smoke/$kit/HordeAndHearth.x86_64" --headless --quit-after 300 >"$kit.log" 2>&1 || code=$?
+            cat "$kit.log"
+            why=""
+            if [ "$code" != 0 ]; then why="exit code $code (124 is the 120 s limit)"
+            elif ! grep -q "^Initialize godot-rust" "$kit.log"; then why="no godot-rust line: the native module did not load"
+            elif grep -qE "^(SCRIPT )?ERROR: " "$kit.log"; then why="an engine error in the log"
+            fi
+            # The result goes out as an annotation too, so it can be read without the log.
+            if [ -n "$why" ]; then echo "::error title=smoke-$kit::$why"; exit 1; fi
+            echo "::notice title=smoke-$kit::$(grep -m1 "^Initialize godot-rust" "$kit.log")"
+          done
+      # The headless smoke draws nothing. This one does: the release kit plays three seconds of a field on OpenGL under
+      # xvfb (Mesa's software driver, with the texture limit of the Steam Deck and of AMD and Intel graphics) and the
+      # job fails on any "GL ERROR" line: a texture the driver refused, which is how every monster became a black box.
+      - uses: actions/download-artifact@v4
+        with:
+          name: realm-server-linux-${{ env.V }}
+          path: server-kit
+      - name: Smoke on OpenGL (the release kit draws a field against a server; realm/smoke_client.sh)
+        run: |
+          command -v xvfb-run >/dev/null 2>&1 || { sudo apt-get update -q && sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri; }
+          tar -xzf server-kit/realm-server-linux.tar.gz
+          rm -rf smoke && mkdir smoke && tar -xzf build/realm-client-linux.tar.gz -C smoke
+          code=0
+          line=$(realm/smoke_client.sh smoke/realm-client-linux realm-server-linux/realm-server smoke-shots) || code=$?
+          echo "$line"
+          if [ "$code" != 0 ]; then echo "::error title=smoke-opengl::$(echo "$line" | tail -1)"; exit 1; fi
+          echo "::notice title=smoke-opengl::$(echo "$line" | tail -1)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: realm-client-linux-smoke-shots
+          path: smoke-shots
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: realm-client-linux-${{ env.V }}
+          path: build/realm-client-linux.tar.gz
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: realm-playtest-linux-${{ env.V }}
+          path: build/realm-playtest-linux.tar.gz
+          if-no-files-found: error
+
+  # SKETCH, never run (the repository was archived when it was written, 11 Dec 2026): Horde & Hearth as a Flatpak for the
+  # owner's own store, from the kit client-linux has just packed (realm/packaging/flatpak/README.md). It stays in
+  # comment marks until these exist, and it runs by hand only: a signed build is a release, not a check.
+  #   vars.HH_GATEWAY            host:port of the gateway: a name with a certificate from a public authority
+  #   vars.HH_STORE_REPO_URL     the https address the store serves its repo folder at, ending in /
+  #   secrets.HH_STORE_GPG_KEY   an armoured secret key (gpg --armor --export-secret-keys FPR), with no passphrase or
+  #                              with a preset-passphrase step added here; it lives in the repository's secrets only
+  # Safer still: sign on the PC that holds the store's key instead (build_repo.sh there, on the kit this run uploads),
+  # and give CI no key at all.
+  # client-flatpak:
+  #   needs: [linux, client-linux]
+  #   if: github.event_name == 'workflow_dispatch'
+  #   runs-on: ubuntu-24.04
+  #   timeout-minutes: 30
+  #   steps:
+  #     - uses: actions/checkout@v4
+  #     - uses: actions/download-artifact@v4
+  #       with:
+  #         name: realm-client-linux-${{ needs.linux.outputs.v }}
+  #         path: kit
+  #     - name: Flatpak tools
+  #       run: |
+  #         sudo apt-get update -qq
+  #         sudo apt-get install -y --no-install-recommends flatpak flatpak-builder appstream appstream-compose ostree desktop-file-utils elfutils
+  #     - name: The launcher's checks
+  #       run: sh realm/packaging/flatpak/test_launcher.sh
+  #     - name: The signing key, into a keyring of this job alone
+  #       env:
+  #         HH_STORE_GPG_KEY: ${{ secrets.HH_STORE_GPG_KEY }}
+  #       run: |
+  #         export GNUPGHOME="$RUNNER_TEMP/gnupg"
+  #         mkdir -m 700 "$GNUPGHOME"
+  #         printf '%s' "$HH_STORE_GPG_KEY" | gpg --batch --import
+  #         echo "GPG_HOMEDIR=$GNUPGHOME" >> "$GITHUB_ENV"
+  #         echo "GPG_KEY=$(gpg --batch --list-secret-keys --with-colons | awk -F: '/^fpr:/{print $10; exit}')" >> "$GITHUB_ENV"
+  #     - name: Build, sign, write the one-click files
+  #       env:
+  #         GATEWAY: ${{ vars.HH_GATEWAY }}
+  #         REPO_URL: ${{ vars.HH_STORE_REPO_URL }}
+  #         OUT: ${{ github.workspace }}/build/hh-flatpak
+  #       run: |
+  #         sha256sum kit/realm-client-linux.tar.gz
+  #         realm/packaging/flatpak/build_repo.sh kit/realm-client-linux.tar.gz
+  #         tar -C build/hh-flatpak -cf hh-flatpak-site.tar site
+  #     - uses: actions/upload-artifact@v4
+  #       with:
+  #         name: hh-flatpak-site-${{ needs.linux.outputs.v }}
+  #         path: hh-flatpak-site.tar
+  #         if-no-files-found: error
+
   # Licences, advisories, duplicate versions and sources of every crate we depend on (realm/deny.toml): the workspace and the
   # two workspaces of their own (the Godot module and the store). cargo-deny (MIT/Apache) comes as its prebuilt musl binary,
   # pinned by version and checked against the SHA-256 of the archive.
@@ -319,7 +615,8 @@ jobs:
         run: cargo deny --manifest-path store/Cargo.toml check
 
   same-hash:
-    needs: [linux, windows]
+    needs: [linux, linux-zig, windows]
+    if: ${{ always() && needs.windows.result == 'success' && (needs.linux.result == 'success' || needs.linux-zig.result == 'success') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

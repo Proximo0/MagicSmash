@@ -14,6 +14,7 @@ extends RefCounted
 #   homes    H1   0x70..0x73    0x8C        0xA9         (homes/home_wire.gd)
 #   pvp      R3   0x74..0x77    0x8D        0xAA         (reserved)
 #   steam    P1   0x78..0x7B    0x8E        0xAB         (reserved)
+#   debug    D1   0x7C..0x7F    0x8F        0xAC         (this file, T_CHEAT: test servers only)
 # 0x00 and 0xC0..0xEF belong to nobody; 0xF0..0xFF never go on the wire (R_LOST below is the client's own).
 
 # requests
@@ -49,6 +50,14 @@ const T_FUSE := 0x1F
 const T_CARDS := 0x30
 const T_BUY := 0x31
 const T_SELL := 0x32
+# the debug menu's cheats (job D1, realm/gateway/src/debug/): one tag, a kind byte; any server but a test server refuses
+const T_CHEAT := 0x7C
+const R_CHEAT := 0x8F
+const CHEAT_LEVELS := 0
+const CHEAT_COIN := 1
+const CHEAT_GEAR := 2
+const CHEAT_PAGES := 3
+const CHEAT_KIT := 4
 # the social calls (job T1, docs/realm/social.md): tags 0x40.., one reply tag and one push tag
 const T_SOC_TALK := 0x40
 const T_SOC_PARTY_INVITE := 0x41
@@ -191,6 +200,15 @@ static func hero_only(t: int, hero: int) -> Array:
 	var b := _buf()
 	b.put_u64(hero)
 	return [t, b.data_array]
+
+
+## A cheat (`CHEAT_*`) for her hero; GEAR's `arg` is rarity << 8 | how many.
+static func cheat(hero: int, kind: int, arg: int) -> Array:
+	var b := _buf()
+	b.put_u64(hero)
+	b.put_u8(kind)
+	b.put_u32(arg)
+	return [T_CHEAT, b.data_array]
 
 
 static func create_hero(name: String, race: int, cls: int, look: int, self_found: bool) -> Array:
@@ -686,6 +704,9 @@ static func decode(t: int, body: PackedByteArray) -> Dictionary:
 			d["cards"] = cards
 		R_SOCIAL:
 			_social_reply(b, d)
+		R_CHEAT:
+			d["kind"] = b.get_u8()
+			d["text"] = get_str(b)
 		HomeWire.R_HOME, HomeWire.P_HOME:
 			HomeWire.decode_body(b, d)
 		EconWire.R_ECON, EconWire.P_ECON:

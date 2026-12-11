@@ -49,9 +49,8 @@ pub struct Hero {
     pub stats: [u16; 6],
     pub health: u32,
     pub max_health: u32,
-    /// Field level and XP (one outing).
-    pub level: u16,
-    pub xp: u32,
+    /// Class XP credited this outing (rules 2; the server books it from `Event::Xp`, this is for the HUD).
+    pub class_xp: u32,
     pub copies: [u8; NCARDS + 1],
     pub offers: Vec<[u8; DRAW_MAX as usize]>,
     pub owed: u16,
@@ -94,6 +93,8 @@ pub struct Hero {
     /// half the damage taken, never while she stands still.
     pub tide_contrib: u32,
     pub boss_contrib: u32,
+    /// Shrines touched this outing (rules 6, quiet zones): bit k is the shrine of index k.
+    pub shrines: u8,
     /// A wailer was near at the end of the last tick.
     pub wailed: bool,
     // ---- this tick only (output; not saved)
@@ -118,8 +119,7 @@ impl Default for Hero {
             stats: [0; 6],
             health: 0,
             max_health: 0,
-            level: 1,
-            xp: 0,
+            class_xp: 0,
             copies: [0; NCARDS + 1],
             offers: Vec::new(),
             owed: 0,
@@ -150,6 +150,7 @@ impl Default for Hero {
             idle: 0,
             tide_contrib: 0,
             boss_contrib: 0,
+            shrines: 0,
             wailed: false,
             hurt: false,
             fired: false,
@@ -231,8 +232,6 @@ impl Hero {
             race: sheet.race % RACES.len() as u8,
             class_level: sheet.counted_level_top(top),
             stats: sheet.stats_top(top),
-            level: outing.level.max(1),
-            xp: outing.xp,
             copies: outing.copies,
             offers: outing.offers.clone(),
             owed: outing.owed,
@@ -246,6 +245,7 @@ impl Hero {
             marked: outing.marked,
             tide_contrib: outing.tide_contrib,
             boss_contrib: outing.boss_contrib,
+            shrines: outing.shrines,
             ..Hero::default()
         };
         if h.class_level < SKILL1_LEVEL {
@@ -269,8 +269,6 @@ impl Hero {
     pub fn outing(&self, tick: u32) -> Outing {
         Outing {
             health: Some(self.health.max(1)),
-            level: self.level,
-            xp: self.xp,
             copies: self.copies,
             offers: self.offers.clone(),
             owed: self.owed,
@@ -286,6 +284,7 @@ impl Hero {
             struck_ago: if self.last_struck == NEVER { NEVER } else { tick.saturating_sub(self.last_struck) },
             tide_contrib: self.tide_contrib,
             boss_contrib: self.boss_contrib,
+            shrines: self.shrines,
         }
     }
 

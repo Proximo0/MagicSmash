@@ -6,7 +6,7 @@ use crate::attack::{Hit, Strikes};
 use crate::events::Event;
 use crate::hero::rise_up;
 use crate::mods::{CARD_KNIGHT_OF_WANDS, POWER_ONE};
-use crate::monster::{AURA_MEND, AURA_WAIL, BOSS, clutch_offset};
+use crate::monster::{AURA_MEND, AURA_WAIL, BOSS, CHAMPION, ELITE, clutch_offset};
 use crate::tables::*;
 use crate::util::{d2, grid_box, par_ranges, pct};
 use crate::{Drop, Field, PCELL_SHIFT, PCELLS_W, SUB, Shot, cell_of};
@@ -128,7 +128,7 @@ impl Field {
         for (i, tx, ty) in s.pulls {
             let i = i as usize;
             if self.m.hp[i] > 0 && !self.m.immovable(i) {
-                let (x, y) = self.terrain.slide(self.m.x[i], self.m.y[i], tx, ty);
+                let (x, y) = self.terrain.mslide(self.m.x[i], self.m.y[i], tx, ty);
                 self.m.x[i] = x;
                 self.m.y[i] = y;
             }
@@ -167,7 +167,7 @@ impl Field {
                 let (x, y) = (m.x[i], m.y[i]);
                 let dl = crate::util::isqrt(d2(x, y, hit.sx, hit.sy)).max(1);
                 let (nx, ny) = (x + ((x - hit.sx) as i64 * hit.push as i64 / dl) as i32, y + ((y - hit.sy) as i64 * hit.push as i64 / dl) as i32);
-                let (nx, ny) = self.terrain.slide(x, y, nx, ny);
+                let (nx, ny) = self.terrain.mslide(x, y, nx, ny);
                 m.x[i] = nx;
                 m.y[i] = ny;
             }
@@ -275,13 +275,11 @@ impl Field {
     /// Damage to a hero (contact, shots, bursts; later, marked heroes' blows): reductions, unhurt,
     /// cannot fall, DOWNED and TEN OF SWORDS. Returns the damage taken.
     pub(crate) fn hurt_hero(&mut self, i: usize, raw: u32, killed: &mut Vec<(u32, u16)>) -> u32 {
-        let tick = self.tick;
         let m = self.mods[i];
         let h = &mut self.heroes[i];
         if !h.alive() || raw == 0 {
             return 0;
         }
-        h.active = tick;
         h.hurt = true;
         if m.unhurt {
             return 0;
@@ -353,13 +351,21 @@ impl Field {
                 let q = q as usize;
                 let m = self.mods[q];
                 let gain = pct(xp, m.xp_pct as i64);
-                self.gain_field_xp(q, gain);
                 let h = &mut self.heroes[q];
-                if level as u32 + CLASS_XP_LEVELS_BELOW as u32 >= h.sheet.class_level as u32 {
-                    self.cxp[q] += pct(gain, RACES[h.race as usize].class_xp_pct as i64);
+                // Standing still a minute pays nothing (job F2); the level gap slopes the rest.
+                let paid = h.idle < IDLE_PAY_TICKS;
+                let gap = class_xp_gap_pct(level, h.sheet.class_level);
+                if paid && gap > 0 {
+                    let c = pct(pct(gain, RACES[h.race as usize].class_xp_pct as i64), gap as i64);
+                    self.cxp[q] += c;
+                    h.class_xp = h.class_xp.saturating_add(c);
                 }
-                if flags & BOSS == 0 {
+                if paid && flags & BOSS == 0 {
                     h.coin = h.coin.saturating_add(pct(xp, m.coin_pct as i64));
+                }
+                // An ELITE, CHAMPION or boss shared in pays a draw (rules 5).
+                if flags & (ELITE | CHAMPION | BOSS) != 0 {
+                    self.grant_draw(q, GRANT_KILL);
                 }
             }
             if let Some(h) = self.heroes.get_mut(killer as usize) {
@@ -398,7 +404,7 @@ impl Field {
                 for c in 0..SPLIT_INTO as i32 {
                     let Some(slot) = self.free.pop() else { break };
                     let (ox, oy) = clutch_offset(c + 1);
-                    let (cx, cy) = self.terrain.slide(x, y, x + ox * crate::monster::SPLIT_PX * SUB, y + oy * crate::monster::SPLIT_PX * SUB);
+                    let (cx, cy) = self.terrain.mslide(x, y, x + ox * crate::monster::SPLIT_PX * SUB, y + oy * crate::monster::SPLIT_PX * SUB);
                     self.birth(slot as usize, KINDS[kind as usize].split, level, 0, cx, cy);
                     self.spawned.push(slot);
                 }

@@ -570,6 +570,21 @@ func _run() -> void:
 	await _shot("19_settings_in_town")
 	await _press("resume")
 	await _frames(2)
+	# The debug menu (job D1): F10 in a test build; this gateway runs --dev-grant, so the server serves the cheat.
+	var f10 := InputEventKey.new()
+	f10.pressed = true
+	f10.keycode = KEY_F10
+	f10.physical_keycode = KEY_F10
+	town.on_key(f10)
+	await _frames(3)
+	_check(_shell.panel_of("DebugPanel") != null, "F10 opens the debug menu in a test build")
+	var coin_before: int = _shell.coin()
+	await _press("c10k")
+	_check(await _until(func() -> bool: return _shell.coin() == coin_before + 10000), "the debug menu's coin cheat is served by a test server")
+	await _frames(3)
+	await _shot("19b_debug")
+	await _press("close")
+	await _frames(2)
 
 	# The field gate.
 	await town.open_station("gate")

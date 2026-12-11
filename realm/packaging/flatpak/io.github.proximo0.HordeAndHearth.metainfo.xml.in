@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The store listing. build_repo.sh fills the @...@ fields (VERSION, DATE, HOMEPAGE, SCREENSHOT_URL) and
+     checks the result with `appstreamcli validate`. The age rating and the wording are first drafts for the
+     owner to confirm (README.md, "For Curtis to confirm"). -->
+<component type="desktop-application">
+  <id>io.github.proximo0.HordeAndHearth</id>
+  <name>Horde &amp; Hearth</name>
+  <summary>Fight the undead horde together online</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>LicenseRef-proprietary</project_license>
+  <developer id="io.github.proximo0">
+    <name>Proximo0</name>
+  </developer>
+  <description>
+    <p>
+      Keep the fire lit, and the dead outside. Horde &amp; Hearth is an online action role-playing game: make a
+      hero, meet the others in the town, then walk out of the gate into fields where the dead come by the thousand.
+    </p>
+    <ul>
+      <li>Four peoples and five classes: knight, mage, archer, priest and paladin</li>
+      <li>A shared town with chat, parties, guilds, a bank, mail and a home of your own</li>
+      <li>Fields full of monsters and bosses, fought side by side with the players around you</li>
+      <li>Duels in the training yard</li>
+    </ul>
+    <p>
+      This is an early private test. It is played online only, on the developer's own server, and your account
+      there is the name you spell at the door: there is no password yet, so play with people you trust.
+    </p>
+    <p>
+      Made with generative AI: nearly all of the code and the pictures were written or drawn with AI tools,
+      directed and checked by the developer.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.proximo0.HordeAndHearth.desktop</launchable>
+  <url type="homepage">@HOMEPAGE@</url>
+  <screenshots>
+    <screenshot type="default">
+      <caption>The title, the door, the hero builder and the town plaza</caption>
+      <image type="source" width="1920" height="1080">@SCREENSHOT_URL@</image>
+    </screenshot>
+  </screenshots>
+  <branding>
+    <color type="primary" scheme_preference="light">#d9ad4d</color>
+    <color type="primary" scheme_preference="dark">#4a1210</color>
+  </branding>
+  <categories>
+    <category>Game</category>
+    <category>RolePlaying</category>
+    <category>ActionGame</category>
+  </categories>
+  <keywords>
+    <keyword>online</keyword>
+    <keyword>multiplayer</keyword>
+    <keyword>rpg</keyword>
+    <keyword>horde</keyword>
+    <keyword>undead</keyword>
+    <keyword>guild</keyword>
+  </keywords>
+  <requires>
+    <internet>always</internet>
+  </requires>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+  </supports>
+  <provides>
+    <binary>horde-and-hearth</binary>
+  </provides>
+  <content_rating type="oars-1.1">
+    <content_attribute id="violence-fantasy">moderate</content_attribute>
+    <content_attribute id="violence-desecration">mild</content_attribute>
+    <content_attribute id="social-chat">intense</content_attribute>
+  </content_rating>
+  <releases>
+    <release version="@VERSION@" date="@DATE@" type="development">
+      <description>
+        <p>First private release: the Linux client, as an app in the store.</p>
+      </description>
+    </release>
+  </releases>
+  <custom>
+    <value key="GenerativeAI::disclosure">Nearly all code and art made with generative AI tools, directed and checked by the developer.</value>
+  </custom>
+</component>

@@ -161,3 +161,51 @@ and the window stays open when it stops. Extra flags pass through (`run_server.b
   the forward keeps pointing at it. A connection through a carrier-grade NAT (some mobile and fibre
   providers) cannot be forwarded; then a rented server is the way.
 - Only UDP 7777 is used; nothing else needs opening. Change it with `--port=P` (and forward that instead).
+
+## Linux builds
+
+The same CI run builds Horde & Hearth for Linux (x86_64): four artifacts beside the Windows ones. Each holds one
+`.tar.gz`, because an artifact is a zip and that zip drops the run permission. Unzip it, then `tar -xzf` the file inside.
+
+| artifact | inside |
+|---|---|
+| `realm-client-linux-<ver>` | the release client: `HordeAndHearth.x86_64` (the game's files are inside it) and the native module `librealm_godot.so`, which stays beside it |
+| `realm-playtest-linux-<ver>` | the debug client with `play.sh` and `README.txt` (`realm/playtest`): `./play.sh` finds the home server and starts the game, as `Play.cmd` does on Windows |
+| `realm-server-linux-<ver>` | `realm-server`, `realm-loadtest`, `realm-gateway`, `realm-store` and `run_server.sh`, which is `run_server.bat` for Linux (`./run_server.sh --bots=500 --threads=4`) |
+| `realm-host-linux-<ver>` | the host folder `realm-ops package` makes (`docs/realm/ops.md`): `start.sh`, `ops.sh`, `realm.service`, `ops.conf`, `releases/<ver>/` |
+
+- **Where they run**: on glibc 2.31 and newer (Debian 11, Ubuntu 20.04 and anything later) and inside the Steam Linux
+  Runtime 3 ("sniper"), the container a native Linux game on Steam runs in when it asks for it. The `linux` job builds
+  and tests inside that runtime's SDK image (`registry.gitlab.steamos.cloud/steamrt/sniper/sdk`, Debian 11). Built on
+  the runner itself (Ubuntu 24.04) the gateway, the store and `realm-ops` ask for glibc 2.39 and the server and the
+  module for 2.34, and a program does not start on an older glibc than it asks for.
+- **`./glibc_check.sh 2.31 FILE...`** names each program that asks for a newer glibc than the limit, and fails if there
+  is one. CI holds every file it ships to 2.31 (Godot's own export template asks for 2.28).
+- **Without the container** (`./build_old_glibc.sh [2.31] [OUT_DIR]`): the same floor on any Linux PC, and CI's
+  fallback. cargo-zigbuild (MIT) links with zig (MIT), which carries every glibc's symbol versions and links against
+  the one asked for (`--target x86_64-unknown-linux-gnu.2.31`). Both come pinned by SHA-256:
+  `python3 -m venv ~/zig && ~/zig/bin/pip install --require-hashes --only-binary :all: -r zigbuild.requirements.txt`,
+  then `PATH=~/zig/bin:$PATH ./build_old_glibc.sh`. It builds the three workspaces, copies the module and every
+  program to OUT_DIR (default `../build/realm-linux-glibc2.31`), holds each to the floor and prints one
+  `REALM_OLD_GLIBC ok ...` line. CI's `linux-zig` job runs it when `linux` fails (Valve's registry not answering, or
+  anything else) and when a run by hand ticks `zig`; it uploads the same artifact names, so `client-linux` and
+  `same-hash` go on. Measured 11 Dec 2026 on Ubuntu 24.04: every file asks for glibc 2.30 at most (the plain build:
+  2.34 to 2.39), the zig-linked server ends the bench on the plain build's hash, `realm-ops rehearse` passes, and the
+  release client drew a field with the zig-linked module and server (`smoke_client.sh`).
+- **Proof in CI** (`client-linux`): each client kit is unpacked as a player gets it and started with
+  `--headless --quit-after 300`. The job fails unless the module's line `Initialize godot-rust` is printed and no
+  engine error is. Then the release kit draws: `./smoke_client.sh CLIENT_DIR SERVER [SHOTS_DIR]` plays three seconds
+  of a field against a `realm-server` on OpenGL (under `xvfb-run` when there is no display) with `--verbose`, and
+  fails on any `GL ERROR` line (a texture the graphics driver refused: the monster atlas that drew black boxes),
+  shader error or script error. One `REALM_SMOKE ok ...` line; the screenshots are the artifact
+  `realm-client-linux-smoke-shots`.
+- **By hand**: with the module in `client/bin/`, the project imported (`./check_client.sh` does both) and Godot's Linux
+  export templates installed, `mkdir -p ../build/realm-client-linux`, then
+  `godot --headless --path client --export-release "Linux" ../../build/realm-client-linux/HordeAndHearth.x86_64`
+  (the "Linux" preset in `client/export_presets.cfg`; `--export-debug` makes the playtest build, the only one that
+  honours `--dev-cert`). Godot copies the module beside the program.
+- **As an app for the owner's own store** (a signed Flatpak repository; asked for on 11 Dec 2026): `packaging/flatpak/`.
+  `build_repo.sh` turns the client kit into a signed repository and the one-click install files; its `README.md`
+  says how a store build reaches the server and what is still unchecked.
+- **Hosting on a Linux PC**: the Windows notes above hold (players' addresses, UDP 7777 forwarded on the router).
+  `hostname -I` shows this PC's local address; where `ufw` is on, `sudo ufw allow 7777/udp`.

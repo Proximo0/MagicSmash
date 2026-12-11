@@ -20,7 +20,7 @@ in CAPITALS are on-screen names. The town, the bank, trade, the market, guilds a
 2. **One simulation.** `realm/core` is whole numbers only: no clock, no floats, no containers with random order, no
    thread-dependent result. The server, the client, the bots and the tests run the same code; a field's hash after
    tick N is the same everywhere.
-3. **What is public is simulated; what is secret is not.** Movement, fights, health, field levels, card draws,
+3. **What is public is simulated; what is secret is not.** Movement, fights, health, class XP, card draws,
    coin, tides and bosses are in the simulation, so every client computes them. Item drops are rolled by the
    server from a stream no client holds and are sent only to their owner.
 4. **Nothing kept is decided by a client.** The saved hero, the bag and the bank change only on the server, from
@@ -43,8 +43,8 @@ in CAPITALS are on-screen names. The town, the bank, trade, the market, guilds a
 The server keeps a hero's sheet and turns it into the numbers the field needs when she enters (`Sheet`, passed to
 `Field::join`; built by the gateway's `sheet_of` for every field, vault, duel and home, its gear the loot crate's
 `gear_stats`: item lines raised 3% a smith step, plus the runes and monster cards in their sockets): class, job, race, class level, the six stats after race, points, gear, cards and runes, the deck
-(card ids), the belt (three potion ids with counts), the look. The field keeps what lasts one outing: health, field
-level and XP, drawn cards, the haul's coin, cooldowns, effects. `join` also takes that outing state, so a hero moved
+(card ids), the belt (three potion ids with counts), the look, and her class XP in all (for the HUD's bar). The
+field keeps what lasts one outing: health, drawn cards and the draw queue, the haul's coin, cooldowns, effects. `join` also takes that outing state, so a hero moved
 between two copies of a field (section 11) arrives as she left.
 
 **Six stats.** One point is: MIGHT +2% damage; FOCUS +1% attack speed; SWIFT +1% move speed (cap +40%); VIGOR +2%
@@ -53,14 +53,20 @@ health; WARD 1% less damage taken (cap 60%); FORTUNE +3% coin and +1 luck (secti
 **Races.** HUMAN +1 to all six, +5% class XP. ELF SWIFT +4, FOCUS +3. DWARF VIGOR +4, WARD +3, pushed half as far.
 ORC MIGHT +5, VIGOR +2, +10% damage under 30% health.
 
-**Class level** (kept for good): 1 to 60. Class XP is the field XP a hero earns, counted by the server as it is
-earned and never lost. XP to the next level is a table; targets to tune with bots: level 10 after about 25
-minutes of field play, 20 after 4 hours, 40 after 25 hours, 60 after 80 hours. Each level pays one stat point.
+**Class level** (kept for good): 1 to 60, the only level a hero has: Horde & Hearth is an MMO first, with the
+survivor horde and the deck as its survivor elements. There is no field level and no field XP (removed 27 Nov
+2026). XP to the next level is a table; targets to tune with bots: level 10 after about 25 minutes of field play,
+20 after 4 hours, 40 after 25 hours, 60 after 80 hours. Each level pays one stat point, and each class level the
+field counts (its ceiling, the field's top level + 2) adds 2% damage (+118% at 60).
 
-**Field level** (one outing): starts at 1 on entering a field or a vault and is gone on leaving it. XP to the next:
-`50 x level`. Each field level adds 4% damage (cap +160% at 41) and queues one **draw** (section 5). XP for a kill
-is shared in full by every living hero within 200 px who is **active** (dealt damage, healed or was hit in the last
-10 seconds). A monster more than 10 levels below a hero's class level pays her no class XP.
+**Class XP from kills.** A kill pays its XP (by kind and level, x `FIELD_KILL_XP_PCT` of its field: THE TOWER 800%,
+the rest 100%) x the hero's class XP percent (THE HERMIT, SCHOLAR'S INK) x her race's (HUMAN 105%) as class XP,
+counted by the server as it is earned (event XP) and never lost. It is shared in full by every living hero within
+200 px who is **active** (dealt damage or healed in the last 10 seconds; being hit does not count). The level gap
+slopes it: a monster up to 2 levels below her class level pays in full, each level lower pays less on a straight
+line, and one 8 or more below pays nothing; a monster above her pays 5% more a level, to +25%. A hero who has not
+moved for a minute earns no class XP and no coin from kills: standing at an entrance while the weapon fires by
+itself is not play (job F2).
 
 ## 3. Classes, skills and jobs
 
@@ -106,7 +112,7 @@ damage taken in percent, unhurt, cannot fall. Monster effects are three small ti
 | TEMPLAR (paladin) | tank | his aura's 8% becomes 14% and reaches 140 px | MARTYR: for 8 s allies within 200 px cannot fall below 1 health (120 s) |
 | CRUSADER (paladin) | damage | +2% damage per ally within 100 px, at most 20% | CRUSADE: 10 s in which SMITE strikes three targets and he moves 30% faster (90 s) |
 
-Damage dealt = weapon damage x (100 + 2 x MIGHT)% x field level bonus x cards x effects. Group effects (auras,
+Damage dealt = weapon damage x (100 + 2 x MIGHT)% x (100 + 2 x (class level - 1))% x cards x effects. Group effects (auras,
 BENEDICTION, THE SUN) do not stack with themselves: the strongest counts.
 
 **Threat.** Monsters follow one flow field toward the heroes (as in the crowd test). A hero's cell is seeded with a
@@ -145,7 +151,15 @@ tuning gate that keeps 60 levels honest: a hero of the monster's level, in gear 
   damage x2, XP x20, always an item roll for every credited hero, announced to heroes within 600 px.
 - Density. A field's target count = `min(cap, 400 + sum over heroes of ring weight)`, ring weight 12 at the edge,
   20 in the middle, 32 at the heart; cap 20,000 (50,000 proven). Monsters are born 400 to 700 px from a hero
-  (250 to 450 in the dark), never on a wall, and one that has had no hero within 64 cells is recycled.
+  (250 to 450 in the dark), never on a wall or in a QUIET zone (6.1), and one that has had no hero within 64 cells
+  is recycled.
+- Routing. Monsters walk the flow field, which treats walls and quiet zones as closed and never cuts a corner. A
+  monster steps only to a neighbouring cell that is no farther along the flow (a crowd in a corridor waits its turn
+  instead of swaying back), it goes straight at a hero within two cells only when no wall stands on the line, and
+  its centre keeps 8 px (its body) from every closed cell beside it, so a horde streams through a passage one cell
+  wide and round its corners without rubbing into the walls. A monster that finds itself in a quiet zone walks
+  straight out from its centre (at least 6 px a tick); hero pushes and pulls and splitters' children never put one
+  in.
 
 **The kinds** (speed px/s, health, damage, XP at level 1). THE TOWER's eight are drawn with the pictures Curtis has
 made; every other kind has a flat stand-in until its picture arrives.
@@ -195,7 +209,16 @@ made; every other kind has a flat stand-in until its picture arrives.
 | World's Edge | flesh choir | wailer, drainer | 35 | 110 | 8 | 5 |
 | World's Edge | the unmade | brute, splitter into ash legionaries | 22 | 260 | 14 | 8 |
 
-## 5. Field levels and the deck
+## 5. The deck and its draws
+
+The deck is the survivor element of an outing: picked cards last until she leaves. A hero is granted one **draw**
+(event GRANT, then DRAW while the queue has room) for each of:
+- **Entering** a field or a vault (or any place) with a fresh outing: her opening draw. A hero moved between two
+  copies of a field (section 11) brings her draws and gets none.
+- **An ELITE, CHAMPION or boss kill she shares in**: the class XP share rule of section 2 (living, within 200 px,
+  active), whether or not the kill pays her class XP.
+- **A shrine she touches**, once per shrine per outing (the shrines, quiet places in each field, are their own
+  job; the core's `Field::grant_draw(hero, GRANT_SHRINE)` is the hook).
 
 A draw offers three cards (the MAGE four) from the hero's deck, never one already at five copies, chosen with the
 field's seed, the hero's id and her draw count. Draws queue (at most 9); the hero picks with byte 1 while she
@@ -214,7 +237,7 @@ cards she owns. A NOVICE owns the first 12; each even class level to 24 adds one
 | 7 | THE STAR | +10% weapon reach |
 | 8 | THE HIGH PRIESTESS | skill cooldowns 8% shorter |
 | 9 | WHEEL OF FORTUNE | +10% coin |
-| 10 | THE HERMIT | +8% field XP |
+| 10 | THE HERMIT | +8% class XP |
 | 11 | THE HIEROPHANT | takes 5% less damage |
 | 12 | JUSTICE | returns 20% of contact damage to the attacker |
 | 13 | THE TOWER | every 5th attack hits twice |
@@ -254,9 +277,32 @@ one on the heart's rim. Six WAR ALTAR sites in the middle ring. Sites are a tabl
 | THE TOWER | 40 to 50 | ruined halls, libraries | rooms and corridors, doors 6 cells wide | THE CHANDELIER and THE GHOSTWRITER, in turn |
 | THE WORLD'S EDGE | 50 to 60 | ash, broken ground over a void | islands joined by bridges 8 cells wide; all terrain rules at once | THE UNMADE KING |
 
-**Terrain** is one byte a cell: WALL (nobody passes, bolts stop), MIRE, ROAD, DARK. A field's map is made from its
-seed by a generator per terrain rule, then checked: every site reachable from the gate, no passage under 6 cells.
-The flow field treats walls as closed. The map is part of the field's state hash.
+**Terrain** is one byte a cell: WALL (nobody passes, bolts stop), MIRE, ROAD, DARK, QUIET (6.1). Deep WATER is a
+wall with the mire bit (it blocks like rock and is drawn as water). A field's map is made from its seed by a
+generator per terrain rule, then checked: every site and quiet zone reachable from the gate, no passage under 6
+cells, and ground nobody can reach from the gate is made wall, so every walkable cell is reachable. Every generator
+lays blocking ground as well as its own rule, keeping 14 cells from the sites, in the field's own character: THE
+FOOL'S ROAD field walls with gates between the farms, rock outcrops, copses and ponds (no mire); THE HANGED WOOD
+thickets, black pools and fallen trunks that pinch its paths; THE MOON MARSH deep pools ringed with mire, with
+causeways between, and reed thickets; THE HERMIT'S PEAKS crags and spurs off the ridges that make corridors; THE
+TOWER pillars and rows of library shelves in its rooms; THE WORLD'S EDGE rock spires on its islands. Every wall run
+has gaps of 6 to 9 cells: the tight passages between open ground. The flow field treats walls and quiet zones as
+closed. The map is part of the field's state hash.
+
+### 6.1 Quiet zones and shrines
+
+Every field has QUIET zones, placed by its map generator from the seed (so every client agrees) and drawn on the map:
+- the ENTRANCE, 10 cells round a point 6 cells north of the gate (the gate is inside it);
+- 3 to 5 INTERMISSIONS, 8 cells in radius, spread evenly in depth from 6,400 px to 2,900 px from the heart; the
+  first within 30 degrees of the line from the gate to the heart, each next within 30 degrees of the one before and
+  within 70 of that line, at least 30 cells from the sites and from each other: a winding way from the gate inward;
+- a WARD of 4 cells round every waystone, so banking is done on quiet ground.
+Each zone is cleared of walls 6 cells beyond its edge, so monsters walk round it. Inside a zone nothing is born, no
+monster walks in (its edge is a wall to monsters and to the flow field; a hero inside is not chased), no monster
+strikes a hero inside it (contact, bolts, lobbed and bursting circles), and a monster found inside walks out.
+The entrance and each intermission have a SHRINE at their centre: a hero up who comes within 28 px of one is given
+one card draw, once a shrine an outing (the touched shrines go with her to another copy of the field). The draw goes
+through the same queue as a level's draw (`touch_shrines` in the core's `quiet.rs`). Waystone wards have no shrine.
 
 **Level ceiling.** In a field, a hero counts as at most its top level + 2: class level for stat points and skill
 ranks, and gear above the ceiling scales down likewise, so a veteran helps without erasing the field.
@@ -272,7 +318,7 @@ ranks, and gear above the ceiling scales down likewise, so a veteran helps witho
 - **Downed.** At 0 health a hero is DOWNED for 15 seconds: she cannot act and monsters ignore her. An ally standing
   within 40 px for 2 seconds (a PRIEST 1 second), or SANCTUARY, raises her with 30% health and 2 seconds unhurt.
 - **Fallen.** Not raised in time, she loses half her haul's coin (rounded down) and half her haul's items (the
-  server picks which), and wakes at her waystone, or the gate, with full health and her field level.
+  server picks which), and wakes at her waystone, or the gate, with full health and her picked cards.
 - **Potions** (belt of three slots, filled from the bag when entering; charges leave the bag as they are drunk):
 
 | Potion | Effect | Charges carried | Rest between uses |
@@ -280,7 +326,7 @@ ranks, and gear above the ceiling scales down likewise, so a veteran helps witho
 | HEALING DRAUGHT | restores 35% | 3 | 10 s |
 | VEIL OF ASH | unhurt for 3 s | 2 | 30 s |
 | WHETSTONE OIL | +20% damage for 30 s | 2 | 30 s |
-| SCHOLAR'S INK | +50% field XP for 2 minutes | 1 | none |
+| SCHOLAR'S INK | +50% class XP for 2 minutes | 1 | none |
 | GAMBLER'S COIN | +20 luck for 2 minutes | 1 | none |
 | PHOENIX ASH | not drunk: when she would be FALLEN she rises instead with 30% health | 1 | once an outing |
 
@@ -350,8 +396,8 @@ ranks, and gear above the ceiling scales down likewise, so a veteran helps witho
 A vault is the Four of Wands run for a party of up to eight, on the same core with a `Vault` row instead of a
 field's: an arena of 2,048 px, 15 minutes, a timeline of what is born each minute, an act boss at minutes 5 and 10
 and THE ARCHLICH at 15. Entering costs the party leader a VAULT KEY. Five vaults by level (20, 30, 40, 50, 60), each
-with SEALS I to VIII: every seal adds 25% monster health and damage and one more reward roll. Heroes enter at
-field level 1 with their decks. There are no waystones: the downed are raised or the party fails when all eight are
+with SEALS I to VIII: every seal adds 25% monster health and damage and one more reward roll. Heroes enter with
+their decks and an opening draw. There are no waystones: the downed are raised or the party fails when all eight are
 down. A win pays each hero a VAULT CHEST (rolls starting at RARE, the Archlich's card roll, a trophy roll); a loss
 pays coin for the minutes survived. The class trial is a vault row for one hero.
 
@@ -364,7 +410,7 @@ are per field, not per copy, so every copy surges together.
 
 ## 12. Events (output of a tick, in order)
 
-`LEVEL(hero, field level)`, `DRAW(hero, cards)`, `PICK(hero, card, copies)`, `SKILL(hero, which)`, `POTION(hero,
+`GRANT(hero, source: enter, kill, shrine)`, `DRAW(hero, cards)`, `PICK(hero, card, copies)`, `SKILL(hero, which)`, `POTION(hero,
 slot, left)`, `DOWN(hero)`, `RAISE(hero, by)`, `FALLEN(hero, coin lost)`, `BANK(hero, coin, waystone)`,
 `LEAVE(hero)`, `KILL(kind, level, flags, x, y, credited heroes)`, `XP(hero, amount)` summed per tick, `TIDE(state)`,
 `ALTAR(index, state)`, `BOSS(which, state, health)`, `REWARD(kind, heroes past the floor, their contributions)`,

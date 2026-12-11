@@ -138,6 +138,8 @@ func show_base(s: UiScreen, name: String) -> UiScreen:
 		base.queue_free()
 	base = s
 	base_name = name
+	# The town has its own music; every screen before it shares the title's.
+	Music.play("town" if name == "town" else "title")
 	s.shell = self
 	layer.add_child(s)
 	screen_changed.emit(name)
@@ -211,6 +213,8 @@ static func error_text(r: Dictionary) -> String:
 				return "THAT BANK TAB IS NOT YET YOURS"
 			return "NO ROOM: " + m
 		GwWire.E_REFUSED:
+			if m.contains("CHEAT"):
+				return m
 			return "THE REALM FORBIDS IT: A SELF-FOUND OR LOCKED HERO MAY NOT TRADE"
 		GwWire.E_NOT_YOURS:
 			return "THAT IS NOT YOURS TO GIVE"

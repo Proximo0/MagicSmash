@@ -25,3 +25,5 @@ tools/music/out/candidates/
 *.dev-key.pem
 *.dev-cert.pem
 *.dev-cert.names
+# flatpak-builder state (realm/packaging/flatpak), when it is run by hand in the checkout
+.flatpak-builder/

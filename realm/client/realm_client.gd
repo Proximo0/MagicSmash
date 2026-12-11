@@ -194,6 +194,9 @@ func _ready() -> void:
 	_sound.muted = _mute
 	if _mute and Sfx.inst != null:
 		Sfx.inst.silent = true
+	if _mute and Music.inst != null:
+		Music.inst.silent = true
+	Music.play("field")
 	add_child(_sound)
 	_build_hud()
 	if embedded:
@@ -434,13 +437,15 @@ func _on_frame() -> void:
 		var alive: bool = bool(_info.get("alive", true))
 		if _last_alive and not alive:
 			_hero.died_at = now_s
+			Music.sting("death")
 		_last_alive = alive
 		_last_health = hp
 	if _fake.has("tide") and not _world_info.is_empty():
 		_world_info["tide"] = true
 
 
-## The tide's horn when a tide starts, a roar when a boss appears, its death knell when it goes down, and the
+## The tide's horn when a tide starts, a roar when a boss appears, its death knell when it goes down, the
+## surge music while either is there, and the
 ## portal sound when the hero first stands in the field.
 func _world_sounds() -> void:
 	if _world_info.is_empty():
@@ -457,6 +462,8 @@ func _world_sounds() -> void:
 	elif _was_boss and _boss_low:
 		_sound.hook("boss_down")
 	_was_boss = not boss.is_empty()
+	# The surge: a tide or a boss takes the field's music over, and gives it back when it is gone.
+	Music.play("boss" if tide or _was_boss else "field")
 	if not _told_portal and _hero_ready:
 		_told_portal = true
 		_sound.hook("portal")
@@ -620,6 +627,7 @@ func _place(hero: Vector2) -> void:
 	_sites.view = view
 	_sites.px_scale = s
 	_sites.sites = _world_info.get("sites", PackedFloat32Array())
+	_sites.quiet = _world_info.get("quiet", PackedFloat32Array())
 	_sites.tide = bool(_world_info.get("tide", false))
 	_sites.banked_at = int(_info.get("waystone", 7)) if bool(_info.get("banked", false)) else -1
 	_sites.queue_redraw()

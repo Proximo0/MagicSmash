@@ -37,6 +37,8 @@ run after each merge stay off, and the playtest server stays down.
   - `scope-xp` (job X1): the per-outing field level, its XP and its damage term removed; the deck kept.
   - `fields-quiet` (job Q1): quiet zones, larger fields with routes, bots that push deep instead of waiting at the gate.
   - `ui-font` (job U1): the OFL fonts Jacquard and Jersey for all text, debug text off by default, enemy health bars.
+- Linux builds (11 Dec 2026, packaging only, nothing above was started again): `realm.yml` also builds the client, the
+  playtest kit, the server and the host package for Linux (`realm/README.md`, "Linux builds").
 
 ## To start again
 1. Read this file, the build plan and the audit. The audit's last section gives the order of the fixes.

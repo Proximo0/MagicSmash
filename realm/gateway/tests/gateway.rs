@@ -379,3 +379,67 @@ fn the_shells_calls_cards_merchants_and_the_dev_kit() {
     assert_eq!(w.store.verify().unwrap().problems, Vec::<String>::new());
 }
 
+
+/// The debug menu (job D1): every cheat is the server's to allow. A server without `--dev-login` and
+/// `--dev-grant` refuses each kind, whatever the client sends; a test server gives levels (with their points),
+/// coin, gear, every page and the kit, each only to the account's own hero.
+#[test]
+fn a_release_server_refuses_every_cheat_and_a_test_server_serves_them() {
+    use realm_gateway::debug::wire::*;
+    let cheat = |hero: i64, kind: u8, arg: u32| Req::Debug(DReq::Cheat { hero, kind, arg });
+    let kinds = [LEVELS, COIN, GEAR, PAGES, KIT, HEAL, GOD, SPAWN, TELEPORT, TIDE, BOTS, 200];
+    // Dev login alone (a closed test with no grant) is not a test server for cheats, nor is the dev grant alone.
+    for (name, dev_login, dev_grant) in [("cheat-login", true, false), ("cheat-grant", false, true), ("cheat-none", false, false)] {
+        let w = world_with(name, Config { dev_login, dev_grant, secret: 77, ..Config::default() });
+        if !dev_login {
+            // No way in without dev login on these: the refusal must hold before login too.
+            let mut c = w.connect();
+            for k in kinds {
+                assert_eq!(code_of(c.call(cheat(1, k, 5)).unwrap()), code::NOT_LOGGED_IN);
+            }
+            continue;
+        }
+        let mut ann = login(&w, "ann");
+        let h = make_hero(&mut ann, "Annie", 1);
+        let before = (w.store.hero(h).unwrap().unwrap().progress, ann.inventory(h).unwrap());
+        for k in kinds {
+            assert_eq!(code_of(ann.call(cheat(h, k, 5)).unwrap()), code::REFUSED, "{name} kind {k}");
+        }
+        assert_eq!((w.store.hero(h).unwrap().unwrap().progress, ann.inventory(h).unwrap()), before, "{name}: nothing changed");
+    }
+
+    let w = world_with("cheat-test", Config { dev_login: true, dev_grant: true, secret: 77, ..Config::default() });
+    let mut ann = login(&w, "ann");
+    let h = make_hero(&mut ann, "Annie", 1);
+    let done = |r: Resp| match r {
+        Resp::Debug(DResp::Done { text, .. }) => text,
+        r => panic!("{r:?}"),
+    };
+    // Levels: 9 more is level 10 with nine points to spend; the cap is 60.
+    done(ann.call(cheat(h, LEVELS, 9)).unwrap());
+    let p = w.store.hero(h).unwrap().unwrap().progress;
+    assert_eq!((p.class_level, p.unspent), (10, 9));
+    assert_eq!(ann.call(Req::SpendPoint { hero: h, stat: 0, n: 9 }).unwrap(), Resp::Ok, "the points are real");
+    done(ann.call(cheat(h, LEVELS, 500)).unwrap());
+    assert_eq!(w.store.hero(h).unwrap().unwrap().progress.class_level, 60);
+    // Coin and gear.
+    let coin0 = ann.inventory(h).unwrap().stack(1, 1);
+    done(ann.call(cheat(h, COIN, 12_345)).unwrap());
+    assert_eq!(ann.inventory(h).unwrap().stack(1, 1), coin0 + 12_345);
+    let items0 = ann.inventory(h).unwrap().items.len();
+    done(ann.call(cheat(h, GEAR, 3 << 8 | 4)).unwrap());
+    let inv = ann.inventory(h).unwrap();
+    assert_eq!(inv.items.len(), items0 + 4);
+    assert_eq!(inv.items.iter().filter(|i| i.rarity == 3 && i.level == 60).count(), 4);
+    // Every page: the deck may hold all thirty cards.
+    assert!(done(ann.call(cheat(h, PAGES, 0)).unwrap()).starts_with("18 pages"));
+    assert_eq!(ann.call(Req::Cards { hero: h }).unwrap(), Resp::Cards((0..30).collect()));
+    // Field cheats are refused until they are built; a kind nobody knows is a bad request.
+    assert_eq!(code_of(ann.call(cheat(h, HEAL, 0)).unwrap()), code::REFUSED);
+    assert_eq!(code_of(ann.call(cheat(h, 200, 0)).unwrap()), code::BAD_REQUEST);
+    // Not her hero.
+    let mut bo = login(&w, "bo");
+    let hb = make_hero(&mut bo, "Bobby", 2);
+    assert_eq!(code_of(ann.call(cheat(hb, COIN, 5)).unwrap()), code::NOT_YOURS);
+    assert_eq!(w.store.verify().unwrap().problems, Vec::<String>::new());
+}
