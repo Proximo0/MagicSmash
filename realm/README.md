@@ -181,6 +181,17 @@ The same CI run builds Horde & Hearth for Linux (x86_64): four artifacts beside 
   module for 2.34, and a program does not start on an older glibc than it asks for.
 - **`./glibc_check.sh 2.31 FILE...`** names each program that asks for a newer glibc than the limit, and fails if there
   is one. CI holds every file it ships to 2.31 (Godot's own export template asks for 2.28).
+- **Without the container** (`./build_old_glibc.sh [2.31] [OUT_DIR]`): the same floor on any Linux PC, and CI's
+  fallback. cargo-zigbuild (MIT) links with zig (MIT), which carries every glibc's symbol versions and links against
+  the one asked for (`--target x86_64-unknown-linux-gnu.2.31`). Both come pinned by SHA-256:
+  `python3 -m venv ~/zig && ~/zig/bin/pip install --require-hashes --only-binary :all: -r zigbuild.requirements.txt`,
+  then `PATH=~/zig/bin:$PATH ./build_old_glibc.sh`. It builds the three workspaces, copies the module and every
+  program to OUT_DIR (default `../build/realm-linux-glibc2.31`), holds each to the floor and prints one
+  `REALM_OLD_GLIBC ok ...` line. CI's `linux-zig` job runs it when `linux` fails (Valve's registry not answering, or
+  anything else) and when a run by hand ticks `zig`; it uploads the same artifact names, so `client-linux` and
+  `same-hash` go on. Measured 11 Dec 2026 on Ubuntu 24.04: every file asks for glibc 2.30 at most (the plain build:
+  2.34 to 2.39), the zig-linked server ends the bench on the plain build's hash, `realm-ops rehearse` passes, and the
+  release client drew a field with the zig-linked module and server (`smoke_client.sh`).
 - **Proof in CI** (`client-linux`): each client kit is unpacked as a player gets it and started with
   `--headless --quit-after 300`. The job fails unless the module's line `Initialize godot-rust` is printed and no
   engine error is. Then the release kit draws: `./smoke_client.sh CLIENT_DIR SERVER [SHOTS_DIR]` plays three seconds

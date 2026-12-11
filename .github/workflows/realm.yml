@@ -5,7 +5,8 @@
 # every machine to compute the same field).
 # Linux ships the same four packages as Windows (realm/README.md, "Linux builds"): `linux` packs the server and the host
 # folder, `client-linux` exports the client and the playtest kit. `linux` runs inside the Steam Linux Runtime 3 SDK, so
-# that what it builds starts on glibc 2.31 and newer, and in that runtime's container on Steam.
+# that what it builds starts on glibc 2.31 and newer, and in that runtime's container on Steam. `linux-zig` is its
+# fallback with no container (cargo-zigbuild, the same glibc 2.31): it runs when `linux` fails, or when asked by hand.
 name: realm
 
 on:
@@ -17,6 +18,11 @@ on:
   #   schedule:
   #     - cron: "17 3 * * *"
   workflow_dispatch:
+    inputs:
+      zig:
+        description: "Build the Linux programs with cargo-zigbuild as well (the linux-zig job, the fallback for the sniper container), and ship those"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -176,6 +182,88 @@ jobs:
         with:
           name: hash-linux
           path: hash-linux.txt
+
+  # The fallback for `linux`, which depends on Valve's registry answering: the same packages built on the runner itself
+  # with cargo-zigbuild (MIT), which links with zig (MIT) against the glibc asked for, 2.31, so it needs no container
+  # (realm/build_old_glibc.sh; both tools pinned by SHA-256 in realm/zigbuild.requirements.txt). It runs when `linux`
+  # failed (the image could not be pulled, or anything in it broke) and when a run by hand ticks `zig`. Its artifacts
+  # carry the names `linux` gives them and replace those, so client-linux and same-hash take them as they come.
+  # The tests run on the runner's own build; the zig-linked server must then reach the bench hash Windows reaches
+  # (same-hash) and the zig-linked realm-ops must pass its rehearsal, and every file is held to glibc 2.31.
+  linux-zig:
+    needs: [changes, linux]
+    if: ${{ always() && needs.changes.outputs.realm == 'true' && (needs.linux.result == 'failure' || inputs.zig == true) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    outputs:
+      v: ${{ steps.ver.outputs.v }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: ver
+        run: echo "v=$(git describe --always --dirty)" >> "$GITHUB_OUTPUT"
+      - name: Rust ${{ env.RUST_TOOLCHAIN }}
+        run: rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal && rustup default "$RUST_TOOLCHAIN"
+      - uses: Swatinem/rust-cache@v2.7.8
+        with:
+          # A cache of its own: this job also holds the zig-linked target folders.
+          key: zig
+          workspaces: |
+            realm
+            realm/godot
+            realm/store
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: cargo-zigbuild and zig (pinned, each wheel checked against its SHA-256)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/zig"
+          "$RUNNER_TEMP/zig/bin/pip" install --quiet --require-hashes --only-binary :all: -r realm/zigbuild.requirements.txt
+          echo "$RUNNER_TEMP/zig/bin" >> "$GITHUB_PATH"
+      - name: realm/check.sh
+        run: realm/check.sh
+      - name: Native module tests
+        working-directory: realm/godot
+        run: cargo test --release -j"$(nproc)"
+      - name: realm/store/check.sh
+        run: realm/store/check.sh
+      - name: Build everything for glibc 2.31 (realm/build_old_glibc.sh)
+        run: realm/build_old_glibc.sh 2.31 "$GITHUB_WORKSPACE/zig-out"
+      - name: Bench hash (the zig-linked server)
+        run: zig-out/realm-server $BENCH | grep "^BENCH" | grep -Eo "hash=[0-9a-f]+" > hash-linux.txt && cat hash-linux.txt
+      - name: Operations rehearsal (the zig-linked realm-ops)
+        run: zig-out/realm-ops rehearse
+      - name: Gather the server package
+        run: |
+          mkdir -p realm-server-linux
+          cp zig-out/realm-server zig-out/realm-loadtest zig-out/realm-gateway zig-out/realm-store realm/run_server.sh realm-server-linux/
+          tar -czf realm-server-linux.tar.gz realm-server-linux
+      - name: Gather the host package (scripts, config and releases/V in one folder)
+        run: |
+          zig-out/realm-ops package --bins=zig-out --out=realm-host-linux --version="${{ steps.ver.outputs.v }}" --host=realm/ops/host
+          tar -czf realm-host-linux.tar.gz realm-host-linux
+      - name: Every shipped program starts on glibc 2.31
+        run: realm/glibc_check.sh 2.31 zig-out/librealm_godot.so realm-server-linux/realm-* realm-host-linux/releases/*/realm-*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: realm-server-linux-${{ steps.ver.outputs.v }}
+          path: realm-server-linux.tar.gz
+          if-no-files-found: error
+          overwrite: true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: realm-host-linux-${{ steps.ver.outputs.v }}
+          path: realm-host-linux.tar.gz
+          if-no-files-found: error
+          overwrite: true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: realm-godot-linux-${{ steps.ver.outputs.v }}
+          path: zig-out/librealm_godot.so
+          if-no-files-found: error
+          overwrite: true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hash-linux
+          path: hash-linux.txt
+          overwrite: true
 
   windows:
     needs: [changes]
@@ -338,16 +426,19 @@ jobs:
   # The Linux twin of client-windows: the same two exports with the module the `linux` job built, each packed as one
   # .tar.gz (see `linux`), then unpacked and started once to prove that the kit a player downloads runs.
   client-linux:
-    needs: [linux]
+    # The container's build, or the zig one when that failed or was asked for (the same artifact names either way).
+    needs: [linux, linux-zig]
+    if: ${{ always() && (needs.linux.result == 'success' || needs.linux-zig.result == 'success') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
       GODOT_VERSION: "4.7.2"
+      V: ${{ needs.linux-zig.outputs.v || needs.linux.outputs.v }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: realm-godot-linux-${{ needs.linux.outputs.v }}
+          name: realm-godot-linux-${{ env.V }}
           path: realm/client/bin
       - name: Godot and its Linux export templates
         run: |
@@ -400,7 +491,7 @@ jobs:
       # job fails on any "GL ERROR" line: a texture the driver refused, which is how every monster became a black box.
       - uses: actions/download-artifact@v4
         with:
-          name: realm-server-linux-${{ needs.linux.outputs.v }}
+          name: realm-server-linux-${{ env.V }}
           path: server-kit
       - name: Smoke on OpenGL (the release kit draws a field against a server; realm/smoke_client.sh)
         run: |
@@ -420,12 +511,12 @@ jobs:
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
-          name: realm-client-linux-${{ needs.linux.outputs.v }}
+          name: realm-client-linux-${{ env.V }}
           path: build/realm-client-linux.tar.gz
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: realm-playtest-linux-${{ needs.linux.outputs.v }}
+          name: realm-playtest-linux-${{ env.V }}
           path: build/realm-playtest-linux.tar.gz
           if-no-files-found: error
 
@@ -474,7 +565,8 @@ jobs:
         run: cargo deny --manifest-path store/Cargo.toml check
 
   same-hash:
-    needs: [linux, windows]
+    needs: [linux, linux-zig, windows]
+    if: ${{ always() && needs.windows.result == 'success' && (needs.linux.result == 'success' || needs.linux-zig.result == 'success') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
