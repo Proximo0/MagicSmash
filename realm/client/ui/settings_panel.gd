@@ -1,6 +1,6 @@
 class_name SettingsPanel
 extends PanelBase
-## Settings: the keys (click one, press the new key; the arrows always walk too), the volume, the window (size or
+## Settings: the keys (click one, press the new key; the arrows always walk too), the volume, the music, the window (size or
 ## fullscreen). Kept in user://settings.cfg (ShellSettings). In town it also holds LEAVE TOWN and QUIT.
 
 const COLS: int = 2
@@ -12,7 +12,7 @@ var awaiting: String = ""
 
 func opened() -> void:
 	title = "SETTINGS"
-	frame_rect = Rect2(110, 30, 740, 480)
+	frame_rect = Rect2(110, 14, 740, 512)
 
 
 func paint_body(inner: Rect2) -> void:
@@ -43,8 +43,17 @@ func paint_body(inner: Rect2) -> void:
 	UiKit.text(self, Vector2(bar.end.x + 12, vy), "%d%%" % roundi(ShellSettings.volume * 100.0), 13, UiKit.BONE)
 	button("vol:-1", Rect2(bar.end.x + 70, vy - 2, 34, 24), "-", true, false, 13)
 	button("vol:1", Rect2(bar.end.x + 108, vy - 2, 34, 24), "+", true, false, 13)
+	# Music: the soundtrack's own volume under the one above; at 0 it stops.
+	var my: float = vy + 30
+	UiKit.text(self, Vector2(x, my), "MUSIC", 14, UiKit.GOLD)
+	var mbar := Rect2(x + 110, my + 2, 360, 18)
+	hit("music", mbar)
+	UiKit.bar(self, mbar, ShellSettings.music, UiKit.GOLD_DIM)
+	UiKit.text(self, Vector2(mbar.end.x + 12, my), "%d%%" % roundi(ShellSettings.music * 100.0), 13, UiKit.BONE)
+	button("mus:-1", Rect2(mbar.end.x + 70, my - 2, 34, 24), "-", true, false, 13)
+	button("mus:1", Rect2(mbar.end.x + 108, my - 2, 34, 24), "+", true, false, 13)
 	# Window.
-	var wy: float = vy + 40
+	var wy: float = my + 40
 	UiKit.text(self, Vector2(x, wy), "WINDOW", 14, UiKit.GOLD)
 	for i in ShellSettings.WINDOW_SIZES.size():
 		var sz: Vector2i = ShellSettings.WINDOW_SIZES[i]
@@ -72,6 +81,13 @@ func press_body(id: String) -> void:
 		_apply()
 	elif id.begins_with("vol:"):
 		ShellSettings.volume = clampf(snappedf(ShellSettings.volume + 0.1 * int(id.trim_prefix("vol:")), 0.05), 0.0, 1.0)
+		_apply()
+	elif id == "music":
+		var mbar_x: float = frame_rect.position.x + 14 + 110
+		ShellSettings.music = snappedf(clampf((mouse_pos.x - mbar_x) / 360.0, 0.0, 1.0), 0.05)
+		_apply()
+	elif id.begins_with("mus:"):
+		ShellSettings.music = clampf(snappedf(ShellSettings.music + 0.1 * int(id.trim_prefix("mus:")), 0.05), 0.0, 1.0)
 		_apply()
 	elif id.begins_with("win:"):
 		ShellSettings.window_index = int(id.trim_prefix("win:"))

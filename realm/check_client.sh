@@ -3,7 +3,7 @@
 # a server with 300 bots and 8 000 monsters and a lossy relay in front of it (5% loss, 80 ms delay, 20 ms
 # jitter, each way), then runs realm/client/tests/follow_test.gd twice at once, straight to the server and
 # through the relay: 400 ticks each, every hash check must pass. Before that it runs the field client's
-# pieces with no server (tests/field_test.gd) and the shell (title, login, hero builder, town, bank, smith,
+# pieces with no server (tests/field_test.gd), the soundtrack (tests/music_test.gd) and the shell (title, login, hero builder, town, bank, smith,
 # merchants, card reader, trainer, sheet, bag, settings, a field gate and back, tests/shell_test.gd) against a
 # real realm-gateway; after it, when a display or xvfb-run is there, the real client as the bot for a second at
 # zoom 1, 2 and 4 (screenshots in SHOTS_DIR, default a temp dir; the shell's screens in SHELL_SHOTS_DIR).
@@ -86,6 +86,14 @@ field=$(timeout 120 "$GODOT" --headless --path client -s res://tests/field_test.
 if [[ "$field" != "FIELD_TEST ok"* ]]; then
 	echo "${field:-FIELD_TEST printed nothing}"
 	fail "field test"
+fi
+
+# The soundtrack in the real tree, no server: every track in turn, the crossfades, the death sting, the music
+# volume at 0 and --mute's silence (tests/music_test.gd).
+music=$(timeout 120 "$GODOT" --headless --path client -s res://tests/music_test.gd 2>&1 | grep -m1 "^MUSIC_TEST")
+if [[ "$music" != "MUSIC_TEST ok"* ]]; then
+	echo "${music:-MUSIC_TEST printed nothing}"
+	fail "music test"
 fi
 
 # The shell against a real gateway (dev login and a starter kit for a new hero): every screen once, with a
@@ -179,4 +187,4 @@ fi
 # The relay reports every 10 s: its last line covers the whole test (to the server / to the clients).
 d_hash=$(line direct | grep -Eo "passed=[0-9]+ failed=[0-9]+")
 r_hash=$(line relay | grep -Eo "passed=[0-9]+ failed=[0-9]+")
-echo "REALM_CLIENT ok $(echo "$gallery" | grep -Eo "sprites=[0-9]+" | sed 's/sprites/gallery_sprites/') $(echo "$field" | grep -Eo "checks=[0-9]+" | sed 's/checks/field_test_checks/') $(echo "$shell_line" | grep -Eo "checks=[0-9]+" | sed 's/checks/shell_test_checks/') $(echo "$shell_line" | grep -Eo "shots=[0-9]+" | sed 's/shots/shell_shots/') onboard: $onboard shots: $shots | server 300x8000 direct: hashes $d_hash sim_ms=$(field direct sim_ms) in_kb_s=$(field direct in_kb_s) stall_ms_max=$(field direct stall_ms_max) | relay 5% loss 80+-20 ms: hashes $r_hash in_kb_s=$(field relay in_kb_s) stall_ms_max=$(field relay stall_ms_max) mispredicts=$(field relay mispredicts) lost=$(grep RELAY "$work/relay_proc.log" | tail -1 | grep -Eo "[0-9.]+%" | paste -sd/ -)"
+echo "REALM_CLIENT ok $(echo "$gallery" | grep -Eo "sprites=[0-9]+" | sed 's/sprites/gallery_sprites/') $(echo "$field" | grep -Eo "checks=[0-9]+" | sed 's/checks/field_test_checks/') $(echo "$music" | grep -Eo "checks=[0-9]+" | sed 's/checks/music_test_checks/') $(echo "$shell_line" | grep -Eo "checks=[0-9]+" | sed 's/checks/shell_test_checks/') $(echo "$shell_line" | grep -Eo "shots=[0-9]+" | sed 's/shots/shell_shots/') onboard: $onboard shots: $shots | server 300x8000 direct: hashes $d_hash sim_ms=$(field direct sim_ms) in_kb_s=$(field direct in_kb_s) stall_ms_max=$(field direct stall_ms_max) | relay 5% loss 80+-20 ms: hashes $r_hash in_kb_s=$(field relay in_kb_s) stall_ms_max=$(field relay stall_ms_max) mispredicts=$(field relay mispredicts) lost=$(grep RELAY "$work/relay_proc.log" | tail -1 | grep -Eo "[0-9.]+%" | paste -sd/ -)"

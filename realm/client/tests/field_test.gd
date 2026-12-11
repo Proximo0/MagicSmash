@@ -14,6 +14,7 @@ func _initialize() -> void:
 	_anim()
 	_sound()
 	_sfx()
+	_music()
 	_fx()
 	_hud()
 	_input()
@@ -252,6 +253,33 @@ func _sound() -> void:
 	_check(int(s.played.get("level", 0)) == 1, "the level bleep is rate limited")
 	_check(not s.played.has("bank"), "another hero's bank is silent")
 	s.free()
+
+
+func _music() -> void:
+	var m := Music.new()
+	m.silent = true
+	m._ready()
+	var missing: PackedStringArray = []
+	for f in Music.files():
+		if m._streams.get(f) == null:
+			missing.append(f)
+	_check(missing.is_empty(), "every listed music file loads, missing: %s" % ", ".join(missing))
+	if missing.is_empty():
+		_check((m._streams["hh_field"] as AudioStreamOggVorbis).loop and not (m._streams["hh_death"] as AudioStreamOggVorbis).loop, "the tracks loop, the death sting plays once")
+	_check(m.switch_to("town") and m.current == "town", "a known track is taken")
+	_check(not m.switch_to("town") and int(m.asked.get("town", 0)) == 1, "asking for the playing track changes nothing")
+	_check(not m.switch_to("nonsense") and m.current == "town", "an unknown track is refused")
+	m.switch_to("field")
+	m.switch_to("boss")
+	m.switch_to("field")
+	_check(m._tracks[m._live] == "field" and m._tracks[1 - m._live] == "boss", "a track asked for again while it fades out comes back on its own player")
+	m.switch_to("boss")
+	for _i in 40:
+		m._process(0.1)
+	_check(is_equal_approx(m._gain[m._live], 1.0) and is_zero_approx(m._gain[1 - m._live]) and m._tracks[m._live] == "boss", "a crossfade ends on the new track alone")
+	_check(not m._players[0].playing and not m._players[1].playing, "silent: nothing plays")
+	_check(m.play_sting("death") and not m.play_sting("nonsense") and int(m.asked.get("death", 0)) == 1, "the death sting is known, an unknown one is refused")
+	m.free()
 
 
 func _sfx() -> void:

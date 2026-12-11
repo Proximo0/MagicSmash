@@ -1,6 +1,6 @@
 class_name ShellSettings
 extends RefCounted
-## What the settings screen keeps (user://settings.cfg): the keys, the volume, the window. The field client and
+## What the settings screen keeps (user://settings.cfg): the keys, the volume, the music's volume, the window. The field client and
 ## the town read keys through `key(action)`; `apply()` sets the volume and the window. A scripted run
 ## (`persist = false`) never writes the file.
 
@@ -19,6 +19,8 @@ const WINDOW_SIZES: Array[Vector2i] = [Vector2i(960, 540), Vector2i(1280, 720), 
 
 static var keys: Dictionary = {}
 static var volume: float = 0.8
+## The soundtrack's own volume, under the master volume (audio/music.gd reads it every frame; 0 stops it).
+static var music: float = 0.6
 static var fullscreen: bool = false
 static var window_index: int = 2
 static var persist: bool = true
@@ -41,6 +43,7 @@ static func load_file() -> void:
 		var k: String = String(a[0])
 		keys[k] = int(cf.get_value("keys", k, int(a[2])))
 	volume = clampf(float(cf.get_value("audio", "volume", volume)), 0.0, 1.0)
+	music = clampf(float(cf.get_value("audio", "music", music)), 0.0, 1.0)
 	fullscreen = bool(cf.get_value("window", "fullscreen", false))
 	window_index = clampi(int(cf.get_value("window", "size", window_index)), 0, WINDOW_SIZES.size() - 1)
 
@@ -52,6 +55,7 @@ static func save_file() -> void:
 	for k in keys:
 		cf.set_value("keys", k, keys[k])
 	cf.set_value("audio", "volume", volume)
+	cf.set_value("audio", "music", music)
 	cf.set_value("window", "fullscreen", fullscreen)
 	cf.set_value("window", "size", window_index)
 	cf.save(PATH)
