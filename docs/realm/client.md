@@ -55,16 +55,40 @@ server (UDP) -> worker thread (realm/godot/src/worker.rs)          main thread (
   floating words. One-tick swings and bolts are kept 0.22 s (`LIFE_S`) and fade. Aim is the nearest monster in the
   weapon's reach by the monster grid (`MAX_AIMED` 300 heroes a view get aimed effects; beyond that they use their
   facing). Effect rows are capped at 6,000 a frame, transient effects at 900 alive.
-- **HUD** (`FieldHud`, drawn in the 480 x 270 canvas): health and XP bars with the class and its level, the field
-  level, the three skills with name, rank and a cooldown sweep and seconds, the three potions with charges and rest,
-  the haul's coin and whether it is banked, the draw on offer as cards (key and copies owned, "CARD DRAW COMING" when
-  one is queued), a "BANKING" bar while interact is held at a waystone, and the numbers panel (F3).
-- **Downed and raising.** A downed hero shows a red wash, "DOWNED n s" and the raise bar from the core's progress; every
-  downed hero in view shows the 40 px raise circle with its seconds and progress (`FX_RAISE`), and the figure is faded.
+- **Type** (`UiKit.FACES` in `ui/ui_kit.gd`, files in `realm/client/ui/fonts/`). Two pixel families by The Soft Type
+  Project, both under the SIL Open Font License 1.1 with no reserved name: Jacquard 24 and 12 (pixel blackletter)
+  for titles, headers and names, Jersey 10, 15, 20 and 25 for every other word and number. A face is drawn only at
+  the sizes that make one of its design pixels a whole number of screen pixels (the table at the top of
+  `ui_kit.gd`), so a size a screen asks for picks the face. Each face's licence is beside it (`OFL-<Name>.txt`) and
+  the export preset packs them with the game (`include_filter="ui/fonts/*.txt"`: a text file is not a resource and
+  is left out otherwise). DejaVu Serif and IM Fell DW Pica stay as the fallbacks for a missing file.
+- **HUD** (`FieldHud`, drawn in the 480 x 270 canvas, 3 screen px a canvas px at 1440 x 810; faces under "Type"):
+  bottom left the vitals (the job, or the class, and "LV n"; health and XP bars with their numbers), the three skills
+  (the name, "RANK n" or "SEALED" and "LEVEL n", a cooldown sweep and seconds, the key) and the three potions with
+  their charges; top right the haul ("COIN n", then "SAFE AT STONE n" or "NOT YET BANKED"); the draw on offer as
+  cards (key and copies owned; "A DRAW AWAITS (n)" when one is queued), the banking and blood-mark rite bars, a
+  notice line (wrapped to two lines) for the shell's warnings. The numbers panel (frame, ticks, counts) is a
+  developer's view and is off in normal play: F3 (or `--debug=1`) shows it together with the ground's 64 px grid
+  (`RealmLayer.show_grid`); the field's edge line is always drawn.
+- **Monster health bars** (27 Nov). Over a hurt monster, and over every elite, champion and boss, near the hero: a
+  14 x 4 px bar (a 1 px dark rim round a 2 px red fill, the empty part dark red) just over the picture's head,
+  gliding with it. No node and no GDScript per bar. `draw.rs` writes the bar into the tint's alpha (`with_bar`:
+  exactly 1 for none, else 0.5 + b / 512 with b = ceil(health * 255 / max) in 1..255; an instance colour over 1 is
+  not safe, so the bar is kept under it; `figures.gdshader` sets the figure's alpha back to 1) and copies the 16
+  floats of each barred monster within 480 px (`BAR_RADIUS_PX`) of the view's centre, which is the hero, into a
+  second buffer (`Frame.bar_buf`, `RealmLink.bar_buffer()`). `RealmBatch.fill_bars` puts it in the batch's own bar
+  MultiMesh (double buffered like the figures), drawn after the figures by `figures_bar.gdshader`, which undoes the
+  rank scale and the mirror so every bar is the same size and fills left to right, and hides it on a ghost. A boss
+  keeps the big HUD bar as well. `--bars=0` hides the bars, `--bars=all` puts one on every drawn monster (the worst
+  case, for benches). Why only near the hero: "Health bars" under "Proof and numbers".
+- **Downed and raising.** A downed hero shows a red wash, "Struck down n" (seconds) over "An ally at your side can
+  raise you" and the raise bar from the core's progress; every downed hero in view shows the 40 px raise circle with
+  its seconds and progress (`FX_RAISE`), and the figure is faded.
 - **The field:** the gate, the heart and its two rings (2,500 and 6,000 px), seven waystones with their 48 px banking
   circle, six war altars (`FieldWorld`, from the terrain).
-- **Tides and bosses.** A tide banner with a red border, the altars lit and their 150 px rings while `Field::tide()`
-  is on; "NEXT TIDE m:ss" otherwise; a boss bar from `world().boss`. See "Waiting for R2".
+- **Tides and bosses.** "THE TIDE m:ss" top centre with a red border round the screen, the altars lit and their
+  150 px rings while `Field::tide()` is on; "TIDE IN m:ss" otherwise; under it the boss box (its name in Jacquard12
+  and its bar) from `world().boss`. See "Waiting for R2".
 - **Sound hooks** (`FieldSound`): hit (own health fell), kill, skill, level, down, raise, potion, bank, pick, tide, bad,
   each rate limited per hook (0.07 to 1 s), plus boss roar and death and the field portal. They play WAVs from
   `realm/client/audio/sfx/` (27 sounds, made by our own seeded generator `tools/sfx/sfx.py`, numpy only; rerun it to
@@ -107,6 +131,21 @@ constants. `FieldHud` already draws a boss bar from `world["boss"]` and the alta
 `--fake=tide,boss` shows them for screenshots.
 
 ## Proof and numbers
+
+Health bars (`tests/bars_bench.gd`, 11 Dec 2026, the software renderer llvmpipe under Xvfb on a shared 4-core
+machine, 20,000 monsters in a zoom-16 view, 30% of them hurt), two runs, the whole process's CPU a frame:
+
+| mode | bars drawn | run 1 (30 frames a turn) | run 2 (10 frames a turn) |
+|---|---|---|---|
+| off | 0 | 112.2 ms | 112.7 ms |
+| near (the game) | 139 | 123.1 ms, +9.7% | 113.7 ms, +0.9% |
+| pass (the bar pass over all 20,000, bars on the hurt) | the hurt 30% | 129.9 ms, +15.7% | 121.0 ms, +7.4% |
+| every (the worst case) | 20,000 | 142.9 ms, +27.3% | 123.3 ms, +9.5% |
+
+The machine was busy with other jobs (load 15 to 19 on 4 cores), which is the spread between the runs; no graphics
+card has measured it yet. All 20,000 monsters are drawn in every mode.
+The bar pass holds only the barred monsters within 480 px of the hero, so its cost follows that handful and not the
+horde: the monster count stays as it was.
 
 The ground (`field/field_ground.gd`, `field/ground.gdshader`): each field has two seamless 512 px tiles in
 `realm/client/ground/`, two texture px to a field px: `a` its common ground and `b` the ground that shows in

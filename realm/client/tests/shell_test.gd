@@ -730,7 +730,10 @@ func _economy() -> void:
 	await _press("list")
 	_check(await _until(func() -> bool: return _shell.items_at(GameNames.PLACE_BAG).size() == 2), "the listed item left her bag: " + mk.toast_text)
 	var fee: int = coin_a - _shell.coin()
-	_check(fee >= 1 and fee < 40 and mk.sell_note.text.contains("FEE"), "the house took a fee, and the screen says so (%d)" % fee)
+	# The note changes when the listing's reply is handled, which can be a frame after the bag's push: wait for it.
+	# (Before the text rework the idle note also held "FEE", so this passed without the reply.)
+	var told: bool = await _until(func() -> bool: return mk.sell_note.text.contains("FEE"))
+	_check(fee >= 1 and fee < 40 and told, "the house took a fee, and the screen says so (%d)" % fee)
 	await _press("tab:2")
 	_check(await _until(func() -> bool: return mk.mine.size() == 1 and mk.mine_tree.get_root().get_child_count() == 1), "MINE shows her one listing")
 	await _frames(2)
@@ -928,7 +931,7 @@ func _economy() -> void:
 	await _frames(3)
 	var bp: BoardPanel = _shell.panel_of("BoardPanel") as BoardPanel
 	_check(bp != null and await _until(func() -> bool: return not bp.board.is_empty()), "the world board reads the realm's board")
-	_check(bp.tree.get_root().get_child_count() == 6 and bp.world_label.text.begins_with("THE PALE RIDER RIDES IN"), "six fields and the world boss's ride: " + bp.world_label.text)
+	_check(bp.tree.get_root().get_child_count() == 6 and bp.world_label.text.begins_with("THE PALE RIDER COMES TO"), "six fields and the world boss's ride: " + bp.world_label.text)
 	_check(_focused_in(bp), "the board has keyboard focus on a control")
 	await _frames(2)
 	await _shot("37_world_board")

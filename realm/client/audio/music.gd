@@ -19,6 +19,8 @@ const DUCK_DB: float = -12.0
 const DUCK_FADE_S: float = 0.5
 const QUIET: float = 0.001
 
+## How long the quitting game waits for the audio server's next mix (see `_notification`).
+const EXIT_MIX_MS: int = 150
 static var inst: Music = null
 ## The track asked for ("" for none).
 var current: String = ""
@@ -41,6 +43,16 @@ func _init() -> void:
 
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_EXIT_TREE:
+		# Stop and let go of every stream as the game quits: a track still playing at exit kept its stream and
+		# playback alive past the engine's cleanup ("2 resources still in use at exit", the Linux kit's smoke test).
+		for p in _players + ([_sting] if _sting != null else []):
+			p.stop()
+			p.stream = null
+		_streams.clear()
+		# The audio server drops a stopped playback on its next mix: give it one before the engine counts what is
+		# still held.
+		OS.delay_msec(EXIT_MIX_MS)
 	if what == NOTIFICATION_PREDELETE and inst == self:
 		inst = null
 
