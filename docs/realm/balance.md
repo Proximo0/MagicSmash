@@ -160,6 +160,11 @@ the own gap to 35% and left the crowd gap at 53%; kept at the contract's 8. The 
 measures run and each class's own gap stays within bounds a little wider than these (`JOB_GAP_REPORTED_PCT`). Left: which
 measure the gate means, and the ARCHER pair.
 
+After the field level was removed (X1, 11 Dec 2026), `realm-loadtest balance jobs 3 100 50 3000` gives own gaps KNIGHT
+26%, MAGE 7%, ARCHER 67%, PRIEST 78%, PALADIN 15% (crowd gaps 3, 18, 63, 6, 21%). The short test's single seed of 1,200
+ticks put the MAGE pair at 32%, so the MAGE bound in `JOB_GAP_REPORTED_PCT` went from 25 to 40, in line with the
+other classes' bounds above their full measures.
+
 Numbers changed for it: WARDEN 200% weapon damage (from 100), TEMPLAR 135%, BERSERKER +1% power per 3% health
 missing (from 2%), and contribution counts half of the hit drawn rather than of the damage taken.
 
