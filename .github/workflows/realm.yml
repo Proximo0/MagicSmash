@@ -406,6 +406,56 @@ jobs:
           path: build/realm-playtest-linux.tar.gz
           if-no-files-found: error
 
+  # SKETCH, never run (the repository was archived when it was written, 11 Dec 2026): Horde & Hearth as a Flatpak for the
+  # owner's own store, from the kit client-linux has just packed (realm/packaging/flatpak/README.md). It stays in
+  # comment marks until these exist, and it runs by hand only: a signed build is a release, not a check.
+  #   vars.HH_GATEWAY            host:port of the gateway: a name with a certificate from a public authority
+  #   vars.HH_STORE_REPO_URL     the https address the store serves its repo folder at, ending in /
+  #   secrets.HH_STORE_GPG_KEY   an armoured secret key (gpg --armor --export-secret-keys FPR), with no passphrase or
+  #                              with a preset-passphrase step added here; it lives in the repository's secrets only
+  # Safer still: sign on the PC that holds the store's key instead (build_repo.sh there, on the kit this run uploads),
+  # and give CI no key at all.
+  # client-flatpak:
+  #   needs: [linux, client-linux]
+  #   if: github.event_name == 'workflow_dispatch'
+  #   runs-on: ubuntu-24.04
+  #   timeout-minutes: 30
+  #   steps:
+  #     - uses: actions/checkout@v4
+  #     - uses: actions/download-artifact@v4
+  #       with:
+  #         name: realm-client-linux-${{ needs.linux.outputs.v }}
+  #         path: kit
+  #     - name: Flatpak tools
+  #       run: |
+  #         sudo apt-get update -qq
+  #         sudo apt-get install -y --no-install-recommends flatpak flatpak-builder appstream appstream-compose ostree desktop-file-utils elfutils
+  #     - name: The launcher's checks
+  #       run: sh realm/packaging/flatpak/test_launcher.sh
+  #     - name: The signing key, into a keyring of this job alone
+  #       env:
+  #         HH_STORE_GPG_KEY: ${{ secrets.HH_STORE_GPG_KEY }}
+  #       run: |
+  #         export GNUPGHOME="$RUNNER_TEMP/gnupg"
+  #         mkdir -m 700 "$GNUPGHOME"
+  #         printf '%s' "$HH_STORE_GPG_KEY" | gpg --batch --import
+  #         echo "GPG_HOMEDIR=$GNUPGHOME" >> "$GITHUB_ENV"
+  #         echo "GPG_KEY=$(gpg --batch --list-secret-keys --with-colons | awk -F: '/^fpr:/{print $10; exit}')" >> "$GITHUB_ENV"
+  #     - name: Build, sign, write the one-click files
+  #       env:
+  #         GATEWAY: ${{ vars.HH_GATEWAY }}
+  #         REPO_URL: ${{ vars.HH_STORE_REPO_URL }}
+  #         OUT: ${{ github.workspace }}/build/hh-flatpak
+  #       run: |
+  #         sha256sum kit/realm-client-linux.tar.gz
+  #         realm/packaging/flatpak/build_repo.sh kit/realm-client-linux.tar.gz
+  #         tar -C build/hh-flatpak -cf hh-flatpak-site.tar site
+  #     - uses: actions/upload-artifact@v4
+  #       with:
+  #         name: hh-flatpak-site-${{ needs.linux.outputs.v }}
+  #         path: hh-flatpak-site.tar
+  #         if-no-files-found: error
+
   # Licences, advisories, duplicate versions and sources of every crate we depend on (realm/deny.toml): the workspace and the
   # two workspaces of their own (the Godot module and the store). cargo-deny (MIT/Apache) comes as its prebuilt musl binary,
   # pinned by version and checked against the SHA-256 of the archive.
