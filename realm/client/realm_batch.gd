@@ -12,8 +12,10 @@ const STRIDE: int = 16
 const PAD: int = 1
 ## The shader's entry table size (figures.gdshader MAX_FRAMES).
 const MAX_FRAMES: int = 256
-## A shelf of the atlas is at most this wide (a texture is at most 16,384 px a side).
-const ATLAS_W: int = 4096
+## No side of the atlas may pass this. Mesa's drivers (AMD and so the Steam Deck, Intel, the software one) take a
+## texture of at most 16,384 px a side, and older or smaller graphics 8,192: past the driver's limit the upload fails
+## (GL_INVALID_VALUE in glTexImage2D, printed only with --verbose) and every figure is drawn as a black box.
+const ATLAS_SIDE_MAX: int = 8192
 ## The item's culling rectangle is not computed from the buffer: cover the whole field and beyond.
 const FIELD_RECT: Rect2 = Rect2(-512, -512, 17408, 17408)
 const SHADER: Shader = preload("res://figures.gdshader")
@@ -25,43 +27,58 @@ var shadow_material: ShaderMaterial = null
 var _shadows: Array[MultiMeshInstance2D] = []
 ## Figures in the last buffer.
 var count: int = 0
+## The atlas texture's size in texels (no side over ATLAS_SIDE_MAX, or `_init` logged an error).
+var atlas_size: Vector2i = Vector2i.ONE
 var _nodes: Array[MultiMeshInstance2D] = []
 var _caps: PackedInt32Array = PackedInt32Array([0, 0])
 var _front: int = 0
 
 
-## Where each picture goes in the atlas: shelf packing, strips left to right in entry order, a new shelf (row) when
-## the next strip would pass `max_w`. `sizes` are the strips' sizes in texels (without PAD); returns {at: the top
-## left of each picture (inside its PAD), size: the atlas size}. A strip wider than `max_w` gets a shelf of its own.
-static func layout(sizes: Array[Vector2i], max_w: int = ATLAS_W) -> Dictionary:
+## Where each picture goes in the atlas: shelf packing, tallest first. The strips are taken from the tallest to the
+## shortest (the wider first among equals, then entry order) and each goes on the first shelf (row) with room left
+## for it, or on a new shelf under the last; a shelf is as tall as its first strip, so the order keeps shelves full
+## (the bosses' strips, 5,504 px wide, and the monsters' share one texture). `sizes` are the strips' sizes in texels
+## (without PAD); a strip of no size (a missing one) takes no room. Returns {at: the top left of each picture
+## (inside its PAD), size: the atlas size, fits: no side of it passes `max_side`}. A strip wider than `max_side`
+## gets a shelf of its own, and then the atlas does not fit.
+static func layout(sizes: Array[Vector2i], max_side: int = ATLAS_SIDE_MAX) -> Dictionary:
+	var order: Array[int] = []
+	for i in sizes.size():
+		if sizes[i].x > 0 and sizes[i].y > 0:
+			order.append(i)
+	order.sort_custom(func(a: int, b: int) -> bool:
+		if sizes[a].y != sizes[b].y:
+			return sizes[a].y > sizes[b].y
+		if sizes[a].x != sizes[b].x:
+			return sizes[a].x > sizes[b].x
+		return a < b)
 	var at: Array[Vector2i] = []
-	var x: int = 0
-	var y: int = 0
-	var shelf_h: int = 0
+	at.resize(sizes.size())
+	at.fill(Vector2i(PAD, PAD))
+	# Per shelf: its top, and how much of its width is taken.
+	var shelf_y := PackedInt32Array()
+	var shelf_x := PackedInt32Array()
 	var width: int = 0
-	for sz in sizes:
-		var w: int = sz.x + 2 * PAD
-		if x > 0 and x + w > max_w:
-			y += shelf_h
-			x = 0
-			shelf_h = 0
-		at.append(Vector2i(x + PAD, y + PAD))
-		x += w
-		shelf_h = maxi(shelf_h, sz.y + 2 * PAD)
-		width = maxi(width, x)
-	return {"at": at, "size": Vector2i(maxi(width, 1), maxi(y + shelf_h, 1))}
+	var height: int = 0
+	for i in order:
+		var w: int = sizes[i].x + 2 * PAD
+		var k: int = 0
+		while k < shelf_x.size() and shelf_x[k] + w > max_side:
+			k += 1
+		if k == shelf_x.size():
+			shelf_y.append(height)
+			shelf_x.append(0)
+			height += sizes[i].y + 2 * PAD
+		at[i] = Vector2i(shelf_x[k] + PAD, shelf_y[k] + PAD)
+		shelf_x[k] += w
+		width = maxi(width, shelf_x[k])
+	var size := Vector2i(maxi(width, 1), maxi(height, 1))
+	return {"at": at, "size": size, "fits": size.x <= max_side and size.y <= max_side}
 
 
-## `entries` are the pictures in atlas order (the numbers RealmLink writes), each a Dictionary: `tex` (a
-## picture, or a strip of `anim` frames side by side), `anim` (frames in the strip, 1 for a still picture) and
-## `scale` (the size it is drawn at: 0.5 for a strip with 2 texture px per world px), `fps` (frames a second, 8), `hover` (px a floating kind is drawn above its spot, 0). `z` is the draw layer.
-## The atlas is one texture of shelves (see `layout`), so 42 strips of 8 frames of 150 x 93 fit. `bob_stills`: a
-## moving figure with a still picture bobs (the players' batch); the monsters' does not.
-## `strips`: also pack each entry's `atk`, `hit` and `die` strips (`atk_n` etc. frames) as extra entries after the
-## main ones, entry `entries.size() + 3 * kind + (0 atk, 1 hit, 2 die)`, where the shader finds them by the
-## instance's state; a missing strip is an entry of anims 0 (the shader falls back to the walk strip).
-func _init(parent: Node, entries: Array[Dictionary], z: int, bob_stills: bool = true, strips: bool = false) -> void:
-	var cell := Vector2i.ZERO
+## The strips a batch packs, in atlas order: the main entries, then (with `strips`) three an entry, its atk, hit and
+## die strips, {} for one it has not got.
+static func atlas_strips(entries: Array[Dictionary], strips: bool) -> Array[Dictionary]:
 	var all: Array[Dictionary] = entries.duplicate()
 	if strips:
 		for e in entries:
@@ -70,16 +87,42 @@ func _init(parent: Node, entries: Array[Dictionary], z: int, bob_stills: bool = 
 					all.append({"tex": e[suffix], "anim": int(e[suffix + "_n"]), "scale": e["scale"], "fps": e["fps"]})
 				else:
 					all.append({})
+	return all
+
+
+## The sizes `layout` packs for `atlas_strips`' list: each strip's in texels, none for a missing one.
+static func atlas_sizes(all: Array[Dictionary]) -> Array[Vector2i]:
 	var sizes: Array[Vector2i] = []
 	for e in all:
 		if e.is_empty():
 			sizes.append(Vector2i.ZERO)
-			continue
-		var t: Texture2D = e["tex"]
-		cell = cell.max(Vector2i(t.get_width() / int(e["anim"]), t.get_height()))
-		sizes.append(Vector2i(t.get_width(), t.get_height()))
+		else:
+			var t: Texture2D = e["tex"]
+			sizes.append(Vector2i(t.get_width(), t.get_height()))
+	return sizes
+
+
+## `entries` are the pictures in atlas order (the numbers RealmLink writes), each a Dictionary: `tex` (a
+## picture, or a strip of `anim` frames side by side), `anim` (frames in the strip, 1 for a still picture) and
+## `scale` (the size it is drawn at: 0.5 for a strip with 2 texture px per world px), `fps` (frames a second, 8), `hover` (px a floating kind is drawn above its spot, 0). `z` is the draw layer.
+## The atlas is one texture of shelves (see `layout`), no side over ATLAS_SIDE_MAX: the 42 monster kinds and the 12 bosses
+## with their strips fit (tests/field_test.gd packs the real list and fails when it no longer does). `bob_stills`: a
+## moving figure with a still picture bobs (the players' batch); the monsters' does not.
+## `strips`: also pack each entry's `atk`, `hit` and `die` strips (`atk_n` etc. frames) as extra entries after the
+## main ones, entry `entries.size() + 3 * kind + (0 atk, 1 hit, 2 die)`, where the shader finds them by the
+## instance's state; a missing strip is an entry of anims 0 (the shader falls back to the walk strip).
+func _init(parent: Node, entries: Array[Dictionary], z: int, bob_stills: bool = true, strips: bool = false) -> void:
+	var cell := Vector2i.ZERO
+	var all: Array[Dictionary] = atlas_strips(entries, strips)
+	var sizes: Array[Vector2i] = atlas_sizes(all)
+	for i in all.size():
+		if not all[i].is_empty():
+			cell = cell.max(Vector2i(sizes[i].x / int(all[i]["anim"]), sizes[i].y))
 	var lay: Dictionary = layout(sizes)
-	var atlas_size: Vector2i = lay["size"]
+	atlas_size = lay["size"]
+	if not bool(lay["fits"]):
+		# Said aloud here, because the failure itself is silent: the driver refuses the texture and draws black boxes.
+		push_error("RealmBatch: the atlas of %d strips is %d x %d px, over the %d px a side every driver takes; page it or cut the art" % [sizes.size(), atlas_size.x, atlas_size.y, ATLAS_SIDE_MAX])
 	var places: Array[Vector2i] = []
 	places.assign(lay["at"])
 	var img := Image.create(atlas_size.x, atlas_size.y, false, Image.FORMAT_RGBA8)

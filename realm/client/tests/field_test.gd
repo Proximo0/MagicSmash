@@ -151,8 +151,45 @@ func _sidecar() -> void:
 	_atlas()
 
 
+## The atlas the game really builds: the 42 monster kinds and the bosses with their atk, hit and die strips (as
+## realm_client.gd makes the monsters' batch), and the 24 heroes. A side over RealmBatch.ATLAS_SIDE_MAX is a texture
+## some graphics drivers refuse, and then every monster is a black box (the 5,506 x 16,789 px atlas of Dec 2026): new
+## art that no longer fits fails here, not on a player's screen.
+func _real_atlas() -> void:
+	var kinds: Array[Dictionary] = FieldArt.monster_entries()
+	var monsters: Array[Dictionary] = kinds.duplicate()
+	monsters.append_array(FieldArt.boss_entries(kinds))
+	var lists: Dictionary = {"monsters": RealmBatch.atlas_strips(monsters, true), "heroes": RealmBatch.atlas_strips(FieldArt.hero_entries(), false)}
+	for name in lists:
+		var all: Array[Dictionary] = []
+		all.assign(lists[name])
+		var sizes: Array[Vector2i] = RealmBatch.atlas_sizes(all)
+		var lay: Dictionary = RealmBatch.layout(sizes)
+		var size: Vector2i = lay["size"]
+		var at: Array[Vector2i] = []
+		at.assign(lay["at"])
+		var texels: int = 0
+		var inside: bool = true
+		var bounds := Rect2i(Vector2i.ZERO, size)
+		for i in sizes.size():
+			texels += sizes[i].x * sizes[i].y
+			inside = inside and (sizes[i] == Vector2i.ZERO or bounds.encloses(Rect2i(at[i], sizes[i])))
+		_check(all.size() <= RealmBatch.MAX_FRAMES, "the %s' %d strips fit the shader's table of %d" % [name, all.size(), RealmBatch.MAX_FRAMES])
+		_check(bool(lay["fits"]) and size.x <= RealmBatch.ATLAS_SIDE_MAX and size.y <= RealmBatch.ATLAS_SIDE_MAX, "the %s' real atlas is %d x %d px (%d strips), over %d px a side: page it or cut the art" % [name, size.x, size.y, sizes.size(), RealmBatch.ATLAS_SIDE_MAX])
+		_check(inside, "every real %s strip lies inside the atlas" % name)
+		print("ATLAS %s strips=%d size=%dx%d limit=%d filled=%d%% room_left=%d%%" % [name, sizes.size(), size.x, size.y, RealmBatch.ATLAS_SIDE_MAX, texels * 100 / (size.x * size.y), 100 - texels * 100 / (RealmBatch.ATLAS_SIDE_MAX * RealmBatch.ATLAS_SIDE_MAX)])
+	# The limit itself: 21 of the widest boss strips (5,504 x 376, a shelf each) are 7,938 px tall and fit, 22 do not.
+	var heavy: Array[Vector2i] = []
+	for i in 21:
+		heavy.append(Vector2i(5504, 376))
+	_check(bool(RealmBatch.layout(heavy)["fits"]), "21 of the widest boss strips fit: %s" % RealmBatch.layout(heavy)["size"])
+	heavy.append(Vector2i(5504, 376))
+	_check(not bool(RealmBatch.layout(heavy)["fits"]), "an atlas past the limit says it does not fit: %s" % RealmBatch.layout(heavy)["size"])
+
+
 ## The atlas is shelves: 42 strips of 8 frames of 150 x 93 fit in one texture, every rect inside it, none overlapping.
 func _atlas() -> void:
+	_real_atlas()
 	var sizes: Array[Vector2i] = []
 	for i in 42:
 		sizes.append(Vector2i(8 * 150, 93))
@@ -161,7 +198,7 @@ func _atlas() -> void:
 	var at: Array[Vector2i] = []
 	at.assign(lay["at"])
 	_check(at.size() == 42, "a place for every strip")
-	_check(size.x <= 16384 and size.y <= 16384, "42 strips of 8 x 150 x 93 fit the texture limit: %s" % size)
+	_check(bool(lay["fits"]) and size.x <= RealmBatch.ATLAS_SIDE_MAX and size.y <= RealmBatch.ATLAS_SIDE_MAX, "42 strips of 8 x 150 x 93 fit the texture limit: %s" % size)
 	var bounds := Rect2i(Vector2i.ZERO, size)
 	var ok_inside: bool = true
 	var overlaps: int = 0
@@ -174,12 +211,15 @@ func _atlas() -> void:
 				overlaps += 1
 	_check(ok_inside, "every strip lies inside the atlas")
 	_check(overlaps == 0, "no two strips overlap, got %d" % overlaps)
-	# A strip wider than a shelf gets a shelf of its own; stills pack side by side as before.
+	# A strip wider than the limit gets a shelf of its own and the atlas does not fit; stills pack side by side as before.
 	var odd_sizes: Array[Vector2i] = [Vector2i(30, 20), Vector2i(5000, 10), Vector2i(30, 20)]
 	var odd: Dictionary = RealmBatch.layout(odd_sizes, 4096)
 	var odd_at: Array[Vector2i] = []
 	odd_at.assign(odd["at"])
-	_check(odd_at[1].y > odd_at[0].y and odd_at[2].y > odd_at[1].y, "a wide strip stands on its own shelf")
+	_check(odd_at[1].y > odd_at[0].y and odd_at[2].y == odd_at[0].y, "a strip wider than the limit stands on its own shelf")
+	_check(not bool(odd["fits"]) and bool(RealmBatch.layout(odd_sizes, 5002)["fits"]), "an atlas with a strip wider than the limit does not fit")
+	var gaps: Array[Vector2i] = [Vector2i(30, 20), Vector2i.ZERO, Vector2i(30, 20)]
+	_check(RealmBatch.layout(gaps)["size"] == Vector2i(64, 22), "a missing strip takes no room: %s" % RealmBatch.layout(gaps)["size"])
 	var still_sizes: Array[Vector2i] = [Vector2i(20, 24), Vector2i(26, 28)]
 	var stills: Dictionary = RealmBatch.layout(still_sizes)
 	var still_size: Vector2i = stills["size"]
