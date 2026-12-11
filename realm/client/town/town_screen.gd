@@ -729,4 +729,9 @@ func on_key(e: InputEventKey) -> bool:
 	if ShellSettings.matches("bag", e):
 		open_bag()
 		return true
+	# The debug menu (job D1): test builds only; the server refuses every cheat on a release realm anyway.
+	if e.keycode == KEY_F10 and OS.is_debug_build():
+		if shell.panel_of("DebugPanel") == null:
+			shell.open_panel(DebugPanel.new())
+		return true
 	return false
