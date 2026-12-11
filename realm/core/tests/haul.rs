@@ -361,16 +361,43 @@ fn a_kill_credits_every_active_hero_within_200_px_once() {
 }
 
 #[test]
-fn class_xp_only_from_monsters_at_most_10_levels_below() {
+fn class_xp_slopes_by_level_gap_and_stops_8_levels_below() {
+    // Full to 2 below, a straight slope to nothing at 8 below, +5% a level above (to +25%).
+    assert_eq!(class_xp_gap_pct(30, 30), 100);
+    assert_eq!(class_xp_gap_pct(28, 30), 100);
+    assert_eq!(class_xp_gap_pct(27, 30), 83);
+    assert_eq!(class_xp_gap_pct(25, 30), 50);
+    assert_eq!(class_xp_gap_pct(23, 30), 16);
+    assert_eq!(class_xp_gap_pct(22, 30), 0);
+    assert_eq!(class_xp_gap_pct(1, 30), 0);
+    assert_eq!(class_xp_gap_pct(32, 30), 110);
+    assert_eq!(class_xp_gap_pct(60, 30), 125);
     let (mut f, id) = one(KNIGHT, 30);
     f.hero_mut(id).active = f.tick();
-    kill_one(&mut f, id, DROWNED_K, 19);
+    kill_one(&mut f, id, DROWNED_K, 22);
     assert_eq!(count(&f, XP), 0);
     f.hero_mut(id).active = f.tick();
-    kill_one(&mut f, id, DROWNED_K, 20);
+    kill_one(&mut f, id, DROWNED_K, 23);
     assert_eq!(count(&f, XP), 1);
     f.step::<u16>(&[]);
     assert_eq!(count(&f, XP), 0, "once");
+}
+
+#[test]
+fn a_hero_standing_still_a_minute_earns_no_class_xp_or_coin() {
+    let (mut f, id) = one(KNIGHT, 10);
+    f.hero_mut(id).active = f.tick();
+    f.hero_mut(id).idle = IDLE_PAY_TICKS;
+    let (xp0, c0) = (f.heroes()[id as usize].class_xp, f.heroes()[id as usize].coin);
+    kill_one(&mut f, id, DROWNED_K, 10);
+    assert_eq!(count(&f, XP), 0, "idle: no class XP");
+    assert_eq!((f.heroes()[id as usize].class_xp, f.heroes()[id as usize].coin), (xp0, c0), "idle: no coin");
+    // A step of movement and she earns again.
+    f.hero_mut(id).idle = 0;
+    f.hero_mut(id).active = f.tick();
+    kill_one(&mut f, id, DROWNED_K, 10);
+    assert_eq!(count(&f, XP), 1);
+    assert!(f.heroes()[id as usize].coin > c0);
 }
 
 #[test]
@@ -388,7 +415,7 @@ fn there_is_no_field_level_kills_leave_damage_alone_and_pay_class_xp() {
     let (mut g, j) = one(KNIGHT, 10);
     g.hero_mut(j).active = g.tick();
     let (x, y) = at(&g, j);
-    let k = mon(&mut g, DROWNED_K, 5, x + px(30), y);
+    let k = mon(&mut g, DROWNED_K, 10, x + px(30), y);
     let xp = g.monsters().xp(k as usize);
     g.monsters_mut().hp[k as usize] = 1;
     g.hero_mut(j).charge = 1_000_000;
@@ -463,4 +490,26 @@ fn events_come_in_the_contracts_order() {
     ranks.sort();
     ranks.dedup();
     assert!(ranks.len() >= 5, "{ranks:?}");
+}
+
+#[test]
+fn a_hero_parked_in_a_live_field_stops_earning_after_a_minute() {
+    // Job F2's bar, in small: births on, a sturdy hero who never moves. Her weapon fires by itself and monsters come
+    // to her, so she earns for her first minute; after that, nothing, however long she stands.
+    let mut f = Field::open(0, 3, Config { monsters: 1_500, threads: 1 });
+    let (x, y) = spot(&f, 24);
+    let id = add(&mut f, &Sheet::bench(KNIGHT, HUMAN, 3), x, y);
+    let mut at_minute = 0;
+    for t in 1..=secs(240) {
+        let h = f.hero_mut(id);
+        h.max_health = 1_000_000;
+        h.health = 1_000_000;
+        f.step::<u16>(&[]);
+        if t == secs(61) {
+            at_minute = f.heroes()[id as usize].class_xp;
+        }
+    }
+    let end = f.heroes()[id as usize].class_xp;
+    assert!(at_minute > 0, "she earned while the rule allows it");
+    assert_eq!(end, at_minute, "three more minutes parked: nothing");
 }

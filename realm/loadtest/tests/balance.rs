@@ -99,9 +99,10 @@ fn the_party_gate_short() {
 
 #[test]
 fn the_jobs_gate_short() {
-    // One crowd of 50 at class level 50 for 1,200 ticks: the measure runs and the pairs are within the bounds
-    // balance.md reports for the full gate.
-    for (class, a, b, gap) in jobs_gate(1, 50, 50, 1_200) {
+    // Two crowds of 100 at class level 50 for 1,200 ticks: the measure runs and the pairs are within the bounds
+    // balance.md reports for the full gate. (One crowd of 50 was too few heroes a job: its MAGE pair read 63%
+    // where the full gate reads 2%.)
+    for (class, a, b, gap) in jobs_gate(2, 100, 50, 1_200) {
         assert!(a > 0 && b > 0, "class {class}: {a} {b}");
         assert!(gap <= JOB_GAP_REPORTED_PCT[class as usize], "class {class}: gap {gap}% ({a} {b})");
     }

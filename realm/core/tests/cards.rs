@@ -121,7 +121,8 @@ fn the_hermit_adds_8_percent_class_xp() {
     let (mut f, id, b, m) = with(KNIGHT, 10, card("THE HERMIT"), 1);
     assert_eq!(m.xp_pct - b.xp_pct, 8);
     let (x, y) = (f.heroes()[id as usize].x, f.heroes()[id as usize].y);
-    let k = mon(&mut f, DROWNED_K, 5, x + px(20), y);
+    // Her own level: full class XP (the level-gap slope is its own test).
+    let k = mon(&mut f, DROWNED_K, 10, x + px(20), y);
     let xp = f.monsters().xp(k as usize);
     f.monsters_mut().hp[k as usize] = 1;
     f.hero_mut(id).active = f.tick();
