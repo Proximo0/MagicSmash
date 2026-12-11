@@ -50,7 +50,7 @@ pub struct WireModule {
 }
 
 /// Every module on the wire but the gateway's own. A new module: its `gate.rs` and one line here.
-pub static MODULES: &[&WireModule] = &[&crate::economy::gate::WIRE, &crate::social::gate::WIRE, &crate::world::gate::WIRE, &crate::homes::gate::WIRE];
+pub static MODULES: &[&WireModule] = &[&crate::economy::gate::WIRE, &crate::social::gate::WIRE, &crate::world::gate::WIRE, &crate::homes::gate::WIRE, &crate::debug::gate::WIRE];
 
 fn module_of(t: u8) -> Option<&'static WireModule> {
     let row = ranges::owner(t)?;
@@ -208,6 +208,8 @@ pub enum Req {
     Social(crate::social::SReq),
     /// The board, the queue, bot tickets, vaults (job W2, `world::gate`).
     World(crate::world::wire::WReq),
+    /// The debug menu's cheats (job D1, `debug::gate`): refused on any server but a test server.
+    Debug(crate::debug::wire::DReq),
 }
 
 impl Req {
@@ -273,6 +275,8 @@ pub enum Resp {
     /// A homes reply (job H1, tag 0x8C) and push (0xA9): `homes::wire`.
     Home(crate::homes::HResp),
     HomePush(crate::homes::HResp),
+    /// A cheat done (job D1, tag 0x8F): `debug::wire`.
+    Debug(crate::debug::wire::DResp),
 }
 
 impl Resp {

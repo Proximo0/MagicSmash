@@ -65,11 +65,15 @@ What goes between a player and the realm, every number chosen and why. Code: `re
 - Disconnect: half the haul's coin is lost (`coin/2`) and the rest banked. Gate, waystone, kick and stop bank everything.
 
 - Type bytes are owned per module in one table, `gateway/src/proto/ranges.rs` (core W1, economy E1, social T1, world W2,
-  homes H1, reserved pvp R3 and steam P1; a test fails on an overlap or a tag outside its module's span). The core's
+  homes H1, reserved pvp R3 and steam P1, debug D1; a test fails on an overlap or a tag outside its module's span). The core's
   messages are `proto/base.rs`; each other module's `Req`/`Resp` variants are thin wrappers coded and served by its own
   `gate.rs` (`proto::WireModule`), registered with one line in `proto::MODULES`. Decoders refuse what they cannot read
   whole, cap every count at the bytes left, accept flags only as 0 or 1, and re-encode to the same bytes:
   `proto/fuzz.rs` checks it with 200 000 seeded cases a test run (`REALM_FUZZ_CASES`, `REALM_FUZZ_SEED` for more).
+- The debug menu (job D1): request `T_CHEAT` 0x7C `u64 hero, u8 kind, u32 arg`, reply `R_CHEAT` 0x8F `u8 kind, str text`
+  (`gateway/src/debug/`). Kinds 0 class levels, 1 coin, 2 gear (`arg` rarity << 8 | count), 3 every page, 4 the dev
+  kit; 32..37 the field's (heal, cannot die, spawn, teleport, the tide, bots), refused until built. Served only when
+  the gateway runs `--dev-login` and `--dev-grant`; any other server answers `REFUSED` to every kind.
 - Social calls (job T1): requests 0x40..0x5B, reply 0x90, push 0xB0, error `MUTED` 17; see `social.md`. A connection's writer
   ends on an empty frame (the moderators' "end this session").
 

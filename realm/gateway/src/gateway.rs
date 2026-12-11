@@ -373,6 +373,17 @@ impl Gateway {
 
     /// A player's own change: the account is the actor and the store judges. Only commands `who_may` gives to an
     /// owner may go this way.
+    /// A test server: dev login and the dev grant both on. Only then are the debug menu's cheats served
+    /// (`debug::cheat`); a release server (Steam login, no `--dev-grant`) refuses every one.
+    pub(crate) fn cheats_on(&self) -> bool {
+        self.cfg.dev_login && self.cfg.dev_grant
+    }
+
+    /// A player's own command, for the modules (`debug`).
+    pub(crate) fn player_cmd(&self, account: AccountId, cmd: Cmd) -> Result<Reply> {
+        self.player(account, cmd)
+    }
+
     fn player(&self, account: AccountId, cmd: Cmd) -> Result<Reply> {
         if who_may(&cmd) != Who::Owner {
             return Err(Error::Invalid(format!("{} is not a player's to run", cmd.name())));
@@ -796,7 +807,7 @@ impl Gateway {
 
     /// The `--dev-grant` kit: 6,500 coin (500, 3,000 for the second bank tab and 3,000 for the homes), 30 embers, four runes of MIGHT I, two healing draughts, and a rare, an
     /// uncommon and a common item of level 1 from The Fool's Road.
-    fn dev_kit(&self, hero: i64) {
+    pub(crate) fn dev_kit(&self, hero: i64) {
         let mut rng = realm_loot::rng::Rng::new(hero as u64 ^ 0xD3F_0001);
         let bag = Owner::bag(hero);
         // 500 coin, and the price of the second bank tab, so the bank's BUY can be tried.

@@ -3,7 +3,7 @@
 //! jobs adding messages at once cannot pick the same byte. A new module takes a reserved row (or a free span),
 //! puts its tags in its own `wire.rs`, adds a `gate.rs` (`proto::WireModule`) and one line to `proto::MODULES`.
 //!
-//! Free today: requests 0x7C..=0x7F, replies 0x8F and 0x92..=0x9F, pushes 0xAC..=0xAF and 0xB2..=0xBF.
+//! Free today: replies 0x92..=0x9F, pushes 0xAD..=0xAF and 0xB2..=0xBF (requests 0x01..=0x7F are all spoken for).
 //! 0xC0..=0xEF are unused; 0xF0..=0xFF never go on the wire (the client's own markers, e.g. `R_LOST` 0xFF).
 //! The Godot client mirrors this table in a comment in `realm/client/ui/gw_wire.gd`.
 
@@ -51,7 +51,11 @@ pub const PVP: Row = Row { module: "pvp", job: "R3", req: Span(0x74, 0x77), repl
 /// Reserved: Steam login, friends and overlay (job P1).
 pub const STEAM: Row = Row { module: "steam", job: "P1", req: Span(0x78, 0x7B), reply: Span(0x8E, 0x8E), push: Span(0xAB, 0xAB) };
 
-pub const TABLE: &[Row] = &[CORE, ECONOMY, SOCIAL, WORLD, HOMES, PVP, STEAM];
+/// The debug menu's cheats (job D1): `T_CHEAT` 0x7C carries every cheat by a kind byte (the gateway's own and,
+/// later, the field's), so 0x7D..=0x7F and push 0xAC stay free for the field cheats' answers.
+pub const DEBUG: Row = Row { module: "debug", job: "D1", req: Span(0x7C, 0x7F), reply: Span(0x8F, 0x8F), push: Span(0xAC, 0xAC) };
+
+pub const TABLE: &[Row] = &[CORE, ECONOMY, SOCIAL, WORLD, HOMES, PVP, STEAM, DEBUG];
 
 /// The module that owns a tag, if any.
 pub fn owner(t: u8) -> Option<&'static Row> {

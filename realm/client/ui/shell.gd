@@ -213,6 +213,8 @@ static func error_text(r: Dictionary) -> String:
 				return "THAT BANK TAB IS NOT YET YOURS"
 			return "NO ROOM: " + m
 		GwWire.E_REFUSED:
+			if m.contains("CHEAT"):
+				return m
 			return "THE REALM FORBIDS IT: A SELF-FOUND OR LOCKED HERO MAY NOT TRADE"
 		GwWire.E_NOT_YOURS:
 			return "THAT IS NOT YOURS TO GIVE"
