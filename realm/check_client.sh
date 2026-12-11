@@ -6,7 +6,8 @@
 # pieces with no server (tests/field_test.gd) and the shell (title, login, hero builder, town, bank, smith,
 # merchants, card reader, trainer, sheet, bag, settings, a field gate and back, tests/shell_test.gd) against a
 # real realm-gateway; after it, when a display or xvfb-run is there, the real client as the bot for a second at
-# zoom 1, 2 and 4 (screenshots in SHOTS_DIR, default a temp dir; the shell's screens in SHELL_SHOTS_DIR).
+# zoom 1, 2 and 4 (screenshots in SHOTS_DIR, default a temp dir; the shell's screens in SHELL_SHOTS_DIR), whose log
+# must hold no shader, script or GL error (a texture the graphics driver refused).
 # Quiet: failures, then one summary line.
 # Ports: SERVER_PORT (7791) and RELAY_PORT (7792). GODOT picks the Godot binary (default godot).
 #
@@ -162,18 +163,25 @@ if [ -z "${DISPLAY:-}" ] && command -v xvfb-run >/dev/null 2>&1; then runner=(xv
 if [ -n "${DISPLAY:-}" ] || [ ${#runner[@]} -gt 0 ]; then
 	shots_dir="${SHOTS_DIR:-$work/shots}"
 	mkdir -p "$shots_dir"
-	if ! timeout 120 "${runner[@]}" "$GODOT" --path client -- --server=127.0.0.1:"$SERVER_PORT" --shots="$shots_dir" --secs=1 --mute >"$work/shots.log" 2>&1; then
+	# --verbose: only then does the engine print what the graphics driver refuses ("GL ERROR").
+	if ! timeout 120 "${runner[@]}" "$GODOT" --path client --rendering-driver opengl3 --verbose -- --server=127.0.0.1:"$SERVER_PORT" --shots="$shots_dir" --secs=1 --mute >"$work/shots.log" 2>&1; then
 		grep -E "CLIENT_FRAMES|ERROR|SCRIPT ERROR" "$work/shots.log" | grep -v ALSA | head -6
 		fail "scripted client"
 	fi
 	for z in 1 2 4; do [ -s "$shots_dir/zoom$z.png" ] || fail "no screenshot at zoom $z"; done
+	# A texture the driver refuses still counts its figures and draws each one as a black box (the monster atlas of
+	# Dec 2026, 5,506 x 16,789 px against Mesa's 16,384): the run passes on numbers alone, so the log has to be clean.
+	if grep -q "GL ERROR" "$work/shots.log"; then
+		grep -m3 "GL ERROR" "$work/shots.log" | cut -c1-300
+		fail "the scripted client logged $(grep -c "GL ERROR" "$work/shots.log") GL errors"
+	fi
 	# A shader that does not compile still draws (with Godot's fallback: every figure the whole atlas) and still
 	# counts its figures, so the run passes on numbers alone: the log has to be clean of shader and script errors.
 	if grep -qE "SHADER ERROR|Shader compilation failed|SCRIPT ERROR" "$work/shots.log"; then
 		grep -E -B4 "SHADER ERROR|SCRIPT ERROR" "$work/shots.log" | head -12
 		fail "the scripted client logged a shader or script error"
 	fi
-	shots="zoom 1/2/4 $(grep -m1 -Eo 'monsters_drawn=[0-9]+' "$work/shots.log")"
+	shots="zoom 1/2/4 $(grep -m1 -Eo 'monsters_drawn=[0-9]+' "$work/shots.log") gl_errors=0"
 fi
 
 # The relay reports every 10 s: its last line covers the whole test (to the server / to the clients).

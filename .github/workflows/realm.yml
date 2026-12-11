@@ -395,6 +395,29 @@ jobs:
             if [ -n "$why" ]; then echo "::error title=smoke-$kit::$why"; exit 1; fi
             echo "::notice title=smoke-$kit::$(grep -m1 "^Initialize godot-rust" "$kit.log")"
           done
+      # The headless smoke draws nothing. This one does: the release kit plays three seconds of a field on OpenGL under
+      # xvfb (Mesa's software driver, with the texture limit of the Steam Deck and of AMD and Intel graphics) and the
+      # job fails on any "GL ERROR" line: a texture the driver refused, which is how every monster became a black box.
+      - uses: actions/download-artifact@v4
+        with:
+          name: realm-server-linux-${{ needs.linux.outputs.v }}
+          path: server-kit
+      - name: Smoke on OpenGL (the release kit draws a field against a server; realm/smoke_client.sh)
+        run: |
+          command -v xvfb-run >/dev/null 2>&1 || { sudo apt-get update -q && sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri; }
+          tar -xzf server-kit/realm-server-linux.tar.gz
+          rm -rf smoke && mkdir smoke && tar -xzf build/realm-client-linux.tar.gz -C smoke
+          code=0
+          line=$(realm/smoke_client.sh smoke/realm-client-linux realm-server-linux/realm-server smoke-shots) || code=$?
+          echo "$line"
+          if [ "$code" != 0 ]; then echo "::error title=smoke-opengl::$(echo "$line" | tail -1)"; exit 1; fi
+          echo "::notice title=smoke-opengl::$(echo "$line" | tail -1)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: realm-client-linux-smoke-shots
+          path: smoke-shots
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: realm-client-linux-${{ needs.linux.outputs.v }}

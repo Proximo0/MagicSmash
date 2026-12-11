@@ -183,7 +183,11 @@ The same CI run builds Horde & Hearth for Linux (x86_64): four artifacts beside 
   is one. CI holds every file it ships to 2.31 (Godot's own export template asks for 2.28).
 - **Proof in CI** (`client-linux`): each client kit is unpacked as a player gets it and started with
   `--headless --quit-after 300`. The job fails unless the module's line `Initialize godot-rust` is printed and no
-  engine error is.
+  engine error is. Then the release kit draws: `./smoke_client.sh CLIENT_DIR SERVER [SHOTS_DIR]` plays three seconds
+  of a field against a `realm-server` on OpenGL (under `xvfb-run` when there is no display) with `--verbose`, and
+  fails on any `GL ERROR` line (a texture the graphics driver refused: the monster atlas that drew black boxes),
+  shader error or script error. One `REALM_SMOKE ok ...` line; the screenshots are the artifact
+  `realm-client-linux-smoke-shots`.
 - **By hand**: with the module in `client/bin/`, the project imported (`./check_client.sh` does both) and Godot's Linux
   export templates installed, `mkdir -p ../build/realm-client-linux`, then
   `godot --headless --path client --export-release "Linux" ../../build/realm-client-linux/HordeAndHearth.x86_64`
