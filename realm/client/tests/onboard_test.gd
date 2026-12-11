@@ -13,6 +13,9 @@ const MAX_DECISIONS: int = 0
 const MAX_SECS_TO_FIELD: float = 60.0
 const MAX_SECS_TO_KILL: float = 150.0
 const THINK_S: float = 1.5
+## The entrance is a quiet zone (rules 6.1): she heads north (`DIRS` 7) until she is this far (px) past its edge.
+const MOVE_NORTH: int = 7
+const ENTRANCE_CLEAR_PX: float = 160.0
 
 var _problems: Array[String] = []
 var _checks: int = 0
@@ -148,6 +151,7 @@ func _run() -> void:
 	client.script_buttons = RealmClient.BTN_SKILL1
 	_inputs += 1
 	var kill_inputs: int = 1
+	var leaving: bool = false
 	var killed: bool = false
 	var t: int = Time.get_ticks_msec()
 	var heading: int = 0
@@ -161,6 +165,15 @@ func _run() -> void:
 			client.script_move = 1 + (heading * 3) % 8
 			_inputs += 1
 			kill_inputs += 1
+		# Nothing comes for her in the entrance's quiet zone: out of it to the north, one more input each time.
+		if _by_entrance(client):
+			if not leaving:
+				leaving = true
+				_inputs += 1
+				kill_inputs += 1
+			client.script_move = MOVE_NORTH
+		else:
+			leaving = false
 		await process_frame
 	var to_kill: float = _secs()
 	_check(killed, "her first monster dies")
@@ -175,3 +188,14 @@ func _run() -> void:
 	_check(to_field <= MAX_SECS_TO_FIELD, "at most %d s to the field (was %.0f)" % [MAX_SECS_TO_FIELD, to_field])
 	_check(to_kill <= MAX_SECS_TO_KILL, "at most %d s to the first kill (was %.0f)" % [MAX_SECS_TO_KILL, to_kill])
 	_finish()
+
+
+## Whether she stands in or just beside the entrance's quiet zone (the first zone of the world's `quiet`: x, y and
+## radius in px).
+func _by_entrance(client: Node) -> bool:
+	var q: PackedFloat32Array = client._world_info.get("quiet", PackedFloat32Array())
+	if q.size() < 4:
+		return false
+	var info: Dictionary = client._info
+	var at := Vector2(float(info.get("x", 0.0)), float(info.get("y", 0.0)))
+	return at.distance_to(Vector2(q[0], q[1])) < q[2] + ENTRANCE_CLEAR_PX
