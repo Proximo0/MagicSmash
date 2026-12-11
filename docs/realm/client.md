@@ -149,6 +149,10 @@ is the card's. Curtis's number comes from the Windows export and the stations' `
   --zoom=16` for the frame rate with a full screen; add `--shots=DIR --secs=60 --zooms=16` for the numbers.
   Verified here up to the export packing the game (the Windows dll cannot be built on this machine, so the full export
   is first exercised by CI).
+- The "Linux" preset is the same for Linux (no console wrapper). The `client-linux` job takes the module the `linux`
+  job built (`realm-godot-linux-<ver>`), exports with the Linux templates, starts each export headless (the module's
+  `Initialize godot-rust` line must be there) and uploads `realm-client-linux-<ver>` and `realm-playtest-linux-<ver>`,
+  one `.tar.gz` each (`realm/README.md`, "Linux builds").
 
 ## Open questions
 
