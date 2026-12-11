@@ -275,13 +275,11 @@ impl Field {
     /// Damage to a hero (contact, shots, bursts; later, marked heroes' blows): reductions, unhurt,
     /// cannot fall, DOWNED and TEN OF SWORDS. Returns the damage taken.
     pub(crate) fn hurt_hero(&mut self, i: usize, raw: u32, killed: &mut Vec<(u32, u16)>) -> u32 {
-        let tick = self.tick;
         let m = self.mods[i];
         let h = &mut self.heroes[i];
         if !h.alive() || raw == 0 {
             return 0;
         }
-        h.active = tick;
         h.hurt = true;
         if m.unhurt {
             return 0;
@@ -354,12 +352,15 @@ impl Field {
                 let m = self.mods[q];
                 let gain = pct(xp, m.xp_pct as i64);
                 let h = &mut self.heroes[q];
-                if level as u32 + CLASS_XP_LEVELS_BELOW as u32 >= h.sheet.class_level as u32 {
-                    let c = pct(gain, RACES[h.race as usize].class_xp_pct as i64);
+                // Standing still a minute pays nothing (job F2); the level gap slopes the rest.
+                let paid = h.idle < IDLE_PAY_TICKS;
+                let gap = class_xp_gap_pct(level, h.sheet.class_level);
+                if paid && gap > 0 {
+                    let c = pct(pct(gain, RACES[h.race as usize].class_xp_pct as i64), gap as i64);
                     self.cxp[q] += c;
                     h.class_xp = h.class_xp.saturating_add(c);
                 }
-                if flags & BOSS == 0 {
+                if paid && flags & BOSS == 0 {
                     h.coin = h.coin.saturating_add(pct(xp, m.coin_pct as i64));
                 }
                 // An ELITE, CHAMPION or boss shared in pays a draw (rules 5).

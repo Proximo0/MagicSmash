@@ -62,8 +62,11 @@ field counts (its ceiling, the field's top level + 2) adds 2% damage (+118% at 6
 **Class XP from kills.** A kill pays its XP (by kind and level, x `FIELD_KILL_XP_PCT` of its field: THE TOWER 800%,
 the rest 100%) x the hero's class XP percent (THE HERMIT, SCHOLAR'S INK) x her race's (HUMAN 105%) as class XP,
 counted by the server as it is earned (event XP) and never lost. It is shared in full by every living hero within
-200 px who is **active** (dealt damage, healed or was hit in the last 10 seconds). A monster more than 10 levels
-below a hero's class level pays her no class XP.
+200 px who is **active** (dealt damage or healed in the last 10 seconds; being hit does not count). The level gap
+slopes it: a monster up to 2 levels below her class level pays in full, each level lower pays less on a straight
+line, and one 8 or more below pays nothing; a monster above her pays 5% more a level, to +25%. A hero who has not
+moved for a minute earns no class XP and no coin from kills: standing at an entrance while the weapon fires by
+itself is not play (job F2).
 
 ## 3. Classes, skills and jobs
 
