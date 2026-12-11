@@ -14,6 +14,7 @@ func _initialize() -> void:
 	_anim()
 	_sound()
 	_sfx()
+	_music()
 	_fx()
 	_hud()
 	_input()
@@ -150,8 +151,45 @@ func _sidecar() -> void:
 	_atlas()
 
 
+## The atlas the game really builds: the 42 monster kinds and the bosses with their atk, hit and die strips (as
+## realm_client.gd makes the monsters' batch), and the 24 heroes. A side over RealmBatch.ATLAS_SIDE_MAX is a texture
+## some graphics drivers refuse, and then every monster is a black box (the 5,506 x 16,789 px atlas of Dec 2026): new
+## art that no longer fits fails here, not on a player's screen.
+func _real_atlas() -> void:
+	var kinds: Array[Dictionary] = FieldArt.monster_entries()
+	var monsters: Array[Dictionary] = kinds.duplicate()
+	monsters.append_array(FieldArt.boss_entries(kinds))
+	var lists: Dictionary = {"monsters": RealmBatch.atlas_strips(monsters, true), "heroes": RealmBatch.atlas_strips(FieldArt.hero_entries(), false)}
+	for name in lists:
+		var all: Array[Dictionary] = []
+		all.assign(lists[name])
+		var sizes: Array[Vector2i] = RealmBatch.atlas_sizes(all)
+		var lay: Dictionary = RealmBatch.layout(sizes)
+		var size: Vector2i = lay["size"]
+		var at: Array[Vector2i] = []
+		at.assign(lay["at"])
+		var texels: int = 0
+		var inside: bool = true
+		var bounds := Rect2i(Vector2i.ZERO, size)
+		for i in sizes.size():
+			texels += sizes[i].x * sizes[i].y
+			inside = inside and (sizes[i] == Vector2i.ZERO or bounds.encloses(Rect2i(at[i], sizes[i])))
+		_check(all.size() <= RealmBatch.MAX_FRAMES, "the %s' %d strips fit the shader's table of %d" % [name, all.size(), RealmBatch.MAX_FRAMES])
+		_check(bool(lay["fits"]) and size.x <= RealmBatch.ATLAS_SIDE_MAX and size.y <= RealmBatch.ATLAS_SIDE_MAX, "the %s' real atlas is %d x %d px (%d strips), over %d px a side: page it or cut the art" % [name, size.x, size.y, sizes.size(), RealmBatch.ATLAS_SIDE_MAX])
+		_check(inside, "every real %s strip lies inside the atlas" % name)
+		print("ATLAS %s strips=%d size=%dx%d limit=%d filled=%d%% room_left=%d%%" % [name, sizes.size(), size.x, size.y, RealmBatch.ATLAS_SIDE_MAX, texels * 100 / (size.x * size.y), 100 - texels * 100 / (RealmBatch.ATLAS_SIDE_MAX * RealmBatch.ATLAS_SIDE_MAX)])
+	# The limit itself: 21 of the widest boss strips (5,504 x 376, a shelf each) are 7,938 px tall and fit, 22 do not.
+	var heavy: Array[Vector2i] = []
+	for i in 21:
+		heavy.append(Vector2i(5504, 376))
+	_check(bool(RealmBatch.layout(heavy)["fits"]), "21 of the widest boss strips fit: %s" % RealmBatch.layout(heavy)["size"])
+	heavy.append(Vector2i(5504, 376))
+	_check(not bool(RealmBatch.layout(heavy)["fits"]), "an atlas past the limit says it does not fit: %s" % RealmBatch.layout(heavy)["size"])
+
+
 ## The atlas is shelves: 42 strips of 8 frames of 150 x 93 fit in one texture, every rect inside it, none overlapping.
 func _atlas() -> void:
+	_real_atlas()
 	var sizes: Array[Vector2i] = []
 	for i in 42:
 		sizes.append(Vector2i(8 * 150, 93))
@@ -160,7 +198,7 @@ func _atlas() -> void:
 	var at: Array[Vector2i] = []
 	at.assign(lay["at"])
 	_check(at.size() == 42, "a place for every strip")
-	_check(size.x <= 16384 and size.y <= 16384, "42 strips of 8 x 150 x 93 fit the texture limit: %s" % size)
+	_check(bool(lay["fits"]) and size.x <= RealmBatch.ATLAS_SIDE_MAX and size.y <= RealmBatch.ATLAS_SIDE_MAX, "42 strips of 8 x 150 x 93 fit the texture limit: %s" % size)
 	var bounds := Rect2i(Vector2i.ZERO, size)
 	var ok_inside: bool = true
 	var overlaps: int = 0
@@ -173,12 +211,15 @@ func _atlas() -> void:
 				overlaps += 1
 	_check(ok_inside, "every strip lies inside the atlas")
 	_check(overlaps == 0, "no two strips overlap, got %d" % overlaps)
-	# A strip wider than a shelf gets a shelf of its own; stills pack side by side as before.
+	# A strip wider than the limit gets a shelf of its own and the atlas does not fit; stills pack side by side as before.
 	var odd_sizes: Array[Vector2i] = [Vector2i(30, 20), Vector2i(5000, 10), Vector2i(30, 20)]
 	var odd: Dictionary = RealmBatch.layout(odd_sizes, 4096)
 	var odd_at: Array[Vector2i] = []
 	odd_at.assign(odd["at"])
-	_check(odd_at[1].y > odd_at[0].y and odd_at[2].y > odd_at[1].y, "a wide strip stands on its own shelf")
+	_check(odd_at[1].y > odd_at[0].y and odd_at[2].y == odd_at[0].y, "a strip wider than the limit stands on its own shelf")
+	_check(not bool(odd["fits"]) and bool(RealmBatch.layout(odd_sizes, 5002)["fits"]), "an atlas with a strip wider than the limit does not fit")
+	var gaps: Array[Vector2i] = [Vector2i(30, 20), Vector2i.ZERO, Vector2i(30, 20)]
+	_check(RealmBatch.layout(gaps)["size"] == Vector2i(64, 22), "a missing strip takes no room: %s" % RealmBatch.layout(gaps)["size"])
 	var still_sizes: Array[Vector2i] = [Vector2i(20, 24), Vector2i(26, 28)]
 	var stills: Dictionary = RealmBatch.layout(still_sizes)
 	var still_size: Vector2i = stills["size"]
@@ -246,12 +287,39 @@ func _sound() -> void:
 	s.hook("level")
 	s.hook("nonsense")
 	_check(int(s.played.get("level", 0)) == 1 and not s.played.has("nonsense"), "known hooks play, unknown ones do not")
-	var ev := PackedInt32Array([FieldFx.EV_LEVEL, 3, 5, 0, 0, 10, 10, 0, FieldFx.EV_DOWN, 4, 0, 0, 0, 10, 10, 0, FieldFx.EV_BANK, 9, 40, 1, 0, 0, 0, 0])
+	var ev := PackedInt32Array([FieldFx.EV_GRANT, 3, 5, 0, 0, 10, 10, 0, FieldFx.EV_DOWN, 4, 0, 0, 0, 10, 10, 0, FieldFx.EV_BANK, 9, 40, 1, 0, 0, 0, 0])
 	s.from_events(ev, 3)
 	_check(int(s.played.get("down", 0)) == 1, "an ally's fall makes the down bleep")
 	_check(int(s.played.get("level", 0)) == 1, "the level bleep is rate limited")
 	_check(not s.played.has("bank"), "another hero's bank is silent")
 	s.free()
+
+
+func _music() -> void:
+	var m := Music.new()
+	m.silent = true
+	m._ready()
+	var missing: PackedStringArray = []
+	for f in Music.files():
+		if m._streams.get(f) == null:
+			missing.append(f)
+	_check(missing.is_empty(), "every listed music file loads, missing: %s" % ", ".join(missing))
+	if missing.is_empty():
+		_check((m._streams["hh_field"] as AudioStreamOggVorbis).loop and not (m._streams["hh_death"] as AudioStreamOggVorbis).loop, "the tracks loop, the death sting plays once")
+	_check(m.switch_to("town") and m.current == "town", "a known track is taken")
+	_check(not m.switch_to("town") and int(m.asked.get("town", 0)) == 1, "asking for the playing track changes nothing")
+	_check(not m.switch_to("nonsense") and m.current == "town", "an unknown track is refused")
+	m.switch_to("field")
+	m.switch_to("boss")
+	m.switch_to("field")
+	_check(m._tracks[m._live] == "field" and m._tracks[1 - m._live] == "boss", "a track asked for again while it fades out comes back on its own player")
+	m.switch_to("boss")
+	for _i in 40:
+		m._process(0.1)
+	_check(is_equal_approx(m._gain[m._live], 1.0) and is_zero_approx(m._gain[1 - m._live]) and m._tracks[m._live] == "boss", "a crossfade ends on the new track alone")
+	_check(not m._players[0].playing and not m._players[1].playing, "silent: nothing plays")
+	_check(m.play_sting("death") and not m.play_sting("nonsense") and int(m.asked.get("death", 0)) == 1, "the death sting is known, an unknown one is refused")
+	m.free()
 
 
 func _sfx() -> void:
@@ -294,11 +362,11 @@ func _fx() -> void:
 	_check(fx._items.size() == 3, "a swing, a ring and a bolt are transient effects, a zone and a status are state: %d" % fx._items.size())
 	var ev := PackedInt32Array([
 		FieldFx.EV_KILL, -1, 4, 2, 1, 50, 50, 0,
-		FieldFx.EV_LEVEL, 3, 7, 0, 0, 60, 60, 0,
-		FieldFx.EV_LEVEL, 8, 7, 0, 0, 60, 60, 0,
+		FieldFx.EV_GRANT, 3, 7, 0, 0, 60, 60, 0,
+		FieldFx.EV_GRANT, 8, 7, 0, 0, 60, 60, 0,
 		FieldFx.EV_DOWN, 8, 0, 0, 0, 70, 70, 0])
 	fx.events(ev)
-	# A burst, my level (words and a ring), another's level (a ring, no words), another's down (words).
+	# A burst, my draw granted (words and a ring), another's (a ring, no words), another's down (words).
 	_check(fx._items.size() == 3 + 1 + 2 + 1 + 1, "events add bursts and words: %d" % fx._items.size())
 	for i in 2000:
 		fx._add({"k": 20, "x": 0.0, "y": 0.0, "a": 3, "b": 0.0, "c": "ffffff", "t": 0.0, "life": 1.0})

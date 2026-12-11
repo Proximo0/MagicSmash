@@ -64,8 +64,32 @@ pub const RACES: [Race; 4] = [
 pub const CLASS_LEVEL_MAX: u8 = 60;
 /// A field counts a hero at most its top level + 2.
 pub const CEILING_ABOVE_TOP: u8 = 2;
-/// A monster more than 10 levels below a hero's class level pays her no class XP.
-pub const CLASS_XP_LEVELS_BELOW: u8 = 10;
+/// Class XP by level gap (rules 2, job F2): a monster up to `CLASS_XP_FULL_BELOW` levels below a hero's class level
+/// pays her in full, each level lower pays less on a straight slope, and one `CLASS_XP_LEVELS_BELOW` or more below pays
+/// nothing. A monster above her pays `CLASS_XP_ABOVE_PCT` more a level, up to `CLASS_XP_ABOVE_MAX` levels.
+pub const CLASS_XP_FULL_BELOW: u8 = 2;
+pub const CLASS_XP_LEVELS_BELOW: u8 = 8;
+pub const CLASS_XP_ABOVE_PCT: u32 = 5;
+pub const CLASS_XP_ABOVE_MAX: u8 = 5;
+/// A hero who has not moved for this long earns no class XP and no coin from kills (rules 2, job F2): standing at
+/// an entrance while the weapon fires by itself is not play.
+pub const IDLE_PAY_TICKS: u16 = secs(60) as u16;
+/// The class XP percent a kill of a level-`monster` monster pays a hero of class level `hero` (100 = full).
+pub const fn class_xp_gap_pct(monster: u8, hero: u8) -> u32 {
+    if monster >= hero {
+        let up = monster - hero;
+        let up = if up > CLASS_XP_ABOVE_MAX { CLASS_XP_ABOVE_MAX } else { up };
+        return 100 + CLASS_XP_ABOVE_PCT * up as u32;
+    }
+    let below = hero - monster;
+    if below <= CLASS_XP_FULL_BELOW {
+        100
+    } else if below >= CLASS_XP_LEVELS_BELOW {
+        0
+    } else {
+        100 * (CLASS_XP_LEVELS_BELOW - below) as u32 / (CLASS_XP_LEVELS_BELOW - CLASS_XP_FULL_BELOW) as u32
+    }
+}
 /// Class XP from level L to L + 1 (index L - 1). Fitted by job B1 (`docs/realm/balance.md`, `realm-loadtest
 /// balance fit`) to the class XP an hour bot careers earn at each level, so that the median career reaches level 10
 /// after 25 minutes of field play, 20 after 4 hours, 40 after 25 and 60 after 80 (rules 2). The steps follow the
@@ -89,7 +113,7 @@ pub const RAISE_PX: i32 = 40;
 /// Raise progress needed: 2 s at 100% speed.
 pub const RAISE_NEED: u32 = secs(2) * 100;
 pub const RISE_HEALTH_PCT: u32 = 30;
-/// Active: dealt damage, healed or was hit in the last 10 seconds.
+/// Active: dealt damage or healed in the last 10 seconds (being hit no longer counts, job F2).
 pub const ACTIVE_TICKS: u32 = secs(10);
 pub const XP_SHARE_PX: i32 = 200;
 /// No waystone yet.

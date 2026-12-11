@@ -1,0 +1,74 @@
+# Horde & Hearth (the realm client) as a Flatpak, for the owner's own signed Flatpak remote. Not for Flathub.
+#
+# It packs the Linux export CI already makes (job client-linux of .github/workflows/realm.yml: the artifact
+# realm-client-linux-<ver>, one .tar.gz holding HordeAndHearth.x86_64 and librealm_godot.so); Godot is not built
+# here. build_repo.sh puts that tarball and the gateway's address under payload/, writes the tarball's SHA-256
+# over the zeros below, builds, signs and writes the one-click files. Built as it stands, the zeros refuse any
+# tarball: nothing unpinned gets in.
+#
+# Checked on 11 Dec 2026:
+# - runtime 26.08 is the newest org.freedesktop.Platform branch on Flathub (26.08.6); the player's PC fetches it
+#   from Flathub (RuntimeRepo= in the .flatpakref). It needs glibc 2.31 or newer, which every branch has.
+# - Godot 4.7 still starts on X11 unless the project says otherwise, and its docs say to stay there for now
+#   (tutorials/platform/linux/wayland_x11): so x11 is given outright, and under Wayland the game runs through
+#   Xwayland as the plain tarball does. wayland is there for a PC with no Xwayland (Godot falls back by itself).
+#   With fallback-x11 in place of x11, every Wayland desktop would run Godot's Wayland driver, which this game
+#   has never been played on.
+# - Saves and settings (user://) land in ~/.var/app/io.github.proximo0.HordeAndHearth/data/godot/app_userdata/
+#   "HORDE & HEARTH": Godot follows XDG_DATA_HOME, so no --filesystem is needed.
+# - The client reads no gamepad, so --device=dri (the graphics card) is enough; --device=all is not asked for.
+id: io.github.proximo0.HordeAndHearth
+runtime: org.freedesktop.Platform
+runtime-version: '26.08'
+sdk: org.freedesktop.Sdk
+command: horde-and-hearth
+# Nothing here is translated: no .Locale extension to export and keep in step.
+separate-locales: false
+build-options:
+  # The export carries its .pck inside the program file: stripping it, or splitting debug info off, cuts the game out.
+  strip: false
+  no-debuginfo: true
+finish-args:
+  # The gateway (TCP, TLS) and the field hosts (UDP).
+  - --share=network
+  # X11 (see above), with shared memory for it; Wayland when there is no Xwayland.
+  - --socket=x11
+  - --share=ipc
+  - --socket=wayland
+  # OpenGL (the Compatibility renderer).
+  - --device=dri
+  - --socket=pulseaudio
+modules:
+  - name: horde-and-hearth
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 HordeAndHearth.x86_64 ${FLATPAK_DEST}/lib/horde-and-hearth/HordeAndHearth.x86_64
+      # Godot looks for the native module beside the program.
+      - install -Dm755 librealm_godot.so ${FLATPAK_DEST}/lib/horde-and-hearth/librealm_godot.so
+      - install -Dm755 horde-and-hearth.sh ${FLATPAK_DEST}/bin/horde-and-hearth
+      - install -Dm644 gateway.conf ${FLATPAK_DEST}/share/horde-and-hearth/gateway.conf
+      # Only a private test build of the debug kit carries the server's own certificate (README.md, route B).
+      - if [ -s gateway-cert.pem ]; then install -Dm644 gateway-cert.pem ${FLATPAK_DEST}/share/horde-and-hearth/gateway-cert.pem; fi
+      - install -Dm644 ${FLATPAK_ID}.desktop ${FLATPAK_DEST}/share/applications/${FLATPAK_ID}.desktop
+      - install -Dm644 ${FLATPAK_ID}.metainfo.xml ${FLATPAK_DEST}/share/metainfo/${FLATPAK_ID}.metainfo.xml
+      - install -Dm644 ${FLATPAK_ID}.svg ${FLATPAK_DEST}/share/icons/hicolor/scalable/apps/${FLATPAK_ID}.svg
+      - install -Dm644 ${FLATPAK_ID}.png ${FLATPAK_DEST}/share/icons/hicolor/256x256/apps/${FLATPAK_ID}.png
+    sources:
+      # The client kit; its one top folder is dropped on unpacking.
+      - type: archive
+        path: payload/realm-client-linux.tar.gz
+        sha256: '0000000000000000000000000000000000000000000000000000000000000000'
+      - type: file
+        path: payload/gateway.conf
+      - type: file
+        path: payload/gateway-cert.pem
+      - type: file
+        path: payload/io.github.proximo0.HordeAndHearth.metainfo.xml
+      - type: file
+        path: horde-and-hearth.sh
+      - type: file
+        path: io.github.proximo0.HordeAndHearth.desktop
+      - type: file
+        path: icons/io.github.proximo0.HordeAndHearth.svg
+      - type: file
+        path: icons/io.github.proximo0.HordeAndHearth.png

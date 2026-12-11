@@ -37,7 +37,8 @@ Setup:
 
 How the gate was measured:
 - Kill time = walker health / the hero's measured damage a second on it, over a 20 s window.
-- The hero is alone, at field level 1, with no cards.
+- The hero is alone, with no cards. (Measured at field level 1, before 27 Nov; her class level now adds 2% damage a
+  level: the times with it are at the end.)
 - Gear is assumed to be the bench sheet: six UNCOMMON items at her level (lines `1 + level / 4` points x 120%), with
   points spent half on MIGHT. The first job applies from level 40.
 - The walker is the field's own walker kind at that level. THE WORLD'S EDGE has none, so it uses THE TOWER's swords.
@@ -192,7 +193,7 @@ Built in `core/src/{tide,boss,vault,transfer,bots,gates}.rs` and `tables/realm.r
 7. **Leap, pull and push after the grid was built:** left as is and accepted. The grid is built once a tick; a monster moved by a leap (up to 200 px), pull or push after it can be missed by a contact or area check for that one tick (12 px of slack). Rebuilding the grid costs about 1.2 ms a tick at 20,000 monsters; the miss costs one tick (50 ms) of one monster's hit.
 8. **Effects checked with `has_fx` (MARTYR, DEADEYE, CRUSADE, PROVOKE) last N - 1 ticks** and the others N: accepted, one tick (50 ms) in a 2 to 10 s effect.
 9. **PROVOKE radius:** kept as the flow seed at the knight's cell, which pulls the horde within about 7 flow cells (224 px) rather than 200 px. The 24 px more is in the knight's favour and costs no extra pass.
-10. **CLASS_XP:** not retuned. A lone NOVICE kiting 10 minutes reaches field level 2 (mean of 10 seeds, 143 kills); a four-hero party gets level 4 on THE FOOL'S ROAD, 11 on the MARSH, 77 on the PEAKS and 185 on the EDGE in 5 minutes, which is a field level (not a class level) and is not what CLASS_XP gates. The curve stays a placeholder until the loot and the store's real progress exist.
+10. **CLASS_XP:** not retuned. (Field levels were removed on 27 Nov 2026, see the end.) A lone NOVICE kiting 10 minutes reaches field level 2 (mean of 10 seeds, 143 kills); a four-hero party gets level 4 on THE FOOL'S ROAD, 11 on the MARSH, 77 on the PEAKS and 185 on the EDGE in 5 minutes, which is a field level (not a class level) and is not what CLASS_XP gates. The curve stays a placeholder until the loot and the store's real progress exist.
 
 ### The bots and the gates
 - Class bots (`bots.rs`, whole numbers, seeded): flee from every monster within reach (110, 160 or 200 px by role) weighted by `FLEE_VEC_K / d^2`, score eight directions, skip those into walls or within 300 px of the rim (a second pass when all are shut), keep the last direction (a fifth of the vector as a bonus, so a wall does not make her dither), patrol a ring (a slow orbit, `PATROL_W = 8`), go to altars and the boss when `objectives`, raise downed allies when at most 3 monsters are within 60 px, bank at a waystone at 400 coin, pick cards from role lists, drink potions on a press edge, use skills when 3 or more monsters are within 150 px, the ultimate at 5. Parties of up to 8 stay close to each other (`PARTY_MAX`).
@@ -241,3 +242,106 @@ Every number and the open questions are in `docs/realm/pvp.md`.
 - **Bots:** a bot never raises a hero the help ban forbids, and a hunter never raises her own prey.
 - **Budget:** 1,000 heroes, 500 of them marked hunters, among 20,000 monsters, with a tide and 4 threads. The worst
   field is THE WORLD'S EDGE at 6.19 ms mean and 13.17 ms p99. Hashes are equal on 1 to 4 threads and on a follower.
+
+## Scope change (27 Nov 2026): no field level, class level is the progression
+
+Curtis: "remove per field xp system"; Horde & Hearth is an MMO with survivor horde and survivor elements. What the
+core does now (rules 2 and 5):
+- **Gone:** the hero's per-outing `level` and `xp`, `gain_field_xp`, `FIELD_XP_PER_LEVEL`, `FIELD_LEVEL_DMG_PCT/CAP`
+  and the field-level factor in `mods.rs`; the `Outing` no longer carries them (server wire and state codec follow,
+  `STATE_VERSION` 4). Event rank 0 `LEVEL` is now `GRANT(hero, source)`.
+- **Class XP** is what a kill pays, as before: kill XP x `FIELD_KILL_XP_PCT` (renamed from `FIELD_XP_PCT`, THE
+  TOWER 800%) x the class XP percent (THE HERMIT +8%, SCHOLAR'S INK +50%) x the race's, 200 px active share, none
+  from a monster more than 10 levels below; event XP as before. `Hero::class_xp` sums it for the HUD, and
+  `Sheet::class_xp` (the saved total, from the gateway's `sheet_of`) lets the client draw the class level bar
+  (`realm_core::class_progress`).
+- **Draws** (`Field::grant_draw(hero, source)`, `GRANT_ENTER/KILL/SHRINE`): one when she joins with a fresh outing
+  (a move between copies brings her draws: none), one to every sharer of an ELITE, CHAMPION or boss kill, and the
+  shrine job calls it once per shrine per outing. Queue of 9 and the pick rules unchanged. A join's GRANT and
+  DRAW events are cleared by the next step (joining is not a tick); the offer is state.
+- **Damage:** `CLASS_LEVEL_DMG_PCT` = 2: +2% a class level the field counts (its ceiling), +118% at 60.
+
+**Retune, `measure pace 3 5`** (one class bot alone on the ring of her level, KNIGHT MAGE ARCHER PRIEST PALADIN,
+3 seeds, 5 minutes; mean kills a run; before: the time-weighted field-level bonus she had):
+
+| field, class level | before: kills (field-level bonus) | after: kills (2% a class level) |
+|---|---|---|
+| FOOL'S ROAD 10 | 409 (+7%) | 423 (+18%) |
+| HANGED WOOD 10 / 15 | 764 (+24%) / 945 (+30%) | 754 / 994 (+18% / +28%) |
+| MOON MARSH 20 / 25 | 675 (+33%) / 482 (+23%) | 641 / 444 (+38% / +48%) |
+| HERMIT'S PEAKS 30 / 35 | 260 (+24%) / 426 (+36%) | 288 / 460 (+58% / +68%) |
+| THE TOWER 40 / 45 | 340 (+72%) / 1,030 (+93%) | 342 / 862 (+78% / +88%) |
+| WORLD'S EDGE 50 / 55 | 2,756 (+111%) / 2,175 (+95%) | 2,018 / 1,768 (+98% / +108%) |
+
+Within 11% from 10 to 40; 16% to 27% fewer kills at 45 to 55, where the old bonus snowballed with the kills (and
+kept growing past 5 minutes, to +160% at field level 41). Kept at 2 (whole numbers: 3 would make 20 to 35 half
+again faster). `measure killtime` (walker gate, now with the class term): mean of the five classes 0.73 s at 10,
+0.68 at 20, 0.59 at 30, 0.31 at 40, 0.26 at 50, 0.20 at 60.
+
+Open: the class XP an hour at 45 to 60 falls by about the kills' 16% to 27%, so `CLASS_XP` (fitted to kill rates,
+balance.md) wants a `balance probe`/`fit` rerun; the draws an outing are far fewer (an opening draw and the elites,
+where a 5-minute outing at 50 used to level 20 to 40 times), which the card-heavy builds feel most.
+
+**Against the job's bar** (build_plan X1: pace per field within 15% of before): met on the five rows from class
+level 10 to 40 (within 11%), missed on the three rows from 45 to 55 (16%, 27% and 19% fewer kills). A larger percent
+a level does not close it: at 55 the damage term is already above the old one (+108% against a time-weighted +95%)
+and she still kills 19% fewer, because the bots pick cards and the old outing drew 20 to 40 of them there. What is
+missing at the top is draws, not damage: it closes with the shrines (job Q1 calls `grant_draw(hero, GRANT_SHRINE)`)
+or a draw rate tuned for THE TOWER and THE WORLD'S EDGE, measured again with `measure pace`. Not done in X1.
+The table is the 27 Nov run; `realm/core` has not changed since except by this job (rebased on main 11 Dec 2026).
+`measure pace` now prints the class-level damage percent in the column that held the field level's.
+
+## Quiet zones, fuller fields, routing in tight spaces, delving bots (27 Nov, Curtis)
+
+What is built (rules 4 "Routing", 6 "Terrain", 6.1):
+- **Quiet zones** (`core/src/quiet.rs`, placed in `terrain::build` from the field's own stream after its generator):
+  the entrance (10 cells, centred 6 cells north of the gate), 3 to 5 intermissions (8 cells, from 6,400 to 2,900
+  px from the heart, each within 30 degrees of the last and 70 of the gate's line, 30 cells from sites and each
+  other) and a 4-cell ward round each waystone. Each is cleared 6 cells beyond its edge (monsters walk round it)
+  and joined to the gate by the repair pass. Cells inside carry the `QUIET` bit (16), so the map hash covers them.
+  Over 12 seeds a field gets 3 to 5 intermissions (all six fields: 3, 4 and 5 each seen), so 4 to 6 shrines and
+  11 to 13 quiet zones a field.
+- **Inside a zone**: no births (`birth_ok`), closed to monster walking (`Terrain::mslide`) and to the flow field
+  (`MONSTER_BLOCK = WALL | QUIET`), a hero inside is not a flow source and takes no contact, bolt, lob or burst; a
+  monster inside walks out from the centre (`quiet_push`, at least 6 px a tick); pushes, pulls, leaps and
+  splitters' children use the monster slide. Monsters the flow cannot reach (every hero sheltered) are recycled
+  like those 64 cells behind when no hero is within 64 cells (before, an unreached monster was kept forever: a boss's
+  summons piled up while the party rose at the gate).
+- **Shrines**: at the centre of the entrance and each intermission; a hero up within 28 px gets one draw through
+  `Field::touch_shrines` (`quiet.rs`: `owed += 1`, then the deck's usual queue; `deck.rs` is not changed), once a
+  shrine an outing: `Hero::shrines` / `Outing::shrines` (a bit each), saved (`STATE_VERSION` 4) and carried on the
+  join record (server `wire.rs`, one byte after `struck_ago`). Job X1 adds the deck's own
+  `grant_draw(hero, source)` with a shrine source: once both are in, the shrine's draw goes through it, and the
+  second of the two to merge takes `STATE_VERSION` 5 (both go from 3 to 4).
+- **Client**: `world().quiet` (godot `frame.rs`/`lib.rs`: x, y, radius px, shrine or -1 per zone), drawn by
+  `field_world.gd` as a pale ring with a shrine stone and flame; fed by one line in `realm_client.gd`.
+- **Fuller fields** (`terrain_gen.rs`): rock outcrops, tree clusters, deep water (`WATER = WALL | MIRE`, drained to
+  dry ground when a path or site clears it) and wall runs with 6 to 9 cell gaps, per field's character (rules 6).
+  The road field has no open mire (its ponds are walls). Every walkable cell is reachable from the gate (the
+  existing fill of cut-off ground) over 12 seeds a field; monsters reach at least 98% of the walkable ground outside
+  the zones in one piece. Walkable ground at least: road 214k, wood 50k, marsh 231k, peaks 234k, tower 227k, edge
+  45k cells of 262k.
+- **Routing**: a monster never steps to a cell farther along the flow; goes straight at a hero within two cells only
+  with no closed cell on the line; and `off_walls` keeps its centre 8 px (`BODY_PX`) off any closed neighbour, read
+  from a per-cell bit table (`Terrain::edges`, eight bits a cell, built with the map). Measured by
+  `route_test.rs` (300 walkers, a corridor with two corners, 900 ticks; stuck = no progress on the flow in 40 ticks,
+  sampled every 10): one cell wide 2,767 stuck samples, 1,026 wall overlaps, 109 through before; 996, 0, 165 after.
+  Two cells 174, 5, 130 before; 124, 0, 127 after.
+- **Budget** (realm-server `--bench`, 1000 heroes x 20,000 monsters, 4 threads, 300 ticks, a machine shared with
+  other jobs, load 3 to 7): before 7.07/12.34 ms mean/p99 (move 1.73), after with the bit table 8.71/16.10 (move
+  2.99) against a same-minute baseline run of 10.68/25.02 (move 3.31): within noise of each other, and far inside 50
+  ms. The pvp crowd bench (MARSH, 1000 x 20,000, tide) 6.34/9.67 before, 7.09/12.83 after (before the bit table).
+- **Bots**: `Plan::delve` (core `bots/delve.rs`): from the entrance through the intermissions in shrine order to
+  the deepest and back, fighting on the way (a melee hero above 60% pulls through a crowd waiting at a zone's edge);
+  under 40% health to the nearest quiet zone, resting until 80% or 10 s; draughts under 45% as before. Its detours
+  round walls stay until reached (the straight way is only looked at 320 px, so it seemed open a step aside and she
+  swayed), and it walks round walls to a waystone. The host's driven heroes use it. In 4 minutes a knight from the
+  gate reaches the deepest zone on the ROAD and the TOWER and the third on the WOOD, within 600 px of the gate for
+  2 to 6% of the time. The playbot (`client/tests/playbot.gd`) buys HEALING DRAUGHTS at the merchant and puts them on
+  its belt (a new hero's belt is empty: why it never drank), delves zone to zone, engages only monsters within 260
+  px, and retreats to the nearest quiet zone under 40%.
+- **Test changed**: `vaults.rs` "the archlich not killed" uses a party of three (four left it at 2% health, and the
+  new routing tipped that over).
+- **Open**: the playbot's delve has had no soak (`realm/check_client.sh` does not run the playbot: a playbot soak
+  on a station is owed); quiet zones are not PvP safe ground (pvp.rs is another job's); a hero resting with no draught and no
+  TEMPERANCE only waits 10 s (no field heals by itself); the zones' exact radii and counts are first guesses.

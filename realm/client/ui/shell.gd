@@ -138,6 +138,8 @@ func show_base(s: UiScreen, name: String) -> UiScreen:
 		base.queue_free()
 	base = s
 	base_name = name
+	# The town has its own music; every screen before it shares the title's.
+	Music.play("town" if name == "town" else "title")
 	s.shell = self
 	layer.add_child(s)
 	screen_changed.emit(name)

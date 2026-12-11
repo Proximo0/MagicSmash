@@ -1,7 +1,7 @@
 class_name FieldHud
 extends Control
 ## The hero's HUD, drawn in the 480 x 270 canvas: health and XP bars, the three skills with cooldowns, the
-## three potions, the haul and field level, the draw on offer (the deck's picks), the tide's clock, a boss's
+## three potions, the haul and class level, the draw on offer (the deck's picks), the tide's clock, a boss's
 ## bar, and the downed and raising screens. It reads the dictionary `RealmLink.hero_view()` and `world()`.
 ## Cards offered are picked with Z X C V or a click; skills Space (1), E (2), R (the ultimate); F holds
 ## interact (banking), G the BLOOD MARK's rite at a waystone (both rebindable); potions 4 5 6. A hero who carries
@@ -165,7 +165,7 @@ func _draw() -> void:
 	_draw_mark()
 
 
-## Bottom left: her class or calling and its level, health, and the field level's XP, numbers inside the bars.
+## Bottom left: her class or calling and its level, health, and her class XP, numbers inside the bars.
 func _draw_vitals() -> void:
 	var hp: int = int(hero["health"])
 	var mx: int = maxi(int(hero["max_health"]), 1)
@@ -177,9 +177,10 @@ func _draw_vitals() -> void:
 	_rtxt(129, H - 52, "LV %d" % int(hero["level"]), DIM)
 	_bar(Rect2(7, H - 38, 122, 14), frac, Color(0.75, 0.15, 0.15) if frac > 0.3 else Color(0.95, 0.35, 0.1))
 	_ctxt(68, H - 36, "%d / %d" % [hp, mx], TEXT)
-	var need: int = maxi(int(hero["xp_need"]), 1)
-	_bar(Rect2(7, H - 21, 122, 14), float(hero["xp"]) / float(need), Color(0.25, 0.4, 0.75))
-	_ctxt(68, H - 19, "%d / %d" % [int(hero["xp"]), need], Color(0.85, 0.9, 1.0))
+	# Class XP (the saved hero's, with this outing's); at 60 there is no next step.
+	var need: int = int(hero["xp_need"])
+	_bar(Rect2(7, H - 21, 122, 14), float(hero["xp"]) / float(need) if need > 0 else 1.0, Color(0.25, 0.4, 0.75))
+	_ctxt(68, H - 19, "%d / %d" % [int(hero["xp"]), need] if need > 0 else "MASTERED", Color(0.85, 0.9, 1.0))
 
 
 func _draw_skills() -> void:
