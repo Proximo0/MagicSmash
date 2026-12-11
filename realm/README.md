@@ -161,3 +161,33 @@ and the window stays open when it stops. Extra flags pass through (`run_server.b
   the forward keeps pointing at it. A connection through a carrier-grade NAT (some mobile and fibre
   providers) cannot be forwarded; then a rented server is the way.
 - Only UDP 7777 is used; nothing else needs opening. Change it with `--port=P` (and forward that instead).
+
+## Linux builds
+
+The same CI run builds Horde & Hearth for Linux (x86_64): four artifacts beside the Windows ones. Each holds one
+`.tar.gz`, because an artifact is a zip and that zip drops the run permission. Unzip it, then `tar -xzf` the file inside.
+
+| artifact | inside |
+|---|---|
+| `realm-client-linux-<ver>` | the release client: `HordeAndHearth.x86_64` (the game's files are inside it) and the native module `librealm_godot.so`, which stays beside it |
+| `realm-playtest-linux-<ver>` | the debug client with `play.sh` and `README.txt` (`realm/playtest`): `./play.sh` finds the home server and starts the game, as `Play.cmd` does on Windows |
+| `realm-server-linux-<ver>` | `realm-server`, `realm-loadtest`, `realm-gateway`, `realm-store` and `run_server.sh`, which is `run_server.bat` for Linux (`./run_server.sh --bots=500 --threads=4`) |
+| `realm-host-linux-<ver>` | the host folder `realm-ops package` makes (`docs/realm/ops.md`): `start.sh`, `ops.sh`, `realm.service`, `ops.conf`, `releases/<ver>/` |
+
+- **Where they run**: on glibc 2.31 and newer (Debian 11, Ubuntu 20.04 and anything later) and inside the Steam Linux
+  Runtime 3 ("sniper"), the container a native Linux game on Steam runs in when it asks for it. The `linux` job builds
+  and tests inside that runtime's SDK image (`registry.gitlab.steamos.cloud/steamrt/sniper/sdk`, Debian 11). Built on
+  the runner itself (Ubuntu 24.04) the gateway, the store and `realm-ops` ask for glibc 2.39 and the server and the
+  module for 2.34, and a program does not start on an older glibc than it asks for.
+- **`./glibc_check.sh 2.31 FILE...`** names each program that asks for a newer glibc than the limit, and fails if there
+  is one. CI holds every file it ships to 2.31 (Godot's own export template asks for 2.28).
+- **Proof in CI** (`client-linux`): each client kit is unpacked as a player gets it and started with
+  `--headless --quit-after 300`. The job fails unless the module's line `Initialize godot-rust` is printed and no
+  engine error is.
+- **By hand**: with the module in `client/bin/`, the project imported (`./check_client.sh` does both) and Godot's Linux
+  export templates installed, `mkdir -p ../build/realm-client-linux`, then
+  `godot --headless --path client --export-release "Linux" ../../build/realm-client-linux/HordeAndHearth.x86_64`
+  (the "Linux" preset in `client/export_presets.cfg`; `--export-debug` makes the playtest build, the only one that
+  honours `--dev-cert`). Godot copies the module beside the program.
+- **Hosting on a Linux PC**: the Windows notes above hold (players' addresses, UDP 7777 forwarded on the router).
+  `hostname -I` shows this PC's local address; where `ufw` is on, `sudo ufw allow 7777/udp`.

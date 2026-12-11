@@ -14,7 +14,7 @@ releases/V/           realm-gateway realm-server realm-ops realm-store release.t
 current  previous     text files naming a release     realm.service (systemd)  start.sh ops.sh drill.sh/.ps1  README.txt
 data/ backups/ logs/  the store and its side files; backups; realm.log (rotated), supervisor.log, console.log
 ```
-`realm-ops package --bins=DIR --out=DIR --version=V --host=realm/ops/host` makes it (CI's Windows job does, as an artifact);
+`realm-ops package --bins=DIR --out=DIR --version=V --host=realm/ops/host` makes it (CI's Windows and Linux jobs do, as artifacts);
 without `--host` it makes just a release folder to `install` on a running host. The programs are the same on both
 systems; only the scripts differ. The supervisor (`realm-ops run`, started by `start.cmd`, `start.ps1`, `start.sh` or
 systemd) reads `ops.conf`, starts `releases/<current>/realm-gateway` with the matching flags and `--ops-conf`, restarts
@@ -149,7 +149,8 @@ Curtis plays against the same LAN host (`lanhost` on ubuntu). Code: `realm/playt
 - **On a station PC:** `queue.sh add kind=shell args=script=playkit needs=<machine> priority=9` builds the native module,
   copies the client to `~/HordeAndHearthPlay/client`, imports it and puts "Play Horde and Hearth" on the desktop (a
   `.cmd` on Windows, a `.desktop` on Linux) that runs the station's own Godot editor binary. Re-run it to update.
-- **Anywhere else:** the CI artifact `realm-playtest-windows-<ver>` (a debug export plus `Play.cmd`).
+- **Anywhere else:** the CI artifact `realm-playtest-windows-<ver>` (a debug export plus `Play.cmd`), or on Linux
+  `realm-playtest-linux-<ver>` (a debug export plus `play.sh`).
 - **The server:** `queue.sh add kind=shell args=script=playhost needs=ubuntu priority=9` (`jobs/playhost.sh`) runs the
   gateway detached from the queue under `realm/playtest/serve.sh`, on a KEPT store `~/HordeAndHearthServer/realm.db`
   (heroes stay), restarts it if it exits, and publishes `lan/host.txt` every 300 s with `end_epoch` a day ahead (same
@@ -239,8 +240,8 @@ downgrade refusal, a newer schema allowed, a wrecked store restored (refused whi
 calling the hook. `gateway/tests/ops.rs`: kill switches through real sockets, flood limits, the metrics endpoint, and a real
 `realm-gateway --ops-conf` logging, serving metrics and keeping a switch across a restart. Unit tests cover the rules (rotation,
 percentiles, the window and ban arithmetic with a fake clock, retention, the config template). CI: Linux runs all of it in
-`cargo test`; the Windows job runs it too, parses every `.ps1` with PowerShell's parser, runs `realm-ops rehearse` and uploads the
-host package. Station word `ops` (Ubuntu): `realm-ops rehearse` per realm merge and nightly inside `deep`. The rehearsal
+`cargo test`; the Windows job runs it too and parses every `.ps1` with PowerShell's parser; both run `realm-ops rehearse` and
+upload the host package. Station word `ops` (Ubuntu): `realm-ops rehearse` per realm merge and nightly inside `deep`. The rehearsal
 also writes a house to `.homes` and an epoch to `.epoch` before the backup, loses both with the wrecked disk and checks the
 restore brings them back (`gateway/tests/ops.rs` does the same with the real plot registry and clock).
 `gateway/tests/kill.rs` stops a realm run with `--ops-conf` through `gateway.stop` while a hero fights unbanked: it exits 0
@@ -250,7 +251,6 @@ stand-in gateway to stop rather than killing it.
 ## Open questions
 
 - Windows has not been run by me: the `.cmd`/`.ps1` are checked for syntax by CI only; the first real try is Curtis's PC.
-- `realm-store` binary: the package takes it from `realm/store/target/release` when present (the Windows job copies it); the Linux job
-  does not build a package artifact yet.
+- `realm-store` binary: the package takes it from `realm/store/target/release` when present (the Windows and Linux jobs copy it).
 - UDP limits are per IP, not per ticket; two clients behind one NAT share a budget.
 - Alarms have no clear message ("recovered"); the hook sees only the raising.
