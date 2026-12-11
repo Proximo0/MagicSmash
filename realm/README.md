@@ -204,5 +204,8 @@ The same CI run builds Horde & Hearth for Linux (x86_64): four artifacts beside 
   `godot --headless --path client --export-release "Linux" ../../build/realm-client-linux/HordeAndHearth.x86_64`
   (the "Linux" preset in `client/export_presets.cfg`; `--export-debug` makes the playtest build, the only one that
   honours `--dev-cert`). Godot copies the module beside the program.
+- **As an app for the owner's own store** (a signed Flatpak repository; asked for on 11 Dec 2026): `packaging/flatpak/`.
+  `build_repo.sh` turns the client kit into a signed repository and the one-click install files; its `README.md`
+  says how a store build reaches the server and what is still unchecked.
 - **Hosting on a Linux PC**: the Windows notes above hold (players' addresses, UDP 7777 forwarded on the router).
   `hostname -I` shows this PC's local address; where `ufw` is on, `sudo ufw allow 7777/udp`.
