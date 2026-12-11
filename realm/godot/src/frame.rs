@@ -110,6 +110,8 @@ pub struct Frame {
     pub monster_buf: Vec<f32>,
     /// The monsters whose health bars are drawn (DrawState::bars), the same format as `monster_buf`.
     pub bar_buf: Vec<f32>,
+    /// Damage numbers of this frame (DrawState::damage): `[x px, y px, amount, rank]` rows.
+    pub damage: Vec<i32>,
     pub player_buf: Vec<f32>,
     pub hero: Option<HeroView>,
     pub fx: Vec<f32>,
@@ -341,6 +343,7 @@ pub fn build(c: &LockstepClient, view: SubRect, draw: &mut DrawState) -> Frame {
         monsters: f.monster_count() as i32,
         monster_buf: draw.monsters(f, view),
         bar_buf: std::mem::take(&mut draw.bars),
+        damage: std::mem::take(&mut draw.damage),
         player_buf: draw.players(f, view, me),
         hero: c.hero_player().zip(me).map(|(h, id)| hero_view(h, id)),
         ..Frame::default()

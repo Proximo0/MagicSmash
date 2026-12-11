@@ -1,11 +1,15 @@
 class_name SettingsPanel
 extends PanelBase
 ## Settings: the keys (click one, press the new key; the arrows always walk too), the volume, the window (size or
-## fullscreen). Kept in user://settings.cfg (ShellSettings). In town it also holds LEAVE TOWN and QUIT.
+## fullscreen), the field's feel (damage numbers, screen shake). Kept in user://settings.cfg (ShellSettings). In
+## town it also holds LEAVE TOWN and QUIT.
 
 const COLS: int = 2
 ## Ten rows a column (19 keys) in the 270 px the keys had at nine rows of 30.
 const ROW_H: float = 27.0
+## Screen shake's strengths and their buttons.
+const SHAKES: Array[float] = [0.0, 0.5, 1.0]
+const SHAKE_NAMES: Array[String] = ["NO SHAKE", "LOW", "FULL"]
 
 var awaiting: String = ""
 
@@ -50,6 +54,12 @@ func paint_body(inner: Rect2) -> void:
 		var sz: Vector2i = ShellSettings.WINDOW_SIZES[i]
 		button("win:%d" % i, Rect2(x + 110 + i * 116.0, wy - 4, 108, 28), "%dx%d" % [sz.x, sz.y], not ShellSettings.fullscreen, ShellSettings.window_index == i and not ShellSettings.fullscreen, 12)
 	button("full", Rect2(x + 110 + 4 * 116.0, wy - 4, 130, 28), "FULLSCREEN", true, ShellSettings.fullscreen, 12)
+	# Feel: damage numbers and screen shake.
+	var fy: float = wy + 40
+	UiKit.text(self, Vector2(x, fy), "FEEL", 14, UiKit.GOLD)
+	button("numbers", Rect2(x + 110, fy - 4, 180, 28), "DAMAGE NUMBERS", true, ShellSettings.numbers, 12)
+	for i in SHAKES.size():
+		button("shake:%d" % i, Rect2(x + 310 + i * 116.0, fy - 4, 108, 28), SHAKE_NAMES[i], true, is_equal_approx(ShellSettings.shake, SHAKES[i]), 12)
 	# Leaving.
 	var by: float = inner.end.y - 40
 	button("resume", Rect2(x, by, 150, 34), "RESUME", true, false, 14)
@@ -76,6 +86,12 @@ func press_body(id: String) -> void:
 	elif id.begins_with("win:"):
 		ShellSettings.window_index = int(id.trim_prefix("win:"))
 		_apply()
+	elif id == "numbers":
+		ShellSettings.numbers = not ShellSettings.numbers
+		ShellSettings.save_file()
+	elif id.begins_with("shake:"):
+		ShellSettings.shake = SHAKES[clampi(int(id.trim_prefix("shake:")), 0, SHAKES.size() - 1)]
+		ShellSettings.save_file()
 	elif id == "full":
 		ShellSettings.fullscreen = not ShellSettings.fullscreen
 		_apply()

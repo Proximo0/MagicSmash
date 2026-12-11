@@ -247,6 +247,13 @@ impl RealmLink {
         PackedFloat32Array::from(self.frame.bar_buf.as_slice())
     }
 
+    /// Damage numbers of this frame, 4 ints a row: `[x px, y px, amount, rank]`, rank 0 common, 1 elite,
+    /// 2 champion, 3 boss, +4 when the blow killed; at most `draw::DAMAGE_ROWS_MAX`, nearest the view's centre.
+    #[func]
+    fn damage_rows(&self) -> PackedInt32Array {
+        PackedInt32Array::from(self.frame.damage.as_slice())
+    }
+
     /// As `monster_buffer` for players other than this one (frame `class * 4 + race`, class 0 the NOVICE).
     #[func]
     fn player_buffer(&self) -> PackedFloat32Array {

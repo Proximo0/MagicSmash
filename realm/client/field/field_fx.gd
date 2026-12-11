@@ -34,6 +34,9 @@ const EV_XP: int = 11
 ## How long a one-tick swing, ring or bolt stays on screen (s).
 const LIFE_S: float = 0.22
 const TEXT_LIFE_S: float = 1.1
+## How long a damage number floats (s), and its colour by the monster's rank: common, elite, champion, boss.
+const DMG_LIFE_S: float = 0.6
+const DMG_COL: Array[Color] = [Color(0.95, 0.92, 0.85), Color(1.0, 0.82, 0.3), Color(0.85, 0.55, 1.0), Color(1.0, 0.55, 0.2)]
 ## Rows taken from one frame, transient effects alive at once and particles alive at once.
 const MAX_ROWS: int = 500
 const MAX_ITEMS: int = 900
@@ -140,6 +143,26 @@ func events(ev: PackedInt32Array) -> void:
 			EV_POTION:
 				if mine:
 					_add({"k": 21, "x": p.x, "y": p.y - 14.0, "a": 0.0, "b": 0.0, "c": RealmLink.potion_name(ev[o + 4]), "d": Color(0.9, 0.95, 1.0), "t": now, "life": TEXT_LIFE_S})
+
+
+## Damage numbers (RealmLink.damage_rows: `[x px, y px, amount, rank]`, rank 0 common, 1 elite, 2 champion,
+## 3 boss, +4 for the killing blow): each floats up from the struck monster and fades. A killing blow is drawn
+## brighter and lasts a little longer; a boss's numbers are orange, an elite's gold, a champion's violet.
+func damage(rows: PackedInt32Array) -> void:
+	if under_figures:
+		return
+	var now: float = Time.get_ticks_usec() / 1000000.0
+	for i in rows.size() / 4:
+		var o: int = i * 4
+		var rank: int = rows[o + 3]
+		var kill: bool = rank >= 4
+		var col: Color = DMG_COL[rank % 4]
+		if kill:
+			col = col.lightened(0.35)
+		# A small sideways drift from the position, so numbers on one monster do not stack exactly.
+		var drift: float = float((rows[o] * 7 + rows[o + 1] * 13) % 9 - 4)
+		_add({"k": 22, "x": float(rows[o]), "y": float(rows[o + 1]), "a": drift, "b": 0.0, "c": str(rows[o + 2]), "d": col,
+			"t": now, "life": DMG_LIFE_S * (1.3 if kill else 1.0)})
 
 
 func _add(d: Dictionary) -> void:
@@ -319,6 +342,11 @@ func _draw_item(it: Dictionary, f: float, w: float) -> void:
 			var col4: Color = it["d"]
 			var word: String = String(it["c"])
 			_word(p + Vector2(0, -26.0 - rise), word, Color(col4.r, col4.g, col4.b, minf(fade * 2.0, 1.0)), 0.6 * fade)
+		22:
+			# A damage number: a quick hop up, then a slow rise while it fades.
+			var hop: float = 10.0 * minf(f * 4.0, 1.0) + 6.0 * f
+			var col5: Color = it["d"]
+			_word(p + Vector2(float(it["a"]) * f, -14.0 - hop), String(it["c"]), Color(col5.r, col5.g, col5.b, minf(fade * 2.5, 1.0)), 0.7 * fade)
 
 
 ## A word centred on `at` (its baseline), in the body face with a one-design-pixel shadow (no outline: a pixel
