@@ -165,6 +165,11 @@ After the field level was removed (X1, 11 Dec 2026), `realm-loadtest balance job
 ticks put the MAGE pair at 32%, so the MAGE bound in `JOB_GAP_REPORTED_PCT` went from 25 to 40, in line with the
 other classes' bounds above their full measures.
 
+With the quiet zones (Q1) and the pacing rules (F2) on top, the full measure gives own gaps KNIGHT 45%, MAGE 2%,
+ARCHER 71%, PRIEST 79%, PALADIN 15% (crowd gaps 4, 1, 37, 8, 35%). The short test's single crowd of 50 then read the
+MAGE pair at 63% (and ARCHER 91%, PALADIN 51%): five heroes a job are too few to measure a pair. The short test now
+runs two crowds of 100 for 1,200 ticks (gaps 19, 8, 76, 71, 17%), inside every bound with the bounds unchanged.
+
 Numbers changed for it: WARDEN 200% weapon damage (from 100), TEMPLAR 135%, BERSERKER +1% power per 3% health
 missing (from 2%), and contribution counts half of the hit drawn rather than of the damage taken.
 
