@@ -13,6 +13,7 @@ config/features=PackedStringArray("4.7", "GL Compatibility")
 [autoload]
 
 SfxBus="*res://audio/sfx.gd"
+MusicBus="*res://audio/music.gd"
 
 [display]
 
