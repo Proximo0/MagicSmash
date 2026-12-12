@@ -1,0 +1,79 @@
+class_name FieldScreens
+extends RefCounted
+## The field's two whole-screen moments, drawn by FieldHud in its 480 x 270 canvas: the way in (before her hero
+## arrives: the field's name, a line of its lore and a tip, over a dark veil with a pulsing sigil) and the fall (her
+## own FALLEN event: what she lost and where she wakes, for FALL_SHOW_S, fading out).
+
+const W: float = 480.0
+const H: float = 270.0
+const FALL_SHOW_S: float = 5.0
+const FALL_FADE_S: float = 1.0
+const VEIL: Color = Color(0.03, 0.02, 0.04, 0.94)
+const BLOOD: Color = Color(0.85, 0.16, 0.14)
+const GOLD: Color = Color(1.0, 0.78, 0.35)
+const BONE: Color = Color(0.92, 0.9, 0.82)
+const DIM: Color = Color(0.6, 0.58, 0.62)
+## One line of lore a field (0 THE FOOL'S ROAD .. 5 THE WORLD'S EDGE).
+const LORE: Array[String] = [
+	"THE ROAD WAS PAVED BY THE FIRST WHO LEFT. NONE OF THEM CAME BACK FOR THE STONES.",
+	"EVERY TREE IN THE WOOD BEARS ONE FRUIT. THE CROWS KNOW EACH ONE BY NAME.",
+	"THE MOON DROWNED HERE ONCE. ON STILL NIGHTS YOU CAN SEE IT BREATHING UNDER THE WATER.",
+	"THE HERMIT CLIMBED TO BE ALONE. THE PEAKS MADE SURE HE NEVER WAS.",
+	"THE TOWER WAS STRUCK FOR A LIE IT TOLD. IT IS STILL TELLING IT.",
+	"PAST THE EDGE THE WORLD IS NOT DARK. IT IS UNFINISHED."]
+const TIPS: Array[String] = [
+	"HOLD %s AT A WAYSTONE TO BANK YOUR HAUL. WHAT IS NOT BANKED CAN BE LOST.",
+	"A RING OF CANDLES IS A RITE: STEP IN AND KILL INSIDE IT FOR A CHEST.",
+	"HOLD %s BY AN EMBER VEIN, A SEAM OR NIGHTSHADE TO GATHER IT.",
+	"A SLEEPING CAMP WAKES WHEN YOU COME NEAR. ITS CAPTAIN PAYS A CHEST.",
+	"PRESS %s FOR THE FIELD MAP.",
+	"AN ALLY CAN RAISE YOU WHILE YOU ARE STRUCK DOWN. STAND BY THEM TO RAISE THEM."]
+
+
+## The tip shown at `secs` (one every 6 s), with the keys filled in.
+static func tip(secs: float, interact: String, map_key: String) -> String:
+	var i: int = int(secs / 6.0) % TIPS.size()
+	var t: String = TIPS[i]
+	if not t.contains("%s"):
+		return t
+	return t % (map_key if i == 4 else interact)
+
+
+## `s` in lines of at most `n` characters, broken at spaces.
+static func wrap(s: String, n: int) -> PackedStringArray:
+	var out := PackedStringArray()
+	var line: String = ""
+	for word in s.split(" "):
+		if not line.is_empty() and line.length() + 1 + word.length() > n:
+			out.append(line)
+			line = word
+		else:
+			line = word if line.is_empty() else line + " " + word
+	if not line.is_empty():
+		out.append(line)
+	return out
+
+
+## The fall's three lines: lost, how much; where she wakes.
+static func fall_lines(coin: int, banked_at: int) -> PackedStringArray:
+	var lost: String = "YOU LOST %d COIN AND HALF YOUR UNBANKED ITEMS" % coin if coin > 0 else "YOUR HAUL WAS EMPTY. NOTHING WAS LOST"
+	var wake: String = "YOU WAKE AT YOUR WAYSTONE" if banked_at >= 0 and banked_at < 7 else "YOU WAKE AT THE GATE"
+	return PackedStringArray(["You have fallen", lost, wake])
+
+
+## The fall's opacity `secs` after it (1 until the fade, then down to 0).
+static func fall_alpha(secs: float) -> float:
+	if secs < 0.0 or secs >= FALL_SHOW_S:
+		return 0.0
+	return clampf((FALL_SHOW_S - secs) / FALL_FADE_S, 0.0, 1.0)
+
+
+## A seven-pointed sigil, turning slowly, at `c`.
+static func sigil(ci: CanvasItem, c: Vector2, r: float, t: float, col: Color) -> void:
+	var pts := PackedVector2Array()
+	for k in 7:
+		var a: float = t * 0.25 + TAU * float(k * 3 % 7) / 7.0 - PI / 2.0
+		pts.append(c + Vector2(cos(a), sin(a)) * r)
+	pts.append(pts[0])
+	ci.draw_polyline(pts, col, 1.0)
+	ci.draw_arc(c, r + 3.0, 0.0, TAU, 48, Color(col.r, col.g, col.b, col.a * 0.6), 1.0)
