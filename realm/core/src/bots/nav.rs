@@ -13,6 +13,8 @@ const DODGE_MARGIN: i64 = 16;
 const DODGE_W: i64 = GOAL_W;
 const DODGE_BOLT_PX: i64 = 0;
 const DODGE_BOLT_MISS: i64 = 20;
+/// Bots stay this far (px) outside a sleeping camp's waking reach.
+const CAMP_MARGIN: i32 = 60;
 
 /// Navigation: the patrol's target lies this far ahead along the ring (percent of the radius), the search looks
 /// `NAV_CELLS` cells around the hero, a waypoint lasts `NAV_TICKS`, and it pulls with `NAV_W` (a goal's strength).
@@ -55,6 +57,17 @@ pub(super) fn dodge(f: &Field, h: &Hero) -> (i64, i64) {
                 ax += -vy * side * DODGE_W / vl / 2;
                 ay += vx * side * DODGE_W / vl / 2;
             }
+        }
+    }
+    // A sleeping camp (rules 6): bots keep out of its waking reach and leave it sleeping, as they leave chests shut.
+    let keep = (crate::tables::CAMP_WAKE_PX + CAMP_MARGIN) as i64;
+    for ((cx, cy), c) in f.camps() {
+        let (dx, dy) = (((h.x - cx) / SUB) as i64, ((h.y - cy) / SUB) as i64);
+        let dd = dx * dx + dy * dy;
+        if c.state == crate::tables::CAMP_ASLEEP && dd < keep * keep {
+            let d = isqrt(dd).max(1);
+            ax += dx * DODGE_W * 2 / d;
+            ay += dy * DODGE_W * 2 / d;
         }
     }
     (ax, ay)

@@ -120,6 +120,8 @@ pub struct Realm {
     pub rares: [crate::Chest; 3],
     /// The field's rite (`rite.rs`).
     pub rite: crate::Rite,
+    /// The camps' states (`camp.rs`), by the terrain's camp index.
+    pub camps: [crate::Camp; CAMPS],
 }
 
 impl Realm {
@@ -140,6 +142,7 @@ impl Realm {
             chests: [crate::Chest::default(); CHESTS],
             rares: [crate::Chest { state: 0, left: RARE_FIRST }; 3],
             rite: crate::Rite::new(),
+            camps: [crate::Camp { state: CAMP_WAITING, left: CAMP_FIRST, captain: 0 }; CAMPS],
         }
     }
 }

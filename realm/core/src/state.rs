@@ -17,7 +17,7 @@ use crate::vault::VaultRun;
 use crate::{Config, Drop, Field, Shot, Zone, terrain};
 
 /// Format version of `to_bytes`.
-pub const STATE_VERSION: u32 = 9;
+pub const STATE_VERSION: u32 = 10;
 /// The vault byte of a field (not a vault).
 const NO_VAULT: u8 = u8::MAX;
 
@@ -260,16 +260,16 @@ impl Field {
     }
 }
 
-struct W(Vec<u8>);
+pub(crate) struct W(Vec<u8>);
 
 impl W {
-    fn u8(&mut self, v: u8) {
+    pub(crate) fn u8(&mut self, v: u8) {
         self.0.push(v);
     }
     fn u16(&mut self, v: u16) {
         self.0.extend_from_slice(&v.to_le_bytes());
     }
-    fn u32(&mut self, v: u32) {
+    pub(crate) fn u32(&mut self, v: u32) {
         self.0.extend_from_slice(&v.to_le_bytes());
     }
     fn i32(&mut self, v: i32) {
@@ -378,9 +378,7 @@ impl W {
             self.u8(c.state);
             self.u32(c.left);
         }
-        let t = s.rite;
-        self.u8(t.state);
-        [t.left, t.x as u32, t.y as u32, t.kills, t.goal].into_iter().for_each(|v| self.u32(v));
+        crate::camp::put_sites(s, self);
         self.u8(s.result);
         self.u32(s.result_index);
         self.u32(s.boss_seen);
@@ -440,7 +438,7 @@ impl W {
     }
 }
 
-struct R<'a> {
+pub(crate) struct R<'a> {
     b: &'a [u8],
     at: usize,
 }
@@ -451,13 +449,13 @@ impl R<'_> {
         self.at += N;
         s.try_into().ok()
     }
-    fn u8(&mut self) -> Option<u8> {
+    pub(crate) fn u8(&mut self) -> Option<u8> {
         Some(self.take::<1>()?[0])
     }
     fn u16(&mut self) -> Option<u16> {
         Some(u16::from_le_bytes(self.take()?))
     }
-    fn u32(&mut self) -> Option<u32> {
+    pub(crate) fn u32(&mut self) -> Option<u32> {
         Some(u32::from_le_bytes(self.take()?))
     }
     fn i32(&mut self) -> Option<i32> {
@@ -571,8 +569,7 @@ impl R<'_> {
                 return None;
             }
         }
-        s.rite = crate::Rite { state: self.u8()?, left: self.u32()?, x: self.u32()? as i32, y: self.u32()? as i32, kills: self.u32()?, goal: self.u32()? };
-        if s.rite.state > RITE_RUNNING { return None; }
+        crate::camp::get_sites(&mut s, self)?;
         s.result = self.u8()?;
         s.result_index = self.u32()?;
         s.boss_seen = self.u32()?;

@@ -7,7 +7,9 @@ extends Node2D
 ## at the centre of each but a waystone's ward, a SHRINE (touch it once an outing for a draw). The cursed chests
 ## (rules 6, things to find) come from `RealmLink.world().chests` (x, y, state 0 shut 1 waking 2 spent, seconds left).
 ## The field's RITE (rules 6, public events) from `RealmLink.world().rite` (x, y, state 1 posted 2 running, seconds
-## left, kills, goal): a circle of candles round a sigil; while it runs, the kills fill its rim.
+## left, kills, goal): a circle of candles round a sigil; while it runs, the kills fill its rim. The camps from
+## `RealmLink.world().camps` (x, y, state 0 waiting 1 asleep 2 awake, the captain's x, y, health, max health, level):
+## tents, a bonfire and a war banner while it stands, cold ashes while it waits; the captain's level and health.
 
 const RING_HEART_PX: float = 2500.0
 const RING_EDGE_PX: float = 6000.0
@@ -31,6 +33,9 @@ const RITE_NEAR_PX: float = 460.0
 const RITE_COL: Color = Color(0.9, 0.12, 0.16)
 const RITE_GOLD: Color = Color(1.0, 0.72, 0.28)
 const RITE_CANDLES: int = 13
+const TENT_COL: Color = Color(0.36, 0.3, 0.24)
+const BANNER_COL: Color = Color(0.62, 0.08, 0.1)
+const FIRE_COL: Color = Color(1.0, 0.55, 0.18)
 
 var sites: PackedFloat32Array = PackedFloat32Array()
 var quiet: PackedFloat32Array = PackedFloat32Array()
@@ -39,6 +44,7 @@ var chests: PackedFloat32Array = PackedFloat32Array()
 var rares: PackedFloat32Array = PackedFloat32Array()
 var rare_names: PackedStringArray = PackedStringArray()
 var rite: PackedFloat32Array = PackedFloat32Array()
+var camps: PackedFloat32Array = PackedFloat32Array()
 var tide: bool = false
 var view: Rect2 = Rect2()
 var px_scale: float = 1.0
@@ -84,6 +90,7 @@ func _draw() -> void:
 			draw_arc(heart, r, a0 - span, a0 + span, 64, RING_COL, 3.0 * w, true)
 	_draw_quiet(w, wall)
 	_draw_rite(w, wall)
+	_draw_camps(w, wall)
 	_draw_chests(w, wall)
 	_draw_rares(w)
 	if view.grow(300).has_point(heart):
@@ -237,3 +244,63 @@ func _draw_rite(w: float, wall: float) -> void:
 		var frac: float = clampf(rite[4] / maxf(rite[5], 1.0), 0.0, 1.0)
 		draw_arc(c, RITE_PX + 6.0, -PI / 2.0, -PI / 2.0 + TAU * frac, 128, RITE_GOLD, 5.0 * w, true)
 		draw_arc(c, RITE_NEAR_PX, 0.0, TAU, 128, Color(RITE_GOLD.r, RITE_GOLD.g, RITE_GOLD.b, 0.18), 1.5 * w, true)
+
+
+## A camp: three hide tents round a bonfire, a torn war banner on a pole and a ring of stakes while it stands (the
+## fire leaps when it wakes); cold ashes and a fallen pole while it waits. Over a standing camp's captain: CAPTAIN,
+## his level and his health.
+func _draw_camps(w: float, wall: float) -> void:
+	var fs: int = UiKit.crisp("jersey10", clampi(roundi(get_viewport().get_final_transform().x.x / px_scale), 1, 8))
+	for k in range(0, camps.size() - 7, 8):
+		var c := Vector2(camps[k], camps[k + 1])
+		var state: int = int(camps[k + 2])
+		if not view.grow(320).has_point(c):
+			continue
+		if state == 0:
+			draw_circle(c, 14.0, Color(0.12, 0.1, 0.09, 0.8))
+			for j in 5:
+				var a: float = TAU * float(j) / 5.0 + 0.4
+				draw_line(c + Vector2(cos(a), sin(a)) * 4.0, c + Vector2(cos(a), sin(a)) * 13.0, Color(0.2, 0.17, 0.15), 2.0)
+			draw_line(c + Vector2(30, 10), c + Vector2(62, 2), Color(0.3, 0.24, 0.18), 2.0)
+			continue
+		for j in 14:
+			var a: float = TAU * float(j) / 14.0
+			var p: Vector2 = (c + Vector2(cos(a), sin(a) * 0.8) * 160.0).round()
+			draw_line(p, p + Vector2(1, -18), Color(0.42, 0.32, 0.22), 3.0)
+			draw_circle(p + Vector2(1, -18), 2.0, Color(0.55, 0.45, 0.35))
+		for t in [Vector2(-84, -44), Vector2(80, -30), Vector2(-14, 66)]:
+			var b: Vector2 = c + t
+			draw_colored_polygon(PackedVector2Array([b + Vector2(-38, 0), b + Vector2(0, -50), b + Vector2(38, 0)]), TENT_COL)
+			draw_colored_polygon(PackedVector2Array([b + Vector2(0, -50), b + Vector2(38, 0), b + Vector2(12, 0)]), TENT_COL.darkened(0.35))
+			draw_colored_polygon(PackedVector2Array([b + Vector2(-10, 0), b + Vector2(0, -24), b + Vector2(10, 0)]), Color(0.08, 0.06, 0.05))
+			draw_line(b + Vector2(0, -50), b + Vector2(-4, -60), Color(0.25, 0.2, 0.15), 2.5)
+			draw_line(b + Vector2(0, -50), b + Vector2(5, -59), Color(0.25, 0.2, 0.15), 2.5)
+		var awake: bool = state == 2
+		var flick: float = 0.75 + 0.25 * sin(wall * 13.0 + float(k)) * sin(wall * 7.0)
+		var big: float = 1.5 if awake else 1.0
+		draw_circle(c, 90.0 * big, Color(FIRE_COL.r, FIRE_COL.g, FIRE_COL.b, 0.08 * flick))
+		for j in 7:
+			var a: float = TAU * float(j) / 7.0
+			draw_circle(c + Vector2(cos(a) * 15.0, sin(a) * 10.0 + 2.0), 4.0, Color(0.35, 0.33, 0.32))
+		draw_colored_polygon(PackedVector2Array([c + Vector2(-13, 0), c + Vector2(-4, -26 * big * flick), c + Vector2(0, -12), c + Vector2(5, -32 * big * flick), c + Vector2(13, 0)]), FIRE_COL)
+		draw_colored_polygon(PackedVector2Array([c + Vector2(-6, 0), c + Vector2(0, -15 * big * flick), c + Vector2(6, 0)]), Color(1.0, 0.9, 0.5))
+		var pole: Vector2 = c + Vector2(48, 20)
+		draw_line(pole, pole + Vector2(0, -96), Color(0.3, 0.24, 0.18), 3.0)
+		var wave: float = sin(wall * 3.0 + float(k)) * 3.0
+		draw_colored_polygon(PackedVector2Array([pole + Vector2(1, -94), pole + Vector2(40, -88 + wave), pole + Vector2(31, -76 + wave),
+			pole + Vector2(40, -62 + wave), pole + Vector2(1, -60)]), BANNER_COL)
+		draw_circle(pole + Vector2(14, -77 + wave * 0.5), 5.0, Color(0.1, 0.05, 0.05))
+		if camps[k + 6] <= 0.0:
+			continue
+		var cap := Vector2(camps[k + 3], camps[k + 4])
+		var label: String = "CAPTAIN  LV %d" % int(camps[k + 7])
+		var lw: float = UiKit.font().get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x * w
+		var top: Vector2 = cap + Vector2(0, -46)
+		draw_set_transform(top, 0.0, Vector2(w, w))
+		draw_string(UiKit.font(), Vector2(-lw / w / 2.0 + 1, 1).round(), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0, 0, 0, 0.85))
+		draw_string(UiKit.font(), Vector2(-lw / w / 2.0, 0).round(), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, BANNER_COL.lightened(0.45))
+		draw_set_transform(Vector2.ZERO)
+		var frac: float = clampf(camps[k + 5] / maxf(camps[k + 6], 1.0), 0.0, 1.0)
+		var bar := Rect2(top + Vector2(-20, 4), Vector2(40, 3))
+		draw_rect(bar, Color(0, 0, 0, 0.75))
+		draw_rect(Rect2(bar.position, Vector2(bar.size.x * frac, bar.size.y)), BANNER_COL.lightened(0.2))

@@ -694,7 +694,7 @@ pub fn run(inst: &Instance, sheets: &[(Sheet, u64, u32)], ticks: u32) -> Vec<Pla
                 }
                 Event::Reward { kind, source, level, first, count, .. } => {
                     let src = match kind {
-                        R_TIDE_CACHE | R_CURSED_CHEST | R_NAMED_RARE | R_RITE => Source::TideCache { field: source, level },
+                        R_TIDE_CACHE | R_CURSED_CHEST | R_NAMED_RARE | R_RITE | R_CAMP => Source::TideCache { field: source, level },
                         R_BOSS_CHEST => Source::BossChest { boss: last_boss.min(6), level, first_kill: false },
                         R_WORLD_RELIC => Source::WorldChest { level, top: true },
                         R_WORLD_EPIC => Source::WorldChest { level, top: false },

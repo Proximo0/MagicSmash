@@ -34,7 +34,7 @@ fn corridor_terrain(w: i32) -> Terrain {
     let map = corridor_map(w);
     let edges = crate::terrain::edges_of(&map);
     let c = |x: i32, y: i32| ((x << CELL_SHIFT) + (1 << (CELL_SHIFT - 1)), (y << CELL_SHIFT) + (1 << (CELL_SHIFT - 1)));
-    Terrain { field: 0, map, gate: c(125, 240), waystones: [c(125, 240); 7], altars: [c(125, 240); 6], heart: c(175, 222), quiet: Vec::new(), chests: Vec::new(), hash: 1, edges }
+    Terrain { field: 0, map, gate: c(125, 240), waystones: [c(125, 240); 7], altars: [c(125, 240); 6], heart: c(175, 222), quiet: Vec::new(), chests: Vec::new(), camps: Vec::new(), hash: 1, edges }
 }
 
 pub struct Route {

@@ -109,6 +109,9 @@ pub struct World {
     /// The field's rite (rules 6, public events): `x px, y px, state, seconds left, kills, goal`, empty while it
     /// waits to be posted.
     pub rite: Vec<f32>,
+    /// The camps (rules 6, things to find): `x px, y px, state, captain x px, captain y px, health, max health,
+    /// level`, eight a camp (the captain's four are 0 while it waits).
+    pub camps: Vec<f32>,
     /// Zones, drops and shots in the field (all of them, not just in view).
     pub zones: i32,
     pub drops: i32,
@@ -349,6 +352,11 @@ fn event_row(f: &Field, e: &Event) -> [i32; EV_STRIDE] {
             let r = f.rite();
             (-1, i32::from(state), kills as i32, goal as i32, (r.x / SUB, r.y / SUB))
         }
+        // A camp: `a` its index, `b` the state (`CAMP_STOOD`, `CAMP_WOKE`, `CAMP_BROKEN`), at the camp.
+        Event::Camp { index, state } => {
+            let p = f.terrain().camps.get(usize::from(index)).map_or((0, 0), |&(x, y)| (x / SUB, y / SUB));
+            (-1, i32::from(index), i32::from(state), 0, p)
+        }
         // Events the tide and boss jobs add: the rank alone, for the client to learn about.
         #[allow(unreachable_patterns)]
         _ => (-1, 0, 0, 0, (0, 0)),
@@ -415,6 +423,15 @@ pub fn build(c: &LockstepClient, view: SubRect, draw: &mut DrawState) -> Frame {
                 vec![px(r.x), px(r.y), f32::from(r.state), (r.left / realm_core::TICK_HZ) as f32, r.kills as f32, r.goal as f32]
             }
         },
+        camps: f
+            .camps()
+            .flat_map(|((x, y), c)| {
+                let (m, s) = (f.monsters(), c.captain as usize);
+                let up = c.state != realm_core::tables::CAMP_WAITING && s < m.hp.len() && m.hp[s] > 0;
+                let cap = if up { [px(m.x[s]), px(m.y[s]), m.hp[s] as f32, m.max_hp(s) as f32, f32::from(m.level[s])] } else { [0.0; 5] };
+                [px(x), px(y), f32::from(c.state), cap[0], cap[1], cap[2], cap[3], cap[4]]
+            })
+            .collect(),
         zones: f.zones().len() as i32,
         drops: f.drops().len() as i32,
         shots: f.shots().len() as i32,

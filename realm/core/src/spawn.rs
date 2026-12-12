@@ -32,7 +32,9 @@ impl Field {
                 (target, row.first_kind as usize..(row.first_kind + row.kind_count) as usize, None)
             }
         };
-        let target = self.tide_target(target).min(self.cfg.monsters);
+        // A sleeping camp's folk are over the horde (a tide's too), not part of it.
+        let camps = if self.realm.vault.is_none() { (CAMP_GUARDS + 1) * self.camps().filter(|c| c.1.state == CAMP_ASLEEP).count() as u32 } else { 0 };
+        let target = (self.tide_target(target) + camps).min(self.cfg.monsters);
         let total: u32 = KINDS[kinds.clone()].iter().map(|k| k.weight).sum();
         let mut fails = 0;
         while self.alive < target && !self.free.is_empty() {

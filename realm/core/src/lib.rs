@@ -8,6 +8,7 @@
 mod act;
 mod attack;
 mod boss;
+mod camp;
 mod chest;
 pub mod bots;
 mod combat;
@@ -43,6 +44,7 @@ mod vault;
 pub use act::walk_step;
 pub use attack::Hit;
 pub use boss::{Boss, Cast, Mire};
+pub use camp::Camp;
 pub use chest::Chest;
 pub use rare::{RARE_UP, rare_name};
 pub use rite::Rite;
@@ -476,6 +478,7 @@ impl Field {
         self.chests_step();
         self.rares_step();
         self.rite_step();
+        self.camps_step();
         if self.pvp.yard {
             self.duel_end_check();
         }

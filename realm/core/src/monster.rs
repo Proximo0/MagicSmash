@@ -194,7 +194,7 @@ impl Field {
             }
             let c = cell_of(m.x[i], m.y[i]);
             let d = self.flow.dist[c];
-            if m.flags[i] & (BOSS | RARE) == 0 && (d != UNREACHED || anyone) {
+            if m.flags[i] & (BOSS | RARE | CAMP) == 0 && (d != UNREACHED || anyone) {
                 // Unreached by the flow (every hero sheltered in a quiet zone, or none chased) counts as far.
                 let base = self.src_d0.get(self.flow.src[c] as usize).copied().unwrap_or(0);
                 if (d == UNREACHED || d.saturating_sub(base) > RECYCLE_CELLS * STEP) && !hero_near(m.x[i], m.y[i]) {

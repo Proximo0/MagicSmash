@@ -150,6 +150,8 @@ pub const RARE_HEALTH_MUL: u32 = 60;
 pub const RARE_FIRST: u32 = super::secs(3 * 60);
 pub const RARE_EVERY: u32 = super::secs(10 * 60);
 pub const RARE_LEVEL_UP: u8 = 3;
+/// A camp's folk (rules 6, things to find): held asleep, never recycled; the guards lose it when the camp wakes.
+pub const CAMP: u8 = 16;
 pub const RARE_TRIES: u32 = 32;
 /// A rare stands still until a hero is this near (px).
 pub const RARE_WAKE_PX: i32 = 450;
