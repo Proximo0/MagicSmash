@@ -88,6 +88,9 @@ pub(crate) struct Ticket {
     pub(crate) xp: u64,
     pub(crate) levels: u16,
     pub(crate) potions: u32,
+    /// Items she brought into her bag (the haul's and the rewards'), and nodes she gathered.
+    pub(crate) found: u32,
+    pub(crate) gathered: u16,
     /// The host (`HostSlot::id`) she is in or on her way to.
     pub(crate) host: u32,
     /// The session that asked for it (a hero the host plays is recalled when it ends).
@@ -102,6 +105,13 @@ pub(crate) struct Ticket {
     /// Kicked or recalled (`Gateway::kick`): a move to another copy that the Kick missed banks her instead of
     /// admitting her there.
     pub(crate) kicked: bool,
+}
+
+impl Ticket {
+    /// What she has brought back so far, as the push her client reads (`left` 255: she is still out).
+    pub(crate) fn outing(&self, hero: i64) -> Resp {
+        Resp::Outing { hero, coin: self.coin, xp: self.xp, levels: self.levels, potions: self.potions, left: 255, found: self.found, gathered: self.gathered }
+    }
 }
 
 /// A vault's host: its row, seals, the code its party enters with, and who paid its key.
@@ -727,7 +737,7 @@ impl Gateway {
         self.social.party_set_copy(hero, field, slot.copy, now_ms());
         self.tickets.lock().unwrap().insert(
             ticket,
-            Ticket { hero, account, field, coin: 0, xp: 0, levels: 0, potions: 0, host: host_id, conn, driven: drive.is_some(), moved: None, key, kicked: false },
+            Ticket { hero, account, field, coin: 0, xp: 0, levels: 0, potions: 0, found: 0, gathered: 0, host: host_id, conn, driven: drive.is_some(), moved: None, key, kicked: false },
         );
         let mut e = Entry::new(ticket, hero as u64, sheet, outing);
         e.drive = drive;
@@ -987,7 +997,7 @@ impl Gateway {
         }
         let info = self.tickets.lock().unwrap().get(&f.ticket).map(|t| (t.account, t.field));
         let Some((_account, field)) = info else { return };
-        let mut done: Option<(u64, u64, u16, u32)> = None;
+        let mut done: Option<(u64, u64, u16, u32, u32)> = None;
         // Job R3b: what each plundered fall took from her haul, for the hero who downed her.
         let mut spoils: Vec<(realm_server::host::Plundered, Haul)> = Vec::new();
         // The haul: halved by each fall (and by a disconnect), banked when the flush says it is safe.
@@ -1029,9 +1039,10 @@ impl Gateway {
                     let delta = haul.clone().into_delta(OutingDelta { coin: f.coin, xp: f_xp, levels, items: Vec::new(), stacks: Vec::new(), potions_used: potions.clone(), waystone, plundered: plundered.clone(), gather: [0; 3] });
                     let id = ((f.ticket as u128) << 64) | f.seq as u128 | (attempt << 40);
                     let m = Meta::new(id, 0, now_ms());
+                    let items = delta.items.len() as u32;
                     match self.store.apply_outing(m, hero, delta) {
                         Ok(_) => {
-                            done = Some((f.coin + plundered_sum, f_xp, levels, potions.iter().map(|p| p.1 as u32).sum()));
+                            done = Some((f.coin + plundered_sum, f_xp, levels, potions.iter().map(|p| p.1 as u32).sum(), items));
                             break;
                         }
                         // She drank what she no longer has (the bag changed during the outing): apply the rest.
@@ -1059,13 +1070,14 @@ impl Gateway {
         {
             let mut tickets = self.tickets.lock().unwrap();
             if let Some(t) = tickets.get_mut(&f.ticket) {
-                if let Some((coin, xp, levels, potions)) = done {
+                if let Some((coin, xp, levels, potions, items)) = done {
                     t.coin += coin;
                     t.xp += xp;
                     t.levels += levels;
                     t.potions += potions;
+                    t.found += items;
                 }
-                out = Some((t.coin, t.xp, t.levels, t.potions));
+                out = Some(t.outing(hero));
             }
             if f.left.is_some() {
                 tickets.remove(&f.ticket);
@@ -1082,9 +1094,11 @@ impl Gateway {
             }
             tx
         };
-        if let (Some(tx), Some((coin, xp, levels, potions))) = (tx, out) {
-            let left = f.left.map_or(255, Leave::code);
-            let _ = tx.send(resp_frame(0, &Resp::Outing { hero, coin, xp, levels, potions, left }));
+        if let (Some(tx), Some(mut o)) = (tx, out) {
+            if let Resp::Outing { left, .. } = &mut o {
+                *left = f.left.map_or(255, Leave::code);
+            }
+            let _ = tx.send(resp_frame(0, &o));
         }
     }
 
@@ -1222,18 +1236,20 @@ impl Gateway {
         // it, or the coin in her bag is more than she was ever told (the station's `hero 126: store 210708, reported
         // 210087`, with no bot error).
         let coin: u64 = d.stacks.iter().filter(|s| s.0 == StackKind::COIN).map(|s| s.1).sum();
-        if coin > 0 {
-            let out = self.tickets.lock().unwrap().get_mut(&ticket).map(|t| {
-                t.coin += coin;
-                (t.coin, t.xp, t.levels, t.potions)
-            });
-            let tx = match self.locs.lock().unwrap().get(&hero) {
-                Some(Loc::Field { ticket: t, out }) if *t == ticket => Some(out.clone()),
-                _ => None,
-            };
-            if let (Some(tx), Some((coin, xp, levels, potions))) = (tx, out) {
-                let _ = tx.send(resp_frame(0, &Resp::Outing { hero, coin, xp, levels, potions, left: 255 }));
+        let out = self.tickets.lock().unwrap().get_mut(&ticket).map(|t| {
+            t.coin += coin;
+            t.found += d.items.len() as u32;
+            if matches!(kind, RewardKind::Gather { .. }) {
+                t.gathered = t.gathered.saturating_add(1);
             }
+            t.outing(hero)
+        });
+        let tx = match self.locs.lock().unwrap().get(&hero) {
+            Some(Loc::Field { ticket: t, out }) if *t == ticket => Some(out.clone()),
+            _ => None,
+        };
+        if let (Some(tx), Some(o)) = (tx, out) {
+            let _ = tx.send(resp_frame(0, &o));
         }
         Some(d)
     }
@@ -1310,7 +1326,7 @@ impl Gateway {
         };
         // Her client learns the ticket went unused (never entered: expired, or the vault was full or closing).
         if let Some(tx) = tx {
-            let _ = tx.send(resp_frame(0, &Resp::Outing { hero: hero as i64, coin, xp: 0, levels: 0, potions: 0, left: LEFT_UNUSED }));
+            let _ = tx.send(resp_frame(0, &Resp::Outing { hero: hero as i64, coin, xp: 0, levels: 0, potions: 0, left: LEFT_UNUSED, found: 0, gathered: 0 }));
         }
     }
 
@@ -1325,12 +1341,12 @@ impl Gateway {
     /// Forgets the outings of a host that died (a crash, `HostCmd::Abort`): what each hero banked is in the store;
     /// her haul is lost, as when the whole server is killed. She is free again at once.
     pub(crate) fn lose_host(&self, host_id: u32) {
-        let lost: Vec<(u64, i64, u64, u64, u16, u32)> = {
+        let lost: Vec<(u64, i64, Resp)> = {
             let mut tickets = self.tickets.lock().unwrap();
             let ids: Vec<u64> = tickets.iter().filter(|(_, t)| t.host == host_id).map(|(k, _)| *k).collect();
-            ids.into_iter().filter_map(|k| tickets.remove(&k).map(|t| (k, t.hero, t.coin, t.xp, t.levels, t.potions))).collect()
+            ids.into_iter().filter_map(|k| tickets.remove(&k).map(|t| (k, t.hero, t.outing(t.hero)))).collect()
         };
-        for (ticket, hero, coin, xp, levels, potions) in lost {
+        for (ticket, hero, mut o) in lost {
             self.loot.lock().unwrap().remove(&ticket);
             let tx = {
                 let mut locs = self.locs.lock().unwrap();
@@ -1344,7 +1360,10 @@ impl Gateway {
                 }
             };
             if let Some(tx) = tx {
-                let _ = tx.send(resp_frame(0, &Resp::Outing { hero, coin, xp, levels, potions, left: LEFT_LOST }));
+                if let Resp::Outing { left, .. } = &mut o {
+                    *left = LEFT_LOST;
+                }
+                let _ = tx.send(resp_frame(0, &o));
             }
             self.world.count(|s| s.tickets_lost += 1);
         }
@@ -1410,7 +1429,7 @@ mod plunder_tests {
         let (vt, wt) = (0x1111u64, 0x2222u64);
         let (tx, _rx) = channel();
         for (t, h, a) in [(vt, victim, va), (wt, winner, wa)] {
-            gw.tickets.lock().unwrap().insert(t, Ticket { hero: h, account: a, field: 0, coin: 0, xp: 0, levels: 0, potions: 0, host: 1, conn: 0, driven: false, moved: None, key: Default::default(), kicked: false });
+            gw.tickets.lock().unwrap().insert(t, Ticket { hero: h, account: a, field: 0, coin: 0, xp: 0, levels: 0, potions: 0, found: 0, gathered: 0, host: 1, conn: 0, driven: false, moved: None, key: Default::default(), kicked: false });
             gw.locs.lock().unwrap().insert(h, Loc::Field { ticket: t, out: tx.clone() });
         }
         {

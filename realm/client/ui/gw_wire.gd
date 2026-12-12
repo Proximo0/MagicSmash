@@ -754,6 +754,8 @@ static func decode(t: int, body: PackedByteArray) -> Dictionary:
 			d["levels"] = b.get_u16()
 			d["potions"] = b.get_u32()
 			d["left"] = b.get_u8()
+			d["found"] = b.get_u32()
+			d["gathered"] = b.get_u16()
 		_:
 			return {"t": R_ERR, "code": 0, "msg": "unknown reply %d" % t}
 	if b.get_position() != body.size():
