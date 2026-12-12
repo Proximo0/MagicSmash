@@ -144,3 +144,28 @@ fn now_and_then_a_gathered_node_wakes_a_pack_round_it() {
     let sd = (done as f64 * p * (1.0 - p)).sqrt();
     assert!((woke as f64 - done as f64 * p).abs() <= 4.0 * sd + 1.0, "{woke} woke of {done}");
 }
+
+#[test]
+fn a_higher_gathering_skill_works_a_node_faster() {
+    assert_eq!(node_work(NODE_VEIN, 1), NODE_WORK[0]);
+    assert_eq!(node_work(NODE_VEIN, 0), NODE_WORK[0], "0 reads as level 1");
+    assert!(node_work(NODE_HERB, 99) * 2 <= NODE_WORK[2] + 1, "level 99 works about twice as fast");
+    for kind in [NODE_VEIN, NODE_SEAM, NODE_HERB] {
+        let mut f = quiet(2);
+        let k = f.nodes().position(|n| n.1 == kind).expect("a node of the kind");
+        let ((x, y), _, _) = node(&f, k);
+        let mut s = Sheet::bench(KNIGHT, HUMAN, 30);
+        s.gather[kind as usize] = 50;
+        let me = add(&mut f, &s, x, y);
+        guard(&mut f, me);
+        let mut inputs = [0u16; 1];
+        inputs[me as usize] = IN_INTERACT;
+        let mut ticks = 0;
+        while gather_paid(&f).is_empty() && ticks < NODE_WORK[kind as usize] + 5 {
+            f.step(&inputs);
+            ticks += 1;
+        }
+        assert_eq!(ticks, node_work(kind, 50), "kind {kind}: level 50's time");
+        assert!(ticks < NODE_WORK[kind as usize] * 3 / 4, "kind {kind}: {ticks} ticks");
+    }
+}
