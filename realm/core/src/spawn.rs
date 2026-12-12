@@ -27,6 +27,7 @@ impl Field {
                 }
                 // A waking cursed chest's surge (rules 6, things to find).
                 target += CHEST_SURGE_EXTRA * self.chests_waking();
+                target += if self.rite_running().is_some() { RITE_SURGE_EXTRA } else { 0 };
                 let row = &FIELDS[self.field as usize];
                 (target, row.first_kind as usize..(row.first_kind + row.kind_count) as usize, None)
             }
@@ -82,6 +83,7 @@ impl Field {
             return None;
         }
         let chest = if self.realm.vault.is_none() { self.chest_waking() } else { None };
+        let rite = if self.realm.vault.is_none() { self.rite_running() } else { None };
         // Births go round the heroes who are playing: one who has stood idle a minute draws none while anyone
         // else is active (the field's total is the same; it moves to them). All idle: round all of them.
         let active: Vec<u16> = self.live.iter().copied().filter(|&q| self.heroes[q as usize].idle < IDLE_PAY_TICKS).collect();
@@ -93,6 +95,8 @@ impl Field {
             // While a cursed chest wakes, every other birth comes round it.
             let (px, py, lo, hi) = match chest {
                 Some((cx, cy)) if (r >> 60) & 1 == 0 => (cx, cy, CHEST_BIRTH_MIN_PX, CHEST_BIRTH_MAX_PX),
+                // And while a rite runs, every other birth comes round its circle.
+                _ if let Some((cx, cy)) = rite && (r >> 61) & 1 == 0 => (cx, cy, RITE_BIRTH_MIN_PX, RITE_BIRTH_MAX_PX),
                 _ => (p.x, p.y, lo, hi),
             };
             let span = (hi * 2 + 1) as u64;

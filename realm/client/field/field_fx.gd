@@ -32,6 +32,11 @@ const EV_BANK: int = 8
 const EV_LEAVE: int = 9
 const EV_KILL: int = 10
 const EV_XP: int = 11
+## A cursed chest (`a` index, `b` state: 0 woke, 1 opened, 2 lost) and the field's rite (`a` state: 0 posted,
+## 1 began, 2 won, 3 failed, 4 faded; `b` kills, `c` goal), at the chest or the circle.
+const EV_CHEST: int = 23
+const EV_RITE: int = 24
+const RITE_WORDS: Array[String] = ["A RITE IS POSTED", "THE RITE BEGINS", "THE RITE IS WON", "THE RITE FAILS", ""]
 ## How long a one-tick swing, ring or bolt stays on screen (s).
 const LIFE_S: float = 0.22
 const TEXT_LIFE_S: float = 1.1
@@ -130,6 +135,13 @@ func events(ev: PackedInt32Array) -> void:
 				if mine:
 					_add({"k": 21, "x": p.x, "y": p.y, "a": 0.0, "b": 0.0, "c": "A DRAW", "d": Color(1.0, 0.95, 0.5), "t": now, "life": TEXT_LIFE_S * 1.5})
 				_add({"k": FX_RING, "x": p.x, "y": p.y, "a": 60.0, "b": -2.0, "c": 0.0, "d": 0.0, "t": now, "life": 0.5})
+			EV_RITE:
+				var st: int = clampi(ev[o + 2], 0, 4)
+				if st >= 1 and st <= 3:
+					var won: bool = st == 2
+					var col: Color = Color(1.0, 0.72, 0.28) if won else Color(0.95, 0.2, 0.22)
+					_add({"k": 21, "x": p.x, "y": p.y - 40.0, "a": 0.0, "b": 0.0, "c": RITE_WORDS[st], "d": col, "t": now, "life": TEXT_LIFE_S * 2.5})
+					_add({"k": FX_RING, "x": p.x, "y": p.y, "a": 460.0 if won else 300.0, "b": -4.0, "c": 0.0, "d": 0.0, "t": now, "life": 0.9})
 			EV_DOWN:
 				_add({"k": 21, "x": p.x, "y": p.y - 14.0, "a": 0.0, "b": 0.0, "c": "DOWN", "d": Color(1.0, 0.35, 0.3), "t": now, "life": TEXT_LIFE_S})
 			EV_RAISE:

@@ -141,6 +141,13 @@ pub enum Event {
         state: u8,
         hero: u16,
     },
+    /// Rules 6, public events: the field's rite was posted, began (`goal` kills asked), was won (a REWARD of the
+    /// same tick pays it), failed or faded (`RITE_*`).
+    Rite {
+        state: u8,
+        kills: u32,
+        goal: u32,
+    },
 }
 
 impl Event {
@@ -171,6 +178,7 @@ impl Event {
             Event::War { .. } => 21,
             Event::Duel { .. } => 22,
             Event::Chest { .. } => 23,
+            Event::Rite { .. } => 24,
         }
     }
 }

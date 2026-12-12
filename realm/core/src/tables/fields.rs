@@ -212,3 +212,38 @@ pub const CHEST_SPENT: u8 = 2;
 pub const CHEST_WOKE: u8 = 0;
 pub const CHEST_OPENED: u8 = 1;
 pub const CHEST_LOST: u8 = 2;
+
+// ---- rites (rules 6, public events)
+/// A field posts its first rite this long after it opens, the next this long after one ends (won, failed or faded).
+pub const RITE_FIRST: u32 = super::secs(4 * 60);
+pub const RITE_EVERY: u32 = super::secs(8 * 60);
+/// A posted rite waits this long for a hero to step into its circle, then fades.
+pub const RITE_POST: u32 = super::secs(3 * 60);
+/// Once begun, the heroes have this long to make its kills inside the circle.
+pub const RITE_SECS: u32 = super::secs(90);
+/// The circle (px): a hero inside it begins the rite, a monster dying inside it counts.
+pub const RITE_PX: i32 = 300;
+/// Heroes up within this (px) when the last kill falls are paid its chest (`R_RITE`).
+pub const RITE_NEAR_PX: i32 = 460;
+/// Kills asked: the base, more for each other hero inside when it begins, and the most.
+pub const RITE_GOAL: u32 = 150;
+pub const RITE_GOAL_PER_HERO: u32 = 75;
+pub const RITE_GOAL_MAX: u32 = 600;
+/// While a rite runs, this many more monsters in the density target, and every other birth comes round it (px).
+pub const RITE_SURGE_EXTRA: u32 = 900;
+pub const RITE_BIRTH_MIN_PX: i32 = 340;
+pub const RITE_BIRTH_MAX_PX: i32 = 560;
+pub const RITE_TRIES: u32 = 64;
+/// A rite is posted this far (px) from a random hero: off her screen, a short walk.
+pub const RITE_SPOT_MIN_PX: i32 = 600;
+pub const RITE_SPOT_MAX_PX: i32 = 1_300;
+/// `Rite::state`: waiting to post, posted (step in), running.
+pub const RITE_WAIT: u8 = 0;
+pub const RITE_POSTED: u8 = 1;
+pub const RITE_RUNNING: u8 = 2;
+/// The RITE event's states.
+pub const RITE_POST_EV: u8 = 0;
+pub const RITE_BEGAN: u8 = 1;
+pub const RITE_WON: u8 = 2;
+pub const RITE_FAILED: u8 = 3;
+pub const RITE_FADED: u8 = 4;

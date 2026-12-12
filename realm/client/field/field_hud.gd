@@ -27,6 +27,10 @@ const CHEST_TOUCH_PX: float = 32.0
 const CHEST_NEAR_PX: float = 420.0
 const CHEST_SHUT: int = 0
 const CHEST_WAKING: int = 1
+## The rite (realm/core RITE_NEAR_PX, RITE_POSTED, RITE_RUNNING); a posted one is pointed to within this (px).
+const RITE_NEAR_PX: float = 460.0
+const RITE_POINT_PX: float = 2000.0
+const COMPASS: Array[String] = ["EAST", "SOUTH-EAST", "SOUTH", "SOUTH-WEST", "WEST", "NORTH-WEST", "NORTH", "NORTH-EAST"]
 ## The BLOOD MARK's rite is held this long (realm/core pvp.rs MARK_HOLD, 5 s).
 const MARK_HOLD_TICKS: float = 100.0
 const MARK_RED: Color = Color(0.85, 0.08, 0.1)
@@ -171,6 +175,7 @@ func _draw() -> void:
 	_draw_offer()
 	_draw_banking()
 	_draw_chest()
+	_draw_rite()
 	_draw_mark()
 
 
@@ -382,3 +387,23 @@ func _draw_chest() -> void:
 			_box(Rect2(roundf(W / 2.0 - ww / 2.0), H / 2.0 + 12, roundf(ww), 18))
 			_ctxt(W / 2.0, H / 2.0 + 16, wake, TEXT)
 			return
+
+
+## The rite (rules 6, public events; `world.rite`: x, y, state, seconds left, kills, goal). Posted and near: which
+## way it lies. Running and within its reach: the kills against the goal and the time left.
+func _draw_rite() -> void:
+	var r: PackedFloat32Array = world.get("rite", PackedFloat32Array())
+	if r.size() < 6 or not bool(hero["alive"]):
+		return
+	var to: Vector2 = Vector2(r[0], r[1]) - hero_at
+	var line: String = ""
+	if int(r[2]) == 2 and to.length() <= RITE_NEAR_PX:
+		line = "THE RITE  %d / %d  %d S  KILL INSIDE THE CIRCLE" % [int(r[4]), int(r[5]), int(r[3])]
+	elif int(r[2]) == 1 and to.length() <= RITE_POINT_PX:
+		var dir: String = COMPASS[posmod(roundi(to.angle() / (PI / 4.0)), 8)]
+		line = "A RITE WAITS %d PX %s  STEP INTO ITS CIRCLE" % [snappedi(roundi(to.length()), 10), dir]
+	if line == "":
+		return
+	var bw: float = _width(line) + 14.0
+	_box(Rect2(roundf(W / 2.0 - bw / 2.0), 52, roundf(bw), 18), PANEL, Color(0.9, 0.12, 0.16))
+	_ctxt(W / 2.0, 56, line, Color(1.0, 0.72, 0.28))

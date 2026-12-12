@@ -277,7 +277,8 @@ impl RealmLink {
 
     /// The field's own state: `field`, `tick`, `tide` (a tide is running), `sites` (px pairs: the gate, the
     /// heart, seven waystones, six altars), `quiet` (4 floats a quiet zone: x, y, radius px, shrine or -1), `chests`
-    /// (4 floats a cursed chest: x, y px, state 0 shut 1 waking 2 spent, seconds left),
+    /// (4 floats a cursed chest: x, y px, state 0 shut 1 waking 2 spent, seconds left), `rite` (x, y px, state 1
+    /// posted 2 running, seconds left, kills, goal; empty while none is posted),
     /// `zones`, `drops`, `shots`; the realm clock's `clock`, `tide_in` and
     /// `tide_left` (ticks), `altars` (state, held, health per altar), `next_boss` and `next_boss_in`, `world_field`
     /// and `world_in`, and `boss` (`name`, `health`, `max_health`, `x`, `y` px, `world`, `leaves_in`) while one is up.
@@ -295,6 +296,7 @@ impl RealmLink {
         let names: Vec<GString> = w.rare_names.iter().map(GString::from).collect();
         d.set("rare_names", &PackedStringArray::from(names.as_slice()).to_variant());
         d.set("chests", &(PackedFloat32Array::from(w.chests.as_slice())).to_variant());
+        d.set("rite", &(PackedFloat32Array::from(w.rite.as_slice())).to_variant());
         d.set("zones", w.zones);
         d.set("drops", w.drops);
         d.set("shots", w.shots);

@@ -108,6 +108,8 @@ pub const R_VAULT_LOSS: u8 = 5;
 pub const R_CURSED_CHEST: u8 = 6;
 /// A named rare killed: its sure chest, rolled as a tide cache of its field at its level.
 pub const R_NAMED_RARE: u8 = 7;
+/// A rite won (rules 6, public events): its chest, rolled as a tide cache of its field at its level.
+pub const R_RITE: u8 = 8;
 /// Coin at power level 1 (it grows `POWER_PCT_PER_LEVEL` a level of the field's top level).
 pub const COIN_TIDE_CACHE: u32 = 150;
 pub const COIN_BOSS_CHEST: u32 = 800;
@@ -117,6 +119,7 @@ pub const COIN_VAULT_CHEST: u32 = 1_200;
 pub const COIN_VAULT_PER_MINUTE: u32 = 60;
 pub const COIN_CURSED_CHEST: u32 = 400;
 pub const COIN_NAMED_RARE: u32 = 600;
+pub const COIN_RITE: u32 = 700;
 /// Item rolls and the class of the roll, for the server (the contract's chests).
 pub const ROLLS_TIDE_CACHE: u8 = 3;
 pub const ROLLS_BOSS_CHEST: u8 = 2;

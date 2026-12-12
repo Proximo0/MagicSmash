@@ -6,6 +6,8 @@ extends Node2D
 ## from `RealmLink.world().quiet` (x, y, radius px, shrine or -1 a zone): a pale ring where monsters cannot go and,
 ## at the centre of each but a waystone's ward, a SHRINE (touch it once an outing for a draw). The cursed chests
 ## (rules 6, things to find) come from `RealmLink.world().chests` (x, y, state 0 shut 1 waking 2 spent, seconds left).
+## The field's RITE (rules 6, public events) from `RealmLink.world().rite` (x, y, state 1 posted 2 running, seconds
+## left, kills, goal): a circle of candles round a sigil; while it runs, the kills fill its rim.
 
 const RING_HEART_PX: float = 2500.0
 const RING_EDGE_PX: float = 6000.0
@@ -23,6 +25,12 @@ const RARE_COL: Color = Color(1.0, 0.78, 0.3)
 const CURSE_WAKE: Color = Color(0.95, 0.2, 0.25)
 ## A waking chest's reach (realm/core CHEST_NEAR_PX): stay within it to open the chest.
 const CHEST_NEAR_PX: float = 420.0
+## The rite's circle and the reach that is paid (realm/core RITE_PX, RITE_NEAR_PX).
+const RITE_PX: float = 300.0
+const RITE_NEAR_PX: float = 460.0
+const RITE_COL: Color = Color(0.9, 0.12, 0.16)
+const RITE_GOLD: Color = Color(1.0, 0.72, 0.28)
+const RITE_CANDLES: int = 13
 
 var sites: PackedFloat32Array = PackedFloat32Array()
 var quiet: PackedFloat32Array = PackedFloat32Array()
@@ -30,6 +38,7 @@ var chests: PackedFloat32Array = PackedFloat32Array()
 ## The named rares up now (`world().rares`: x, y, ring, health, max health, kind, level a rare) and their names.
 var rares: PackedFloat32Array = PackedFloat32Array()
 var rare_names: PackedStringArray = PackedStringArray()
+var rite: PackedFloat32Array = PackedFloat32Array()
 var tide: bool = false
 var view: Rect2 = Rect2()
 var px_scale: float = 1.0
@@ -74,6 +83,7 @@ func _draw() -> void:
 			var span: float = clampf(view.size.length() / r, 0.05, PI)
 			draw_arc(heart, r, a0 - span, a0 + span, 64, RING_COL, 3.0 * w, true)
 	_draw_quiet(w, wall)
+	_draw_rite(w, wall)
 	_draw_chests(w, wall)
 	_draw_rares(w)
 	if view.grow(300).has_point(heart):
@@ -188,3 +198,42 @@ func _draw_rares(w: float) -> void:
 		var bar := Rect2(top + Vector2(-24, 4), Vector2(48, 4))
 		draw_rect(bar, Color(0, 0, 0, 0.75))
 		draw_rect(Rect2(bar.position, Vector2(bar.size.x * frac, bar.size.y)), RARE_COL.darkened(0.15))
+
+
+## The rite: thirteen candles on a blood ring round a seven-pointed sigil. Posted, it breathes, waiting for someone
+## to step in; running, the sigil turns and burns, the kills fill the rim in gold, and a faint ring shows the reach
+## that is paid when it is won.
+func _draw_rite(w: float, wall: float) -> void:
+	if rite.size() < 6:
+		return
+	var c := Vector2(rite[0], rite[1])
+	if not view.grow(RITE_NEAR_PX + 40).has_point(c):
+		return
+	var running: bool = int(rite[2]) == 2
+	var beat: float = 0.5 + 0.5 * sin(wall * (5.0 if running else 2.0))
+	var col: Color = RITE_COL
+	draw_circle(c, RITE_PX, Color(col.r * 0.4, 0.0, 0.02, 0.10 + (0.08 * beat if running else 0.0)))
+	draw_arc(c, RITE_PX, 0.0, TAU, 128, Color(col.r, col.g, col.b, 0.45 + 0.3 * beat), 3.0 * w, true)
+	draw_arc(c, RITE_PX - 10.0, 0.0, TAU, 128, Color(col.r, col.g, col.b, 0.25), 1.5 * w, true)
+	# The sigil: a seven-pointed star, every third point joined, turning while it runs.
+	var spin: float = wall * 0.35 if running else 0.0
+	var sr: float = RITE_PX * 0.62
+	var pts: PackedVector2Array = PackedVector2Array()
+	for k in 8:
+		var a: float = -PI / 2.0 + spin + TAU * float((k * 3) % 7) / 7.0
+		pts.append(c + Vector2(cos(a), sin(a)) * sr)
+	var sig: Color = RITE_GOLD if running else col
+	draw_polyline(pts, Color(sig.r, sig.g, sig.b, 0.35 + 0.35 * beat), 2.0 * w, true)
+	draw_arc(c, sr, 0.0, TAU, 96, Color(sig.r, sig.g, sig.b, 0.3), 1.5 * w, true)
+	draw_circle(c, 10.0 + 4.0 * beat, Color(sig.r, sig.g, sig.b, 0.5 if running else 0.25))
+	for k in RITE_CANDLES:
+		var a: float = TAU * float(k) / float(RITE_CANDLES)
+		var p: Vector2 = (c + Vector2(cos(a), sin(a)) * RITE_PX).round()
+		draw_rect(Rect2(p + Vector2(-2, -7), Vector2(4, 7)), Color(0.85, 0.8, 0.7))
+		var flick: float = 0.6 + 0.4 * sin(wall * 11.0 + float(k) * 1.7)
+		draw_circle(p + Vector2(0, -9), 2.0 + flick, Color(1.0, 0.65, 0.25, 0.85 * flick))
+		draw_circle(p + Vector2(0, -9), 6.0, Color(1.0, 0.5, 0.2, 0.12 * flick))
+	if running:
+		var frac: float = clampf(rite[4] / maxf(rite[5], 1.0), 0.0, 1.0)
+		draw_arc(c, RITE_PX + 6.0, -PI / 2.0, -PI / 2.0 + TAU * frac, 128, RITE_GOLD, 5.0 * w, true)
+		draw_arc(c, RITE_NEAR_PX, 0.0, TAU, 128, Color(RITE_GOLD.r, RITE_GOLD.g, RITE_GOLD.b, 0.18), 1.5 * w, true)

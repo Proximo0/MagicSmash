@@ -379,6 +379,7 @@ impl Field {
                     }
                 }
             }
+            self.rite_kill(x, y);
             if flags & crate::monster::RARE != 0 {
                 self.rare_dead(id, level, &credited);
             }

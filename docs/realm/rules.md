@@ -347,6 +347,20 @@ chest (`R_NAMED_RARE`: coin 600 at level 1, grown like the tide's cache, and a t
 of a champion's draw and loot. None in a vault, the yard, or with births off. State: `Realm::rares`
 (`STATE_VERSION` 8). The client writes its name, level and health over it and marks it on the field map.
 
+### 6.4 Rites (public events)
+
+A field's rite (12 Dec 2026, MMO public events): 4 minutes after the field opens, and 8 minutes after each one
+ends, a circle of 300 px is posted on open, not quiet ground 600 to 1,300 px from a random hero (never in a vault
+or the yard; posting needs births on). The first hero up inside it begins it, and the goal is set then: 150 kills,
+75 more for each other hero inside, at most 600. For 90 s a surge of 900 more monsters is in the density target
+and every other birth comes 340 to 560 px from the circle; every monster that dies inside the circle counts. At the
+goal, every hero up within 460 px is paid its chest (`R_RITE`: coin 700 at level 1, grown like the tide's cache,
+and a tide-cache roll at the circle's level). Out of time: it fails. Posted and nobody comes in 3 minutes: it
+fades. Strangers near it share one count and each gets the chest, so fighting together pays. Events:
+`RITE {state, kills, goal}` (posted, began, won, failed, faded). State: `Realm::rite` (`STATE_VERSION` 9). The
+client draws thirteen candles round a seven-pointed sigil, fills the rim in gold as the kills come, shows the
+count and time on the HUD inside its reach, points to a posted one within 2,000 px, and marks it on the map.
+
 ## 7. The haul, falling and rising
 
 - **The haul** is what a hero carries and has not banked: coin (in the simulation) and common and uncommon items
