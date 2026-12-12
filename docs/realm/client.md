@@ -45,7 +45,10 @@ server (UDP) -> worker thread (realm/godot/src/worker.rs)          main thread (
   (bursters orange belly, spitters and lobbers an open mouth, runners lean, brutes broad, shielded ones a grey plate,
   casters a pale crown). A hero with no picture borrows her race's knight. Dropping a
   file with the right name into `art/` is all a new picture needs. The shader takes a per-entry frame count and scale
-  (`figures.gdshader`): a moving figure with a strip steps through four frames at 8 a second, a still one bobs.
+  (`figures.gdshader`): a moving figure with a strip steps through four frames at 8 a second, a still one bobs. Under every figure a blob
+  (`figures_shadow.gdshader`, one layer lower): a floating kind's shadow, a smaller contact shadow under one on the
+  ground, a gold ring under an elite and a violet one under a champion (read from the tint), so the dangerous ones
+  read in a crowd.
 - **Skills and effects for every class** (`FieldFx`, from effect rows the worker builds, `frame.rs`): the weapon of
   each class (CLEAVE and DIRK arcs, FIREBALL and LONGBOW lines with a burst circle, HOLY LIGHT ring, SMITE's drop
   circle), every skill and ultimate by its act (rings for NOVA, HAMMERFALL, SANCTUARY and the group effects, fans of
