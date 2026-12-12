@@ -16,7 +16,7 @@ var awaiting: String = ""
 
 func opened() -> void:
 	title = "SETTINGS"
-	frame_rect = Rect2(110, 14, 740, 512)
+	frame_rect = Rect2(110, 8, 740, 524)
 
 
 func paint_body(inner: Rect2) -> void:
@@ -39,7 +39,7 @@ func paint_body(inner: Rect2) -> void:
 	var ky: float = y + 24 + per_col * ROW_H + 4
 	button("keys_reset", Rect2(x, ky, 160, 26), "RESET KEYS", true, false, 11)
 	# Volume.
-	var vy: float = ky + 40
+	var vy: float = ky + 34
 	UiKit.text(self, Vector2(x, vy), "VOLUME", 14, UiKit.GOLD)
 	var bar := Rect2(x + 110, vy + 2, 360, 18)
 	hit("volume", bar)
@@ -48,7 +48,7 @@ func paint_body(inner: Rect2) -> void:
 	button("vol:-1", Rect2(bar.end.x + 70, vy - 2, 34, 24), "-", true, false, 13)
 	button("vol:1", Rect2(bar.end.x + 108, vy - 2, 34, 24), "+", true, false, 13)
 	# Music: the soundtrack's own volume under the one above; at 0 it stops.
-	var my: float = vy + 30
+	var my: float = vy + 26
 	UiKit.text(self, Vector2(x, my), "MUSIC", 14, UiKit.GOLD)
 	var mbar := Rect2(x + 110, my + 2, 360, 18)
 	hit("music", mbar)
@@ -57,14 +57,14 @@ func paint_body(inner: Rect2) -> void:
 	button("mus:-1", Rect2(mbar.end.x + 70, my - 2, 34, 24), "-", true, false, 13)
 	button("mus:1", Rect2(mbar.end.x + 108, my - 2, 34, 24), "+", true, false, 13)
 	# Window.
-	var wy: float = my + 40
+	var wy: float = my + 32
 	UiKit.text(self, Vector2(x, wy), "WINDOW", 14, UiKit.GOLD)
 	for i in ShellSettings.WINDOW_SIZES.size():
 		var sz: Vector2i = ShellSettings.WINDOW_SIZES[i]
 		button("win:%d" % i, Rect2(x + 110 + i * 116.0, wy - 4, 108, 28), "%dx%d" % [sz.x, sz.y], not ShellSettings.fullscreen, ShellSettings.window_index == i and not ShellSettings.fullscreen, 12)
 	button("full", Rect2(x + 110 + 4 * 116.0, wy - 4, 130, 28), "FULLSCREEN", true, ShellSettings.fullscreen, 12)
 	# Feel: damage numbers and screen shake.
-	var fy: float = wy + 40
+	var fy: float = wy + 32
 	UiKit.text(self, Vector2(x, fy), "FEEL", 14, UiKit.GOLD)
 	button("numbers", Rect2(x + 110, fy - 4, 180, 28), "DAMAGE NUMBERS", true, ShellSettings.numbers, 12)
 	for i in SHAKES.size():
