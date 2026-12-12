@@ -580,13 +580,15 @@ pub fn encode_resp(p: &Resp) -> Option<(u8, Vec<u8>)> {
             put_u16(&mut w, *id);
             P_TOWN_DEPART
         }
-        Resp::Outing { hero, coin, xp, levels, potions, left } => {
+        Resp::Outing { hero, coin, xp, levels, potions, left, found, gathered } => {
             put_u64(&mut w, *hero as u64);
             put_u64(&mut w, *coin);
             put_u64(&mut w, *xp);
             put_u16(&mut w, *levels);
             put_u32(&mut w, *potions);
             w.push(*left);
+            put_u32(&mut w, *found);
+            put_u16(&mut w, *gathered);
             P_OUTING
         }
         _ => return None,
@@ -622,7 +624,7 @@ pub fn decode_resp(t: u8, b: &[u8]) -> Option<Resp> {
         P_TOWN_CHAT => Resp::Chat { from: r.u16()?, name: read_str(&mut r)?, text: read_str(&mut r)? },
         P_TOWN_ARRIVE => Resp::Arrive(Member::read(&mut r)?),
         P_TOWN_DEPART => Resp::Depart(r.u16()?),
-        P_OUTING => Resp::Outing { hero: r.u64()? as i64, coin: r.u64()?, xp: r.u64()?, levels: r.u16()?, potions: r.u32()?, left: r.u8()? },
+        P_OUTING => Resp::Outing { hero: r.u64()? as i64, coin: r.u64()?, xp: r.u64()?, levels: r.u16()?, potions: r.u32()?, left: r.u8()?, found: r.u32()?, gathered: r.u16()? },
         _ => return None,
     };
     (r.left() == 0).then_some(resp)
@@ -688,7 +690,7 @@ pub(super) fn examples() -> (Vec<Req>, Vec<Resp>) {
         Resp::Chat { from: 1, name: "Bo".into(), text: "hi".into() },
         Resp::Arrive(Member { id: 4, name: "Zed".into(), class: 1, race: 0, level: 3, look: 0 }),
         Resp::Depart(4),
-        Resp::Outing { hero: 3, coin: 50, xp: 700, levels: 1, potions: 2, left: 1 },
+        Resp::Outing { hero: 3, coin: 50, xp: 700, levels: 1, potions: 2, left: 1, found: 4, gathered: 2 },
     ];
     (reqs, resps)
 }
