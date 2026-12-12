@@ -323,6 +323,17 @@ through the same queue as a level's draw (`touch_shrines` in the core's `quiet.r
 **Level ceiling.** In a field, a hero counts as at most its top level + 2: class level for stat points and skill
 ranks, and gear above the ceiling scales down likewise, so a veteran helps without erasing the field.
 
+### 6.2 Cursed chests
+
+Five a field (12 Dec 2026, things to find): two in the edge ring, two in the middle, one in the heart, placed from
+the seed on open ground 900 px from every site, quiet zone and other chest (the map and its hash are unchanged; a
+chest with no room is left out). Press interact within 32 px of a shut chest to wake it: for 45 s a surge of
+700 more monsters is in the density target and every other birth comes 300 to 520 px from the chest. When the curse
+ends, every hero still up within 420 px opens it: coin (400 at level 1, grown like the tide's cache) and the
+gateway rolls it as a tide cache of the field at the chest's level (`R_CURSED_CHEST`). Nobody near: it is lost.
+Either way it rests 8 minutes, then can be woken again. Walking over a chest does nothing, so bots never wake one.
+Events: `CHEST {index, state, hero}` (woke, opened, lost). The chests' states are field state (`STATE_VERSION` 7).
+
 ## 7. The haul, falling and rising
 
 - **The haul** is what a hero carries and has not banked: coin (in the simulation) and common and uncommon items

@@ -97,6 +97,8 @@ pub struct World {
     pub sites: Vec<f32>,
     /// The quiet zones (rules 6.1): `x px, y px, radius px, shrine` (shrine -1: a waystone's ward), four a zone.
     pub quiet: Vec<f32>,
+    /// The cursed chests (rules 6, things to find): `x px, y px, state, seconds left in it`, four a chest.
+    pub chests: Vec<f32>,
     /// Zones, drops and shots in the field (all of them, not just in view).
     pub zones: i32,
     pub drops: i32,
@@ -327,6 +329,11 @@ fn event_row(f: &Field, e: &Event) -> [i32; EV_STRIDE] {
         Event::Xp { hero, amount } => (i32::from(hero), amount.min(i32::MAX as u32) as i32, 0, 0, at(hero)),
         // The BLOOD MARK's rite at a waystone: `a` is the outcome (`realm_core::pvp::MARK_*`).
         Event::Mark { hero, state } => (i32::from(hero), i32::from(state), 0, 0, at(hero)),
+        // A cursed chest: `a` its index, `b` the state (`CHEST_WOKE`, `CHEST_OPENED`, `CHEST_LOST`), at the chest.
+        Event::Chest { index, state, hero } => {
+            let p = f.terrain().chests.get(usize::from(index)).map_or((0, 0), |&(x, y)| (x / SUB, y / SUB));
+            (if hero == u16::MAX { -1 } else { i32::from(hero) }, i32::from(index), i32::from(state), 0, p)
+        }
         // Events the tide and boss jobs add: the rank alone, for the client to learn about.
         #[allow(unreachable_patterns)]
         _ => (-1, 0, 0, 0, (0, 0)),
@@ -371,6 +378,7 @@ pub fn build(c: &LockstepClient, view: SubRect, draw: &mut DrawState) -> Frame {
         view: realm_server::world::world_view(f),
         sites,
         quiet,
+        chests: f.chests().flat_map(|((x, y), c)| [px(x), px(y), f32::from(c.state), (c.left / realm_core::TICK_HZ) as f32]).collect(),
         zones: f.zones().len() as i32,
         drops: f.drops().len() as i32,
         shots: f.shots().len() as i32,

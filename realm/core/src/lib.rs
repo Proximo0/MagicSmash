@@ -8,6 +8,7 @@
 mod act;
 mod attack;
 mod boss;
+mod chest;
 pub mod bots;
 mod combat;
 mod deck;
@@ -40,6 +41,7 @@ mod vault;
 pub use act::walk_step;
 pub use attack::Hit;
 pub use boss::{Boss, Cast, Mire};
+pub use chest::Chest;
 pub use geo::{in_beam, near_segment};
 pub use deck::{CardMods, card_mods, roll as roll_offer};
 pub use events::Event;
@@ -462,6 +464,7 @@ impl Field {
         self.phase_move();
         mark(Phase::Move);
         self.phase_fight();
+        self.chests_step();
         if self.pvp.yard {
             self.duel_end_check();
         }

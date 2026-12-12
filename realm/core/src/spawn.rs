@@ -25,6 +25,8 @@ impl Field {
                     let h = &self.heroes[q as usize];
                     target += RING_WEIGHT[ring_of(h.x, h.y) as usize];
                 }
+                // A waking cursed chest's surge (rules 6, things to find).
+                target += CHEST_SURGE_EXTRA * self.chests_waking();
                 let row = &FIELDS[self.field as usize];
                 (target, row.first_kind as usize..(row.first_kind + row.kind_count) as usize, None)
             }
@@ -74,15 +76,21 @@ impl Field {
     }
 
     /// A place to be born: out of every hero's screen, off walls, 400 to 700 px from a random hero (250 to 450 in
-    /// the dark), in at most `SPAWN_TRIES` tries.
+    /// the dark; every other one 300 to 520 px from a waking cursed chest), in at most `SPAWN_TRIES` tries.
     pub(crate) fn find_birth(&mut self) -> Option<(i32, i32)> {
         if self.live.is_empty() {
             return None;
         }
+        let chest = if self.realm.vault.is_none() { self.chest_waking() } else { None };
         for _ in 0..SPAWN_TRIES {
             let r = rng_next(&mut self.rng);
             let p = &self.heroes[self.live[(r % self.live.len() as u64) as usize] as usize];
             let (lo, hi) = if self.terrain.at(p.x, p.y) & DARK != 0 { (DARK_BIRTH_MIN_PX, DARK_BIRTH_MAX_PX) } else { (BIRTH_MIN_PX, BIRTH_MAX_PX) };
+            // While a cursed chest wakes, every other birth comes round it.
+            let (px, py, lo, hi) = match chest {
+                Some((cx, cy)) if (r >> 60) & 1 == 0 => (cx, cy, CHEST_BIRTH_MIN_PX, CHEST_BIRTH_MAX_PX),
+                _ => (p.x, p.y, lo, hi),
+            };
             let span = (hi * 2 + 1) as u64;
             let dx = ((r >> 16) % span) as i32 - hi;
             let dy = ((r >> 32) % span) as i32 - hi;
@@ -90,7 +98,7 @@ impl Field {
             if dd < (lo * lo) as i64 || dd > (hi * hi) as i64 {
                 continue;
             }
-            let (x, y) = (p.x + dx * SUB, p.y + dy * SUB);
+            let (x, y) = (px + dx * SUB, py + dy * SUB);
             if self.birth_ok(x, y) {
                 return Some((x, y));
             }

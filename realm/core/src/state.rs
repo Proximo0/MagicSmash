@@ -17,7 +17,7 @@ use crate::vault::VaultRun;
 use crate::{Config, Drop, Field, Shot, Zone, terrain};
 
 /// Format version of `to_bytes`.
-pub const STATE_VERSION: u32 = 6;
+pub const STATE_VERSION: u32 = 7;
 /// The vault byte of a field (not a vault).
 const NO_VAULT: u8 = u8::MAX;
 
@@ -374,6 +374,10 @@ impl W {
             self.u32(a.hp);
         }
         self.u64(s.quick_until);
+        for c in &s.chests {
+            self.u8(c.state);
+            self.u32(c.left);
+        }
         self.u8(s.result);
         self.u32(s.result_index);
         self.u32(s.boss_seen);
@@ -558,6 +562,12 @@ impl R<'_> {
             *a = Altar { state: self.u8()?, progress: self.u32()?, hp: self.u32()? };
         }
         s.quick_until = self.u64()?;
+        for c in s.chests.iter_mut() {
+            *c = crate::Chest { state: self.u8()?, left: self.u32()? };
+            if c.state > CHEST_SPENT {
+                return None;
+            }
+        }
         s.result = self.u8()?;
         s.result_index = self.u32()?;
         s.boss_seen = self.u32()?;

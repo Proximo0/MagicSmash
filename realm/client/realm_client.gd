@@ -378,6 +378,7 @@ func _process(delta: float) -> void:
 		_hud_t = now
 		_debug_text = _debug_lines()
 	_hud.notice = _warn_text if _now() < _warn_until else ""
+	_hud.hero_at = hero
 	_hud.near_stone = stone_near(_world_info.get("sites", PackedFloat32Array()), hero) if not _info.is_empty() else -1
 	_hud.rite_held = (_buttons & BTN_MARK) != 0
 	_hud.set_state(_info, _world_info, _debug_text)
@@ -628,6 +629,7 @@ func _place(hero: Vector2) -> void:
 	_sites.px_scale = s
 	_sites.sites = _world_info.get("sites", PackedFloat32Array())
 	_sites.quiet = _world_info.get("quiet", PackedFloat32Array())
+	_sites.chests = _world_info.get("chests", PackedFloat32Array())
 	_sites.tide = bool(_world_info.get("tide", false))
 	_sites.banked_at = int(_info.get("waystone", 7)) if bool(_info.get("banked", false)) else -1
 	_sites.queue_redraw()

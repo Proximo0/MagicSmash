@@ -102,6 +102,7 @@ impl Field {
             }
             // A shrine of a quiet zone (rules 6, quiet zones).
             self.touch_shrines(i);
+            self.touch_chest(i, inp);
             let h = &mut self.heroes[i];
             // The weapon.
             let every = h.class_row().weapon.every * 100;
