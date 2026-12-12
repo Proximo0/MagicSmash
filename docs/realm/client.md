@@ -45,10 +45,11 @@ server (UDP) -> worker thread (realm/godot/src/worker.rs)          main thread (
   (bursters orange belly, spitters and lobbers an open mouth, runners lean, brutes broad, shielded ones a grey plate,
   casters a pale crown). A hero with no picture borrows her race's knight. Dropping a
   file with the right name into `art/` is all a new picture needs. The shader takes a per-entry frame count and scale
-  (`figures.gdshader`): a moving figure with a strip steps through four frames at 8 a second, a still one bobs. Under every figure a blob
-  (`figures_shadow.gdshader`, one layer lower): a floating kind's shadow, a smaller contact shadow under one on the
-  ground, a gold ring under an elite and a violet one under a champion (read from the tint), so the dangerous ones
-  read in a crowd.
+  (`figures.gdshader`): a moving figure with a strip steps through four frames at 8 a second, a still one bobs. Every figure gets a one px edge: an opaque pixel with an empty one above is lit, with an empty one
+  elsewhere is darkened, so dark figures read on dark ground (`--outline=0` turns it off to compare).
+  Under every figure a blob (`figures_shadow.gdshader`, one layer lower): a floating kind's shadow, a smaller contact
+  shadow under one on the ground, a gold ring under an elite and a violet one under a champion (read from the tint), so
+  the dangerous ones read in a crowd.
 - **Skills and effects for every class** (`FieldFx`, from effect rows the worker builds, `frame.rs`): the weapon of
   each class (CLEAVE and DIRK arcs, FIREBALL and LONGBOW lines with a burst circle, HOLY LIGHT ring, SMITE's drop
   circle), every skill and ultimate by its act (rings for NOVA, HAMMERFALL, SANCTUARY and the group effects, fans of
@@ -169,7 +170,9 @@ shader repeats both and picks between them with a soft map sampled at periods of
 with another of 1777 px, so no repeat shows, and gives the patches a ragged, dark-rimmed border; zoomed out
 past one screen px per field px the tiles fade toward their mean colours so they do not shimmer. The pictures are
 made by `tools/ground/ground.py OUT_DIR` from seeded noise alone (numpy and Pillow; no model and no outside art,
-so nothing to license): the same seeds give the same files. The field number comes from `RealmLink.world().field`.
+so nothing to license): the same seeds give the same files. Walls have height: the wall cells lifted north make a lit
+top with a 6 px lip, the 18 px under it a darker face with vertical grain, and the ground south of a wall takes a
+12 px cast shadow. The field number comes from `RealmLink.world().field`.
 
 `realm/check_client.sh` prints `REALM_CLIENT ok field_test_checks=112 shots: zoom 1/2/4 ... | server 300x8000
 direct: hashes passed=20 failed=0 ... | relay 5% loss 80+-20 ms: hashes passed=20 failed=0 ...`. Screenshots at zoom

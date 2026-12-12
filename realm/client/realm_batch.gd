@@ -296,6 +296,12 @@ func set_bars(on: bool, every: bool = false) -> void:
 
 
 ## Nearest texels when a picture's texel covers at least a screen pixel, smoothed (mipmaps) when smaller.
+## The figures' edge (figures.gdshader `outline`): on by default; off for the bench's worst case.
+func set_outline(on: bool) -> void:
+	if material != null:
+		material.set_shader_parameter("outline", 1.0 if on else 0.0)
+
+
 func set_smooth(smooth: bool) -> void:
 	for node in _nodes:
 		node.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS if smooth else CanvasItem.TEXTURE_FILTER_NEAREST
