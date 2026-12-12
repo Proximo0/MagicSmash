@@ -88,6 +88,11 @@ server (UDP) -> worker thread (realm/godot/src/worker.rs)          main thread (
 - **Downed and raising.** A downed hero shows a red wash, "Struck down n" (seconds) over "An ally at your side can
   raise you" and the raise bar from the core's progress; every downed hero in view shows the 40 px raise circle with
   its seconds and progress (`FX_RAISE`), and the figure is faded.
+- **The way in and the fall** (`FieldScreens`, drawn by the HUD). Until her hero arrives: a dark veil, a turning
+  seven-pointed sigil, the field's name (the shell passes it as `entering_field`), a line of its lore and a tip that
+  changes every 6 s with her own keys. When she falls (her own FALLEN event): "You have fallen", the coin lost and
+  half her unbanked items, and whether she wakes at her waystone or the gate, for 5 s, fading over the last one.
+  `--fake=enter` and `--fake=fall` for screenshots.
 - **The field:** the gate, the heart and its two rings (2,500 and 6,000 px), seven waystones with their 48 px banking
   circle, six war altars (`FieldWorld`, from the terrain).
 - **The terrain on screen** (12 Dec 2026; until then the walls the core blocks on were not drawn at all): the ground

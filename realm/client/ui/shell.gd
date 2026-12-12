@@ -743,6 +743,7 @@ func _open_field(host: String, port: int, ticket: int, key: PackedByteArray, fie
 	c.ticket_port = port
 	c.ticket = ticket
 	c.ticket_key = key
+	c.entering_field = field
 	c.escaped.connect(_field_escape)
 	field_client = c
 	in_field = true
