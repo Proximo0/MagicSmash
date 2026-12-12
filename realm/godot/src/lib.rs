@@ -291,6 +291,9 @@ impl RealmLink {
         d.set("sites", &(PackedFloat32Array::from(w.sites.as_slice())).to_variant());
         d.set("quiet", &(PackedFloat32Array::from(w.quiet.as_slice())).to_variant());
         d.set("terrain_hash", w.terrain_hash as i64);
+        d.set("rares", &(PackedFloat32Array::from(w.rares.as_slice())).to_variant());
+        let names: Vec<GString> = w.rare_names.iter().map(GString::from).collect();
+        d.set("rare_names", &PackedStringArray::from(names.as_slice()).to_variant());
         d.set("chests", &(PackedFloat32Array::from(w.chests.as_slice())).to_variant());
         d.set("zones", w.zones);
         d.set("drops", w.drops);

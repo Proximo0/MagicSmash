@@ -116,6 +116,8 @@ pub struct Realm {
     pub vault: Option<VaultRun>,
     /// The cursed chests' states (rules 6, things to find), by the terrain's chest index.
     pub chests: [crate::Chest; CHESTS],
+    /// The named rares, a ring each (`rare.rs`): up (its slot) or waiting (ticks left).
+    pub rares: [crate::Chest; 3],
 }
 
 impl Realm {
@@ -134,6 +136,7 @@ impl Realm {
             boss: None,
             vault: None,
             chests: [crate::Chest::default(); CHESTS],
+            rares: [crate::Chest { state: 0, left: RARE_FIRST }; 3],
         }
     }
 }

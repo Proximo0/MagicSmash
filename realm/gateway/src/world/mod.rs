@@ -20,7 +20,7 @@ use crate::loot::RewardKind;
 use crate::proto::*;
 use crate::sheet::sheet_of;
 use copies::{choose, CopyLoad, CopyRules, Plan, Planner};
-use realm_core::tables::{BOSS_ANNOUNCE, R_BOSS_CHEST, R_CURSED_CHEST, R_TIDE_CACHE, R_VAULT_CHEST, R_WORLD_EPIC, R_WORLD_RELIC, SKILL1_LEVEL, VAULTS, WORLD_ANNOUNCE};
+use realm_core::tables::{BOSS_ANNOUNCE, R_BOSS_CHEST, R_CURSED_CHEST, R_NAMED_RARE, R_TIDE_CACHE, R_VAULT_CHEST, R_WORLD_EPIC, R_WORLD_RELIC, SKILL1_LEVEL, VAULTS, WORLD_ANNOUNCE};
 use realm_core::{Sheet, Transfer};
 use realm_loot::RollKey;
 use realm_server::driver::Drive;
@@ -648,7 +648,7 @@ impl Gateway {
     pub fn on_reward(&self, b: RewardBatch) {
         let kind = |top: bool| match b.kind {
             // A cursed chest (rules 6, things to find) is rolled as its field's tide cache at the chest's level.
-            R_TIDE_CACHE | R_CURSED_CHEST => Some(RewardKind::Tide { field: b.source, level: b.level }),
+            R_TIDE_CACHE | R_CURSED_CHEST | R_NAMED_RARE => Some(RewardKind::Tide { field: b.source, level: b.level }),
             R_BOSS_CHEST => Some(RewardKind::Boss { boss: if b.boss == u8::MAX { realm_core::tables::field_boss_of(b.source, 0) } else { b.boss }, level: b.level }),
             R_WORLD_RELIC | R_WORLD_EPIC => Some(RewardKind::World { level: b.level, top }),
             R_VAULT_CHEST => Some(RewardKind::Vault { vault: b.vault, level: b.level, seals: b.seals }),

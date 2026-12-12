@@ -33,6 +33,7 @@ pub mod tables;
 mod terrain;
 mod terrain_gen;
 mod quiet;
+mod rare;
 mod tide;
 mod transfer;
 mod util;
@@ -42,6 +43,7 @@ pub use act::walk_step;
 pub use attack::Hit;
 pub use boss::{Boss, Cast, Mire};
 pub use chest::Chest;
+pub use rare::{RARE_UP, rare_name};
 pub use geo::{in_beam, near_segment};
 pub use deck::{CardMods, card_mods, roll as roll_offer};
 pub use events::Event;
@@ -49,7 +51,7 @@ pub use flow::{NEIGHBOURS, STEP as FLOW_STEP, UNREACHED};
 pub use hero::*;
 pub use mods::*;
 pub use pvp::{Duel, IN_MARK, PHit, Pvp, War};
-pub use monster::{BOSS, CHAMPION, CLUTCH_PX, ELITE, Monsters, level_scale, max_hp};
+pub use monster::{BOSS, CHAMPION, CLUTCH_PX, ELITE, Monsters, RARE, level_scale, max_hp};
 pub use sheet::{Outing, Sheet, class_progress, class_xp_to_reach, line_points, owned_cards};
 pub use tables::{CLASSES, KINDS, Kind, TICK_HZ};
 pub use terrain::{NO_SHRINE, QuietZone, Terrain, check as check_terrain, flood, level_at, narrow_count, ring_of};
@@ -465,6 +467,7 @@ impl Field {
         mark(Phase::Move);
         self.phase_fight();
         self.chests_step();
+        self.rares_step();
         if self.pvp.yard {
             self.duel_end_check();
         }

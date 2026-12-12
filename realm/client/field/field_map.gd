@@ -2,8 +2,8 @@ class_name FieldMap
 extends Control
 ## The field map (M, rebindable), drawn over the field in the 480 x 270 canvas while it is open: the terrain
 ## (`RealmLink.terrain_map`, a cell a pixel), the heart's two rings, the gate, the seven waystones (the one she banked
-## at bright), the six altars, the shrines, the cursed chests (violet shut, red waking, grey spent) and where she
-## stands. The field goes on under it: it is a glance, not a pause.
+## at bright), the six altars, the shrines, the cursed chests (violet shut, red waking, grey spent), the named rares
+## up now and where she stands. The field goes on under it: it is a glance, not a pause.
 
 const W: float = 480.0
 const H: float = 270.0
@@ -19,6 +19,7 @@ const ALTAR_COL: Color = Color(0.9, 0.55, 0.25)
 const SHRINE_COL: Color = Color(0.95, 0.85, 0.5)
 const CHEST_COLS: Array[Color] = [Color(0.75, 0.3, 0.95), Color(0.95, 0.2, 0.25), Color(0.45, 0.42, 0.48)]
 const HERO_COL: Color = Color(1.0, 0.92, 0.35)
+const RARE_COL: Color = Color(1.0, 0.45, 0.15)
 
 var world: Dictionary = {}
 var hero_at: Vector2 = Vector2.ZERO
@@ -93,6 +94,11 @@ func _draw() -> void:
 		var col: Color = CHEST_COLS[clampi(int(chests[i + 2]), 0, 2)]
 		draw_rect(Rect2(c - Vector2(2, 1), Vector2(5, 4)), col)
 		draw_rect(Rect2(c - Vector2(2, 2), Vector2(5, 1)), col.lightened(0.3))
+	var rares: PackedFloat32Array = world.get("rares", PackedFloat32Array())
+	for k in range(0, rares.size() - 6, 7):
+		var rp: Vector2 = at(Vector2(rares[k], rares[k + 1]))
+		draw_circle(rp, 3.0, RARE_COL)
+		draw_arc(rp, 3.5, 0.0, TAU, 12, Color(0, 0, 0, 0.8), 1.0)
 	# Where she stands, blinking.
 	var me: Vector2 = at(hero_at)
 	var on: bool = int(Time.get_ticks_msec() / 300) % 2 == 0
@@ -104,7 +110,7 @@ func _draw() -> void:
 	var field: int = int(world.get("field", 0))
 	_txt(Vector2(lx, ly), GameNames.FIELDS[field] if field >= 0 and field < GameNames.FIELDS.size() else "THE FIELD", TEXT)
 	var rows: Array = [["YOU", HERO_COL], ["WAYSTONE", WAY_COL], ["SHRINE", SHRINE_COL], ["ALTAR", ALTAR_COL],
-		["CURSED CHEST", CHEST_COLS[0]], ["  WAKING", CHEST_COLS[1]], ["  SPENT", CHEST_COLS[2]]]
+		["CURSED CHEST", CHEST_COLS[0]], ["  WAKING", CHEST_COLS[1]], ["  SPENT", CHEST_COLS[2]], ["NAMED RARE", RARE_COL]]
 	for j in rows.size():
 		var y: float = ly + 20.0 + j * 14.0
 		draw_rect(Rect2(lx, y + 2, 5, 5), rows[j][1])

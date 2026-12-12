@@ -640,6 +640,8 @@ func _place(hero: Vector2) -> void:
 	_sites.sites = _world_info.get("sites", PackedFloat32Array())
 	_sites.quiet = _world_info.get("quiet", PackedFloat32Array())
 	_sites.chests = _world_info.get("chests", PackedFloat32Array())
+	_sites.rares = _world_info.get("rares", PackedFloat32Array())
+	_sites.rare_names = _world_info.get("rare_names", PackedStringArray())
 	_sites.tide = bool(_world_info.get("tide", false))
 	_sites.banked_at = int(_info.get("waystone", 7)) if bool(_info.get("banked", false)) else -1
 	if _map.visible:

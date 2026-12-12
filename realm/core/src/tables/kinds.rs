@@ -143,6 +143,21 @@ pub const ELITE_XP_MUL: u32 = 3;
 pub const CHAMPION_ONE_IN: u64 = 2_000;
 pub const CHAMPION_HEART_ONE_IN: u64 = 800;
 pub const CHAMPION_HEALTH_MUL: u32 = 25;
+// ---- named rares (rules 6, things to find)
+/// One named rare a ring (edge, middle, heart) roams at a time: the first this long after the field opens, the next
+/// this long after one dies; health this many times its kind's, its level this much over the ground's (at most 60).
+pub const RARE_HEALTH_MUL: u32 = 60;
+pub const RARE_FIRST: u32 = super::secs(3 * 60);
+pub const RARE_EVERY: u32 = super::secs(10 * 60);
+pub const RARE_LEVEL_UP: u8 = 3;
+pub const RARE_TRIES: u32 = 32;
+/// A rare stands still until a hero is this near (px).
+pub const RARE_WAKE_PX: i32 = 450;
+/// Their names: `RARE_NAMES[(kind * 5 + ring) % len]` then THE and the kind's name.
+pub const RARE_NAMES: [&str; 16] = [
+    "GRAVEMAW", "OLD HOLLOW", "MOTHER ASH", "WIDOW GRAY", "SEXTON", "BLACK AGNES", "RUSTJAW", "PALE TOM", "CINDERWICK",
+    "MOURNSONG", "GALLOWS JACK", "HUSH", "ABBOT CROWE", "KNELL", "SOUR MARY", "BONEWARDEN",
+];
 pub const CHAMPION_DAMAGE_MUL: u32 = 2;
 pub const CHAMPION_XP_MUL: u32 = 20;
 /// Contact: within 20 px, every 10 ticks.

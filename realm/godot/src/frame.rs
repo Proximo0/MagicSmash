@@ -101,6 +101,9 @@ pub struct World {
     /// their hash: shared, not copied, from frame to frame.
     pub cells: std::sync::Arc<Vec<u8>>,
     pub terrain_hash: u64,
+    /// The named rares up now: `x px, y px, ring, health, max health, kind, level`, seven a rare; and their names.
+    pub rares: Vec<f32>,
+    pub rare_names: Vec<String>,
     /// The cursed chests (rules 6, things to find): `x px, y px, state, seconds left in it`, four a chest.
     pub chests: Vec<f32>,
     /// Zones, drops and shots in the field (all of them, not just in view).
@@ -385,6 +388,14 @@ pub fn build(c: &LockstepClient, view: SubRect, draw: &mut DrawState) -> Frame {
         view: realm_server::world::world_view(f),
         sites,
         quiet,
+        rares: f
+            .rares()
+            .flat_map(|(ring, s)| {
+                let (m, s) = (f.monsters(), s as usize);
+                [px(m.x[s]), px(m.y[s]), f32::from(ring), m.hp[s] as f32, m.max_hp(s) as f32, f32::from(m.kind[s]), f32::from(m.level[s])]
+            })
+            .collect(),
+        rare_names: f.rares().map(|(ring, s)| realm_core::rare_name(f.monsters().kind[s as usize], ring)).collect(),
         cells: draw.terrain.1.clone(),
         terrain_hash: draw.terrain.0,
         chests: f.chests().flat_map(|((x, y), c)| [px(x), px(y), f32::from(c.state), (c.left / realm_core::TICK_HZ) as f32]).collect(),
