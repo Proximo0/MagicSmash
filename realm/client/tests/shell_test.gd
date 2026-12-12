@@ -326,6 +326,12 @@ func _run() -> void:
 	await town.send_chat("hello town")
 	_check(await _until(func() -> bool: return town.chat_log.size() > 0), "her chat line comes back from the room")
 	_check(town.chat_log.size() > 0 and String(town.chat_log[0]["text"]) == "hello town", "the chat line is what she said")
+	_check(TownEmotes.parse(" /WAVE! ") == "wave" and TownEmotes.parse("/t hi") == "" and TownEmotes.parse("wave") == "" and TownEmotes.line("mira", "bow") == "* MIRA BOWS", "emotes are read from the say line")
+	await town.send_chat("/dance")
+	_check(await _until(func() -> bool: return town.emote_of(town.me) == "dance"), "an emote comes back from the room and she dances")
+	_check(String(town.chat_log[-1]["text"]).ends_with("DANCES") and bool(town.chat_log[-1].get("emote", false)), "the room reads the emote as a line of its own")
+	await _frames(20)
+	await _shot("07d_emote")
 	# Living together (job T1): the chat, party and guild panels over the town. She talks on the town channel, founds a
 	# guild, posts to its board and sees an empty party.
 	await _press("social")

@@ -80,7 +80,7 @@ func _add_member(m: Dictionary) -> void:
 	var id: int = int(m["id"])
 	var p: Vector2 = TownMap.CENTRE
 	members[id] = {"name": m["name"], "class": int(m["class"]), "race": int(m["race"]), "level": int(m["level"]), "look": int(m["look"]),
-		"from": p, "to": p, "t0": _clock, "dir": 0, "say": "", "say_until": 0.0}
+		"from": p, "to": p, "t0": _clock, "dir": 0, "say": "", "say_until": 0.0, "emote": "", "emote_at": 0.0}
 
 
 func shown(id: int) -> Vector2:
@@ -106,10 +106,17 @@ func on_push(msg: Dictionary) -> void:
 				m["dir"] = int(row[3])
 		GwWire.P_TOWN_CHAT:
 			var from: int = int(msg["from"])
-			chat_log.append({"name": String(msg["name"]), "text": String(msg["text"]), "at": _clock, "mine": from == me})
+			var emote: String = TownEmotes.parse(String(msg["text"]))
+			if not emote.is_empty():
+				chat_log.append({"name": "", "text": TownEmotes.line(String(msg["name"]), emote), "at": _clock, "mine": from == me, "emote": true})
+				if members.has(from):
+					members[from]["emote"] = emote
+					members[from]["emote_at"] = _clock
+			else:
+				chat_log.append({"name": String(msg["name"]), "text": String(msg["text"]), "at": _clock, "mine": from == me})
 			if chat_log.size() > 60:
 				chat_log.pop_front()
-			if members.has(from):
+			if emote.is_empty() and members.has(from):
 				members[from]["say"] = String(msg["text"])
 				members[from]["say_until"] = _clock + SAY_S
 		GwWire.P_TOWN_ARRIVE:
@@ -396,12 +403,29 @@ func _hero(id: int) -> void:
 	var sz: Vector2 = region.size * float(e["scale"]) * ZOOM
 	var dst := Rect2(p - Vector2(sz.x / 2.0, sz.y * 0.82), sz)
 	var col: Color = GameNames.LOOK_PALETTES[GameNames.look_palette(int(m["look"]))]
-	if d in [4, 5, 6]:
+	var flip: bool = d in [4, 5, 6]
+	var emote: String = emote_of(id)
+	if not emote.is_empty() and not moving:
+		# The emote's pose: lifted, squashed from the feet, or turned (a dance turns her back and forth).
+		var pose: Array = TownEmotes.pose(emote, _clock - float(m["emote_at"]))
+		var h: float = sz.y * float(pose[1])
+		dst = Rect2(dst.position.x, p.y + sz.y * 0.18 - h - float(pose[0]) * ZOOM, sz.x, h)
+		flip = flip != bool(pose[2])
+	if flip:
 		draw_set_transform(Vector2(p.x * 2.0, 0), 0.0, Vector2(-1, 1))
 		draw_texture_rect_region(tex, dst, region, col)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	else:
 		draw_texture_rect_region(tex, dst, region, col)
+
+
+## The emote a hero is doing now ("" when none, or once it has run its time).
+func emote_of(id: int) -> String:
+	if not members.has(id):
+		return ""
+	var m: Dictionary = members[id]
+	var e: String = String(m.get("emote", ""))
+	return e if not e.is_empty() and _clock - float(m["emote_at"]) < TownEmotes.seconds(e) else ""
 
 
 ## Every hero's name and speech, over everything.
@@ -414,7 +438,13 @@ func _hero_labels() -> void:
 		var mine: bool = id == me
 		var label: String = "%s  %d" % [String(m["name"]), int(m["level"])]
 		UiKit.text(self, p + Vector2(0, -HERO_BOX * ZOOM * 0.95 - 16), label, 12, UiKit.GOLD if mine else UiKit.BONE, HORIZONTAL_ALIGNMENT_CENTER)
-		if float(m["say_until"]) > _clock:
+		var emote: String = emote_of(id)
+		if not emote.is_empty():
+			var es: String = "* %s *" % String(TownEmotes.EMOTES[emote][0])
+			var ew: float = UiKit.text_width(es, 12) + 14.0
+			UiKit.text(self, Vector2(p.x, p.y - HERO_BOX * ZOOM - 48), es, 12, UiKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+			draw_line(Vector2(p.x - ew / 2.0, p.y - HERO_BOX * ZOOM - 30), Vector2(p.x + ew / 2.0, p.y - HERO_BOX * ZOOM - 30), Color(UiKit.GOLD_DIM, 0.5), 1.0)
+		elif float(m["say_until"]) > _clock:
 			var s: String = String(m["say"])
 			var w: float = minf(UiKit.text_width(s, 12), 260.0) + 14.0
 			var br := Rect2(p.x - w / 2.0, p.y - HERO_BOX * ZOOM - 52, w, 20)
@@ -495,7 +525,7 @@ func _chat() -> void:
 	hit("chatbox", box)
 	UiKit.frame(self, box, UiKit.GOLD if typing else UiKit.GOLD_DIM, Color(0.04, 0.035, 0.045, 0.9))
 	var cur: String = "_" if typing and int(time * 2.0) % 2 == 0 else ""
-	UiKit.text(self, box.position + Vector2(8, 3), (chat_text + cur) if typing else "Press ENTER to speak to the town.", 12, UiKit.BONE if typing else UiKit.BONE_DIM)
+	UiKit.text(self, box.position + Vector2(8, 3), (chat_text + cur) if typing else "Press ENTER to speak.  " + TownEmotes.HINT, 12, UiKit.BONE if typing else UiKit.BONE_DIM)
 	var shown_lines: Array[Dictionary] = []
 	for c in chat_log:
 		if _clock - float(c["at"]) < CHAT_SHOW_S or typing:
@@ -503,10 +533,10 @@ func _chat() -> void:
 	var from: int = maxi(0, shown_lines.size() - CHAT_LINES)
 	for i in range(from, shown_lines.size()):
 		var c: Dictionary = shown_lines[i]
-		var line: String = "%s: %s" % [c["name"], c["text"]]
+		var line: String = String(c["text"]) if bool(c.get("emote", false)) else "%s: %s" % [c["name"], c["text"]]
 		var yy: float = y - 8 - (shown_lines.size() - i) * 15.0
 		draw_rect(Rect2(10, yy - 1, minf(UiKit.text_width(line, 12) + 10, 520), 15), Color(0, 0, 0, 0.45))
-		UiKit.text(self, Vector2(14, yy), line, 12, UiKit.GOLD if bool(c["mine"]) else UiKit.BONE)
+		UiKit.text(self, Vector2(14, yy), line, 12, UiKit.GOLD_DIM if bool(c.get("emote", false)) else (UiKit.GOLD if bool(c["mine"]) else UiKit.BONE))
 
 
 func _minimap() -> void:
