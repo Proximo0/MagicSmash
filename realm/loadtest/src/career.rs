@@ -307,6 +307,7 @@ impl Career {
             look: 0,
             class_xp: self.xp,
             picks: 0,
+            gather: [1; 3],
         }
     }
 

@@ -404,7 +404,8 @@ node's level; level L needs 30 (L-1)^2 + 70 (L-1) XP (level 2 at 100, 10 at 3,06
 Each level past 1 adds 2% to the embers or material a node gives (level 99: three times as much), and herblore adds
 a 1 in 200 a level chance of the second draught. The gateway rolls with the level she held before the work and
 pushes `WResp::Skill{skill, level}` when one rises; the shell tells it in the field or in town and the sheet shows the
-three levels. Still to come: tools, and faster work at higher levels.
+three levels. Each level past 1 also works a node 1% faster (`node_work`: a vein at level 50 in 2 s, at 99 in 1.5 s);
+the gateway puts the three levels on the field sheet (`Sheet::gather`, `STATE_VERSION` 12). Still to come: tools.
 
 ## 7. The haul, falling and rising
 

@@ -48,6 +48,7 @@ pub fn sheet_of(store: &dyn Store, h: &Hero) -> Result<Sheet> {
         look: h.look,
         class_xp: p.class_xp,
         picks: p.picks & (realm_core::tables::PICK_ALT1 | realm_core::tables::PICK_ALT2),
+        gather: p.gather.map(realm_core::tables::gather_level),
     })
 }
 
