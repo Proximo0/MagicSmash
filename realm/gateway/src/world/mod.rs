@@ -556,7 +556,7 @@ impl Gateway {
         }
         self.tickets.lock().unwrap().insert(
             ticket,
-            crate::gateway::Ticket { hero, account, field, coin: 0, xp: 0, levels: 0, potions: 0, host: host_id, conn, driven: drive.is_some(), moved: None, key, kicked: false },
+            crate::gateway::Ticket { hero, account, field, coin: 0, xp: 0, levels: 0, potions: 0, found: 0, gathered: 0, host: host_id, conn, driven: drive.is_some(), moved: None, key, kicked: false },
         );
         let mut e = Entry::new(ticket, hero as u64, sheet, realm_core::Outing::new());
         e.drive = drive;

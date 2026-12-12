@@ -618,6 +618,12 @@ fn gathering_keeps_its_xp_on_the_hero_and_tells_her_a_new_level() {
     });
     assert_eq!(told.unwrap(), Some((0, gather_level(xp))), "the new level is told");
     assert!(gather_level(xp) >= 2);
+    // Her outing's tally counts the nodes (the return panel's NODES GATHERED).
+    let tally = c.wait_push(Duration::from_secs(5), |p| match p {
+        Resp::Outing { hero, gathered, .. } if *hero == h && *gathered == 6 => Some(*gathered),
+        _ => None,
+    });
+    assert_eq!(tally.unwrap(), Some(6), "six nodes are told on her outing");
     let _ = c.call(Req::World(WReq::Recall { hero: h }));
     assert!(r.store.verify().unwrap().problems.is_empty());
 }

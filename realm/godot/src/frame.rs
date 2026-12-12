@@ -443,7 +443,7 @@ pub fn build(c: &LockstepClient, view: SubRect, draw: &mut DrawState) -> Frame {
         nodes: f
             .nodes()
             .flat_map(|((x, y), kind, n)| {
-                let need = realm_core::tables::NODE_WORK[usize::from(kind) % 3].max(1) as f32;
+                let need = f.node_need(kind, n.by) as f32;
                 [px(x), px(y), f32::from(kind), f32::from(n.state), n.work as f32 / need, if n.by == u16::MAX { -1.0 } else { f32::from(n.by) }]
             })
             .collect(),

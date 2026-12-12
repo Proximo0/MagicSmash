@@ -100,6 +100,12 @@ impl Field {
         }
     }
 
+    /// Ticks of work a node of `kind` asks of hero `by` (her gathering skill's level; the base time for nobody).
+    pub fn node_need(&self, kind: u8, by: u16) -> u32 {
+        let level = self.heroes.get(by as usize).map_or(1, |h| h.sheet.gather[kind as usize % 3]);
+        node_work(kind, level)
+    }
+
     /// Each tick: worked nodes gain a tick of work (and pay when done), dropped work is lost, spent nodes grow back.
     pub(crate) fn nodes_step(&mut self) {
         for k in 0..self.terrain.nodes.len().min(NODES) {
@@ -123,7 +129,7 @@ impl Field {
                 continue;
             }
             let work = n.work + 1;
-            if work < NODE_WORK[kind as usize] {
+            if work < self.node_need(kind, n.by) {
                 self.realm.nodes[k] = Node { work, held: false, ..n };
                 continue;
             }

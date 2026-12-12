@@ -297,6 +297,15 @@ pub const GATHER_PX: i32 = 40;
 /// Ticks of work a node of each kind asks, and ticks it takes to grow back once gathered.
 pub const NODE_WORK: [u32; 3] = [super::secs(3), super::secs(3), super::secs(2)];
 pub const NODE_REGROW: [u32; 3] = [super::secs(150), super::secs(180), super::secs(120)];
+/// Each gathering skill level past 1 works a node this much faster (%): level 99 in about half the time.
+pub const GATHER_SPEED_PCT: u32 = 1;
+
+/// Ticks of work a node of `kind` asks of a hero at gathering skill `level` (at least 1).
+pub const fn node_work(kind: u8, level: u8) -> u32 {
+    let l = if level == 0 { 0 } else { level as u32 - 1 };
+    let t = NODE_WORK[kind as usize % 3] * 100 / (100 + GATHER_SPEED_PCT * l);
+    if t == 0 { 1 } else { t }
+}
 /// `Node::state`.
 pub const NODE_READY: u8 = 0;
 pub const NODE_SPENT: u8 = 1;
