@@ -288,6 +288,7 @@ impl Sim {
                 potions_used: if used > 0 { vec![(StackKind::potion(0), used)] } else { vec![] },
                 waystone: None,
                 plundered: Vec::new(),
+                gather: [0; 3],
             };
             let m = self.eco.meta(now);
             reqs.push(Request { id: m.id, actor: 0, now, cmd: Cmd::Outing { hero: b.hero, delta } });

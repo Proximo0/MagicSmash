@@ -698,7 +698,7 @@ pub fn run(inst: &Instance, sheets: &[(Sheet, u64, u32)], ticks: u32) -> Vec<Pla
                         R_BOSS_CHEST => Source::BossChest { boss: last_boss.min(6), level, first_kill: false },
                         R_WORLD_RELIC => Source::WorldChest { level, top: true },
                         R_WORLD_EPIC => Source::WorldChest { level, top: false },
-                        R_GATHER => Source::Gather { field: source, level, node: seals },
+                        R_GATHER => Source::Gather { field: source, level, node: seals, skill: 1 },
                         _ => continue,
                     };
                     for &(q, _) in f.rewarded(first, count) {

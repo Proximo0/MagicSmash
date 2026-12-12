@@ -364,7 +364,7 @@ fn gathered_nodes_give_their_own_goods() {
 	let (mut runes, mut seconds) = (0u64, 0u64);
 	for i in 0..n {
 		for node in 0..3u8 {
-			let d = roll(SECRET, &key(i), &Credit::plain(), &Source::Gather { field: 3, level: 20, node }, &mut RollGate::new());
+			let d = roll(SECRET, &key(i), &Credit::plain(), &Source::Gather { field: 3, level: 20, node, skill: 1 }, &mut RollGate::new());
 			assert!(d.iter().all(|x| x.kept && !matches!(x.what, What::Item(_))));
 			let stacks: Vec<(StackKind, u64)> = d.iter().filter_map(|x| if let What::Stack(k, n) = &x.what { Some((*k, *n)) } else { None }).collect();
 			match node {
@@ -384,4 +384,25 @@ fn gathered_nodes_give_their_own_goods() {
 	}
 	near("vein runes", runes, n, 1.0 / RUNE_VEIN_ONE_IN as f64);
 	near("second potions", seconds, n, 1.0 / HERB_SECOND_ONE_IN as f64);
+}
+
+/// Her gathering skill grows the yield: level 99 gives three times a vein's embers and a seam's material.
+#[test]
+fn a_gathering_skill_grows_the_yield() {
+	assert_eq!(skilled(10, 1), 10);
+	assert_eq!(skilled(10, 99), 29);
+	let total = |node: u8, skill: u8| -> u64 {
+		(0..2000u64)
+			.map(|i| {
+				roll(SECRET, &key(i), &Credit::plain(), &Source::Gather { field: 1, level: 10, node, skill }, &mut RollGate::new())
+					.iter()
+					.map(|x| if let What::Stack(_, n) = &x.what { *n } else { 0 })
+					.sum::<u64>()
+			})
+			.sum()
+	};
+	for node in 0..3u8 {
+		let (lo, hi) = (total(node, 1), total(node, 99));
+		assert!(hi > lo * 5 / 4, "node {node}: {lo} at level 1, {hi} at 99");
+	}
 }

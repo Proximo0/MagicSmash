@@ -95,6 +95,9 @@ impl Enc {
 			self.i(w as i64);
 		}
 		self.u(p.picks as u64);
+		for g in p.gather {
+			self.u(g);
+		}
 		self
 	}
 	pub fn cmd(&mut self, c: &Cmd) -> &mut Self {
@@ -152,6 +155,13 @@ impl Enc {
 					self.w("P").u(delta.plundered.len() as u64);
 					for (h, n) in &delta.plundered {
 						self.i(*h).u(*n);
+					}
+				}
+				// Gathering skills: written only when some was earned, so older outings encode as before.
+				if delta.gather.iter().any(|&g| g > 0) {
+					self.w("G");
+					for g in delta.gather {
+						self.u(g);
 					}
 				}
 				self
@@ -395,7 +405,14 @@ impl<'a> Dec<'a> {
 			Some(w) => w.parse::<u8>().map_err(|_| bad("picks"))?,
 			None => 0,
 		};
-		Ok(Progress { job, class_level, class_xp, stats, unspent, deck, belt, waystones, picks })
+		// Gathering XP came with schema 6: an older save ends at the picks.
+		let mut gather = [0u64; 3];
+		if self.it.clone().next().is_some() {
+			for g in gather.iter_mut() {
+				*g = self.u()?;
+			}
+		}
+		Ok(Progress { job, class_level, class_xp, stats, unspent, deck, belt, waystones, picks, gather })
 	}
 	pub fn cmd(&mut self) -> Result<Cmd> {
 		let name = self.word()?;
@@ -493,7 +510,14 @@ impl<'a> Dec<'a> {
 						plundered.push((self.i()?, self.u()?));
 					}
 				}
-				Cmd::Outing { hero, delta: OutingDelta { coin, xp, levels, items, stacks, potions_used, waystone, plundered } }
+				let mut gather = [0u64; 3];
+				if self.it.clone().next() == Some("G") {
+					self.word()?;
+					for g in gather.iter_mut() {
+						*g = self.u()?;
+					}
+				}
+				Cmd::Outing { hero, delta: OutingDelta { coin, xp, levels, items, stacks, potions_used, waystone, plundered, gather } }
 			}
 			"plunder" => {
 				let from = self.i()?;

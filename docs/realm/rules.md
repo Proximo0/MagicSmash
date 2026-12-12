@@ -396,8 +396,15 @@ node's own stream of numbers. Events: `GATHER {index, state, hero}` (begun, drop
 `Realm::nodes` (`STATE_VERSION` 11). The client draws a basalt boulder with glowing cracks, the field's own seam and
 a nightshade tuft (dull or cut back while spent), a gold ring filling while one is worked, the HOLD F line with her
 work under it, small squares on the map, the goods' name when gathered, and a pick's strike or a rustle as she
-begins; SOMETHING WAKES and the curse's whisper when a pack wakes. Still to come: gathering skills with levels and
-tools.
+begins; SOMETHING WAKES and the curse's whisper when a pack wakes.
+
+Gathering skills (12 Dec 2026): MINING (veins), HARVESTING (seams) and HERBLORE (nightshade), levels 1 to 99, kept on
+the hero (store schema 6, `heroes.gather`), never per outing. Each node gathered gives its skill 20 XP plus the
+node's level; level L needs 30 (L-1)^2 + 70 (L-1) XP (level 2 at 100, 10 at 3,060, 50 at 75,460, 99 at 294,980).
+Each level past 1 adds 2% to the embers or material a node gives (level 99: three times as much), and herblore adds
+a 1 in 200 a level chance of the second draught. The gateway rolls with the level she held before the work and
+pushes `WResp::Skill{skill, level}` when one rises; the shell tells it in the field or in town and the sheet shows the
+three levels. Still to come: tools, and faster work at higher levels.
 
 ## 7. The haul, falling and rising
 

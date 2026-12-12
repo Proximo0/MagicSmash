@@ -306,6 +306,27 @@ pub const GATHER_BEGUN: u8 = 0;
 pub const GATHER_DROPPED: u8 = 1;
 pub const GATHER_DONE: u8 = 2;
 pub const GATHER_GROWN: u8 = 3;
+/// Gathering skills (saved on the hero by the gateway): MINING works ember veins, HARVESTING seams, HERBLORE
+/// nightshade (the node's kind is the skill). Levels 1 to `GATHER_LEVEL_MAX`; a gather pays
+/// `GATHER_XP_BASE` + the node's ground level of XP in its skill.
+pub const GATHER_SKILLS: [&str; 3] = ["MINING", "HARVESTING", "HERBLORE"];
+pub const GATHER_LEVEL_MAX: u8 = 99;
+pub const GATHER_XP_BASE: u64 = 20;
+
+/// XP a gathering skill needs to reach `level` (1 needs none): 30 (L-1)^2 + 70 (L-1).
+pub const fn gather_xp_to_reach(level: u8) -> u64 {
+    let l = if level == 0 { 0 } else { level as u64 - 1 };
+    30 * l * l + 70 * l
+}
+
+/// The level of a gathering skill holding `xp` (1 to `GATHER_LEVEL_MAX`).
+pub const fn gather_level(xp: u64) -> u8 {
+    let mut l = 1u8;
+    while l < GATHER_LEVEL_MAX && gather_xp_to_reach(l + 1) <= xp {
+        l += 1;
+    }
+    l
+}
 /// A gathered node wakes something one time in `NODE_WAKE_ONE_IN` (a field with births, not a vault or the yard):
 /// `NODE_WAKE_PACK` monsters of the field's kinds (the first an elite), `NODE_WAKE_LEVEL_UP` over the ground, born
 /// `NODE_WAKE_MIN_PX` to `NODE_WAKE_MAX_PX` from the node (event state `GATHER_WOKE`, after `GATHER_DONE`).

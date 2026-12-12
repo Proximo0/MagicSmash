@@ -170,6 +170,7 @@ func _unit() -> void:
 	_check(GameNames.base_name(0) == "PILGRIM'S DIRK" and GameNames.base_name(521) == "BOG RING" and GameNames.base_name(999) == "BASE 999", "a base has a name")
 	_check(GameNames.stack_name(2001) == "RUNE OF MIGHT I" and GameNames.stack_name(1000) == "EMBERS" and GameNames.stack_name(1) == "COIN", "stack names")
 	_check(GameNames.commas(1234567) == "1,234,567" and GameNames.commas(12) == "12", "thousands are grouped")
+	_check(GameNames.gather_level(0) == 1 and GameNames.gather_level(99) == 1 and GameNames.gather_level(100) == 2 and GameNames.gather_level(260) == 3 and GameNames.gather_level(1 << 40) == 99 and GameNames.skill_line(0, 5).begins_with("MINING LEVEL 5"), "gathering levels follow core's curve")
 	var it := {"level": 30, "rarity": 0, "plus": 0}
 	_check(GameNames.salvage_embers(it) == 4 and GameNames.upgrade_cost(it) == [12, 120] and GameNames.reroll_cost({"level": 30, "rarity": 4, "plus": 0})[1] == 4500, "prices match economy.md's table")
 	_check(GameNames.class_skills(1, GameNames.NO_JOB, 25).size() == 3 and GameNames.skill_rank(30, 10) == 3, "skills and ranks")
