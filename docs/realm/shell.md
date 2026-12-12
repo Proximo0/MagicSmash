@@ -77,6 +77,9 @@ untouched (`Main` decides).
   gateway's `P_OUTING` push whose `left` is not 255 (255 is the host's XP flush every 10 s; ignoring it was a bug the
   test caught under a slow renderer): the shell closes the field, reads the hero again, enters the town again and shows
   `OutingPanel` (coin, XP, levels, potions, how she left). A lost gateway connection returns to the title.
+- **Emotes** (`TownEmotes`): /wave /bow /cheer /dance /laugh /kneel /salute /weep typed in the town's say box. The
+  line goes to the room unchanged, so every client reads it as an emote with no new message: the log shows
+  "* MIRA DANCES", the hero moves for a few seconds (`TownEmotes.pose`) and her name has the emote over it.
 - **Settings** (`ShellSettings`, `user://settings.cfg`): 17 rebindable keys (move x4, skill 1, skill 2, ultimate,
   interact, potions 4 5 6, card picks Z X C V, sheet H, bag I; the arrows always walk), volume (0 to 1 in steps of
   0.05, the master bus), window size (960x540 to 1920x1080) or fullscreen. A key given to a second action swaps, so two
