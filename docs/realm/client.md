@@ -86,6 +86,15 @@ server (UDP) -> worker thread (realm/godot/src/worker.rs)          main thread (
   its seconds and progress (`FX_RAISE`), and the figure is faded.
 - **The field:** the gate, the heart and its two rings (2,500 and 6,000 px), seven waystones with their 48 px banking
   circle, six war altars (`FieldWorld`, from the terrain).
+- **The terrain on screen** (12 Dec 2026; until then the walls the core blocks on were not drawn at all): the ground
+  shader reads two 512 x 512 textures of the terrain's cells (`RealmLink.terrain_textures`, rebuilt only when
+  `world().terrain_hash` changes) smoothed and ragged by noise: rock with a lit top lip, deep water with a slow
+  ripple, mire tinted green, roads in the field's second tile, the dark shaded. No extra draw call.
+- **Cursed chests** (`FieldWorld`, `world().chests`): shut, waking (its 420 px reach ring), spent; the HUD says how to
+  wake one and counts the curse down.
+- **The field map** (`FieldMap`, M, rebindable): the terrain a cell a pixel (`RealmLink.terrain_map`), the heart's
+  rings, gate, waystones (hers bright), altars, shrines, chests by state and where she stands, with a key. The field
+  goes on under it. `--map` opens it from the start (screenshots).
 - **Tides and bosses.** "THE TIDE m:ss" top centre with a red border round the screen, the altars lit and their
   150 px rings while `Field::tide()` is on; "TIDE IN m:ss" otherwise; under it the boss box (its name in Jacquard12
   and its bar) from `world().boss`. See "Waiting for R2".

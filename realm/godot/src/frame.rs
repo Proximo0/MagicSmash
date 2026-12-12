@@ -97,6 +97,10 @@ pub struct World {
     pub sites: Vec<f32>,
     /// The quiet zones (rules 6.1): `x px, y px, radius px, shrine` (shrine -1: a waystone's ward), four a zone.
     pub quiet: Vec<f32>,
+    /// The terrain's cells (`realm_core::tables` WALL, MIRE, ROAD, DARK, QUIET bits; 512 x 512, row by row) and
+    /// their hash: shared, not copied, from frame to frame.
+    pub cells: std::sync::Arc<Vec<u8>>,
+    pub terrain_hash: u64,
     /// The cursed chests (rules 6, things to find): `x px, y px, state, seconds left in it`, four a chest.
     pub chests: Vec<f32>,
     /// Zones, drops and shots in the field (all of them, not just in view).
@@ -362,6 +366,9 @@ pub fn build(c: &LockstepClient, view: SubRect, draw: &mut DrawState) -> Frame {
         ..Frame::default()
     };
     let t = f.terrain();
+    if draw.terrain.0 != t.hash || draw.terrain.1.is_empty() {
+        draw.terrain = (t.hash, std::sync::Arc::new(t.map.clone()));
+    }
     let mut sites = vec![px(t.gate.0), px(t.gate.1), px(t.heart.0), px(t.heart.1)];
     for &(x, y) in t.waystones.iter().chain(t.altars.iter()) {
         sites.extend_from_slice(&[px(x), px(y)]);
@@ -378,6 +385,8 @@ pub fn build(c: &LockstepClient, view: SubRect, draw: &mut DrawState) -> Frame {
         view: realm_server::world::world_view(f),
         sites,
         quiet,
+        cells: draw.terrain.1.clone(),
+        terrain_hash: draw.terrain.0,
         chests: f.chests().flat_map(|((x, y), c)| [px(x), px(y), f32::from(c.state), (c.left / realm_core::TICK_HZ) as f32]).collect(),
         zones: f.zones().len() as i32,
         drops: f.drops().len() as i32,

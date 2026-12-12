@@ -202,6 +202,8 @@ pub struct DrawState {
     /// 1 elite, 2 champion, 3 boss; +4 when the blow killed), at most `DAMAGE_ROWS_MAX`, nearest the view's
     /// centre first kept. The client floats them up and fades them (field_fx.gd).
     pub damage: Vec<i32>,
+    /// The field's terrain cells, shared by every frame until the terrain changes (its hash and its bytes).
+    pub terrain: (u64, std::sync::Arc<Vec<u8>>),
 }
 
 /// Damage numbers drawn a call at most (the rest of a horde's hits are left out, nearest kept).

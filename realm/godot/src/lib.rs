@@ -8,7 +8,7 @@
 //! Units: positions handed to GDScript are px (floats).
 
 use godot::prelude::*;
-use realm_core::tables::{Act, BOSSES, CARDS, KINDS, POTIONS, SKILLS};
+use realm_core::tables::{Act, BOSSES, CARDS, DARK, KINDS, MIRE, POTIONS, QUIET, ROAD, SKILLS, WALL};
 use realm_core::{input, CLASSES, FIELD_PX, SUB};
 use realm_server::client::LockstepClient;
 use realm_server::PROTO_BP;
@@ -290,6 +290,7 @@ impl RealmLink {
         d.set("tide", w.tide);
         d.set("sites", &(PackedFloat32Array::from(w.sites.as_slice())).to_variant());
         d.set("quiet", &(PackedFloat32Array::from(w.quiet.as_slice())).to_variant());
+        d.set("terrain_hash", w.terrain_hash as i64);
         d.set("chests", &(PackedFloat32Array::from(w.chests.as_slice())).to_variant());
         d.set("zones", w.zones);
         d.set("drops", w.drops);
@@ -319,6 +320,52 @@ impl RealmLink {
             d.set("boss", &bd.to_variant());
         }
         d
+    }
+
+    /// The field's terrain for the ground shader, 512 x 512 cells row by row: `[rgba, rg]`, `rgba` 4 bytes a cell
+    /// (rock, deep water, mire, 255) and `rg` 2 (road, the dark), each 0 or 255; both empty before a field. Read
+    /// them again when `world().terrain_hash` changes.
+    #[func]
+    fn terrain_textures(&self) -> VarArray {
+        let cells = &self.frame.world.cells;
+        let mut rgba = Vec::with_capacity(cells.len() * 4);
+        let mut rg = Vec::with_capacity(cells.len() * 2);
+        let on = |b: bool| if b { 255u8 } else { 0 };
+        for &c in cells.iter() {
+            let (wall, mire) = (c & WALL != 0, c & MIRE != 0);
+            rgba.extend_from_slice(&[on(wall && !mire), on(wall && mire), on(mire && !wall), 255]);
+            rg.extend_from_slice(&[on(c & ROAD != 0), on(c & DARK != 0)]);
+        }
+        let mut out = VarArray::new();
+        out.push(&PackedByteArray::from(rgba.as_slice()).to_variant());
+        out.push(&PackedByteArray::from(rg.as_slice()).to_variant());
+        out
+    }
+
+    /// The field map's picture: 512 x 512 RGB8, a cell a pixel: rock, deep water, quiet ground, mire, road, the
+    /// dark and open ground each a flat colour. Empty before a field.
+    #[func]
+    fn terrain_map(&self) -> PackedByteArray {
+        let mut out = Vec::with_capacity(self.frame.world.cells.len() * 3);
+        for &c in self.frame.world.cells.iter() {
+            let rgb: [u8; 3] = if c & WALL != 0 && c & MIRE != 0 {
+                [22, 40, 62]
+            } else if c & WALL != 0 {
+                [26, 24, 30]
+            } else if c & QUIET != 0 {
+                [120, 140, 118]
+            } else if c & MIRE != 0 {
+                [62, 78, 52]
+            } else if c & ROAD != 0 {
+                [128, 112, 86]
+            } else if c & DARK != 0 {
+                [58, 50, 46]
+            } else {
+                [92, 78, 62]
+            };
+            out.extend_from_slice(&rgb);
+        }
+        PackedByteArray::from(out.as_slice())
     }
 
     #[func]

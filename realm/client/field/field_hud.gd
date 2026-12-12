@@ -33,7 +33,8 @@ const MARK_RED: Color = Color(0.85, 0.08, 0.1)
 const SKILL_KEYS: Array[String] = ["SPACE", "E", "R"]
 const POTION_KEYS: Array[String] = ["4", "5", "6"]
 const PICK_KEYS: Array[String] = ["Z", "X", "C", "V"]
-const SKILL_LEVELS: Array[int] = [10, 25, 40]
+## The class levels the three buttons unseal at (skill 2 moved from 25 to 15 with skills from level 1).
+const SKILL_LEVELS: Array[int] = [GameNames.SKILL1_LEVEL, GameNames.SKILL2_LEVEL, GameNames.JOB_LEVEL]
 const PANEL: Color = Color(0.04, 0.03, 0.06, 0.72)
 const EDGE: Color = Color(0.55, 0.45, 0.3, 0.9)
 const TEXT: Color = Color(0.92, 0.92, 0.85)

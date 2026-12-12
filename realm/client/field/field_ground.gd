@@ -16,6 +16,13 @@ const TOWN: int = -2
 
 ## The field whose tile is shown, -1 for none.
 var field: int = -1
+## The terrain drawn over the ground (`RealmLink.terrain_textures`): rock, deep water, mire, road and the dark, as two
+## small textures (one texel a 32 px cell) the shader reads smoothed; `cells_hash` is the terrain's hash.
+var cells_hash: int = 0
+var _cells: ImageTexture = null
+var _cells2: ImageTexture = null
+## The terrain's side in cells.
+const CELLS_W: int = 512
 
 
 func _init() -> void:
@@ -31,6 +38,32 @@ func set_field(f: int, side: float) -> void:
 ## Show the town plaza's cobbles over a square `side` px. Without the files it keeps what was shown (`field` stays).
 func set_town(side: float) -> void:
 	_set_tiles("town", TOWN, side)
+	set_cells([], 0)
+
+
+## The terrain for the shader (`RealmLink.terrain_textures`: `[rgba, rg]`, 4 and 2 bytes a cell); nothing is
+## rebuilt while `hash` is the one shown. Empty: no terrain.
+func set_cells(tex: Array, hash: int) -> void:
+	if hash == cells_hash and (tex.is_empty() == (_cells == null)):
+		return
+	cells_hash = hash
+	var n: int = CELLS_W * CELLS_W
+	if tex.size() < 2 or (tex[0] as PackedByteArray).size() != n * 4 or (tex[1] as PackedByteArray).size() != n * 2:
+		_cells = null
+		_cells2 = null
+	else:
+		_cells = ImageTexture.create_from_image(Image.create_from_data(CELLS_W, CELLS_W, false, Image.FORMAT_RGBA8, tex[0]))
+		_cells2 = ImageTexture.create_from_image(Image.create_from_data(CELLS_W, CELLS_W, false, Image.FORMAT_RG8, tex[1]))
+	_apply_cells()
+
+
+func _apply_cells() -> void:
+	if material == null:
+		return
+	var m := material as ShaderMaterial
+	m.set_shader_parameter("has_cells", _cells != null)
+	m.set_shader_parameter("cells", _cells)
+	m.set_shader_parameter("cells2", _cells2)
 
 
 func _set_tiles(tag: String, id: int, side: float) -> void:
@@ -57,6 +90,7 @@ func _set_tiles(tag: String, id: int, side: float) -> void:
 			var mean: Color = small.get_pixel(0, 0)
 			m.set_shader_parameter(String(key).replace("tile_", "mean_"), Vector3(mean.r, mean.g, mean.b))
 	material = m
+	_apply_cells()
 	color = Color.WHITE
 	size = Vector2(side, side)
 	field = id
