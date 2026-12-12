@@ -270,6 +270,7 @@ func _hearth_pic() -> void:
 		var tex: Texture2D = UiArt.texture("town_hearth", 96)
 		var hs: Vector2 = tex.get_size() * PIC_K * ZOOM
 		draw_texture_rect(tex, Rect2(Vector2(hc.x - hs.x / 2.0, hc.y + HEARTH_BASE * ZOOM - hs.y), hs), false)
+		HomeDraw.flame_life(self, Vector2(hc.x, hc.y + HEARTH_BASE * ZOOM - hs.y * 0.62), hs.x * 0.4, 0.0, 1.5)
 		return
 	draw_circle(hc, 20.0 * ZOOM, Color(0.1, 0.08, 0.08))
 	draw_arc(hc, 20.0 * ZOOM, 0.0, TAU, 24, UiKit.GOLD_DIM, 1.5)
@@ -650,7 +651,11 @@ func _open_home(cls_name: String, cls: GDScript) -> void:
 ## the street.
 func _place_hud() -> void:
 	var kind: int = int(shell.place[0])
-	UiKit.text(self, Vector2(UiKit.W / 2.0, 12), HomeMap.place_name(kind, int(shell.place[1])), 16, UiKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	var pname: String = HomeMap.place_name(kind, int(shell.place[1]))
+	# A plate under the place's name, so a fire or a roof behind it never drowns it.
+	var pw: float = UiKit.text_width(pname, 16) + 28.0
+	UiKit.frame(self, Rect2(UiKit.W / 2.0 - pw / 2.0, 6, pw, 26), Color(UiKit.GOLD_DIM, 0.6), Color(0.05, 0.042, 0.05, 0.8))
+	UiKit.text(self, Vector2(UiKit.W / 2.0, 12), pname, 16, UiKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	button("places", Rect2(10, 84, 86, 26), "PLACES", true, false, 12)
 	var fires: Array[Vector2] = HomeMap.fires_here(shell.place, shell.house.get("items", []))
 	var at_fire: bool = false

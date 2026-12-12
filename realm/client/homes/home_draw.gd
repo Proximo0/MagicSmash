@@ -6,6 +6,10 @@ extends RefCounted
 
 ## Picture pixels south of a cell's centre that a standing thing's bottom edge sits (its depth key too).
 const THING_BASE: float = 30.0
+## Sparks over a lit fire: how many, how high they rise (screen px) and how long each lives (s).
+const EMBER_COUNT: int = 10
+const EMBER_RISE: float = 90.0
+const EMBER_LIFE_S: float = 1.6
 
 
 ## The tint of the floor tile at `wp` for a place, or null for the plaza (which the town screen draws itself).
@@ -67,6 +71,27 @@ static func fire_picture(t: TownScreen, at: Vector2) -> void:
 	var ps: Vector2 = tex.get_size() * TownScreen.PIC_K * TownScreen.ZOOM
 	var c: Vector2 = t.w2s(at)
 	t.draw_texture_rect(tex, Rect2(Vector2(c.x - ps.x / 2.0, c.y + 8.0 * TownScreen.ZOOM - ps.y), ps), false)
+	flame_life(t, Vector2(c.x, c.y + 8.0 * TownScreen.ZOOM - ps.y * 0.7), ps.x * 0.36, at.x, 0.8)
+
+
+## A lit fire's life over its picture: a warm pulse on the flames and sparks drifting up from `top` (screen px),
+## spread `wide` px, each on its own beat from `seed`; `k` scales the count and the rise (a brazier is smaller).
+static func flame_life(t: CanvasItem, top: Vector2, wide: float, seed: float, k: float = 1.0) -> void:
+	var clock: float = float(t.get("_clock"))
+	var pulse: float = 0.5 + 0.5 * sin(clock * 9.0 + seed) * sin(clock * 5.3 + seed * 0.7)
+	t.draw_circle(top + Vector2(0, wide * 0.6), wide * 1.4, Color(1.0, 0.55, 0.15, 0.04 + 0.06 * pulse))
+	t.draw_circle(top + Vector2(0, wide * 0.7), wide * 0.8, Color(1.0, 0.8, 0.4, 0.05 + 0.08 * pulse))
+	var n: int = maxi(roundi(EMBER_COUNT * k), 2)
+	for i in n:
+		var beat: float = fmod(seed * 0.013 + float(i) * 0.618, 1.0)
+		var age: float = fmod(clock / EMBER_LIFE_S + beat, 1.0)
+		var sway: float = sin(clock * 2.1 + float(i) * 1.7 + seed) * 6.0 * age
+		var x0: float = (fmod(float(i) * 0.4142 + floor(clock / EMBER_LIFE_S + beat) * 0.317, 1.0) - 0.5) * wide
+		var p := top + Vector2(x0 + sway, -age * EMBER_RISE * k)
+		var col: Color = Color(1.0, 0.95, 0.6).lerp(Color(1.0, 0.35, 0.08), age)
+		col.a = 1.0 - age * age
+		var sz: float = (2.0 if age < 0.5 else 1.0) * TownScreen.ZOOM
+		t.draw_rect(Rect2(p.round(), Vector2(sz, sz)), col)
 
 
 static func _house(t: TownScreen) -> void:
