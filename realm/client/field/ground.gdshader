@@ -16,6 +16,18 @@ uniform float tile_px = 256.0;
 uniform vec3 mean_a = vec3(0.2, 0.2, 0.2);
 uniform vec3 mean_b = vec3(0.2, 0.2, 0.2);
 uniform float detail = 1.0;
+// The terrain (field_ground.gd set_cells): `cells` r rock, g deep water, b mire; `cells2` r road, g the dark. One
+// texel a 32 px cell, read smoothed so a wall's edge is a ragged curve, not a square.
+uniform bool has_cells = false;
+uniform sampler2D cells : filter_linear, repeat_disable;
+uniform sampler2D cells2 : filter_linear, repeat_disable;
+const float FIELD_PX = 16384.0;
+// A wall's edge wanders this much (in the smoothed 0..1 value) with the fine patch map; its rim, its lit top lip.
+const float EDGE_NOISE = 0.32;
+const float LIP_PX = 10.0;
+const vec3 ROCK_DARK = vec3(0.10, 0.09, 0.11);
+const vec3 ROCK_LIGHT = vec3(0.30, 0.28, 0.31);
+const vec3 WATER = vec3(0.05, 0.09, 0.14);
 
 // Field px the patch map covers at its two scales, and the shade map; none a multiple of another or of the tile.
 const float PATCH_PX = 1291.0;
@@ -45,5 +57,28 @@ void fragment() {
 	float rim = 1.0 - clamp(abs(m - PATCH_AT) / RIM, 0.0, 1.0);
 	vec3 c = mix(a, b, t) * (1.0 - RIM_DARK * rim);
 	float shade = texture(blotch, world / BLOTCH_PX + vec2(0.31, 0.17)).r;
-	COLOR = vec4(c * mix(0.78, 1.12, shade), 1.0);
+	c *= mix(0.78, 1.12, shade);
+	if (has_cells) {
+		vec2 cuv = world / FIELD_PX;
+		vec4 k = texture(cells, cuv);
+		vec2 k2 = texture(cells2, cuv).rg;
+		float n = (texture(patch, world / 97.0 + vec2(0.37, 0.71)).r - 0.5) * EDGE_NOISE;
+		float road = smoothstep(0.42, 0.58, k2.r + n);
+		c = mix(c, b * 1.08, road * 0.55);
+		float mire = smoothstep(0.4, 0.6, k.b + n);
+		c = mix(c, c * vec3(0.55, 0.68, 0.45), mire * 0.75);
+		c *= 1.0 - 0.38 * smoothstep(0.25, 0.75, k2.g);
+		float water = smoothstep(0.46, 0.54, k.g + n);
+		float ripple = texture(patch, world / 211.0 + vec2(TIME * 0.01, 0.0)).r;
+		c = mix(c, WATER + vec3(0.03, 0.05, 0.07) * ripple, water);
+		float rock = smoothstep(0.46, 0.54, k.r + n);
+		// Lit where the rock ends just north of here (its top lip); the grain is the field's own tile.
+		float north = texture(cells, (world - vec2(0.0, LIP_PX)) / FIELD_PX).r + n;
+		float lip = rock * (1.0 - smoothstep(0.46, 0.54, north));
+		vec3 rc = mix(ROCK_DARK, ROCK_LIGHT, clamp(dot(a, vec3(1.0 / 3.0)) * 1.4, 0.0, 1.0));
+		rc = mix(rc, ROCK_LIGHT * 1.35, lip * 0.8);
+		float rim = 1.0 - clamp(abs(k.r + n - 0.5) / 0.05, 0.0, 1.0);
+		c = mix(c, rc, rock) * (1.0 - 0.45 * rim * step(0.02, k.r));
+	}
+	COLOR = vec4(c, 1.0);
 }

@@ -103,6 +103,7 @@ var _trauma: float = 0.0
 var _soil: FieldGround = FieldGround.new()
 var _ground: RealmLayer = RealmLayer.new()
 var _sites: FieldWorld = FieldWorld.new()
+var _map: FieldMap = FieldMap.new()
 var _props: FieldProps = FieldProps.new()
 var _fx_under: FieldFx = FieldFx.new()
 var _fx_over: FieldFx = FieldFx.new()
@@ -256,6 +257,9 @@ func _parse_args() -> void:
 				_bars = v
 			"fake":
 				_fake = v.split(",")
+			"map":
+				# The field map open from the start (for screenshots).
+				_map.visible = true
 
 
 func _build_hud() -> void:
@@ -266,6 +270,7 @@ func _build_hud() -> void:
 	_hud.fake_tide = _fake.has("tide")
 	_hud.fake_boss = _fake.has("boss")
 	layer.add_child(_hud)
+	layer.add_child(_map)
 
 
 func _now() -> float:
@@ -293,6 +298,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		for i in 4:
 			if e.physical_keycode == ShellSettings.key("pick%d" % (i + 1)):
 				_pick_latch = i + 1
+		if e.physical_keycode == ShellSettings.key("map"):
+			_map.visible = not _map.visible
 		match e.physical_keycode:
 			KEY_1:
 				_apply_zoom(KEY_ZOOMS[0])
@@ -400,6 +407,9 @@ func _on_frame() -> void:
 	_info = link.hero_view()
 	_world_info = link.world()
 	_soil.set_field(int(_world_info.get("field", -1)), float(RealmLink.field_size()))
+	var th: int = int(_world_info.get("terrain_hash", 0))
+	if th != _soil.cells_hash:
+		_soil.set_cells(link.terrain_textures(), th)
 	var mons: PackedFloat32Array = link.monster_buffer()
 	# The bars: the barred monsters near her (the game), or every drawn monster (--bars=all, the bench's worst case).
 	var barred: PackedFloat32Array = mons.duplicate() if _bars == "all" else link.bar_buffer()
@@ -632,6 +642,14 @@ func _place(hero: Vector2) -> void:
 	_sites.chests = _world_info.get("chests", PackedFloat32Array())
 	_sites.tide = bool(_world_info.get("tide", false))
 	_sites.banked_at = int(_info.get("waystone", 7)) if bool(_info.get("banked", false)) else -1
+	if _map.visible:
+		var mh: int = int(_world_info.get("terrain_hash", 0))
+		if _map.needs_terrain(mh):
+			_map.set_terrain(link.terrain_map(), mh)
+		_map.world = _world_info
+		_map.hero_at = hero
+		_map.banked_at = _sites.banked_at
+		_map.queue_redraw()
 	_sites.queue_redraw()
 	_fx_under.px_scale = s
 	_fx_over.px_scale = s
