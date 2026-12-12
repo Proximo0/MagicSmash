@@ -77,6 +77,9 @@ untouched (`Main` decides).
   gateway's `P_OUTING` push whose `left` is not 255 (255 is the host's XP flush every 10 s; ignoring it was a bug the
   test caught under a slow renderer): the shell closes the field, reads the hero again, enters the town again and shows
   `OutingPanel` (coin, XP, levels, potions, how she left). A lost gateway connection returns to the title.
+- **Townsfolk** (`TownFolk`): five figures walk the plaza from station to station (a pilgrim, the lamplighter, a
+  mourner, a sellsword, an old scribe), stopping at each, drawn from the clock by each client alone. Hero pictures
+  dimmed, a grey name and no level, so none is taken for a player; no route crosses the hearth (shell_test).
 - **Emotes** (`TownEmotes`): /wave /bow /cheer /dance /laugh /kneel /salute /weep typed in the town's say box. The
   line goes to the room unchanged, so every client reads it as an emote with no new message: the log shows
   "* MIRA DANCES", the hero moves for a few seconds (`TownEmotes.pose`) and her name has the emote over it.

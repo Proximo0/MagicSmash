@@ -302,6 +302,10 @@ func _world() -> void:
 		items.append([float(th[0]), 4, th[1]])
 	for id in members.keys():
 		items.append([shown(id).y, 3, id])
+	if plaza:
+		for i in TownFolk.FOLK.size():
+			var fp: Array = TownFolk.pose(i, _clock)
+			items.append([(fp[0] as Vector2).y, 5, [i, fp]])
 	items.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
 	for it in items:
 		match int(it[1]):
@@ -313,6 +317,8 @@ func _world() -> void:
 				HomeDraw.fire_picture(self, it[2])
 			3:
 				_hero(int(it[2]))
+			5:
+				_folk(int(it[2][0]), it[2][1])
 			4:
 				HomeDraw.thing_picture(self, it[2])
 
@@ -426,6 +432,32 @@ func emote_of(id: int) -> String:
 	var m: Dictionary = members[id]
 	var e: String = String(m.get("emote", ""))
 	return e if not e.is_empty() and _clock - float(m["emote_at"]) < TownEmotes.seconds(e) else ""
+
+
+## One of the townsfolk (TownFolk): a hero's picture dimmed, walking or standing, a plain grey name over it.
+func _folk(i: int, fp: Array) -> void:
+	var f: Array = TownFolk.FOLK[i]
+	var p: Vector2 = w2s(fp[0])
+	if p.x < -60 or p.x > UiKit.W + 60 or p.y < -60 or p.y > UiKit.H + 100:
+		return
+	draw_circle(p + Vector2(0, 2), 12.0 * ZOOM * 0.8, Color(0, 0, 0, 0.3))
+	var e: Dictionary = _hero_entry(int(f[1]), int(f[2]))
+	if e.is_empty():
+		return
+	var tex: Texture2D = e["tex"]
+	var n: int = int(e["anim"])
+	var fw: float = float(tex.get_width()) / n
+	var fr: int = (int((_clock + float(i) * 0.53) * float(e["fps"]) * 0.8) % n) if bool(fp[2]) else 0
+	var region := Rect2(fr * fw, 0, fw, tex.get_height())
+	var sz: Vector2 = region.size * float(e["scale"]) * ZOOM
+	var dst := Rect2(p - Vector2(sz.x / 2.0, sz.y * 0.82), sz)
+	if bool(fp[1]):
+		draw_set_transform(Vector2(p.x * 2.0, 0), 0.0, Vector2(-1, 1))
+		draw_texture_rect_region(tex, dst, region, TownFolk.TINT)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	else:
+		draw_texture_rect_region(tex, dst, region, TownFolk.TINT)
+	UiKit.text(self, p + Vector2(0, -HERO_BOX * ZOOM * 0.95 - 14), String(f[0]), 11, UiKit.BONE_DIM, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 ## Every hero's name and speech, over everything.
