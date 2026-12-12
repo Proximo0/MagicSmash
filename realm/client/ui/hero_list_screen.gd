@@ -77,7 +77,8 @@ func _paint_hero(i: int, r: Rect2, h: Dictionary) -> void:
 	draw_arc(pic.get_center(), 54.0, 0.0, TAU, 40, Color(UiKit.GOLD_DIM, 0.6), 1.0)
 	UiKit.rune(self, pic.position + Vector2(6, 6), i + cls, 12.0, UiKit.GOLD_DIM, 1.0)
 	UiKit.rune(self, pic.end - Vector2(18, 18), i + cls + 3, 12.0, UiKit.GOLD_DIM, 1.0)
-	UiArt.draw_hero(self, cls, int(h["race"]), pic.get_center() + Vector2(0, 4), 92.0, int(h["look"]))
+	# Her feet on the same line in every card, a little above the picture's bottom edge.
+	UiArt.draw_hero(self, cls, int(h["race"]), pic.get_center() + Vector2(0, -2), 120.0, int(h["look"]))
 	UiKit.text(self, r.position + Vector2(r.size.x / 2.0, 178), String(h["name"]), 20, UiKit.BONE, HORIZONTAL_ALIGNMENT_CENTER)
 	UiKit.text(self, r.position + Vector2(r.size.x / 2.0, 204), "LEVEL %d %s" % [int(h["level"]), GameNames.class_name_of(cls)], 14, UiKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	var job: String = GameNames.job_name_of(int(h["job"]))

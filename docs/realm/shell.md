@@ -72,8 +72,11 @@ untouched (`Main` decides).
 - **Hand-off to the field** (`Shell.go_field`, `_open_field`): FIELD_TICKET, then `RealmClient` is added as a child
   with `embedded = true`, the ticket and the host (the gateway's address when the ticket names none; the port is the
   ticket's) and `RealmLink.connect_with_ticket`. Embedded, the field client does not size the window and Esc opens
-  the field menu (`FieldMenu`: RESUME, the four sound bars, FLEE); FLEE emits `fled` and the shell closes the link (the
-  host flushes: coin halved), walking out of the gate banks it all. The way back is the
+  the same `SettingsPanel` as the town's (hosted by the field client on a layer at half size; its FLEE is alive
+  there and LEAVE TOWN and LOG OUT are grey); FLEE emits `fled` and the shell closes the link (the
+  host flushes: coin halved), walking out of the gate banks it all (the gate asks first: `docs/realm/client.md`,
+  Controls). One way in at a time: `Shell.field_busy()` is true while a ticket is asked for, a field is open or the
+  town loads after one, and `go_field` / `go_trial` do nothing then. The way back is the
   gateway's `P_OUTING` push whose `left` is not 255 (255 is the host's XP flush every 10 s; ignoring it was a bug the
   test caught under a slow renderer): the shell closes the field, reads the hero again, enters the town again and shows
   `OutingPanel` (coin, XP, levels, potions, how she left). A lost gateway connection returns to the title.
@@ -87,6 +90,13 @@ untouched (`Main` decides).
   interact, potions 4 5 6, card picks Z X C V, sheet H, bag I; the arrows always walk), volume (0 to 1 in steps of
   0.05, the master bus), window size (960x540 to 1920x1080) or fullscreen. A key given to a second action swaps, so two
   never share. `realm_client.gd` reads its keys from here (the potions and picks too) and the town does.
+  One panel everywhere (`SettingsPanel`: the title, the hero list, the town and the field): tabs GAME (damage
+  numbers, weather, screen shake, the field's zoom), SOUND (four volumes), KEYS and DISPLAY (window, fullscreen,
+  v-sync), and under every tab RESUME, LEAVE TOWN, LOG OUT, FLEE and QUIT GAME; a button that means nothing where
+  she stands is grey (`applies`) and a line says why (`grey_line`). It opens on the tab last looked at.
+- **Portraits** (`UiArt.draw_hero`, `hero_rect`, `hero_span`): every hero is drawn at one scale (the box over the
+  longest side of any hero's figure), centred across her box, her feet on its bottom edge; her mark (scar, sigil,
+  crown) sits on her head (`figure_head`).
 - **F12 and F11** (`Shell._input`, in town and in the field): F12 saves the screen to `user://screenshots/hh_<date>_<time>.png`
   and says where (the field shows the file's name only); F11 toggles fullscreen and saves it.
 - **Credits and licences** (`CreditsPanel`, the title's bottom-right button): who made the game, Godot's licence and

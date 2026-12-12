@@ -266,11 +266,19 @@ func _run() -> void:
 	await _frames(2)
 	await _shot("02_settings")
 	_check(_shell.panel_of("SettingsPanel") != null, "settings open over the title")
+	var title_set: SettingsPanel = _shell.panel_of("SettingsPanel") as SettingsPanel
+	_check(title_set.where() == "title" and title_set.has_hit("flee") and title_set.has_hit("heroes") and not await _press("flee") and not await _press("heroes") and not await _press("logout"), "before the login LEAVE TOWN, LOG OUT and FLEE are there and grey")
+	for ti in SettingsPanel.TABS.size():
+		await _press("tab:%d" % ti)
+		await _frames(2)
+		await _shot("02_settings_%s" % SettingsPanel.TABS[ti].to_lower())
+	await _press("tab:%d" % SettingsPanel.TAB_KEYS)
 	await _press("key:skill1")
 	_shell.top().on_key(_key(KEY_Q))
 	_check(ShellSettings.key("skill1") == KEY_Q, "a key is rebound from the screen")
 	ShellSettings.reset_keys()
 	var vs: bool = ShellSettings.vsync
+	await _press("tab:%d" % SettingsPanel.TAB_DISPLAY)
 	await _press("vsync")
 	_check(ShellSettings.vsync != vs, "V-SYNC toggles from the screen")
 	await _press("vsync")
@@ -620,8 +628,15 @@ func _run() -> void:
 	await _shot("18_bag")
 	await _press("close")
 	await _frames(2)
-	_shell.open_panel(SettingsPanel.new())
+	# One settings panel in town and in the field: it opens on the tab last looked at (DISPLAY, from the title), the
+	# same tabs and buttons in both, FLEE grey here.
+	var town_set: SettingsPanel = _shell.open_panel(SettingsPanel.new()) as SettingsPanel
 	await _frames(3)
+	_check(town_set.where() == "town" and town_set.tab == SettingsPanel.TAB_DISPLAY, "the town's settings open on the tab last looked at")
+	await _press("tab:%d" % SettingsPanel.TAB_SOUND)
+	await _frames(3)
+	var town_ids: PackedStringArray = town_set.hit_ids()
+	_check(not await _press("flee") and town_set.applies("heroes") and town_set.applies("logout"), "in town FLEE is grey; LEAVE TOWN and LOG OUT are not")
 	await _shot("19_settings_in_town")
 	await _press("resume")
 	await _frames(2)
@@ -660,31 +675,93 @@ func _run() -> void:
 	if not _field_alive(client, "while idling 20 frames"):
 		return
 	await _shot("21_field")
-	# Esc opens the field's own menu and never leaves by itself (25 Nov, the playbot: one Esc lost half the haul).
-	var menu: FieldMenu = client._menu
+	# A second way in while she is out is ignored (the double load of 12 Dec 2026).
+	_check(_shell.field_busy() and await _shell.go_field(0) == "" and _shell.field_client == client, "a second ENTER while the field is open loads nothing")
+	# Esc opens the settings over the field, the town's own panel, and never leaves by itself (25 Nov, the playbot:
+	# one Esc lost half the haul).
 	_tap_key(KEY_ESCAPE)
 	await _frames(3)
-	_check(_shell.in_field and _shell.field_client == client and menu.open, "Esc in the field opens its menu and does not leave")
+	var field_set: SettingsPanel = client._settings
+	_check(_shell.in_field and _shell.field_client == client and field_set != null, "Esc in the field opens the settings and does not leave")
+	if field_set == null:
+		_finish()
+		return
+	_check(field_set.where() == "field" and field_set.tab == SettingsPanel.TAB_SOUND, "the field's settings open on the tab the town's was left on")
+	_check(field_set.hit_ids() == town_ids, "the field's settings hold the town's rows and buttons, one for one")
+	_check(field_set.applies("flee") and not field_set.press("heroes") and not field_set.press("logout"), "in the field FLEE is alive; LEAVE TOWN and LOG OUT are grey")
+	_check(field_set.get_global_transform_with_canvas().get_scale().is_equal_approx(Vector2(0.5, 0.5)), "the panel is drawn at half size: the town's 960 x 540 in the field's 480 x 270")
 	var music0: float = ShellSettings.music
-	_tap_key(KEY_DOWN)
-	await _frames(1)
-	_tap_key(KEY_DOWN)
-	await _frames(1)
-	_tap_key(KEY_LEFT)
-	await _frames(2)
-	_check(menu.row == 2 and is_equal_approx(ShellSettings.music, clampf(snappedf(music0 - 0.1, 0.05), 0.0, 1.0)), "the menu's MUSIC bar turns the music down")
-	await _shot("21b_field_menu")
+	_check(field_set.press("step:music:-1") and is_equal_approx(ShellSettings.music, clampf(snappedf(music0 - 0.1, 0.05), 0.0, 1.0)), "the field's MUSIC bar turns the music down")
+	# The mouse reaches a button of the half-size panel where it is drawn.
+	var sp_at: Vector2 = root.get_final_transform() * (field_set.get_global_transform_with_canvas() * (field_set._hit_by_id("tab:0")["rect"] as Rect2).get_center())
+	var mm := InputEventMouseMotion.new()
+	mm.position = sp_at
+	mm.global_position = sp_at
+	Input.parse_input_event(mm)
+	await _frames(3)
+	_check(field_set.hover_id == "tab:0", "the mouse reaches the field's settings (%s)" % field_set.hover_id)
+	await _shot("21b_field_settings")
 	ShellSettings.music = music0
+	field_set.press("tab:%d" % SettingsPanel.TAB_GAME)
+	await _frames(2)
+	_check(field_set.press("zoom:4") and int(client.get("_zoom")) == 6, "FIELD ZOOM in the settings moves the field's camera at once")
+	await _shot("21c_field_settings_game")
+	field_set.press("zoom:0")
 	_tap_key(KEY_ESCAPE)
 	await _frames(3)
-	_check(not menu.open and _shell.in_field, "Esc again shuts the menu and she is still in the field")
+	_check(not client.settings_open() and _shell.in_field, "Esc again shuts the settings and she is still in the field")
 	if not _field_alive(client, "during the field shot"):
 		return
 	_check(not _shell.layer.visible, "the shell's screens are hidden in the field")
 	_check(int(client.link.counters().get("hash_checks_failed", 0)) == 0, "no hash check failed in the field")
+	# Zoom: the wheel and - step out past the keys' furthest (4), + and the wheel step in again.
+	_tap_key(KEY_3)
+	await _frames(2)
+	_check(int(client.get("_zoom")) == 4, "3 is the keys' furthest zoom")
+	_tap_key(KEY_MINUS)
+	await _frames(2)
+	_wheel(MOUSE_BUTTON_WHEEL_DOWN)
+	await _frames(2)
+	_check(int(client.get("_zoom")) == 8, "- and the wheel zoom out to 6 and 8 (%d)" % int(client.get("_zoom")))
+	await _frames(20)
+	await _shot("21d_field_zoom_8")
+	_wheel(MOUSE_BUTTON_WHEEL_UP)
+	await _frames(2)
+	_check(int(client.get("_zoom")) == 6, "the wheel zooms in again")
+	# The field map: the wheel and + - zoom it instead while it is open, a drag slides it.
+	_tap_key(KEY_M)
+	await _frames(3)
+	var fmap: FieldMap = client._map
+	_check(fmap.visible and is_equal_approx(fmap.zoom, 1.0), "M opens the field map on the whole field")
+	_tap_key(KEY_EQUAL)
+	await _frames(2)
+	_wheel(MOUSE_BUTTON_WHEEL_UP)
+	await _frames(2)
+	_check(is_equal_approx(fmap.zoom, 4.0) and int(client.get("_zoom")) == 6, "+ and the wheel zoom the open map, not the field")
+	await _frames(10)
+	await _shot("21e_field_map_zoom_4")
+	var mc: Vector2 = fmap.centre
+	fmap.pan_px(Vector2(-12, 0))
+	_check(not fmap.follows and fmap.centre.x < mc.x, "a drag slides the map")
+	_tap_key(KEY_M)
+	await _frames(2)
+	_tap_key(KEY_1)
+	await _frames(2)
+	_check(not fmap.visible and int(client.get("_zoom")) == 1, "M shuts the map; 1 is the closest zoom")
+	# The gate (the double load of 12 Dec 2026): south at the gate does not leave; it asks. First away from it,
+	# as she may have appeared inside its ring, where her yes is not taken.
+	client.script_move = 7
+	_check(await _until(func() -> bool: return not _shell.in_field or bool(client.get("_gate_armed")), 20.0) and _shell.in_field, "a few steps north and she is clear of the gate")
 	client.script_move = 3
-	_check(await _until(func() -> bool: return not _shell.in_field, 60.0), "walking out of the gate ends the outing")
+	_check(await _until(func() -> bool: return not _shell.in_field or bool(client.get("_gate_asking")), 30.0) and _shell.in_field, "walking south to the gate, the gate asks")
+	await _frames(40)
+	_check(_shell.in_field and _shell.field_client == client and bool(client.get("_gate_asking")), "holding south at the gate does not leave")
+	await _shot("21f_gate_asks")
+	await _until(func() -> bool: return client.can_leave(client._now()), 5.0)
+	_tap_key(KEY_F)
+	_check(await _until(func() -> bool: return not _shell.in_field, 60.0), "her yes (the interact key) and south end the outing by the gate")
 	_check(int(_shell.last_outing.get("left", 9)) == 0, "she left by the gate: %s" % str(_shell.last_outing))
+	_check(_shell.field_busy() and await _shell.go_field(0) == "" and not _shell.in_field, "ENTER while the town loads after an outing loads nothing")
 	_check(await _until(func() -> bool: return _shell.base_name == "town" and _shell.panel_of("OutingPanel") != null, 15.0), "she is back in town with her outing shown")
 	await _frames(3)
 	await _shot("22_back_in_town")
@@ -1057,6 +1134,16 @@ func _tap_key(code: int) -> void:
 		var e: InputEventKey = _key(code)
 		e.pressed = down
 		Input.parse_input_event(e)
+
+
+## One notch of the mouse wheel over the middle of the window.
+func _wheel(button: MouseButton) -> void:
+	var e := InputEventMouseButton.new()
+	e.button_index = button
+	e.pressed = true
+	e.position = Vector2(root.size) / 2.0
+	e.global_position = e.position
+	Input.parse_input_event(e)
 
 
 func _key(code: int) -> InputEventKey:

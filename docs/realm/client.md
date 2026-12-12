@@ -124,7 +124,14 @@ server (UDP) -> worker thread (realm/godot/src/worker.rs)          main thread (
 ## Controls
 
 Arrows or WASD move; Space skill 1, E skill 2, R the ultimate (held); F interact (hold 3 s at a waystone); 4 5 6
-potions; Z X C V or a click pick the offered card; 1 2 3 zoom 1 2 4; F3 the numbers; Esc opens the field menu (RESUME, VOLUME, MUSIC, EFFECTS, AMBIENCE bars, FLEE: half the haul lost; `FieldMenu`, the field does not wait). Flags: `--server`,
+potions; Z X C V or a click pick the offered card; 1 2 3 zoom 1 2 4, the mouse wheel and + - step through 1 2 3 4 6 8 (`ShellSettings.ZOOMS`; the zoom is kept for
+the next outing); F3 the numbers; Esc opens the settings (the shell's own `SettingsPanel`, on a layer at half size:
+tabs GAME, SOUND, KEYS, DISPLAY, and FLEE: half the haul lost; the field does not wait). M opens the field map: the
+wheel and + - zoom it 1 2 4 8 (toward the pointer), a drag or Shift and the move keys slide it, a right click shows
+the whole field again. The gate asks: a step south within 96 px of the gate (`GATE_GUARD_PX`; the core ends the
+outing at 48) is not sent until she answers the HUD's "LEAVE THE FIELD BY THE GATE?" with the interact key, which is
+taken only after she has stood outside that ring and 2 s have passed since she appeared (`RealmClient._gate_guard`:
+the town's gates are on the plaza's south rim, so "down" was often still held on the way in). Flags: `--server`,
 `--class=0..4`, `--race=0..3`, `--zoom=N` (to 32), `--bot`, `--window=WxH`, `--debug=0|1`, `--mute`, `--fake=tide,boss`,
 `--shots=DIR --secs=N [--zooms=1,2,4]`. The bot wanders, holds all three skills, picks the first card and drinks
 HEALING DRAUGHT under half health. A corner map under the coin box (`FieldMini`, `--mini=0` hides it) shows the
@@ -205,6 +212,11 @@ Frames, software rendering on the 4-core build machine at a load of about 3.5 (o
 | 1,000 bots, 20,000 monsters, rally 0.3 | 8 | 5,300 | 102 / 145 | 8 |
 | the same | 16 | 8,500 | 104 / 145 | 8 |
 | 1,200 bots, 25,000 monsters, rally 0.5 (the `frames` job) | 16 | 13,500 | 132 / 150 | 9 |
+
+Zooms 6 and 8 (12 Dec 2026, the same software renderer, 1,000 bots, 20,000 monsters, rally 0.3, 5 s a zoom, other
+jobs running): zoom 4 2,624 monsters drawn, 132 ms mean, 427 ms of CPU a frame; zoom 6 4,003, 133 ms, 436 ms; zoom 8
+5,607, 133 ms, 455 ms (p99 150 ms at every zoom, zoom 2 included). Zoom 8 costs about 7% more CPU a frame than zoom 4
+here; no graphics card has measured it.
 
 Almost all of the frame is the software rasteriser filling figures (the script is under 1 ms); on a card the frame
 is the card's. Curtis's number comes from the Windows export and the stations' `frames` job.
