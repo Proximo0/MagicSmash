@@ -60,6 +60,12 @@ var near_stone: int = -1
 ## Where the hero stands (px), for the cursed chests' words.
 var hero_at: Vector2 = Vector2.ZERO
 var rite_held: bool = false
+## The field she is going into (-1 not known), for the way in; when she last fell (s, -1 never), what it cost and
+## where she wakes (the waystone she banked at, 7 none): see FieldScreens.
+var entering_field: int = -1
+var fallen_at: float = -1.0
+var fallen_coin: int = 0
+var fallen_banked: int = 7
 ## Her hero id, for the node she works.
 var me: int = -1
 ## Where the offered cards were drawn this frame (Rect2 each), for clicks.
@@ -166,7 +172,7 @@ func _draw() -> void:
 		for i in lines.size():
 			_ctxt(W / 2.0, 62 + i * LINE, lines[i], TEXT)
 	if hero.is_empty():
-		_ctxt(W / 2.0, H / 2.0 - 14, "Entering the field", TEXT, GOTHIC)
+		_draw_entering()
 		return
 	if int(hero["downed"]) > 0 or not bool(hero["alive"]):
 		_draw_downed()
@@ -180,6 +186,7 @@ func _draw() -> void:
 	_draw_node()
 	_draw_rite()
 	_draw_mark()
+	_draw_fallen()
 
 
 ## Bottom left: her class or calling and its level, health, and her class XP, numbers inside the bars.
@@ -334,6 +341,39 @@ func _draw_downed() -> void:
 	_ctxt(W / 2.0, H / 2.0 - 76, "Struck down  %d" % secs, Color(1.0, 0.4, 0.35), GOTHIC)
 	_ctxt(W / 2.0, H / 2.0 - 42, "An ally at your side can raise you", TEXT)
 	_bar(Rect2(W / 2.0 - 40, H / 2.0 - 26, 80, 5), float(hero["raise_pct"]) / 100.0, Color(0.5, 1.0, 0.65))
+
+
+## The way in: a dark veil, a turning sigil, the field's name, a line of its lore and a tip that changes.
+func _draw_entering() -> void:
+	var t: float = Time.get_ticks_msec() / 1000.0
+	draw_rect(Rect2(0, 0, W, H), FieldScreens.VEIL)
+	var f: int = entering_field if entering_field >= 0 else int(world.get("field", -1))
+	var pulse: float = 0.5 + 0.5 * sin(t * 2.0)
+	FieldScreens.sigil(self, Vector2(W / 2.0, H / 2.0 - 58), 22.0, t, Color(FieldScreens.BLOOD.r, FieldScreens.BLOOD.g, FieldScreens.BLOOD.b, 0.4 + 0.4 * pulse))
+	var name: String = GameNames.FIELDS[f] if f >= 0 and f < GameNames.FIELDS.size() else "THE FIELDS"
+	_ctxt(W / 2.0, H / 2.0 - 22, name, FieldScreens.GOLD, GOTHIC)
+	var y: float = H / 2.0 + 14
+	if f >= 0 and f < FieldScreens.LORE.size():
+		for line in FieldScreens.wrap(FieldScreens.LORE[f], 54):
+			_ctxt(W / 2.0, y, line, FieldScreens.BONE)
+			y += LINE
+	var dots: String = ".".repeat(1 + int(t * 2.0) % 3)
+	_ctxt(W / 2.0, y + 8, "ENTERING" + dots, FieldScreens.DIM)
+	var tip: String = FieldScreens.tip(t, _key("interact"), _key("map"))
+	_ctxt(W / 2.0, H - 30, _fit(tip, W - 30.0), FieldScreens.DIM)
+
+
+## The fall: for a few seconds after her own FALLEN, what she lost and where she wakes, fading out.
+func _draw_fallen() -> void:
+	var a: float = FieldScreens.fall_alpha(Time.get_ticks_msec() / 1000.0 - fallen_at) if fallen_at >= 0.0 else 0.0
+	if a <= 0.0:
+		return
+	draw_rect(Rect2(0, 0, W, H), Color(0.12, 0.0, 0.0, 0.55 * a))
+	var lines: PackedStringArray = FieldScreens.fall_lines(fallen_coin, fallen_banked)
+	var blood: Color = FieldScreens.BLOOD
+	_ctxt(W / 2.0, H / 2.0 - 60, lines[0], Color(blood.r, blood.g, blood.b, a), GOTHIC)
+	_ctxt(W / 2.0, H / 2.0 - 22, lines[1], Color(TEXT.r, TEXT.g, TEXT.b, a))
+	_ctxt(W / 2.0, H / 2.0 - 8, lines[2], Color(FieldScreens.GOLD.r, FieldScreens.GOLD.g, FieldScreens.GOLD.b, a))
 
 
 func _draw_world_clock() -> void:

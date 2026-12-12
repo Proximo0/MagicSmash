@@ -88,6 +88,11 @@ server (UDP) -> worker thread (realm/godot/src/worker.rs)          main thread (
 - **Downed and raising.** A downed hero shows a red wash, "Struck down n" (seconds) over "An ally at your side can
   raise you" and the raise bar from the core's progress; every downed hero in view shows the 40 px raise circle with
   its seconds and progress (`FX_RAISE`), and the figure is faded.
+- **The way in and the fall** (`FieldScreens`, drawn by the HUD). Until her hero arrives: a dark veil, a turning
+  seven-pointed sigil, the field's name (the shell passes it as `entering_field`), a line of its lore and a tip that
+  changes every 6 s with her own keys. When she falls (her own FALLEN event): "You have fallen", the coin lost and
+  half her unbanked items, and whether she wakes at her waystone or the gate, for 5 s, fading over the last one.
+  `--fake=enter` and `--fake=fall` for screenshots.
 - **The field:** the gate, the heart and its two rings (2,500 and 6,000 px), seven waystones with their 48 px banking
   circle, six war altars (`FieldWorld`, from the terrain).
 - **The terrain on screen** (12 Dec 2026; until then the walls the core blocks on were not drawn at all): the ground
@@ -108,7 +113,13 @@ server (UDP) -> worker thread (realm/godot/src/worker.rs)          main thread (
   change them) through the `SfxBus` autoload (`audio/sfx.gd`): 24 voices, 1 to 3 plays per group per 100 ms, random
   variant and +-6% pitch; important sounds take the oldest voice. UI: click, panel open, bank chest, town bell. Rites toll when posted, chant when begun and ring a
   choir chord when won; a cursed chest creaks and whispers when woken; a named rare's brass stab plays the first time
-  it comes within 520 px. Each field plays its own song (`Music.field_track`, see `audio/music/src/README.md`).
+  it comes within 520 px. Each field plays its own song (`Music.field_track`, see `audio/music/src/README.md`). Under
+  it, each field and the town has its own 24 s ambience bed (`audio/ambience/amb_*.ogg`, made by
+  `tools/sfx/ambience.py`: wind and creaking branches with crows in THE HANGED WOOD, drips and frogs in THE MOON MARSH,
+  gusts on THE HERMIT'S PEAKS, a low hum and chains in THE TOWER, ash wind and embers at THE WORLD'S EDGE, crickets and
+  a far bell on THE FOOL'S ROAD, the hearth and the smith in town), looped by `Music.ambience`. The settings screen has
+  four volumes: master, MUSIC, EFFECTS (the SfxBus) and AMBIENCE. Gathering: a pick's strike or a rustle as she
+  begins a node, the item sound when it is gathered.
 
 ## Controls
 

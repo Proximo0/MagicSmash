@@ -392,6 +392,14 @@ func _hud() -> void:
 	_check(RealmLink.card_name(1) == "STRENGTH" and RealmLink.potion_name(0) == "HEALING DRAUGHT", "names come from the core's tables")
 	_check(String(RealmLink.skill_info(1)["name"]) == "PROVOKE" and RealmLink.class_name(5) == "PALADIN", "skill and class names")
 	hud.free()
+	# The way in and the fall.
+	_check(FieldScreens.LORE.size() == GameNames.FIELDS.size(), "a line of lore for every field")
+	_check(FieldScreens.wrap("AB CD EF", 5) == PackedStringArray(["AB CD", "EF"]), "lore wraps at spaces")
+	_check(FieldScreens.tip(0.0, "F", "M").contains("HOLD F") and FieldScreens.tip(24.0, "F", "M") == "PRESS M FOR THE FIELD MAP.", "tips name her keys")
+	var fl: PackedStringArray = FieldScreens.fall_lines(120, 3)
+	_check(fl[1] == "YOU LOST 120 COIN AND HALF YOUR UNBANKED ITEMS" and fl[2] == "YOU WAKE AT YOUR WAYSTONE", "the fall says what was lost and where she wakes: %s" % fl)
+	_check(FieldScreens.fall_lines(0, 7)[2] == "YOU WAKE AT THE GATE" and FieldScreens.fall_lines(0, 7)[1].contains("NOTHING WAS LOST"), "an empty haul, no waystone")
+	_check(FieldScreens.fall_alpha(1.0) == 1.0 and FieldScreens.fall_alpha(4.5) == 0.5 and FieldScreens.fall_alpha(6.0) == 0.0 and FieldScreens.fall_alpha(-1.0) == 0.0, "the fall shows, then fades")
 	# Gathering nodes: the prompt within reach, her work, a spent node's words, nothing out of reach.
 	var nodes := PackedFloat32Array([100, 100, 0, 0, 0.5, 3, 300, 100, 1, 0, 0, -1, 500, 100, 2, 1, 0, -1])
 	var p: Dictionary = FieldNodes.prompt(nodes, 2, Vector2(110, 100), "F", 3)

@@ -107,3 +107,40 @@ fn letting_go_or_walking_off_loses_the_work_and_the_state_keeps_a_node() {
     }
     assert_eq!(ticks, NODE_WORK[kind as usize]);
 }
+
+#[test]
+fn now_and_then_a_gathered_node_wakes_a_pack_round_it() {
+    let (mut done, mut woke) = (0u32, 0u32);
+    for seed in 1..=12u64 {
+        let mut f = Field::open(3, seed, Config { monsters: 4096, threads: 1 });
+        let spots: Vec<((i32, i32), u8)> = f.nodes().map(|n| (n.0, n.1)).collect();
+        let ids: Vec<u16> = spots.iter().map(|&((x, y), _)| add(&mut f, &Sheet::bench(KNIGHT, HUMAN, 60), x, y)).collect();
+        for &id in &ids {
+            guard(&mut f, id);
+        }
+        let inputs = vec![IN_INTERACT; ids.len()];
+        for _ in 0..NODE_WORK[0] + 2 {
+            let before = f.monster_count();
+            f.step(&inputs);
+            for (index, state, hero) in gather_events(&f) {
+                if state == GATHER_DONE {
+                    done += 1;
+                }
+                if state == GATHER_WOKE {
+                    woke += 1;
+                    assert_eq!(hero, ids[index as usize]);
+                    let at = spots[index as usize].0;
+                    let m = f.monsters();
+                    let near = (0..m.hp.len()).filter(|&i| m.hp[i] > 0 && dist(m.x[i], m.y[i], at.0, at.1) <= px(NODE_WAKE_MAX_PX + 2) as i64).count();
+                    assert!(near as u32 >= NODE_WAKE_PACK / 2, "seed {seed} node {index}: {near} round it");
+                    assert!(f.monster_count() >= before, "the pack adds to the field");
+                }
+            }
+        }
+    }
+    println!("NODE_WAKE {woke} of {done} gathered");
+    assert!(done >= 12 * 11, "{done} gathered");
+    let p = 1.0 / NODE_WAKE_ONE_IN as f64;
+    let sd = (done as f64 * p * (1.0 - p)).sqrt();
+    assert!((woke as f64 - done as f64 * p).abs() <= 4.0 * sd + 1.0, "{woke} woke of {done}");
+}

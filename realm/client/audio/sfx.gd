@@ -5,7 +5,7 @@ extends Node
 ## picks one at random with a little pitch jitter. Two limits keep 20,000 dying monsters from a wall of noise:
 ## at most VOICES sounds at once (a request with no free voice is dropped, unless it is an important one, which
 ## takes the oldest voice), and per group at most `limit` plays in any RATE_WINDOW_S. The master volume is the
-## settings screen's (ShellSettings.volume, on the master bus); there is no second one here.
+## settings screen's (ShellSettings.volume, on the master bus); the EFFECTS bar (ShellSettings.effects) is under it.
 
 const VOICES: int = 24
 const RATE_WINDOW_S: float = 0.1
@@ -117,11 +117,11 @@ func request(group: String, gain_db: float = 0.0, at: float = -1.0) -> bool:
 	var file: String = String(files[_rng.randi() % files.size()])
 	started[group] = int(started.get(group, 0)) + 1
 	_began[v] = now
-	if silent or not _streams.has(file):
+	if silent or not _streams.has(file) or ShellSettings.effects < 0.001:
 		return true
 	var p: AudioStreamPlayer = _voices[v]
 	p.stream = _streams[file]
-	p.volume_db = float(spec[2]) + gain_db
+	p.volume_db = float(spec[2]) + gain_db + linear_to_db(ShellSettings.effects)
 	p.pitch_scale = 1.0 + _rng.randf_range(-PITCH_JITTER, PITCH_JITTER)
 	p.play()
 	return true

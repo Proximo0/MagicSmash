@@ -1,7 +1,8 @@
 //! Gathering (rules 6, gathering): ember veins, seams of the field's own material and patches of nightshade, placed from the
 //! seed on the finished map in every field. An up hero holding interact within `GATHER_PX` of a ready node works it;
 //! after the node's time she gathers it (a REWARD of `R_GATHER`, `seals` = the node's kind, for her alone) and it
-//! runs out, growing back after its own time. Letting go, walking off or falling loses the work done.
+//! runs out, growing back after its own time. Letting go, walking off or falling loses the work done. Now and then
+//! a gathered node wakes a pack round it (`NODE_WAKE_*`), so a node is never a safe place to stand and wait.
 //!
 //! The nodes draw nothing from the field's rng: placing uses the seed's own stream, so a field's fight is the same
 //! with them or without.
@@ -9,6 +10,7 @@
 use crate::events::Event;
 use crate::tables::*;
 use crate::terrain::{Terrain, level_at, ring_of};
+use crate::monster::ELITE;
 use crate::util::{d2, isqrt, rng_next};
 use crate::{CELL_SHIFT, FIELD, Field, IN_INTERACT, SUB};
 
@@ -130,6 +132,44 @@ impl Field {
             let level = level_at(self.field, x, y);
             self.pay(R_GATHER, self.field, level, kind, vec![(n.by, 1)], 0, 1);
             self.events.push(Event::Gather { index: k as u8, state: GATHER_DONE, hero: n.by });
+            self.node_wake(k, x, y, n.by);
+        }
+    }
+
+    /// One time in `NODE_WAKE_ONE_IN` a gathered node wakes a pack round it. Its own stream from the tick, the node
+    /// and the map: the field's generator is left as it was.
+    fn node_wake(&mut self, k: usize, x: i32, y: i32, by: u16) {
+        if self.realm.vault.is_some() || self.pvp.yard || !self.births {
+            return;
+        }
+        let mut rng = (self.tick as u64).wrapping_mul(0xD1B5_4A32_D192_ED03) ^ ((k as u64) << 52) ^ self.terrain.hash ^ 0x6A7E;
+        if rng_next(&mut rng) % NODE_WAKE_ONE_IN != 0 {
+            return;
+        }
+        let row = &FIELDS[self.field as usize];
+        let level = level_at(self.field, x, y).saturating_add(NODE_WAKE_LEVEL_UP).min(CLASS_LEVEL_MAX);
+        let (lo, hi) = (NODE_WAKE_MIN_PX, NODE_WAKE_MAX_PX);
+        let mut made = 0;
+        for _ in 0..NODE_WAKE_PACK * 4 {
+            if made == NODE_WAKE_PACK {
+                break;
+            }
+            let r = rng_next(&mut rng);
+            let span = (hi * 2 + 1) as u64;
+            let (dx, dy) = ((r % span) as i32 - hi, ((r >> 20) % span) as i32 - hi);
+            let dd = (dx * dx + dy * dy) as i64;
+            let (gx, gy) = (x + dx * SUB, y + dy * SUB);
+            if dd < (lo * lo) as i64 || dd > (hi * hi) as i64 || gx < 0 || gy < 0 || gx >= FIELD || gy >= FIELD || self.terrain.blocked(gx, gy) {
+                continue;
+            }
+            let Some(slot) = self.free.pop() else { break };
+            let kind = row.first_kind + ((r >> 40) % row.kind_count as u64) as u8;
+            self.birth(slot as usize, kind, level, if made == 0 { ELITE } else { 0 }, gx, gy);
+            self.spawned.push(slot);
+            made += 1;
+        }
+        if made > 0 {
+            self.events.push(Event::Gather { index: k as u8, state: GATHER_WOKE, hero: by });
         }
     }
 }
