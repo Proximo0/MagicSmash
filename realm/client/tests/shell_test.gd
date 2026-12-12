@@ -247,6 +247,10 @@ func _run() -> void:
 	await _shot("01b_credits")
 	await _press("close")
 	await _frames(2)
+	var shot_path: String = await _shell.screenshot()
+	_check(not shot_path.is_empty() and FileAccess.file_exists(shot_path), "F12's screenshot is saved (%s)" % shot_path)
+	if not shot_path.is_empty():
+		DirAccess.remove_absolute(shot_path)
 	await _press("settings")
 	await _frames(2)
 	await _shot("02_settings")
