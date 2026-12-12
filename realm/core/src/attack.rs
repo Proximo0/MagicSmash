@@ -64,7 +64,8 @@ impl Field {
         let mut out = Strikes::default();
         for id in a..b {
             let h = &self.heroes[id];
-            if !h.alive() || (!h.fired && h.cast == 0) {
+            // Nothing is struck from a quiet zone or its neutral ring.
+            if !h.alive() || (!h.fired && h.cast == 0) || self.terrain.neutral(h.x, h.y) {
                 continue;
             }
             let pvp = self.flagged(id) && !self.safe_ground(h.x, h.y);

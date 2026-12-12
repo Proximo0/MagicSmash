@@ -60,7 +60,7 @@ impl Field {
             }
             let id = i as u16;
             // TEMPERANCE.
-            if m.regen_tenths > 0 && h.health < h.max_health {
+            if m.regen_tenths > 0 && h.health < h.max_health && !self.terrain.neutral(h.x, h.y) {
                 h.regen += h.max_health * m.regen_tenths;
                 let add = h.regen / REGEN_DEN;
                 h.regen %= REGEN_DEN;
