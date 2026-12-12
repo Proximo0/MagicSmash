@@ -204,6 +204,7 @@ func _ready() -> void:
 	if _mute and Music.inst != null:
 		Music.inst.silent = true
 	Music.play(Music.field_track(int(link.world().get("field", 0))))
+	Music.ambience(Music.field_ambience(int(link.world().get("field", 0))))
 	add_child(_sound)
 	_build_hud()
 	if embedded:

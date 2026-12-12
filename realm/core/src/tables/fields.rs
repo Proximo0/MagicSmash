@@ -327,3 +327,12 @@ pub const fn gather_level(xp: u64) -> u8 {
     }
     l
 }
+/// A gathered node wakes something one time in `NODE_WAKE_ONE_IN` (a field with births, not a vault or the yard):
+/// `NODE_WAKE_PACK` monsters of the field's kinds (the first an elite), `NODE_WAKE_LEVEL_UP` over the ground, born
+/// `NODE_WAKE_MIN_PX` to `NODE_WAKE_MAX_PX` from the node (event state `GATHER_WOKE`, after `GATHER_DONE`).
+pub const NODE_WAKE_ONE_IN: u64 = 5;
+pub const NODE_WAKE_PACK: u32 = 8;
+pub const NODE_WAKE_LEVEL_UP: u8 = 1;
+pub const NODE_WAKE_MIN_PX: i32 = 110;
+pub const NODE_WAKE_MAX_PX: i32 = 220;
+pub const GATHER_WOKE: u8 = 4;

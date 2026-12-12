@@ -21,6 +21,11 @@ static var keys: Dictionary = {}
 static var volume: float = 0.8
 ## The soundtrack's own volume, under the master volume (audio/music.gd reads it every frame; 0 stops it).
 static var music: float = 0.6
+## The sound effects' own volume, and the ambience beds' (wind, water, the town's hearth), under the master volume.
+static var effects: float = 1.0
+static var ambience: float = 0.7
+## The four sliders of the settings screen: id, label.
+const LEVELS: Array = [["volume", "VOLUME"], ["music", "MUSIC"], ["effects", "EFFECTS"], ["ambience", "AMBIENCE"]]
 static var fullscreen: bool = false
 static var window_index: int = 2
 static var persist: bool = true
@@ -47,6 +52,8 @@ static func load_file() -> void:
 		keys[k] = int(cf.get_value("keys", k, int(a[2])))
 	volume = clampf(float(cf.get_value("audio", "volume", volume)), 0.0, 1.0)
 	music = clampf(float(cf.get_value("audio", "music", music)), 0.0, 1.0)
+	effects = clampf(float(cf.get_value("audio", "effects", effects)), 0.0, 1.0)
+	ambience = clampf(float(cf.get_value("audio", "ambience", ambience)), 0.0, 1.0)
 	fullscreen = bool(cf.get_value("window", "fullscreen", false))
 	window_index = clampi(int(cf.get_value("window", "size", window_index)), 0, WINDOW_SIZES.size() - 1)
 	numbers = bool(cf.get_value("feel", "numbers", true))
@@ -61,6 +68,8 @@ static func save_file() -> void:
 		cf.set_value("keys", k, keys[k])
 	cf.set_value("audio", "volume", volume)
 	cf.set_value("audio", "music", music)
+	cf.set_value("audio", "effects", effects)
+	cf.set_value("audio", "ambience", ambience)
 	cf.set_value("window", "fullscreen", fullscreen)
 	cf.set_value("window", "size", window_index)
 	cf.set_value("feel", "numbers", numbers)
@@ -118,3 +127,28 @@ static func apply(window: Window) -> void:
 		var sz: Vector2i = WINDOW_SIZES[clampi(window_index, 0, WINDOW_SIZES.size() - 1)]
 		if window.size != sz and DisplayServer.get_name() != "headless":
 			window.size = sz
+
+
+## A slider's value by its id (LEVELS).
+static func level(id: String) -> float:
+	match id:
+		"music":
+			return music
+		"effects":
+			return effects
+		"ambience":
+			return ambience
+	return volume
+
+
+static func set_level(id: String, v: float) -> void:
+	v = clampf(v, 0.0, 1.0)
+	match id:
+		"music":
+			music = v
+		"effects":
+			effects = v
+		"ambience":
+			ambience = v
+		_:
+			volume = v
