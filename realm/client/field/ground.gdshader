@@ -24,7 +24,9 @@ uniform sampler2D cells2 : filter_linear, repeat_disable;
 const float FIELD_PX = 16384.0;
 // A wall's edge wanders this much (in the smoothed 0..1 value) with the fine patch map; its rim, its lit top lip.
 const float EDGE_NOISE = 0.32;
-const float LIP_PX = 10.0;
+const float LIP_PX = 6.0;
+const float FACE_PX = 18.0;
+const float SHADOW_PX = 12.0;
 const vec3 ROCK_DARK = vec3(0.10, 0.09, 0.11);
 const vec3 ROCK_LIGHT = vec3(0.30, 0.28, 0.31);
 const vec3 WATER = vec3(0.05, 0.09, 0.14);
@@ -41,6 +43,12 @@ const float RIM_DARK = 0.35;
 const float RAGGED = 0.35;
 
 varying vec2 world;
+
+// Rock (the `cells` red channel) at a field px point, its edge ragged by the fine patch map there.
+float rock_at(vec2 p) {
+	float n = (texture(patch, p / 97.0 + vec2(0.37, 0.71)).r - 0.5) * EDGE_NOISE;
+	return smoothstep(0.46, 0.54, texture(cells, p / FIELD_PX).r + n);
+}
 
 void vertex() {
 	world = VERTEX;
@@ -71,14 +79,19 @@ void fragment() {
 		float water = smoothstep(0.46, 0.54, k.g + n);
 		float ripple = texture(patch, world / 211.0 + vec2(TIME * 0.01, 0.0)).r;
 		c = mix(c, WATER + vec3(0.03, 0.05, 0.07) * ripple, water);
-		float rock = smoothstep(0.46, 0.54, k.r + n);
-		// Lit where the rock ends just north of here (its top lip); the grain is the field's own tile.
-		float north = texture(cells, (world - vec2(0.0, LIP_PX)) / FIELD_PX).r + n;
-		float lip = rock * (1.0 - smoothstep(0.46, 0.54, north));
+		// Rock stands FACE_PX high: its top is the footprint lifted north, its south side a darker face with
+		// vertical grain, and it throws a shadow south on the ground. (Walls block on the footprint.)
+		float top = rock_at(world + vec2(0.0, FACE_PX));
+		float face = max(rock_at(world), rock_at(world + vec2(0.0, FACE_PX * 0.5))) * (1.0 - top);
+		float thrown = rock_at(world - vec2(0.0, SHADOW_PX)) * (1.0 - max(top, face));
+		c *= 1.0 - 0.32 * thrown;
+		float lip = top * (1.0 - rock_at(world + vec2(0.0, FACE_PX - LIP_PX)));
 		vec3 rc = mix(ROCK_DARK, ROCK_LIGHT, clamp(dot(a, vec3(1.0 / 3.0)) * 1.4, 0.0, 1.0));
 		rc = mix(rc, ROCK_LIGHT * 1.35, lip * 0.8);
-		float rim = 1.0 - clamp(abs(k.r + n - 0.5) / 0.05, 0.0, 1.0);
-		c = mix(c, rc, rock) * (1.0 - 0.45 * rim * step(0.02, k.r));
+		float grain = texture(tile_a, vec2(world.x / 37.0, world.y / 420.0)).r;
+		vec3 fc = mix(ROCK_DARK * 0.7, ROCK_LIGHT * 0.62, grain);
+		c = mix(c, fc, face);
+		c = mix(c, rc, top);
 	}
 	COLOR = vec4(c, 1.0);
 }

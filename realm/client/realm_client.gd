@@ -103,6 +103,8 @@ var _trauma: float = 0.0
 var _soil: FieldGround = FieldGround.new()
 var _ground: RealmLayer = RealmLayer.new()
 var _sites: FieldWorld = FieldWorld.new()
+## The figures' 1-texel edge (`--outline=0` turns it off).
+var _outline: bool = true
 var _map: FieldMap = FieldMap.new()
 var _props: FieldProps = FieldProps.new()
 var _fx_under: FieldFx = FieldFx.new()
@@ -255,6 +257,8 @@ func _parse_args() -> void:
 				_mute = true
 			"bars":
 				_bars = v
+			"outline":
+				_outline = v != "0"
 			"fake":
 				_fake = v.split(",")
 			"map":
@@ -283,6 +287,8 @@ func _apply_zoom(z: int) -> void:
 	var smooth: bool = _screen_px_per_field_px() < 1.0
 	_monsters.set_smooth(smooth)
 	_players.set_smooth(smooth)
+	_monsters.set_outline(_outline)
+	_players.set_outline(_outline)
 
 
 func _screen_px_per_field_px() -> float:
