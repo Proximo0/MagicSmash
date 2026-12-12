@@ -20,6 +20,11 @@ const K_VAULT := 3
 const K_MOVED := 4
 const K_NEWS := 5
 const K_TRIAL := 6
+## A feat told to the realm: a named rare slain, a rite won, a camp broken (the REWARD kind: 7, 8, 9).
+const K_FEAT := 7
+const FEAT_RARE := 7
+const FEAT_RITE := 8
+const FEAT_CAMP := 9
 
 
 static func board() -> Array:
@@ -93,6 +98,11 @@ static func decode_body(b: StreamPeerBuffer, d: Dictionary) -> void:
 			d["field"] = b.get_u8()
 			d["boss"] = b.get_u8()
 			d["in_ticks"] = b.get_u32()
+		K_FEAT:
+			d["fkind"] = b.get_u8()
+			d["field"] = b.get_u8()
+			d["heroes"] = b.get_u16()
+			d["name"] = GwWire.get_str(b)
 		K_TRIAL:
 			d["hero"] = b.get_64()
 			d["level"] = b.get_u16()

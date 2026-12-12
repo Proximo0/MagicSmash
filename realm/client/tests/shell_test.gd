@@ -23,6 +23,10 @@ func _initialize() -> void:
 		elif kv[0] == "shots" and kv.size() > 1:
 			_shots_dir = kv[1]
 	ShellSettings.persist = false
+	# The realm's feat lines (a world push the gateway sends when a rare falls, a rite is won, a camp breaks).
+	_check(Shell.feat_line({"fkind": WorldWire.FEAT_RITE, "field": 2, "heroes": 3, "name": "Vesper"}) == "VESPER AND 2 OTHERS WON A RITE IN THE MOON MARSH", "a rite's feat line")
+	_check(Shell.feat_line({"fkind": WorldWire.FEAT_CAMP, "field": 0, "heroes": 1, "name": "Ash"}) == "ASH BROKE A CAMP IN THE FOOL'S ROAD", "a camp's feat line")
+	_check(Shell.feat_line({"fkind": WorldWire.FEAT_RARE, "field": 5, "heroes": 2, "name": "Ro"}) == "RO AND ONE OTHER SLEW A NAMED RARE IN THE WORLD'S EDGE", "a rare's feat line")
 	_run()
 
 

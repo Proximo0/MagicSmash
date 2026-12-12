@@ -31,6 +31,9 @@ chests the hosts' REWARD events pay (rules sections 8, 10 and 11). Code: `realm/
   copies with their heroes, the queue's length and vaults open (for town).
 - News to every logged-in connection (`WResp::News`): a field boss **10 minutes** before it rises
   (`BOSS_ANNOUNCE`), the world boss **30 minutes** before it rides (`WORLD_ANNOUNCE`), once each.
+- Feats told to every logged-in connection (`WResp::Feat`, world push 7: kind, field, heroes u16, name): a named
+  rare slain (`R_NAMED_RARE`), a rite won (`R_RITE`), a camp broken (`R_CAMP`), by the name of the best-paid hero
+  and the count who shared it. The client shows it as one line (`Shell.feat_line`): on the field HUD, else in town.
 
 ## Copies of a field (rules section 11)
 

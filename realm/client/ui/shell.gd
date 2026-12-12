@@ -496,6 +496,13 @@ func _on_world(m: Dictionary) -> void:
 			field_client.warn("THE CLASS TRIAL IS PASSED: THE TRAINER WILL GIVE YOU A JOB AT LEVEL %d" % int(m["job_level"]))
 		data_changed.emit()
 		return
+	if int(m.get("k", -1)) == WorldWire.K_FEAT:
+		var line: String = feat_line(m)
+		if in_field and field_client != null and field_client.has_method("warn"):
+			field_client.warn(line)
+		elif t != null:
+			t.say(line)
+		return
 	if t == null or int(m.get("k", -1)) != WorldWire.K_NEWS:
 		return
 	var f: int = int(m["field"])
@@ -505,6 +512,25 @@ func _on_world(m: Dictionary) -> void:
 		t.say("THE PALE RIDER RIDES IN %s IN %d MINUTES" % [fname, mins])
 	else:
 		t.say("A BOSS RISES IN %s IN %d MINUTES" % [fname, mins])
+
+
+## A feat told to the realm, as one line: who led it, how many shared it, what and where.
+static func feat_line(m: Dictionary) -> String:
+	var f: int = int(m["field"])
+	var where: String = GameNames.FIELDS[f] if f < GameNames.FIELDS.size() else "THE FIELDS"
+	var who: String = String(m["name"]).to_upper()
+	var others: int = int(m["heroes"]) - 1
+	if others == 1:
+		who += " AND ONE OTHER"
+	elif others > 1:
+		who += " AND %d OTHERS" % others
+	match int(m["fkind"]):
+		WorldWire.FEAT_RARE:
+			return "%s SLEW A NAMED RARE IN %s" % [who, where]
+		WorldWire.FEAT_RITE:
+			return "%s WON A RITE IN %s" % [who, where]
+		_:
+			return "%s BROKE A CAMP IN %s" % [who, where]
 
 
 # ---- homes

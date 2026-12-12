@@ -23,6 +23,7 @@ const WR_VAULT: u8 = 3;
 const WR_MOVED: u8 = 4;
 const WR_NEWS: u8 = 5;
 const WR_TRIAL: u8 = 6;
+const WR_FEAT: u8 = 7;
 
 /// `WResp::News` kinds.
 pub const NEWS_FIELD_BOSS: u8 = 1;
@@ -75,6 +76,9 @@ pub enum WResp {
     /// THE CLASS TRIAL for a hero: the class level it asks (`level`), whether she has passed it, her job (15 none),
     /// the class level of a job and what the trainer asks for one at her level now. Also pushed when she passes.
     Trial { hero: i64, level: u16, passed: bool, job: u8, job_level: u16, job_price: u64 },
+    /// Told to the realm: a feat in a field (`kind` the REWARD that paid it: `R_NAMED_RARE`, `R_RITE`, `R_CAMP`),
+    /// led by the hero `name`, with `heroes` sharing it in all.
+    Feat { kind: u8, field: u8, heroes: u16, name: String },
 }
 
 impl WReq {
@@ -191,6 +195,12 @@ impl WResp {
                 put_u16(w, *job_level);
                 put_u64(w, *job_price);
             }
+            WResp::Feat { kind, field, heroes, name } => {
+                w.push(WR_FEAT);
+                w.extend_from_slice(&[*kind, *field]);
+                put_u16(w, *heroes);
+                put_str(w, name);
+            }
         }
     }
 
@@ -212,6 +222,7 @@ impl WResp {
             WR_MOVED => WResp::Moved { hero: r.u64()? as i64, field: r.u8()?, copy: r.u8()?, host: read_str(r)?, port: r.u16()?, ticket: r.u64()?, key: realm_server::TicketKey(r.bytes(16)?.try_into().ok()?) },
             WR_NEWS => WResp::News { kind: r.u8()?, field: r.u8()?, boss: r.u8()?, in_ticks: r.u32()? },
             WR_TRIAL => WResp::Trial { hero: r.u64()? as i64, level: r.u16()?, passed: r.flag()?, job: r.u8()?, job_level: r.u16()?, job_price: r.u64()? },
+            WR_FEAT => WResp::Feat { kind: r.u8()?, field: r.u8()?, heroes: r.u16()?, name: read_str(r)? },
             _ => return None,
         })
     }
@@ -254,6 +265,7 @@ mod tests {
             WResp::Moved { hero: 3, field: 0, copy: 1, host: String::new(), port: 7802, ticket: 6, key: realm_server::TicketKey([4; 16]) },
             WResp::News { kind: NEWS_WORLD_BOSS, field: 5, boss: 7, in_ticks: 36_000 },
             WResp::Trial { hero: 3, level: 10, passed: true, job: 15, job_level: 40, job_price: 1_447_133 },
+            WResp::Feat { kind: 8, field: 2, heroes: 3, name: "Vesper".into() },
         ];
         for p in resps {
             let mut w = Vec::new();

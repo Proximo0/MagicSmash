@@ -669,6 +669,22 @@ impl Gateway {
                 self.world.count(|s| s.chests += 1);
             }
         }
+        // A rare slain, a rite won or a camp broken is told to the whole realm, by the hero who led it.
+        if matches!(b.kind, R_NAMED_RARE | R_RITE | R_CAMP)
+            && let Some((c, _)) = b.heroes.first()
+            && let Ok(Some(h)) = self.store.hero(c.hero as i64)
+        {
+            self.tell_realm(WResp::Feat { kind: b.kind, field: b.source, heroes: b.heroes.len().min(u16::MAX as usize) as u16, name: h.name });
+        }
+    }
+
+    /// Sends one world message to every session in the realm.
+    fn tell_realm(&self, n: WResp) {
+        let frame = resp_frame(0, &Resp::WorldPush(n));
+        for s in self.world.sessions.lock().unwrap().values() {
+            let _ = s.send(frame.clone());
+        }
+        self.world.count(|s| s.news += 1);
     }
 
     // ---- the world's step
