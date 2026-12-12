@@ -43,6 +43,10 @@ func _props() -> void:
 				seen += 1
 				_check(FieldProps.is_clear(a[1], sites), "a prop stands clear of the sites")
 	_check(seen > 20 and seen < 400, "props are sparse (%d)" % seen)
+	var mini := FieldMini.new()
+	mini.hero_at = Vector2(8000, 8000)
+	_check(mini.at(Vector2(8000, 8000)) == FieldMini.RECT.get_center() and mini.inside(mini.at(Vector2(9000, 7400))) and not mini.inside(mini.at(Vector2(12000, 8000))), "the corner map centres on her and shows what is near")
+	mini.free()
 	var air := FieldAir.new()
 	air.set_field(3)
 	air.step(0.5, Rect2(0, 0, 480, 270), true)

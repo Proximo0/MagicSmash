@@ -37,6 +37,11 @@ func _init() -> void:
 	visible = false
 
 
+## The terrain picture (null until the terrain has come), for the corner map too.
+func texture() -> Texture2D:
+	return _tex
+
+
 func needs_terrain(hash: int) -> bool:
 	return hash != _hash or _tex == null
 
