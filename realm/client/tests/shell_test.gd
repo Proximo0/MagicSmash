@@ -175,6 +175,16 @@ func _unit() -> void:
 	_check(Shell.bounty_said(bm) == "BOUNTY DONE: BREAK A CAMP  +450 COIN  +1,200 XP", "a bounty done is told with its pay")
 	_check(WorldWire.BOUNTY_JOBS.size() == 8, "eight bounty jobs, as the gateway's")
 	_check(PlacesPanel.words_kind("go:4:0", 0) == HomeMap.YARD and PlacesPanel.words_kind("", HomeMap.TAVERN) == HomeMap.TAVERN and PlacesPanel.WORDS.size() == 7, "the places list tells what each place holds")
+	var clear: bool = true
+	for i in TownFolk.FOLK.size():
+		var route: Array = TownFolk.FOLK[i][3]
+		for k in route.size():
+			var leg_a: Vector2 = TownFolk.stop_at(String(route[k]))
+			var leg_b: Vector2 = TownFolk.stop_at(String(route[(k + 1) % route.size()]))
+			if Geometry2D.get_closest_point_to_segment(TownMap.CENTRE, leg_a, leg_b).distance_to(TownMap.CENTRE) < 200.0:
+				clear = false
+	_check(TownFolk.pose(0, 0.0)[0] == TownFolk.stop_at("trainer") and not bool(TownFolk.pose(0, 0.0)[2]) and bool(TownFolk.pose(0, TownFolk.STOP_S + 1.0)[2]), "the townsfolk stop at a station, then walk on")
+	_check(clear, "no townsfolk path crosses the hearth")
 	_check(OS.get_user_data_dir().ends_with("horde-and-hearth"), "saves and settings go to the game's own folder: " + OS.get_user_data_dir())
 	_check(TownPaths.counts() == Vector2i(16, TownMap.STATIONS.size()), "the plaza has its rune ring and a path to every station")
 	_check(GameNames.commas(1234567) == "1,234,567" and GameNames.commas(12) == "12", "thousands are grouped")
