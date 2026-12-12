@@ -493,6 +493,53 @@ def splat(ctx, v):
     return finish(drive(thud * 0.9 + spat + hiss, 1.8), 0.65, 0.03)
 
 
+def anvil(ctx, v):
+    """The smith's hammer on the anvil (an upgrade, a socket, a fusing): a hard strike, a long iron ring, a bounce."""
+    n = 1.0
+    strike = biquad(ctx.noise(0.02), "hp", 1800, 0.8) * env(int(0.02 * SR), 0.0003, 0.008)
+    ring = metal(ctx, [880, 830][v], 0.9, 0.32, (1.0, 2.41, 3.87, 5.6, 7.1)) * 0.55
+    body = thump(220, 90, 0.2, 0.05) * 0.6
+    bounce = metal(ctx, [880, 830][v] * 1.01, 0.4, 0.07, (1.0, 2.41, 3.87)) * 0.25
+    out = np.zeros(int(n * SR))
+    out += at(strike, 0, len(out)) + at(ring, 0, len(out)) + at(body, 0, len(out)) + at(bounce, 0.16, len(out))
+    return finish(reverb(out, 0.22, 1.0, 0.35), 0.75, 0.04)
+
+
+def coins(ctx, v):
+    """Coins counted out (a sale, a purchase, a trade): six to nine small clinks over a third of a second."""
+    n = 0.6
+    out = np.zeros(int(n * SR))
+    k = 6 + 3 * v
+    for i in range(k):
+        t0 = 0.02 + 0.33 * (i / k) + ctx.rng.uniform(-0.015, 0.015)
+        base = ctx.rng.uniform(2300, 3600)
+        out += at(metal(ctx, base, 0.14, 0.03, (1.0, 1.47, 2.31)), t0, len(out)) * ctx.rng.uniform(0.35, 0.7)
+    tick = biquad(ctx.noise(n), "hp", 6000) * np.exp(-tt(n) / 0.2) * 0.06
+    return finish(reverb(out + tick, 0.12, 0.6, 0.2), 0.55, 0.03)
+
+
+def card(ctx, v):
+    """A card is turned (picked in the field, set in the deck): a paper flick, then a soft high chime."""
+    n = 0.7
+    flick = biquad(ctx.noise(0.08), "bp", 2600 + 400 * v, 1.4) * env(int(0.08 * SR), 0.002, 0.02)
+    snap = biquad(ctx.noise(0.015), "hp", 3000) * env(int(0.015 * SR), 0.0005, 0.004) * 0.6
+    chime = metal(ctx, [1320, 1480][v], 0.6, 0.18, (1.0, 2.0, 3.0)) * 0.3
+    out = np.zeros(int(n * SR))
+    out += at(flick, 0, len(out)) + at(snap, 0.05, len(out)) + at(chime, 0.06, len(out))
+    return finish(reverb(out, 0.25, 1.1, 0.35), 0.6, 0.04)
+
+
+def seal(ctx, v):
+    """A letter sealed and sent (the post): paper folded, a soft press into wax, a low knock."""
+    n = 0.55
+    fold = biquad(ctx.noise(0.18), "bp", 2000, 0.9) * env(int(0.18 * SR), 0.02, 0.06) * 0.5
+    press = biquad(ctx.noise(0.12), "lp", 700) * env(int(0.12 * SR), 0.004, 0.04)
+    knock = thump(160, 70, 0.2, 0.04) * 0.8
+    out = np.zeros(int(n * SR))
+    out += at(fold, 0, len(out)) + at(press, 0.2, len(out)) + at(knock, 0.21, len(out))
+    return finish(out, 0.6, 0.03)
+
+
 # name -> (function, variants, seed-independent note)
 SOUNDS = [
     ("hit", hit, 3), ("spell", spell, 2), ("crit", crit, 1), ("hurt", hurt, 2), ("hero_death", hero_death, 1),
@@ -503,6 +550,7 @@ SOUNDS = [
     ("rite_toll", rite_toll, 1), ("rite_chant", rite_chant, 1), ("rite_won", rite_won, 1),
     ("curse_wake", curse_wake, 1), ("rare_spot", rare_spot, 1), ("camp_alarm", camp_alarm, 1),
     ("pick_strike", pick_strike, 2), ("rustle", rustle, 2), ("spit", spit, 2), ("splat", splat, 2),
+    ("anvil", anvil, 2), ("coins", coins, 2), ("card", card, 2), ("seal", seal, 1),
 ]
 
 

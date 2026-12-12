@@ -77,6 +77,12 @@ func paint() -> void:
 const TOAST_W: float = 330.0
 
 
+## A station's own sound when its request went through: the smith's anvil, the merchants' coins, a card, a seal.
+func done_sound(r: Dictionary, group: String) -> void:
+	if int(r.get("t", GwWire.R_ERR)) != GwWire.R_ERR and int(r.get("t", GwWire.R_ERR)) != GwWire.R_LOST:
+		Sfx.play(group)
+
+
 func say(s: String, bad: bool = false) -> void:
 	toast_text = s
 	toast_bad = bad

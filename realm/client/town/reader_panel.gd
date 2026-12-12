@@ -131,6 +131,7 @@ func press_body(id: String) -> void:
 
 func _save() -> void:
 	var r: Dictionary = await do(GwWire.set_deck(shell.hero_id(), deck), "THE DECK IS SET")
+	done_sound(r, "card")
 	if int(r["t"]) == GwWire.R_OK:
 		last_result = "THE DECK IS SET: %d CARDS" % deck.size()
 		_load_deck()
@@ -141,6 +142,7 @@ func _learn() -> void:
 		var k: int = int(s[1])
 		if k >= 4000 and k < 5000:
 			var r: Dictionary = await do(GwWire.learn_page(shell.hero_id(), k - 4000))
+			done_sound(r, "card")
 			if int(r["t"]) == GwWire.R_OK:
 				last_result = "LEARNED %s" % GameNames.card_name(k - 4000)
 				say(last_result)

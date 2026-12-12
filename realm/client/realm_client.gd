@@ -8,7 +8,7 @@ extends Node2D
 ## a slow tick never stalls a frame. The field's pieces are in field/: FieldArt (pictures by file name, with
 ## stand-ins), FieldHud, FieldFx (skills and effects), FieldWorld, FieldSound.
 ## godot --path realm/client -- [--server=127.0.0.1:7777] [--class=0..4] [--race=0..3] [--zoom=N] [--bot]
-##   [--window=1440x810] [--shots=DIR --secs=N [--zooms=1,2,4]] [--debug=0|1] [--mute] [--air=0] [--fake=tide,boss,rite,camp,gather,enter,fall,bounty]
+##   [--window=1440x810] [--shots=DIR --secs=N [--zooms=1,2,4]] [--debug=0|1] [--mute] [--air=0] [--mini=0] [--fake=tide,boss,rite,camp,gather,enter,fall,bounty]
 ##   [--bars=1|0|all] (monster health bars: the hurt and the ranked near her, none, or every drawn monster (bench))
 ## A scripted run (--shots) plays as the bot, records each zoom (--zooms, by default 1, 2, 4 and --zoom) for
 ## --secs seconds, saves DIR/zoom<N>.png and DIR/stats.json, prints one CLIENT_FRAMES line and quits (exit 1
@@ -112,6 +112,9 @@ var _sites: FieldWorld = FieldWorld.new()
 ## The figures' 1-texel edge (`--outline=0` turns it off).
 var _outline: bool = true
 var _map: FieldMap = FieldMap.new()
+## The corner map under the coin box (`--mini=0` hides it).
+var _mini: FieldMini = FieldMini.new()
+var _mini_on: bool = true
 var _props: FieldProps = FieldProps.new()
 var _fx_under: FieldFx = FieldFx.new()
 var _fx_over: FieldFx = FieldFx.new()
@@ -231,7 +234,7 @@ func _ready() -> void:
 ## The bare client's flags. Embedded, the command line is the shell's (shell_test.gd runs with --shots for its own
 ## screenshots): only the view flags count, or --shots would make the shell's field the scripted bot, wandering
 ## south through the gate (24 Nov, a busy station: the outing ended by the gate while the test idled).
-const EMBEDDED_FLAGS: PackedStringArray = ["zoom", "debug", "mute", "bars", "air"]
+const EMBEDDED_FLAGS: PackedStringArray = ["zoom", "debug", "mute", "bars", "air", "mini"]
 
 
 func _parse_args() -> void:
@@ -276,6 +279,8 @@ func _parse_args() -> void:
 				_outline = v != "0"
 			"air":
 				_air.visible = v != "0"
+			"mini":
+				_mini_on = v != "0"
 			"fake":
 				_fake = v.split(",")
 			"map":
@@ -297,6 +302,8 @@ func _build_hud() -> void:
 	_hud.fake_tide = _fake.has("tide")
 	_hud.fake_boss = _fake.has("boss")
 	layer.add_child(_hud)
+	_mini.map = _map
+	layer.add_child(_mini)
 	layer.add_child(_map)
 	layer.add_child(_menu)
 
@@ -759,10 +766,17 @@ func _place(hero: Vector2) -> void:
 	_sites.rare_names = _world_info.get("rare_names", PackedStringArray())
 	_sites.tide = bool(_world_info.get("tide", false))
 	_sites.banked_at = int(_info.get("waystone", 7)) if bool(_info.get("banked", false)) else -1
+	var mh: int = int(_world_info.get("terrain_hash", 0))
+	# The corner map waits for the terrain's hash; the big map asks as it always did.
+	if (_map.visible or (_mini_on and mh != 0)) and _map.needs_terrain(mh):
+		_map.set_terrain(link.terrain_map(), mh)
+	_mini.visible = _mini_on and not _map.visible
+	if _mini.visible:
+		_mini.world = _world_info
+		_mini.hero_at = hero
+		_mini.banked_at = _sites.banked_at
+		_mini.queue_redraw()
 	if _map.visible:
-		var mh: int = int(_world_info.get("terrain_hash", 0))
-		if _map.needs_terrain(mh):
-			_map.set_terrain(link.terrain_map(), mh)
 		_map.world = _world_info
 		_map.hero_at = hero
 		_map.banked_at = _sites.banked_at
