@@ -50,10 +50,11 @@ const JOB_NOTES: Array[String] = [
 	"tank: the aura grows to 14%, 140 px", "damage: more damage near allies"]
 const JOB_ULTIMATES: Array[String] = ["RAMPART", "BLOOD RAGE", "CATACLYSM", "PLAGUE", "HAIL", "DEADEYE", "BENEDICTION", "PYRE", "MARTYR", "CRUSADE"]
 ## Skill ids (the core's SKILLS table) of each class: skill 1, skill 2.
-const CLASS_SKILLS: Array = [[0, -1], [1, 2], [3, 4], [5, 6], [7, 8], [9, 10]]
-## Levels: skill 1 at 10 (the novice's at 1), skill 2 at 25, job and ultimate at 40.
+## Skill ids per class, skill 1 then skill 2 (the core's ClassRow); each skill's level is the core's (RealmLink.skill_info).
+const CLASS_SKILLS: Array = [[21, 0], [2, 1], [3, 4], [5, 6], [8, 7], [10, 9]]
+## Levels: skill 1 at 10 (the novice has both at 1), skill 2 at 15, job and ultimate at 40.
 const SKILL1_LEVEL: int = 10
-const SKILL2_LEVEL: int = 25
+const SKILL2_LEVEL: int = 15
 const JOB_LEVEL: int = 40
 const MAX_LEVEL: int = 60
 const DECK_SIZE: int = 20
@@ -284,11 +285,12 @@ static func skill_name(id: int) -> String:
 static func class_skills(cls: int, job: int, level: int) -> Array:
 	var out: Array = []
 	var ids: Array = CLASS_SKILLS[clampi(cls, 0, 5)]
-	var first: int = SKILL1_LEVEL if cls != 0 else 1
-	if int(ids[0]) >= 0:
-		out.append([skill_name(int(ids[0])), first, 0 if level < first else skill_rank(level, first), "Skill 1"])
-	if int(ids[1]) >= 0:
-		out.append([skill_name(int(ids[1])), SKILL2_LEVEL, 0 if level < SKILL2_LEVEL else skill_rank(level, SKILL2_LEVEL), "Skill 2"])
+	for slot in 2:
+		var id: int = int(ids[slot])
+		if id < 0:
+			continue
+		var at: int = int(RealmLink.skill_info(id).get("level", SKILL1_LEVEL if slot == 0 else SKILL2_LEVEL))
+		out.append([skill_name(id), at, 0 if level < at else skill_rank(level, at), "Skill %d" % (slot + 1)])
 	if job >= 0 and job < JOBS.size():
 		out.append([JOB_ULTIMATES[job], JOB_LEVEL, 0 if level < JOB_LEVEL else skill_rank(level, JOB_LEVEL), "Ultimate of the " + JOBS[job]])
 	elif cls != 0:

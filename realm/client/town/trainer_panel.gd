@@ -1,6 +1,6 @@
 class_name TrainerPanel
 extends PanelBase
-## The trainer: her skills (skill 1 at level 10, skill 2 at 25, the ultimate at 40; each rank adds 15%, one rank
+## The trainer: her skills (skill 1 at level 10, skill 2 at 15, the ultimate at 40; each rank adds 15%, one rank
 ## every ten levels), her stat points (one a level) and, at level 40, the choice of the class's two jobs: after
 ## THE CLASS TRIAL (its own station) and for coin (the gateway's price, `job_change_cost`, shown before the click).
 

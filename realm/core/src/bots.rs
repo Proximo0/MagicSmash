@@ -580,7 +580,9 @@ impl Bot {
         });
         let thick = n150 >= 3 || (n60 >= 3 && role != Role::Ranged);
         if thick || boss_near || (role == Role::Healer && hurt_ally) || (h.health * 2 < h.max_health && n60 > 0) {
-            press |= IN_SKILL1 | IN_SKILL2;
+            // A short ring on herself (WHIRL) waits until they are on her: early kills refill the field around her.
+            let early = h.skill(0).is_some_and(|s| matches!(SKILLS[s as usize].act, Act::Ring { px, .. } if px < 150)) && n60 < 3 && !boss_near;
+            press |= if early { IN_SKILL2 } else { IN_SKILL1 | IN_SKILL2 };
         }
         if n150 >= 5 || boss_near || (role == Role::Healer && hurt_ally && n150 > 2) {
             press |= IN_ULT;

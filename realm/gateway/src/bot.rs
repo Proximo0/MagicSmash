@@ -284,7 +284,16 @@ fn hold(bot: &mut Option<Bot>, f: &Field) -> u16 {
     match bot.as_mut() {
         Some(b) => {
             b.decide(f);
-            (b.input & !realm_core::IN_DIR) | IN_INTERACT | realm_core::IN_SKILL1 | realm_core::IN_SKILL2
+            // Her skills fire while she holds, but not one that dashes her off the stone (a knight's CHARGE is her
+            // first skill from level 10): moving breaks the hold.
+            let h = &f.heroes()[b.id as usize];
+            let mut w = (b.input & !(realm_core::IN_DIR | realm_core::IN_SKILL1 | realm_core::IN_SKILL2)) | IN_INTERACT;
+            for (slot, bit) in [(0, realm_core::IN_SKILL1), (1, realm_core::IN_SKILL2)] {
+                if h.skill(slot).is_some_and(|s| !matches!(realm_core::tables::SKILLS[s as usize].act, realm_core::tables::Act::Dash { .. })) {
+                    w |= bit;
+                }
+            }
+            w
         }
         None => IN_INTERACT,
     }

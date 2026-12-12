@@ -108,7 +108,7 @@ fn brute_cannot_be_pushed_stunned_or_slowed() {
     let (mut f, id, x, y) = setup(2, PALADIN, 25);
     let b = mon(&mut f, kind("corpse barge"), 60, x + px(30), y);
     let w = mon(&mut f, kind("drowned"), 60, x - px(30), y);
-    f.step(&[IN_SKILL2]);
+    f.step(&[IN_SKILL1]);
     let m = f.monsters();
     assert_eq!(m.stun[b as usize], 0);
     assert!(m.stun[w as usize] > 0);
