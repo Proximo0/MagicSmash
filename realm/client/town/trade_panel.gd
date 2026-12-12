@@ -178,6 +178,7 @@ func set_offer() -> void:
 
 func confirm() -> void:
 	var r: Dictionary = await do(EconWire.trade_confirm(shell.hero_id(), _session(), int(shell.trade.get("version", 0))), "", true)
+	done_sound(r, "coins")
 	if is_instance_valid(self):
 		_apply(r)
 		if not shell.trade.is_empty() and int(shell.trade["state"]) == EconWire.TS_DONE:

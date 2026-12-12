@@ -43,6 +43,10 @@ const GROUPS: Dictionary = {
 	"rustle": [["rustle_1", "rustle_2"], 3, -6.0, false],
 	"spit": [["spit_1", "spit_2"], 2, -11.0, false],
 	"splat": [["splat_1", "splat_2"], 2, -9.0, false],
+	"anvil": [["anvil_1", "anvil_2"], 1, -5.0, false],
+	"coins": [["coins_1", "coins_2"], 1, -6.0, false],
+	"card": [["card_1", "card_2"], 1, -5.0, false],
+	"seal": [["seal"], 1, -5.0, false],
 }
 
 static var inst: Sfx = null

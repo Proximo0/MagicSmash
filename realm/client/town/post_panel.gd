@@ -260,6 +260,7 @@ func take() -> void:
 	if in_id < 0:
 		return
 	var r: Dictionary = await do(EconWire.with_id(EconWire.Q_LETTER_TAKE, shell.hero_id(), in_id), "THE SEAL IS BROKEN: IT IS IN YOUR BAG")
+	done_sound(r, "item")
 	if is_instance_valid(self):
 		await refresh_inbox()
 
@@ -287,6 +288,7 @@ func send() -> void:
 	if int(coin_box.value) > 0:
 		things.append([0, GameNames.KIND_COIN, int(coin_box.value)])
 	var r: Dictionary = await do(EconWire.letter_send(shell.hero_id(), to_edit.text.strip_edges(), text_edit.text, things, int(cod_box.value)))
+	done_sound(r, "seal")
 	if not is_instance_valid(self):
 		return
 	if int(r.get("k", -1)) == EconWire.K_LISTED:

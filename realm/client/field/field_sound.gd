@@ -23,7 +23,7 @@ const HOOKS: Dictionary = {
 	"raise": ["bell", 0.3],
 	"potion": ["item", 0.15],
 	"bank": ["gold", 0.3],
-	"pick": ["item", 0.1],
+	"pick": ["card", 0.1],
 	"draw": ["rare", 0.5],
 	"tide": ["horn", 1.0],
 	"boss": ["boss_roar", 1.0],

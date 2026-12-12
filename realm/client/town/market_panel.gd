@@ -292,6 +292,7 @@ func buy() -> void:
 	if l.is_empty():
 		return
 	var r: Dictionary = await do(EconWire.with_id(EconWire.Q_MARKET_BUY, shell.hero_id(), sel_listing), "BOUGHT FOR %s COIN" % GameNames.commas(int(l["price"])))
+	done_sound(r, "coins")
 	if is_instance_valid(self):
 		await search()
 
@@ -305,6 +306,7 @@ func put_up() -> void:
 	else:
 		return
 	var r: Dictionary = await do(req)
+	done_sound(r, "item")
 	if not is_instance_valid(self):
 		return
 	if int(r["t"]) == EconWire.R_ECON and int(r.get("k", -1)) == EconWire.K_LISTED:
