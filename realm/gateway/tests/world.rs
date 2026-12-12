@@ -627,3 +627,48 @@ fn gathering_keeps_its_xp_on_the_hero_and_tells_her_a_new_level() {
     let _ = c.call(Req::World(WReq::Recall { hero: h }));
     assert!(r.store.verify().unwrap().problems.is_empty());
 }
+
+#[test]
+fn a_bounty_counts_the_rewards_that_fit_it_and_pays_once_when_done() {
+    // The bounty board (world.md, bounties): today's first job, done by rewards of its kind, pays coin and XP once.
+    use realm_gateway::world::bounty::{ANY, JOBS, day_of, jobs_of, pay_of};
+    let r = realm("bounty", quick(CopyRules::default()), 1);
+    let mut c = login(&r, "hunter");
+    let h = hero(&mut c, "Hunter", 3);
+    let ticket = match c.call(Req::World(WReq::BotTicket { hero: h, field: 0, ticks: 1_000_000 })).unwrap() {
+        Resp::Ticket { ticket, .. } => ticket,
+        r => panic!("{r:?}"),
+    };
+    assert!(wait_until(STALL_SECS, || r.gw.world_members().iter().any(|m| m.4.contains(&(h as u64)))), "she never entered the field");
+    let day = day_of(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64);
+    let job = jobs_of(h, day)[0];
+    let (kind, node, need) = JOBS[job as usize];
+    let seals = if node == ANY { 0 } else { node };
+    let before = r.store.stack(Owner::bag(h), StackKind::COIN).unwrap();
+    let cr = Credited { hero: h as u64, ticket, slot: 0, luck: 0 };
+    // Twice what it asks: the extra ones count for nothing more.
+    for i in 0..(2 * need as u32) {
+        r.gw.on_reward(RewardBatch { host: 1, field_seed: 5, tick: 700 + i, index: i, kind, source: 0, level: 5, seals, boss: 0, vault: 0, heroes: vec![(cr, 1)] });
+    }
+    let hero_now = r.store.hero(h).unwrap().unwrap();
+    assert_eq!(hero_now.progress.bounty[0], day, "today's board is kept");
+    assert_eq!(hero_now.progress.bounty[1], need as u32, "the first row is full and no more");
+    let (coin, _) = pay_of(hero_now.progress.class_level);
+    let after = r.store.stack(Owner::bag(h), StackKind::COIN).unwrap();
+    assert!(after >= before + coin, "the bounty paid its coin: {before} -> {after}");
+    let told = c.wait_push(Duration::from_secs(5), |p| match p {
+        Resp::WorldPush(WResp::Bounties { rows, changed: 0, .. }) if rows[0].1 == need => Some(rows[0]),
+        _ => None,
+    });
+    assert_eq!(told.unwrap(), Some((job, need, need)), "her field is told the row is done");
+    match c.call(Req::World(WReq::Bounties { hero: h })).unwrap() {
+        Resp::World(WResp::Bounties { day: d, rows, .. }) => {
+            assert_eq!(d, day);
+            assert_eq!(rows.len(), 3);
+            assert_eq!(rows[0], (job, need, need));
+        }
+        r => panic!("{r:?}"),
+    }
+    let _ = c.call(Req::World(WReq::Recall { hero: h }));
+    assert!(r.store.verify().unwrap().problems.is_empty());
+}

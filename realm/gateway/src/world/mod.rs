@@ -12,6 +12,7 @@ pub mod copies;
 pub mod wars;
 pub mod week;
 pub mod wire;
+pub mod bounty;
 /// Its messages on the gateway wire and its dispatch (`proto::WireModule`).
 pub mod gate;
 
@@ -352,6 +353,10 @@ impl Gateway {
                 let h = self.own_hero(account, hero)?;
                 Ok(Resp::World(self.trial_view(&h)?))
             }
+            WReq::Bounties { hero } => {
+                let h = self.own_hero(account, hero)?;
+                Ok(Resp::World(self.bounty_view(&h, u8::MAX)))
+            }
         }
     }
 
@@ -668,6 +673,7 @@ impl Gateway {
             let key = RollKey { field_seed: roll_seed(b.field_seed, b.host), tick: b.tick, index: b.index, slot: c.slot };
             if self.reward(c.ticket, key, c.luck, k).is_some() {
                 self.world.count(|s| s.chests += 1);
+                self.bounty_step(c.ticket, c.hero as i64, b.kind, b.seals, b.tick, b.index);
             }
         }
         // A rare slain, a rite won or a camp broken is told to the whole realm, by the hero who led it.

@@ -1324,6 +1324,12 @@ fn outing(t: &mut Tx, hero: HeroId, d: &OutingDelta) -> Result<Reply> {
 		}
 		t.exec("UPDATE heroes SET gather = ?2 WHERE id = ?1", params![hero, join_nums(&g)])?;
 	}
+	if let Some(b) = d.bounty {
+		if b[1..].iter().any(|&n| n > BOUNTY_COUNT_MAX) {
+			return Err(inv("bounty count"));
+		}
+		t.exec("UPDATE heroes SET bounty = ?2 WHERE id = ?1", params![hero, join_nums(&b)])?;
+	}
 	t.ledger(Row {
 		op: "OUTING",
 		to_acct: Some(h.account),

@@ -16,6 +16,7 @@ const W_RECALL: u8 = 4;
 const W_VAULT_OPEN: u8 = 5;
 const W_VAULT_JOIN: u8 = 6;
 const W_TRIAL: u8 = 7;
+const W_BOUNTIES: u8 = 8;
 
 const WR_BOARD: u8 = 1;
 const WR_QUEUED: u8 = 2;
@@ -25,6 +26,7 @@ const WR_NEWS: u8 = 5;
 const WR_TRIAL: u8 = 6;
 const WR_FEAT: u8 = 7;
 const WR_SKILL: u8 = 8;
+const WR_BOUNTIES: u8 = 9;
 
 /// `WResp::News` kinds.
 pub const NEWS_FIELD_BOSS: u8 = 1;
@@ -48,6 +50,8 @@ pub enum WReq {
     /// THE CLASS TRIAL as the trainer tells it to this hero (`WResp::Trial`). She enters it with `VaultOpen`
     /// (vault 5, no seals, no key).
     Trial { hero: i64 },
+    /// Her bounty board for today (`WResp::Bounties`).
+    Bounties { hero: i64 },
 }
 
 /// One field's line on the board.
@@ -82,6 +86,9 @@ pub enum WResp {
     Feat { kind: u8, field: u8, heroes: u16, name: String },
     /// Her gathering skill (0 MINING, 1 HARVESTING, 2 HERBLORE) reached `level` (to her alone).
     Skill { skill: u8, level: u8 },
+    /// Her bounty board: the day, each of the three rows (job, count, number asked), what one pays her now, and the
+    /// row that just moved (255 none). Also pushed to her field when a reward counts.
+    Bounties { day: u32, rows: Vec<(u8, u8, u8)>, coin: u32, xp: u32, changed: u8 },
 }
 
 impl WReq {
@@ -118,6 +125,10 @@ impl WReq {
                 w.push(W_TRIAL);
                 put_u64(w, *hero as u64);
             }
+            WReq::Bounties { hero } => {
+                w.push(W_BOUNTIES);
+                put_u64(w, *hero as u64);
+            }
         }
     }
 
@@ -131,6 +142,7 @@ impl WReq {
             W_VAULT_OPEN => WReq::VaultOpen { hero: hero(r)?, vault: r.u8()?, seals: r.u8()?, drive_ticks: r.u32()? },
             W_VAULT_JOIN => WReq::VaultJoin { hero: hero(r)?, code: r.u64()?, drive_ticks: r.u32()? },
             W_TRIAL => WReq::Trial { hero: hero(r)? },
+            W_BOUNTIES => WReq::Bounties { hero: hero(r)? },
             _ => return None,
         })
     }
@@ -208,6 +220,17 @@ impl WResp {
                 w.push(WR_SKILL);
                 w.extend_from_slice(&[*skill, *level]);
             }
+            WResp::Bounties { day, rows, coin, xp, changed } => {
+                w.push(WR_BOUNTIES);
+                put_u32(w, *day);
+                w.push(rows.len() as u8);
+                for &(j, have, need) in rows {
+                    w.extend_from_slice(&[j, have, need]);
+                }
+                put_u32(w, *coin);
+                put_u32(w, *xp);
+                w.push(*changed);
+            }
         }
     }
 
@@ -231,6 +254,12 @@ impl WResp {
             WR_TRIAL => WResp::Trial { hero: r.u64()? as i64, level: r.u16()?, passed: r.flag()?, job: r.u8()?, job_level: r.u16()?, job_price: r.u64()? },
             WR_FEAT => WResp::Feat { kind: r.u8()?, field: r.u8()?, heroes: r.u16()?, name: read_str(r)? },
             WR_SKILL => WResp::Skill { skill: r.u8()?, level: r.u8()? },
+            WR_BOUNTIES => {
+                let day = r.u32()?;
+                let n = r.count8()?;
+                let rows = (0..n).map(|_| Some((r.u8()?, r.u8()?, r.u8()?))).collect::<Option<Vec<_>>>()?;
+                WResp::Bounties { day, rows, coin: r.u32()?, xp: r.u32()?, changed: r.u8()? }
+            }
             _ => return None,
         })
     }
@@ -250,6 +279,7 @@ mod tests {
             WReq::VaultOpen { hero: 8, vault: 2, seals: 4, drive_ticks: 0 },
             WReq::VaultJoin { hero: 9, code: u64::MAX - 3, drive_ticks: 12 },
             WReq::Trial { hero: 10 },
+            WReq::Bounties { hero: 11 },
         ];
         for q in reqs {
             let mut w = Vec::new();
@@ -275,6 +305,7 @@ mod tests {
             WResp::Trial { hero: 3, level: 10, passed: true, job: 15, job_level: 40, job_price: 1_447_133 },
             WResp::Feat { kind: 8, field: 2, heroes: 3, name: "Vesper".into() },
             WResp::Skill { skill: 2, level: 14 },
+            WResp::Bounties { day: 20_434, rows: vec![(0, 1, 1), (4, 2, 4), (7, 0, 8)], coin: 450, xp: 1_200, changed: 1 },
         ];
         for p in resps {
             let mut w = Vec::new();

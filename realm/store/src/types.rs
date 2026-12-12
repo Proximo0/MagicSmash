@@ -36,6 +36,8 @@ pub mod limits {
 	pub const MAX_LEVEL: u16 = 60;
 	/// The most gathering XP a skill can hold (well past level 99).
 	pub const GATHER_XP_MAX: u64 = 100_000_000;
+	/// The most a bounty's count can hold.
+	pub const BOUNTY_COUNT_MAX: u32 = 255;
 	pub const DECK_SIZE: usize = 20;
 	pub const DECK_CARDS: u16 = 30;
 	pub const NOVICE_CARDS: u16 = 12;
@@ -364,6 +366,9 @@ pub struct Progress {
 	/// Gathering XP in MINING, HARVESTING and HERBLORE (rules 6, gathering). Raised only by outings
 	/// (`OutingDelta::gather`); `HeroSave` leaves it as it is.
 	pub gather: [u64; 3],
+	/// The bounty board: the day (days since 1970, UTC) and how far each of that day's three bounties has gone.
+	/// Set only by outings (`OutingDelta::bounty`).
+	pub bounty: [u32; 4],
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -400,6 +405,8 @@ pub struct OutingDelta {
 	pub plundered: Vec<(HeroId, u64)>,
 	/// Gathering XP earned in MINING, HARVESTING and HERBLORE.
 	pub gather: [u64; 3],
+	/// Sets the hero's bounty board (`Progress::bounty`) when present.
+	pub bounty: Option<[u32; 4]>,
 }
 
 /// One side of a trade: items and stacks leaving this hero's bag for the other's.

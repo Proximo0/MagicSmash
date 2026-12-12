@@ -3,7 +3,7 @@
 
 use rusqlite::{Connection, OptionalExtension};
 
-pub const LATEST: i64 = 6;
+pub const LATEST: i64 = 7;
 
 pub const V1: &str = r#"
 CREATE TABLE schema_version (version INTEGER NOT NULL);
@@ -209,7 +209,13 @@ ALTER TABLE heroes ADD COLUMN gather TEXT NOT NULL DEFAULT '0,0,0';
 UPDATE schema_version SET version = 6;
 "#;
 
-pub const STEPS: [&str; 6] = [V1, V2, V3, V4, V5, V6];
+/// Version 7 (the bounty board): her day's three bounties, as the day and each one's count.
+pub const V7: &str = r#"
+ALTER TABLE heroes ADD COLUMN bounty TEXT NOT NULL DEFAULT '0,0,0,0';
+UPDATE schema_version SET version = 7;
+"#;
+
+pub const STEPS: [&str; 7] = [V1, V2, V3, V4, V5, V6, V7];
 
 pub fn version(c: &Connection) -> rusqlite::Result<i64> {
 	let has: Option<String> = c

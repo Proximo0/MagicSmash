@@ -169,6 +169,11 @@ func _unit() -> void:
 	# Names and prices.
 	_check(GameNames.base_name(0) == "PILGRIM'S DIRK" and GameNames.base_name(521) == "BOG RING" and GameNames.base_name(999) == "BASE 999", "a base has a name")
 	_check(GameNames.stack_name(2001) == "RUNE OF MIGHT I" and GameNames.stack_name(1000) == "EMBERS" and GameNames.stack_name(1) == "COIN", "stack names")
+	var bm: Dictionary = {"rows": [[4, 2, 4], [0, 1, 1], [7, 0, 8]], "coin": 450, "xp": 1200, "changed": 0}
+	_check(Shell.bounty_said(bm) == "BOUNTY: MINE FOUR EMBER VEINS  2/4", "a bounty's progress is told: %s" % Shell.bounty_said(bm))
+	bm["changed"] = 1
+	_check(Shell.bounty_said(bm) == "BOUNTY DONE: BREAK A CAMP  +450 COIN  +1,200 XP", "a bounty done is told with its pay")
+	_check(WorldWire.BOUNTY_JOBS.size() == 8, "eight bounty jobs, as the gateway's")
 	_check(PlacesPanel.words_kind("go:4:0", 0) == HomeMap.YARD and PlacesPanel.words_kind("", HomeMap.TAVERN) == HomeMap.TAVERN and PlacesPanel.WORDS.size() == 7, "the places list tells what each place holds")
 	_check(TownPaths.counts() == Vector2i(16, TownMap.STATIONS.size()), "the plaza has its rune ring and a path to every station")
 	_check(GameNames.commas(1234567) == "1,234,567" and GameNames.commas(12) == "12", "thousands are grouped")

@@ -88,6 +88,7 @@ fn cases(w: &W) -> Vec<Cmd> {
 		waystones: [-1; 6],
 		picks: 0,
 		gather: [0; 3],
+		bounty: [0; 4],
 	};
 	vec![
 		Cmd::AccountBySteam { steam_id: 99 },
@@ -258,6 +259,7 @@ fn player_save_cannot_raise_progress() {
 		waystones: [-1; 6],
 		picks: 0,
 		gather: [0; 3],
+		bounty: [0; 4],
 	};
 	let m = w.t.by(w.y);
 	let r = w.t.s.hero_save(m, w.hy, Progress { class_level: 2, unspent: 1, ..base.clone() });

@@ -139,6 +139,20 @@ a new copy at once when the field has none. A ticket still held to a host when i
 the host's last read of its orders (a vault closes itself without the gateway's `stopping`): it goes unused (7, a moved
 hero's haul banked as a disconnect), never lost (`a_ticket_to_a_host_that_closed_by_itself_goes_unused_not_lost`).
 
+## Bounties
+
+Three jobs a day for each hero (12 Dec 2026, `gateway/src/world/bounty.rs`). The day is days since 1970 in UTC; the
+three are different rows of `JOBS`, drawn from the day and the hero's id alone: BREAK A CAMP, SLAY A NAMED RARE, WIN A
+RITE, OPEN TWO CURSED CHESTS, MINE FOUR EMBER VEINS, CUT FOUR SEAMS, PICK FOUR NIGHTSHADE, GATHER EIGHT NODES. They
+count the rewards the gateway already rolls (`on_reward`: `R_CAMP`, `R_NAMED_RARE`, `R_RITE`, `R_CURSED_CHEST`,
+`R_GATHER` with `seals` the node kind), so a party's camp counts for each hero paid. One that reaches its number pays
+at once: 150 + 30 x class level coin and a tenth of her class level's XP step (at least 10), banked with the counts in one
+outing delta (`OutingDelta::bounty`, store schema 7 `heroes.bounty` = day and three counts) under an id from the
+event, so a repeat pays nothing; the coin and XP join her outing's tally. Wire: WORLD sub 8 `Bounties{hero}` ->
+kind 9 `Bounties{u32 day, u8 n, n x (u8 job, u8 count, u8 asked), u32 coin, u32 xp, u8 changed}`, also pushed to her
+field when a row moves (`changed` the row, 255 none). The world board shows TODAY'S BOUNTIES; the field says
+"BOUNTY: ... 2/4" and "BOUNTY DONE: ... +COIN +XP".
+
 ## Wire
 
 `T_WORLD` 0x60 (a sub-byte after it), `R_WORLD` 0x91, push `P_WORLD` 0xB1 (T1's social has 0x40..0x5F, 0x90, 0xB0) (tag 0). Requests: 1 Board, 2 LeaveQueue
