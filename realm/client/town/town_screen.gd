@@ -205,6 +205,7 @@ func _ground() -> void:
 		draw_arc(w2s(TownMap.CENTRE), TownMap.PLAZA_R * ZOOM, 0.0, TAU, 160, Color(0, 0, 0, 0.5), 6.0)
 		draw_arc(w2s(TownMap.CENTRE), (TownMap.PLAZA_R - 5.0) * ZOOM, 0.0, TAU, 160, Color(UiKit.GOLD_DIM, 0.3), 1.5)
 		draw_rect(Rect2(w2s(Vector2.ZERO), Vector2(size_px, size_px) * ZOOM), UiKit.BLOOD, false, 3.0)
+		TownPaths.draw(self, 0.5 + 0.5 * sin(_clock * 2.0))
 		_hearth_glow()
 		return
 	draw_rect(Rect2(0, 0, UiKit.W, UiKit.H), Color(0.04, 0.035, 0.045))
