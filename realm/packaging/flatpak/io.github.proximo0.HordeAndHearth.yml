@@ -14,8 +14,9 @@
 #   Xwayland as the plain tarball does. wayland is there for a PC with no Xwayland (Godot falls back by itself).
 #   With fallback-x11 in place of x11, every Wayland desktop would run Godot's Wayland driver, which this game
 #   has never been played on.
-# - Saves and settings (user://) land in ~/.var/app/io.github.proximo0.HordeAndHearth/data/godot/app_userdata/
-#   "HORDE & HEARTH": Godot follows XDG_DATA_HOME, so no --filesystem is needed.
+# - Saves and settings (user://, the project's own folder name "horde-and-hearth") land in
+#   ~/.var/app/io.github.proximo0.HordeAndHearth/data/horde-and-hearth/: Godot follows XDG_DATA_HOME, so no
+#   --filesystem is needed.
 # - The client reads no gamepad, so --device=dri (the graphics card) is enough; --device=all is not asked for.
 id: io.github.proximo0.HordeAndHearth
 runtime: org.freedesktop.Platform

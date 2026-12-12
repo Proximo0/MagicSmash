@@ -148,7 +148,9 @@ static func stack_icon(kind: int, size: int = 32) -> Texture2D:
 	return texture("stack_" + n, size, col)
 
 
-## A hero's picture (the field's art by class and race): [texture, region of the first frame].
+## A hero's picture (the field's art by class and race): [texture, region of the first frame, cropped to the figure].
+## The field's frames carry wide empty margins (room for a swing), so a portrait fitted to the whole frame came out
+## a third of its box; the crop is the frame's painted pixels, found once.
 ## Kept: a texture loaded and dropped inside a frame is drawn white, so the entry stays held here.
 static func hero_picture(cls: int, race: int) -> Array:
 	var key: int = clampi(cls, 0, 5) * 4 + clampi(race, 0, 3)
@@ -156,8 +158,22 @@ static func hero_picture(cls: int, race: int) -> Array:
 		var e: Dictionary = FieldArt.hero_entry(clampi(cls, 0, 5), clampi(race, 0, 3))
 		var tex: Texture2D = e["tex"]
 		var frames: int = maxi(int(e["anim"]), 1)
-		_heroes[key] = [tex, Rect2(0, 0, tex.get_width() / float(frames), tex.get_height())]
+		var region := Rect2(0, 0, tex.get_width() / float(frames), tex.get_height())
+		_heroes[key] = [tex, figure_rect(tex, region)]
 	return _heroes[key]
+
+
+## The painted part of `region` in `tex` (the whole region when the picture cannot be read or is empty).
+static func figure_rect(tex: Texture2D, region: Rect2) -> Rect2:
+	var img: Image = tex.get_image() if tex != null else null
+	if img == null or img.is_empty():
+		return region
+	if img.is_compressed() and img.decompress() != OK:
+		return region
+	var used: Rect2i = img.get_region(Rect2i(region)).get_used_rect()
+	if used.size.x < 2 or used.size.y < 2:
+		return region
+	return Rect2(region.position + Vector2(used.position), Vector2(used.size))
 
 
 ## Draws a hero picture centred at `at`, fitted into `box` px, tinted by the look's palette.

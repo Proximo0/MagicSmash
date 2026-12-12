@@ -44,6 +44,12 @@ const EDGE: Color = Color(0.55, 0.45, 0.3, 0.9)
 const TEXT: Color = Color(0.92, 0.92, 0.85)
 const DIM: Color = Color(0.6, 0.6, 0.62)
 const GOOD: Color = Color(0.55, 0.85, 0.5)
+## The bounty list's top (canvas px): under the coin box and the corner map.
+const BOUNTY_TOP: float = 110.0
+## The jobs' short names for the field (WorldWire.BOUNTY_JOBS, the board's words, in the same order).
+const BOUNTY_SHORT: Array[String] = ["BREAK A CAMP", "SLAY A RARE", "WIN A RITE", "OPEN 2 CHESTS", "MINE 4 VEINS",
+	"CUT 4 SEAMS", "PICK 4 SHADE", "GATHER 8 NODES"]
+const BOUNTY_W: float = 150.0
 
 var hero: Dictionary = {}
 var world: Dictionary = {}
@@ -68,6 +74,8 @@ var fallen_coin: int = 0
 var fallen_banked: int = 7
 ## Her hero id, for the node she works.
 var me: int = -1
+## Today's bounties as the shell last heard them (WorldWire.K_BOUNTIES: rows of [job, count, need]); empty draws none.
+var bounties: Dictionary = {}
 ## Where the offered cards were drawn this frame (Rect2 each), for clicks.
 var card_rects: Array[Rect2] = []
 
@@ -180,6 +188,7 @@ func _draw() -> void:
 	_draw_skills()
 	_draw_potions()
 	_draw_haul()
+	_draw_bounties()
 	_draw_offer()
 	_draw_banking()
 	_draw_chest()
@@ -447,6 +456,26 @@ func _draw_world_clock() -> void:
 		_box(Rect2(W / 2.0 - 120, 23, 240, 32), PANEL, Color(0.8, 0.2, 0.55))
 		_ctxt(W / 2.0, 26, String(boss["name"]), Color(1.0, 0.75, 0.45), GOTHIC_S)
 		_bar(Rect2(W / 2.0 - 114, 44, 228, 6), frac, Color(0.8, 0.2, 0.55))
+
+
+## Right side, under the corner map: today's three bounties and how far each is, done ones in green.
+func _draw_bounties() -> void:
+	var rows: Array = bounties.get("rows", [])
+	if rows.is_empty():
+		return
+	var top: float = BOUNTY_TOP
+	var x: float = W - 3.0 - BOUNTY_W
+	_box(Rect2(x, top, BOUNTY_W, 6 + (rows.size() + 1) * LINE))
+	_txt(Vector2(x + 5, top + 3), "BOUNTIES", Color(1.0, 0.85, 0.35))
+	for i in rows.size():
+		var row: Array = rows[i]
+		var done: bool = int(row[1]) >= int(row[2])
+		var j: int = int(row[0])
+		var what: String = BOUNTY_SHORT[j] if j >= 0 and j < BOUNTY_SHORT.size() else "A BOUNTY"
+		var count: String = "DONE" if done else "%d/%d" % [int(row[1]), int(row[2])]
+		var y: float = top + 3 + (i + 1) * LINE
+		_txt(Vector2(x + 5, y), _fit(what, BOUNTY_W - 46.0), GOOD if done else DIM)
+		_rtxt(W - 8, y, count, GOOD if done else TEXT)
 
 
 ## The cursed chests (rules 6, things to find; `world.chests`: x, y, state, seconds left a chest). Beside a shut one:
