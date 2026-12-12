@@ -107,6 +107,7 @@ func _took_tabs(r: Dictionary) -> void:
 func buy_tab() -> Dictionary:
 	var next: int = tabs_owned + 1
 	var r: Dictionary = await do(EconWire.bank_tab_buy(shell.hero_id(), tabs_owned), "TAB %d IS YOURS: %s COIN TO THE BANK" % [next, GameNames.commas(tab_price)])
+	done_sound(r, "coins")
 	if is_instance_valid(self):
 		_took_tabs(r)
 		if tabs_owned >= next:
@@ -255,6 +256,7 @@ func move_selected() -> Dictionary:
 		return {}
 	sel_item = 0
 	var r: Dictionary = await do(req, ("%s: %s" % ["DEPOSITED" if deposit else "TAKEN OUT", what]))
+	done_sound(r, "item")
 	if is_instance_valid(self):
 		if int(r["t"]) == GwWire.R_OK and sel_kind >= 0 and shell.stack_count(sel_place, sel_kind) == 0:
 			sel_kind = -1

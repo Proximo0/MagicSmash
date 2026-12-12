@@ -524,6 +524,7 @@ func _run() -> void:
 	await _press("pot:100")
 	_check(await _until(func() -> bool: return int(_shell.hero["belt"][1]) == 100), "the belt holds the draught in slot 2")
 	await _shot("14_merchants_belt")
+	_check(Sfx.inst != null and int(Sfx.inst.started.get("anvil", 0)) > 0 and int(Sfx.inst.started.get("coins", 0)) > 0, "the smith's work rings on the anvil and the merchants count coins (%s)" % [Sfx.inst.started if Sfx.inst != null else {}])
 	await _press("close")
 	await _frames(2)
 

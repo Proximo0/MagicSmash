@@ -251,6 +251,7 @@ func _buy_offer(id: int, n: int) -> void:
 	var name: String = _offer_name(o)
 	var cost: int = int(o["price"]) * n
 	var r: Dictionary = await do(EconWire.merchant_buy(shell.hero_id(), id, n))
+	done_sound(r, "coins")
 	if not is_instance_valid(self):
 		return
 	if int(r["t"]) == EconWire.R_ECON:
@@ -266,6 +267,7 @@ func _sell_item() -> void:
 	var name: String = GameNames.item_name(it)
 	var before: int = shell.coin()
 	var r: Dictionary = await do(EconWire.merchant_sell(shell.hero_id(), sel_item, 0, 0))
+	done_sound(r, "coins")
 	if not is_instance_valid(self):
 		return
 	if int(r["t"]) == EconWire.R_ECON:
@@ -280,6 +282,7 @@ func _sell_stack(kind: int, n: int) -> void:
 		return
 	var before: int = shell.coin()
 	var r: Dictionary = await do(EconWire.merchant_sell(shell.hero_id(), 0, kind, n))
+	done_sound(r, "coins")
 	if is_instance_valid(self) and int(r["t"]) == EconWire.R_ECON:
 		last_result = "SOLD %s %s FOR %s COIN" % [GameNames.commas(n), GameNames.stack_name(kind), GameNames.commas(int(r["coin"]) - before)]
 		say(last_result)
@@ -289,6 +292,7 @@ func _sell_stack(kind: int, n: int) -> void:
 
 func _buy_back(entry: int) -> void:
 	var r: Dictionary = await do(EconWire.with_id(EconWire.Q_BUYBACK_TAKE, shell.hero_id(), entry))
+	done_sound(r, "coins")
 	if not is_instance_valid(self):
 		return
 	if int(r["t"]) == EconWire.R_ECON:

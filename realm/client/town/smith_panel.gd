@@ -153,6 +153,7 @@ func _do_step() -> void:
 		T_REROLL:
 			req = GwWire.hero_item(GwWire.T_REROLL, hero, sel_item)
 	var r: Dictionary = await do(req)
+	done_sound(r, "anvil")
 	if int(r["t"]) != GwWire.R_SMITH:
 		return
 	match tab:
@@ -170,6 +171,7 @@ func _do_step() -> void:
 
 func _socket(s: int) -> void:
 	var r: Dictionary = await do(GwWire.socket(shell.hero_id(), sel_item, s, sel_rune))
+	done_sound(r, "anvil")
 	if int(r["t"]) == GwWire.R_SMITH:
 		last_result = "SET IN: %s (%d COIN)" % [GameNames.stack_name(sel_rune), int(r["amount"])]
 		say(last_result)
@@ -177,6 +179,7 @@ func _socket(s: int) -> void:
 
 func _unsocket(s: int) -> void:
 	var r: Dictionary = await do(GwWire.unsocket(shell.hero_id(), sel_item, s))
+	done_sound(r, "anvil")
 	if int(r["t"]) == GwWire.R_SMITH:
 		last_result = "TAKEN OUT (%d COIN)" % int(r["amount"])
 		say(last_result)
@@ -184,6 +187,7 @@ func _unsocket(s: int) -> void:
 
 func _fuse_runes(stat: int, grade: int) -> void:
 	var r: Dictionary = await do(GwWire.fuse(shell.hero_id(), stat, grade))
+	done_sound(r, "anvil")
 	if int(r["t"]) == GwWire.R_SMITH:
 		last_result = "FUSED: %s" % GameNames.stack_name(int(r["amount"]))
 		say(last_result)

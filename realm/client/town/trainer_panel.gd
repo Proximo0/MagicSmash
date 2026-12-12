@@ -86,16 +86,19 @@ func press_body(id: String) -> void:
 	if id.begins_with("pt:"):
 		var p: PackedStringArray = id.split(":")
 		var r: Dictionary = await do(GwWire.spend_point(shell.hero_id(), int(p[1]), int(p[2])))
+		done_sound(r, "bell")
 		if int(r["t"]) == GwWire.R_OK:
 			last_result = "+%s %s" % [p[2], GameNames.STATS[int(p[1])]]
 	elif id.begins_with("pick:"):
 		var q: PackedStringArray = id.split(":")
 		var r3: Dictionary = await do(GwWire.choose_skill(shell.hero_id(), int(q[1]), q[2] == "1"))
+		done_sound(r3, "bell")
 		if int(r3["t"]) == GwWire.R_OK:
 			var now: Array = GameNames.class_skills(int(shell.hero.get("class", 1)), GameNames.NO_JOB, 60, int(shell.hero.get("picks", 0)))
 			last_result = "SKILL %d IS NOW %s" % [int(q[1]) + 1, String((now[int(q[1])] as Array)[0])]
 	elif id.begins_with("job:"):
 		var j: int = int(id.trim_prefix("job:"))
 		var r2: Dictionary = await do(GwWire.choose_job(shell.hero_id(), j), "SHE IS NOW A %s" % GameNames.JOBS[j])
+		done_sound(r2, "bell")
 		if int(r2["t"]) == GwWire.R_SMITH:
 			last_result = "A %s, FOR GOOD: %s COIN TO THE TRAINER" % [GameNames.JOBS[j], GameNames.commas(int(r2["amount"]))]
