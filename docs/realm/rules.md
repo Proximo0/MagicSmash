@@ -168,7 +168,9 @@ tuning gate that keeps 60 levels honest: a hero of the monster's level, in gear 
 - Density. A field's target count = `min(cap, 400 + sum over heroes of ring weight)`, ring weight 12 at the edge,
   20 in the middle, 32 at the heart; cap 20,000 (50,000 proven). Monsters are born 400 to 700 px from a hero
   (250 to 450 in the dark), never on a wall or in a QUIET zone (6.1), and one that has had no hero within 64 cells
-  is recycled.
+  is recycled. Births go round the heroes who are playing (12 Dec 2026): a hero who has not moved for a minute
+  draws none while another hero in the field is active (the field's target is the same, so they come round the
+  others); when every hero is idle they come round all of them.
 - Routing. Monsters walk the flow field, which treats walls and quiet zones as closed and never cuts a corner. A
   monster steps only to a neighbouring cell that is no farther along the flow (a crowd in a corridor waits its turn
   instead of swaying back), it goes straight at a hero within two cells only when no wall stands on the line, and

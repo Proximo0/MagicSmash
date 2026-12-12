@@ -75,16 +75,20 @@ impl Field {
         }
     }
 
-    /// A place to be born: out of every hero's screen, off walls, 400 to 700 px from a random hero (250 to 450 in
+    /// A place to be born (round an active hero when there is one): out of every hero's screen, off walls, 400 to 700 px from a random hero (250 to 450 in
     /// the dark; every other one 300 to 520 px from a waking cursed chest), in at most `SPAWN_TRIES` tries.
     pub(crate) fn find_birth(&mut self) -> Option<(i32, i32)> {
         if self.live.is_empty() {
             return None;
         }
         let chest = if self.realm.vault.is_none() { self.chest_waking() } else { None };
+        // Births go round the heroes who are playing: one who has stood idle a minute draws none while anyone
+        // else is active (the field's total is the same; it moves to them). All idle: round all of them.
+        let active: Vec<u16> = self.live.iter().copied().filter(|&q| self.heroes[q as usize].idle < IDLE_PAY_TICKS).collect();
+        let pool: Vec<u16> = if active.is_empty() { self.live.clone() } else { active };
         for _ in 0..SPAWN_TRIES {
             let r = rng_next(&mut self.rng);
-            let p = &self.heroes[self.live[(r % self.live.len() as u64) as usize] as usize];
+            let p = &self.heroes[pool[(r % pool.len() as u64) as usize] as usize];
             let (lo, hi) = if self.terrain.at(p.x, p.y) & DARK != 0 { (DARK_BIRTH_MIN_PX, DARK_BIRTH_MAX_PX) } else { (BIRTH_MIN_PX, BIRTH_MAX_PX) };
             // While a cursed chest wakes, every other birth comes round it.
             let (px, py, lo, hi) = match chest {

@@ -298,6 +298,11 @@ impl Field {
     pub fn terrain(&self) -> &Terrain {
         &self.terrain
     }
+    /// The monster slots born this tick.
+    pub fn born(&self) -> &[u32] {
+        &self.spawned
+    }
+
     pub fn monsters(&self) -> &Monsters {
         &self.m
     }
