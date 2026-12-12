@@ -4,7 +4,8 @@ extends Node2D
 ## within 48 px and hold interact to bank) and six war altars (they glow during a tide). Positions come from
 ## `RealmLink.world().sites` (px pairs: gate, heart, waystones 0..6, altars 0..5). The QUIET zones (rules 6.1) come
 ## from `RealmLink.world().quiet` (x, y, radius px, shrine or -1 a zone): a pale ring where monsters cannot go and,
-## at the centre of each but a waystone's ward, a SHRINE (touch it once an outing for a draw).
+## at the centre of each but a waystone's ward, a SHRINE (touch it once an outing for a draw). The cursed chests
+## (rules 6, things to find) come from `RealmLink.world().chests` (x, y, state 0 shut 1 waking 2 spent, seconds left).
 
 const RING_HEART_PX: float = 2500.0
 const RING_EDGE_PX: float = 6000.0
@@ -15,9 +16,16 @@ const GLOW_COL: Color = Color(0.45, 0.8, 1.0)
 const ALTAR_COL: Color = Color(0.8, 0.5, 0.25)
 const QUIET_COL: Color = Color(0.75, 0.9, 0.8)
 const SHRINE_COL: Color = Color(0.95, 0.85, 0.5)
+const CHEST_WOOD: Color = Color(0.32, 0.2, 0.14)
+const CHEST_IRON: Color = Color(0.45, 0.42, 0.48)
+const CURSE_COL: Color = Color(0.75, 0.25, 0.95)
+const CURSE_WAKE: Color = Color(0.95, 0.2, 0.25)
+## A waking chest's reach (realm/core CHEST_NEAR_PX): stay within it to open the chest.
+const CHEST_NEAR_PX: float = 420.0
 
 var sites: PackedFloat32Array = PackedFloat32Array()
 var quiet: PackedFloat32Array = PackedFloat32Array()
+var chests: PackedFloat32Array = PackedFloat32Array()
 var tide: bool = false
 var view: Rect2 = Rect2()
 var px_scale: float = 1.0
@@ -62,6 +70,7 @@ func _draw() -> void:
 			var span: float = clampf(view.size.length() / r, 0.05, PI)
 			draw_arc(heart, r, a0 - span, a0 + span, 64, RING_COL, 3.0 * w, true)
 	_draw_quiet(w, wall)
+	_draw_chests(w, wall)
 	if view.grow(300).has_point(heart):
 		_stand("heart", heart)
 	var gate: Vector2 = _site(0)
@@ -125,3 +134,32 @@ func _draw_quiet(w: float, wall: float) -> void:
 		draw_rect(Rect2(c + Vector2(-7, -16), Vector2(14, 16)), QUIET_COL.darkened(0.35))
 		draw_rect(Rect2(c + Vector2(-9, -3), Vector2(18, 3)), QUIET_COL.darkened(0.55))
 		draw_circle(c + Vector2(0, -20), 4.0, Color(SHRINE_COL.r, SHRINE_COL.g, SHRINE_COL.b, flick))
+
+
+## The cursed chests: an iron-bound box breathing a violet curse while shut; while one wakes, its lid shakes and a
+## red ring shows the reach to stay in; a spent one stands open and dark.
+func _draw_chests(w: float, wall: float) -> void:
+	for i in range(0, chests.size() - 3, 4):
+		var c := Vector2(chests[i], chests[i + 1])
+		var state: int = int(chests[i + 2])
+		if state == 1 and view.grow(CHEST_NEAR_PX).has_point(c):
+			var beat: float = 0.5 + 0.5 * sin(wall * 6.0)
+			draw_arc(c, CHEST_NEAR_PX, 0.0, TAU, 96, Color(CURSE_WAKE.r, CURSE_WAKE.g, CURSE_WAKE.b, 0.35 + 0.25 * beat), 2.5 * w, true)
+			draw_circle(c, CHEST_NEAR_PX, Color(CURSE_WAKE.r, CURSE_WAKE.g, CURSE_WAKE.b, 0.03))
+		if not view.grow(40).has_point(c):
+			continue
+		var shake: float = sin(wall * 40.0) * 1.5 if state == 1 else 0.0
+		var glow: float = 0.0 if state == 2 else (0.35 + 0.25 * sin(wall * 2.5 + i))
+		if glow > 0.0:
+			draw_circle(c + Vector2(0, -6), 18.0, Color(CURSE_COL.r, CURSE_COL.g, CURSE_COL.b, glow * 0.25))
+		var wood: Color = CHEST_WOOD.darkened(0.45) if state == 2 else CHEST_WOOD
+		draw_rect(Rect2(c + Vector2(-11, -12), Vector2(22, 12)), wood)
+		draw_rect(Rect2(c + Vector2(-11, -12), Vector2(22, 2)), CHEST_IRON)
+		draw_rect(Rect2(c + Vector2(-2, -9), Vector2(4, 4)), CHEST_IRON.lightened(0.2))
+		if state == 2:
+			# The lid thrown back.
+			draw_rect(Rect2(c + Vector2(-11, -20), Vector2(22, 6)), wood.darkened(0.2))
+		else:
+			draw_rect(Rect2(c + Vector2(-12 + shake, -18), Vector2(24, 6)), wood.lightened(0.1))
+			draw_rect(Rect2(c + Vector2(-12 + shake, -18), Vector2(24, 1.5)), CHEST_IRON)
+			draw_circle(c + Vector2(shake, -22), 2.0, Color(CURSE_COL.r, CURSE_COL.g, CURSE_COL.b, glow + 0.3))

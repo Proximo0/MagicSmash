@@ -185,3 +185,30 @@ pub const WOOD_PATH_MAX: i32 = 10;
 pub const PEAKS_PASS: i32 = 6;
 pub const TOWER_DOOR: i32 = 6;
 pub const EDGE_BRIDGE: i32 = 8;
+
+// ---- cursed chests (rules 6, things to find)
+/// Cursed chests a field: two in the edge ring, two in the middle, one in the heart (`CHEST_RINGS`).
+pub const CHESTS: usize = 5;
+pub const CHEST_RINGS: [u8; CHESTS] = [RING_EDGE, RING_EDGE, RING_MIDDLE, RING_MIDDLE, RING_HEART];
+/// A hero within this of a chest (px) who presses interact wakes it.
+pub const CHEST_PX: i32 = 32;
+/// The curse: this long a surge of extra monsters round the chest; the heroes still up within `CHEST_NEAR_PX` when
+/// it ends open it. Then it lies spent this long before it can be woken again.
+pub const CHEST_SURGE: u32 = super::secs(45);
+pub const CHEST_REST: u32 = super::secs(8 * 60);
+pub const CHEST_NEAR_PX: i32 = 420;
+/// The surge: this many more monsters in the density target while a chest wakes, half the births round it (px).
+pub const CHEST_SURGE_EXTRA: u32 = 700;
+pub const CHEST_BIRTH_MIN_PX: i32 = 300;
+pub const CHEST_BIRTH_MAX_PX: i32 = 520;
+/// A chest stands this far (px) from every site, quiet zone and other chest, on open ground.
+pub const CHEST_APART_PX: i32 = 900;
+pub const CHEST_TRIES: u32 = 200;
+/// A chest's state (`Chest::state`): shut (wake it), waking (the surge), spent (resting).
+pub const CHEST_SHUT: u8 = 0;
+pub const CHEST_WAKING: u8 = 1;
+pub const CHEST_SPENT: u8 = 2;
+/// The CHEST event's states: woken, opened (paid), lost (nobody near when the curse ended).
+pub const CHEST_WOKE: u8 = 0;
+pub const CHEST_OPENED: u8 = 1;
+pub const CHEST_LOST: u8 = 2;

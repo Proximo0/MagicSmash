@@ -134,6 +134,13 @@ pub enum Event {
         winner: u16,
         loser: u16,
     },
+    /// Rules 6, things to find: a cursed chest `index` was woken by `hero` (`CHEST_WOKE`), or its curse ended and
+    /// it opened (`CHEST_OPENED`, a REWARD of the same tick pays it) or was lost (`CHEST_LOST`; `hero` is `u16::MAX`).
+    Chest {
+        index: u8,
+        state: u8,
+        hero: u16,
+    },
 }
 
 impl Event {
@@ -163,6 +170,7 @@ impl Event {
             Event::Plunder { .. } => 20,
             Event::War { .. } => 21,
             Event::Duel { .. } => 22,
+            Event::Chest { .. } => 23,
         }
     }
 }

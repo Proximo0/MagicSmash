@@ -114,6 +114,8 @@ pub struct Realm {
     pub world_seen: u32,
     pub boss: Option<Boss>,
     pub vault: Option<VaultRun>,
+    /// The cursed chests' states (rules 6, things to find), by the terrain's chest index.
+    pub chests: [crate::Chest; CHESTS],
 }
 
 impl Realm {
@@ -131,6 +133,7 @@ impl Realm {
             world_seen: IDX_NONE,
             boss: None,
             vault: None,
+            chests: [crate::Chest::default(); CHESTS],
         }
     }
 }

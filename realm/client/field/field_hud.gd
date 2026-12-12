@@ -22,6 +22,11 @@ const TICKS_PER_S: float = 20.0
 const TIDE_EVERY_TICKS: int = 30 * 60 * 20
 const TIDE_LEN_TICKS: int = 5 * 60 * 20
 const BANK_HOLD_TICKS: float = 60.0
+## Cursed chests (realm/core CHEST_PX, CHEST_NEAR_PX, CHEST_WAKING, CHEST_SHUT).
+const CHEST_TOUCH_PX: float = 32.0
+const CHEST_NEAR_PX: float = 420.0
+const CHEST_SHUT: int = 0
+const CHEST_WAKING: int = 1
 ## The BLOOD MARK's rite is held this long (realm/core pvp.rs MARK_HOLD, 5 s).
 const MARK_HOLD_TICKS: float = 100.0
 const MARK_RED: Color = Color(0.85, 0.08, 0.1)
@@ -47,6 +52,8 @@ var fake_tide: bool = false
 var fake_boss: bool = false
 ## The waystone she stands at (0..6, -1 none), and whether the rite's key is held (the hold bar is the rite's).
 var near_stone: int = -1
+## Where the hero stands (px), for the cursed chests' words.
+var hero_at: Vector2 = Vector2.ZERO
 var rite_held: bool = false
 ## Where the offered cards were drawn this frame (Rect2 each), for clicks.
 var card_rects: Array[Rect2] = []
@@ -162,6 +169,7 @@ func _draw() -> void:
 	_draw_haul()
 	_draw_offer()
 	_draw_banking()
+	_draw_chest()
 	_draw_mark()
 
 
@@ -350,3 +358,26 @@ func _draw_world_clock() -> void:
 		_box(Rect2(W / 2.0 - 120, 23, 240, 32), PANEL, Color(0.8, 0.2, 0.55))
 		_ctxt(W / 2.0, 26, String(boss["name"]), Color(1.0, 0.75, 0.45), GOTHIC_S)
 		_bar(Rect2(W / 2.0 - 114, 44, 228, 6), frac, Color(0.8, 0.2, 0.55))
+
+
+## The cursed chests (rules 6, things to find; `world.chests`: x, y, state, seconds left a chest). Beside a shut one:
+## how to wake it. Within reach of a waking one: the curse's countdown, and that she must stay to open it.
+func _draw_chest() -> void:
+	var c: PackedFloat32Array = world.get("chests", PackedFloat32Array())
+	if not bool(hero["alive"]):
+		return
+	for i in range(0, c.size() - 3, 4):
+		var d: float = hero_at.distance_to(Vector2(c[i], c[i + 1]))
+		var state: int = int(c[i + 2])
+		if state == CHEST_WAKING and d <= CHEST_NEAR_PX:
+			var line: String = "THE CURSE  %d S  STAY CLOSE TO OPEN IT" % int(c[i + 3])
+			var bw: float = _width(line) + 14.0
+			_box(Rect2(roundf(W / 2.0 - bw / 2.0), 52, roundf(bw), 18), PANEL, MARK_RED)
+			_ctxt(W / 2.0, 56, line, MARK_RED)
+			return
+		if state == CHEST_SHUT and d <= CHEST_TOUCH_PX and near_stone < 0:
+			var wake: String = "PRESS %s  WAKE THE CURSED CHEST" % _key("interact")
+			var ww: float = _width(wake) + 14.0
+			_box(Rect2(roundf(W / 2.0 - ww / 2.0), H / 2.0 + 12, roundf(ww), 18))
+			_ctxt(W / 2.0, H / 2.0 + 16, wake, TEXT)
+			return
