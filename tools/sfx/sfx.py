@@ -382,6 +382,63 @@ def chest(ctx, v):
     return finish(reverb(mix(cr * 0.9, th, ch), 0.15, 0.8, 0.2), 0.75)
 
 
+def rite_toll(ctx, v):
+    """A rite is posted: a deep bell tolled twice far off, with a low drone under it."""
+    n = 2.4
+    out = np.zeros(int(n * SR))
+    for d, g in ((0.0, 1.0), (0.9, 0.7)):
+        out += at(metal(ctx, 98, 1.5, 1.0, (1.0, 2.0, 2.4, 3.0, 4.07)), d, len(out)) * g
+    drone = choir(49, n, 4, 0.01, ctx) * np.minimum(1, tt(n) / 0.6) * np.minimum(1, (n - tt(n)) / 0.8) * 0.25
+    return finish(reverb(biquad(out, "lp", 2400) + biquad(drone, "lp", 300), 0.4, 1.6, 0.6), 0.75, 0.1)
+
+
+def rite_chant(ctx, v):
+    """A rite begins: a low choir swells on D and A, a drum strikes, a breath of noise rises."""
+    n = 2.2
+    t = tt(n)
+    swell = np.minimum(1, t / 0.5) * np.minimum(1, (n - t) / 0.7)
+    c = (choir(73.4, n, 5, 0.015, ctx) + 0.7 * choir(110, n, 5, 0.015, ctx)) * swell
+    c = lp_sweep(c, 400, 1400, 1.5, 12)
+    drum = at(thump(90, 35, 0.6, 0.25), 0.05, int(n * SR)) * 1.4
+    air = biquad(ctx.noise(n), "bp", 900, 1.2) * swell * 0.15
+    return finish(reverb(drive(c, 1.5) + drum + air, 0.35, 1.5, 0.5), 0.85, 0.08)
+
+
+def rite_won(ctx, v):
+    """A rite is won: a rising D major choir chord with bright bells over it."""
+    n = 2.4
+    out = np.zeros(int(n * SR))
+    for k, fr in enumerate((146.83, 220.0, 293.66, 369.99, 440.0)):
+        c = choir(fr, 1.8, 4, 0.01, ctx) * env(int(1.8 * SR), 0.15, 1.2, 2.0)
+        out += at(lp_sweep(c, 1200, 3200, 1.0, 8), k * 0.08, len(out)) * 0.45
+    for k, fr in enumerate((880, 1174.7, 1760)):
+        out += at(metal(ctx, fr, 1.2, 0.5, (1.0, 2.0, 3.0)), 0.35 + k * 0.12, len(out)) * 0.35
+    return finish(reverb(out, 0.35, 1.5, 0.6), 0.8, 0.1)
+
+
+def curse_wake(ctx, v):
+    """A cursed chest wakes: the lid creaks, whispers rise, a dissonant swell under it."""
+    n = 1.8
+    t = tt(n)
+    creak = osc(sweep(140, 95, 0.7) * (1 + 0.2 * np.sin(2 * np.pi * 33 * tt(0.7))), "saw")
+    creak = biquad(creak, "bp", 700, 4.0) * env(int(0.7 * SR), 0.05, 0.3)
+    wh = biquad(ctx.noise(n), "bp", 2600, 2.5) * (0.5 + 0.5 * np.sin(2 * np.pi * 7 * t)) * np.minimum(1, t / 0.8) * np.exp(-1.2 * t)
+    sw = (choir(77.8, n, 3, 0.03, ctx) + choir(110, n, 3, 0.03, ctx)) * np.minimum(1, t / 0.6) * np.exp(-0.9 * t) * 0.6
+    return finish(reverb(mix(creak * 0.9, wh * 0.5, lp_sweep(sw, 300, 1200, 1.5, 8)), 0.35, 1.3, 0.5), 0.75, 0.08)
+
+
+def rare_spot(ctx, v):
+    """A named rare comes into sight: a low brass stab and a falling minor second."""
+    n = 1.6
+    t = tt(n)
+    f = np.where(t < 0.45, 146.83, 138.59)
+    h = osc(f, "saw") + 0.6 * osc(f * 1.5, "saw")
+    e = np.minimum(1, t / 0.03) * np.exp(-1.6 * t)
+    h = lp_sweep(drive(h * e, 2.5), 2400, 350, 2.0, 14)
+    hit = thump(120, 40, 0.5, 0.15) * 1.2
+    return finish(reverb(h + at(hit, 0, len(h)), 0.3, 1.3, 0.5), 0.8, 0.08)
+
+
 # name -> (function, variants, seed-independent note)
 SOUNDS = [
     ("hit", hit, 3), ("spell", spell, 2), ("crit", crit, 1), ("hurt", hurt, 2), ("hero_death", hero_death, 1),
@@ -389,6 +446,8 @@ SOUNDS = [
     ("rare", rare, 1), ("level_up", levelup, 1), ("horn", horn, 1), ("boss_roar", boss_roar, 1),
     ("boss_death", boss_death, 1), ("portal", portal, 1), ("ui_click", ui_click, 1), ("ui_open", ui_open, 1),
     ("ui_error", ui_error, 1), ("bell", bell, 1), ("chest", chest, 1),
+    ("rite_toll", rite_toll, 1), ("rite_chant", rite_chant, 1), ("rite_won", rite_won, 1),
+    ("curse_wake", curse_wake, 1), ("rare_spot", rare_spot, 1),
 ]
 
 

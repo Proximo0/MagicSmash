@@ -1,7 +1,7 @@
 class_name Music
 extends Node
 ## The soundtrack (audio/music/hh_*.ogg, made by audio/music/src/render.sh with chipforge): one autoload
-## ("MusicBus") with two players that crossfade between the looping tracks (title, town, field, boss) and a third
+## ("MusicBus") with two players that crossfade between the looping tracks (title, town, a field's own, boss) and a third
 ## for the stings (the hero's death). `Music.play("town")` from anywhere; asking for the track that already plays
 ## does nothing. Its volume is the settings screen's MUSIC bar (ShellSettings.music), under the master volume. At
 ## zero, or `silent` (a scripted run's --mute, a test), nothing is decoded: the players stop, and the track asked
@@ -9,7 +9,9 @@ extends Node
 
 const DIR: String = "res://audio/music/"
 ## Track -> file. Each loops whole.
-const TRACKS: Dictionary = {"title": "hh_title", "town": "hh_town", "field": "hh_field", "boss": "hh_boss"}
+## "field" is THE FOOL'S ROAD's; each other field has its own ("field_1" THE HANGED WOOD .. "field_5" THE WORLD'S EDGE).
+const TRACKS: Dictionary = {"title": "hh_title", "town": "hh_town", "field": "hh_field", "boss": "hh_boss",
+	"field_1": "hh_wood", "field_2": "hh_marsh", "field_3": "hh_peaks", "field_4": "hh_tower", "field_5": "hh_edge"}
 ## Sting -> file. Each plays once over the track, which ducks under it.
 const STINGS: Dictionary = {"death": "hh_death"}
 const FADE_S: float = 1.5
@@ -80,6 +82,11 @@ static func files() -> PackedStringArray:
 	for f in STINGS.values():
 		out.append(String(f))
 	return out
+
+
+## A field's own track (0 THE FOOL'S ROAD .. 5 THE WORLD'S EDGE; anything else the road's).
+static func field_track(field: int) -> String:
+	return "field_%d" % field if TRACKS.has("field_%d" % field) else "field"
 
 
 ## Crossfades to `track` (a key of TRACKS; "" fades out).

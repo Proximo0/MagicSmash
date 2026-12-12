@@ -33,6 +33,11 @@ const GROUPS: Dictionary = {
 	"ui_error": [["ui_error"], 1, -6.0, false],
 	"bell": [["bell"], 1, -5.0, true],
 	"chest": [["chest"], 1, -5.0, false],
+	"rite_toll": [["rite_toll"], 1, -4.0, true],
+	"rite_chant": [["rite_chant"], 1, -3.0, true],
+	"rite_won": [["rite_won"], 1, -3.0, true],
+	"curse_wake": [["curse_wake"], 1, -4.0, true],
+	"rare_spot": [["rare_spot"], 1, -4.0, true],
 }
 
 static var inst: Sfx = null
