@@ -24,6 +24,9 @@ static var music: float = 0.6
 static var fullscreen: bool = false
 static var window_index: int = 2
 static var persist: bool = true
+## Field feel: damage numbers over struck monsters, and screen shake's strength (0 off, 0.5 low, 1 full).
+static var numbers: bool = true
+static var shake: float = 1.0
 static var loaded: bool = false
 
 
@@ -46,6 +49,8 @@ static func load_file() -> void:
 	music = clampf(float(cf.get_value("audio", "music", music)), 0.0, 1.0)
 	fullscreen = bool(cf.get_value("window", "fullscreen", false))
 	window_index = clampi(int(cf.get_value("window", "size", window_index)), 0, WINDOW_SIZES.size() - 1)
+	numbers = bool(cf.get_value("feel", "numbers", true))
+	shake = clampf(float(cf.get_value("feel", "shake", 1.0)), 0.0, 1.0)
 
 
 static func save_file() -> void:
@@ -58,6 +63,8 @@ static func save_file() -> void:
 	cf.set_value("audio", "music", music)
 	cf.set_value("window", "fullscreen", fullscreen)
 	cf.set_value("window", "size", window_index)
+	cf.set_value("feel", "numbers", numbers)
+	cf.set_value("feel", "shake", shake)
 	cf.save(PATH)
 
 

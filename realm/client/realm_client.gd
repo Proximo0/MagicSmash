@@ -23,6 +23,9 @@ extends Node2D
 signal escaped
 
 const TICK_S: float = 0.05
+## Screen shake's reach at full trauma (field px) and the seconds full trauma takes to die away.
+const SHAKE_PX: float = 3.0
+const SHAKE_DECAY_S: float = 1.6
 ## The HELLO's class 0..4 joins as KNIGHT..PALADIN (the core's classes 1..5; 0 is the NOVICE).
 const CLASS_COUNT: int = 5
 const RACE_COUNT: int = 4
@@ -94,6 +97,9 @@ var _fake: PackedStringArray = PackedStringArray()
 
 var _world: Node2D = Node2D.new()
 var _camera: Camera2D = Camera2D.new()
+## Screen shake: trauma 0..1 from heavy blows and big kills, decaying; the camera's offset is trauma squared
+## times SHAKE_PX (field px) times ShellSettings.shake, on screen only (the simulation never shakes).
+var _trauma: float = 0.0
 var _soil: FieldGround = FieldGround.new()
 var _ground: RealmLayer = RealmLayer.new()
 var _sites: FieldWorld = FieldWorld.new()
@@ -364,6 +370,7 @@ func _process(delta: float) -> void:
 	_monsters.set_blend(blend)
 	_players.set_blend(blend)
 	_place(hero)
+	_shake_step(delta)
 	_script_ms = (Time.get_ticks_usec() - t0) / 1000.0
 	if delta > 0.0:
 		_fps = lerpf(_fps, 1.0 / delta, 0.05)
@@ -404,6 +411,9 @@ func _on_frame() -> void:
 	_fx_over.my_id = link.hero_id()
 	_fx_over.ingest(rows)
 	_fx_over.events(ev)
+	if ShellSettings.numbers:
+		_fx_over.damage(link.damage_rows())
+	_shake_from(ev)
 	_sound.from_events(ev, link.hero_id())
 	_world_sounds()
 	_mark_events(ev)
@@ -413,6 +423,11 @@ func _on_frame() -> void:
 		if hp < _last_health:
 			_sound.hook("hit")
 			_hero.hit_at = now_s
+			# A blow of more than a twelfth of her health shakes the screen, harder the bigger it was.
+			var maxh: float = maxf(float(_info.get("max_health", 1)), 1.0)
+			var part: float = float(_last_health - hp) / maxh
+			if part > 1.0 / 12.0:
+				_trauma = minf(_trauma + part * 1.5, 1.0)
 		var cds: PackedInt32Array = _info["skills"]
 		for slot in 3:
 			var cd: int = cds[slot * 4 + 1]
@@ -568,6 +583,30 @@ func _bot_choices(now: float) -> void:
 static func _dir_code(dx: int, dy: int) -> int:
 	const TABLE: Array[int] = [6, 7, 8, 5, 0, 1, 4, 3, 2]
 	return TABLE[(dy + 1) * 3 + dx + 1]
+
+
+## Trauma from this tick's kills: an elite or champion near her a little, a boss a lot.
+func _shake_from(ev: PackedInt32Array) -> void:
+	for i in ev.size() / FieldFx.EV_STRIDE:
+		var o: int = i * FieldFx.EV_STRIDE
+		if ev[o] != FieldFx.EV_KILL:
+			continue
+		var flags: int = ev[o + 4]
+		if flags & 4:
+			_trauma = minf(_trauma + 0.8, 1.0)
+		elif flags & (FieldFx.ELITE | FieldFx.CHAMPION):
+			_trauma = minf(_trauma + 0.18, 1.0)
+
+
+func _shake_step(delta: float) -> void:
+	_trauma = maxf(_trauma - delta / SHAKE_DECAY_S, 0.0)
+	var amp: float = _trauma * _trauma * SHAKE_PX * ShellSettings.shake
+	if amp <= 0.01:
+		_camera.offset = Vector2.ZERO
+		return
+	var t: float = Time.get_ticks_msec() / 1000.0
+	# Smooth noise from three sines, so it rattles rather than teleports.
+	_camera.offset = Vector2(sin(t * 47.0) + 0.5 * sin(t * 83.0), cos(t * 53.0) + 0.5 * sin(t * 71.0)) * amp / 1.5
 
 
 func _place(hero: Vector2) -> void:

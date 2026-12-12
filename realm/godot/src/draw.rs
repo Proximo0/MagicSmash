@@ -143,6 +143,8 @@ struct Seen {
     face: Vec<f32>,
     /// The call at which each id was last hurt (monsters only).
     hit_at: Vec<u32>,
+    /// Each id's health at the last call (monsters only): the damage numbers are the drop since.
+    hp: Vec<u32>,
     now: u32,
 }
 
@@ -165,6 +167,7 @@ impl Seen {
             self.call.resize(ids, 0);
             self.face.resize(ids, 1.0);
             self.hit_at.resize(ids, 0);
+            self.hp.resize(ids, 0);
         }
     }
 
@@ -195,7 +198,14 @@ pub struct DrawState {
     /// The last `monsters` call's barred monsters within BAR_RADIUS_PX of the view's centre: the same 16 floats
     /// a figure as the monster buffer (figures_bar.gdshader reads them), in the same order.
     pub bars: Vec<f32>,
+    /// The last `monsters` call's damage numbers: 4 ints a row, `[x px, y px, amount, rank]` (rank 0 common,
+    /// 1 elite, 2 champion, 3 boss; +4 when the blow killed), at most `DAMAGE_ROWS_MAX`, nearest the view's
+    /// centre first kept. The client floats them up and fades them (field_fx.gd).
+    pub damage: Vec<i32>,
 }
+
+/// Damage numbers drawn a call at most (the rest of a horde's hits are left out, nearest kept).
+pub const DAMAGE_ROWS_MAX: usize = 48;
 
 /// Health bars are drawn only for monsters within this many px of the view's centre (the camera follows the
 /// hero): the bars' MultiMesh holds just those, so a full horde on screen costs the bar pass a few hundred
@@ -219,6 +229,19 @@ pub fn with_bar(mut tint: [f32; 4], hp: u32, max: u32, always: bool) -> [f32; 4]
 
 /// One figure into a draw buffer. The shader moves vertices before the instance's transform scales them, so
 /// the offset back to the previous position goes in divided by the scale (a figure facing left has -1).
+/// A monster's rank for its damage number: 0 common, 1 elite, 2 champion, 3 boss.
+fn rank_of(m: &realm_core::Monsters, i: usize) -> i32 {
+    if m.is_boss(i) {
+        3
+    } else if m.is_champion(i) {
+        2
+    } else if m.is_elite(i) {
+        1
+    } else {
+        0
+    }
+}
+
 fn put(out: &mut Vec<f32>, x: i32, y: i32, sx: f32, sy: f32, tint: [f32; 4], back: (f32, f32), frame: usize, bob: usize) {
     put_state(out, x, y, sx, sy, tint, back, frame, ST_WALK, bob, 0);
 }
@@ -246,6 +269,7 @@ impl DrawState {
         } else if self.boss_at.is_some_and(|(slot, _)| slot < n && m.hp[slot] > 0 && !m.is_boss(slot)) {
             self.boss_at = None; // the slot was taken by an ordinary monster
         }
+        let mut dmg: Vec<(i32, i32, u32, i32)> = Vec::new();
         // Deaths since the last call, from where they stood.
         for i in 0..n {
             if m.hp[i] == 0 && self.monsters.call[i] != 0 && self.monsters.call[i] + 1 == now {
@@ -256,6 +280,10 @@ impl DrawState {
                     _ => monster_frame(m.kind[i]),
                 };
                 self.ghosts.push(Ghost { x, y, frame, scale: s, face: self.monsters.face[i], born: now });
+                let last = self.monsters.hp[i];
+                if last > 0 && r.contains(x, y) {
+                    dmg.push((x, y, last, rank_of(m, i) + 4));
+                }
             }
         }
         self.ghosts.retain(|g| now - g.born < DIE_TICKS + FADE_TICKS);
@@ -305,6 +333,11 @@ impl DrawState {
                 WHITE
             };
             let tint = with_bar(tint, m.hp[i], m.max_hp(i), elite || champ || m.is_boss(i));
+            let seen_last = self.monsters.call[i] != 0 && self.monsters.call[i] + 1 == now;
+            if seen_last && m.hp[i] < self.monsters.hp[i] {
+                dmg.push((m.x[i], m.y[i], self.monsters.hp[i] - m.hp[i], rank_of(m, i)));
+            }
+            self.monsters.hp[i] = m.hp[i];
             let back = self.monsters.back(i, m.x[i], m.y[i]);
             if m.hurt[i] != 0 {
                 self.monsters.hit_at[i] = now;
@@ -331,6 +364,16 @@ impl DrawState {
             if tint[3] < 1.0 && dx * dx + dy * dy <= bar_r * bar_r {
                 self.bars.extend_from_slice(&out[out.len() - STRIDE..]);
             }
+        }
+        // Nearest the view's centre first, then by position so the cut is the same on every client.
+        dmg.sort_unstable_by_key(|&(x, y, _, _)| {
+            let (dx, dy) = (x as i64 - cx, y as i64 - cy);
+            (dx * dx + dy * dy, y, x)
+        });
+        dmg.truncate(DAMAGE_ROWS_MAX);
+        self.damage.clear();
+        for (x, y, amount, rank) in dmg {
+            self.damage.extend_from_slice(&[x / SUB, y / SUB, amount.min(i32::MAX as u32) as i32, rank]);
         }
         out
     }
@@ -494,6 +537,23 @@ mod tests {
         f.monsters_mut().kind[0] = 0;
         assert_eq!(realm_core::KINDS[0].beh & realm_core::tables::kinds::SPITTER, 0);
         assert_eq!(states(&d.monsters(&f, ALL))[0].0, ST_WALK, "a kind that does not throw ignores the timer");
+    }
+
+    #[test]
+    fn a_blow_shows_its_damage_once_and_a_kill_shows_the_last_blow() {
+        let (mut f, _) = lone(None);
+        let mut d = DrawState::default();
+        d.monsters(&f, ALL);
+        assert!(d.damage.is_empty(), "the first call has nothing to compare with");
+        let hp = f.monsters().hp[0];
+        f.monsters_mut().hp[0] = hp - 7;
+        d.monsters(&f, ALL);
+        assert_eq!((d.damage.len(), d.damage[2], d.damage[3]), (4, 7, 0), "one row: 7 damage, a common monster");
+        d.monsters(&f, ALL);
+        assert!(d.damage.is_empty(), "no new blow, no number");
+        f.monsters_mut().hp[0] = 0;
+        d.monsters(&f, ALL);
+        assert_eq!((d.damage[2], d.damage[3]), (hp as i32 - 7, 4), "the killing blow: what was left, marked a kill");
     }
 
     #[test]
