@@ -125,6 +125,7 @@ fn progress(level: u16) -> Progress {
 		belt: [StackKind::potion(0).0, 0, 0],
 		waystones: [3, -1, -1, -1, -1, -1],
 		picks: 0,
+		gather: [0; 3],
 	}
 }
 
@@ -438,6 +439,7 @@ fn outing_delta() {
 		potions_used: vec![(StackKind::potion(0), 3)],
 		waystone: Some((1, 4)),
 		plundered: Vec::new(),
+		gather: [120, 0, 35],
 	};
 	let m = t.m();
 	let got = t.s.apply_outing(m, h, d.clone()).unwrap();
@@ -452,6 +454,10 @@ fn outing_delta() {
 	let hero = t.s.hero(h).unwrap().unwrap();
 	assert_eq!((hero.progress.class_level, hero.progress.class_xp, hero.progress.unspent), (3, 900, 2));
 	assert_eq!(hero.progress.waystones[1], 4);
+	assert_eq!(hero.progress.gather, [120, 0, 35], "gathering XP is kept, once for a repeat");
+	let m = t.m();
+	t.s.apply_outing(m, h, OutingDelta { gather: [0, 7, 5], ..Default::default() }).unwrap();
+	assert_eq!(t.s.hero(h).unwrap().unwrap().progress.gather, [120, 7, 40], "and added to");
 	// potions it does not have: nothing at all is applied
 	let m = t.m();
 	let bad = OutingDelta { coin: 99, potions_used: vec![(StackKind::potion(0), 1)], ..Default::default() };

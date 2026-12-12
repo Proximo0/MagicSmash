@@ -51,7 +51,8 @@ pub enum Source {
 	/// The world boss's `REWARD`: `top` is for the hundred highest contributions.
 	WorldChest { level: u8, top: bool },
 	/// A gathered node (rules 6, gathering): its field, level and kind (vein, seam, nightshade).
-	Gather { field: u8, level: u8, node: u8 },
+	/// `skill` is her level in the node's gathering skill (1..99): it grows the yield.
+	Gather { field: u8, level: u8, node: u8, skill: u8 },
 }
 
 /// Why a drop exists: the store's mint reason and the ledger text of its stacks.
@@ -162,6 +163,11 @@ pub fn scaled(n: u64, level: u8) -> u64 {
 	(n * (100 + EMBER_PCT_PER_LEVEL as u64 * (level.max(1) as u64 - 1)) / 100).max(1)
 }
 
+/// A gathered stack grown by her skill: `n x (100 + GATHER_SKILL_PCT x (skill - 1))%`.
+pub fn skilled(n: u64, skill: u8) -> u64 {
+	n * (100 + GATHER_SKILL_PCT as u64 * (skill.max(1) as u64 - 1)) / 100
+}
+
 /// Coin of a cache or chest: `base x (100 + 12 x (level - 1))%`.
 pub fn power_coin(base: u64, level: u8) -> u64 {
 	base * (100 + POWER_PCT_PER_LEVEL as u64 * (level.max(1) as u64 - 1)) / 100
@@ -230,17 +236,20 @@ pub fn roll(secret: u64, key: &RollKey, credit: &Credit, src: &Source, gate: &mu
 		}
 		// A vein gives embers and now and then a rune; a seam the field's own material; nightshade a potion and
 		// now and then a second.
-		Source::Gather { field, level, node } => match node {
+		// Her skill grows the yield: `GATHER_SKILL_PCT` more a level past the first.
+		Source::Gather { field, level, node, skill } => match node {
 			0 => {
-				r.embers(EMBER_VEIN, level, true, Reason::Cache);
+				let n = r.rng.between(EMBER_VEIN.0, EMBER_VEIN.1);
+				r.stack(StackKind::material(EMBERS), skilled(scaled(n, level), skill), true, Reason::Cache);
 				if r.lucky(RUNE_VEIN_ONE_IN) {
 					let stat = r.stat();
 					r.stack(StackKind::rune(stat, RUNE_ELITE_GRADE), 1, true, Reason::Cache);
 				}
 			}
-			1 => r.stack(StackKind::material(FIELD_MATERIAL_BASE + field as u32), scaled(SEAM_FIELD_MATERIAL, level), true, Reason::Cache),
+			1 => r.stack(StackKind::material(FIELD_MATERIAL_BASE + field as u32), skilled(scaled(SEAM_FIELD_MATERIAL, level), skill), true, Reason::Cache),
 			_ => {
-				let extra = r.lucky(HERB_SECOND_ONE_IN) as u64;
+				// A second draught one in four, and about half the rest at level 99.
+				let extra = (r.lucky(HERB_SECOND_ONE_IN) || r.rng.below(200) < skill.saturating_sub(1) as u64) as u64;
 				r.stack(StackKind::potion(HERB_POTION), 1 + extra, true, Reason::Cache);
 			}
 		},

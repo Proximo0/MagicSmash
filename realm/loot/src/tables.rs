@@ -101,6 +101,8 @@ pub const RUNE_VEIN_ONE_IN: u32 = 25;
 pub const SEAM_FIELD_MATERIAL: u64 = 2;
 pub const HERB_POTION: u32 = 0;
 pub const HERB_SECOND_ONE_IN: u32 = 4;
+/// A gathering skill grows its yield by this percent a level (level 99: three times).
+pub const GATHER_SKILL_PCT: u32 = 2;
 /// Embers and field materials grow with the monster's level by this percent a level.
 pub const EMBER_PCT_PER_LEVEL: u32 = 6;
 

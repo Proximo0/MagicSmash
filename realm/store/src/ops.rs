@@ -1316,6 +1316,14 @@ fn outing(t: &mut Tx, hero: HeroId, d: &OutingDelta) -> Result<Reply> {
 		"UPDATE heroes SET class_level = ?2, class_xp = ?3, unspent = ?4, waystones = ?5 WHERE id = ?1",
 		params![hero, new_lvl, i64_of(new_xp, "xp")?, unspent as u32 + d.levels as u32, join_nums(&ways)],
 	)?;
+	if d.gather.iter().any(|&g| g > 0) {
+		let mut g: Vec<u64> = split_nums(&t.one("SELECT gather FROM heroes WHERE id = ?1", [hero], |r| r.get::<_, String>(0))?.unwrap());
+		g.resize(3, 0);
+		for (k, add) in d.gather.iter().enumerate() {
+			g[k] = g[k].checked_add(*add).filter(|&v| v <= GATHER_XP_MAX).ok_or_else(|| inv("gather xp"))?;
+		}
+		t.exec("UPDATE heroes SET gather = ?2 WHERE id = ?1", params![hero, join_nums(&g)])?;
+	}
 	t.ledger(Row {
 		op: "OUTING",
 		to_acct: Some(h.account),

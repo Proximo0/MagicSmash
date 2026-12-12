@@ -315,6 +315,31 @@ static func class_jobs(cls: int) -> Array[int]:
 	return [(cls - 1) * 2, (cls - 1) * 2 + 1]
 
 
+## Gathering skills, as core tables/fields.rs names them (mining veins, harvesting seams, herblore herbs).
+const GATHER_SKILLS: Array[String] = ["MINING", "HARVESTING", "HERBLORE"]
+const GATHER_LEVEL_MAX := 99
+
+
+## XP a gathering skill needs to reach `level`: 30 (L-1)^2 + 70 (L-1), as in core.
+static func gather_xp_to_reach(level: int) -> int:
+	var l: int = maxi(level - 1, 0)
+	return 30 * l * l + 70 * l
+
+
+## The level of a gathering skill holding `xp` (1 to 99).
+static func gather_level(xp: int) -> int:
+	var l: int = 1
+	while l < GATHER_LEVEL_MAX and gather_xp_to_reach(l + 1) <= xp:
+		l += 1
+	return l
+
+
+## The line told when a gathering skill reaches a new level.
+static func skill_line(skill: int, level: int) -> String:
+	var sname: String = GATHER_SKILLS[skill] if skill >= 0 and skill < GATHER_SKILLS.size() else "GATHERING"
+	return "%s LEVEL %d: MORE FROM EVERY NODE" % [sname, level]
+
+
 static func commas(n: int) -> String:
 	var s: String = str(absi(n))
 	var out: String = ""

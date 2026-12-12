@@ -590,3 +590,34 @@ fn stop_a_crowd(name: &str, heroes: usize, fight: Duration) {
     eprintln!("stop: {banked_on_the_way} of {heroes} heroes had banked coin before the stop");
     assert!(total > 0, "the crowd had hauls to bank");
 }
+
+#[test]
+fn gathering_keeps_its_xp_on_the_hero_and_tells_her_a_new_level() {
+    // Rules 6, gathering: each R_GATHER pays its goods and GATHER_XP_BASE + the node's level of XP in the node's
+    // skill, saved at once; reaching a level is pushed to her alone.
+    use realm_core::tables::{GATHER_XP_BASE, R_GATHER, gather_level};
+    let r = realm("gather-xp", quick(CopyRules::default()), 1);
+    let mut c = login(&r, "miner");
+    let h = hero(&mut c, "Miner", 3);
+    let ticket = match c.call(Req::World(WReq::BotTicket { hero: h, field: 0, ticks: 1_000_000 })).unwrap() {
+        Resp::Ticket { ticket, .. } => ticket,
+        r => panic!("{r:?}"),
+    };
+    assert!(wait_until(STALL_SECS, || r.gw.world_members().iter().any(|m| m.4.contains(&(h as u64)))), "she never entered the field");
+    let cr = Credited { hero: h as u64, ticket, slot: 0, luck: 0 };
+    let level = 10u8;
+    for i in 0..6u32 {
+        r.gw.on_reward(RewardBatch { host: 1, field_seed: 5, tick: 900 + i, index: i, kind: R_GATHER, source: 0, level, seals: 0, boss: 0, vault: 0, heroes: vec![(cr, 1)] });
+    }
+    let xp = 6 * (GATHER_XP_BASE + level as u64);
+    assert_eq!(r.store.hero(h).unwrap().unwrap().progress.gather, [xp, 0, 0], "MINING XP kept");
+    assert!(r.store.stack(Owner::bag(h), StackKind::material(0)).unwrap() > 0, "embers paid");
+    let told = c.wait_push(Duration::from_secs(5), |p| match p {
+        Resp::WorldPush(WResp::Skill { skill, level }) => Some((*skill, *level)),
+        _ => None,
+    });
+    assert_eq!(told.unwrap(), Some((0, gather_level(xp))), "the new level is told");
+    assert!(gather_level(xp) >= 2);
+    let _ = c.call(Req::World(WReq::Recall { hero: h }));
+    assert!(r.store.verify().unwrap().problems.is_empty());
+}

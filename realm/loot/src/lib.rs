@@ -21,7 +21,7 @@ pub mod tables;
 
 pub use apply::{deliver, drops_percent_of, sub_id, Delivered};
 pub use haul::Haul;
-pub use roll::{power_coin, reduced_percent, roll, roll_seed, scaled, Credit, Found, Reason, RollGate, RollKey, Source, What};
+pub use roll::{power_coin, reduced_percent, roll, roll_seed, scaled, skilled, Credit, Found, Reason, RollGate, RollKey, Source, What};
 pub use smith::{Cost, Salvaged, Smith, Upgraded};
 
 impl Source {

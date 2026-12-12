@@ -503,6 +503,13 @@ func _on_world(m: Dictionary) -> void:
 		elif t != null:
 			t.say(line)
 		return
+	if int(m.get("k", -1)) == WorldWire.K_SKILL:
+		var sline: String = GameNames.skill_line(int(m["skill"]), int(m["level"]))
+		if in_field and field_client != null and field_client.has_method("warn"):
+			field_client.warn(sline)
+		elif t != null:
+			t.say(sline)
+		return
 	if t == null or int(m.get("k", -1)) != WorldWire.K_NEWS:
 		return
 	var f: int = int(m["field"])

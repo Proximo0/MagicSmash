@@ -628,6 +628,10 @@ static func _hero(b: StreamPeerBuffer) -> Dictionary:
 		ways.append(b.get_32())
 	h["waystones"] = ways
 	h["picks"] = b.get_u8()
+	var gather: Array[int] = []
+	for i in 3:
+		gather.append(b.get_64())
+	h["gather"] = gather
 	return h
 
 

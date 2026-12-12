@@ -243,6 +243,7 @@ fn hero_info(h: &Hero) -> HeroInfo {
         belt: p.belt,
         waystones: p.waystones,
         picks: p.picks,
+        gather: p.gather,
         self_found: h.self_found,
         deleted: h.deleted_at.is_some(),
     }
@@ -1025,7 +1026,7 @@ impl Gateway {
                     f.potions.iter().enumerate().filter(|(_, n)| **n > 0).map(|(p, n)| (StackKind::potion(p as u32), *n as u64)).collect();
                 let waystone = f.waystone.filter(|&w| w != NO_WAYSTONE).map(|w| (field, w as i32));
                 for attempt in 0..8u128 {
-                    let delta = haul.clone().into_delta(OutingDelta { coin: f.coin, xp: f_xp, levels, items: Vec::new(), stacks: Vec::new(), potions_used: potions.clone(), waystone, plundered: plundered.clone() });
+                    let delta = haul.clone().into_delta(OutingDelta { coin: f.coin, xp: f_xp, levels, items: Vec::new(), stacks: Vec::new(), potions_used: potions.clone(), waystone, plundered: plundered.clone(), gather: [0; 3] });
                     let id = ((f.ticket as u128) << 64) | f.seq as u128 | (attempt << 40);
                     let m = Meta::new(id, 0, now_ms());
                     match self.store.apply_outing(m, hero, delta) {
@@ -1182,7 +1183,8 @@ impl Gateway {
             RewardKind::Tide { field, level } => Source::TideCache { field, level },
             RewardKind::Boss { boss, level } => Source::BossChest { boss, level, first_kill: self.first_kills.lock().unwrap().first(hero, boss) },
             RewardKind::World { level, top } => Source::WorldChest { level, top },
-            RewardKind::Gather { field, level, node } => Source::Gather { field, level, node },
+            // Her level in the node's gathering skill grows the yield (rules 6, gathering).
+            RewardKind::Gather { field, level, node } => Source::Gather { field, level, node, skill: realm_core::tables::gather_level(self.gather_xp(hero, node)) },
             // A vault chest is the Archlich's chest (rolls from RARE, its card and trophy rolls), once for every two
             // of the chest's rolls (`chest_rolls`: two and one more per seal).
             RewardKind::Vault { level, .. } => Source::BossChest { boss: realm_core::tables::B_ARCHLICH, level, first_kill: self.first_kills.lock().unwrap().first(hero, realm_core::tables::B_ARCHLICH) },
@@ -1210,8 +1212,12 @@ impl Gateway {
             f.kept = true;
             now.push(f);
         }
+        let n = tl.n;
         drop(loot);
         let d = deliver(&*self.store, Meta::new(id, 0, now_ms()), hero, &now);
+        if let RewardKind::Gather { level, node, .. } = kind {
+            self.gather_learn(ticket, hero, n, node, level);
+        }
         // The chest's coin is banked for her ticket like a flush's: her Outing pushes (now, and the last one) count
         // it, or the coin in her bag is more than she was ever told (the station's `hero 126: store 210708, reported
         // 210087`, with no bot error).
@@ -1230,6 +1236,35 @@ impl Gateway {
             }
         }
         Some(d)
+    }
+
+    /// Her gathering XP in skill `node` (0 MINING, 1 HARVESTING, 2 HERBLORE), 0 when she cannot be read.
+    fn gather_xp(&self, hero: i64, node: u8) -> u64 {
+        self.store.hero(hero).ok().flatten().map_or(0, |h| h.progress.gather[node as usize % 3])
+    }
+
+    /// A gather's XP in its skill, saved at once (an outing that carries only it); a new level is told to her.
+    fn gather_learn(&self, ticket: u64, hero: i64, n: u32, node: u8, level: u8) {
+        use realm_core::tables::{GATHER_XP_BASE, gather_level};
+        let skill = node as usize % 3;
+        let before = self.gather_xp(hero, node);
+        let mut gather = [0u64; 3];
+        gather[skill] = GATHER_XP_BASE + level as u64;
+        let id = ((ticket as u128) << 64) | 0x4000_0000u128 | n as u128;
+        if let Err(e) = self.store.apply_outing(Meta::new(id, 0, now_ms()), hero, OutingDelta { gather, ..OutingDelta::default() }) {
+            eprintln!("realm-gateway: gathering XP of hero {hero} not kept: {e}");
+            return;
+        }
+        let (was, now) = (gather_level(before), gather_level(before + gather[skill]));
+        if now > was {
+            let tx = match self.locs.lock().unwrap().get(&hero) {
+                Some(Loc::Field { ticket: t, out }) if *t == ticket => Some(out.clone()),
+                _ => None,
+            };
+            if let Some(tx) = tx {
+                let _ = tx.send(resp_frame(0, &Resp::WorldPush(crate::world::wire::WResp::Skill { skill: skill as u8, level: now })));
+            }
+        }
     }
 
     /// Is this hero in a town or a field right now?

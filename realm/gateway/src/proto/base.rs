@@ -81,6 +81,8 @@ pub struct HeroInfo {
     pub waystones: [i32; 6],
     /// `Progress::picks` (job K1).
     pub picks: u8,
+    /// `Progress::gather`: MINING, HARVESTING and HERBLORE XP (rules 6, gathering).
+    pub gather: [u64; 3],
     pub self_found: bool,
     pub deleted: bool,
 }
@@ -108,6 +110,9 @@ impl HeroInfo {
             put_u32(w, s as u32);
         }
         w.push(self.picks);
+        for g in self.gather {
+            put_u64(w, g);
+        }
     }
 
     pub fn read(r: &mut Rd) -> Option<HeroInfo> {
@@ -128,7 +133,8 @@ impl HeroInfo {
             *s = r.u32()? as i32;
         }
         let picks = r.u8()?;
-        Some(HeroInfo { id, name, race, class, look, job, class_level, class_xp, unspent, stats, deck, belt, waystones, picks, self_found, deleted })
+        let gather = [r.u64()?, r.u64()?, r.u64()?];
+        Some(HeroInfo { id, name, race, class, look, job, class_level, class_xp, unspent, stats, deck, belt, waystones, picks, gather, self_found, deleted })
     }
 }
 
@@ -661,7 +667,7 @@ pub(super) fn examples() -> (Vec<Req>, Vec<Resp>) {
         Req::Buy { hero: 4, kind: 100, n: 3 },
         Req::Sell { hero: 4, item: 9 },
     ];
-    let hero = HeroInfo { id: 3, name: "Mira".into(), race: 1, class: 2, look: 9, job: 0, class_level: 12, class_xp: 6000, unspent: 2, stats: [1, 2, 3, 4, 0, 0], deck: vec![0, 1], belt: [100, 0, 105], waystones: [-1, 2, -1, -1, -1, -1], picks: 2, self_found: false, deleted: false };
+    let hero = HeroInfo { id: 3, name: "Mira".into(), race: 1, class: 2, look: 9, job: 0, class_level: 12, class_xp: 6000, unspent: 2, stats: [1, 2, 3, 4, 0, 0], deck: vec![0, 1], belt: [100, 0, 105], waystones: [-1, 2, -1, -1, -1, -1], picks: 2, gather: [0, 140, 9_000], self_found: false, deleted: false };
     let inv = Inventory {
         items: vec![ItemInfo { id: 5, base: 2, gear_slot: 1, level: 10, rarity: 2, lines: vec![(0, 3), (2, 1)], sockets: 1, kind: 1, tab: 0, slot: 4, plus: 2, socketed: vec![2011] }],
         stacks: vec![(1, 1, 500), (3, 100, 4)],

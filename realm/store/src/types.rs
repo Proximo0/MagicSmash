@@ -34,6 +34,8 @@ pub mod limits {
 	pub const LETTERS_PER_HERO: i64 = 50;
 	pub const PARCEL_PRICE_MAX: u64 = 1_000_000_000_000;
 	pub const MAX_LEVEL: u16 = 60;
+	/// The most gathering XP a skill can hold (well past level 99).
+	pub const GATHER_XP_MAX: u64 = 100_000_000;
 	pub const DECK_SIZE: usize = 20;
 	pub const DECK_CARDS: u16 = 30;
 	pub const NOVICE_CARDS: u16 = 12;
@@ -359,6 +361,9 @@ pub struct Progress {
 	pub waystones: [i32; 6],
 	/// The skills she picked for her two slots (bit 0 the first slot's second choice, bit 1 the second's; job K1).
 	pub picks: u8,
+	/// Gathering XP in MINING, HARVESTING and HERBLORE (rules 6, gathering). Raised only by outings
+	/// (`OutingDelta::gather`); `HeroSave` leaves it as it is.
+	pub gather: [u64; 3],
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -393,6 +398,8 @@ pub struct OutingDelta {
 	/// Job R3b: banked coin she took from other heroes' hauls (victim, coin), banked as theirs: a CREDIT minted for
 	/// the victim and a TRANSFER to her bag, so the victim's trace and clawback reach it. Not part of `coin`.
 	pub plundered: Vec<(HeroId, u64)>,
+	/// Gathering XP earned in MINING, HARVESTING and HERBLORE.
+	pub gather: [u64; 3],
 }
 
 /// One side of a trade: items and stacks leaving this hero's bag for the other's.

@@ -231,6 +231,7 @@ fn generate(seed: u64, idx: u64, w: &World, now: Millis, plunder: bool) -> Cmd {
 					potions_used: if r.chance(60) { potions } else { vec![] },
 					waystone: if r.chance(30) { Some((r.below(6) as u8, r.below(8) as i32)) } else { None },
 					plundered: Vec::new(),
+					gather: [0; 3],
 				},
 			};
 			// Drawn after everything else, so the stream without plunders is unchanged.

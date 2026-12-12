@@ -24,6 +24,7 @@ const WR_MOVED: u8 = 4;
 const WR_NEWS: u8 = 5;
 const WR_TRIAL: u8 = 6;
 const WR_FEAT: u8 = 7;
+const WR_SKILL: u8 = 8;
 
 /// `WResp::News` kinds.
 pub const NEWS_FIELD_BOSS: u8 = 1;
@@ -79,6 +80,8 @@ pub enum WResp {
     /// Told to the realm: a feat in a field (`kind` the REWARD that paid it: `R_NAMED_RARE`, `R_RITE`, `R_CAMP`),
     /// led by the hero `name`, with `heroes` sharing it in all.
     Feat { kind: u8, field: u8, heroes: u16, name: String },
+    /// Her gathering skill (0 MINING, 1 HARVESTING, 2 HERBLORE) reached `level` (to her alone).
+    Skill { skill: u8, level: u8 },
 }
 
 impl WReq {
@@ -201,6 +204,10 @@ impl WResp {
                 put_u16(w, *heroes);
                 put_str(w, name);
             }
+            WResp::Skill { skill, level } => {
+                w.push(WR_SKILL);
+                w.extend_from_slice(&[*skill, *level]);
+            }
         }
     }
 
@@ -223,6 +230,7 @@ impl WResp {
             WR_NEWS => WResp::News { kind: r.u8()?, field: r.u8()?, boss: r.u8()?, in_ticks: r.u32()? },
             WR_TRIAL => WResp::Trial { hero: r.u64()? as i64, level: r.u16()?, passed: r.flag()?, job: r.u8()?, job_level: r.u16()?, job_price: r.u64()? },
             WR_FEAT => WResp::Feat { kind: r.u8()?, field: r.u8()?, heroes: r.u16()?, name: read_str(r)? },
+            WR_SKILL => WResp::Skill { skill: r.u8()?, level: r.u8()? },
             _ => return None,
         })
     }
@@ -266,6 +274,7 @@ mod tests {
             WResp::News { kind: NEWS_WORLD_BOSS, field: 5, boss: 7, in_ticks: 36_000 },
             WResp::Trial { hero: 3, level: 10, passed: true, job: 15, job_level: 40, job_price: 1_447_133 },
             WResp::Feat { kind: 8, field: 2, heroes: 3, name: "Vesper".into() },
+            WResp::Skill { skill: 2, level: 14 },
         ];
         for p in resps {
             let mut w = Vec::new();

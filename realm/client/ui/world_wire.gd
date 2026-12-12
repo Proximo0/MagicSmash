@@ -25,6 +25,8 @@ const K_FEAT := 7
 const FEAT_RARE := 7
 const FEAT_RITE := 8
 const FEAT_CAMP := 9
+## A gathering skill reached a new level (skill 0 mining, 1 harvesting, 2 herblore).
+const K_SKILL := 8
 
 
 static func board() -> Array:
@@ -103,6 +105,9 @@ static func decode_body(b: StreamPeerBuffer, d: Dictionary) -> void:
 			d["field"] = b.get_u8()
 			d["heroes"] = b.get_u16()
 			d["name"] = GwWire.get_str(b)
+		K_SKILL:
+			d["skill"] = b.get_u8()
+			d["level"] = b.get_u8()
 		K_TRIAL:
 			d["hero"] = b.get_64()
 			d["level"] = b.get_u16()
