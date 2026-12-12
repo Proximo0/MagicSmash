@@ -139,6 +139,9 @@ var _last_cd: PackedInt32Array = PackedInt32Array([0, 0, 0])
 var _last_alive: bool = true
 var _was_tide: bool = false
 var _was_boss: bool = false
+## The named rares she has seen while they are up (by name), and how near one must come to be "seen" (px).
+var _rares_seen: Dictionary = {}
+const RARE_SPOT_PX: float = 520.0
 var _boss_low: bool = false
 var _told_portal: bool = false
 var _hero_key: int = -1
@@ -200,7 +203,7 @@ func _ready() -> void:
 		Sfx.inst.silent = true
 	if _mute and Music.inst != null:
 		Music.inst.silent = true
-	Music.play("field")
+	Music.play(Music.field_track(int(link.world().get("field", 0))))
 	add_child(_sound)
 	_build_hud()
 	if embedded:
@@ -486,10 +489,24 @@ func _world_sounds() -> void:
 		_sound.hook("boss_down")
 	_was_boss = not boss.is_empty()
 	# The surge: a tide or a boss takes the field's music over, and gives it back when it is gone.
-	Music.play("boss" if tide or _was_boss else "field")
+	Music.play("boss" if tide or _was_boss else Music.field_track(int(_world_info.get("field", 0))))
 	if not _told_portal and _hero_ready:
 		_told_portal = true
 		_sound.hook("portal")
+	# A named rare's stab the first time it comes within RARE_SPOT_PX of her (once a rare, while it is up).
+	var rares: PackedFloat32Array = _world_info.get("rares", PackedFloat32Array())
+	var names: PackedStringArray = _world_info.get("rare_names", PackedStringArray())
+	var up: Dictionary = {}
+	var me: Vector2 = _hero_at(_now())
+	for k in range(0, rares.size() - 6, 7):
+		var key: String = names[k / 7] if k / 7 < names.size() else str(k)
+		up[key] = true
+		if not _rares_seen.has(key) and _hero_ready and me.distance_to(Vector2(rares[k], rares[k + 1])) <= RARE_SPOT_PX:
+			_rares_seen[key] = true
+			_sound.hook("rare_spot")
+	for key in _rares_seen.keys():
+		if not up.has(key):
+			_rares_seen.erase(key)
 
 
 ## The rectangle the worker should build draw buffers for: the screen around the hero and a margin.

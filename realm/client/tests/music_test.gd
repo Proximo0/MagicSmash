@@ -1,6 +1,6 @@
 extends SceneTree
 ## The soundtrack in the real tree (the MusicBus autoload, audio/music.gd), with no server: every track is asked
-## for in the order a player meets them (title, town, field, boss, back to the field), the crossfade is left to
+## for in the order a player meets them (title, town, three fields' own, boss, back to a field), the crossfade is left to
 ## finish each time, the death sting plays over the last, and the music's volume at 0 stops every player.
 ##   godot --headless --path realm/client -s res://tests/music_test.gd
 ## Prints one line: MUSIC_TEST ok checks=N, or MUSIC_TEST failed and the failed checks.
@@ -27,7 +27,7 @@ func _initialize() -> void:
 	_check(m != null and m.is_inside_tree(), "the MusicBus autoload is there")
 	if m != null:
 		ShellSettings.music = 0.6
-		for track in ["title", "town", "field", "boss", "field"]:
+		for track in ["title", "town", "field", "field_2", "field_5", "boss", Music.field_track(3)]:
 			Music.play(track)
 			await _wait(Music.FADE_S + 0.3)
 			var live: AudioStreamPlayer = m._players[m._live]

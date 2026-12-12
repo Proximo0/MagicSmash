@@ -5,7 +5,7 @@ extends Node
 ## on top, so ten thousand monsters dying are a few thumps. Kills sound only near the listener (the hero).
 ## Hooks: hit (own health fell), kill, bigkill, skill, ult, melee, level, down, ally_down, raise, potion, bank,
 ## pick, draw, tide, boss, boss_down, portal, bad, chest_wake, chest_open, rite_post, rite_begin, rite_won,
-## rite_failed.
+## rite_failed, rare_spot (a named rare first comes into sight).
 
 ## Each hook: the Sfx group it plays, least gap s.
 const HOOKS: Dictionary = {
@@ -28,11 +28,12 @@ const HOOKS: Dictionary = {
 	"boss_down": ["boss_death", 1.0],
 	"portal": ["portal", 1.0],
 	"bad": ["ui_error", 0.2],
-	"chest_wake": ["portal", 1.0],
-	"chest_open": ["gold", 1.0],
-	"rite_post": ["bell", 1.0],
-	"rite_begin": ["horn", 1.0],
-	"rite_won": ["level_up", 1.0],
+	"chest_wake": ["curse_wake", 1.0],
+	"chest_open": ["chest", 1.0],
+	"rite_post": ["rite_toll", 1.0],
+	"rite_begin": ["rite_chant", 1.0],
+	"rite_won": ["rite_won", 1.0],
+	"rare_spot": ["rare_spot", 2.0],
 	"rite_failed": ["ui_error", 1.0],
 }
 ## Chests and rites sound only this near the listener (px).
