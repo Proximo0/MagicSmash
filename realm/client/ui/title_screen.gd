@@ -29,6 +29,7 @@ func paint() -> void:
 	UiKit.glow(self, Rect2(380, 410, 200, 40), time)
 	button("settings", Rect2(380, 458, 96, 32), "SETTINGS", true, false, 13)
 	button("quit", Rect2(484, 458, 96, 32), "QUIT", true, false, 13)
+	button("credits", Rect2(UiKit.W - 196, UiKit.H - 36, 186, 26), "CREDITS AND LICENCES", true, false, 11)
 
 
 func on_press(id: String) -> void:
@@ -37,6 +38,8 @@ func on_press(id: String) -> void:
 			shell.show_base(LoginScreen.new(), "login")
 		"settings":
 			shell.open_panel(SettingsPanel.new())
+		"credits":
+			shell.open_panel(CreditsPanel.new())
 		"quit":
 			get_tree().quit()
 

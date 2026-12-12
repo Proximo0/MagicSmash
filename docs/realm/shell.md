@@ -81,6 +81,10 @@ untouched (`Main` decides).
   interact, potions 4 5 6, card picks Z X C V, sheet H, bag I; the arrows always walk), volume (0 to 1 in steps of
   0.05, the master bus), window size (960x540 to 1920x1080) or fullscreen. A key given to a second action swaps, so two
   never share. `realm_client.gd` reads its keys from here (the potions and picks too) and the town does.
+- **Credits and licences** (`CreditsPanel`, the title's bottom-right button): who made the game, Godot's licence and
+  its third-party parts read from the running engine (`Engine.get_license_text`, `get_copyright_info`,
+  `get_license_info`), the Rust crates in the native module (`RUST_PARTS`; update it when `realm/godot`'s
+  dependencies change: `cargo tree -e normal`), and each font's licence file from `ui/fonts/*.txt` in full.
 
 ## The stations (what each calls)
 
