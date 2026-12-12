@@ -175,6 +175,7 @@ func _unit() -> void:
 	_check(Shell.bounty_said(bm) == "BOUNTY DONE: BREAK A CAMP  +450 COIN  +1,200 XP", "a bounty done is told with its pay")
 	_check(WorldWire.BOUNTY_JOBS.size() == 8, "eight bounty jobs, as the gateway's")
 	_check(PlacesPanel.words_kind("go:4:0", 0) == HomeMap.YARD and PlacesPanel.words_kind("", HomeMap.TAVERN) == HomeMap.TAVERN and PlacesPanel.WORDS.size() == 7, "the places list tells what each place holds")
+	_check(OS.get_user_data_dir().ends_with("horde-and-hearth"), "saves and settings go to the game's own folder: " + OS.get_user_data_dir())
 	_check(TownPaths.counts() == Vector2i(16, TownMap.STATIONS.size()), "the plaza has its rune ring and a path to every station")
 	_check(GameNames.commas(1234567) == "1,234,567" and GameNames.commas(12) == "12", "thousands are grouped")
 	_check(GameNames.gather_level(0) == 1 and GameNames.gather_level(99) == 1 and GameNames.gather_level(100) == 2 and GameNames.gather_level(260) == 3 and GameNames.gather_level(1 << 40) == 99 and GameNames.skill_line(0, 5).begins_with("MINING LEVEL 5"), "gathering levels follow core's curve")
