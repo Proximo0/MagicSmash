@@ -46,6 +46,8 @@ const RITE_WORDS: Array[String] = ["A RITE IS POSTED", "THE RITE BEGINS", "THE R
 ## How long a one-tick swing, ring or bolt stays on screen (s).
 const LIFE_S: float = 0.22
 const TEXT_LIFE_S: float = 1.1
+const LEVEL_LIFE_S: float = 1.6
+const LEVEL_COL: Color = Color(1.0, 0.84, 0.36)
 ## How long a damage number floats (s), and its colour by the monster's rank: common, elite, champion, boss.
 const DMG_LIFE_S: float = 0.6
 const DMG_COL: Array[Color] = [Color(0.95, 0.92, 0.85), Color(1.0, 0.82, 0.3), Color(0.85, 0.55, 1.0), Color(1.0, 0.55, 0.2)]
@@ -199,6 +201,15 @@ func damage(rows: PackedInt32Array) -> void:
 		var drift: float = float((rows[o] * 7 + rows[o + 1] * 13) % 9 - 4)
 		_add({"k": 22, "x": float(rows[o]), "y": float(rows[o + 1]), "a": drift, "b": 0.0, "c": str(rows[o + 2]), "d": col,
 			"t": now, "life": DMG_LIFE_S * (1.3 if kill else 1.0)})
+
+
+## Her class level went up: a pillar of gold light over her, sparks rising round it, a wide ring and the new level
+## in words (drawn by kind 23 and the word kind 21). The client calls it when her level grows (realm_client).
+func level_up(p: Vector2, level: int) -> void:
+	var now: float = Time.get_ticks_msec() / 1000.0
+	_add({"k": 23, "x": p.x, "y": p.y, "a": 0.0, "b": 0.0, "c": 0.0, "d": 0.0, "t": now, "life": LEVEL_LIFE_S})
+	_add({"k": FX_RING, "x": p.x, "y": p.y, "a": 140.0, "b": -4.0, "c": 0.0, "d": 0.0, "t": now, "life": 0.8})
+	_add({"k": 21, "x": p.x, "y": p.y - 34.0, "a": 0.0, "b": 0.0, "c": "LEVEL %d" % level, "d": Color(1.0, 0.86, 0.36), "t": now, "life": TEXT_LIFE_S * 2.2})
 
 
 func _add(d: Dictionary) -> void:
@@ -373,6 +384,17 @@ func _draw_item(it: Dictionary, f: float, w: float) -> void:
 				var d: float = (6.0 + 8.0 * fmod(seed_v + s * 3.1, 3.0)) * (1.0 - fade * fade)
 				var q: Vector2 = p + Vector2(cos(a2) * d, sin(a2) * d * 0.7 + 10.0 * f * f - 6.0)
 				draw_rect(Rect2(q - Vector2.ONE, Vector2(2, 2)), Color(col3.r, col3.g, col3.b, fade))
+		23:
+			# The level's pillar: a column of light that flares and narrows, sparks spiralling up it.
+			var wcol: float = 22.0 * (1.0 - f) + 4.0
+			var hcol: float = 90.0 * minf(f * 4.0, 1.0)
+			draw_rect(Rect2(p + Vector2(-wcol / 2.0, -hcol), Vector2(wcol, hcol)), Color(LEVEL_COL.r, LEVEL_COL.g, LEVEL_COL.b, 0.32 * fade))
+			draw_rect(Rect2(p + Vector2(-wcol / 6.0, -hcol), Vector2(wcol / 3.0, hcol)), Color(1.0, 0.97, 0.8, 0.6 * fade))
+			for s in 10:
+				var a3: float = float(s) * 0.628 + f * 9.0
+				var up: float = fmod(f * 1.6 + float(s) * 0.1, 1.0)
+				var q2: Vector2 = p + Vector2(cos(a3) * (10.0 + 4.0 * sin(float(s))), -up * 80.0 + sin(a3) * 3.0)
+				draw_rect(Rect2(q2.round(), Vector2(2, 2)), Color(LEVEL_COL.r, LEVEL_COL.g, LEVEL_COL.b, fade * (1.0 - up)))
 		21:
 			var rise: float = 18.0 * f
 			var col4: Color = it["d"]

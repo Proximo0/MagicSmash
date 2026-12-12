@@ -8,7 +8,7 @@ extends Node2D
 ## a slow tick never stalls a frame. The field's pieces are in field/: FieldArt (pictures by file name, with
 ## stand-ins), FieldHud, FieldFx (skills and effects), FieldWorld, FieldSound.
 ## godot --path realm/client -- [--server=127.0.0.1:7777] [--class=0..4] [--race=0..3] [--zoom=N] [--bot]
-##   [--window=1440x810] [--shots=DIR --secs=N [--zooms=1,2,4]] [--debug=0|1] [--mute] [--air=0] [--mini=0] [--fake=tide,boss,rite,camp,gather,enter,fall,bounty]
+##   [--window=1440x810] [--shots=DIR --secs=N [--zooms=1,2,4]] [--debug=0|1] [--mute] [--air=0] [--mini=0] [--fake=tide,boss,rite,camp,gather,enter,fall,bounty,levelup]
 ##   [--bars=1|0|all] (monster health bars: the hurt and the ranked near her, none, or every drawn monster (bench))
 ## A scripted run (--shots) plays as the bot, records each zoom (--zooms, by default 1, 2, 4 and --zoom) for
 ## --secs seconds, saves DIR/zoom<N>.png and DIR/stats.json, prints one CLIENT_FRAMES line and quits (exit 1
@@ -100,6 +100,7 @@ var _mute: bool = false
 var _bars: String = "1"
 var _fake: PackedStringArray = PackedStringArray()
 var _fake_rite_at: Vector2 = Vector2.INF
+var _fake_levelled_at: float = 0.0
 
 var _world: Node2D = Node2D.new()
 var _camera: Camera2D = Camera2D.new()
@@ -150,6 +151,8 @@ var _world_info: Dictionary = {}
 var _last_health: int = 0
 var _last_cd: PackedInt32Array = PackedInt32Array([0, 0, 0])
 var _last_alive: bool = true
+## Her class level at the last frame (0 not read yet), for the level-up's light and sound.
+var _last_level: int = 0
 var _was_tide: bool = false
 var _was_boss: bool = false
 ## The named rares she has seen while they are up (by name), and how near one must come to be "seen" (px).
@@ -534,6 +537,15 @@ func _on_frame() -> void:
 			Music.sting("death")
 		_last_alive = alive
 		_last_health = hp
+		var lvl: int = int(_info.get("level", 0))
+		# Screenshots: a level-up every 1.5 s.
+		if _fake.has("levelup") and _last_level > 0 and _now() - _fake_levelled_at > 1.5:
+			_fake_levelled_at = _now()
+			lvl = _last_level + 1
+		if _last_level > 0 and lvl > _last_level:
+			_fx_over.level_up(_hero_at(_now()), lvl)
+			Sfx.play("level_up")
+		_last_level = maxi(lvl, _last_level) if _fake.has("levelup") else lvl
 	if _fake.has("tide") and not _world_info.is_empty():
 		_world_info["tide"] = true
 	if _fake.has("rite") and not _world_info.is_empty() and _hero_ready and (_world_info.get("rite", PackedFloat32Array()) as PackedFloat32Array).is_empty():
