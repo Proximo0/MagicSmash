@@ -124,7 +124,7 @@ server (UDP) -> worker thread (realm/godot/src/worker.rs)          main thread (
 ## Controls
 
 Arrows or WASD move; Space skill 1, E skill 2, R the ultimate (held); F interact (hold 3 s at a waystone); 4 5 6
-potions; Z X C V or a click pick the offered card; 1 2 3 zoom 1 2 4; F3 the numbers; Esc quits. Flags: `--server`,
+potions; Z X C V or a click pick the offered card; 1 2 3 zoom 1 2 4; F3 the numbers; Esc opens the field menu (RESUME, VOLUME, MUSIC, EFFECTS, AMBIENCE bars, FLEE: half the haul lost; `FieldMenu`, the field does not wait). Flags: `--server`,
 `--class=0..4`, `--race=0..3`, `--zoom=N` (to 32), `--bot`, `--window=WxH`, `--debug=0|1`, `--mute`, `--fake=tide,boss`,
 `--shots=DIR --secs=N [--zooms=1,2,4]`. The bot wanders, holds all three skills, picks the first card and drinks
 HEALING DRAUGHT under half health.

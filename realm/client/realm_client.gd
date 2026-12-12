@@ -21,6 +21,8 @@ extends Node2D
 ## `embedded` skips the window and quits: Esc emits `escaped` and the shell decides. `script_move` (0..8) overrides
 ## the keys, for a scripted walk to the gate; -1 leaves them alone. `warn(text)` shows a line on the HUD.
 signal escaped
+## FLEE chosen in the field menu: the shell leaves the field now (half the haul is lost).
+signal fled
 
 const TICK_S: float = 0.05
 ## Screen shake's reach at full trauma (field px) and the seconds full trauma takes to die away.
@@ -117,6 +119,7 @@ var _hero: RealmLayer = RealmLayer.new()
 var _monsters: RealmBatch
 var _players: RealmBatch
 var _hud: FieldHud = FieldHud.new()
+var _menu: FieldMenu = FieldMenu.new()
 var _sound: FieldSound = FieldSound.new()
 var _art: Dictionary = {}
 
@@ -283,6 +286,7 @@ func _build_hud() -> void:
 	_hud.fake_boss = _fake.has("boss")
 	layer.add_child(_hud)
 	layer.add_child(_map)
+	layer.add_child(_menu)
 
 
 func _now() -> float:
@@ -304,6 +308,9 @@ func _screen_px_per_field_px() -> float:
 
 
 func _unhandled_input(e: InputEvent) -> void:
+	if _menu.open:
+		_menu_input(e)
+		return
 	if e is InputEventKey and e.pressed and not e.echo:
 		# Potions and card picks are the settings screen's keys (4 5 6 and Z X C V by default).
 		for i in 3:
@@ -326,13 +333,40 @@ func _unhandled_input(e: InputEvent) -> void:
 				_hud.show_debug = _debug
 				_ground.show_grid = _debug
 			KEY_ESCAPE:
-				_quit(0)
+				_menu.set_open(true)
+				get_viewport().set_input_as_handled()
 	elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 		# The HUD is drawn in the 480 x 270 canvas; the click is in the window.
 		var p: Vector2 = get_viewport().get_final_transform().affine_inverse() * e.position
 		var i: int = _hud.card_at(p)
 		if i >= 0:
 			_pick_latch = _offer_slot(i)
+
+
+## Every key and click is the field menu's while it is open; FLEE leaves.
+func _menu_input(e: InputEvent) -> void:
+	var act: int = FieldMenu.NONE
+	if e is InputEventKey and e.pressed:
+		if e.physical_keycode == KEY_ESCAPE:
+			if not e.echo:
+				_menu.set_open(false)
+		else:
+			act = _menu.key(e.physical_keycode)
+	elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+		act = _menu.click(get_viewport().get_final_transform().affine_inverse() * e.position)
+	elif e is InputEventMouseMotion:
+		_menu.hover(get_viewport().get_final_transform().affine_inverse() * e.position)
+	get_viewport().set_input_as_handled()
+	if act == FieldMenu.FLEE:
+		flee()
+
+
+## Leaves the field now: the shell closes the link (the host keeps half the haul); alone, the client quits.
+func flee() -> void:
+	if embedded:
+		fled.emit()
+		return
+	_quit(0)
 
 
 ## The offer's slot (1..4) of the i-th card drawn (empty slots are skipped when drawing).
@@ -592,6 +626,10 @@ func _read_keys(now: float) -> void:
 		_move = 1 + (int(now / 3.0) * 3) % 8
 		_buttons = BTN_SKILL1 | BTN_SKILL2 | BTN_ULT
 		_bot_choices(now)
+	elif _menu.open:
+		# The field goes on; her own keys belong to the menu.
+		_move = 0
+		_buttons = 0
 	else:
 		var dx: int = int(ShellSettings.held("right")) - int(ShellSettings.held("left"))
 		var dy: int = int(ShellSettings.held("down")) - int(ShellSettings.held("up"))

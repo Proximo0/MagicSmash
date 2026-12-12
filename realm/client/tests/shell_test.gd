@@ -615,16 +615,24 @@ func _run() -> void:
 	if not _field_alive(client, "while idling 20 frames"):
 		return
 	await _shot("21_field")
-	# One Esc press reaches the shell twice (the field client's `escaped` and the shell's key handler): it warns, it
-	# must not leave (25 Nov, the playbot: one Esc lost half the haul).
-	var esc := InputEventKey.new()
-	esc.pressed = true
-	esc.keycode = KEY_ESCAPE
-	esc.physical_keycode = KEY_ESCAPE
-	Input.parse_input_event(esc)
+	# Esc opens the field's own menu and never leaves by itself (25 Nov, the playbot: one Esc lost half the haul).
+	var menu: FieldMenu = client._menu
+	_tap_key(KEY_ESCAPE)
 	await _frames(3)
-	_check(_shell.in_field and _shell.field_client == client, "one Esc in the field warns and does not leave")
-	_shell._esc_at = -100.0
+	_check(_shell.in_field and _shell.field_client == client and menu.open, "Esc in the field opens its menu and does not leave")
+	var music0: float = ShellSettings.music
+	_tap_key(KEY_DOWN)
+	await _frames(1)
+	_tap_key(KEY_DOWN)
+	await _frames(1)
+	_tap_key(KEY_LEFT)
+	await _frames(2)
+	_check(menu.row == 2 and is_equal_approx(ShellSettings.music, clampf(snappedf(music0 - 0.1, 0.05), 0.0, 1.0)), "the menu's MUSIC bar turns the music down")
+	await _shot("21b_field_menu")
+	ShellSettings.music = music0
+	_tap_key(KEY_ESCAPE)
+	await _frames(3)
+	_check(not menu.open and _shell.in_field, "Esc again shuts the menu and she is still in the field")
 	if not _field_alive(client, "during the field shot"):
 		return
 	_check(not _shell.layer.visible, "the shell's screens are hidden in the field")
@@ -996,6 +1004,14 @@ func _duels(mate: Shell, pname: String, mname: String) -> void:
 	await _frames(3)
 	await _shot("40_duel_result")
 	await _press("close")
+
+
+## One key pressed and let go, through the input queue.
+func _tap_key(code: int) -> void:
+	for down in [true, false]:
+		var e: InputEventKey = _key(code)
+		e.pressed = down
+		Input.parse_input_event(e)
 
 
 func _key(code: int) -> InputEventKey:
