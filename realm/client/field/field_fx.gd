@@ -38,6 +38,9 @@ const EV_CHEST: int = 23
 const EV_RITE: int = 24
 ## A camp (`a` index, `b` state: 0 stood, 1 woke, 2 broken), at the camp.
 const EV_CAMP: int = 25
+## A gathering node (`a` index, `b` state: 0 begun, 1 dropped, 2 gathered, 3 grown back, `c` kind), at the node.
+const EV_GATHER: int = 26
+const GATHER_WORDS: Array[String] = ["EMBERS", "%s", "NIGHTSHADE"]
 const RITE_WORDS: Array[String] = ["A RITE IS POSTED", "THE RITE BEGINS", "THE RITE IS WON", "THE RITE FAILS", ""]
 ## How long a one-tick swing, ring or bolt stays on screen (s).
 const LIFE_S: float = 0.22
@@ -86,6 +89,8 @@ var px_scale: float = 1.0
 var rows: PackedFloat32Array = PackedFloat32Array()
 var frame_time: float = 0.0
 var my_id: int = -1
+## The field (0..5), for the name of its own material.
+var field: int = 0
 ## Effects alive, by kind, and their count for the HUD.
 var drawn_items: int = 0
 var _items: Array[Dictionary] = []
@@ -149,6 +154,13 @@ func events(ev: PackedInt32Array) -> void:
 					var broken: bool = ev[o + 3] == 2
 					_add({"k": 21, "x": p.x, "y": p.y - 60.0, "a": 0.0, "b": 0.0, "c": "THE CAMP IS BROKEN" if broken else "THE CAMP WAKES",
 						"d": Color(1.0, 0.72, 0.28) if broken else Color(1.0, 0.45, 0.2), "t": now, "life": TEXT_LIFE_S * 2.0})
+			EV_GATHER:
+				if mine and ev[o + 3] == 2:
+					var what: String = GATHER_WORDS[clampi(ev[o + 4], 0, 2)]
+					if ev[o + 4] == 1:
+						what = what % GameNames.FIELD_MATERIALS[clampi(field, 0, 5)]
+					_add({"k": 21, "x": p.x, "y": p.y - 34.0, "a": 0.0, "b": 0.0, "c": "+ " + what, "d": Color(1.0, 0.8, 0.35), "t": now, "life": TEXT_LIFE_S * 1.5})
+					_add({"k": FX_RING, "x": p.x, "y": p.y - 8.0, "a": 40.0, "b": -2.0, "c": 0.0, "d": 0.0, "t": now, "life": 0.4})
 			EV_DOWN:
 				_add({"k": 21, "x": p.x, "y": p.y - 14.0, "a": 0.0, "b": 0.0, "c": "DOWN", "d": Color(1.0, 0.35, 0.3), "t": now, "life": TEXT_LIFE_S})
 			EV_RAISE:

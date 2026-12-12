@@ -14,6 +14,7 @@ pub mod bots;
 mod combat;
 mod deck;
 mod events;
+mod gather;
 mod flow;
 pub mod gates;
 mod geo;
@@ -46,6 +47,7 @@ pub use attack::Hit;
 pub use boss::{Boss, Cast, Mire};
 pub use camp::Camp;
 pub use chest::Chest;
+pub use gather::Node;
 pub use rare::{RARE_UP, rare_name};
 pub use rite::Rite;
 pub use geo::{in_beam, near_segment};
@@ -479,6 +481,7 @@ impl Field {
         self.rares_step();
         self.rite_step();
         self.camps_step();
+        self.nodes_step();
         if self.pvp.yard {
             self.duel_end_check();
         }

@@ -383,6 +383,16 @@ func _hud() -> void:
 	_check(RealmLink.card_name(1) == "STRENGTH" and RealmLink.potion_name(0) == "HEALING DRAUGHT", "names come from the core's tables")
 	_check(String(RealmLink.skill_info(1)["name"]) == "PROVOKE" and RealmLink.class_name(5) == "PALADIN", "skill and class names")
 	hud.free()
+	# Gathering nodes: the prompt within reach, her work, a spent node's words, nothing out of reach.
+	var nodes := PackedFloat32Array([100, 100, 0, 0, 0.5, 3, 300, 100, 1, 0, 0, -1, 500, 100, 2, 1, 0, -1])
+	var p: Dictionary = FieldNodes.prompt(nodes, 2, Vector2(110, 100), "F", 3)
+	_check(String(p.get("line", "")) == "HOLD F  MINE THE EMBER VEIN" and is_equal_approx(float(p["work"]), 0.5), "a vein's prompt and her work: %s" % p)
+	p = FieldNodes.prompt(nodes, 2, Vector2(300, 120), "F", 3)
+	_check(String(p.get("line", "")) == "HOLD F  GATHER BOG IRON" and float(p["work"]) < 0.0, "a seam is named by its field: %s" % p)
+	p = FieldNodes.prompt(nodes, 2, Vector2(500, 100), "F", 3)
+	_check(String(p.get("line", "")) == "THE NIGHTSHADE IS PICKED  IT GROWS BACK", "a spent node's words: %s" % p)
+	_check(FieldNodes.prompt(nodes, 2, Vector2(200, 100), "F", 3).is_empty(), "no prompt out of reach")
+	_check(FieldNodes.prompt(nodes, 2, Vector2(100, 100), "F", 4)["work"] < 0.0, "another hero's work is not hers")
 
 
 func _input() -> void:

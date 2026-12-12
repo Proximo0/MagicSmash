@@ -112,6 +112,8 @@ pub const R_NAMED_RARE: u8 = 7;
 pub const R_RITE: u8 = 8;
 /// A camp broken (its captain slain): its chest, rolled as a tide cache of its field at the captain's level.
 pub const R_CAMP: u8 = 9;
+/// A node gathered (rules 6, gathering): `seals` is its kind; the gateway rolls embers, the field's material or nightshade.
+pub const R_GATHER: u8 = 10;
 /// Coin at power level 1 (it grows `POWER_PCT_PER_LEVEL` a level of the field's top level).
 pub const COIN_TIDE_CACHE: u32 = 150;
 pub const COIN_BOSS_CHEST: u32 = 800;

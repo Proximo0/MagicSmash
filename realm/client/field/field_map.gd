@@ -2,7 +2,7 @@ class_name FieldMap
 extends Control
 ## The field map (M, rebindable), drawn over the field in the 480 x 270 canvas while it is open: the terrain
 ## (`RealmLink.terrain_map`, a cell a pixel), the heart's two rings, the gate, the seven waystones (the one she banked
-## at bright), the six altars, the shrines, the cursed chests (violet shut, red waking, grey spent), the rite (a pulsing red ring), standing camps (orange tents), the named rares
+## at bright), the six altars, the shrines, the cursed chests (violet shut, red waking, grey spent), the rite (a pulsing red ring), standing camps (orange tents), ready gathering nodes (small squares), the named rares
 ## up now and where she stands. The field goes on under it: it is a glance, not a pause.
 
 const W: float = 480.0
@@ -19,6 +19,8 @@ const ALTAR_COL: Color = Color(0.9, 0.55, 0.25)
 const SHRINE_COL: Color = Color(0.95, 0.85, 0.5)
 const RITE_COL: Color = Color(0.95, 0.15, 0.2)
 const CAMP_COL: Color = Color(1.0, 0.55, 0.18)
+## Ready gathering nodes: ember vein, seam, nightshade.
+const NODE_COLS: Array[Color] = [Color(1.0, 0.42, 0.12), Color(0.78, 0.7, 0.55), Color(0.62, 0.32, 0.85)]
 const CHEST_COLS: Array[Color] = [Color(0.75, 0.3, 0.95), Color(0.95, 0.2, 0.25), Color(0.45, 0.42, 0.48)]
 const HERO_COL: Color = Color(1.0, 0.92, 0.35)
 const RARE_COL: Color = Color(1.0, 0.45, 0.15)
@@ -108,6 +110,11 @@ func _draw() -> void:
 		var cp: Vector2 = at(Vector2(camps[k], camps[k + 1]))
 		draw_colored_polygon(PackedVector2Array([cp + Vector2(-4, 3), cp + Vector2(0, -4), cp + Vector2(4, 3)]), CAMP_COL)
 		draw_polyline(PackedVector2Array([cp + Vector2(-4, 3), cp + Vector2(0, -4), cp + Vector2(4, 3), cp + Vector2(-4, 3)]), Color(0, 0, 0, 0.8), 1.0)
+	var nodes: PackedFloat32Array = world.get("nodes", PackedFloat32Array())
+	for k in range(0, nodes.size() - 5, 6):
+		if int(nodes[k + 3]) == 0:
+			var np: Vector2 = at(Vector2(nodes[k], nodes[k + 1])).round()
+			draw_rect(Rect2(np - Vector2(1, 1), Vector2(3, 3)), NODE_COLS[clampi(int(nodes[k + 2]), 0, 2)])
 	var rite: PackedFloat32Array = world.get("rite", PackedFloat32Array())
 	if rite.size() >= 6:
 		var tp: Vector2 = at(Vector2(rite[0], rite[1]))
@@ -125,7 +132,8 @@ func _draw() -> void:
 	var field: int = int(world.get("field", 0))
 	_txt(Vector2(lx, ly), GameNames.FIELDS[field] if field >= 0 and field < GameNames.FIELDS.size() else "THE FIELD", TEXT)
 	var rows: Array = [["YOU", HERO_COL], ["WAYSTONE", WAY_COL], ["SHRINE", SHRINE_COL], ["ALTAR", ALTAR_COL],
-		["CURSED CHEST", CHEST_COLS[0]], ["  WAKING", CHEST_COLS[1]], ["  SPENT", CHEST_COLS[2]], ["NAMED RARE", RARE_COL], ["RITE", RITE_COL], ["CAMP", CAMP_COL]]
+		["CURSED CHEST", CHEST_COLS[0]], ["  WAKING", CHEST_COLS[1]], ["  SPENT", CHEST_COLS[2]], ["NAMED RARE", RARE_COL], ["RITE", RITE_COL], ["CAMP", CAMP_COL],
+		["EMBER VEIN", NODE_COLS[0]], ["SEAM", NODE_COLS[1]], ["NIGHTSHADE", NODE_COLS[2]]]
 	for j in rows.size():
 		var y: float = ly + 20.0 + j * 14.0
 		draw_rect(Rect2(lx, y + 2, 5, 5), rows[j][1])

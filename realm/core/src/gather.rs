@@ -1,0 +1,135 @@
+//! Gathering (rules 6, gathering): ember veins, seams of the field's own material and patches of nightshade, placed from the
+//! seed on the finished map in every field. An up hero holding interact within `GATHER_PX` of a ready node works it;
+//! after the node's time she gathers it (a REWARD of `R_GATHER`, `seals` = the node's kind, for her alone) and it
+//! runs out, growing back after its own time. Letting go, walking off or falling loses the work done.
+//!
+//! The nodes draw nothing from the field's rng: placing uses the seed's own stream, so a field's fight is the same
+//! with them or without.
+
+use crate::events::Event;
+use crate::tables::*;
+use crate::terrain::{Terrain, level_at, ring_of};
+use crate::util::{d2, isqrt, rng_next};
+use crate::{CELL_SHIFT, FIELD, Field, IN_INTERACT, SUB};
+
+/// A node's state (`NODE_READY`, `NODE_SPENT`), ticks left to grow back, the work done on it and by whom
+/// (`u16::MAX` none). `held` is only true inside a tick (set by the hero's input, cleared by the step).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Node {
+    pub state: u8,
+    pub left: u32,
+    pub work: u32,
+    pub by: u16,
+    pub held: bool,
+}
+
+impl Node {
+    pub const fn ready() -> Node {
+        Node { state: NODE_READY, left: 0, work: 0, by: u16::MAX, held: false }
+    }
+}
+
+/// Where the nodes lie: `NODE_RINGS[k]` with kind `NODE_KINDS[k]`, a random open cell of its ring (its eight
+/// neighbours open, not quiet) `NODE_APART_PX` from the sites, the quiet zones, the chests, the camps and the nodes
+/// before it. One with no room in `NODE_TRIES` tries is left out.
+pub(crate) fn place_nodes(t: &Terrain, seed: u64) -> Vec<(i32, i32, u8)> {
+    let mut rng = seed ^ 0x6A7E_0000_0000_0000 ^ ((t.field as u64) << 40);
+    let mut taken: Vec<(i32, i32)> = vec![t.gate, t.heart];
+    taken.extend_from_slice(&t.waystones);
+    taken.extend_from_slice(&t.altars);
+    taken.extend(t.quiet.iter().map(|z| (z.x, z.y)));
+    taken.extend_from_slice(&t.chests);
+    taken.extend_from_slice(&t.camps);
+    let apart = (NODE_APART_PX * SUB) as i64;
+    let mut out = Vec::new();
+    for (k, &ring) in NODE_RINGS.iter().enumerate() {
+        let (lo, hi) = match ring {
+            RING_HEART => (500, HEART_PX - 150),
+            RING_MIDDLE => (HEART_PX + 200, MIDDLE_PX - 200),
+            _ => (MIDDLE_PX + 200, LEVEL_RIM_PX - 400),
+        };
+        for _ in 0..NODE_TRIES {
+            let r = rng_next(&mut rng);
+            let span = (hi * 2 + 1) as u64;
+            let (dx, dy) = ((r % span) as i32 - hi, ((r >> 24) % span) as i32 - hi);
+            let d = isqrt((dx as i64).pow(2) + (dy as i64).pow(2));
+            if d < lo as i64 || d > hi as i64 {
+                continue;
+            }
+            let (x, y) = (FIELD / 2 + dx * SUB, FIELD / 2 + dy * SUB);
+            let cell = 1 << CELL_SHIFT;
+            let open = (-1..=1).all(|oy| (-1..=1).all(|ox| t.at(x + ox * cell, y + oy * cell) & MONSTER_BLOCK == 0));
+            if open && ring_of(x, y) == ring && !t.quiet(x, y) && taken.iter().all(|&(sx, sy)| d2(x, y, sx, sy) >= apart * apart) {
+                taken.push((x, y));
+                out.push((x, y, NODE_KINDS[k]));
+                break;
+            }
+        }
+    }
+    out
+}
+
+impl Field {
+    /// The nodes: (centre in sub units, kind, state).
+    pub fn nodes(&self) -> impl Iterator<Item = ((i32, i32), u8, Node)> + '_ {
+        self.terrain.nodes.iter().zip(self.realm.nodes.iter()).map(|(&(x, y, k), &n)| ((x, y), k, n))
+    }
+
+    /// An up hero holding interact within `GATHER_PX` of a ready node works it (the first such node; one hero a
+    /// node, the first to start keeps it).
+    pub(crate) fn touch_node(&mut self, i: usize, inp: u16) {
+        if inp & IN_INTERACT == 0 || !self.heroes[i].alive() {
+            return;
+        }
+        let (x, y) = (self.heroes[i].x, self.heroes[i].y);
+        let r = (GATHER_PX * SUB) as i64;
+        let hit = self.terrain.nodes.iter().position(|&(nx, ny, _)| d2(x, y, nx, ny) <= r * r);
+        if let Some(k) = hit
+            && k < NODES
+        {
+            let n = &mut self.realm.nodes[k];
+            if n.state == NODE_READY && (n.by == u16::MAX || n.by == i as u16) {
+                if n.by == u16::MAX {
+                    self.events.push(Event::Gather { index: k as u8, state: GATHER_BEGUN, hero: i as u16 });
+                }
+                n.by = i as u16;
+                n.held = true;
+            }
+        }
+    }
+
+    /// Each tick: worked nodes gain a tick of work (and pay when done), dropped work is lost, spent nodes grow back.
+    pub(crate) fn nodes_step(&mut self) {
+        for k in 0..self.terrain.nodes.len().min(NODES) {
+            let kind = self.terrain.nodes[k].2;
+            let n = self.realm.nodes[k];
+            if n.state == NODE_SPENT {
+                if n.left > 1 {
+                    self.realm.nodes[k].left -= 1;
+                } else {
+                    self.realm.nodes[k] = Node::ready();
+                    self.events.push(Event::Gather { index: k as u8, state: GATHER_GROWN, hero: u16::MAX });
+                }
+                continue;
+            }
+            if n.by == u16::MAX {
+                continue;
+            }
+            if !n.held {
+                self.realm.nodes[k] = Node::ready();
+                self.events.push(Event::Gather { index: k as u8, state: GATHER_DROPPED, hero: n.by });
+                continue;
+            }
+            let work = n.work + 1;
+            if work < NODE_WORK[kind as usize] {
+                self.realm.nodes[k] = Node { work, held: false, ..n };
+                continue;
+            }
+            self.realm.nodes[k] = Node { state: NODE_SPENT, left: NODE_REGROW[kind as usize], work: 0, by: u16::MAX, held: false };
+            let (x, y, _) = self.terrain.nodes[k];
+            let level = level_at(self.field, x, y);
+            self.pay(R_GATHER, self.field, level, kind, vec![(n.by, 1)], 0, 1);
+            self.events.push(Event::Gather { index: k as u8, state: GATHER_DONE, hero: n.by });
+        }
+    }
+}

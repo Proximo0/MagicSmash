@@ -154,6 +154,13 @@ pub enum Event {
         index: u8,
         state: u8,
     },
+    /// Rules 6, gathering: node `index` was begun, dropped or gathered by `hero` (`GATHER_BEGUN`, `GATHER_DROPPED`,
+    /// `GATHER_DONE`; a REWARD of the same tick pays it), or grew back (`GATHER_GROWN`, `hero` is `u16::MAX`).
+    Gather {
+        index: u8,
+        state: u8,
+        hero: u16,
+    },
 }
 
 impl Event {
@@ -186,6 +193,7 @@ impl Event {
             Event::Chest { .. } => 23,
             Event::Rite { .. } => 24,
             Event::Camp { .. } => 25,
+            Event::Gather { .. } => 26,
         }
     }
 }

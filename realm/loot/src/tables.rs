@@ -94,6 +94,13 @@ pub const EMBER_CHAMPION: (u64, u64) = (8, 12);
 pub const EMBER_TIDE: (u64, u64) = (10, 20);
 pub const EMBER_BOSS: (u64, u64) = (30, 50);
 pub const EMBER_WORLD: (u64, u64) = (100, 150);
+/// Gathering (rules 6, gathering): an ember vein's embers (scaled by level) and its rune chance (one in N, with luck); a
+/// seam's pieces of the field's material (scaled); nightshade's potion (the first potion) and its second (one in N).
+pub const EMBER_VEIN: (u64, u64) = (4, 8);
+pub const RUNE_VEIN_ONE_IN: u32 = 25;
+pub const SEAM_FIELD_MATERIAL: u64 = 2;
+pub const HERB_POTION: u32 = 0;
+pub const HERB_SECOND_ONE_IN: u32 = 4;
 /// Embers and field materials grow with the monster's level by this percent a level.
 pub const EMBER_PCT_PER_LEVEL: u32 = 6;
 

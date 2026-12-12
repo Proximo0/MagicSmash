@@ -60,6 +60,8 @@ var near_stone: int = -1
 ## Where the hero stands (px), for the cursed chests' words.
 var hero_at: Vector2 = Vector2.ZERO
 var rite_held: bool = false
+## Her hero id, for the node she works.
+var me: int = -1
 ## Where the offered cards were drawn this frame (Rect2 each), for clicks.
 var card_rects: Array[Rect2] = []
 
@@ -175,6 +177,7 @@ func _draw() -> void:
 	_draw_offer()
 	_draw_banking()
 	_draw_chest()
+	_draw_node()
 	_draw_rite()
 	_draw_mark()
 
@@ -387,6 +390,25 @@ func _draw_chest() -> void:
 			_box(Rect2(roundf(W / 2.0 - ww / 2.0), H / 2.0 + 12, roundf(ww), 18))
 			_ctxt(W / 2.0, H / 2.0 + 16, wake, TEXT)
 			return
+
+
+## A gathering node within reach (rules 6, gathering; FieldNodes.prompt): what holding interact does, and her work
+## done as a gold bar under it while she holds it.
+func _draw_node() -> void:
+	if not bool(hero["alive"]) or near_stone >= 0:
+		return
+	var p: Dictionary = FieldNodes.prompt(world.get("nodes", PackedFloat32Array()), int(world.get("field", 0)), hero_at, _key("interact"), me)
+	if p.is_empty():
+		return
+	var line: String = p["line"]
+	var bw: float = _width(line) + 14.0
+	var box := Rect2(roundf(W / 2.0 - bw / 2.0), H / 2.0 + 12, roundf(bw), 18)
+	_box(box)
+	_ctxt(W / 2.0, H / 2.0 + 16, line, TEXT if float(p["work"]) < 0.0 else FieldNodes.RING)
+	if float(p["work"]) >= 0.0:
+		var bar := Rect2(box.position + Vector2(4, box.size.y + 2), Vector2(box.size.x - 8, 3))
+		draw_rect(bar, Color(0, 0, 0, 0.75))
+		draw_rect(Rect2(bar.position, Vector2(roundf(bar.size.x * clampf(float(p["work"]), 0.0, 1.0)), bar.size.y)), FieldNodes.RING)
 
 
 ## The rite (rules 6, public events; `world.rite`: x, y, state, seconds left, kills, goal). Posted and near: which

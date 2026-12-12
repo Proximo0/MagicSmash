@@ -122,6 +122,8 @@ pub struct Realm {
     pub rite: crate::Rite,
     /// The camps' states (`camp.rs`), by the terrain's camp index.
     pub camps: [crate::Camp; CAMPS],
+    /// The gathering nodes' states (`gather.rs`), by the terrain's node index.
+    pub nodes: [crate::Node; NODES],
 }
 
 impl Realm {
@@ -143,6 +145,7 @@ impl Realm {
             rares: [crate::Chest { state: 0, left: RARE_FIRST }; 3],
             rite: crate::Rite::new(),
             camps: [crate::Camp { state: CAMP_WAITING, left: CAMP_FIRST, captain: 0 }; CAMPS],
+            nodes: [crate::Node::ready(); NODES],
         }
     }
 }

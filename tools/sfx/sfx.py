@@ -452,6 +452,29 @@ def camp_alarm(ctx, v):
     return finish(reverb(drive(out, 1.4), 0.25, 1.2, 0.4), 0.85, 0.08)
 
 
+def pick_strike(ctx, v):
+    """A pick bites stone (gathering): a hard click, a ringing iron head, grit falling after."""
+    n = 0.45
+    click = biquad(ctx.noise(0.03), "hp", 2500, 0.8) * env(int(0.03 * SR), 0.0005, 0.012)
+    ring = metal(ctx, 1450 + 90 * v, 0.35, 0.08, (1.0, 2.31, 3.9)) * 0.45
+    grit = biquad(ctx.noise(0.3), "bp", 4200, 1.2) * env(int(0.3 * SR), 0.03, 0.14) * 0.22
+    body = thump(260, 120, 0.1, 0.03) * 0.5
+    out = np.zeros(int(n * SR))
+    out += at(click, 0, len(out)) + at(ring, 0, len(out)) + at(body, 0, len(out)) + at(grit, 0.04, len(out))
+    return finish(reverb(out, 0.15, 0.6, 0.25), 0.75, 0.02)
+
+
+def rustle(ctx, v):
+    """Leaves pulled and stems snapped (gathering nightshade): a flutter of soft noise and a small crack."""
+    n = 0.5
+    t = tt(n)
+    flut = biquad(ctx.noise(n), "bp", 3000 + 500 * v, 0.9) * (0.55 + 0.45 * np.sin(2 * np.pi * (17 + 4 * v) * t) ** 2)
+    flut *= np.minimum(1, t / 0.05) * np.exp(-6.0 * t)
+    snap = biquad(ctx.noise(0.02), "hp", 1800, 0.7) * env(int(0.02 * SR), 0.0005, 0.006)
+    out = flut * 0.6 + at(snap, 0.18 + 0.04 * v, len(flut)) * 0.8
+    return finish(out, 0.6, 0.03)
+
+
 # name -> (function, variants, seed-independent note)
 SOUNDS = [
     ("hit", hit, 3), ("spell", spell, 2), ("crit", crit, 1), ("hurt", hurt, 2), ("hero_death", hero_death, 1),
@@ -461,6 +484,7 @@ SOUNDS = [
     ("ui_error", ui_error, 1), ("bell", bell, 1), ("chest", chest, 1),
     ("rite_toll", rite_toll, 1), ("rite_chant", rite_chant, 1), ("rite_won", rite_won, 1),
     ("curse_wake", curse_wake, 1), ("rare_spot", rare_spot, 1), ("camp_alarm", camp_alarm, 1),
+    ("pick_strike", pick_strike, 2), ("rustle", rustle, 2),
 ]
 
 

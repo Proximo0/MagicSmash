@@ -1182,6 +1182,7 @@ impl Gateway {
             RewardKind::Tide { field, level } => Source::TideCache { field, level },
             RewardKind::Boss { boss, level } => Source::BossChest { boss, level, first_kill: self.first_kills.lock().unwrap().first(hero, boss) },
             RewardKind::World { level, top } => Source::WorldChest { level, top },
+            RewardKind::Gather { field, level, node } => Source::Gather { field, level, node },
             // A vault chest is the Archlich's chest (rolls from RARE, its card and trophy rolls), once for every two
             // of the chest's rolls (`chest_rolls`: two and one more per seal).
             RewardKind::Vault { level, .. } => Source::BossChest { boss: realm_core::tables::B_ARCHLICH, level, first_kill: self.first_kills.lock().unwrap().first(hero, realm_core::tables::B_ARCHLICH) },
