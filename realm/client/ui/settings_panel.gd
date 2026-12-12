@@ -1,7 +1,7 @@
 class_name SettingsPanel
 extends PanelBase
 ## Settings: the keys (click one, press the new key; the arrows always walk too), the volume, the music, the window
-## (size or fullscreen, v-sync), the field's feel (damage numbers, screen shake). Kept in user://settings.cfg (ShellSettings).
+## (size or fullscreen, v-sync), the field's feel (damage numbers, weather, screen shake). Kept in user://settings.cfg (ShellSettings).
 ## In town it also holds LEAVE TOWN and QUIT.
 
 const COLS: int = 2
@@ -67,9 +67,10 @@ func paint_body(inner: Rect2) -> void:
 	# Feel: damage numbers and screen shake.
 	var fy: float = wy + 32
 	UiKit.text(self, Vector2(x, fy), "FEEL", 14, UiKit.GOLD)
-	button("numbers", Rect2(x + 110, fy - 4, 180, 28), "DAMAGE NUMBERS", true, ShellSettings.numbers, 12)
+	button("numbers", Rect2(x + 110, fy - 4, 100, 28), "NUMBERS", true, ShellSettings.numbers, 12)
+	button("weather", Rect2(x + 216, fy - 4, 100, 28), "WEATHER", true, ShellSettings.weather, 12)
 	for i in SHAKES.size():
-		button("shake:%d" % i, Rect2(x + 300 + i * 90.0, fy - 4, 84, 28), SHAKE_NAMES[i], true, is_equal_approx(ShellSettings.shake, SHAKES[i]), 12)
+		button("shake:%d" % i, Rect2(x + 322 + i * 84.0, fy - 4, 80, 28), SHAKE_NAMES[i], true, is_equal_approx(ShellSettings.shake, SHAKES[i]), 12)
 	# V-sync sits under FULLSCREEN.
 	button("vsync", Rect2(x + 110 + 4 * 116.0, fy - 4, 130, 28), "V-SYNC", true, ShellSettings.vsync, 12)
 	# Leaving.
@@ -104,6 +105,9 @@ func press_body(id: String) -> void:
 		ShellSettings.save_file()
 	elif id.begins_with("shake:"):
 		ShellSettings.shake = SHAKES[clampi(int(id.trim_prefix("shake:")), 0, SHAKES.size() - 1)]
+		ShellSettings.save_file()
+	elif id == "weather":
+		ShellSettings.weather = not ShellSettings.weather
 		ShellSettings.save_file()
 	elif id == "vsync":
 		ShellSettings.vsync = not ShellSettings.vsync

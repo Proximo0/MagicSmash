@@ -43,6 +43,13 @@ func _props() -> void:
 				seen += 1
 				_check(FieldProps.is_clear(a[1], sites), "a prop stands clear of the sites")
 	_check(seen > 20 and seen < 400, "props are sparse (%d)" % seen)
+	var air := FieldAir.new()
+	air.set_field(3)
+	air.step(0.5, Rect2(0, 0, 480, 270), true)
+	_check(FieldAir.FIELDS.size() == 6 and air.field == 3 and float(air.material.get_shader_parameter("motes")) > 0.2, "each field has its own air (the peaks snow)")
+	air.set_field(42)
+	_check(air.field == 42 and air.material.get_shader_parameter("mist_col") == FieldAir.FIELDS[0][0], "an unknown field breathes the road's air")
+	air.free()
 	_check(FieldProps.hash3(1, 2, 3, 4) == FieldProps.hash3(1, 2, 3, 4) and FieldProps.hash3(1, 2, 3, 4) != FieldProps.hash3(2, 2, 3, 4), "prop hash depends on the field")
 	_check(not FieldProps.is_clear(Vector2(1000, 2000), sites), "no prop on the gate")
 

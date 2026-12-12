@@ -34,6 +34,8 @@ static var numbers: bool = true
 static var shake: float = 1.0
 ## The picture waits for the screen's refresh (no tearing, less heat on laptops). Off lets the frame rate run free.
 static var vsync: bool = true
+## The fields' mist, motes and vignette (FieldAir); off for weak graphics chips.
+static var weather: bool = true
 static var loaded: bool = false
 
 
@@ -61,6 +63,7 @@ static func load_file() -> void:
 	numbers = bool(cf.get_value("feel", "numbers", true))
 	shake = clampf(float(cf.get_value("feel", "shake", 1.0)), 0.0, 1.0)
 	vsync = bool(cf.get_value("window", "vsync", true))
+	weather = bool(cf.get_value("feel", "weather", true))
 
 
 static func save_file() -> void:
@@ -78,6 +81,7 @@ static func save_file() -> void:
 	cf.set_value("feel", "numbers", numbers)
 	cf.set_value("feel", "shake", shake)
 	cf.set_value("window", "vsync", vsync)
+	cf.set_value("feel", "weather", weather)
 	cf.save(PATH)
 
 

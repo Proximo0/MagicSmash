@@ -127,7 +127,13 @@ Arrows or WASD move; Space skill 1, E skill 2, R the ultimate (held); F interact
 potions; Z X C V or a click pick the offered card; 1 2 3 zoom 1 2 4; F3 the numbers; Esc opens the field menu (RESUME, VOLUME, MUSIC, EFFECTS, AMBIENCE bars, FLEE: half the haul lost; `FieldMenu`, the field does not wait). Flags: `--server`,
 `--class=0..4`, `--race=0..3`, `--zoom=N` (to 32), `--bot`, `--window=WxH`, `--debug=0|1`, `--mute`, `--fake=tide,boss`,
 `--shots=DIR --secs=N [--zooms=1,2,4]`. The bot wanders, holds all three skills, picks the first card and drinks
-HEALING DRAUGHT under half health.
+HEALING DRAUGHT under half health. `--air=0` hides the field's air.
+
+The field's air (`FieldAir`, `field/field_air.gdshader`): one full-screen quad over the world and under the HUD, on
+the game's 480 x 270 grid and tied to world positions. Each field has its own mist and motes (`FieldAir.FIELDS`): dust
+on the road, fireflies in the wood, thick mist and spores in the marsh, snow on the peaks, violet sparks at the tower,
+smoke and ash at the world's edge. The tide reddens it and deepens the vignette. No cost per monster; the WEATHER
+setting turns it off.
 
 ## The API between the module and GDScript
 
