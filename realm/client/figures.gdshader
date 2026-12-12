@@ -45,6 +45,13 @@ uniform float bars = 0.0;
 uniform float outline = 1.0;
 const float EDGE_DARK = 0.38;
 const float TOP_LIGHT = 1.22;
+// A struck figure flashes pale for the first ticks of its hit (hit feel, 12 Dec 2026): FLASH at the blow, gone after
+// FLASH_TICKS. Set before a kind with no hit strip falls back to its walk, so every struck kind flashes.
+uniform float flash_on = 1.0;
+const float FLASH = 0.55;
+const float FLASH_TICKS = 1.5;
+const vec3 FLASH_COL = vec3(1.0, 0.96, 0.88);
+varying float flash;
 // The frame being drawn, in atlas UV: its top left and size (a neighbour outside it counts as empty).
 varying vec4 frame_uv;
 // The vertex colour (the fragment's COLOR comes already multiplied by the texture).
@@ -56,6 +63,7 @@ void vertex() {
 	int e = clamp(int(zc - state * STATE_STEP), 0, MAX_FRAMES - 1);
 	float bob = mod(INSTANCE_CUSTOM.w + 0.5, BOB_STEP) - 0.5;
 	float age = floor((INSTANCE_CUSTOM.w + 0.5) / BOB_STEP);
+	flash = (state > 1.5 && state < 2.5) ? FLASH * flash_on * clamp(1.0 - (age + blend) / FLASH_TICKS, 0.0, 1.0) : 0.0;
 	int s = e;
 	if (state > 0.5 && extra_base > 0) {
 		s = clamp(extra_base + 3 * e + int(state + 0.5) - 1, 0, MAX_FRAMES - 1);
@@ -134,4 +142,5 @@ void fragment() {
 		}
 	}
 	COLOR = c * vcol;
+	COLOR.rgb = mix(COLOR.rgb, FLASH_COL, flash);
 }
