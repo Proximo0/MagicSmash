@@ -6,7 +6,7 @@ extends Node
 ## Hooks: hit (own health fell), kill, bigkill, skill, ult, melee, level, down, ally_down, raise, potion, bank,
 ## pick, draw, tide, boss, boss_down, portal, bad, chest_wake, chest_open, rite_post, rite_begin, rite_won,
 ## rite_failed, rare_spot (a named rare first comes into sight),
-## camp_wake, camp_broken, gather_strike, gather_rustle (her own work on a node), gather_done.
+## camp_wake, camp_broken, gather_strike, gather_rustle (her own work on a node), gather_done, gather_woke (a node woke a pack).
 
 ## Each hook: the Sfx group it plays, least gap s.
 const HOOKS: Dictionary = {
@@ -40,6 +40,7 @@ const HOOKS: Dictionary = {
 	"gather_strike": ["pick_strike", 0.4],
 	"gather_rustle": ["rustle", 0.4],
 	"gather_done": ["item", 0.3],
+	"gather_woke": ["curse_wake", 1.0],
 	"rite_failed": ["ui_error", 1.0],
 }
 ## Chests and rites sound only this near the listener (px).
@@ -94,6 +95,8 @@ func from_events(ev: PackedInt32Array, me: int) -> void:
 				if Vector2(ev[o + 5], ev[o + 6]).distance_to(listener) <= SITE_PX and ev[o + 3] >= 1:
 					hook("camp_broken" if ev[o + 3] == 2 else "camp_wake")
 			FieldFx.EV_GATHER:
+				if ev[o + 3] == 4 and Vector2(ev[o + 5], ev[o + 6]).distance_to(listener) <= SITE_PX:
+					hook("gather_woke")
 				if mine and ev[o + 3] == 2:
 					hook("gather_done")
 				elif mine and ev[o + 3] == 0:

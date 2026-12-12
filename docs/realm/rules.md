@@ -390,11 +390,14 @@ the work is done she alone is paid (`R_GATHER`, `seals` = the node's kind) and t
 2.5 minutes, a seam in 3, nightshade in 2. The gateway rolls it (`Source::Gather`): a vein gives 4 to 8 embers grown by
 level like the tide's (and 1 in 25, with luck, a grade I rune); a seam gives 2 of the field's material grown by level;
 nightshade gives a HEALING DRAUGHT (and 1 in 4, with luck, a second). All are kept at once. Embers feed the smith,
-field materials the home's crafts. Events: `GATHER {index, state, hero}` (begun, dropped, done, grown back). State:
+field materials the home's crafts. One gather in 5 (a field with births, not a vault or the yard) wakes a pack round
+the node: 8 of the field's kinds, the first an elite, a level over the ground, born 110 to 220 px away, from the
+node's own stream of numbers. Events: `GATHER {index, state, hero}` (begun, dropped, done, grown back, woke). State:
 `Realm::nodes` (`STATE_VERSION` 11). The client draws a basalt boulder with glowing cracks, the field's own seam and
 a nightshade tuft (dull or cut back while spent), a gold ring filling while one is worked, the HOLD F line with her
 work under it, small squares on the map, the goods' name when gathered, and a pick's strike or a rustle as she
-begins. Still to come: gathering skills with levels, tools, and nodes that now and then wake something.
+begins; SOMETHING WAKES and the curse's whisper when a pack wakes. Still to come: gathering skills with levels and
+tools.
 
 ## 7. The haul, falling and rising
 
