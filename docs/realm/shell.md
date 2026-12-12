@@ -66,14 +66,14 @@ untouched (`Main` decides).
 - **The plan of the town is the client's** (the server has no stations): a plaza of 1,000 px radius round the
   middle (heroes arrive within 200 px of it), the trainer north (2048, 1420), the bank and the smith at the upper
   left and right (1460 and 2636, 1760), the merchants and the card reader below them (y 2336), the field gates on the
-  south rim (2048, 2780). A hero within 130 px (`USE_PX`) of a station is offered it (F, the Interact key, or the
+  south rim (2048, 2780). Worn paths run from the hearth's rune ring to every station (`TownPaths`, drawn on the cobbles). A hero within 130 px (`USE_PX`) of a station is offered it (F, the Interact key, or the
   prompt); a click works within 240 px (`CLICK_PX`), else "WALK CLOSER". Stations are flat rectangles in the town's
   colours until `ui_town_<station>.png` arrives.
 - **Hand-off to the field** (`Shell.go_field`, `_open_field`): FIELD_TICKET, then `RealmClient` is added as a child
   with `embedded = true`, the ticket and the host (the gateway's address when the ticket names none; the port is the
-  ticket's) and `RealmLink.connect_with_ticket`. Embedded, the field client does not size the window and Esc emits
-  `escaped` instead of quitting: the first Esc shows "ESC AGAIN TO LEAVE: HALF THE HAUL IS LOST" on the HUD, a second
-  within 3 s closes the link (the host flushes: coin halved), walking out of the gate banks it all. The way back is the
+  ticket's) and `RealmLink.connect_with_ticket`. Embedded, the field client does not size the window and Esc opens
+  the field menu (`FieldMenu`: RESUME, the four sound bars, FLEE); FLEE emits `fled` and the shell closes the link (the
+  host flushes: coin halved), walking out of the gate banks it all. The way back is the
   gateway's `P_OUTING` push whose `left` is not 255 (255 is the host's XP flush every 10 s; ignoring it was a bug the
   test caught under a slow renderer): the shell closes the field, reads the hero again, enters the town again and shows
   `OutingPanel` (coin, XP, levels, potions, how she left). A lost gateway connection returns to the title.
