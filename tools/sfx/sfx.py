@@ -475,6 +475,24 @@ def rustle(ctx, v):
     return finish(out, 0.6, 0.03)
 
 
+def spit(ctx, v):
+    """A monster spits or looses a shot: a wet pluck with a falling throat note."""
+    n = 0.28
+    wet = biquad(ctx.noise(n), "bp", [1400, 1900][v], 1.6) * env(int(n * SR), 0.002, 0.05)
+    throat = osc(sweep([420, 520][v], [150, 190][v], n, 0.6), "tri") * env(int(n * SR), 0.004, 0.08) * 0.6
+    puff = biquad(ctx.noise(0.06), "lp", 900) * env(int(0.06 * SR), 0.001, 0.02) * 0.7
+    return finish(drive(wet + throat + at(puff, 0, int(n * SR)), 1.6), 0.6, 0.02)
+
+
+def splat(ctx, v):
+    """A lobbed glob lands: a soft thud and a wet spatter that hisses away."""
+    n = 0.6
+    thud = thump([140, 120][v], 45, n, 0.07)
+    spat = biquad(ctx.noise(n), "bp", 800, 0.8) * env(int(n * SR), 0.002, 0.09) * 1.1
+    hiss = biquad(ctx.noise(n), "hp", 3500) * np.minimum(1, tt(n) / 0.05) * np.exp(-6 * tt(n)) * 0.25
+    return finish(drive(thud * 0.9 + spat + hiss, 1.8), 0.65, 0.03)
+
+
 # name -> (function, variants, seed-independent note)
 SOUNDS = [
     ("hit", hit, 3), ("spell", spell, 2), ("crit", crit, 1), ("hurt", hurt, 2), ("hero_death", hero_death, 1),
@@ -484,7 +502,7 @@ SOUNDS = [
     ("ui_error", ui_error, 1), ("bell", bell, 1), ("chest", chest, 1),
     ("rite_toll", rite_toll, 1), ("rite_chant", rite_chant, 1), ("rite_won", rite_won, 1),
     ("curse_wake", curse_wake, 1), ("rare_spot", rare_spot, 1), ("camp_alarm", camp_alarm, 1),
-    ("pick_strike", pick_strike, 2), ("rustle", rustle, 2),
+    ("pick_strike", pick_strike, 2), ("rustle", rustle, 2), ("spit", spit, 2), ("splat", splat, 2),
 ]
 
 

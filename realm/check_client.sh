@@ -83,9 +83,13 @@ if [[ "$gallery" != "ART_GALLERY ok"* ]]; then
 	fail "art gallery"
 fi
 
-field=$(timeout 120 "$GODOT" --headless --path client -s res://tests/field_test.gd 2>&1 | grep -m1 "^FIELD_TEST")
-if [[ "$field" != "FIELD_TEST ok"* ]]; then
+# A script error ends the part of the test it is in without a failed check, so the log is read for one too (the
+# sound part had stopped at its first line since it was written, unseen, until 12 Dec 2026).
+field_log=$(timeout 120 "$GODOT" --headless --path client -s res://tests/field_test.gd 2>&1)
+field=$(echo "$field_log" | grep -m1 "^FIELD_TEST")
+if [[ "$field" != "FIELD_TEST ok"* ]] || echo "$field_log" | grep -q "SCRIPT ERROR"; then
 	echo "${field:-FIELD_TEST printed nothing}"
+	echo "$field_log" | grep -m3 -A2 "SCRIPT ERROR"
 	fail "field test"
 fi
 

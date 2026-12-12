@@ -41,6 +41,8 @@ const GROUPS: Dictionary = {
 	"camp_alarm": [["camp_alarm"], 1, -3.0, true],
 	"pick_strike": [["pick_strike_1", "pick_strike_2"], 3, -7.0, false],
 	"rustle": [["rustle_1", "rustle_2"], 3, -6.0, false],
+	"spit": [["spit_1", "spit_2"], 2, -11.0, false],
+	"splat": [["splat_1", "splat_2"], 2, -9.0, false],
 }
 
 static var inst: Sfx = null

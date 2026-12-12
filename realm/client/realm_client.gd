@@ -438,6 +438,7 @@ func _on_frame() -> void:
 		_fx_over.damage(link.damage_rows())
 	_shake_from(ev)
 	_sound.from_events(ev, link.hero_id())
+	_sound.from_rows(rows, int(_world_info.get("tick", 0)))
 	_world_sounds()
 	_mark_events(ev)
 	if not _info.is_empty():
