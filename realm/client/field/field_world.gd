@@ -35,7 +35,7 @@ const RITE_COL: Color = Color(0.9, 0.12, 0.16)
 const RITE_GOLD: Color = Color(1.0, 0.72, 0.28)
 const RITE_CANDLES: int = 13
 const TENT_COL: Color = Color(0.36, 0.3, 0.24)
-## A camp captain's words grow with the zoom only up to this (world px a canvas px).
+## A label over a captain or a named rare never grows past this scale zoomed out.
 const CAP_LABEL_MAX: float = 1.5
 const BANNER_COL: Color = Color(0.62, 0.08, 0.1)
 const FIRE_COL: Color = Color(1.0, 0.55, 0.18)
@@ -202,11 +202,12 @@ func _draw_rares(w: float) -> void:
 		if not view.grow(80).has_point(p) or k / 7 >= rare_names.size():
 			continue
 		var label: String = "%s  LV %d" % [rare_names[k / 7], int(rares[k + 6])]
-		var lw: float = UiKit.font().get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x * w
+		var lws: float = minf(w, CAP_LABEL_MAX)
+		var lw: float = UiKit.font().get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x * lws
 		var top: Vector2 = p + Vector2(0, -52)
-		draw_set_transform(top, 0.0, Vector2(w, w))
-		draw_string(UiKit.font(), Vector2(-lw / w / 2.0 + 1, 1).round(), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0, 0, 0, 0.85))
-		draw_string(UiKit.font(), Vector2(-lw / w / 2.0, 0).round(), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, RARE_COL)
+		draw_set_transform(top, 0.0, Vector2(lws, lws))
+		draw_string(UiKit.font(), Vector2(-lw / lws / 2.0 + 1, 1).round(), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0, 0, 0, 0.85))
+		draw_string(UiKit.font(), Vector2(-lw / lws / 2.0, 0).round(), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, RARE_COL)
 		draw_set_transform(Vector2.ZERO)
 		var frac: float = clampf(rares[k + 3] / maxf(rares[k + 4], 1.0), 0.0, 1.0)
 		var bar := Rect2(top + Vector2(-24, 4), Vector2(48, 4))
