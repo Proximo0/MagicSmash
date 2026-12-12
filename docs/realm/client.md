@@ -128,7 +128,9 @@ potions; Z X C V or a click pick the offered card; 1 2 3 zoom 1 2 4; F3 the numb
 `--class=0..4`, `--race=0..3`, `--zoom=N` (to 32), `--bot`, `--window=WxH`, `--debug=0|1`, `--mute`, `--fake=tide,boss`,
 `--shots=DIR --secs=N [--zooms=1,2,4]`. The bot wanders, holds all three skills, picks the first card and drinks
 HEALING DRAUGHT under half health. A corner map under the coin box (`FieldMini`, `--mini=0` hides it) shows the
-terrain 4,800 px round her with the big map's marks near her; it hides while the big map (M) is open. `--air=0` hides the field's air.
+terrain 4,800 px round her with the big map's marks near her; it hides while the big map (M) is open. Today's bounties
+show under it (`FieldHud._draw_bounties`, short names in `BOUNTY_SHORT`; the shell asks for them at the gate and passes
+every push on; `--fake=bounty` for shots). `--air=0` hides the field's air.
 
 The field's air (`FieldAir`, `field/field_air.gdshader`): one full-screen quad over the world and under the HUD, on
 the game's 480 x 270 grid and tied to world positions. Each field has its own mist and motes (`FieldAir.FIELDS`): dust

@@ -545,6 +545,8 @@ func _on_world(m: Dictionary) -> void:
 		return
 	if int(m.get("k", -1)) == WorldWire.K_BOUNTIES:
 		bounties = m
+		if field_client != null:
+			field_client.set("bounties", m)
 		var ch: int = int(m["changed"])
 		if ch < (m["rows"] as Array).size():
 			var line: String = bounty_said(m)
@@ -817,6 +819,17 @@ func _open_field(host: String, port: int, ticket: int, key: PackedByteArray, fie
 	in_field = true
 	add_child(c)
 	field_started.emit(field)
+	_bounties_to_field()
+
+
+## Her bounties into the field's HUD: asked once if the board was never opened, so the list shows from the gate.
+func _bounties_to_field() -> void:
+	if bounties.is_empty():
+		var q: Dictionary = await link.call_req(WorldWire.bounties(hero_id()))
+		if int(q.get("t", -1)) == WorldWire.R_WORLD and int(q.get("k", -1)) == WorldWire.K_BOUNTIES:
+			bounties = q
+	if field_client != null:
+		field_client.set("bounties", bounties)
 
 
 ## Disconnects from the field: the host flushes the outing (half the coin lost) and the gateway pushes the result.

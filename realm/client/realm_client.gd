@@ -8,7 +8,7 @@ extends Node2D
 ## a slow tick never stalls a frame. The field's pieces are in field/: FieldArt (pictures by file name, with
 ## stand-ins), FieldHud, FieldFx (skills and effects), FieldWorld, FieldSound.
 ## godot --path realm/client -- [--server=127.0.0.1:7777] [--class=0..4] [--race=0..3] [--zoom=N] [--bot]
-##   [--window=1440x810] [--shots=DIR --secs=N [--zooms=1,2,4]] [--debug=0|1] [--mute] [--air=0] [--mini=0] [--fake=tide,boss,rite,camp,gather,enter,fall]
+##   [--window=1440x810] [--shots=DIR --secs=N [--zooms=1,2,4]] [--debug=0|1] [--mute] [--air=0] [--mini=0] [--fake=tide,boss,rite,camp,gather,enter,fall,bounty]
 ##   [--bars=1|0|all] (monster health bars: the hurt and the ranked near her, none, or every drawn monster (bench))
 ## A scripted run (--shots) plays as the bot, records each zoom (--zooms, by default 1, 2, 4 and --zoom) for
 ## --secs seconds, saves DIR/zoom<N>.png and DIR/stats.json, prints one CLIENT_FRAMES line and quits (exit 1
@@ -123,6 +123,8 @@ var _monsters: RealmBatch
 var _players: RealmBatch
 var _hud: FieldHud = FieldHud.new()
 var _menu: FieldMenu = FieldMenu.new()
+## Today's bounties, from the shell (its K_BOUNTIES), for the HUD's list.
+var bounties: Dictionary = {}
 ## The field's mist, motes and vignette over the world (`--air=0` or the WEATHER setting off hides it).
 var _air: FieldAir = FieldAir.new()
 var _sound: FieldSound = FieldSound.new()
@@ -457,6 +459,7 @@ func _process(delta: float) -> void:
 		_hud_t = now
 		_debug_text = _debug_lines()
 	_hud.notice = _warn_text if _now() < _warn_until else ""
+	_hud.bounties = bounties if not _fake.has("bounty") else {"rows": [[0, 1, 1], [4, 2, 4], [3, 0, 2]]}
 	_hud.hero_at = hero
 	_hud.me = link.hero_id()
 	_hud.entering_field = entering_field

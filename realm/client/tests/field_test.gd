@@ -43,6 +43,7 @@ func _props() -> void:
 				seen += 1
 				_check(FieldProps.is_clear(a[1], sites), "a prop stands clear of the sites")
 	_check(seen > 20 and seen < 400, "props are sparse (%d)" % seen)
+	_check(FieldHud.BOUNTY_SHORT.size() == WorldWire.BOUNTY_JOBS.size(), "every bounty job has a short name for the field")
 	var mini := FieldMini.new()
 	mini.hero_at = Vector2(8000, 8000)
 	_check(mini.at(Vector2(8000, 8000)) == FieldMini.RECT.get_center() and mini.inside(mini.at(Vector2(9000, 7400))) and not mini.inside(mini.at(Vector2(12000, 8000))), "the corner map centres on her and shows what is near")
