@@ -379,6 +379,9 @@ func _hud() -> void:
 	hud.card_rects = [Rect2(10, 10, 20, 20), Rect2(40, 10, 20, 20)]
 	_check(hud.card_at(Vector2(15, 15)) == 0 and hud.card_at(Vector2(45, 15)) == 1 and hud.card_at(Vector2(5, 5)) == -1, "a click finds its card")
 	_check(FieldHud.clock(20 * 125) == "2:05", "the clock reads minutes and seconds")
+	var wrapped: PackedStringArray = hud._wrap_px("THE WHEEL OF FORTUNE AND MORE WORDS THAN FIT IN TWO LINES", 60.0, 2)
+	_check(wrapped.size() == 2 and hud._width(wrapped[0]) <= 60.0 and hud._width(wrapped[1]) <= 60.0, "a card's words wrap in two lines that fit: %s" % str(wrapped))
+	_check(hud._wrap_px("STRENGTH", 100.0, 2) == PackedStringArray(["STRENGTH"]), "a short name stays one line")
 	_check(FieldHud.TIDE_EVERY_TICKS == 36000 and FieldHud.TIDE_LEN_TICKS == 6000, "a tide every 30 minutes for 5")
 	_check(RealmLink.card_name(1) == "STRENGTH" and RealmLink.potion_name(0) == "HEALING DRAUGHT", "names come from the core's tables")
 	_check(String(RealmLink.skill_info(1)["name"]) == "PROVOKE" and RealmLink.class_name(5) == "PALADIN", "skill and class names")
