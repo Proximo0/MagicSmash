@@ -148,6 +148,12 @@ pub enum Event {
         kills: u32,
         goal: u32,
     },
+    /// Rules 6, things to find: camp `index` stood, woke (its guards loosed) or was broken (its captain slain; a
+    /// REWARD of the same tick pays it) (`CAMP_STOOD`, `CAMP_WOKE`, `CAMP_BROKEN`).
+    Camp {
+        index: u8,
+        state: u8,
+    },
 }
 
 impl Event {
@@ -179,6 +185,7 @@ impl Event {
             Event::Duel { .. } => 22,
             Event::Chest { .. } => 23,
             Event::Rite { .. } => 24,
+            Event::Camp { .. } => 25,
         }
     }
 }

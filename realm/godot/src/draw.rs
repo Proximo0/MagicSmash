@@ -323,7 +323,7 @@ impl DrawState {
                 HURT
             } else if m.curse[i] != 0 {
                 CURSED
-            } else if m.stun[i] != 0 && m.flags[i] & realm_core::RARE == 0 {
+            } else if m.stun[i] != 0 && m.flags[i] & (realm_core::RARE | realm_core::tables::CAMP) == 0 {
                 STUNNED
             } else if m.slow[i] != 0 {
                 SLOWED

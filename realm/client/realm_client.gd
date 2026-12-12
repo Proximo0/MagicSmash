@@ -8,7 +8,7 @@ extends Node2D
 ## a slow tick never stalls a frame. The field's pieces are in field/: FieldArt (pictures by file name, with
 ## stand-ins), FieldHud, FieldFx (skills and effects), FieldWorld, FieldSound.
 ## godot --path realm/client -- [--server=127.0.0.1:7777] [--class=0..4] [--race=0..3] [--zoom=N] [--bot]
-##   [--window=1440x810] [--shots=DIR --secs=N [--zooms=1,2,4]] [--debug=0|1] [--mute] [--fake=tide,boss,rite]
+##   [--window=1440x810] [--shots=DIR --secs=N [--zooms=1,2,4]] [--debug=0|1] [--mute] [--fake=tide,boss,rite,camp]
 ##   [--bars=1|0|all] (monster health bars: the hurt and the ranked near her, none, or every drawn monster (bench))
 ## A scripted run (--shots) plays as the bot, records each zoom (--zooms, by default 1, 2, 4 and --zoom) for
 ## --secs seconds, saves DIR/zoom<N>.png and DIR/stats.json, prints one CLIENT_FRAMES line and quits (exit 1
@@ -462,6 +462,12 @@ func _on_frame() -> void:
 		if _fake_rite_at == Vector2.INF:
 			_fake_rite_at = _hero_at(_now()) + Vector2(60, -90)
 		_world_info["rite"] = PackedFloat32Array([_fake_rite_at.x, _fake_rite_at.y, 2, 41, 103, 150])
+	if _fake.has("camp") and not _world_info.is_empty() and _hero_ready:
+		# Screenshots: an awake camp beside the hero, its captain at two thirds.
+		if _fake_rite_at == Vector2.INF:
+			_fake_rite_at = _hero_at(_now()) + Vector2(-40, -60)
+		var cp: Vector2 = _fake_rite_at
+		_world_info["camps"] = PackedFloat32Array([cp.x, cp.y, 2, cp.x + 50, cp.y + 30, 2000, 3000, 12])
 
 
 ## The tide's horn when a tide starts, a roar when a boss appears, its death knell when it goes down, the
@@ -664,6 +670,7 @@ func _place(hero: Vector2) -> void:
 	_sites.quiet = _world_info.get("quiet", PackedFloat32Array())
 	_sites.chests = _world_info.get("chests", PackedFloat32Array())
 	_sites.rite = _world_info.get("rite", PackedFloat32Array())
+	_sites.camps = _world_info.get("camps", PackedFloat32Array())
 	_sites.rares = _world_info.get("rares", PackedFloat32Array())
 	_sites.rare_names = _world_info.get("rare_names", PackedStringArray())
 	_sites.tide = bool(_world_info.get("tide", false))

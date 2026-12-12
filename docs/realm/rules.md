@@ -361,6 +361,23 @@ fades. Strangers near it share one count and each gets the chest, so fighting to
 client draws thirteen candles round a seven-pointed sigil, fills the rim in gold as the kills come, shows the
 count and time on the HUD inside its reach, points to a posted one within 2,000 px, and marks it on the map.
 
+### 6.5 Camps
+
+Four a field (12 Dec 2026, things to find): one in the edge ring, two in the middle, one in the heart, placed from
+the seed after the chests, on open ground 900 px from every site, quiet zone, chest and other camp (not in the map's
+hash). A camp stands 1 minute after the field opens, and 7 minutes after it is broken, but only while no hero is
+within 900 px (it never rises in sight), and only with births on, never in a vault or the yard. It is a captain
+(`ELITE | CHAMPION`) and 24 guards (4 of them elite) of the field's kinds, 2 levels over the ground, born 40 to 170
+px round it, all flagged `CAMP` (never recycled; a sleeping camp's folk are added to the density target, so they
+do not take the horde's place). Asleep, its folk are held still where they stand. A hero within 480 px wakes it:
+the guards lose the flag and fight like any monster, and the captain fights while a hero is within 480 px of him.
+The captain's death breaks the camp and pays the heroes who shared in it a chest (`R_CAMP`: coin 500 at level 1,
+grown like the tide's cache, and a tide-cache roll at his level). Class bots keep 60 px outside a sleeping camp's
+reach, as they leave chests shut. A camp draws from its own stream of numbers (tick, index, map), not the field's.
+Events: `CAMP {index, state}` (stood, woke, broken). State: `Realm::camps` (`STATE_VERSION` 10). The client draws
+hide tents, a bonfire, a war banner and a ring of stakes (cold ashes while it waits), CAPTAIN with his level and
+health over the captain, an orange tent on the map, words when it wakes or breaks, and war drums when it wakes.
+
 ## 7. The haul, falling and rising
 
 - **The haul** is what a hero carries and has not banked: coin (in the simulation) and common and uncommon items

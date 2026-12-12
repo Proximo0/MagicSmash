@@ -439,6 +439,19 @@ def rare_spot(ctx, v):
     return finish(reverb(h + at(hit, 0, len(h)), 0.3, 1.3, 0.5), 0.8, 0.08)
 
 
+def camp_alarm(ctx, v):
+    """A camp wakes: war drums beat four times under a low shout and a horn blast."""
+    n = 2.0
+    out = np.zeros(int(n * SR))
+    for k, d in enumerate((0.0, 0.28, 0.56, 0.7)):
+        out += at(thump(110 - 8 * k, 38, 0.5, 0.12), d, len(out)) * (1.0 + 0.2 * (k == 3))
+        out += at(biquad(ctx.noise(0.08), "bp", 300, 1.0) * env(int(0.08 * SR), 0.001, 0.03), d, len(out)) * 0.5
+    t = tt(1.2)
+    shout = (choir(98, 1.2, 6, 0.04, ctx) + 0.5 * biquad(ctx.noise(1.2), "bp", 700, 1.5)) * np.minimum(1, t / 0.08) * np.exp(-2.2 * t)
+    out += at(lp_sweep(drive(shout, 2.5), 1800, 500, 1.5, 10), 0.85, len(out)) * 0.6
+    return finish(reverb(drive(out, 1.4), 0.25, 1.2, 0.4), 0.85, 0.08)
+
+
 # name -> (function, variants, seed-independent note)
 SOUNDS = [
     ("hit", hit, 3), ("spell", spell, 2), ("crit", crit, 1), ("hurt", hurt, 2), ("hero_death", hero_death, 1),
@@ -447,7 +460,7 @@ SOUNDS = [
     ("boss_death", boss_death, 1), ("portal", portal, 1), ("ui_click", ui_click, 1), ("ui_open", ui_open, 1),
     ("ui_error", ui_error, 1), ("bell", bell, 1), ("chest", chest, 1),
     ("rite_toll", rite_toll, 1), ("rite_chant", rite_chant, 1), ("rite_won", rite_won, 1),
-    ("curse_wake", curse_wake, 1), ("rare_spot", rare_spot, 1),
+    ("curse_wake", curse_wake, 1), ("rare_spot", rare_spot, 1), ("camp_alarm", camp_alarm, 1),
 ]
 
 

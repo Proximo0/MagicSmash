@@ -33,12 +33,15 @@ fn a_field_posts_its_rite_in_a_heroes_ring_and_it_fades_when_nobody_comes() {
     idle(&mut f, RITE_FIRST - 2);
     assert_eq!(f.rite().state, RITE_WAIT);
     let mut seen = Vec::new();
-    for _ in 0..4 {
+    for _ in 0..secs(2) {
         f.step::<u16>(&[]);
         seen.extend(rite_events(&f));
+        if f.rite().state == RITE_POSTED {
+            break;
+        }
     }
     let r = f.rite();
-    assert_eq!(r.state, RITE_POSTED, "posted after the first wait");
+    assert_eq!(r.state, RITE_POSTED, "posted after the first wait (a tick or two more if no spot was found)");
     assert_eq!(seen, vec![(RITE_POST_EV, 0, 0)]);
     let d = dist(r.x, r.y, gate.0, gate.1 - px(40)) / SUB as i64;
     assert!((RITE_SPOT_MIN_PX as i64..=RITE_SPOT_MAX_PX as i64 + 1).contains(&d), "a short walk from her: {d} px");

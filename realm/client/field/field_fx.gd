@@ -36,6 +36,8 @@ const EV_XP: int = 11
 ## 1 began, 2 won, 3 failed, 4 faded; `b` kills, `c` goal), at the chest or the circle.
 const EV_CHEST: int = 23
 const EV_RITE: int = 24
+## A camp (`a` index, `b` state: 0 stood, 1 woke, 2 broken), at the camp.
+const EV_CAMP: int = 25
 const RITE_WORDS: Array[String] = ["A RITE IS POSTED", "THE RITE BEGINS", "THE RITE IS WON", "THE RITE FAILS", ""]
 ## How long a one-tick swing, ring or bolt stays on screen (s).
 const LIFE_S: float = 0.22
@@ -142,6 +144,11 @@ func events(ev: PackedInt32Array) -> void:
 					var col: Color = Color(1.0, 0.72, 0.28) if won else Color(0.95, 0.2, 0.22)
 					_add({"k": 21, "x": p.x, "y": p.y - 40.0, "a": 0.0, "b": 0.0, "c": RITE_WORDS[st], "d": col, "t": now, "life": TEXT_LIFE_S * 2.5})
 					_add({"k": FX_RING, "x": p.x, "y": p.y, "a": 460.0 if won else 300.0, "b": -4.0, "c": 0.0, "d": 0.0, "t": now, "life": 0.9})
+			EV_CAMP:
+				if ev[o + 3] >= 1:
+					var broken: bool = ev[o + 3] == 2
+					_add({"k": 21, "x": p.x, "y": p.y - 60.0, "a": 0.0, "b": 0.0, "c": "THE CAMP IS BROKEN" if broken else "THE CAMP WAKES",
+						"d": Color(1.0, 0.72, 0.28) if broken else Color(1.0, 0.45, 0.2), "t": now, "life": TEXT_LIFE_S * 2.0})
 			EV_DOWN:
 				_add({"k": 21, "x": p.x, "y": p.y - 14.0, "a": 0.0, "b": 0.0, "c": "DOWN", "d": Color(1.0, 0.35, 0.3), "t": now, "life": TEXT_LIFE_S})
 			EV_RAISE:

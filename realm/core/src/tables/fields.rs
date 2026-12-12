@@ -247,3 +247,34 @@ pub const RITE_BEGAN: u8 = 1;
 pub const RITE_WON: u8 = 2;
 pub const RITE_FAILED: u8 = 3;
 pub const RITE_FADED: u8 = 4;
+
+// ---- camps (rules 6, things to find)
+/// Camps a field: one in the edge ring, two in the middle, one in the heart (`CAMP_RINGS`).
+pub const CAMPS: usize = 4;
+pub const CAMP_RINGS: [u8; CAMPS] = [RING_EDGE, RING_MIDDLE, RING_MIDDLE, RING_HEART];
+/// A camp stands this far (px) from every site, quiet zone, chest and other camp, on open ground.
+pub const CAMP_APART_PX: i32 = 900;
+pub const CAMP_TRIES: u32 = 400;
+/// Its guards (`CAMP_ELITES` of them elite) round its captain (`ELITE | CHAMPION`), `CAMP_LEVEL_UP` over the ground,
+/// born `CAMP_GUARD_MIN_PX` to `CAMP_GUARD_MAX_PX` from its middle.
+pub const CAMP_GUARDS: u32 = 24;
+pub const CAMP_ELITES: u32 = 4;
+pub const CAMP_LEVEL_UP: u8 = 2;
+pub const CAMP_GUARD_MIN_PX: i32 = 40;
+pub const CAMP_GUARD_MAX_PX: i32 = 170;
+/// The camp sleeps (its folk held still where they stand) until a hero comes this near (px); then its guards are
+/// loosed for good and the captain fights while a hero is near him.
+pub const CAMP_WAKE_PX: i32 = 480;
+/// A camp first stands this long after the field opens; it stands again this long after its captain dies, once no
+/// hero is within `CAMP_CLEAR_PX` (it never rises in sight).
+pub const CAMP_FIRST: u32 = super::secs(60);
+pub const CAMP_EVERY: u32 = super::secs(7 * 60);
+pub const CAMP_CLEAR_PX: i32 = 900;
+/// `Camp::state`: waiting to stand, standing asleep, awake (its guards loosed).
+pub const CAMP_WAITING: u8 = 0;
+pub const CAMP_ASLEEP: u8 = 1;
+pub const CAMP_AWAKE: u8 = 2;
+/// The CAMP event's states: stood, woke, broken (its captain slain; a REWARD of the same tick pays it).
+pub const CAMP_STOOD: u8 = 0;
+pub const CAMP_WOKE: u8 = 1;
+pub const CAMP_BROKEN: u8 = 2;

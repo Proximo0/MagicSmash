@@ -38,6 +38,7 @@ const GROUPS: Dictionary = {
 	"rite_won": [["rite_won"], 1, -3.0, true],
 	"curse_wake": [["curse_wake"], 1, -4.0, true],
 	"rare_spot": [["rare_spot"], 1, -4.0, true],
+	"camp_alarm": [["camp_alarm"], 1, -3.0, true],
 }
 
 static var inst: Sfx = null

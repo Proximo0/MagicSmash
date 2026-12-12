@@ -5,7 +5,8 @@ extends Node
 ## on top, so ten thousand monsters dying are a few thumps. Kills sound only near the listener (the hero).
 ## Hooks: hit (own health fell), kill, bigkill, skill, ult, melee, level, down, ally_down, raise, potion, bank,
 ## pick, draw, tide, boss, boss_down, portal, bad, chest_wake, chest_open, rite_post, rite_begin, rite_won,
-## rite_failed, rare_spot (a named rare first comes into sight).
+## rite_failed, rare_spot (a named rare first comes into sight),
+## camp_wake, camp_broken.
 
 ## Each hook: the Sfx group it plays, least gap s.
 const HOOKS: Dictionary = {
@@ -34,6 +35,8 @@ const HOOKS: Dictionary = {
 	"rite_begin": ["rite_chant", 1.0],
 	"rite_won": ["rite_won", 1.0],
 	"rare_spot": ["rare_spot", 2.0],
+	"camp_wake": ["camp_alarm", 1.0],
+	"camp_broken": ["rare", 1.0],
 	"rite_failed": ["ui_error", 1.0],
 }
 ## Chests and rites sound only this near the listener (px).
@@ -84,6 +87,9 @@ func from_events(ev: PackedInt32Array, me: int) -> void:
 				if Vector2(ev[o + 5], ev[o + 6]).distance_to(listener) <= SITE_PX:
 					var names: Array[String] = ["rite_post", "rite_begin", "rite_won", "rite_failed", ""]
 					hook(names[clampi(ev[o + 2], 0, 4)])
+			FieldFx.EV_CAMP:
+				if Vector2(ev[o + 5], ev[o + 6]).distance_to(listener) <= SITE_PX and ev[o + 3] >= 1:
+					hook("camp_broken" if ev[o + 3] == 2 else "camp_wake")
 			FieldFx.EV_GRANT:
 				if mine:
 					hook("grant")
