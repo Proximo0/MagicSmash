@@ -237,6 +237,10 @@ func _run() -> void:
 	_shell.top().on_key(_key(KEY_Q))
 	_check(ShellSettings.key("skill1") == KEY_Q, "a key is rebound from the screen")
 	ShellSettings.reset_keys()
+	var vs: bool = ShellSettings.vsync
+	await _press("vsync")
+	_check(ShellSettings.vsync != vs, "V-SYNC toggles from the screen")
+	await _press("vsync")
 	_check(await _mouse_reaches("close"), "the mouse reaches a panel's X (it is not under the panel's swallow)")
 	await _press("close")
 	await _frames(2)
