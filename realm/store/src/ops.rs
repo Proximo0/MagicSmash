@@ -929,9 +929,12 @@ pub fn apply(t: &mut Tx) -> Result<Reply> {
 			if p.waystones.iter().any(|w| *w < -1) {
 				return Err(inv("waystone"));
 			}
+			if p.picks > 3 {
+				return Err(inv("picks"));
+			}
 			t.exec(
 				"UPDATE heroes SET job = ?2, class_level = ?3, class_xp = ?4, stats = ?5, unspent = ?6, deck = ?7, \
-				belt = ?8, waystones = ?9 WHERE id = ?1",
+				belt = ?8, waystones = ?9, picks = ?10 WHERE id = ?1",
 				params![
 					hero,
 					p.job,
@@ -941,7 +944,8 @@ pub fn apply(t: &mut Tx) -> Result<Reply> {
 					p.unspent,
 					join_nums(&p.deck),
 					join_nums(&p.belt),
-					join_nums(&p.waystones)
+					join_nums(&p.waystones),
+					p.picks
 				],
 			)?;
 			let mut e = Enc::new();

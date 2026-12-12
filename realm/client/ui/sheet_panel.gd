@@ -55,7 +55,7 @@ func paint_body(inner: Rect2) -> void:
 	# Skills, deck and belt.
 	var kx: float = x + 620
 	UiKit.text(self, Vector2(kx, y), "SKILLS", 12, UiKit.GOLD)
-	var skills: Array = GameNames.class_skills(cls, int(h.get("job", GameNames.NO_JOB)), int(h.get("level", 1)))
+	var skills: Array = GameNames.class_skills(cls, int(h.get("job", GameNames.NO_JOB)), int(h.get("level", 1)), int(h.get("picks", 0)))
 	for i in skills.size():
 		var s: Array = skills[i]
 		UiKit.text(self, Vector2(kx, y + 20 + i * 20.0), "%s  %s" % [String(s[0]), ("RANK %d" % int(s[2])) if int(s[2]) > 0 else "LEVEL %d" % int(s[1])], 12, UiKit.BONE if int(s[2]) > 0 else Color(0.45, 0.4, 0.38))

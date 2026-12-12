@@ -3,7 +3,7 @@
 
 use rusqlite::{Connection, OptionalExtension};
 
-pub const LATEST: i64 = 4;
+pub const LATEST: i64 = 5;
 
 pub const V1: &str = r#"
 CREATE TABLE schema_version (version INTEGER NOT NULL);
@@ -197,7 +197,13 @@ CREATE TABLE feats (
 UPDATE schema_version SET version = 4;
 "#;
 
-pub const STEPS: [&str; 4] = [V1, V2, V3, V4];
+/// Version 5 (job K1): the skill each of her two slots holds.
+pub const V5: &str = r#"
+ALTER TABLE heroes ADD COLUMN picks INTEGER NOT NULL DEFAULT 0;
+UPDATE schema_version SET version = 5;
+"#;
+
+pub const STEPS: [&str; 5] = [V1, V2, V3, V4, V5];
 
 pub fn version(c: &Connection) -> rusqlite::Result<i64> {
 	let has: Option<String> = c

@@ -124,6 +124,7 @@ fn progress(level: u16) -> Progress {
 		deck: (0..12).collect(),
 		belt: [StackKind::potion(0).0, 0, 0],
 		waystones: [3, -1, -1, -1, -1, -1],
+		picks: 0,
 	}
 }
 

@@ -242,6 +242,7 @@ fn hero_info(h: &Hero) -> HeroInfo {
         deck: p.deck.clone(),
         belt: p.belt,
         waystones: p.waystones,
+        picks: p.picks,
         self_found: h.self_found,
         deleted: h.deleted_at.is_some(),
     }
@@ -524,6 +525,7 @@ impl Gateway {
                 self.player(account, Cmd::HeroSave { hero, progress: p }).map(|_| Resp::Ok)
             }
             Req::ChooseJob { hero, job } => self.choose_job(account, hero, job),
+            Req::ChooseSkill { hero, slot, second } => self.choose_skill(account, hero, slot, second),
             Req::LearnPage { hero, card } => {
                 self.own_hero(account, hero)?;
                 self.player(account, Cmd::LearnPage { hero, card }).map(|_| Resp::Ok)
@@ -758,6 +760,29 @@ impl Gateway {
         }
         self.server(Cmd::TakeJob { hero, job, price })?;
         Ok(Resp::Smith { item: 0, plus: 0, success: true, amount: price })
+    }
+
+    /// The skill a slot holds (job K1): free and as often as she likes, once the slot's skill has come to her and
+    /// she is no novice (the novice has no second choices).
+    fn choose_skill(&self, account: i64, hero: i64, slot: u8, second: bool) -> Result<Resp> {
+        use realm_core::tables::{CLASSES, NONE, PICK_ALT1, PICK_ALT2, SKILLS};
+        let h = self.own_hero(account, hero)?;
+        let row = &CLASSES[(h.class as usize).min(CLASSES.len() - 1)];
+        let (alt, bit) = match slot {
+            0 => (row.alt1, PICK_ALT1),
+            1 => (row.alt2, PICK_ALT2),
+            _ => return Ok(bad("a hero has two skill slots")),
+        };
+        if alt == NONE {
+            return Ok(bad("her class has no second choice there"));
+        }
+        let level = SKILLS[alt as usize].level as u16;
+        if h.progress.class_level < level {
+            return Ok(bad(&format!("that choice is from class level {level}")));
+        }
+        let mut p = h.progress;
+        p.picks = if second { p.picks | bit } else { p.picks & !bit };
+        self.player(account, Cmd::HeroSave { hero, progress: p }).map(|_| Resp::Ok)
     }
 
     /// The deck cards the hero may use: the novice twelve, one more at each even class level to 24 (the store's

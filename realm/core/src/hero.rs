@@ -187,7 +187,9 @@ impl Hero {
     pub fn skill(&self, slot: usize) -> Option<u8> {
         let c = self.class_row();
         let id = match slot {
+            0 if self.sheet.picks & PICK_ALT1 != 0 && c.alt1 != NONE => c.alt1,
             0 => c.skill1,
+            1 if self.sheet.picks & PICK_ALT2 != 0 && c.alt2 != NONE => c.alt2,
             1 => c.skill2,
             _ => self.job_row().map_or(NONE, |j| j.ultimate),
         };

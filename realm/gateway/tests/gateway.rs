@@ -443,3 +443,40 @@ fn a_release_server_refuses_every_cheat_and_a_test_server_serves_them() {
     assert_eq!(code_of(ann.call(cheat(hb, COIN, 5)).unwrap()), code::NOT_YOURS);
     assert_eq!(w.store.verify().unwrap().problems, Vec::<String>::new());
 }
+
+/// A skill slot's second choice (job K1): free at any time once the slot's skill has come, saved with the hero,
+/// carried into the field by her sheet, and refused below the slot's level (a novice, under 10, has none) or for a
+/// slot that does not exist.
+#[test]
+fn a_hero_picks_the_second_choice_for_a_slot_and_takes_it_into_the_field() {
+    use realm_core::tables::{CLASSES, KNIGHT, PICK_ALT1, PICK_ALT2};
+    use realm_gateway::debug::wire::{DReq, LEVELS};
+    let w = world_with("picks", Config { dev_login: true, dev_grant: true, secret: 77, ..Config::default() });
+    let mut ann = login(&w, "ann");
+    let h = make_hero(&mut ann, "Annie", KNIGHT);
+    let pick = |c: &mut GatewayClient, slot: u8, second: bool| c.call(Req::ChooseSkill { hero: h, slot, second }).unwrap();
+    // Level 1, a novice still: nothing to choose.
+    assert_eq!(code_of(pick(&mut ann, 0, true)), code::BAD_REQUEST);
+    ann.call(Req::Debug(DReq::Cheat { hero: h, kind: LEVELS, arg: 9 })).unwrap();
+    // Level 10: the first slot's choice, not yet the second's (15).
+    assert_eq!(pick(&mut ann, 0, true), Resp::Ok);
+    assert_eq!(code_of(pick(&mut ann, 1, true)), code::BAD_REQUEST);
+    assert_eq!(code_of(pick(&mut ann, 2, true)), code::BAD_REQUEST);
+    ann.call(Req::Debug(DReq::Cheat { hero: h, kind: LEVELS, arg: 5 })).unwrap();
+    assert_eq!(pick(&mut ann, 1, true), Resp::Ok);
+    let hero = w.store.hero(h).unwrap().unwrap();
+    assert_eq!(hero.progress.picks, PICK_ALT1 | PICK_ALT2);
+    // The list shows it, and the sheet takes it into the field: SWEEP and RALLY in place of CHARGE and PROVOKE.
+    let Resp::Heroes(list) = ann.call(Req::ListHeroes).unwrap() else { panic!() };
+    assert_eq!(list.iter().find(|i| i.id == h).unwrap().picks, 3);
+    let sheet = realm_gateway::sheet::sheet_of(&*w.store, &hero).unwrap();
+    // Field 1, where class level 15 counts whole (the first field counts levels above its ceiling down).
+    let mut f = realm_core::Field::open(1, 9, realm_core::Config { monsters: 100, threads: 1 });
+    let id = f.join(&sheet, &realm_core::Outing::new(), realm_core::FIELD / 2, realm_core::FIELD / 2);
+    let fh = &f.heroes()[id as usize];
+    assert_eq!((fh.skill(0), fh.skill(1)), (Some(CLASSES[KNIGHT as usize].alt1), Some(CLASSES[KNIGHT as usize].alt2)));
+    // Back to the class's own: free, as often as she likes.
+    assert_eq!(pick(&mut ann, 0, false), Resp::Ok);
+    assert_eq!(w.store.hero(h).unwrap().unwrap().progress.picks, PICK_ALT2);
+    assert_eq!(w.store.verify().unwrap().problems, Vec::<String>::new());
+}

@@ -357,6 +357,8 @@ pub struct Progress {
 	pub belt: [u32; 3],
 	/// waystone per field, -1 = none
 	pub waystones: [i32; 6],
+	/// The skills she picked for her two slots (bit 0 the first slot's second choice, bit 1 the second's; job K1).
+	pub picks: u8,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

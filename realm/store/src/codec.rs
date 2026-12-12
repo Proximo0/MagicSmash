@@ -94,6 +94,7 @@ impl Enc {
 		for w in p.waystones {
 			self.i(w as i64);
 		}
+		self.u(p.picks as u64);
 		self
 	}
 	pub fn cmd(&mut self, c: &Cmd) -> &mut Self {
@@ -389,7 +390,12 @@ impl<'a> Dec<'a> {
 		for w in waystones.iter_mut() {
 			*w = i32::try_from(self.i()?).map_err(|_| bad("waystone"))?;
 		}
-		Ok(Progress { job, class_level, class_xp, stats, unspent, deck, belt, waystones })
+		// Picks came with job K1 (schema 5): a save written before it ends at the waystones.
+		let picks = match self.it.next() {
+			Some(w) => w.parse::<u8>().map_err(|_| bad("picks"))?,
+			None => 0,
+		};
+		Ok(Progress { job, class_level, class_xp, stats, unspent, deck, belt, waystones, picks })
 	}
 	pub fn cmd(&mut self) -> Result<Cmd> {
 		let name = self.word()?;
