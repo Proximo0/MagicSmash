@@ -6,7 +6,8 @@ extends Node
 ## Hooks: hit (own health fell), kill, bigkill, skill, ult, melee, level, down, ally_down, raise, potion, bank,
 ## pick, draw, tide, boss, boss_down, portal, bad, chest_wake, chest_open, rite_post, rite_begin, rite_won,
 ## rite_failed, rare_spot (a named rare first comes into sight),
-## camp_wake, camp_broken, gather_strike, gather_rustle (her own work on a node), gather_done, gather_woke (a node woke a pack).
+## camp_wake, camp_broken, gather_strike, gather_rustle (her own work on a node), gather_done, gather_woke (a node woke a pack),
+## mon_shot (monster shots loosed near her), mon_splat (a lobbed or bursting circle landing near her).
 
 ## Each hook: the Sfx group it plays, least gap s.
 const HOOKS: Dictionary = {
@@ -41,10 +42,14 @@ const HOOKS: Dictionary = {
 	"gather_rustle": ["rustle", 0.4],
 	"gather_done": ["item", 0.3],
 	"gather_woke": ["curse_wake", 1.0],
+	"mon_shot": ["spit", 0.09],
+	"mon_splat": ["splat", 0.15],
 	"rite_failed": ["ui_error", 1.0],
 }
 ## Chests and rites sound only this near the listener (px).
 const SITE_PX: float = 2000.0
+## Monster shots and globs sound only this near the listener (px).
+const ATTACK_PX: float = 420.0
 ## Kills farther than this from the listener are silent (px).
 const NEAR_PX: float = 900.0
 
@@ -54,6 +59,9 @@ var listener: Vector2 = Vector2.ZERO
 ## Hooks played, by name (the tests read it).
 var played: Dictionary = {}
 var _last: Dictionary = {}
+## The core's tick and the shots near the listener at the last rows read (`from_rows`).
+var _rows_tick: int = -1
+var _near_shots: int = 0
 
 
 func hook(name: String) -> void:
@@ -133,3 +141,23 @@ func from_events(ev: PackedInt32Array, me: int) -> void:
 		hook("bigkill")
 	elif kills > 0:
 		hook("kill")
+
+
+## Monster attacks from the effect rows (FieldFx shots: a bolt has radius 0, a lobbed or bursting circle lands when
+## its ticks left reach 0): more shots in flight near the listener than last tick means some were loosed (a spit); a
+## circle about to land near her is a splat. Read once a tick.
+func from_rows(rows: PackedFloat32Array, tick: int) -> void:
+	if tick == _rows_tick:
+		return
+	_rows_tick = tick
+	var shots: int = 0
+	var landing: bool = false
+	for o in range(0, rows.size() - FieldFx.STRIDE + 1, FieldFx.STRIDE):
+		if int(rows[o]) == FieldFx.FX_SHOT and Vector2(rows[o + 1], rows[o + 2]).distance_to(listener) <= ATTACK_PX:
+			shots += 1
+			landing = landing or (rows[o + 3] > 0.0 and rows[o + 4] <= 1.0)
+	if shots > _near_shots:
+		hook("mon_shot")
+	if landing:
+		hook("mon_splat")
+	_near_shots = shots

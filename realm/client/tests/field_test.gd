@@ -280,18 +280,27 @@ func _anim() -> void:
 func _sound() -> void:
 	var s := FieldSound.new()
 	s.muted = true
-	s._ready()
 	for _i in 100:
 		s.hook("kill")
 	_check(int(s.played.get("kill", 0)) == 1, "a hundred kills in one instant make one bleep")
-	s.hook("level")
+	s.hook("grant")
 	s.hook("nonsense")
-	_check(int(s.played.get("level", 0)) == 1 and not s.played.has("nonsense"), "known hooks play, unknown ones do not")
+	_check(int(s.played.get("grant", 0)) == 1 and not s.played.has("nonsense"), "known hooks play, unknown ones do not")
 	var ev := PackedInt32Array([FieldFx.EV_GRANT, 3, 5, 0, 0, 10, 10, 0, FieldFx.EV_DOWN, 4, 0, 0, 0, 10, 10, 0, FieldFx.EV_BANK, 9, 40, 1, 0, 0, 0, 0])
 	s.from_events(ev, 3)
-	_check(int(s.played.get("down", 0)) == 1, "an ally's fall makes the down bleep")
-	_check(int(s.played.get("level", 0)) == 1, "the level bleep is rate limited")
+	_check(int(s.played.get("ally_down", 0)) == 1 and not s.played.has("down"), "an ally's fall makes the ally's bleep, not her own")
+	_check(int(s.played.get("grant", 0)) == 1, "the draw's bleep is rate limited")
 	_check(not s.played.has("bank"), "another hero's bank is silent")
+	# Monster attacks from the shot rows: a bolt loosed near her spits, one far off does not, a circle landing splats.
+	s.listener = Vector2(100, 100)
+	s.from_rows(PackedFloat32Array([FieldFx.FX_SHOT, 2000, 2000, 0, 30, 5, 0, 0]), 1)
+	_check(not s.played.has("mon_shot"), "a shot far off is silent")
+	s.from_rows(PackedFloat32Array([FieldFx.FX_SHOT, 150, 100, 0, 30, 5, 0, 0]), 2)
+	_check(int(s.played.get("mon_shot", 0)) == 1, "a shot loosed near her spits")
+	s.from_rows(PackedFloat32Array([FieldFx.FX_SHOT, 160, 100, 0, 29, 5, 0, 0]), 2)
+	_check(int(s.played.get("mon_shot", 0)) == 1, "the same tick is read once")
+	s.from_rows(PackedFloat32Array([FieldFx.FX_SHOT, 120, 110, 40, 1, 0, 0, 0]), 3)
+	_check(int(s.played.get("mon_splat", 0)) == 1, "a circle landing near her splats")
 	s.free()
 
 
