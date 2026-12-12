@@ -135,7 +135,7 @@ func _sidecar() -> void:
 	var flat: Array[Dictionary] = [{"tex": ImageTexture.create_from_image(img), "anim": 4, "fps": 8.0, "scale": 0.5, "art": "walk"}]
 	var holder_flat := Node.new()
 	var bf := RealmBatch.new(holder_flat, flat, 1)
-	_check(bf.shadow_material == null and bf._shadows.is_empty() and holder_flat.get_child_count() == 2, "a batch with no floating kind has no shadow")
+	_check(bf.shadow_material != null and bf._shadows.size() == 2 and holder_flat.get_child_count() == 4, "a batch with no floating kind still has its blob layer (contact shadows, rank rings)")
 	holder_flat.free()
 	# With strips: entry 0 has a die strip of 2 frames, entry 1 none; they sit after the main entries (2 + 3 * kind + 2 for die).
 	var with_die: Array[Dictionary] = [

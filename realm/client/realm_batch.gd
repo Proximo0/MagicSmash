@@ -181,9 +181,8 @@ func _init(parent: Node, entries: Array[Dictionary], z: int, bob_stills: bool = 
 		info[i] = Vector4(anims[i], scales[i], rates[i], float(all[i].get("hover", 0.0)) if i < all.size() else 0.0)
 	material.set_shader_parameter("info", info)
 	var tex := ImageTexture.create_from_image(img)
-	var floats: bool = false
-	for i in entries.size():
-		floats = floats or float(entries[i].get("hover", 0.0)) > 0.0
+	# Every batch has the blob layer now: contact shadows under grounded figures, rank rings under elites and champions.
+	var floats: bool = true
 	if floats:
 		# The same MultiMesh buffers drawn again one layer lower by a shader that squashes the quad to a blob at the feet.
 		shadow_material = ShaderMaterial.new()
