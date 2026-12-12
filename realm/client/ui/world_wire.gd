@@ -11,6 +11,7 @@ const P_WORLD := 0xB1
 const Q_BOARD := 1
 const Q_VAULT_OPEN := 5
 const Q_TRIAL := 7
+const Q_BOUNTIES := 8
 ## The class trial is vault row 5 (realm/core tables VAULTS; no key, no seals, from class level 10).
 const TRIAL_VAULT := 5
 
@@ -27,6 +28,11 @@ const FEAT_RITE := 8
 const FEAT_CAMP := 9
 ## A gathering skill reached a new level (skill 0 mining, 1 harvesting, 2 herblore).
 const K_SKILL := 8
+## Her bounty board: the day, three rows [job, count, asked], what one pays, the row that just moved (255 none).
+const K_BOUNTIES := 9
+## The bounty jobs, in the gateway's order (realm/gateway/src/world/bounty.rs JOBS).
+const BOUNTY_JOBS: Array[String] = ["BREAK A CAMP", "SLAY A NAMED RARE", "WIN A RITE", "OPEN TWO CURSED CHESTS",
+	"MINE FOUR EMBER VEINS", "CUT FOUR SEAMS", "PICK FOUR NIGHTSHADE", "GATHER EIGHT NODES"]
 
 
 static func board() -> Array:
@@ -34,6 +40,22 @@ static func board() -> Array:
 	b.big_endian = false
 	b.put_u8(Q_BOARD)
 	return [T_WORLD, b.data_array]
+
+
+## Her bounty board for today (K_BOUNTIES).
+static func bounties(hero: int) -> Array:
+	var b := StreamPeerBuffer.new()
+	b.big_endian = false
+	b.put_u8(Q_BOUNTIES)
+	b.put_u64(hero)
+	return [T_WORLD, b.data_array]
+
+
+## A bounty row in words: the job and how far it has gone.
+static func bounty_line(row: Array) -> String:
+	var j: int = int(row[0])
+	var what: String = BOUNTY_JOBS[j] if j >= 0 and j < BOUNTY_JOBS.size() else "A BOUNTY"
+	return "%s  %d/%d" % [what, int(row[1]), int(row[2])]
 
 
 ## THE CLASS TRIAL as the trainer tells it to her (K_TRIAL).
@@ -108,6 +130,15 @@ static func decode_body(b: StreamPeerBuffer, d: Dictionary) -> void:
 		K_SKILL:
 			d["skill"] = b.get_u8()
 			d["level"] = b.get_u8()
+		K_BOUNTIES:
+			d["day"] = b.get_u32()
+			var rows: Array = []
+			for i in b.get_u8():
+				rows.append([b.get_u8(), b.get_u8(), b.get_u8()])
+			d["rows"] = rows
+			d["coin"] = b.get_u32()
+			d["xp"] = b.get_u32()
+			d["changed"] = b.get_u8()
 		K_TRIAL:
 			d["hero"] = b.get_64()
 			d["level"] = b.get_u16()

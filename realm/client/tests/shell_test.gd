@@ -169,6 +169,11 @@ func _unit() -> void:
 	# Names and prices.
 	_check(GameNames.base_name(0) == "PILGRIM'S DIRK" and GameNames.base_name(521) == "BOG RING" and GameNames.base_name(999) == "BASE 999", "a base has a name")
 	_check(GameNames.stack_name(2001) == "RUNE OF MIGHT I" and GameNames.stack_name(1000) == "EMBERS" and GameNames.stack_name(1) == "COIN", "stack names")
+	var bm: Dictionary = {"rows": [[4, 2, 4], [0, 1, 1], [7, 0, 8]], "coin": 450, "xp": 1200, "changed": 0}
+	_check(Shell.bounty_said(bm) == "BOUNTY: MINE FOUR EMBER VEINS  2/4", "a bounty's progress is told: %s" % Shell.bounty_said(bm))
+	bm["changed"] = 1
+	_check(Shell.bounty_said(bm) == "BOUNTY DONE: BREAK A CAMP  +450 COIN  +1,200 XP", "a bounty done is told with its pay")
+	_check(WorldWire.BOUNTY_JOBS.size() == 8, "eight bounty jobs, as the gateway's")
 	_check(GameNames.commas(1234567) == "1,234,567" and GameNames.commas(12) == "12", "thousands are grouped")
 	_check(GameNames.gather_level(0) == 1 and GameNames.gather_level(99) == 1 and GameNames.gather_level(100) == 2 and GameNames.gather_level(260) == 3 and GameNames.gather_level(1 << 40) == 99 and GameNames.skill_line(0, 5).begins_with("MINING LEVEL 5"), "gathering levels follow core's curve")
 	var it := {"level": 30, "rarity": 0, "plus": 0}

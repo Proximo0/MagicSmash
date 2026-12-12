@@ -1036,7 +1036,7 @@ impl Gateway {
                     f.potions.iter().enumerate().filter(|(_, n)| **n > 0).map(|(p, n)| (StackKind::potion(p as u32), *n as u64)).collect();
                 let waystone = f.waystone.filter(|&w| w != NO_WAYSTONE).map(|w| (field, w as i32));
                 for attempt in 0..8u128 {
-                    let delta = haul.clone().into_delta(OutingDelta { coin: f.coin, xp: f_xp, levels, items: Vec::new(), stacks: Vec::new(), potions_used: potions.clone(), waystone, plundered: plundered.clone(), gather: [0; 3] });
+                    let delta = haul.clone().into_delta(OutingDelta { coin: f.coin, xp: f_xp, levels, items: Vec::new(), stacks: Vec::new(), potions_used: potions.clone(), waystone, plundered: plundered.clone(), gather: [0; 3], bounty: None });
                     let id = ((f.ticket as u128) << 64) | f.seq as u128 | (attempt << 40);
                     let m = Meta::new(id, 0, now_ms());
                     let items = delta.items.len() as u32;

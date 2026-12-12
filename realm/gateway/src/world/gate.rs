@@ -49,6 +49,7 @@ fn examples() -> (Vec<Req>, Vec<Resp>) {
         WReq::VaultOpen { hero: 8, vault: 2, seals: 4, drive_ticks: 0 },
         WReq::VaultJoin { hero: 9, code: u64::MAX - 3, drive_ticks: 12 },
         WReq::Trial { hero: 10 },
+        WReq::Bounties { hero: 11 },
     ];
     let resps = vec![
         WResp::Board {

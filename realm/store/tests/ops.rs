@@ -126,6 +126,7 @@ fn progress(level: u16) -> Progress {
 		waystones: [3, -1, -1, -1, -1, -1],
 		picks: 0,
 		gather: [0; 3],
+		bounty: [0; 4],
 	}
 }
 
@@ -440,6 +441,7 @@ fn outing_delta() {
 		waystone: Some((1, 4)),
 		plundered: Vec::new(),
 		gather: [120, 0, 35],
+		bounty: Some([20_434, 1, 0, 3]),
 	};
 	let m = t.m();
 	let got = t.s.apply_outing(m, h, d.clone()).unwrap();
@@ -458,6 +460,9 @@ fn outing_delta() {
 	let m = t.m();
 	t.s.apply_outing(m, h, OutingDelta { gather: [0, 7, 5], ..Default::default() }).unwrap();
 	assert_eq!(t.s.hero(h).unwrap().unwrap().progress.gather, [120, 7, 40], "and added to");
+	assert_eq!(t.s.hero(h).unwrap().unwrap().progress.bounty, [20_434, 1, 0, 3], "the bounty board is set, and kept by an outing without one");
+	let m = t.m();
+	assert!(matches!(t.s.apply_outing(m, h, OutingDelta { bounty: Some([1, 999, 0, 0]), ..Default::default() }), Err(Error::Invalid(_))), "a count past the most is refused");
 	// potions it does not have: nothing at all is applied
 	let m = t.m();
 	let bad = OutingDelta { coin: 99, potions_used: vec![(StackKind::potion(0), 1)], ..Default::default() };

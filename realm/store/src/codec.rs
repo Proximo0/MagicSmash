@@ -98,6 +98,9 @@ impl Enc {
 		for g in p.gather {
 			self.u(g);
 		}
+		for b in p.bounty {
+			self.u(b as u64);
+		}
 		self
 	}
 	pub fn cmd(&mut self, c: &Cmd) -> &mut Self {
@@ -162,6 +165,13 @@ impl Enc {
 					self.w("G");
 					for g in delta.gather {
 						self.u(g);
+					}
+				}
+				// The day's bounties: written only when the outing sets them.
+				if let Some(b) = delta.bounty {
+					self.w("B");
+					for v in b {
+						self.u(v as u64);
 					}
 				}
 				self
@@ -412,7 +422,14 @@ impl<'a> Dec<'a> {
 				*g = self.u()?;
 			}
 		}
-		Ok(Progress { job, class_level, class_xp, stats, unspent, deck, belt, waystones, picks, gather })
+		// The day's bounties came with schema 7: an older save ends at the gathering XP.
+		let mut bounty = [0u32; 4];
+		if self.it.clone().next().is_some() {
+			for b in bounty.iter_mut() {
+				*b = u32::try_from(self.u()?).map_err(|_| bad("bounty"))?;
+			}
+		}
+		Ok(Progress { job, class_level, class_xp, stats, unspent, deck, belt, waystones, picks, gather, bounty })
 	}
 	pub fn cmd(&mut self) -> Result<Cmd> {
 		let name = self.word()?;
@@ -517,7 +534,16 @@ impl<'a> Dec<'a> {
 						*g = self.u()?;
 					}
 				}
-				Cmd::Outing { hero, delta: OutingDelta { coin, xp, levels, items, stacks, potions_used, waystone, plundered, gather } }
+				let mut bounty = None;
+				if self.it.clone().next() == Some("B") {
+					self.word()?;
+					let mut b = [0u32; 4];
+					for v in b.iter_mut() {
+						*v = u32::try_from(self.u()?).map_err(|_| bad("bounty"))?;
+					}
+					bounty = Some(b);
+				}
+				Cmd::Outing { hero, delta: OutingDelta { coin, xp, levels, items, stacks, potions_used, waystone, plundered, gather, bounty } }
 			}
 			"plunder" => {
 				let from = self.i()?;

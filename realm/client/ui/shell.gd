@@ -67,6 +67,8 @@ var duel_result: Dictionary = {}
 ## THE CLASS TRIAL as the gateway last told it (WorldWire K_TRIAL; {} until asked), and whether the field she is
 ## in now is the trial.
 var trial: Dictionary = {}
+## Her bounty board, as the world board or a push last told it (WorldWire.K_BOUNTIES).
+var bounties: Dictionary = {}
 var in_trial: bool = false
 
 var base: UiScreen = null
@@ -500,6 +502,17 @@ func _on_world(m: Dictionary) -> void:
 		elif t != null:
 			t.say(line)
 		return
+	if int(m.get("k", -1)) == WorldWire.K_BOUNTIES:
+		bounties = m
+		var ch: int = int(m["changed"])
+		if ch < (m["rows"] as Array).size():
+			var line: String = bounty_said(m)
+			if in_field and field_client != null and field_client.has_method("warn"):
+				field_client.warn(line)
+			elif t != null:
+				t.say(line)
+		data_changed.emit()
+		return
 	if int(m.get("k", -1)) == WorldWire.K_SKILL:
 		var sline: String = GameNames.skill_line(int(m["skill"]), int(m["level"]))
 		if in_field and field_client != null and field_client.has_method("warn"):
@@ -516,6 +529,16 @@ func _on_world(m: Dictionary) -> void:
 		t.say("THE PALE RIDER RIDES IN %s IN %d MINUTES" % [fname, mins])
 	else:
 		t.say("A BOSS RISES IN %s IN %d MINUTES" % [fname, mins])
+
+
+## The line told when a bounty moves: how far, or done and what it paid.
+static func bounty_said(m: Dictionary) -> String:
+	var row: Array = (m["rows"] as Array)[int(m["changed"])]
+	if int(row[1]) >= int(row[2]):
+		var j: int = int(row[0])
+		var what: String = WorldWire.BOUNTY_JOBS[j] if j >= 0 and j < WorldWire.BOUNTY_JOBS.size() else "A BOUNTY"
+		return "BOUNTY DONE: %s  +%s COIN  +%s XP" % [what, GameNames.commas(int(m["coin"])), GameNames.commas(int(m["xp"]))]
+	return "BOUNTY: " + WorldWire.bounty_line(row)
 
 
 ## A feat told to the realm, as one line: who led it, how many shared it, what and where.

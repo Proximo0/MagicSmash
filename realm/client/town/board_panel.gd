@@ -3,7 +3,8 @@ extends NodePanel
 ## The world board: what the realm is doing. For each of the six fields the next tide (or how long the running
 ## one lasts), the field boss that rises next and when, how many heroes stand in its copies; the world boss's
 ## next ride, the queue for a place, the vaults open. All of it is the server's WORLD board (BOARD, docs/realm/
-## world.md); the client turns its ticks (20 a second) into words and changes nothing.
+## world.md); the client turns its ticks (20 a second) into words and changes nothing. Beside it, her bounty board:
+## today's three jobs, how far each has gone and what one pays (BOUNTIES).
 
 const TICK_HZ: int = 20
 
@@ -11,6 +12,7 @@ var tree: Tree
 var world_label: Label
 var queue_label: Label
 var clock_label: Label
+var bounty_labels: Array[Label] = []
 var board: Dictionary = {}
 var _timer: Timer
 
@@ -37,6 +39,9 @@ func build() -> void:
 	world_label = label("", Vector2(0, 244), 15, UiKit.GOLD, 832)
 	queue_label = label("", Vector2(0, 276), 14, UiKit.BONE, 832)
 	clock_label = label("", Vector2(0, 306), 12, UiKit.BONE_DIM, 832)
+	label("TODAY'S BOUNTIES", Vector2(460, 290), 15, UiKit.GOLD, 372)
+	for i in 4:
+		bounty_labels.append(label("", Vector2(460, 316 + i * 24), 13 if i < 3 else 12, UiKit.BONE if i < 3 else UiKit.BONE_DIM, 372))
 	add_button("READ IT AGAIN", "refresh", func() -> void: refresh(), body, Vector2(0, 336), Vector2(200, 34))
 	_timer = Timer.new()
 	_timer.wait_time = 5.0
@@ -62,6 +67,26 @@ func refresh() -> void:
 		return
 	board = r
 	_show()
+	var q: Dictionary = await shell.act(WorldWire.bounties(shell.hero_id()))
+	if not is_instance_valid(self):
+		return
+	if int(q["t"]) == WorldWire.R_WORLD and int(q.get("k", -1)) == WorldWire.K_BOUNTIES:
+		shell.bounties = q
+	show_bounties(shell.bounties)
+
+
+## Her three bounties, done ones in green, and what one pays.
+func show_bounties(m: Dictionary) -> void:
+	var rows: Array = m.get("rows", [])
+	for i in 3:
+		var l: Label = bounty_labels[i]
+		if i >= rows.size():
+			l.text = ""
+			continue
+		var done: bool = int(rows[i][1]) >= int(rows[i][2])
+		l.text = ("DONE: " if done else "") + WorldWire.bounty_line(rows[i])
+		l.add_theme_color_override("font_color", UiKit.GOOD if done else UiKit.BONE)
+	bounty_labels[3].text = "EACH PAYS %s COIN AND %s XP. NEW ONES AT 0:00 UTC." % [GameNames.commas(int(m.get("coin", 0))), GameNames.commas(int(m.get("xp", 0)))] if not rows.is_empty() else ""
 
 
 func _show() -> void:
