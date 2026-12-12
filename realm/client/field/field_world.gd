@@ -35,6 +35,8 @@ const RITE_COL: Color = Color(0.9, 0.12, 0.16)
 const RITE_GOLD: Color = Color(1.0, 0.72, 0.28)
 const RITE_CANDLES: int = 13
 const TENT_COL: Color = Color(0.36, 0.3, 0.24)
+## A label over a captain or a named rare never grows past this scale zoomed out.
+const CAP_LABEL_MAX: float = 1.5
 const BANNER_COL: Color = Color(0.62, 0.08, 0.1)
 const FIRE_COL: Color = Color(1.0, 0.55, 0.18)
 
@@ -200,11 +202,12 @@ func _draw_rares(w: float) -> void:
 		if not view.grow(80).has_point(p) or k / 7 >= rare_names.size():
 			continue
 		var label: String = "%s  LV %d" % [rare_names[k / 7], int(rares[k + 6])]
-		var lw: float = UiKit.font().get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x * w
+		var lws: float = minf(w, CAP_LABEL_MAX)
+		var lw: float = UiKit.font().get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x * lws
 		var top: Vector2 = p + Vector2(0, -52)
-		draw_set_transform(top, 0.0, Vector2(w, w))
-		draw_string(UiKit.font(), Vector2(-lw / w / 2.0 + 1, 1).round(), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0, 0, 0, 0.85))
-		draw_string(UiKit.font(), Vector2(-lw / w / 2.0, 0).round(), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, RARE_COL)
+		draw_set_transform(top, 0.0, Vector2(lws, lws))
+		draw_string(UiKit.font(), Vector2(-lw / lws / 2.0 + 1, 1).round(), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0, 0, 0, 0.85))
+		draw_string(UiKit.font(), Vector2(-lw / lws / 2.0, 0).round(), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, RARE_COL)
 		draw_set_transform(Vector2.ZERO)
 		var frac: float = clampf(rares[k + 3] / maxf(rares[k + 4], 1.0), 0.0, 1.0)
 		var bar := Rect2(top + Vector2(-24, 4), Vector2(48, 4))
@@ -251,6 +254,38 @@ func _draw_rite(w: float, wall: float) -> void:
 		draw_arc(c, RITE_NEAR_PX, 0.0, TAU, 128, Color(RITE_GOLD.r, RITE_GOLD.g, RITE_GOLD.b, 0.18), 1.5 * w, true)
 
 
+## A hide tent standing on `b` (its foot's middle): a shadow, stitched hides lit on the left and shaded on the right,
+## an open flap, guy ropes to pegs and crossed poles at the top. `side` < 0 leans its open flap the other way.
+func _camp_tent(b: Vector2, side: float) -> void:
+	draw_colored_polygon(PackedVector2Array([b + Vector2(-44, 2), b + Vector2(44, 2), b + Vector2(30, 10), b + Vector2(-30, 10)]), Color(0, 0, 0, 0.35))
+	draw_colored_polygon(PackedVector2Array([b + Vector2(-38, 0), b + Vector2(0, -50), b + Vector2(0, 0)]), TENT_COL.lightened(0.08))
+	draw_colored_polygon(PackedVector2Array([b + Vector2(0, -50), b + Vector2(38, 0), b + Vector2(0, 0)]), TENT_COL.darkened(0.3))
+	# Hide patches along the slopes, each with a row of stitches at its top.
+	for h in [[-1.0, 6.0, 20.0, 0.12], [1.0, 10.0, 26.0, -0.12]]:
+		var sd: float = h[0]
+		var y0: float = -float(h[1])
+		var y1: float = -float(h[2])
+		var e0: float = 38.0 - 0.76 * -y0
+		var e1: float = 38.0 - 0.76 * -y1
+		var quad := PackedVector2Array([b + Vector2(sd * (e0 - 3.0), y0), b + Vector2(sd * (e0 - 15.0), y0), b + Vector2(sd * (e1 - 12.0), y1), b + Vector2(sd * (e1 - 3.0), y1)])
+		draw_colored_polygon(quad, (TENT_COL.lightened(0.08) if sd < 0.0 else TENT_COL.darkened(0.3)).lightened(float(h[3])))
+		for st in 4:
+			var t: float = (float(st) + 0.5) / 4.0
+			var sp: Vector2 = quad[3].lerp(quad[2], t)
+			draw_rect(Rect2(sp.round(), Vector2(1, 1)), Color(0.12, 0.09, 0.06, 0.8))
+	draw_line(b + Vector2(0, -50), b + Vector2(0, 0), Color(0.12, 0.09, 0.06, 0.7), 1.0)
+	# The flap, open on the side away from the fire.
+	var f: float = 1.0 if side >= 0.0 else -1.0
+	draw_colored_polygon(PackedVector2Array([b + Vector2(-9 * f, 0), b + Vector2(0, -26), b + Vector2(9 * f, 0)]), Color(0.07, 0.05, 0.04))
+	draw_colored_polygon(PackedVector2Array([b + Vector2(0, -26), b + Vector2(9 * f, 0), b + Vector2(17 * f, -2)]), TENT_COL.darkened(0.45))
+	# Guy ropes and pegs.
+	for g in [Vector2(-54, 6), Vector2(54, 6)]:
+		draw_line(b + Vector2(signf(g.x) * 26, -16), b + g, Color(0.55, 0.47, 0.35, 0.7), 1.0)
+		draw_line(b + g, b + g + Vector2(0, -5), Color(0.35, 0.27, 0.18), 2.0)
+	draw_line(b + Vector2(0, -50), b + Vector2(-4, -60), Color(0.25, 0.2, 0.15), 2.5)
+	draw_line(b + Vector2(0, -50), b + Vector2(5, -59), Color(0.25, 0.2, 0.15), 2.5)
+
+
 ## A camp: three hide tents round a bonfire, a torn war banner on a pole and a ring of stakes while it stands (the
 ## fire leaps when it wakes); cold ashes and a fallen pole while it waits. Over a standing camp's captain: CAPTAIN,
 ## his level and his health.
@@ -274,22 +309,47 @@ func _draw_camps(w: float, wall: float) -> void:
 			draw_line(p, p + Vector2(1, -18), Color(0.42, 0.32, 0.22), 3.0)
 			draw_circle(p + Vector2(1, -18), 2.0, Color(0.55, 0.45, 0.35))
 		for t in [Vector2(-84, -44), Vector2(80, -30), Vector2(-14, 66)]:
-			var b: Vector2 = c + t
-			draw_colored_polygon(PackedVector2Array([b + Vector2(-38, 0), b + Vector2(0, -50), b + Vector2(38, 0)]), TENT_COL)
-			draw_colored_polygon(PackedVector2Array([b + Vector2(0, -50), b + Vector2(38, 0), b + Vector2(12, 0)]), TENT_COL.darkened(0.35))
-			draw_colored_polygon(PackedVector2Array([b + Vector2(-10, 0), b + Vector2(0, -24), b + Vector2(10, 0)]), Color(0.08, 0.06, 0.05))
-			draw_line(b + Vector2(0, -50), b + Vector2(-4, -60), Color(0.25, 0.2, 0.15), 2.5)
-			draw_line(b + Vector2(0, -50), b + Vector2(5, -59), Color(0.25, 0.2, 0.15), 2.5)
+			_camp_tent(c + t, t.x)
+		# Bedrolls and a rack of spears by the fire.
+		for r in [[Vector2(-50, 22), 0.25], [Vector2(36, 40), -0.4]]:
+			var rp: Vector2 = c + (r[0] as Vector2)
+			draw_set_transform(rp, float(r[1]), Vector2.ONE)
+			draw_rect(Rect2(-14, -4, 28, 8), Color(0.3, 0.2, 0.14))
+			draw_rect(Rect2(-14, -4, 8, 8), Color(0.42, 0.3, 0.2))
+			draw_rect(Rect2(-14, -4, 28, 8), Color(0, 0, 0, 0.5), false, 1.0)
+			draw_set_transform(Vector2.ZERO)
+		var rack: Vector2 = c + Vector2(-70, 40)
+		draw_line(rack + Vector2(-12, 0), rack + Vector2(12, 0), Color(0.3, 0.22, 0.15), 2.0)
+		for j in 4:
+			var sx: float = -9.0 + j * 6.0
+			draw_line(rack + Vector2(sx, 4), rack + Vector2(sx + 2, -30), Color(0.36, 0.27, 0.18), 1.5)
+			draw_colored_polygon(PackedVector2Array([rack + Vector2(sx + 2, -30), rack + Vector2(sx, -36), rack + Vector2(sx + 4, -36)]), Color(0.6, 0.6, 0.62))
 		var awake: bool = state == 2
 		var flick: float = 0.75 + 0.25 * sin(wall * 13.0 + float(k)) * sin(wall * 7.0)
 		var big: float = 1.5 if awake else 1.0
 		draw_circle(c, 90.0 * big, Color(FIRE_COL.r, FIRE_COL.g, FIRE_COL.b, 0.08 * flick))
+		draw_circle(c + Vector2(0, 3), 17.0, Color(0.06, 0.04, 0.03, 0.7))
 		for j in 7:
 			var a: float = TAU * float(j) / 7.0
-			draw_circle(c + Vector2(cos(a) * 15.0, sin(a) * 10.0 + 2.0), 4.0, Color(0.35, 0.33, 0.32))
+			var st: Vector2 = c + Vector2(cos(a) * 15.0, sin(a) * 10.0 + 2.0)
+			draw_circle(st + Vector2(0, 1), 4.5, Color(0.12, 0.11, 0.11))
+			draw_circle(st, 4.0, Color(0.38, 0.36, 0.35))
+			draw_circle(st + Vector2(-1, -1), 1.5, Color(0.5, 0.48, 0.46))
+		# Logs crossed under the flames, glowing at their ends.
+		draw_line(c + Vector2(-11, 3), c + Vector2(10, -3), Color(0.24, 0.15, 0.09), 4.0)
+		draw_line(c + Vector2(-10, -3), c + Vector2(11, 3), Color(0.3, 0.19, 0.11), 4.0)
+		draw_circle(c + Vector2(10, -3), 1.8, Color(1.0, 0.55, 0.2, flick))
+		draw_circle(c + Vector2(-10, -3), 1.8, Color(1.0, 0.55, 0.2, flick))
 		draw_colored_polygon(PackedVector2Array([c + Vector2(-13, 0), c + Vector2(-4, -26 * big * flick), c + Vector2(0, -12), c + Vector2(5, -32 * big * flick), c + Vector2(13, 0)]), FIRE_COL)
+		draw_colored_polygon(PackedVector2Array([c + Vector2(-9, 0), c + Vector2(-2, -20 * big * flick), c + Vector2(2, -9), c + Vector2(6, -22 * big * flick), c + Vector2(9, 0)]), FIRE_COL.lightened(0.3))
 		draw_colored_polygon(PackedVector2Array([c + Vector2(-6, 0), c + Vector2(0, -15 * big * flick), c + Vector2(6, 0)]), Color(1.0, 0.9, 0.5))
+		# Sparks rising and going out.
+		for j in 5:
+			var life: float = fposmod(wall * 0.9 + float(j) * 0.21 + float(k) * 0.07, 1.0)
+			var sp: Vector2 = c + Vector2(sin(float(j) * 2.3 + wall * 2.0) * 9.0, -20.0 - life * 46.0 * big)
+			draw_rect(Rect2(sp.round(), Vector2(2, 2)), Color(1.0, 0.75, 0.3, 1.0 - life))
 		var pole: Vector2 = c + Vector2(48, 20)
+		draw_line(pole + Vector2(2, 1), pole + Vector2(14, 5), Color(0, 0, 0, 0.35), 4.0)
 		draw_line(pole, pole + Vector2(0, -96), Color(0.3, 0.24, 0.18), 3.0)
 		var wave: float = sin(wall * 3.0 + float(k)) * 3.0
 		draw_colored_polygon(PackedVector2Array([pole + Vector2(1, -94), pole + Vector2(40, -88 + wave), pole + Vector2(31, -76 + wave),
@@ -299,11 +359,13 @@ func _draw_camps(w: float, wall: float) -> void:
 			continue
 		var cap := Vector2(camps[k + 3], camps[k + 4])
 		var label: String = "CAPTAIN  LV %d" % int(camps[k + 7])
-		var lw: float = UiKit.font().get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x * w
+		# Zoomed far out the words stop growing in the world (they would cover the camp): at most CAP_LABEL_MAX.
+		var lws: float = minf(w, CAP_LABEL_MAX)
+		var lw: float = UiKit.font().get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x * lws
 		var top: Vector2 = cap + Vector2(0, -46)
-		draw_set_transform(top, 0.0, Vector2(w, w))
-		draw_string(UiKit.font(), Vector2(-lw / w / 2.0 + 1, 1).round(), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0, 0, 0, 0.85))
-		draw_string(UiKit.font(), Vector2(-lw / w / 2.0, 0).round(), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, BANNER_COL.lightened(0.45))
+		draw_set_transform(top, 0.0, Vector2(lws, lws))
+		draw_string(UiKit.font(), Vector2(-lw / lws / 2.0 + 1, 1).round(), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0, 0, 0, 0.85))
+		draw_string(UiKit.font(), Vector2(-lw / lws / 2.0, 0).round(), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, BANNER_COL.lightened(0.45))
 		draw_set_transform(Vector2.ZERO)
 		var frac: float = clampf(camps[k + 5] / maxf(camps[k + 6], 1.0), 0.0, 1.0)
 		var bar := Rect2(top + Vector2(-20, 4), Vector2(40, 3))
