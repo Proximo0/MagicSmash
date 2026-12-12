@@ -23,8 +23,6 @@ signal trade_changed
 const SHELL_SIZE: Vector2i = Vector2i(960, 540)
 const FIELD_SIZE: Vector2i = Vector2i(480, 270)
 const DEFAULT_GATEWAY: String = "127.0.0.1:7700"
-## Leaving a field with Esc twice within this many seconds (the first press warns: it costs half the haul).
-const ESC_LEAVE_S: float = 3.0
 
 var link: GwLink = GwLink.new()
 var layer: CanvasLayer = CanvasLayer.new()
@@ -76,7 +74,6 @@ var panels: Array[UiScreen] = []
 var base_name: String = ""
 var field_client: Node = null
 var in_field: bool = false
-var _esc_at: float = -100.0
 var _now: float = 0.0
 ## Where the field client's UDP goes when a ticket names no host: the gateway's own address.
 var field_flags: Array[String] = []
@@ -177,8 +174,7 @@ func panel_of(cls_name: String) -> UiScreen:
 
 func _unhandled_input(e: InputEvent) -> void:
 	if in_field:
-		if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_ESCAPE:
-			_field_escape()
+		# Esc in the field is the field client's own menu (RESUME, the sound bars, FLEE).
 		return
 	if e is InputEventKey and e.pressed and not e.echo:
 		var t: UiScreen = top()
@@ -745,29 +741,11 @@ func _open_field(host: String, port: int, ticket: int, key: PackedByteArray, fie
 	c.ticket = ticket
 	c.ticket_key = key
 	c.entering_field = field
-	c.escaped.connect(_field_escape)
+	c.fled.connect(leave_field_now)
 	field_client = c
 	in_field = true
 	add_child(c)
 	field_started.emit(field)
-
-
-## The frame of the last Esc seen: the field client's `escaped` and the shell's own key handler both see one press,
-## and the second sighting in the same frame must not count as the second press (25 Nov: one Esc left the field).
-var _esc_frame: int = -1
-
-
-func _field_escape() -> void:
-	var f: int = Engine.get_process_frames()
-	if f == _esc_frame:
-		return
-	_esc_frame = f
-	if _now - _esc_at < ESC_LEAVE_S:
-		leave_field_now()
-		return
-	_esc_at = _now
-	if field_client != null and field_client.has_method("warn"):
-		field_client.warn("ESC AGAIN TO FLEE: HALF THE HAUL IS LOST. THE GATE KEEPS IT ALL")
 
 
 ## Disconnects from the field: the host flushes the outing (half the coin lost) and the gateway pushes the result.

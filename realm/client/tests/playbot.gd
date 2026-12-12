@@ -1195,7 +1195,7 @@ class Brain extends RefCounted:
 				mode = "hunt"
 				bank_at = t + 20.0
 
-	## Esc, then Esc again while the warning shows (the shell leaves on the second, half the haul lost).
+	## Esc opens the field menu; up (it wraps to FLEE) and Enter leave, half the haul lost.
 	func _escape(t: float) -> void:
 		bot._steer(0, 0)
 		if hold_t < 0.0 or t - hold_t > 1.2:
@@ -1207,6 +1207,8 @@ class Brain extends RefCounted:
 			bot._note("Esc %d in field %d" % [esc_n, field])
 			tapping = true
 			await bot._tap(KEY_ESCAPE)
+			await bot._tap(KEY_UP)
+			await bot._tap(KEY_ENTER)
 			tapping = false
 
 
