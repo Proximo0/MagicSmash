@@ -39,6 +39,16 @@ uniform vec4 info[MAX_FRAMES];
 uniform int extra_base = 0;
 // 1 in the monsters' batch, whose alpha carries the health bar.
 uniform float bars = 0.0;
+// The edge (polish pass, 12 Dec 2026): a picture's outermost texels are darkened (a 1-texel inner outline), and
+// those with open sky above lit a little, so a figure reads against any ground. 0 turns it off (the bench's
+// worst case; `--outline=0`).
+uniform float outline = 1.0;
+const float EDGE_DARK = 0.38;
+const float TOP_LIGHT = 1.22;
+// The frame being drawn, in atlas UV: its top left and size (a neighbour outside it counts as empty).
+varying vec4 frame_uv;
+// The vertex colour (the fragment's COLOR comes already multiplied by the texture).
+varying vec4 vcol;
 
 void vertex() {
 	float zc = INSTANCE_CUSTOM.z + 0.5;
@@ -95,9 +105,33 @@ void vertex() {
 	}
 	// A QuadMesh is built for 3D (y up): in 2D its texture would stand on its head.
 	UV = (r.xy + vec2(step_x * r.z, 0.0) + vec2(UV.x, 1.0 - UV.y) * r.zw) / atlas;
+	frame_uv = vec4((r.xy + vec2(step_x * r.z, 0.0)) / atlas, r.zw / atlas);
 	// In the monsters' batch a living monster's alpha carries its health bar (figures_bar.gdshader, draw.rs
 	// `with_bar`): the figure itself is opaque. A ghost's (state 3) alpha is its fade.
 	if (bars > 0.5 && state < 2.5) {
 		COLOR.a = 1.0;
 	}
+	vcol = COLOR;
+}
+
+float alpha_at(sampler2D tex, vec2 uv) {
+	vec2 lo = frame_uv.xy;
+	vec2 hi = frame_uv.xy + frame_uv.zw;
+	if (uv.x < lo.x || uv.y < lo.y || uv.x >= hi.x || uv.y >= hi.y) {
+		return 0.0;
+	}
+	return texture(tex, uv).a;
+}
+
+void fragment() {
+	vec4 c = texture(TEXTURE, UV);
+	if (outline > 0.5 && c.a > 0.5) {
+		vec2 t = TEXTURE_PIXEL_SIZE;
+		float up = alpha_at(TEXTURE, UV - vec2(0.0, t.y));
+		float open = min(min(up, alpha_at(TEXTURE, UV + vec2(0.0, t.y))), min(alpha_at(TEXTURE, UV - vec2(t.x, 0.0)), alpha_at(TEXTURE, UV + vec2(t.x, 0.0))));
+		if (open < 0.5) {
+			c.rgb = up < 0.5 ? min(c.rgb * TOP_LIGHT + 0.04, vec3(1.0)) : c.rgb * EDGE_DARK;
+		}
+	}
+	COLOR = c * vcol;
 }
