@@ -98,7 +98,7 @@ fn the_high_priestess_cuts_cooldowns_8_percent() {
     let (mut f, id, _, m) = with(KNIGHT, 10, card("THE HIGH PRIESTESS"), 1);
     assert_eq!(m.cdr_pct, 8);
     f.step(&[IN_SKILL1]);
-    assert_eq!(f.heroes()[id as usize].cooldowns[0], SKILLS[S_PROVOKE as usize].cooldown * 92 / 100);
+    assert_eq!(f.heroes()[id as usize].cooldowns[0], SKILLS[S_CHARGE as usize].cooldown * 92 / 100);
 }
 
 #[test]

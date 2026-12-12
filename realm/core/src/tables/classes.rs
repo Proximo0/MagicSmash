@@ -119,8 +119,8 @@ pub const CLASSES: [ClassRow; 6] = [
         health_per_level: 20,
         weapon: Weapon { name: "DIRK", shape: Shape::Arc { deg: 90, px: 48 }, damage: 14, every: 12, push_px: 0 },
         threat: 10,
-        skill1: S_SECOND_WIND,
-        skill2: NONE,
+        skill1: S_WHIRL,
+        skill2: S_SECOND_WIND,
         jobs: [NONE, NONE],
         passive: NO,
     },
@@ -130,8 +130,8 @@ pub const CLASSES: [ClassRow; 6] = [
         health_per_level: 36,
         weapon: Weapon { name: "CLEAVE", shape: Shape::Arc { deg: 110, px: 72 }, damage: 30, every: 10, push_px: 12 },
         threat: 20,
-        skill1: S_PROVOKE,
-        skill2: S_CHARGE,
+        skill1: S_CHARGE,
+        skill2: S_PROVOKE,
         jobs: [J_WARDEN, J_BERSERKER],
         passive: Passive { pushed_pct: 50, ..NO },
     },
@@ -163,8 +163,8 @@ pub const CLASSES: [ClassRow; 6] = [
         health_per_level: 22,
         weapon: Weapon { name: "HOLY LIGHT", shape: Shape::Ring { px: 96 }, damage: 28, every: 12, push_px: 0 },
         threat: 7,
-        skill1: S_SANCTUARY,
-        skill2: S_CONSECRATE,
+        skill1: S_CONSECRATE,
+        skill2: S_SANCTUARY,
         jobs: [J_ORACLE, J_INQUISITOR],
         passive: Passive { raise_pct: 200, heal_pct: 3, heal_px: 160, ..NO },
     },
@@ -174,8 +174,8 @@ pub const CLASSES: [ClassRow; 6] = [
         health_per_level: 30,
         weapon: Weapon { name: "SMITE", shape: Shape::Drop { reach: 200, px: 60, delay: 6 }, damage: 36, every: 12, push_px: 0 },
         threat: 16,
-        skill1: S_AEGIS,
-        skill2: S_HAMMERFALL,
+        skill1: S_HAMMERFALL,
+        skill2: S_AEGIS,
         jobs: [J_TEMPLAR, J_CRUSADER],
         passive: Passive { aura_pct: 8, aura_px: 100, ..NO },
     },
@@ -237,28 +237,33 @@ pub const U_BENEDICTION: u8 = 17;
 pub const U_PYRE: u8 = 18;
 pub const U_MARTYR: u8 = 19;
 pub const U_CRUSADE: u8 = 20;
+pub const S_WHIRL: u8 = 21;
 
+/// The class (and its first skill, a damage skill for every class) comes at 10; its second skill at 15.
 pub const SKILL1_LEVEL: u8 = 10;
-pub const SKILL2_LEVEL: u8 = 25;
+pub const SKILL2_LEVEL: u8 = 15;
 pub const JOB_LEVEL: u8 = 40;
+/// The novice has both skills from level 1: WHIRL (damage) and SECOND WIND (a heal: with SECOND WIND from level 5,
+/// a lone level 1 novice survived the ten-minute kiting gate in 7 seeds of 10, not 8).
 pub const NOVICE_SKILL_LEVEL: u8 = 1;
+pub const NOVICE_SKILL2_LEVEL: u8 = 1;
 /// A rank is `1 + (class level - skill level) / 10`, at most 5; each adds 15%.
 pub const RANK_LEVELS: u8 = 10;
 pub const RANK_MAX: u8 = 5;
 pub const RANK_PCT: u32 = 15;
 
-pub const SKILLS: [Skill; 21] = [
-    Skill { name: "SECOND WIND", level: NOVICE_SKILL_LEVEL, cooldown: secs(30), act: Act::HealSelf { pct: 30 } },
-    Skill { name: "PROVOKE", level: SKILL1_LEVEL, cooldown: secs(20), act: Act::SelfEffect { fx: FX_PROVOKE } },
-    Skill { name: "CHARGE", level: SKILL2_LEVEL, cooldown: secs(14), act: Act::Dash { len: 200, dmg: 80, stun: secs(1) as u8, along_move: false, zone: NONE } },
+pub const SKILLS: [Skill; 22] = [
+    Skill { name: "SECOND WIND", level: NOVICE_SKILL2_LEVEL, cooldown: secs(30), act: Act::HealSelf { pct: 30 } },
+    Skill { name: "PROVOKE", level: SKILL2_LEVEL, cooldown: secs(20), act: Act::SelfEffect { fx: FX_PROVOKE } },
+    Skill { name: "CHARGE", level: SKILL1_LEVEL, cooldown: secs(14), act: Act::Dash { len: 200, dmg: 80, stun: secs(1) as u8, along_move: false, zone: NONE } },
     Skill { name: "NOVA", level: SKILL1_LEVEL, cooldown: secs(25), act: Act::Ring { px: 200, dmg: 160, stun: 0 } },
     Skill { name: "METEOR", level: SKILL2_LEVEL, cooldown: secs(30), act: Act::Thick { reach: 400, px: 140, dmg: 400, delay: 30, count: 1, every: 0 } },
     Skill { name: "VOLLEY", level: SKILL1_LEVEL, cooldown: secs(15), act: Act::Volley { n: 12, deg: 120 } },
-    Skill { name: "TUMBLE", level: SKILL2_LEVEL, cooldown: secs(10), act: Act::Dash { len: 120, dmg: 0, stun: 0, along_move: true, zone: Z_TUMBLE } },
-    Skill { name: "SANCTUARY", level: SKILL1_LEVEL, cooldown: secs(40), act: Act::GroupHeal { px: 200, pct: 40 } },
-    Skill { name: "CONSECRATE", level: SKILL2_LEVEL, cooldown: secs(25), act: Act::Zone { zone: Z_CONSECRATE, reach: 0 } },
-    Skill { name: "AEGIS", level: SKILL1_LEVEL, cooldown: secs(45), act: Act::GroupEffect { px: 120, fx: FX_AEGIS } },
-    Skill { name: "HAMMERFALL", level: SKILL2_LEVEL, cooldown: secs(18), act: Act::Ring { px: 100, dmg: 120, stun: 30 } },
+    Skill { name: "TUMBLE", level: SKILL2_LEVEL, cooldown: secs(10), act: Act::Dash { len: 120, dmg: 60, stun: 0, along_move: true, zone: Z_TUMBLE } },
+    Skill { name: "SANCTUARY", level: SKILL2_LEVEL, cooldown: secs(40), act: Act::GroupHeal { px: 200, pct: 40 } },
+    Skill { name: "CONSECRATE", level: SKILL1_LEVEL, cooldown: secs(25), act: Act::Zone { zone: Z_CONSECRATE, reach: 0 } },
+    Skill { name: "AEGIS", level: SKILL2_LEVEL, cooldown: secs(45), act: Act::GroupEffect { px: 120, fx: FX_AEGIS } },
+    Skill { name: "HAMMERFALL", level: SKILL1_LEVEL, cooldown: secs(18), act: Act::Ring { px: 100, dmg: 120, stun: 30 } },
     Skill { name: "RAMPART", level: JOB_LEVEL, cooldown: secs(90), act: Act::Zone { zone: Z_RAMPART, reach: 0 } },
     Skill { name: "BLOOD RAGE", level: JOB_LEVEL, cooldown: secs(90), act: Act::SelfEffect { fx: FX_BLOOD_RAGE } },
     Skill {
@@ -274,6 +279,7 @@ pub const SKILLS: [Skill; 21] = [
     Skill { name: "PYRE", level: JOB_LEVEL, cooldown: secs(90), act: Act::Zone { zone: Z_PYRE, reach: 0 } },
     Skill { name: "MARTYR", level: JOB_LEVEL, cooldown: secs(120), act: Act::GroupEffect { px: 200, fx: FX_MARTYR } },
     Skill { name: "CRUSADE", level: JOB_LEVEL, cooldown: secs(90), act: Act::SelfEffect { fx: FX_CRUSADE } },
+    Skill { name: "WHIRL", level: NOVICE_SKILL_LEVEL, cooldown: secs(8), act: Act::Ring { px: 90, dmg: 80, stun: 0 } },
 ];
 
 #[derive(Clone, Copy, Debug)]

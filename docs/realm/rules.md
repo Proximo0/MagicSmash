@@ -71,7 +71,7 @@ itself is not play (job F2).
 ## 3. Classes, skills and jobs
 
 Everyone starts a NOVICE. At class level 10 the trainer in town offers the five classes after a short trial (a
-solo vault of three minutes). Skill 1 comes with the class, skill 2 at 25. At 40 she chooses one of the class's two
+solo vault of three minutes). Skill 1 comes with the class, skill 2 at 15. At 40 she chooses one of the class's two
 **jobs**, which changes a passive and gives an ultimate. A skill's rank is `1 + (class level - its level) / 10`
 (at most 5); each rank adds 15% to its damage, healing or length.
 
@@ -90,14 +90,18 @@ damage taken in percent, unhurt, cannot fall. Monster effects are three small ti
 | PRIEST | healer | 220, +22 | HOLY LIGHT: ring 96 px, 15 damage, 12 ticks; each attack also heals the most hurt ally within 160 px for 3% of her health | 0.7 | raises in half the time |
 | PALADIN | tank and support | 300, +30 | SMITE: drop, reach 200 px, 60 px circle, 36 damage, 12 ticks, lands after 6 ticks | 1.6 | allies within 100 px take 8% less |
 
-| Class | Skill 1 (cooldown) | Skill 2, level 25 (cooldown) |
+Every class's first button does damage (job K1, 11 Dec 2026): the novice's WHIRL and SECOND WIND both at level 1; a
+class's damage skill comes with it at 10 and its second skill at 15 (was 25, and a knight, priest or paladin had no
+damage button until then).
+
+| Class | Skill 1, with the class (cooldown) | Skill 2, level 15 (cooldown) |
 |---|---|---|
-| NOVICE | SECOND WIND: heals 30% (30 s) | none |
-| KNIGHT | PROVOKE: for 5 s monsters within 200 px come for him and he takes half damage (20 s) | CHARGE: dash 200 px, 80 damage and 1 s stun along it (14 s) |
+| NOVICE | WHIRL, level 1: ring 90 px, 80 damage (8 s) | SECOND WIND, level 1: heals 30% (30 s) |
+| KNIGHT | CHARGE: dash 200 px, 80 damage and 1 s stun along it (14 s) | PROVOKE: for 5 s monsters within 200 px come for him and he takes half damage (20 s) |
 | MAGE | NOVA: ring 200 px, 160 damage (25 s) | METEOR: drop on the thickest cell within 400 px, 140 px, 400 damage, lands after 30 ticks (30 s) |
-| ARCHER | VOLLEY: 12 arrows in a 120 degree fan, each as LONGBOW (15 s) | TUMBLE: dash 120 px along her movement, leaves a zone 60 px that slows 50% for 4 s (10 s) |
-| PRIEST | SANCTUARY: allies within 200 px heal 40%, the downed among them rise (40 s) | CONSECRATE: zone 140 px for 8 s, allies in it regain 4% a second, monsters take 20 a second (25 s) |
-| PALADIN | AEGIS: allies within 120 px take no damage for 3 s (45 s) | HAMMERFALL: ring 100 px, 120 damage, 1.5 s stun (18 s) |
+| ARCHER | VOLLEY: 12 arrows in a 120 degree fan, each as LONGBOW (15 s) | TUMBLE: dash 120 px along her movement, 60 damage along it, leaves a zone 60 px that slows 50% for 4 s (10 s) |
+| PRIEST | CONSECRATE: zone 140 px for 8 s, allies in it regain 4% a second, monsters take 20 a second (25 s) | SANCTUARY: allies within 200 px heal 40%, the downed among them rise (40 s) |
+| PALADIN | HAMMERFALL: ring 100 px, 120 damage, 1.5 s stun (18 s) | AEGIS: allies within 120 px take no damage for 3 s (45 s) |
 
 | Job (class) | Role | Passive | Ultimate (cooldown) |
 |---|---|---|---|

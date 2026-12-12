@@ -808,7 +808,7 @@ fn a_reused_slot_inherits_no_kill_credit_and_no_zones() {
     let d = f.join(&bare(KNIGHT, 30), &marked(), x + px(30), y);
     guard(&mut f, d);
     f.hero_mut(d).marked = false; // not struck by the priest's weapon while she casts
-    f.step(&[IN_SKILL2, 0]);
+    f.step(&[IN_SKILL1, 0]);
     assert!(f.zones().iter().any(|z| z.owner == p), "her zone is down");
     f.hero_mut(d).marked = true;
     f.leave(p);

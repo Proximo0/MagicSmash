@@ -147,9 +147,9 @@ fn drop_lands_after_its_delay() {
 
 #[test]
 fn zone_acts_every_10_ticks_and_ends() {
-    let (mut f, id, x, y) = arena(2, PRIEST, 25);
+    let (mut f, id, x, y) = arena(2, PRIEST, 10);
     let m = stunned(&mut f, DROWNED_K, 60, x + px(120), y);
-    hold(&mut f, &[IN_SKILL2]);
+    hold(&mut f, &[IN_SKILL1]);
     assert_eq!(f.zones().len(), 1);
     let mut acts = Vec::new();
     for _ in 0..200 {
@@ -169,12 +169,12 @@ fn zone_acts_every_10_ticks_and_ends() {
 
 #[test]
 fn dash_moves_her_along_a_line_unhurt() {
-    let (mut f, id, x, y) = arena(2, KNIGHT, 25);
+    let (mut f, id, x, y) = arena(2, KNIGHT, 10);
     hold(&mut f, &[1]);
     let x0 = f.heroes()[id as usize].x;
     let m = mon(&mut f, DROWNED_K, 60, x0 + px(100), y);
     let before = hp(&f, m);
-    hold(&mut f, &[IN_SKILL2]);
+    hold(&mut f, &[IN_SKILL1]);
     let h = &f.heroes()[id as usize];
     assert_eq!(h.x - x0, px(200));
     assert!(h.has_fx(FX_DASH) && f.mods(id).is_some());
@@ -190,10 +190,27 @@ fn second_wind_heals_30_percent() {
     let (mut f, id, _, _) = arena(2, NOVICE, 1);
     let max = f.heroes()[id as usize].max_health;
     f.hero_mut(id).health = max / 4;
-    hold(&mut f, &[IN_SKILL1]);
+    hold(&mut f, &[IN_SKILL2]);
     assert_eq!(f.heroes()[id as usize].health, max / 4 + max * 30 / 100);
-    assert_eq!(f.heroes()[id as usize].cooldowns[0], secs(30));
-    assert!(f.events().contains(&Event::Skill { hero: id, which: 1 }));
+    assert_eq!(f.heroes()[id as usize].cooldowns[1], secs(30));
+    assert!(f.events().contains(&Event::Skill { hero: id, which: 2 }));
+}
+
+#[test]
+fn a_novice_whirls_at_level_1_and_a_class_strikes_with_its_first_skill() {
+    // Every first button does damage (job K1): the novice's WHIRL at 1, each class's skill 1 at 10.
+    let (mut f, id, x, y) = arena(2, NOVICE, 1);
+    let m = mon(&mut f, DROWNED_K, 60, x + px(60), y);
+    let before = hp(&f, m);
+    hold(&mut f, &[IN_SKILL1]);
+    assert!(hp(&f, m) < before, "WHIRL hits within 90 px");
+    assert_eq!(f.heroes()[id as usize].cooldowns[0], SKILLS[S_WHIRL as usize].cooldown);
+    for class in [KNIGHT, MAGE, ARCHER, PRIEST, PALADIN] {
+        let s = &SKILLS[CLASSES[class as usize].skill1 as usize];
+        assert_eq!(s.level, SKILL1_LEVEL, "{}", s.name);
+        assert!(!matches!(s.act, Act::HealSelf { .. } | Act::SelfEffect { .. } | Act::GroupEffect { .. } | Act::GroupHeal { .. }), "{} does damage", s.name);
+        assert!(SKILLS[CLASSES[class as usize].skill2 as usize].level <= 15);
+    }
 }
 
 #[test]
@@ -201,11 +218,11 @@ fn provoke_takes_half_damage_and_turns_the_horde() {
     let mut f = quiet(2);
     let (x, y) = spot(&f, 30);
     let mage = add(&mut f, &bare(MAGE, 10), x, y);
-    let knight = add(&mut f, &bare(KNIGHT, 10), x + px(280), y);
+    let knight = add(&mut f, &bare(KNIGHT, 15), x + px(280), y);
     warm(&mut f);
     let m = mon(&mut f, DROWNED_K, 60, x + px(80), y);
     let taken0 = f.mods(knight).unwrap().taken;
-    hold(&mut f, &[0, IN_SKILL1]);
+    hold(&mut f, &[0, IN_SKILL2]);
     idle(&mut f, 1);
     assert_eq!(f.mods(knight).unwrap().taken, taken0 / 2);
     let x0 = f.monsters().x[m as usize];
@@ -301,7 +318,7 @@ fn tumble_dashes_along_her_movement_and_leaves_a_slowing_zone() {
 fn sanctuary_heals_40_percent_and_raises_the_downed() {
     let mut f = quiet(2);
     let (x, y) = spot(&f, 30);
-    let p = add(&mut f, &bare(PRIEST, 10), x, y);
+    let p = add(&mut f, &bare(PRIEST, 15), x, y);
     let a = add(&mut f, &bare(KNIGHT, 10), x + px(150), y);
     let b = add(&mut f, &bare(KNIGHT, 10), x - px(150), y);
     warm(&mut f);
@@ -309,7 +326,7 @@ fn sanctuary_heals_40_percent_and_raises_the_downed() {
     f.hero_mut(a).health = max / 2;
     f.hero_mut(b).health = 0;
     f.hero_mut(b).downed = 100;
-    hold(&mut f, &[IN_SKILL1]);
+    hold(&mut f, &[IN_SKILL2]);
     assert_eq!(f.heroes()[a as usize].health, max / 2 + max * 40 / 100);
     assert_eq!(f.heroes()[b as usize].downed, 0);
     assert!(f.events().contains(&Event::Raise { hero: b, by: p }));
@@ -319,14 +336,14 @@ fn sanctuary_heals_40_percent_and_raises_the_downed() {
 fn consecrate_heals_allies_and_burns_monsters() {
     let mut f = quiet(2);
     let (x, y) = spot(&f, 30);
-    let p = add(&mut f, &bare(PRIEST, 25), x, y);
+    let p = add(&mut f, &bare(PRIEST, 10), x, y);
     let a = add(&mut f, &bare(KNIGHT, 10), x + px(100), y);
     warm(&mut f);
     let max = f.heroes()[a as usize].max_health;
     f.hero_mut(a).health = max / 2;
     let m = stunned(&mut f, DROWNED_K, 60, x - px(100), y);
     let before = hp(&f, m);
-    hold(&mut f, &[IN_SKILL2]);
+    hold(&mut f, &[IN_SKILL1]);
     let rank = f.heroes()[p as usize].rank_pct(S_CONSECRATE);
     assert_eq!(f.heroes()[a as usize].health, max / 2 + max * (4 * 10 * ZONE_EVERY / TICK_HZ * rank / 100) / 1000);
     assert_eq!(before - hp(&f, m), expect(&f, p, 20 * ZONE_EVERY / TICK_HZ) * rank / 100);
@@ -336,11 +353,11 @@ fn consecrate_heals_allies_and_burns_monsters() {
 fn aegis_makes_allies_within_120_px_unhurt_for_3_s() {
     let mut f = quiet(2);
     let (x, y) = spot(&f, 30);
-    add(&mut f, &bare(PALADIN, 10), x, y);
+    add(&mut f, &bare(PALADIN, 15), x, y);
     let a = add(&mut f, &bare(MAGE, 10), x + px(100), y);
     let b = add(&mut f, &bare(MAGE, 10), x + px(150), y);
     warm(&mut f);
-    hold(&mut f, &[IN_SKILL1]);
+    hold(&mut f, &[IN_SKILL2]);
     assert_eq!(f.heroes()[a as usize].fx[FX_AEGIS as usize], secs(3) as u16);
     assert_eq!(f.heroes()[b as usize].fx[FX_AEGIS as usize], 0);
     idle(&mut f, 1);
@@ -349,10 +366,10 @@ fn aegis_makes_allies_within_120_px_unhurt_for_3_s() {
 
 #[test]
 fn hammerfall_rings_100_px_and_stuns_1_5_s() {
-    let (mut f, id, x, y) = arena(2, PALADIN, 25);
+    let (mut f, id, x, y) = arena(2, PALADIN, 10);
     let m = mon(&mut f, DROWNED_K, 60, x + px(90), y);
     let before = hp(&f, m);
-    hold(&mut f, &[IN_SKILL2]);
+    hold(&mut f, &[IN_SKILL1]);
     assert_eq!(before - hp(&f, m), expect(&f, id, 120) * f.heroes()[id as usize].rank_pct(S_HAMMERFALL) / 100);
     assert_eq!(f.monsters().stun[m as usize], 30);
 }
