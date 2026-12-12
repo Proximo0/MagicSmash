@@ -35,6 +35,9 @@ pub struct ClassRow {
     pub threat: i32,
     pub skill1: u8,
     pub skill2: u8,
+    /// The other skill she may pick for each slot at the trainer (`Sheet::picks` bit 0 and bit 1; job K1).
+    pub alt1: u8,
+    pub alt2: u8,
     pub jobs: [u8; 2],
     pub passive: Passive,
 }
@@ -121,6 +124,8 @@ pub const CLASSES: [ClassRow; 6] = [
         threat: 10,
         skill1: S_WHIRL,
         skill2: S_SECOND_WIND,
+        alt1: NONE,
+        alt2: NONE,
         jobs: [NONE, NONE],
         passive: NO,
     },
@@ -132,6 +137,8 @@ pub const CLASSES: [ClassRow; 6] = [
         threat: 20,
         skill1: S_CHARGE,
         skill2: S_PROVOKE,
+        alt1: S_SWEEP,
+        alt2: S_RALLY,
         jobs: [J_WARDEN, J_BERSERKER],
         passive: Passive { pushed_pct: 50, ..NO },
     },
@@ -143,6 +150,8 @@ pub const CLASSES: [ClassRow; 6] = [
         threat: 8,
         skill1: S_NOVA,
         skill2: S_METEOR,
+        alt1: S_FIRESTORM,
+        alt2: S_FROST_RING,
         jobs: [J_ARCHMAGE, J_HEXER],
         passive: Passive { draw_size: 4, ..NO },
     },
@@ -154,6 +163,8 @@ pub const CLASSES: [ClassRow; 6] = [
         threat: 8,
         skill1: S_VOLLEY,
         skill2: S_TUMBLE,
+        alt1: S_PIN,
+        alt2: S_SNARE,
         jobs: [J_RANGER, J_SHARPSHOOTER],
         passive: Passive { move_pct: 8, ..NO },
     },
@@ -165,6 +176,8 @@ pub const CLASSES: [ClassRow; 6] = [
         threat: 7,
         skill1: S_CONSECRATE,
         skill2: S_SANCTUARY,
+        alt1: S_HOLY_BURST,
+        alt2: S_PENANCE,
         jobs: [J_ORACLE, J_INQUISITOR],
         passive: Passive { raise_pct: 200, heal_pct: 3, heal_px: 160, ..NO },
     },
@@ -176,6 +189,8 @@ pub const CLASSES: [ClassRow; 6] = [
         threat: 16,
         skill1: S_HAMMERFALL,
         skill2: S_AEGIS,
+        alt1: S_JUDGMENT,
+        alt2: S_HALLOWED,
         jobs: [J_TEMPLAR, J_CRUSADER],
         passive: Passive { aura_pct: 8, aura_px: 100, ..NO },
     },
@@ -238,6 +253,19 @@ pub const U_PYRE: u8 = 18;
 pub const U_MARTYR: u8 = 19;
 pub const U_CRUSADE: u8 = 20;
 pub const S_WHIRL: u8 = 21;
+pub const S_SWEEP: u8 = 22;
+pub const S_RALLY: u8 = 23;
+pub const S_FIRESTORM: u8 = 24;
+pub const S_FROST_RING: u8 = 25;
+pub const S_PIN: u8 = 26;
+pub const S_SNARE: u8 = 27;
+pub const S_HOLY_BURST: u8 = 28;
+pub const S_PENANCE: u8 = 29;
+pub const S_JUDGMENT: u8 = 30;
+pub const S_HALLOWED: u8 = 31;
+/// `Sheet::picks`: the second choice for skill 1, for skill 2.
+pub const PICK_ALT1: u8 = 1;
+pub const PICK_ALT2: u8 = 2;
 
 /// The class (and its first skill, a damage skill for every class) comes at 10; its second skill at 15.
 pub const SKILL1_LEVEL: u8 = 10;
@@ -252,7 +280,7 @@ pub const RANK_LEVELS: u8 = 10;
 pub const RANK_MAX: u8 = 5;
 pub const RANK_PCT: u32 = 15;
 
-pub const SKILLS: [Skill; 22] = [
+pub const SKILLS: [Skill; 32] = [
     Skill { name: "SECOND WIND", level: NOVICE_SKILL2_LEVEL, cooldown: secs(30), act: Act::HealSelf { pct: 30 } },
     Skill { name: "PROVOKE", level: SKILL2_LEVEL, cooldown: secs(20), act: Act::SelfEffect { fx: FX_PROVOKE } },
     Skill { name: "CHARGE", level: SKILL1_LEVEL, cooldown: secs(14), act: Act::Dash { len: 200, dmg: 80, stun: secs(1) as u8, along_move: false, zone: NONE } },
@@ -280,6 +308,27 @@ pub const SKILLS: [Skill; 22] = [
     Skill { name: "MARTYR", level: JOB_LEVEL, cooldown: secs(120), act: Act::GroupEffect { px: 200, fx: FX_MARTYR } },
     Skill { name: "CRUSADE", level: JOB_LEVEL, cooldown: secs(90), act: Act::SelfEffect { fx: FX_CRUSADE } },
     Skill { name: "WHIRL", level: NOVICE_SKILL_LEVEL, cooldown: secs(8), act: Act::Ring { px: 90, dmg: 80, stun: 0 } },
+    // The second choice for each slot (job K1): picked at the trainer, the same level as the skill it stands for.
+    Skill { name: "SWEEP", level: SKILL1_LEVEL, cooldown: secs(12), act: Act::Ring { px: 110, dmg: 110, stun: 10 } },
+    Skill { name: "RALLY", level: SKILL2_LEVEL, cooldown: secs(35), act: Act::GroupHeal { px: 140, pct: 20 } },
+    Skill {
+        name: "FIRESTORM",
+        level: SKILL1_LEVEL,
+        cooldown: secs(20),
+        act: Act::Thick { reach: 400, px: 100, dmg: 140, delay: 20, count: 3, every: 15 },
+    },
+    Skill { name: "FROST RING", level: SKILL2_LEVEL, cooldown: secs(20), act: Act::Ring { px: 160, dmg: 40, stun: 40 } },
+    Skill { name: "PIN", level: SKILL1_LEVEL, cooldown: secs(6), act: Act::Volley { n: 5, deg: 30 } },
+    Skill { name: "SNARE", level: SKILL2_LEVEL, cooldown: secs(14), act: Act::Zone { zone: Z_TUMBLE, reach: 300 } },
+    Skill { name: "HOLY BURST", level: SKILL1_LEVEL, cooldown: secs(15), act: Act::Ring { px: 160, dmg: 90, stun: 0 } },
+    Skill { name: "PENANCE", level: SKILL2_LEVEL, cooldown: secs(30), act: Act::Curse { px: 250, ticks: secs(8) as u8 } },
+    Skill {
+        name: "JUDGMENT",
+        level: SKILL1_LEVEL,
+        cooldown: secs(14),
+        act: Act::Thick { reach: 260, px: 80, dmg: 200, delay: 12, count: 1, every: 0 },
+    },
+    Skill { name: "HALLOWED GROUND", level: SKILL2_LEVEL, cooldown: secs(30), act: Act::Zone { zone: Z_CONSECRATE, reach: 0 } },
 ];
 
 #[derive(Clone, Copy, Debug)]

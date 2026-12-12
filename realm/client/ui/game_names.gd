@@ -52,6 +52,9 @@ const JOB_ULTIMATES: Array[String] = ["RAMPART", "BLOOD RAGE", "CATACLYSM", "PLA
 ## Skill ids (the core's SKILLS table) of each class: skill 1, skill 2.
 ## Skill ids per class, skill 1 then skill 2 (the core's ClassRow); each skill's level is the core's (RealmLink.skill_info).
 const CLASS_SKILLS: Array = [[21, 0], [2, 1], [3, 4], [5, 6], [8, 7], [10, 9]]
+## Each class's second choice for slot 1 and slot 2 (core `ClassRow::alt1`, `alt2`); the trainer swaps them.
+## `picks` on the hero: bit 1 = slot 1 takes its second choice, bit 2 = slot 2 does.
+const CLASS_ALTS: Array = [[-1, -1], [22, 23], [24, 25], [26, 27], [28, 29], [30, 31]]
 ## Levels: skill 1 at 10 (the novice has both at 1), skill 2 at 15, job and ultimate at 40.
 const SKILL1_LEVEL: int = 10
 const SKILL2_LEVEL: int = 15
@@ -281,20 +284,27 @@ static func skill_name(id: int) -> String:
 	return String(RealmLink.skill_info(id).get("name", "?"))
 
 
-## What the hero has at her class level: [name, level needed, rank (0 = locked), note].
-static func class_skills(cls: int, job: int, level: int) -> Array:
+## What the hero has at her class level: [name, level needed, rank (0 = locked), note, slot (-1 = ultimate),
+## the other choice's name ("" = none)]. `picks` says which slots take their second choice.
+static func class_skills(cls: int, job: int, level: int, picks: int = 0) -> Array:
 	var out: Array = []
 	var ids: Array = CLASS_SKILLS[clampi(cls, 0, 5)]
+	var alts: Array = CLASS_ALTS[clampi(cls, 0, 5)]
 	for slot in 2:
 		var id: int = int(ids[slot])
+		var alt: int = int(alts[slot])
 		if id < 0:
 			continue
+		var other: String = "" if alt < 0 else skill_name(alt)
+		if alt >= 0 and picks & (1 << slot) != 0:
+			other = skill_name(id)
+			id = alt
 		var at: int = int(RealmLink.skill_info(id).get("level", SKILL1_LEVEL if slot == 0 else SKILL2_LEVEL))
-		out.append([skill_name(id), at, 0 if level < at else skill_rank(level, at), "Skill %d" % (slot + 1)])
+		out.append([skill_name(id), at, 0 if level < at else skill_rank(level, at), "Skill %d" % (slot + 1), slot, other])
 	if job >= 0 and job < JOBS.size():
-		out.append([JOB_ULTIMATES[job], JOB_LEVEL, 0 if level < JOB_LEVEL else skill_rank(level, JOB_LEVEL), "Ultimate of the " + JOBS[job]])
+		out.append([JOB_ULTIMATES[job], JOB_LEVEL, 0 if level < JOB_LEVEL else skill_rank(level, JOB_LEVEL), "Ultimate of the " + JOBS[job], -1, ""])
 	elif cls != 0:
-		out.append(["ULTIMATE", JOB_LEVEL, 0, "Choose a job at %d" % JOB_LEVEL])
+		out.append(["ULTIMATE", JOB_LEVEL, 0, "Choose a job at %d" % JOB_LEVEL, -1, ""])
 	return out
 
 

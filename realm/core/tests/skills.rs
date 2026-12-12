@@ -1,4 +1,4 @@
-//! Attack shapes, the 21 skills and ultimates, the job and class passives, threat and the damage formula.
+//! Attack shapes, the skills (with the second choices) and ultimates, the job and class passives, threat and the damage formula.
 mod common;
 use common::*;
 
@@ -678,4 +678,30 @@ fn damage_is_weapon_x_might_x_class_level_x_cards_x_effects() {
     let cl = 100 + CLASS_LEVEL_DMG_PCT as u64 * 9;
     let want = 30 * wl / 100 * (100 + 2 * might) * cl * 120 * 120 / 100_000_000;
     assert_eq!((before - hp(&f, m)) as u64, want);
+}
+
+#[test]
+fn every_second_choice_is_cast_from_its_slot_and_the_first_slots_all_strike() {
+    // Job K1: with both picks a class casts its `alt1` and `alt2`; each first-slot choice does damage around her.
+    for class in [KNIGHT, MAGE, ARCHER, PRIEST, PALADIN] {
+        let row = &CLASSES[class as usize];
+        let mut f = quiet(2);
+        let (x, y) = spot(&f, 30);
+        let mut s = bare(class, SKILL2_LEVEL);
+        s.picks = PICK_ALT1 | PICK_ALT2;
+        let id = add(&mut f, &s, x, y);
+        warm(&mut f);
+        assert_eq!((f.heroes()[id as usize].skill(0), f.heroes()[id as usize].skill(1)), (Some(row.alt1), Some(row.alt2)));
+        let ms: Vec<u32> = (0..6).map(|k| stunned(&mut f, DROWNED_K, 60, x + px(50 + 4 * k), y + px(10 * (k % 2) as i32))).collect();
+        let before: u32 = ms.iter().map(|&m| hp(&f, m)).sum();
+        hold(&mut f, &[IN_SKILL1]);
+        for _ in 0..60 {
+            hold(&mut f, &[]);
+        }
+        let name = SKILLS[row.alt1 as usize].name;
+        assert!(ms.iter().map(|&m| hp(&f, m)).sum::<u32>() < before, "{name} does damage");
+        hold(&mut f, &[IN_SKILL2]);
+        let h = &f.heroes()[id as usize];
+        assert!(h.cooldowns[0] > 0 && h.cooldowns[1] > 0, "{name} and {}: both cast", SKILLS[row.alt2 as usize].name);
+    }
 }

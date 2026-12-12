@@ -169,6 +169,11 @@ func _unit() -> void:
 	var it := {"level": 30, "rarity": 0, "plus": 0}
 	_check(GameNames.salvage_embers(it) == 4 and GameNames.upgrade_cost(it) == [12, 120] and GameNames.reroll_cost({"level": 30, "rarity": 4, "plus": 0})[1] == 4500, "prices match economy.md's table")
 	_check(GameNames.class_skills(1, GameNames.NO_JOB, 25).size() == 3 and GameNames.skill_rank(30, 10) == 3, "skills and ranks")
+	var knight: Array = GameNames.class_skills(1, GameNames.NO_JOB, 25, 2)
+	_check(String(knight[0][0]) == GameNames.skill_name(2) and String(knight[1][0]) == GameNames.skill_name(23) and String(knight[1][5]) == GameNames.skill_name(1), "the second choice takes its slot")
+	var pick_req: Array = GwWire.choose_skill(7, 1, true)
+	var pick_bytes: PackedByteArray = pick_req[1]
+	_check(int(pick_req[0]) == 0x20 and pick_bytes.size() == 10 and pick_bytes[8] == 1 and pick_bytes[9] == 1, "choose skill on the wire")
 	_check(GameNames.card_name(0) == "STRENGTH" and GameNames.card_name(29) == "KNIGHT OF WANDS", "card names are the core's")
 	# The ouija board.
 	var o := OuijaBoard.new()

@@ -22,7 +22,7 @@ pub use base::{HeroInfo, Inventory, ItemInfo, Member, TownSnapshot};
 pub use base::{P_OUTING, P_TOWN_ARRIVE, P_TOWN_CHAT, P_TOWN_DEPART, P_TOWN_SNAPSHOT};
 pub use base::{R_CARDS, R_ERR, R_HERO_CREATED, R_HEROES, R_INVENTORY, R_LOGIN, R_OK, R_PONG, R_SMITH, R_TICKET, R_TOWN};
 pub use base::{
-    T_BANK_DEPOSIT, T_BANK_WITHDRAW, T_BUY, T_CARDS, T_CHAT, T_CHOOSE_JOB, T_CREATE_HERO, T_DELETE_HERO, T_ENTER_TOWN, T_EQUIP, T_FIELD_TICKET, T_FUSE,
+    T_BANK_DEPOSIT, T_BANK_WITHDRAW, T_BUY, T_CARDS, T_CHAT, T_CHOOSE_JOB, T_CHOOSE_SKILL, T_CREATE_HERO, T_DELETE_HERO, T_ENTER_TOWN, T_EQUIP, T_FIELD_TICKET, T_FUSE,
     T_INVENTORY, T_LEARN_PAGE, T_LEAVE_TOWN, T_LIST_HEROES, T_LOGIN_DEV, T_LOGIN_STEAM, T_MAIL_SEND, T_MAIL_TAKE, T_PING, T_RENAME_HERO, T_REROLL,
     T_SALVAGE, T_SELL, T_SET_BELT, T_SET_DECK, T_SOCKET, T_SPEND_POINT, T_TOWN_INPUT, T_UNDELETE_HERO, T_UNEQUIP, T_UNSOCKET, T_UPGRADE,
 };
@@ -187,6 +187,8 @@ pub enum Req {
     Socket { hero: i64, item: i64, socket: u8, kind: u32 },
     Unsocket { hero: i64, item: i64, socket: u8 },
     ChooseJob { hero: i64, job: u8 },
+    /// The skill a slot (0, 1) holds: the class's own (`second` false) or its second choice (job K1); free, in town.
+    ChooseSkill { hero: i64, slot: u8, second: bool },
     /// The smith (`realm_loot::Smith`): the server does these for coin and embers.
     Salvage { hero: i64, item: i64 },
     Upgrade { hero: i64, item: i64 },

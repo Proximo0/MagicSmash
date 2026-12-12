@@ -84,6 +84,8 @@ What goes between a player and the realm, every number chosen and why. Code: `re
   - WORLD `0x60` sub `7 Trial{hero}` -> WORLD kind `6 Trial{u64 hero, u16 level, u8 passed, u8 job, u16 job_level, u64
     job_price}`, also pushed (`0xB1`) the moment she wins it. Sub `5 VaultOpen` with vault 5 enters THE CLASS TRIAL.
   - `CHOOSE_JOB` (0x19) now answers `SMITH{amount}` (the coin the trainer took) instead of `OK`.
+  - `CHOOSE_SKILL` (0x20) `{u64 hero, u8 slot 0|1, u8 second 0|1}` -> `OK`: the slot takes its second choice or goes
+    back; refused for slot > 1, a class with none, or a class level below it. `HeroInfo` ends with `u8 picks`.
   - SOCIAL `0x5F` Duel and pushes `0xB0` kinds 12 to 15 are read by the shell (`GwWire.soc_duel`, `_social_push`).
   - Field input: the BLOOD MARK's rite is `IN_MARK` (0x4000) with interact; `RealmLink.send_input` bit 7 (128) sends
     it, and `RealmLink.input_word` shows the word for a check.

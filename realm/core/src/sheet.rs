@@ -26,6 +26,8 @@ pub struct Sheet {
     pub look: u32,
     /// The saved hero's class XP in all when she entered (the HUD's class XP bar; the field never changes it).
     pub class_xp: u64,
+    /// Which skill she picked for each slot (`PICK_ALT1`, `PICK_ALT2`: the class row's `alt1`, `alt2`).
+    pub picks: u8,
 }
 
 /// Total class XP needed to reach `level` (1 needs none). `CLASS_XP[L - 1]` is the step from L to L + 1.
@@ -96,6 +98,7 @@ impl Sheet {
             belt: [(P_HEALING, 3), (P_WHETSTONE, 2), (P_PHOENIX, 1)],
             look: 0,
             class_xp: class_xp_to_reach(level),
+            picks: 0,
         }
     }
 

@@ -103,6 +103,18 @@ damage button until then).
 | PRIEST | CONSECRATE: zone 140 px for 8 s, allies in it regain 4% a second, monsters take 20 a second (25 s) | SANCTUARY: allies within 200 px heal 40%, the downed among them rise (40 s) |
 | PALADIN | HAMMERFALL: ring 100 px, 120 damage, 1.5 s stun (18 s) | AEGIS: allies within 120 px take no damage for 3 s (45 s) |
 
+Each class skill has a **second choice** (job K1 part two, 12 Dec 2026), at the same level. The trainer's SWAP
+button trades a slot for it, free and back and forth; the hero takes it into her next field (`Progress::picks`,
+bit 1 = slot 1, bit 2 = slot 2; gateway request CHOOSE SKILL 0x20). The novice has none.
+
+| Class | Second choice for skill 1 (cooldown) | Second choice for skill 2 (cooldown) |
+|---|---|---|
+| KNIGHT | SWEEP: ring 110 px, 110 damage, short stun (12 s) | RALLY: allies within 140 px heal 20% (35 s) |
+| MAGE | FIRESTORM: three drops on the thickest cell within 400 px, 100 px, 140 damage each (20 s) | FROST RING: ring 160 px, 40 damage, 0.7 s stun (20 s) |
+| ARCHER | PIN: 5 arrows in a 30 degree fan, each as LONGBOW (6 s) | SNARE: the slowing zone of TUMBLE thrown up to 300 px (14 s) |
+| PRIEST | HOLY BURST: ring 160 px, 90 damage (15 s) | PENANCE: curses monsters within 250 px for 8 s (30 s) |
+| PALADIN | JUDGMENT: drop on the thickest cell within 260 px, 80 px, 200 damage (14 s) | HALLOWED GROUND: the zone of CONSECRATE (30 s) |
+
 | Job (class) | Role | Passive | Ultimate (cooldown) |
 |---|---|---|---|
 | WARDEN (knight) | tank | threat 2.6; PROVOKE also pulls monsters 40 px inward | RAMPART: zone 160 px for 8 s, allies in it take 40% less (90 s) |

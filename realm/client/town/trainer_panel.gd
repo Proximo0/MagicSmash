@@ -3,6 +3,8 @@ extends PanelBase
 ## The trainer: her skills (skill 1 at level 10, skill 2 at 15, the ultimate at 40; each rank adds 15%, one rank
 ## every ten levels), her stat points (one a level) and, at level 40, the choice of the class's two jobs: after
 ## THE CLASS TRIAL (its own station) and for coin (the gateway's price, `job_change_cost`, shown before the click).
+## Each class skill has a second choice: the SWAP button trades the slot for it (free, back and forth, once its level
+## is reached), and the hero takes the choice into her next field.
 
 var last_result: String = ""
 
@@ -23,16 +25,21 @@ func paint_body(inner: Rect2) -> void:
 	UiKit.text(self, Vector2(x, y + 24), "%s XP earned" % GameNames.commas(int(h.get("xp", 0))), 12, UiKit.BONE_DIM)
 	# Skills.
 	UiKit.text(self, Vector2(x, y + 56), "SKILLS", 13, UiKit.GOLD)
-	var skills: Array = GameNames.class_skills(cls, job, level)
+	var skills: Array = GameNames.class_skills(cls, job, level, int(h.get("picks", 0)))
 	for i in skills.size():
 		var s: Array = skills[i]
 		var ry: float = y + 78 + i * 52.0
-		var r := Rect2(x, ry, 400, 46)
+		var r := Rect2(x, ry, 352, 46)
 		draw_rect(r, Color(0.07, 0.058, 0.066))
 		draw_rect(r, Color(UiKit.GOLD_DIM, 0.4), false, 1.0)
 		var rank: int = int(s[2])
 		UiKit.text(self, r.position + Vector2(10, 4), String(s[0]), 15, UiKit.BONE if rank > 0 else Color(0.4, 0.38, 0.34))
-		UiKit.text(self, r.position + Vector2(10, 26), String(s[3]), 11, UiKit.BONE_DIM)
+		var other: String = String(s[5])
+		UiKit.text(self, r.position + Vector2(10, 26), String(s[3]) + ("" if other == "" else "  ·  or " + other), 11, UiKit.BONE_DIM)
+		if other != "":
+			var slot: int = int(s[4])
+			var second: bool = int(h.get("picks", 0)) & (1 << slot) == 0
+			button("pick:%d:%d" % [slot, 1 if second else 0], Rect2(r.end.x + 6, ry + 8, 42, 30), "SWAP", rank > 0 and not busy, false, 10)
 		if rank > 0:
 			UiKit.text(self, Vector2(r.end.x - 10, r.position.y + 6), "RANK %d" % rank, 14, UiKit.GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
 			UiKit.text(self, Vector2(r.end.x - 10, r.position.y + 26), "+%d%% power" % ((rank - 1) * 15), 11, UiKit.BONE_DIM, HORIZONTAL_ALIGNMENT_RIGHT)
@@ -81,6 +88,12 @@ func press_body(id: String) -> void:
 		var r: Dictionary = await do(GwWire.spend_point(shell.hero_id(), int(p[1]), int(p[2])))
 		if int(r["t"]) == GwWire.R_OK:
 			last_result = "+%s %s" % [p[2], GameNames.STATS[int(p[1])]]
+	elif id.begins_with("pick:"):
+		var q: PackedStringArray = id.split(":")
+		var r3: Dictionary = await do(GwWire.choose_skill(shell.hero_id(), int(q[1]), q[2] == "1"))
+		if int(r3["t"]) == GwWire.R_OK:
+			var now: Array = GameNames.class_skills(int(shell.hero.get("class", 1)), GameNames.NO_JOB, 60, int(shell.hero.get("picks", 0)))
+			last_result = "SKILL %d IS NOW %s" % [int(q[1]) + 1, String((now[int(q[1])] as Array)[0])]
 	elif id.begins_with("job:"):
 		var j: int = int(id.trim_prefix("job:"))
 		var r2: Dictionary = await do(GwWire.choose_job(shell.hero_id(), j), "SHE IS NOW A %s" % GameNames.JOBS[j])

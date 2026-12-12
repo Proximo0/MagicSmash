@@ -37,6 +37,7 @@ pub fn put_sheet(w: &mut Vec<u8>, s: &Sheet) {
     }
     put_u32(w, s.look);
     put_u64(w, s.class_xp);
+    w.push(s.picks);
 }
 
 pub fn read_sheet(r: &mut Rd) -> Option<Sheet> {
@@ -60,7 +61,11 @@ pub fn read_sheet(r: &mut Rd) -> Option<Sheet> {
     }
     let look = r.u32()?;
     let class_xp = r.u64()?;
-    Some(Sheet { class, job, race, class_level, points, gear, gear_level, deck, belt, look, class_xp })
+    let picks = r.u8()?;
+    if picks > realm_core::tables::PICK_ALT1 | realm_core::tables::PICK_ALT2 {
+        return None;
+    }
+    Some(Sheet { class, job, race, class_level, points, gear, gear_level, deck, belt, look, class_xp, picks })
 }
 
 pub fn put_outing(w: &mut Vec<u8>, o: &Outing) {

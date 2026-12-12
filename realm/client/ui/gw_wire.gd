@@ -47,6 +47,7 @@ const T_SALVAGE := 0x1C
 const T_UPGRADE := 0x1D
 const T_REROLL := 0x1E
 const T_FUSE := 0x1F
+const T_CHOOSE_SKILL := 0x20
 const T_CARDS := 0x30
 const T_BUY := 0x31
 const T_SELL := 0x32
@@ -317,6 +318,15 @@ static func choose_job(hero: int, job: int) -> Array:
 	b.put_u64(hero)
 	b.put_u8(job)
 	return [T_CHOOSE_JOB, b.data_array]
+
+
+## Takes a class skill's second choice for slot 0 or 1 (second = true), or goes back to the first.
+static func choose_skill(hero: int, slot: int, second: bool) -> Array:
+	var b := _buf()
+	b.put_u64(hero)
+	b.put_u8(slot)
+	b.put_u8(1 if second else 0)
+	return [T_CHOOSE_SKILL, b.data_array]
 
 
 static func fuse(hero: int, stat: int, grade: int) -> Array:
@@ -617,6 +627,7 @@ static func _hero(b: StreamPeerBuffer) -> Dictionary:
 	for i in 6:
 		ways.append(b.get_32())
 	h["waystones"] = ways
+	h["picks"] = b.get_u8()
 	return h
 
 

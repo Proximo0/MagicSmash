@@ -30,6 +30,8 @@ pub const T_UNEQUIP: u8 = 0x16;
 pub const T_SOCKET: u8 = 0x17;
 pub const T_UNSOCKET: u8 = 0x18;
 pub const T_CHOOSE_JOB: u8 = 0x19;
+/// Picks the skill a slot holds (job K1): `u64 hero, u8 slot (0, 1), flag second choice`.
+pub const T_CHOOSE_SKILL: u8 = 0x20;
 pub const T_PING: u8 = 0x1A;
 pub const T_RENAME_HERO: u8 = 0x1B;
 pub const T_SALVAGE: u8 = 0x1C;
@@ -77,6 +79,8 @@ pub struct HeroInfo {
     pub deck: Vec<u16>,
     pub belt: [u32; 3],
     pub waystones: [i32; 6],
+    /// `Progress::picks` (job K1).
+    pub picks: u8,
     pub self_found: bool,
     pub deleted: bool,
 }
@@ -103,6 +107,7 @@ impl HeroInfo {
         for s in self.waystones {
             put_u32(w, s as u32);
         }
+        w.push(self.picks);
     }
 
     pub fn read(r: &mut Rd) -> Option<HeroInfo> {
@@ -122,7 +127,8 @@ impl HeroInfo {
         for s in waystones.iter_mut() {
             *s = r.u32()? as i32;
         }
-        Some(HeroInfo { id, name, race, class, look, job, class_level, class_xp, unspent, stats, deck, belt, waystones, self_found, deleted })
+        let picks = r.u8()?;
+        Some(HeroInfo { id, name, race, class, look, job, class_level, class_xp, unspent, stats, deck, belt, waystones, picks, self_found, deleted })
     }
 }
 
@@ -394,6 +400,12 @@ pub fn encode_req(q: &Req) -> Option<(u8, Vec<u8>)> {
             w.push(*job);
             T_CHOOSE_JOB
         }
+        Req::ChooseSkill { hero, slot, second } => {
+            put_u64(&mut w, *hero as u64);
+            w.push(*slot);
+            w.push(*second as u8);
+            T_CHOOSE_SKILL
+        }
         Req::Salvage { hero, item } | Req::Upgrade { hero, item } | Req::Reroll { hero, item } => {
             put_u64(&mut w, *hero as u64);
             put_u64(&mut w, *item as u64);
@@ -470,6 +482,7 @@ pub fn decode_req(t: u8, b: &[u8]) -> Option<Req> {
         T_SOCKET => Req::Socket { hero: hero(&mut r)?, item: hero(&mut r)?, socket: r.u8()?, kind: r.u32()? },
         T_UNSOCKET => Req::Unsocket { hero: hero(&mut r)?, item: hero(&mut r)?, socket: r.u8()? },
         T_CHOOSE_JOB => Req::ChooseJob { hero: hero(&mut r)?, job: r.u8()? },
+        T_CHOOSE_SKILL => Req::ChooseSkill { hero: hero(&mut r)?, slot: r.u8()?, second: r.flag()? },
         T_SALVAGE => Req::Salvage { hero: hero(&mut r)?, item: hero(&mut r)? },
         T_UPGRADE => Req::Upgrade { hero: hero(&mut r)?, item: hero(&mut r)? },
         T_REROLL => Req::Reroll { hero: hero(&mut r)?, item: hero(&mut r)? },
@@ -639,6 +652,7 @@ pub(super) fn examples() -> (Vec<Req>, Vec<Resp>) {
         Req::Socket { hero: 4, item: 8, socket: 1, kind: 2011 },
         Req::Unsocket { hero: 4, item: 8, socket: 0 },
         Req::ChooseJob { hero: 4, job: 3 },
+        Req::ChooseSkill { hero: 4, slot: 1, second: true },
         Req::Salvage { hero: 4, item: 9 },
         Req::Upgrade { hero: 4, item: 9 },
         Req::Reroll { hero: 4, item: 9 },
@@ -647,7 +661,7 @@ pub(super) fn examples() -> (Vec<Req>, Vec<Resp>) {
         Req::Buy { hero: 4, kind: 100, n: 3 },
         Req::Sell { hero: 4, item: 9 },
     ];
-    let hero = HeroInfo { id: 3, name: "Mira".into(), race: 1, class: 2, look: 9, job: 0, class_level: 12, class_xp: 6000, unspent: 2, stats: [1, 2, 3, 4, 0, 0], deck: vec![0, 1], belt: [100, 0, 105], waystones: [-1, 2, -1, -1, -1, -1], self_found: false, deleted: false };
+    let hero = HeroInfo { id: 3, name: "Mira".into(), race: 1, class: 2, look: 9, job: 0, class_level: 12, class_xp: 6000, unspent: 2, stats: [1, 2, 3, 4, 0, 0], deck: vec![0, 1], belt: [100, 0, 105], waystones: [-1, 2, -1, -1, -1, -1], picks: 2, self_found: false, deleted: false };
     let inv = Inventory {
         items: vec![ItemInfo { id: 5, base: 2, gear_slot: 1, level: 10, rarity: 2, lines: vec![(0, 3), (2, 1)], sockets: 1, kind: 1, tab: 0, slot: 4, plus: 2, socketed: vec![2011] }],
         stacks: vec![(1, 1, 500), (3, 100, 4)],
