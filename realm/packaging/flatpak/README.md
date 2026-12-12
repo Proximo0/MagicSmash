@@ -101,7 +101,8 @@ ran from end to end:
 - `flatpak install` from the written `.flatpakref` adds the remote and installs the app. A remote added with a
   different key is refused. With the zeros unstamped, flatpak-builder stops with "Wrong sha256 checksum".
 - `flatpak run`, in the sandbox, on an X display: the launcher passes the packed gateway, the native module
-  loads, the title shows that address, and saves go to `~/.var/app/<id>/data/godot/app_userdata/`.
+  loads, the title shows that address, and saves went to `~/.var/app/<id>/data/godot/app_userdata/` (since 12 Dec the project names its own folder:
+  `~/.var/app/<id>/data/horde-and-hearth/`).
 - Route B in the sandbox: the debug kit, with a gateway's certificate packed, logs in to that gateway (started
   there with `--dev-login --dev-cert`) and reaches the hero builder. The release kit, run directly against the
   same gateway, is refused at the handshake, as it must be. Route A needs a real name and certificate: not tried.

@@ -22,6 +22,8 @@ signal trade_changed
 
 const SHELL_SIZE: Vector2i = Vector2i(960, 540)
 const FIELD_SIZE: Vector2i = Vector2i(480, 270)
+## Where F12 puts screenshots.
+const SHOT_DIR: String = "user://screenshots"
 const DEFAULT_GATEWAY: String = "127.0.0.1:7700"
 
 var link: GwLink = GwLink.new()
@@ -172,6 +174,45 @@ func panel_of(cls_name: String) -> UiScreen:
 		if p.get_script().get_global_name() == cls_name:
 			return p
 	return null
+
+
+## F12 saves a screenshot to user://screenshots (in town and in the field); F11 toggles fullscreen. Both before the
+## screens and the field see the key.
+func _input(e: InputEvent) -> void:
+	if not (e is InputEventKey and e.pressed and not e.echo):
+		return
+	if (e as InputEventKey).keycode == KEY_F12:
+		get_viewport().set_input_as_handled()
+		screenshot()
+	elif (e as InputEventKey).keycode == KEY_F11:
+		get_viewport().set_input_as_handled()
+		ShellSettings.fullscreen = not ShellSettings.fullscreen
+		ShellSettings.apply(get_window())
+		ShellSettings.save_file()
+
+
+## Saves what is on screen as user://screenshots/hh_<date>_<time>.png and says where. Returns the file's path ("" on
+## failure).
+func screenshot() -> String:
+	await RenderingServer.frame_post_draw
+	var img: Image = get_viewport().get_texture().get_image()
+	DirAccess.make_dir_recursive_absolute(SHOT_DIR)
+	var stamp: String = Time.get_datetime_string_from_system(false, true).replace(":", "-").replace(" ", "_")
+	var path: String = "%s/hh_%s_%03d.png" % [SHOT_DIR, stamp, Time.get_ticks_msec() % 1000]
+	if img == null or img.save_png(path) != OK:
+		_tell("THE SCREENSHOT COULD NOT BE SAVED", true)
+		return ""
+	Sfx.play("ui_click")
+	# The field's line is short (its canvas is 480 px): the file's name only; the town shows the whole path.
+	_tell("SCREENSHOT SAVED: " + (path.get_file() if in_field else ProjectSettings.globalize_path(path)), false)
+	return path
+
+
+func _tell(line: String, bad: bool) -> void:
+	if in_field and field_client != null and field_client.has_method("warn"):
+		field_client.warn(line)
+	elif top() != null:
+		top().say(line, bad)
 
 
 func _unhandled_input(e: InputEvent) -> void:

@@ -185,6 +185,7 @@ func _unit() -> void:
 				clear = false
 	_check(TownFolk.pose(0, 0.0)[0] == TownFolk.stop_at("trainer") and not bool(TownFolk.pose(0, 0.0)[2]) and bool(TownFolk.pose(0, TownFolk.STOP_S + 1.0)[2]), "the townsfolk stop at a station, then walk on")
 	_check(clear, "no townsfolk path crosses the hearth")
+	_check(OS.get_user_data_dir().ends_with("horde-and-hearth"), "saves and settings go to the game's own folder: " + OS.get_user_data_dir())
 	_check(TownPaths.counts() == Vector2i(16, TownMap.STATIONS.size()), "the plaza has its rune ring and a path to every station")
 	_check(GameNames.commas(1234567) == "1,234,567" and GameNames.commas(12) == "12", "thousands are grouped")
 	_check(GameNames.gather_level(0) == 1 and GameNames.gather_level(99) == 1 and GameNames.gather_level(100) == 2 and GameNames.gather_level(260) == 3 and GameNames.gather_level(1 << 40) == 99 and GameNames.skill_line(0, 5).begins_with("MINING LEVEL 5"), "gathering levels follow core's curve")
@@ -257,6 +258,10 @@ func _run() -> void:
 	await _shot("01b_credits")
 	await _press("close")
 	await _frames(2)
+	var shot_path: String = await _shell.screenshot()
+	_check(not shot_path.is_empty() and FileAccess.file_exists(shot_path), "F12's screenshot is saved (%s)" % shot_path)
+	if not shot_path.is_empty():
+		DirAccess.remove_absolute(shot_path)
 	await _press("settings")
 	await _frames(2)
 	await _shot("02_settings")
