@@ -108,7 +108,13 @@ server (UDP) -> worker thread (realm/godot/src/worker.rs)          main thread (
   change them) through the `SfxBus` autoload (`audio/sfx.gd`): 24 voices, 1 to 3 plays per group per 100 ms, random
   variant and +-6% pitch; important sounds take the oldest voice. UI: click, panel open, bank chest, town bell. Rites toll when posted, chant when begun and ring a
   choir chord when won; a cursed chest creaks and whispers when woken; a named rare's brass stab plays the first time
-  it comes within 520 px. Each field plays its own song (`Music.field_track`, see `audio/music/src/README.md`).
+  it comes within 520 px. Each field plays its own song (`Music.field_track`, see `audio/music/src/README.md`). Under
+  it, each field and the town has its own 24 s ambience bed (`audio/ambience/amb_*.ogg`, made by
+  `tools/sfx/ambience.py`: wind and creaking branches with crows in THE HANGED WOOD, drips and frogs in THE MOON MARSH,
+  gusts on THE HERMIT'S PEAKS, a low hum and chains in THE TOWER, ash wind and embers at THE WORLD'S EDGE, crickets and
+  a far bell on THE FOOL'S ROAD, the hearth and the smith in town), looped by `Music.ambience`. The settings screen has
+  four volumes: master, MUSIC, EFFECTS (the SfxBus) and AMBIENCE. Gathering: a pick's strike or a rustle as she
+  begins a node, the item sound when it is gathered.
 
 ## Controls
 
