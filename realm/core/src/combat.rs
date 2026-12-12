@@ -379,6 +379,9 @@ impl Field {
                     }
                 }
             }
+            if flags & crate::monster::RARE != 0 {
+                self.rare_dead(id, level, &credited);
+            }
             // The slot is free before its children take one.
             self.free.push(id);
             self.alive -= 1;

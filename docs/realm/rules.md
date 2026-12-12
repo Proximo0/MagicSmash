@@ -334,6 +334,17 @@ gateway rolls it as a tide cache of the field at the chest's level (`R_CURSED_CH
 Either way it rests 8 minutes, then can be woken again. Walking over a chest does nothing, so bots never wake one.
 Events: `CHEST {index, state, hero}` (woke, opened, lost). The chests' states are field state (`STATE_VERSION` 7).
 
+### 6.3 Named rares
+
+One named rare a ring (edge, middle, heart) at a time (12 Dec 2026, things to find): the first 3 minutes after the
+field opens, the next 10 minutes after one dies, born off every hero's screen on open ground of its ring. A monster
+of the field's kinds, `RARE | CHAMPION`, 60 times its kind's health, 3 levels over the ground (at most 60), never
+recycled, named from its kind and ring (`rare_name`, e.g. CINDERWICK THE WOOD WOLF). It stands dormant on its ground
+until a hero comes within 450 px, then fights like any monster. Its death pays the heroes who shared in it a sure
+chest (`R_NAMED_RARE`: coin 600 at level 1, grown like the tide's cache, and a tide-cache roll at its level) on top
+of a champion's draw and loot. None in a vault, the yard, or with births off. State: `Realm::rares`
+(`STATE_VERSION` 8). The client writes its name, level and health over it and marks it on the field map.
+
 ## 7. The haul, falling and rising
 
 - **The haul** is what a hero carries and has not banked: coin (in the simulation) and common and uncommon items

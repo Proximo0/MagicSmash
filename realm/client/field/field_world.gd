@@ -19,6 +19,7 @@ const SHRINE_COL: Color = Color(0.95, 0.85, 0.5)
 const CHEST_WOOD: Color = Color(0.32, 0.2, 0.14)
 const CHEST_IRON: Color = Color(0.45, 0.42, 0.48)
 const CURSE_COL: Color = Color(0.75, 0.25, 0.95)
+const RARE_COL: Color = Color(1.0, 0.78, 0.3)
 const CURSE_WAKE: Color = Color(0.95, 0.2, 0.25)
 ## A waking chest's reach (realm/core CHEST_NEAR_PX): stay within it to open the chest.
 const CHEST_NEAR_PX: float = 420.0
@@ -26,6 +27,9 @@ const CHEST_NEAR_PX: float = 420.0
 var sites: PackedFloat32Array = PackedFloat32Array()
 var quiet: PackedFloat32Array = PackedFloat32Array()
 var chests: PackedFloat32Array = PackedFloat32Array()
+## The named rares up now (`world().rares`: x, y, ring, health, max health, kind, level a rare) and their names.
+var rares: PackedFloat32Array = PackedFloat32Array()
+var rare_names: PackedStringArray = PackedStringArray()
 var tide: bool = false
 var view: Rect2 = Rect2()
 var px_scale: float = 1.0
@@ -71,6 +75,7 @@ func _draw() -> void:
 			draw_arc(heart, r, a0 - span, a0 + span, 64, RING_COL, 3.0 * w, true)
 	_draw_quiet(w, wall)
 	_draw_chests(w, wall)
+	_draw_rares(w)
 	if view.grow(300).has_point(heart):
 		_stand("heart", heart)
 	var gate: Vector2 = _site(0)
@@ -163,3 +168,23 @@ func _draw_chests(w: float, wall: float) -> void:
 			draw_rect(Rect2(c + Vector2(-12 + shake, -18), Vector2(24, 6)), wood.lightened(0.1))
 			draw_rect(Rect2(c + Vector2(-12 + shake, -18), Vector2(24, 1.5)), CHEST_IRON)
 			draw_circle(c + Vector2(shake, -22), 2.0, Color(CURSE_COL.r, CURSE_COL.g, CURSE_COL.b, glow + 0.3))
+
+
+## A named rare's name and level over it, gold, and its health under the name.
+func _draw_rares(w: float) -> void:
+	var fs: int = UiKit.crisp("jersey10", clampi(roundi(get_viewport().get_final_transform().x.x / px_scale), 1, 8))
+	for k in range(0, rares.size() - 6, 7):
+		var p := Vector2(rares[k], rares[k + 1])
+		if not view.grow(80).has_point(p) or k / 7 >= rare_names.size():
+			continue
+		var label: String = "%s  LV %d" % [rare_names[k / 7], int(rares[k + 6])]
+		var lw: float = UiKit.font().get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x * w
+		var top: Vector2 = p + Vector2(0, -52)
+		draw_set_transform(top, 0.0, Vector2(w, w))
+		draw_string(UiKit.font(), Vector2(-lw / w / 2.0 + 1, 1).round(), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0, 0, 0, 0.85))
+		draw_string(UiKit.font(), Vector2(-lw / w / 2.0, 0).round(), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, RARE_COL)
+		draw_set_transform(Vector2.ZERO)
+		var frac: float = clampf(rares[k + 3] / maxf(rares[k + 4], 1.0), 0.0, 1.0)
+		var bar := Rect2(top + Vector2(-24, 4), Vector2(48, 4))
+		draw_rect(bar, Color(0, 0, 0, 0.75))
+		draw_rect(Rect2(bar.position, Vector2(bar.size.x * frac, bar.size.y)), RARE_COL.darkened(0.15))

@@ -11,6 +11,8 @@ pub const CHAMPION: u8 = 2;
 /// A boss's monster slot (rules 8): its health is `Monsters::boss_max`, it takes no stun, slow, push or pull, and
 /// it neither walks by the flow nor strikes by contact (its attacks are `boss.rs`).
 pub const BOSS: u8 = 4;
+/// A named rare (rules 6, things to find), always with `CHAMPION`: `RARE_HEALTH_MUL` health, never recycled.
+pub const RARE: u8 = 8;
 /// Aura map bits (cells near a howler, wailer, or a mender on a mend tick).
 pub const AURA_HOWL: u8 = 1;
 pub const AURA_WAIL: u8 = 2;
@@ -135,7 +137,9 @@ pub fn level_scale(v: u32, level: u8, per: u32) -> u32 {
 
 pub fn max_hp(kind: u8, level: u8, flags: u8) -> u32 {
     let h = level_scale(KINDS[kind as usize].health, level, HEALTH_PCT_PER_LEVEL);
-    if flags & CHAMPION != 0 {
+    if flags & RARE != 0 {
+        h * RARE_HEALTH_MUL
+    } else if flags & CHAMPION != 0 {
         h * CHAMPION_HEALTH_MUL
     } else if flags & ELITE != 0 {
         h * ELITE_HEALTH_MUL
@@ -190,7 +194,7 @@ impl Field {
             }
             let c = cell_of(m.x[i], m.y[i]);
             let d = self.flow.dist[c];
-            if m.flags[i] & BOSS == 0 && (d != UNREACHED || anyone) {
+            if m.flags[i] & (BOSS | RARE) == 0 && (d != UNREACHED || anyone) {
                 // Unreached by the flow (every hero sheltered in a quiet zone, or none chased) counts as far.
                 let base = self.src_d0.get(self.flow.src[c] as usize).copied().unwrap_or(0);
                 if (d == UNREACHED || d.saturating_sub(base) > RECYCLE_CELLS * STEP) && !hero_near(m.x[i], m.y[i]) {
