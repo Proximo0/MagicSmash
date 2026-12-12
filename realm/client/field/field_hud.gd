@@ -278,25 +278,65 @@ func _draw_offer() -> void:
 			_ctxt(W / 2.0, H - 72, "A DRAW AWAITS (%d)" % owed, DIM)
 		return
 	var copies: PackedInt32Array = hero["copies"]
-	var w: float = 104.0
+	# As wide as the offer allows (fewer cards, wider), as tall as its longest card's words.
+	var w: float = minf(132.0, floorf((W - 16.0) / n) - 4.0)
+	var words: Array = []
+	var tall: float = 0.0
+	for i in 4:
+		if offer[i] <= 0:
+			continue
+		var card: int = offer[i] - 1
+		var what: String = GameNames.CARD_TEXT[card].to_upper() if card >= 0 and card < GameNames.CARD_TEXT.size() else ""
+		var pair: Array = [_wrap_px(String(RealmLink.card_name(offer[i])), w - 8.0, 2), _wrap_px(what, w - 8.0, 3)]
+		words.append(pair)
+		tall = maxf(tall, (pair[0] as PackedStringArray).size() * 13.0 + (pair[1] as PackedStringArray).size() * 12.0)
+	var h: float = tall + 30.0
 	var x0: float = roundf(W / 2.0 - (n * (w + 4.0) - 4.0) / 2.0)
-	var y: float = H - 125.0
+	var y: float = roundf(H - 60.0 - h)
 	_ctxt(W / 2.0, y - 15, "CHOOSE A CARD" if owed <= 1 else "CHOOSE A CARD  (%d MORE)" % (owed - 1), Color(1.0, 0.9, 0.5))
 	for i in 4:
 		if offer[i] <= 0:
 			continue
-		var r := Rect2(x0 + card_rects.size() * (w + 4.0), y, w, 62)
+		var r := Rect2(x0 + card_rects.size() * (w + 4.0), y, w, h)
+		var names: PackedStringArray = words[card_rects.size()][0]
+		var lines: PackedStringArray = words[card_rects.size()][1]
 		card_rects.append(r)
-		_box(r, Color(0.1, 0.07, 0.14, 0.9), Color(0.9, 0.75, 0.35))
-		var name: String = String(RealmLink.card_name(offer[i]))
-		var parts: PackedStringArray = name.split(" ", true, 2)
-		var l1: String = " ".join(parts.slice(0, mini(2, parts.size())))
-		var l2: String = parts[2] if parts.size() > 2 else ""
+		_box(r, Color(0.1, 0.07, 0.14, 0.92), Color(0.9, 0.75, 0.35))
+		draw_rect(r.grow(-2.0), Color(0.9, 0.75, 0.35, 0.25), false, 1.0)
 		var cx: float = r.position.x + w / 2.0
-		_ctxt(cx, r.position.y + 5, _fit(l1, w - 6.0), TEXT)
-		_ctxt(cx, r.position.y + 18, _fit(l2, w - 6.0), TEXT)
-		_ctxt(cx, r.position.y + 33, "OWNED %d / 5" % copies[offer[i]], DIM)
-		_ctxt(cx, r.position.y + 47, PICK_KEYS[i], Color(1, 0.9, 0.5))
+		# The card's name (two lines when it is too wide), what a copy does, then copies owned and the key.
+		for k in names.size():
+			_ctxt(cx, r.position.y + 5 + k * 13, names[k], Color(1.0, 0.88, 0.55))
+		var ty: float = r.position.y + 9 + names.size() * 13
+		for k in lines.size():
+			_ctxt(cx, ty + k * 12, lines[k], GOOD)
+		var owned: int = copies[offer[i]]
+		for k in GameNames.MAX_COPIES:
+			var pip := Rect2(r.position.x + 6 + k * 7, r.end.y - 9, 4, 4)
+			draw_rect(pip, Color(1.0, 0.85, 0.4) if k < owned else Color(0.3, 0.27, 0.3))
+		_rtxt(r.end.x - 5, r.end.y - 15, PICK_KEYS[i], Color(1, 0.9, 0.5), MID)
+
+
+## `s` in at most `most` lines no wider than `w` (split at spaces; the last line cut short if it must be).
+func _wrap_px(s: String, w: float, most: int) -> PackedStringArray:
+	var out := PackedStringArray()
+	var line: String = ""
+	for word in s.split(" ", false):
+		var t: String = word if line.is_empty() else line + " " + word
+		if _width(t) <= w or line.is_empty():
+			line = t
+		else:
+			out.append(line)
+			line = word
+	if not line.is_empty():
+		out.append(line)
+	if out.size() > most:
+		var rest: PackedStringArray = out.slice(most - 1)
+		out = out.slice(0, most - 1)
+		out.append(_fit(" ".join(rest), w))
+	for k in out.size():
+		out[k] = _fit(out[k], w)
+	return out
 
 
 func _draw_banking() -> void:
