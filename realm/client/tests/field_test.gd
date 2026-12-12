@@ -43,6 +43,7 @@ func _props() -> void:
 				seen += 1
 				_check(FieldProps.is_clear(a[1], sites), "a prop stands clear of the sites")
 	_check(seen > 20 and seen < 400, "props are sparse (%d)" % seen)
+	_check(FieldHud.BOUNTY_SHORT.size() == WorldWire.BOUNTY_JOBS.size(), "every bounty job has a short name for the field")
 	var air := FieldAir.new()
 	air.set_field(3)
 	air.step(0.5, Rect2(0, 0, 480, 270), true)
