@@ -5,13 +5,15 @@ extends PanelBase
 ## In town it also holds LEAVE TOWN and QUIT.
 
 const COLS: int = 2
-## Ten rows a column (19 keys) in the 270 px the keys had at nine rows of 30.
-const ROW_H: float = 27.0
+## Ten rows a column (19 keys and RESET KEYS) in 260 px.
+const ROW_H: float = 26.0
 ## Screen shake's strengths and their buttons.
 const SHAKES: Array[float] = [0.0, 0.5, 1.0]
 const SHAKE_NAMES: Array[String] = ["NO SHAKE", "LOW", "FULL"]
 
 var awaiting: String = ""
+## Where each volume bar was drawn this frame, for clicks.
+var _level_bars: Dictionary = {}
 
 
 func opened() -> void:
@@ -36,26 +38,25 @@ func paint_body(inner: Rect2) -> void:
 		UiKit.text(self, r.position + Vector2(8, 4), String(a[1]), 12, UiKit.BONE)
 		var lab: String = "PRESS A KEY" if awaiting == a[0] else ShellSettings.key_label(ShellSettings.key(String(a[0])))
 		UiKit.text(self, Vector2(r.end.x - 8, r.position.y + 4), lab, 12, UiKit.GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
-	var ky: float = y + 24 + per_col * ROW_H + 4
-	button("keys_reset", Rect2(x, ky, 160, 26), "RESET KEYS", true, false, 11)
-	# Volume.
+	# RESET KEYS in the right column's empty last row, so the volumes, window and feel rows fit above the buttons.
+	button("keys_reset", Rect2(x + 350.0, y + 24 + (per_col - 1) * ROW_H, 330, ROW_H - 4), "RESET KEYS", true, false, 11)
+	var ky: float = y + 24 + per_col * ROW_H - 26
+	# The four volumes: the master one, then the music, the effects and the ambience under it (each at 0 is silent).
 	var vy: float = ky + 34
-	UiKit.text(self, Vector2(x, vy), "VOLUME", 14, UiKit.GOLD)
-	var bar := Rect2(x + 110, vy + 2, 360, 18)
-	hit("volume", bar)
-	UiKit.bar(self, bar, ShellSettings.volume, UiKit.GOLD_DIM)
-	UiKit.text(self, Vector2(bar.end.x + 12, vy), "%d%%" % roundi(ShellSettings.volume * 100.0), 13, UiKit.BONE)
-	button("vol:-1", Rect2(bar.end.x + 70, vy - 2, 34, 24), "-", true, false, 13)
-	button("vol:1", Rect2(bar.end.x + 108, vy - 2, 34, 24), "+", true, false, 13)
-	# Music: the soundtrack's own volume under the one above; at 0 it stops.
-	var my: float = vy + 26
-	UiKit.text(self, Vector2(x, my), "MUSIC", 14, UiKit.GOLD)
-	var mbar := Rect2(x + 110, my + 2, 360, 18)
-	hit("music", mbar)
-	UiKit.bar(self, mbar, ShellSettings.music, UiKit.GOLD_DIM)
-	UiKit.text(self, Vector2(mbar.end.x + 12, my), "%d%%" % roundi(ShellSettings.music * 100.0), 13, UiKit.BONE)
-	button("mus:-1", Rect2(mbar.end.x + 70, my - 2, 34, 24), "-", true, false, 13)
-	button("mus:1", Rect2(mbar.end.x + 108, my - 2, 34, 24), "+", true, false, 13)
+	for i in ShellSettings.LEVELS.size():
+		# Two to a row: the master volume and the music, then the effects and the ambience.
+		var lid: String = ShellSettings.LEVELS[i][0]
+		var lx: float = x + (i % 2) * 350.0
+		var ly: float = vy + floorf(i / 2.0) * 26.0
+		UiKit.text(self, Vector2(lx, ly), String(ShellSettings.LEVELS[i][1]), 14, UiKit.GOLD)
+		var bar := Rect2(lx + 92, ly + 2, 136, 18)
+		_level_bars[lid] = bar
+		hit("lvl:" + lid, bar)
+		UiKit.bar(self, bar, ShellSettings.level(lid), UiKit.GOLD_DIM)
+		UiKit.text(self, Vector2(bar.end.x + 8, ly), "%d%%" % roundi(ShellSettings.level(lid) * 100.0), 13, UiKit.BONE)
+		button("step:%s:-1" % lid, Rect2(bar.end.x + 50, ly - 2, 26, 24), "-", true, false, 13)
+		button("step:%s:1" % lid, Rect2(bar.end.x + 80, ly - 2, 26, 24), "+", true, false, 13)
+	var my: float = vy + 26.0
 	# Window.
 	var wy: float = my + 32
 	UiKit.text(self, Vector2(x, wy), "WINDOW", 14, UiKit.GOLD)
@@ -85,19 +86,13 @@ func press_body(id: String) -> void:
 	elif id == "keys_reset":
 		ShellSettings.reset_keys()
 		ShellSettings.save_file()
-	elif id == "volume":
-		var bar_x: float = frame_rect.position.x + 14 + 110
-		ShellSettings.volume = snappedf(clampf((mouse_pos.x - bar_x) / 360.0, 0.0, 1.0), 0.05)
+	elif id.begins_with("lvl:"):
+		var bar: Rect2 = _level_bars.get(id.trim_prefix("lvl:"), Rect2(0, 0, 1, 1))
+		ShellSettings.set_level(id.trim_prefix("lvl:"), snappedf(clampf((mouse_pos.x - bar.position.x) / bar.size.x, 0.0, 1.0), 0.05))
 		_apply()
-	elif id.begins_with("vol:"):
-		ShellSettings.volume = clampf(snappedf(ShellSettings.volume + 0.1 * int(id.trim_prefix("vol:")), 0.05), 0.0, 1.0)
-		_apply()
-	elif id == "music":
-		var mbar_x: float = frame_rect.position.x + 14 + 110
-		ShellSettings.music = snappedf(clampf((mouse_pos.x - mbar_x) / 360.0, 0.0, 1.0), 0.05)
-		_apply()
-	elif id.begins_with("mus:"):
-		ShellSettings.music = clampf(snappedf(ShellSettings.music + 0.1 * int(id.trim_prefix("mus:")), 0.05), 0.0, 1.0)
+	elif id.begins_with("step:"):
+		var parts: PackedStringArray = id.split(":")
+		ShellSettings.set_level(parts[1], snappedf(ShellSettings.level(parts[1]) + 0.1 * int(parts[2]), 0.05))
 		_apply()
 	elif id.begins_with("win:"):
 		ShellSettings.window_index = int(id.trim_prefix("win:"))

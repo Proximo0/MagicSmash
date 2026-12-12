@@ -44,6 +44,23 @@ func _initialize() -> void:
 		ShellSettings.music = 0.6
 		await _wait(0.3)
 		_check(m._players[m._live].playing, "the track starts again when the volume comes back")
+		# The ambience beds: each field's and the town's load, play at their volume, fade over, and stop at 0.
+		ShellSettings.ambience = 0.7
+		for a in Music.AMBIENCES:
+			_check(m._streams.has("amb_" + a), "the %s bed is loaded" % a)
+		_check(Music.field_ambience(2) == "marsh" and Music.field_ambience(9) == "road", "a field's bed by its index")
+		for a in ["wood", "town"]:
+			Music.ambience(a)
+			await _wait(Music.AMB_FADE_S * 2.0 + 0.4)
+			_check(m._amb_loaded == a and m._amb.playing, "the %s bed plays" % a)
+			_check(absf(m._amb.volume_db - (Music.AMB_DB + linear_to_db(0.7))) < 0.3, "%s is at the ambience volume (%.1f dB)" % [a, m._amb.volume_db])
+		ShellSettings.ambience = 0.0
+		await _wait(0.2)
+		_check(not m._amb.playing, "at ambience 0 the bed stops")
+		ShellSettings.ambience = 0.7
+		Music.ambience("")
+		await _wait(Music.AMB_FADE_S + 0.3)
+		_check(not m._amb.playing, "no bed asked for, none plays")
 		m.silent = true
 		await _wait(0.2)
 		_check(not m._players[m._live].playing, "silent (--mute) stops it")
