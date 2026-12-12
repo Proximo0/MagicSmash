@@ -378,6 +378,24 @@ Events: `CAMP {index, state}` (stood, woke, broken). State: `Realm::camps` (`STA
 hide tents, a bonfire, a war banner and a ring of stakes (cold ashes while it waits), CAPTAIN with his level and
 health over the captain, an orange tent on the map, words when it wakes or breaks, and war drums when it wakes.
 
+### 6.6 Gathering
+
+Twelve nodes a field (12 Dec 2026, the first part of gathering): four ember veins, four seams of the field's own
+material (PLAGUE LINEN, GALLOWS OAK, BOG IRON, RUNE SLATE, STAINED GLASS, ASH GLASS) and four patches of
+nightshade, spread over the edge, middle and heart rings. They are placed from the seed after the camps, on open
+ground 450 px from every site, quiet zone, chest, camp and other node (not in the map's hash), and draw nothing from
+the field's numbers. An up hero holding interact within 40 px of a ready node works it: 3 s for a vein or a seam, 2 s
+for nightshade. One hero a node; the first to start keeps it. Letting go, walking off or falling loses the work. When
+the work is done she alone is paid (`R_GATHER`, `seals` = the node's kind) and the node is spent: a vein grows back in
+2.5 minutes, a seam in 3, nightshade in 2. The gateway rolls it (`Source::Gather`): a vein gives 4 to 8 embers grown by
+level like the tide's (and 1 in 25, with luck, a grade I rune); a seam gives 2 of the field's material grown by level;
+nightshade gives a HEALING DRAUGHT (and 1 in 4, with luck, a second). All are kept at once. Embers feed the smith,
+field materials the home's crafts. Events: `GATHER {index, state, hero}` (begun, dropped, done, grown back). State:
+`Realm::nodes` (`STATE_VERSION` 11). The client draws a basalt boulder with glowing cracks, the field's own seam and
+a nightshade tuft (dull or cut back while spent), a gold ring filling while one is worked, the HOLD F line with her
+work under it, small squares on the map, the goods' name when gathered, and a pick's strike or a rustle as she
+begins. Still to come: gathering skills with levels, tools, and nodes that now and then wake something.
+
 ## 7. The haul, falling and rising
 
 - **The haul** is what a hero carries and has not banked: coin (in the simulation) and common and uncommon items

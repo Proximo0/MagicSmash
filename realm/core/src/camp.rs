@@ -5,7 +5,7 @@
 //! captain fights while a hero is near him. His death breaks the camp and pays the heroes who shared in it a chest
 //! (`R_CAMP`). It stands again `CAMP_EVERY` later, once no hero is within `CAMP_CLEAR_PX`.
 //!
-//! Also here: the codec of the realm's sites state (the rite and the camps), so `state.rs` stays under its cap.
+//! Also here: the codec of the realm's sites state (the rite, the camps and the gathering nodes), so `state.rs` stays under its cap.
 
 use crate::events::Event;
 use crate::state::{R, W};
@@ -33,6 +33,10 @@ pub(crate) fn put_sites(s: &Realm, w: &mut W) {
         w.u32(c.left);
         w.u32(c.captain);
     }
+    for n in &s.nodes {
+        w.u8(n.state);
+        [n.left, n.work, n.by as u32].into_iter().for_each(|v| w.u32(v));
+    }
 }
 
 pub(crate) fn get_sites(s: &mut Realm, r: &mut R) -> Option<()> {
@@ -43,6 +47,12 @@ pub(crate) fn get_sites(s: &mut Realm, r: &mut R) -> Option<()> {
     for c in s.camps.iter_mut() {
         *c = Camp { state: r.u8()?, left: r.u32()?, captain: r.u32()? };
         if c.state > CAMP_AWAKE {
+            return None;
+        }
+    }
+    for n in s.nodes.iter_mut() {
+        *n = crate::Node { state: r.u8()?, left: r.u32()?, work: r.u32()?, by: r.u32()?.min(u16::MAX as u32) as u16, held: false };
+        if n.state > NODE_SPENT {
             return None;
         }
     }

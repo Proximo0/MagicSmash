@@ -112,6 +112,9 @@ pub struct World {
     /// The camps (rules 6, things to find): `x px, y px, state, captain x px, captain y px, health, max health,
     /// level`, eight a camp (the captain's four are 0 while it waits).
     pub camps: Vec<f32>,
+    /// The gathering nodes (rules 6, gathering): `x px, y px, kind, state, work done 0..1, the hero working it or -1`,
+    /// six a node.
+    pub nodes: Vec<f32>,
     /// Zones, drops and shots in the field (all of them, not just in view).
     pub zones: i32,
     pub drops: i32,
@@ -357,6 +360,11 @@ fn event_row(f: &Field, e: &Event) -> [i32; EV_STRIDE] {
             let p = f.terrain().camps.get(usize::from(index)).map_or((0, 0), |&(x, y)| (x / SUB, y / SUB));
             (-1, i32::from(index), i32::from(state), 0, p)
         }
+        // A gathering node: `a` its index, `b` the state (`GATHER_BEGUN` .. `GATHER_GROWN`), `c` its kind, at the node.
+        Event::Gather { index, state, hero } => {
+            let (x, y, k) = f.terrain().nodes.get(usize::from(index)).copied().unwrap_or((0, 0, 0));
+            (if hero == u16::MAX { -1 } else { i32::from(hero) }, i32::from(index), i32::from(state), i32::from(k), (x / SUB, y / SUB))
+        }
         // Events the tide and boss jobs add: the rank alone, for the client to learn about.
         #[allow(unreachable_patterns)]
         _ => (-1, 0, 0, 0, (0, 0)),
@@ -430,6 +438,13 @@ pub fn build(c: &LockstepClient, view: SubRect, draw: &mut DrawState) -> Frame {
                 let up = c.state != realm_core::tables::CAMP_WAITING && s < m.hp.len() && m.hp[s] > 0;
                 let cap = if up { [px(m.x[s]), px(m.y[s]), m.hp[s] as f32, m.max_hp(s) as f32, f32::from(m.level[s])] } else { [0.0; 5] };
                 [px(x), px(y), f32::from(c.state), cap[0], cap[1], cap[2], cap[3], cap[4]]
+            })
+            .collect(),
+        nodes: f
+            .nodes()
+            .flat_map(|((x, y), kind, n)| {
+                let need = realm_core::tables::NODE_WORK[usize::from(kind) % 3].max(1) as f32;
+                [px(x), px(y), f32::from(kind), f32::from(n.state), n.work as f32 / need, if n.by == u16::MAX { -1.0 } else { f32::from(n.by) }]
             })
             .collect(),
         zones: f.zones().len() as i32,

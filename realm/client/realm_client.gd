@@ -8,7 +8,7 @@ extends Node2D
 ## a slow tick never stalls a frame. The field's pieces are in field/: FieldArt (pictures by file name, with
 ## stand-ins), FieldHud, FieldFx (skills and effects), FieldWorld, FieldSound.
 ## godot --path realm/client -- [--server=127.0.0.1:7777] [--class=0..4] [--race=0..3] [--zoom=N] [--bot]
-##   [--window=1440x810] [--shots=DIR --secs=N [--zooms=1,2,4]] [--debug=0|1] [--mute] [--fake=tide,boss,rite,camp]
+##   [--window=1440x810] [--shots=DIR --secs=N [--zooms=1,2,4]] [--debug=0|1] [--mute] [--fake=tide,boss,rite,camp,gather]
 ##   [--bars=1|0|all] (monster health bars: the hurt and the ranked near her, none, or every drawn monster (bench))
 ## A scripted run (--shots) plays as the bot, records each zoom (--zooms, by default 1, 2, 4 and --zoom) for
 ## --secs seconds, saves DIR/zoom<N>.png and DIR/stats.json, prints one CLIENT_FRAMES line and quits (exit 1
@@ -396,6 +396,7 @@ func _process(delta: float) -> void:
 		_debug_text = _debug_lines()
 	_hud.notice = _warn_text if _now() < _warn_until else ""
 	_hud.hero_at = hero
+	_hud.me = link.hero_id()
 	_hud.near_stone = stone_near(_world_info.get("sites", PackedFloat32Array()), hero) if not _info.is_empty() else -1
 	_hud.rite_held = (_buttons & BTN_MARK) != 0
 	_hud.set_state(_info, _world_info, _debug_text)
@@ -430,6 +431,7 @@ func _on_frame() -> void:
 	var ev: PackedInt32Array = link.event_rows()
 	_fx_under.ingest(rows)
 	_fx_over.my_id = link.hero_id()
+	_fx_over.field = int(_world_info.get("field", 0))
 	_fx_over.ingest(rows)
 	_fx_over.events(ev)
 	if ShellSettings.numbers:
@@ -474,6 +476,12 @@ func _on_frame() -> void:
 			_fake_rite_at = _hero_at(_now()) + Vector2(-40, -60)
 		var cp: Vector2 = _fake_rite_at
 		_world_info["camps"] = PackedFloat32Array([cp.x, cp.y, 2, cp.x + 50, cp.y + 30, 2000, 3000, 12])
+	if _fake.has("gather") and not _world_info.is_empty() and _hero_ready:
+		# Screenshots: a vein she is working (three fifths done) under her (it follows her), a seam, nightshade and a spent vein near.
+		var g: Vector2 = _hero_at(_now()).round()
+		var me: float = float(link.hero_id())
+		_world_info["nodes"] = PackedFloat32Array([g.x, g.y + 6, 0, 0, 0.6, me, g.x - 70, g.y - 30, 1, 0, 0, -1,
+			g.x + 70, g.y - 26, 2, 0, 0, -1, g.x + 20, g.y + 70, 0, 1, 0, -1, g.x - 60, g.y + 60, 2, 1, 0, -1])
 
 
 ## The tide's horn when a tide starts, a roar when a boss appears, its death knell when it goes down, the
@@ -677,6 +685,8 @@ func _place(hero: Vector2) -> void:
 	_sites.chests = _world_info.get("chests", PackedFloat32Array())
 	_sites.rite = _world_info.get("rite", PackedFloat32Array())
 	_sites.camps = _world_info.get("camps", PackedFloat32Array())
+	_sites.nodes = _world_info.get("nodes", PackedFloat32Array())
+	_sites.field = int(_world_info.get("field", 0))
 	_sites.rares = _world_info.get("rares", PackedFloat32Array())
 	_sites.rare_names = _world_info.get("rare_names", PackedStringArray())
 	_sites.tide = bool(_world_info.get("tide", false))

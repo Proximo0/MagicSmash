@@ -50,6 +50,8 @@ pub enum Source {
 	BossChest { boss: u8, level: u8, first_kill: bool },
 	/// The world boss's `REWARD`: `top` is for the hundred highest contributions.
 	WorldChest { level: u8, top: bool },
+	/// A gathered node (rules 6, gathering): its field, level and kind (vein, seam, nightshade).
+	Gather { field: u8, level: u8, node: u8 },
 }
 
 /// Why a drop exists: the store's mint reason and the ledger text of its stacks.
@@ -173,6 +175,7 @@ pub fn roll(secret: u64, key: &RollKey, credit: &Credit, src: &Source, gate: &mu
 		Source::TideCache { field, .. } => 100 + *field as u64,
 		Source::BossChest { boss, .. } => 200 + *boss as u64,
 		Source::WorldChest { .. } => 300,
+		Source::Gather { node, .. } => 400 + *node as u64,
 	};
 	let mut r = Roller { rng: Rng::new(roll_seed(secret, key, salt)), pct: credit.drops_percent, luck: credit.luck, out: Vec::new() };
 	match *src {
@@ -225,6 +228,22 @@ pub fn roll(secret: u64, key: &RollKey, credit: &Credit, src: &Source, gate: &mu
 			r.embers(EMBER_WORLD, level, true, Reason::Chest);
 			r.stack(StackKind::COIN, power_coin(WORLD_COIN, level), true, Reason::Chest);
 		}
+		// A vein gives embers and now and then a rune; a seam the field's own material; nightshade a potion and
+		// now and then a second.
+		Source::Gather { field, level, node } => match node {
+			0 => {
+				r.embers(EMBER_VEIN, level, true, Reason::Cache);
+				if r.lucky(RUNE_VEIN_ONE_IN) {
+					let stat = r.stat();
+					r.stack(StackKind::rune(stat, RUNE_ELITE_GRADE), 1, true, Reason::Cache);
+				}
+			}
+			1 => r.stack(StackKind::material(FIELD_MATERIAL_BASE + field as u32), scaled(SEAM_FIELD_MATERIAL, level), true, Reason::Cache),
+			_ => {
+				let extra = r.lucky(HERB_SECOND_ONE_IN) as u64;
+				r.stack(StackKind::potion(HERB_POTION), 1 + extra, true, Reason::Cache);
+			}
+		},
 	}
 	r.out
 }

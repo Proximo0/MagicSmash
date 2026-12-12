@@ -355,3 +355,33 @@ fn gear_numbers_follow_the_contract() {
 	let with = item_hundredths(&s, &[Some(StackKind::rune(2, 3)), Some(StackKind::card(42))]);
 	assert_eq!(with[2], up[2] + 700 + if card_rule(42).unwrap().stat == 2 { card_rule(42).unwrap().points as u32 * 100 } else { 0 });
 }
+
+/// Rules 6, gathering: a vein gives embers (now and then a grade I rune), a seam its field's material, nightshade one
+/// potion and one in four a second; never an item, all kept at once.
+#[test]
+fn gathered_nodes_give_their_own_goods() {
+	let n = 20_000u64;
+	let (mut runes, mut seconds) = (0u64, 0u64);
+	for i in 0..n {
+		for node in 0..3u8 {
+			let d = roll(SECRET, &key(i), &Credit::plain(), &Source::Gather { field: 3, level: 20, node }, &mut RollGate::new());
+			assert!(d.iter().all(|x| x.kept && !matches!(x.what, What::Item(_))));
+			let stacks: Vec<(StackKind, u64)> = d.iter().filter_map(|x| if let What::Stack(k, n) = &x.what { Some((*k, *n)) } else { None }).collect();
+			match node {
+				0 => {
+					let e = stacks.iter().find(|s| s.0 == StackKind::material(EMBERS)).expect("embers").1;
+					assert!((scaled(EMBER_VEIN.0, 20)..=scaled(EMBER_VEIN.1, 20)).contains(&e), "{e} embers");
+					runes += stacks.iter().any(|s| (0..6).any(|st| s.0 == StackKind::rune(st, 1))) as u64;
+				}
+				1 => assert_eq!(stacks, vec![(StackKind::material(FIELD_MATERIAL_BASE + 3), scaled(SEAM_FIELD_MATERIAL, 20))]),
+				_ => {
+					assert_eq!(stacks.len(), 1);
+					assert_eq!(stacks[0].0, StackKind::potion(HERB_POTION));
+					seconds += (stacks[0].1 == 2) as u64;
+				}
+			}
+		}
+	}
+	near("vein runes", runes, n, 1.0 / RUNE_VEIN_ONE_IN as f64);
+	near("second potions", seconds, n, 1.0 / HERB_SECOND_ONE_IN as f64);
+}

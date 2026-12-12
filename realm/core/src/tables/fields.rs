@@ -278,3 +278,31 @@ pub const CAMP_AWAKE: u8 = 2;
 pub const CAMP_STOOD: u8 = 0;
 pub const CAMP_WOKE: u8 = 1;
 pub const CAMP_BROKEN: u8 = 2;
+
+// ---- gathering (rules 6, gathering)
+/// Nodes a field: four ember veins (embers, for the smith), four seams of the field's own material (for the home's
+/// crafts) and four patches of nightshade (potions), spread over the rings.
+pub const NODES: usize = 12;
+pub const NODE_VEIN: u8 = 0;
+pub const NODE_SEAM: u8 = 1;
+pub const NODE_HERB: u8 = 2;
+pub const NODE_KINDS: [u8; NODES] = [0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2];
+pub const NODE_RINGS: [u8; NODES] =
+    [RING_EDGE, RING_EDGE, RING_EDGE, RING_EDGE, RING_MIDDLE, RING_MIDDLE, RING_MIDDLE, RING_MIDDLE, RING_HEART, RING_HEART, RING_MIDDLE, RING_EDGE];
+/// A node lies this far (px) from every site, quiet zone, chest, camp and other node, on open ground.
+pub const NODE_APART_PX: i32 = 450;
+pub const NODE_TRIES: u32 = 300;
+/// A hero works a node from this near (px), holding interact.
+pub const GATHER_PX: i32 = 40;
+/// Ticks of work a node of each kind asks, and ticks it takes to grow back once gathered.
+pub const NODE_WORK: [u32; 3] = [super::secs(3), super::secs(3), super::secs(2)];
+pub const NODE_REGROW: [u32; 3] = [super::secs(150), super::secs(180), super::secs(120)];
+/// `Node::state`.
+pub const NODE_READY: u8 = 0;
+pub const NODE_SPENT: u8 = 1;
+/// The GATHER event's states: work begun, dropped (let go, walked off, fallen), done (a REWARD of the same tick
+/// pays it), grown back.
+pub const GATHER_BEGUN: u8 = 0;
+pub const GATHER_DROPPED: u8 = 1;
+pub const GATHER_DONE: u8 = 2;
+pub const GATHER_GROWN: u8 = 3;

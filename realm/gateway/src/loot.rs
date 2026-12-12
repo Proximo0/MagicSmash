@@ -94,6 +94,8 @@ pub enum RewardKind {
     World { level: u8, top: bool },
     /// A won vault's chest: its row, level and seals.
     Vault { vault: u8, level: u8, seals: u8 },
+    /// A gathered node (rules 6, gathering): field, level and kind.
+    Gather { field: u8, level: u8, node: u8 },
 }
 
 #[cfg(test)]

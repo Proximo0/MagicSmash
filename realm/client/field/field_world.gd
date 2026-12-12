@@ -10,6 +10,7 @@ extends Node2D
 ## left, kills, goal): a circle of candles round a sigil; while it runs, the kills fill its rim. The camps from
 ## `RealmLink.world().camps` (x, y, state 0 waiting 1 asleep 2 awake, the captain's x, y, health, max health, level):
 ## tents, a bonfire and a war banner while it stands, cold ashes while it waits; the captain's level and health.
+## The gathering nodes from `RealmLink.world().nodes` (see FieldNodes).
 
 const RING_HEART_PX: float = 2500.0
 const RING_EDGE_PX: float = 6000.0
@@ -45,6 +46,9 @@ var rares: PackedFloat32Array = PackedFloat32Array()
 var rare_names: PackedStringArray = PackedStringArray()
 var rite: PackedFloat32Array = PackedFloat32Array()
 var camps: PackedFloat32Array = PackedFloat32Array()
+## The gathering nodes (`world().nodes`, drawn by FieldNodes) and the field, for its seams' look.
+var nodes: PackedFloat32Array = PackedFloat32Array()
+var field: int = 0
 var tide: bool = false
 var view: Rect2 = Rect2()
 var px_scale: float = 1.0
@@ -91,6 +95,7 @@ func _draw() -> void:
 	_draw_quiet(w, wall)
 	_draw_rite(w, wall)
 	_draw_camps(w, wall)
+	FieldNodes.draw(self, nodes, field, view, w, wall)
 	_draw_chests(w, wall)
 	_draw_rares(w)
 	if view.grow(300).has_point(heart):
