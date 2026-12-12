@@ -34,6 +34,7 @@ mod terrain;
 mod terrain_gen;
 mod quiet;
 mod rare;
+mod rite;
 mod tide;
 mod transfer;
 mod util;
@@ -44,6 +45,7 @@ pub use attack::Hit;
 pub use boss::{Boss, Cast, Mire};
 pub use chest::Chest;
 pub use rare::{RARE_UP, rare_name};
+pub use rite::Rite;
 pub use geo::{in_beam, near_segment};
 pub use deck::{CardMods, card_mods, roll as roll_offer};
 pub use events::Event;
@@ -473,6 +475,7 @@ impl Field {
         self.phase_fight();
         self.chests_step();
         self.rares_step();
+        self.rite_step();
         if self.pvp.yard {
             self.duel_end_check();
         }

@@ -106,6 +106,9 @@ pub struct World {
     pub rare_names: Vec<String>,
     /// The cursed chests (rules 6, things to find): `x px, y px, state, seconds left in it`, four a chest.
     pub chests: Vec<f32>,
+    /// The field's rite (rules 6, public events): `x px, y px, state, seconds left, kills, goal`, empty while it
+    /// waits to be posted.
+    pub rite: Vec<f32>,
     /// Zones, drops and shots in the field (all of them, not just in view).
     pub zones: i32,
     pub drops: i32,
@@ -341,6 +344,11 @@ fn event_row(f: &Field, e: &Event) -> [i32; EV_STRIDE] {
             let p = f.terrain().chests.get(usize::from(index)).map_or((0, 0), |&(x, y)| (x / SUB, y / SUB));
             (if hero == u16::MAX { -1 } else { i32::from(hero) }, i32::from(index), i32::from(state), 0, p)
         }
+        // The field's rite: `a` the state (`RITE_POST_EV` .. `RITE_FADED`), `b` kills, `c` the goal, at its circle.
+        Event::Rite { state, kills, goal } => {
+            let r = f.rite();
+            (-1, i32::from(state), kills as i32, goal as i32, (r.x / SUB, r.y / SUB))
+        }
         // Events the tide and boss jobs add: the rank alone, for the client to learn about.
         #[allow(unreachable_patterns)]
         _ => (-1, 0, 0, 0, (0, 0)),
@@ -399,6 +407,14 @@ pub fn build(c: &LockstepClient, view: SubRect, draw: &mut DrawState) -> Frame {
         cells: draw.terrain.1.clone(),
         terrain_hash: draw.terrain.0,
         chests: f.chests().flat_map(|((x, y), c)| [px(x), px(y), f32::from(c.state), (c.left / realm_core::TICK_HZ) as f32]).collect(),
+        rite: {
+            let r = f.rite();
+            if r.state == realm_core::tables::RITE_WAIT {
+                Vec::new()
+            } else {
+                vec![px(r.x), px(r.y), f32::from(r.state), (r.left / realm_core::TICK_HZ) as f32, r.kills as f32, r.goal as f32]
+            }
+        },
         zones: f.zones().len() as i32,
         drops: f.drops().len() as i32,
         shots: f.shots().len() as i32,

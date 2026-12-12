@@ -118,6 +118,8 @@ pub struct Realm {
     pub chests: [crate::Chest; CHESTS],
     /// The named rares, a ring each (`rare.rs`): up (its slot) or waiting (ticks left).
     pub rares: [crate::Chest; 3],
+    /// The field's rite (`rite.rs`).
+    pub rite: crate::Rite,
 }
 
 impl Realm {
@@ -137,6 +139,7 @@ impl Realm {
             vault: None,
             chests: [crate::Chest::default(); CHESTS],
             rares: [crate::Chest { state: 0, left: RARE_FIRST }; 3],
+            rite: crate::Rite::new(),
         }
     }
 }

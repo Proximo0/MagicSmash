@@ -4,7 +4,8 @@ extends Node
 ## files made by tools/sfx/sfx.py). Each hook has its own least gap, and Sfx limits voices and plays per group
 ## on top, so ten thousand monsters dying are a few thumps. Kills sound only near the listener (the hero).
 ## Hooks: hit (own health fell), kill, bigkill, skill, ult, melee, level, down, ally_down, raise, potion, bank,
-## pick, draw, tide, boss, boss_down, portal, bad.
+## pick, draw, tide, boss, boss_down, portal, bad, chest_wake, chest_open, rite_post, rite_begin, rite_won,
+## rite_failed.
 
 ## Each hook: the Sfx group it plays, least gap s.
 const HOOKS: Dictionary = {
@@ -27,7 +28,15 @@ const HOOKS: Dictionary = {
 	"boss_down": ["boss_death", 1.0],
 	"portal": ["portal", 1.0],
 	"bad": ["ui_error", 0.2],
+	"chest_wake": ["portal", 1.0],
+	"chest_open": ["gold", 1.0],
+	"rite_post": ["bell", 1.0],
+	"rite_begin": ["horn", 1.0],
+	"rite_won": ["level_up", 1.0],
+	"rite_failed": ["ui_error", 1.0],
 }
+## Chests and rites sound only this near the listener (px).
+const SITE_PX: float = 2000.0
 ## Kills farther than this from the listener are silent (px).
 const NEAR_PX: float = 900.0
 
@@ -63,6 +72,17 @@ func from_events(ev: PackedInt32Array, me: int) -> void:
 				if Vector2(ev[o + 5], ev[o + 6]).distance_to(listener) <= NEAR_PX:
 					kills += 1
 					big = big or (ev[o + 4] & (FieldFx.ELITE | FieldFx.CHAMPION)) != 0
+			FieldFx.EV_CHEST:
+				if Vector2(ev[o + 5], ev[o + 6]).distance_to(listener) <= SITE_PX:
+					match ev[o + 3]:
+						0:
+							hook("chest_wake")
+						1:
+							hook("chest_open")
+			FieldFx.EV_RITE:
+				if Vector2(ev[o + 5], ev[o + 6]).distance_to(listener) <= SITE_PX:
+					var names: Array[String] = ["rite_post", "rite_begin", "rite_won", "rite_failed", ""]
+					hook(names[clampi(ev[o + 2], 0, 4)])
 			FieldFx.EV_GRANT:
 				if mine:
 					hook("grant")
