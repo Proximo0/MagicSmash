@@ -24,8 +24,13 @@ static var music: float = 0.6
 ## The sound effects' own volume, and the ambience beds' (wind, water, the town's hearth), under the master volume.
 static var effects: float = 1.0
 static var ambience: float = 0.7
-## The four sliders of the settings screen: id, label.
-const LEVELS: Array = [["volume", "VOLUME"], ["music", "MUSIC"], ["effects", "EFFECTS"], ["ambience", "AMBIENCE"]]
+## The four sliders of the settings screen: id, label, what it is.
+const LEVELS: Array = [["volume", "VOLUME", "Everything you hear."], ["music", "MUSIC", "The soundtrack, under the volume."],
+	["effects", "EFFECTS", "Blows, skills, coin and the screens' clicks."], ["ambience", "AMBIENCE", "Wind, water and the town's hearth."]]
+## The field's zooms (field px a canvas px: 1 is closest) and their names on the settings screen. The mouse wheel
+## and + - step through them; 6 and 8 stand further out than the 1 2 3 keys ever went (4).
+const ZOOMS: Array[int] = [1, 2, 3, 4, 6, 8]
+const ZOOM_NAMES: Array[String] = ["1x", "2x", "3x", "4x", "6x", "8x"]
 static var fullscreen: bool = false
 static var window_index: int = 2
 static var persist: bool = true
@@ -36,6 +41,8 @@ static var shake: float = 1.0
 static var vsync: bool = true
 ## The fields' mist, motes and vignette (FieldAir); off for weak graphics chips.
 static var weather: bool = true
+## The field's zoom, kept from one outing to the next (one of ZOOMS).
+static var zoom: int = 1
 static var loaded: bool = false
 
 
@@ -64,6 +71,7 @@ static func load_file() -> void:
 	shake = clampf(float(cf.get_value("feel", "shake", 1.0)), 0.0, 1.0)
 	vsync = bool(cf.get_value("window", "vsync", true))
 	weather = bool(cf.get_value("feel", "weather", true))
+	zoom = nearest_zoom(int(cf.get_value("feel", "zoom", 1)))
 
 
 static func save_file() -> void:
@@ -82,7 +90,23 @@ static func save_file() -> void:
 	cf.set_value("feel", "shake", shake)
 	cf.set_value("window", "vsync", vsync)
 	cf.set_value("feel", "weather", weather)
+	cf.set_value("feel", "zoom", zoom)
 	cf.save(PATH)
+
+
+## The zoom of ZOOMS nearest to `z` (a saved or asked value).
+static func nearest_zoom(z: int) -> int:
+	var best: int = ZOOMS[0]
+	for v in ZOOMS:
+		if absi(v - z) < absi(best - z):
+			best = v
+	return best
+
+
+## The next zoom out (`dir` 1) or in (-1) from `z`, staying inside ZOOMS.
+static func zoom_step(z: int, dir: int) -> int:
+	var i: int = ZOOMS.find(nearest_zoom(z))
+	return ZOOMS[clampi(i + dir, 0, ZOOMS.size() - 1)]
 
 
 ## The physical key of an action.

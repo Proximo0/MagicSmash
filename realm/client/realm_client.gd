@@ -47,6 +47,16 @@ const EV_FALLEN: int = 7
 const MARK_WORDS: Array[String] = ["", "YOU TAKE THE BLOOD MARK: HEROES WHO CARRY IT CAN STRIKE YOU", "YOU PUT THE BLOOD MARK DOWN",
 	"THE BLOOD MARK IS FROM CLASS LEVEL 20", "YOU STRUCK A HERO: THE MARK STAYS FOR TEN MINUTES AFTER", "THIS REALM MARKS YOU FOR GOOD", "THE REALM MARKS YOU"]
 const KEY_ZOOMS: Array[int] = [1, 2, 4]
+## The gate's guard (the double load of 12 Dec 2026: the town's gates stand on the plaza's south rim, so she came
+## into the field still holding "down", and the core ends an outing on one step south within 48 px of the gate, about
+## a second's walk from where she appears). A step south inside this ring is not sent until she has said she
+## leaves: the core's 48 px and as much again, for the up to four inputs one long frame sends.
+const GATE_GUARD_PX: float = 96.0
+## The ring cannot be answered this soon after she appears, and a yes lasts this long.
+const GATE_COOLDOWN_S: float = 2.0
+const GATE_YES_S: float = 4.0
+## The move codes with a step south in them, and what is left of each without it (SE -> E, S -> none, SW -> W).
+const SOUTH_MOVES: Dictionary = {2: 1, 3: 0, 4: 5}
 const MAX_ZOOM: int = 32
 ## The project's base size: zoom 1 shows this much of the field.
 const BASE: Vector2 = Vector2(480, 270)
@@ -123,7 +133,20 @@ var _hero: RealmLayer = RealmLayer.new()
 var _monsters: RealmBatch
 var _players: RealmBatch
 var _hud: FieldHud = FieldHud.new()
-var _menu: FieldMenu = FieldMenu.new()
+## The settings panel (the shell's own SettingsPanel, on a layer at half size so its 960 x 540 fits the field's
+## 480 x 270 canvas), or null while it is shut. Esc opens it; the field goes on under it.
+var _settings: SettingsPanel = null
+var _settings_layer: CanvasLayer = CanvasLayer.new()
+## The gate's guard: true once she has stood outside the ring since she appeared, when she appeared, whether a step
+## south is being held back now (the HUD asks), and until when her yes lets it through.
+var _gate_armed: bool = false
+var _gate_since: float = -1.0
+var _gate_asking: bool = false
+var _gate_yes_until: float = -1.0
+## True when --zoom chose the zoom (a station's run): the saved one is not read.
+var _zoom_flag: bool = false
+## --air=0 hides the weather whatever the settings say.
+var _air_flag: bool = true
 ## Today's bounties, from the shell (its K_BOUNTIES), for the HUD's list.
 var bounties: Dictionary = {}
 ## The field's mist, motes and vignette over the world (`--air=0` or the WEATHER setting off hides it).
@@ -258,6 +281,7 @@ func _parse_args() -> void:
 				_race = clampi(int(v), 0, RACE_COUNT - 1)
 			"zoom":
 				_zoom = clampi(int(v), 1, MAX_ZOOM)
+				_zoom_flag = true
 				_extra_zoom = _zoom if not KEY_ZOOMS.has(_zoom) else 0
 			"zooms":
 				for z in v.split(","):
@@ -281,7 +305,8 @@ func _parse_args() -> void:
 			"outline":
 				_outline = v != "0"
 			"air":
-				_air.visible = v != "0"
+				_air_flag = v != "0"
+				_air.visible = _air_flag
 			"mini":
 				_mini_on = v != "0"
 			"fake":
@@ -308,7 +333,13 @@ func _build_hud() -> void:
 	_mini.map = _map
 	layer.add_child(_mini)
 	layer.add_child(_map)
-	layer.add_child(_menu)
+	# Over the HUD and the map; half size: one shell px is half a field canvas px, as in town.
+	_settings_layer.layer = 4
+	_settings_layer.scale = BASE / Vector2(UiKit.W, UiKit.H)
+	add_child(_settings_layer)
+	# Her own zoom from the last outing (the shell's field only: a station's run keeps its flags).
+	if embedded and not _zoom_flag:
+		_zoom = ShellSettings.nearest_zoom(ShellSettings.zoom)
 
 
 func _now() -> float:
@@ -329,9 +360,33 @@ func _screen_px_per_field_px() -> float:
 	return get_viewport().get_final_transform().x.x / float(_zoom)
 
 
+## The zoom a key, the wheel or the settings screen asks for; kept for the next outing.
+func set_zoom(z: int) -> void:
+	z = clampi(z, 1, MAX_ZOOM)
+	if z == _zoom:
+		return
+	_apply_zoom(z)
+	ShellSettings.zoom = ShellSettings.nearest_zoom(z)
+	if embedded and _shots_dir.is_empty():
+		ShellSettings.save_file()
+
+
+## One step further out (`dir` 1) or closer (-1): the field map's while it is open, else the field's.
+func zoom_step(dir: int) -> void:
+	if _map.visible:
+		_map.zoom_by(dir)
+	else:
+		set_zoom(ShellSettings.zoom_step(_zoom, dir))
+
+
+func _canvas_point(p: Vector2) -> Vector2:
+	# The HUD is drawn in the 480 x 270 canvas; a click is in the window.
+	return get_viewport().get_final_transform().affine_inverse() * p
+
+
 func _unhandled_input(e: InputEvent) -> void:
-	if _menu.open:
-		_menu_input(e)
+	if settings_open():
+		_settings_input(e)
 		return
 	if e is InputEventKey and e.pressed and not e.echo:
 		# Potions and card picks are the settings screen's keys (4 5 6 and Z X C V by default).
@@ -343,44 +398,81 @@ func _unhandled_input(e: InputEvent) -> void:
 				_pick_latch = i + 1
 		if e.physical_keycode == ShellSettings.key("map"):
 			_map.visible = not _map.visible
+			_map.reset_view()
+		if e.physical_keycode == ShellSettings.key("interact") and _gate_asking:
+			confirm_leave()
 		match e.physical_keycode:
 			KEY_1:
-				_apply_zoom(KEY_ZOOMS[0])
+				set_zoom(KEY_ZOOMS[0])
 			KEY_2:
-				_apply_zoom(KEY_ZOOMS[1])
+				set_zoom(KEY_ZOOMS[1])
 			KEY_3:
-				_apply_zoom(KEY_ZOOMS[2])
+				set_zoom(KEY_ZOOMS[2])
+			KEY_MINUS, KEY_KP_SUBTRACT:
+				zoom_step(1)
+			KEY_EQUAL, KEY_PLUS, KEY_KP_ADD:
+				zoom_step(-1)
 			KEY_F3:
 				_debug = not _debug
 				_hud.show_debug = _debug
 				_ground.show_grid = _debug
 			KEY_ESCAPE:
-				_menu.set_open(true)
+				if _map.visible:
+					_map.visible = false
+				else:
+					open_settings()
 				get_viewport().set_input_as_handled()
 	elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-		# The HUD is drawn in the 480 x 270 canvas; the click is in the window.
-		var p: Vector2 = get_viewport().get_final_transform().affine_inverse() * e.position
-		var i: int = _hud.card_at(p)
+		var i: int = _hud.card_at(_canvas_point(e.position))
 		if i >= 0:
 			_pick_latch = _offer_slot(i)
-
-
-## Every key and click is the field menu's while it is open; FLEE leaves.
-func _menu_input(e: InputEvent) -> void:
-	var act: int = FieldMenu.NONE
-	if e is InputEventKey and e.pressed:
-		if e.physical_keycode == KEY_ESCAPE:
-			if not e.echo:
-				_menu.set_open(false)
+	elif e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		# The wheel away from her zooms in, toward her zooms out: the map under the pointer, else the field.
+		var dir: int = -1 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1
+		if _map.visible:
+			_map.zoom_by(dir, _canvas_point(e.position))
 		else:
-			act = _menu.key(e.physical_keycode)
-	elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-		act = _menu.click(get_viewport().get_final_transform().affine_inverse() * e.position)
-	elif e is InputEventMouseMotion:
-		_menu.hover(get_viewport().get_final_transform().affine_inverse() * e.position)
-	get_viewport().set_input_as_handled()
-	if act == FieldMenu.FLEE:
-		flee()
+			zoom_step(dir)
+	elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_RIGHT and _map.visible:
+		_map.reset_view()
+	elif e is InputEventMouseMotion and _map.visible and (e.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
+		# A drag moves the map under the pointer (the motion is in window px).
+		_map.pan_px(-e.relative / get_viewport().get_final_transform().x.x)
+
+
+func settings_open() -> bool:
+	return _settings != null
+
+
+## Opens the settings over the field (Esc): the same panel as the town's, its FLEE alive and the town's buttons grey.
+func open_settings() -> SettingsPanel:
+	if _settings != null:
+		return _settings
+	var p := SettingsPanel.new()
+	p.field = self
+	if embedded and get_parent() is Shell:
+		p.shell = get_parent()
+	p.closed.connect(close_settings)
+	_settings = p
+	_settings_layer.add_child(p)
+	Sfx.play("ui_open")
+	return p
+
+
+func close_settings() -> void:
+	if _settings == null:
+		return
+	_settings.queue_free()
+	_settings = null
+	# The feel's switches count at once.
+	_air.visible = ShellSettings.weather and _air_flag
+
+
+## Every key is the settings panel's while it is open (its buttons take the mouse themselves).
+func _settings_input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo:
+		_settings.handle_key(e)
+		get_viewport().set_input_as_handled()
 
 
 ## Leaves the field now: the shell closes the link (the host keeps half the haul); alone, the client quits.
@@ -468,6 +560,9 @@ func _process(delta: float) -> void:
 	_hud.entering_field = entering_field
 	_hud.near_stone = stone_near(_world_info.get("sites", PackedFloat32Array()), hero) if not _info.is_empty() else -1
 	_hud.rite_held = (_buttons & BTN_MARK) != 0
+	_hud.gate_asking = _gate_asking
+	_hud.gate_ready = can_leave(now)
+	_hud.gate_yes = now < _gate_yes_until
 	# Screenshots: the way-in screen (no hero yet) and the fall's screen.
 	if _fake.has("fall"):
 		_hud.fallen_at = Time.get_ticks_msec() / 1000.0 - 1.0
@@ -661,23 +756,76 @@ func _read_keys(now: float) -> void:
 		_move = 1 + (int(now / 3.0) * 3) % 8
 		_buttons = BTN_SKILL1 | BTN_SKILL2 | BTN_ULT
 		_bot_choices(now)
-	elif _menu.open:
-		# The field goes on; her own keys belong to the menu.
+	elif settings_open():
+		# The field goes on; her own keys belong to the settings.
 		_move = 0
 		_buttons = 0
 	else:
 		var dx: int = int(ShellSettings.held("right")) - int(ShellSettings.held("left"))
 		var dy: int = int(ShellSettings.held("down")) - int(ShellSettings.held("up"))
+		if _map.visible and Input.is_physical_key_pressed(KEY_SHIFT):
+			# Shift and the move keys slide the open map; she stands.
+			_map.pan_px(Vector2(dx, dy) * FieldMap.KEY_PAN_PX)
+			dx = 0
+			dy = 0
 		_move = _dir_code(dx, dy)
 		_buttons = held_buttons(func(a: String) -> bool: return ShellSettings.held(a))
 	if script_move >= 0:
 		_move = script_move
 	if script_buttons >= 0:
 		_buttons = script_buttons
+	_move = _gate_guard(_move, now)
 	if _move in [4, 5, 6]:
 		_hero.hero_flip = true
 	elif _move in [1, 2, 8]:
 		_hero.hero_flip = false
+
+
+## The gate's guard on this frame's move: a step south inside the gate's ring goes through only after her yes
+## (`confirm_leave`: the interact key while the HUD asks). Else that step is dropped (she can still slide east or
+## west) and the HUD asks. The yes can be given only once she has stood outside the ring since she appeared and
+## GATE_COOLDOWN_S has passed, so a key held from the town can never carry her back out.
+func _gate_guard(move: int, now: float) -> int:
+	var sites: PackedFloat32Array = _world_info.get("sites", PackedFloat32Array())
+	if not _hero_ready or sites.size() < 2:
+		# No hero yet (the way-in screen): nothing south goes out, whatever is held.
+		_gate_asking = false
+		return gate_move(move, true, false)
+	if _gate_since < 0.0:
+		_gate_since = now
+	var inside: bool = Vector2(sites[0], sites[1]).distance_to(_hero_to) <= GATE_GUARD_PX
+	if not inside:
+		_gate_armed = true
+		_gate_yes_until = -1.0
+	var yes: bool = now < _gate_yes_until
+	var out: int = gate_move(move, inside, yes)
+	_gate_asking = inside and out != move
+	return out
+
+
+## What the gate's guard lets through of a move: everything outside the ring or after her yes, else the move
+## without its step south.
+static func gate_move(move: int, inside: bool, yes: bool) -> int:
+	if inside and not yes and SOUTH_MOVES.has(move):
+		return int(SOUTH_MOVES[move])
+	return move
+
+
+## Can her yes be taken now? Only once she has stood outside the ring since she appeared, and not in the first
+## GATE_COOLDOWN_S of the outing.
+func can_leave(now: float) -> bool:
+	return _gate_armed and _gate_since >= 0.0 and now - _gate_since >= GATE_COOLDOWN_S
+
+
+## Her yes to the HUD's question at the gate: the next GATE_YES_S a step south goes through and the core lets her
+## out. False (and a line why) when it is too soon.
+func confirm_leave() -> bool:
+	var now: float = _now()
+	if not can_leave(now):
+		warn("STEP AWAY FROM THE GATE FIRST: YOU HAVE ONLY JUST COME THROUGH")
+		return false
+	_gate_yes_until = now + GATE_YES_S
+	return true
 
 
 ## The button bits of the actions `held` says are down (a Callable taking an action name): the rite's key holds

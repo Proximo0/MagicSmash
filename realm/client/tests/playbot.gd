@@ -352,8 +352,8 @@ func _click_at(p: Vector2, button: MouseButton = MOUSE_BUTTON_LEFT) -> void:
 
 ## Clicks a button the top screen drew, somewhere inside it. False when it is not there (or disabled). A button
 ## another one covers (the later one wins) is clicked anyway and noted: a person would click what she sees.
-func _click(id: String) -> bool:
-	var s: UiScreen = _shell.top()
+func _click(id: String, on: UiScreen = null) -> bool:
+	var s: UiScreen = on if on != null else _shell.top()
 	if s == null:
 		return false
 	var h: Dictionary = s._hit_by_id(id)
@@ -1102,10 +1102,12 @@ class Brain extends RefCounted:
 					_rite(info, t)
 					return
 			"gate":
-				if goal.x >= 0.0 and at.distance_to(goal) <= 40.0:
-					# Out through the gate: south, through it.
+				if goal.x >= 0.0 and at.distance_to(goal) <= RealmClient.GATE_GUARD_PX:
+					# Out through the gate: south to it; the gate asks (a step south there needs a yes), the
+					# interact key answers, and south again takes her through.
 					bot._steer(0, 1)
-					_hold(ShellSettings.key("interact"), false)
+					var fc: RealmClient = bot._shell.field_client as RealmClient
+					_hold(ShellSettings.key("interact"), fc != null and fc._gate_asking and int(t * 2.0) % 2 == 0)
 					if hold_t < 0.0:
 						hold_t = t
 						leaving = "gate"
@@ -1127,7 +1129,7 @@ class Brain extends RefCounted:
 		var d: Vector2 = goal - at
 		# Never south near the gate unless leaving: a step south through it ends the outing.
 		var g: Vector2 = _site(0)
-		if g.x >= 0.0 and at.distance_to(g) < 220.0:
+		if mode != "gate" and g.x >= 0.0 and at.distance_to(g) < 220.0:
 			d.y = minf(d.y, -40.0)
 		if mode == "hunt" and not kiting and fight_d < 34.0:
 			# In among them: stand and swing, a small step now and then.
@@ -1195,7 +1197,7 @@ class Brain extends RefCounted:
 				mode = "hunt"
 				bank_at = t + 20.0
 
-	## Esc opens the field menu; up (it wraps to FLEE) and Enter leave, half the haul lost.
+	## Esc opens the settings over the field; a click on its FLEE leaves, half the haul lost.
 	func _escape(t: float) -> void:
 		bot._steer(0, 0)
 		if hold_t < 0.0 or t - hold_t > 1.2:
@@ -1206,9 +1208,12 @@ class Brain extends RefCounted:
 			leaving = "esc"
 			bot._note("Esc %d in field %d" % [esc_n, field])
 			tapping = true
-			await bot._tap(KEY_ESCAPE)
-			await bot._tap(KEY_UP)
-			await bot._tap(KEY_ENTER)
+			var fc: RealmClient = bot._shell.field_client as RealmClient
+			if fc != null and not fc.settings_open():
+				await bot._tap(KEY_ESCAPE)
+				await bot._wait(0.3)
+			if is_instance_valid(fc) and fc.settings_open():
+				await bot._click("flee", fc._settings)
 			tapping = false
 
 

@@ -442,7 +442,85 @@ func _input() -> void:
 	_check(ShellSettings.key("map") == KEY_M, "the field map has its own rebindable key")
 	var fm := FieldMap.new()
 	_check(not fm.visible and fm.at(Vector2.ZERO) == Vector2(122, 17) and fm.at(Vector2(16384, 16384)).is_equal_approx(Vector2(358, 253)), "the field map fits the field in its square")
+	# The map's zoom and slide (12 Dec 2026): the wheel closes on the point under it, a drag slides, never past the edge.
+	fm.hero_at = Vector2(6000, 12000)
+	fm.zoom_by(-1)
+	_check(is_equal_approx(fm.zoom, 2.0) and fm.follows and fm.at(fm.hero_at).is_equal_approx(Vector2(240, 135)), "one step in, the map closes on her: %s" % fm.at(fm.hero_at))
+	fm.zoom_by(-1, Vector2(300, 60))
+	var under: Vector2 = fm.field_at(Vector2(300, 60))
+	fm.zoom_by(-1, Vector2(300, 60))
+	_check(is_equal_approx(fm.zoom, 8.0) and not fm.follows and fm.field_at(Vector2(300, 60)).distance_to(under) < 1.0, "the wheel keeps the point under the pointer: %s %s" % [under, fm.field_at(Vector2(300, 60))])
+	fm.zoom_by(-1)
+	_check(is_equal_approx(fm.zoom, 8.0), "the map's closest zoom is 8")
+	var c0: Vector2 = fm.centre
+	fm.pan_px(Vector2(-10, 0))
+	_check(is_equal_approx(fm.centre.x, c0.x - 10.0 / (FieldMap.SIDE * 8.0) * FieldMap.FIELD_PX) and is_equal_approx(fm.centre.y, c0.y), "a drag slides the map")
+	fm.pan_px(Vector2(-100000, 100000))
+	_check(fm.centre.is_equal_approx(Vector2(1024, 16384 - 1024)), "the map never slides past the field's edge: %s" % fm.centre)
+	fm.reset_view()
+	_check(is_equal_approx(fm.zoom, 1.0) and fm.follows and fm.at(Vector2.ZERO) == Vector2(122, 17), "a right click shows the whole field again")
+	fm.pan_px(Vector2(40, 40))
+	_check(fm.at(Vector2.ZERO) == Vector2(122, 17), "the whole field does not slide")
 	fm.free()
+	# The field's zooms: the wheel and + - step through them, two further out than the 1 2 3 keys go.
+	_check(ShellSettings.ZOOMS.size() == ShellSettings.ZOOM_NAMES.size() and ShellSettings.ZOOMS.max() > RealmClient.KEY_ZOOMS.max(), "there is a zoom further out than the keys'")
+	_check(ShellSettings.zoom_step(4, 1) == 6 and ShellSettings.zoom_step(8, 1) == 8 and ShellSettings.zoom_step(1, -1) == 1 and ShellSettings.zoom_step(2, -1) == 1, "zoom steps stay inside the list")
+	_check(ShellSettings.nearest_zoom(5) == 4 and ShellSettings.nearest_zoom(32) == 8 and ShellSettings.nearest_zoom(0) == 1, "a saved zoom is one of the list")
+	# The gate's guard (the double load of 12 Dec 2026): a step south at the gate needs her yes.
+	_check(RealmClient.gate_move(3, true, false) == 0 and RealmClient.gate_move(2, true, false) == 1 and RealmClient.gate_move(4, true, false) == 5, "a step south at the gate is held back (she still slides east and west)")
+	_check(RealmClient.gate_move(7, true, false) == 7 and RealmClient.gate_move(1, true, false) == 1 and RealmClient.gate_move(3, false, false) == 3 and RealmClient.gate_move(3, true, true) == 3, "north, east, away from the gate and after her yes nothing is held back")
+	_check(RealmClient.GATE_GUARD_PX >= 48.0 * 2.0, "the ring is wider than the core's 48 px gate")
+	var rc := RealmClient.new()
+	_check(rc._gate_guard(3, 0.0) == 0 and not rc._gate_asking, "before she appears no step south goes out")
+	rc._world_info = {"sites": PackedFloat32Array([8192, 16288, 8000, 8000])}
+	rc._info = {"alive": true}
+	rc._hero_ready = true
+	rc._hero_to = Vector2(8192, 16288 - 90)
+	_check(rc._gate_guard(3, 10.0) == 0 and rc._gate_asking, "she appears inside the ring holding south: held back, and asked")
+	_check(not rc.confirm_leave(), "her yes is not taken where she appeared (she has not stepped away)")
+	_check(rc._gate_guard(3, 30.0) == 0, "however long she waits there")
+	rc._hero_to = Vector2(8192, 16288 - 200)
+	_check(rc._gate_guard(3, 10.5) == 3 and not rc._gate_asking, "outside the ring she walks south freely")
+	_check(not rc.can_leave(11.0) and rc.can_leave(12.5), "her yes waits out the cooldown")
+	rc._hero_to = Vector2(8192, 16288 - 60)
+	_check(rc._gate_guard(3, 13.0) == 0 and rc._gate_asking and rc.can_leave(13.0), "back at the gate she is asked again")
+	rc._gate_yes_until = 13.0 + RealmClient.GATE_YES_S
+	_check(rc._gate_guard(3, 14.0) == 3 and not rc._gate_asking, "after her yes the step south goes through")
+	_check(rc._gate_guard(3, 13.5 + RealmClient.GATE_YES_S) == 0, "a yes she does not use runs out")
+	rc._gate_yes_until = 100.0
+	rc._hero_to = Vector2(8192, 16288 - 200)
+	rc._gate_guard(7, 20.0)
+	rc._hero_to = Vector2(8192, 16288 - 60)
+	_check(rc._gate_guard(3, 21.0) == 0, "walking away takes her yes back")
+	# Never in the tree, so its own nodes are not its children yet: freed by hand.
+	for n: Node in [rc._world, rc._camera, rc._soil, rc._ground, rc._sites, rc._map, rc._mini, rc._props, rc._fx_under, rc._fx_over, rc._hero, rc._hud, rc._air, rc._sound, rc._settings_layer]:
+		n.free()
+	rc.free()
+	# The portraits (12 Dec 2026, "the characters seem unaligned"): one scale, centred in the box, feet on its bottom edge.
+	var at := Vector2(300, 200)
+	var feet: Dictionary = {}
+	var mids: Dictionary = {}
+	var tallest: float = 0.0
+	for hc in range(1, 6):
+		for hr in 4:
+			var pic: Array = UiArt.hero_picture(hc, hr)
+			var dst: Rect2 = UiArt.hero_rect(pic[1], at, 100.0)
+			feet[dst.end.y] = true
+			mids[roundf(dst.get_center().x)] = true
+			tallest = maxf(tallest, maxf(dst.size.x, dst.size.y))
+			_check(absf(dst.size.y - (pic[1] as Rect2).size.y * 100.0 / UiArt.hero_span()) <= 0.5, "hero %d/%d is drawn at the heroes' one scale" % [hc, hr])
+			_check((pic[1] as Rect2).has_point(pic[2]), "hero %d/%d's head is inside her figure" % [hc, hr])
+	_check(feet.size() == 1 and feet.has(250.0), "every hero's feet stand on the box's bottom edge: %s" % str(feet.keys()))
+	_check(mids.size() <= 2 and absf(float(mids.keys()[0]) - 300.0) <= 1.0, "every hero is centred in her box: %s" % str(mids.keys()))
+	_check(tallest <= 100.5 and tallest >= 99.0, "the tallest hero fills her box and none is cut (%s)" % tallest)
+	# One settings panel everywhere: the same buttons, grey where they mean nothing.
+	var sp := SettingsPanel.new()
+	_check(sp.where() == "title" and not sp.applies("flee") and not sp.applies("heroes") and not sp.applies("logout") and sp.applies("quit") and sp.applies("resume"), "at the title only RESUME and QUIT count")
+	sp.field = Node.new()
+	_check(sp.where() == "field" and sp.applies("flee") and not sp.applies("heroes") and not sp.applies("logout"), "in the field FLEE counts and the town's buttons are grey")
+	_check(not sp.grey_line().is_empty() and SettingsPanel.TABS == (["GAME", "SOUND", "KEYS", "DISPLAY"] as Array[String]), "four tabs and a line that says why")
+	sp.field.free()
+	sp.free()
 	var sites := PackedFloat32Array([0, 0, 500, 500, 100, 100, 900, 900])
 	_check(RealmClient.stone_near(sites, Vector2(130, 120)) == 0 and RealmClient.stone_near(sites, Vector2(300, 300)) == -1, "a waystone is near within 48 px")
 	var hud := FieldHud.new()

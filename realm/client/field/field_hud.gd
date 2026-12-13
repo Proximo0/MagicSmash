@@ -66,6 +66,11 @@ var near_stone: int = -1
 ## Where the hero stands (px), for the cursed chests' words.
 var hero_at: Vector2 = Vector2.ZERO
 var rite_held: bool = false
+## The gate's guard (RealmClient._gate_guard): a step south is held back at the gate, whether her yes can be taken
+## yet, and whether it has been given.
+var gate_asking: bool = false
+var gate_ready: bool = false
+var gate_yes: bool = false
 ## The field she is going into (-1 not known), for the way in; when she last fell (s, -1 never), what it cost and
 ## where she wakes (the waystone she banked at, 7 none): see FieldScreens.
 var entering_field: int = -1
@@ -191,6 +196,7 @@ func _draw() -> void:
 	_draw_bounties()
 	_draw_offer()
 	_draw_banking()
+	_draw_gate()
 	_draw_chest()
 	_draw_node()
 	_draw_rite()
@@ -364,6 +370,28 @@ func _draw_banking() -> void:
 		_box(Rect2(roundf(W / 2.0 - bw / 2.0), y - 4, roundf(bw), 32))
 		_ctxt(W / 2.0, y, bank, TEXT)
 		_ctxt(W / 2.0, y + 14, rite, MARK_RED if not marked() else DIM)
+
+
+## The gate's question: she pushed south at the gate, and leaving takes a yes.
+func _draw_gate() -> void:
+	if not (gate_asking or gate_yes) or not bool(hero["alive"]) or int(hero["hold"]) > 0:
+		return
+	# Under her, where the banking prompt stands; over her while cards are on offer there.
+	var y: float = H / 2.0 + 16.0
+	for o in hero.get("offer", PackedInt32Array()):
+		if o > 0:
+			y = 92.0
+	var top: String = "LEAVE THE FIELD BY THE GATE?"
+	var low: String = "PRESS %s  LEAVE, THE WHOLE HAUL KEPT" % _key("interact")
+	if gate_yes:
+		top = "THE GATE IS OPEN"
+		low = "WALK SOUTH THROUGH IT"
+	elif not gate_ready:
+		low = "YOU HAVE ONLY JUST COME THROUGH: STEP AWAY FIRST"
+	var bw: float = maxf(_width(top), _width(low)) + 14.0
+	_box(Rect2(roundf(W / 2.0 - bw / 2.0), y - 4, roundf(bw), 32))
+	_ctxt(W / 2.0, y, top, Color(1.0, 0.85, 0.3))
+	_ctxt(W / 2.0, y + 14, low, TEXT if gate_ready or gate_yes else DIM)
 
 
 ## Is she carrying the BLOOD MARK?
