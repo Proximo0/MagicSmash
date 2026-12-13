@@ -27,11 +27,16 @@ fn every_field_places_its_nodes_on_open_ground_in_their_rings_and_apart() {
             let t = f.terrain();
             assert_eq!(t.nodes, Field::open(field, seed, Config { monsters: 64, threads: 1 }).terrain().nodes, "the seed places them");
             counts.push(t.nodes.len());
-            assert!(t.nodes.len() >= NODES - 2, "field {field} seed {seed}: {} nodes", t.nodes.len());
+            assert!(t.nodes.len() <= NODES);
+            // The ring nodes come first (the fishing spots after them: tests/life.rs).
+            let ring: Vec<(i32, i32, u8)> = t.nodes.iter().copied().filter(|n| n.2 != NODE_FISH).collect();
+            assert_eq!(ring[..], t.nodes[..ring.len()]);
+            assert!(ring.len() >= NODE_RING - 2, "field {field} seed {seed}: {} nodes", ring.len());
             for kind in [NODE_VEIN, NODE_SEAM, NODE_HERB] {
-                assert!(t.nodes.iter().filter(|n| n.2 == kind).count() >= 3, "field {field} seed {seed}: kind {kind}");
+                assert!(ring.iter().filter(|n| n.2 == kind).count() >= 3, "field {field} seed {seed}: kind {kind}");
             }
-            for (k, &(x, y, _)) in t.nodes.iter().enumerate() {
+            assert!(ring.iter().filter(|n| n.2 == NODE_CAIRN).count() >= 2, "field {field} seed {seed}: cairns");
+            for (k, &(x, y, _)) in ring.iter().enumerate() {
                 assert!(!t.wall(x, y) && !t.quiet(x, y), "field {field} seed {seed}: node {k} on closed ground");
                 for &(sx, sy) in t.waystones.iter().chain(t.altars.iter()).chain(t.chests.iter()).chain(t.camps.iter()).chain([t.gate, t.heart].iter()) {
                     assert!(dist(x, y, sx, sy) >= px(NODE_APART_PX) as i64, "field {field} seed {seed}: node {k} by a site");

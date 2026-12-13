@@ -1,8 +1,11 @@
-//! Gathering (rules 6, gathering): ember veins, seams of the field's own material and patches of nightshade, placed from the
-//! seed on the finished map in every field. An up hero holding interact within `GATHER_PX` of a ready node works it;
+//! Gathering (rules 6, gathering): ember veins, seams of the field's own material, patches of nightshade and cairns of the
+//! dead, placed from the seed on the finished map in every field, and a fishing spot on each dry shore of every
+//! glade's pond. An up hero holding interact within `GATHER_PX` of a ready node works it;
 //! after the node's time she gathers it (a REWARD of `R_GATHER`, `seals` = the node's kind, for her alone) and it
 //! runs out, growing back after its own time. Letting go, walking off or falling loses the work done. Now and then
-//! a gathered node wakes a pack round it (`NODE_WAKE_*`), so a node is never a safe place to stand and wait.
+//! a gathered node wakes a pack round it (`NODE_WAKE_*`; a cairn more often), so a node is never a safe place to
+//! stand and wait. A fishing spot is: it lies in a glade, wakes nothing and is back in a moment, but a field's
+//! ponds ask a FISHING level (`fish_gate`) before a line may be cast there.
 //!
 //! The nodes draw nothing from the field's rng: placing uses the seed's own stream, so a field's fight is the same
 //! with them or without.
@@ -33,7 +36,8 @@ impl Node {
 
 /// Where the nodes lie: `NODE_RINGS[k]` with kind `NODE_KINDS[k]`, a random open cell of its ring (its eight
 /// neighbours open, not quiet) `NODE_APART_PX` from the sites, the quiet zones, the chests, the camps and the nodes
-/// before it. One with no room in `NODE_TRIES` tries is left out.
+/// before it. One with no room in `NODE_TRIES` tries is left out. After them the fishing spots, on the two dry
+/// shores of each glade's pond.
 pub(crate) fn place_nodes(t: &Terrain, seed: u64) -> Vec<(i32, i32, u8)> {
     let mut rng = seed ^ 0x6A7E_0000_0000_0000 ^ ((t.field as u64) << 40);
     let mut taken: Vec<(i32, i32)> = vec![t.gate, t.heart];
@@ -68,6 +72,7 @@ pub(crate) fn place_nodes(t: &Terrain, seed: u64) -> Vec<(i32, i32, u8)> {
             }
         }
     }
+    out.extend(t.glades.iter().flat_map(|g| g.shores()).map(|(x, y)| (x, y, NODE_FISH)));
     out
 }
 
@@ -89,6 +94,10 @@ impl Field {
         if let Some(k) = hit
             && k < NODES
         {
+            let h = &self.heroes[i].sheet;
+            if self.terrain.nodes[k].2 == NODE_FISH && h.gather[SK_FISHING].max(1) < fish_gate(self.field) {
+                return;
+            }
             let n = &mut self.realm.nodes[k];
             if n.state == NODE_READY && (n.by == u16::MAX || n.by == i as u16) {
                 if n.by == u16::MAX {
@@ -102,7 +111,7 @@ impl Field {
 
     /// Ticks of work a node of `kind` asks of hero `by` (her gathering skill's level; the base time for nobody).
     pub fn node_need(&self, kind: u8, by: u16) -> u32 {
-        let level = self.heroes.get(by as usize).map_or(1, |h| h.sheet.gather[kind as usize % 3]);
+        let level = self.heroes.get(by as usize).map_or(1, |h| h.sheet.gather[kind as usize % NODE_SKILLS]);
         node_work(kind, level)
     }
 
@@ -138,18 +147,20 @@ impl Field {
             let level = level_at(self.field, x, y);
             self.pay(R_GATHER, self.field, level, kind, vec![(n.by, 1)], 0, 1);
             self.events.push(Event::Gather { index: k as u8, state: GATHER_DONE, hero: n.by });
-            self.node_wake(k, x, y, n.by);
+            if kind != NODE_FISH {
+                self.node_wake(k, x, y, n.by, if kind == NODE_CAIRN { CAIRN_WAKE_ONE_IN } else { NODE_WAKE_ONE_IN });
+            }
         }
     }
 
-    /// One time in `NODE_WAKE_ONE_IN` a gathered node wakes a pack round it. Its own stream from the tick, the node
-    /// and the map: the field's generator is left as it was.
-    fn node_wake(&mut self, k: usize, x: i32, y: i32, by: u16) {
+    /// One time in `one_in` (`NODE_WAKE_ONE_IN`; a cairn's `CAIRN_WAKE_ONE_IN`) a gathered node wakes a pack round
+    /// it. Its own stream from the tick, the node and the map: the field's generator is left as it was.
+    fn node_wake(&mut self, k: usize, x: i32, y: i32, by: u16, one_in: u64) {
         if self.realm.vault.is_some() || self.pvp.yard || !self.births {
             return;
         }
         let mut rng = (self.tick as u64).wrapping_mul(0xD1B5_4A32_D192_ED03) ^ ((k as u64) << 52) ^ self.terrain.hash ^ 0x6A7E;
-        if rng_next(&mut rng) % NODE_WAKE_ONE_IN != 0 {
+        if rng_next(&mut rng) % one_in != 0 {
             return;
         }
         let row = &FIELDS[self.field as usize];

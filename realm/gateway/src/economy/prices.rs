@@ -124,6 +124,29 @@ pub fn item_price_cap(spec: &ItemSpec) -> u64 {
     item_value(spec) * PRICE_CAP_MUL
 }
 
+/// What a merchant pays for one piece of what the life skills make (rules 6, life skills): a raw fish, an ore, a bar or
+/// an essence the core's `life_sell`, a cooked fish `COOKED_SELL_MUL` times its raw fish. None for anything else
+/// (a bound rune is not sold to him).
+pub const COOKED_SELL_MUL: u64 = 2;
+
+pub fn life_sell_of(kind: u32) -> Option<u64> {
+    use realm_core::tables::{life_sell, FISH_KINDS, FOOD_BASE, MAT_FISH};
+    match kind {
+        1000..=1999 => life_sell(kind - 1000),
+        100..=199 => {
+            let fish = (kind - 100).checked_sub(FOOD_BASE as u32).filter(|&f| (f as usize) < FISH_KINDS)?;
+            life_sell(MAT_FISH + fish).map(|v| v * COOKED_SELL_MUL)
+        }
+        _ => None,
+    }
+}
+
+/// The bound rune a stack kind is, if it is one.
+pub fn bound_of(kind: u32) -> Option<&'static realm_core::tables::Bound> {
+    use realm_core::tables::{BOUND, BOUND_BASE};
+    BOUND.get((kind.checked_sub(100 + BOUND_BASE as u32)?) as usize).filter(|_| kind < 200)
+}
+
 /// A reference coin value of one piece of a stack kind (what the cap multiplies), or None for a kind that is
 /// not for sale (coin). The numbers are the merchant's own where it has them and guesses elsewhere (see the
 /// open questions in economy.md): potions at the top field's price, embers at the dearest merchant price,
@@ -135,6 +158,9 @@ pub fn stack_ref(kind: u32) -> Option<u64> {
         1000 => ember_price(60),
         1001..=1006 => FIELD_MATERIAL_SELL * 10,
         1010..=1017 => TROPHY_SELL * 3,
+        // What the life skills make: ten times what the merchant pays; a bound rune by the XP it took.
+        _ if life_sell_of(kind).is_some() => life_sell_of(kind).unwrap_or(1) * 10,
+        _ if bound_of(kind).is_some() => bound_of(kind).map_or(1, |b| b.xp as u64 * 4),
         2000..=2999 => match (kind - 2000) % 10 {
             1 => 150,
             2 => 600,

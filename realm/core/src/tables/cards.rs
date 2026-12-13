@@ -152,6 +152,8 @@ pub enum PotionFx {
     Effect(u8),
     /// Not drunk: when she would be FALLEN she rises instead with this % health.
     Phoenix(u32),
+    /// A bound rune (runecrafting): the skill slots of this mask are ready again at once (`READY_*`).
+    Ready(u8),
 }
 
 #[derive(Clone, Copy, Debug)]

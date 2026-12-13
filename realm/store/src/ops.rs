@@ -726,6 +726,7 @@ pub fn who_may(c: &Cmd) -> Who {
 		Cmd::BuyEntitlement { .. } => Who::Server,
 		Cmd::HeroFeat { .. } => Who::Server,
 		Cmd::TakeJob { .. } => Who::Server,
+		Cmd::Craft { .. } => Who::Server,
 		Cmd::Mint { .. } => Who::Server,
 		Cmd::StackCredit { .. } => Who::Server,
 		Cmd::StackDebit { .. } => Who::Server,
@@ -1233,6 +1234,7 @@ pub fn apply(t: &mut Tx) -> Result<Reply> {
 			t.ledger(Row { op: "JOB", to_acct: Some(h.account), data: format!("hero {hero} job {job} price {price}"), ..Default::default() })?;
 			Ok(Reply::Done)
 		}
+		Cmd::Craft { hero, takes, gives, item, life, reason } => craft(t, *hero, takes, gives, item.as_ref(), life, reason),
 		Cmd::Clawback { items, stacks, reason } => clawback(t, items, stacks, reason),
 		Cmd::ParcelPut { kind, from, to, items, stacks, price, fee, expires, text } => {
 			crate::parcels::put(t, *kind, *from, *to, items, stacks, *price, *fee, *expires, text)
@@ -1249,6 +1251,65 @@ fn release_stale_name(t: &Tx, key: &str) -> Result<()> {
 		params![key, t.req.now - UNDELETE_MS],
 	)?;
 	Ok(())
+}
+
+/// `Cmd::Craft`: what she spends leaves her bag, what she makes enters it (her mail when the bag has no room), and
+/// her life skills gain their XP.
+fn craft(t: &mut Tx, hero: HeroId, takes: &[(StackKind, u64)], gives: &[(StackKind, u64)], item: Option<&ItemSpec>, life: &[u64; 4], reason: &str) -> Result<Reply> {
+	let h = t.own_hero(hero)?;
+	check_reason(reason)?;
+	if takes.is_empty() && gives.is_empty() && item.is_none() && life.iter().all(|&x| x == 0) {
+		return Err(inv("a craft must change something"));
+	}
+	let party = Party::Account(h.account);
+	let bag = Owner::bag(hero);
+	let mail = Owner { kind: PlaceKind::Mail, id: hero };
+	for (k, n) in takes {
+		Tx::check_kind(*k, *n)?;
+		t.stack_sub(&bag, *k, *n)?;
+		t.debit_row("DEBIT", &bag, party, *k, *n, reason)?;
+	}
+	for (k, n) in gives {
+		Tx::check_kind(*k, *n)?;
+		if *k == StackKind::COIN {
+			return Err(inv("a craft makes no coin"));
+		}
+		let to = match t.stack_add(&bag, *k, *n) {
+			Ok(_) => bag,
+			Err(Error::Full(_)) => {
+				t.stack_add(&mail, *k, *n)?;
+				mail
+			}
+			Err(e) => return Err(e),
+		};
+		t.credit_row(&to, party, *k, *n, true, reason)?;
+	}
+	let mut minted = Vec::new();
+	if let Some(sp) = item {
+		Tx::check_spec(sp)?;
+		let (p, pp) = match t.resolve(&Dest::bag(hero), sp, false) {
+			Ok(x) => x,
+			Err(Error::Full(_)) => t.resolve(&Dest::any(PlaceKind::Mail, hero), sp, false)?,
+			Err(e) => return Err(e),
+		};
+		minted.push((t.mint_at(&p, pp, sp, reason)?, p));
+	}
+	if life.iter().any(|&x| x > 0) {
+		let mut l: Vec<u64> = split_nums(&t.one("SELECT life FROM heroes WHERE id = ?1", [hero], |r| r.get::<_, String>(0))?.unwrap());
+		l.resize(4, 0);
+		for (k, add) in life.iter().enumerate() {
+			l[k] = l[k].checked_add(*add).filter(|&v| v <= GATHER_XP_MAX).ok_or_else(|| inv("life xp"))?;
+		}
+		t.exec("UPDATE heroes SET life = ?2 WHERE id = ?1", params![hero, join_nums(&l)])?;
+	}
+	t.ledger(Row {
+		op: "CRAFT",
+		to_acct: Some(h.account),
+		reason,
+		data: format!("hero {hero} takes {} gives {} item {} xp {}", takes.len(), gives.len(), item.is_some() as u8, join_nums(life)),
+		..Default::default()
+	})?;
+	Ok(Reply::Items(minted))
 }
 
 fn outing(t: &mut Tx, hero: HeroId, d: &OutingDelta) -> Result<Reply> {

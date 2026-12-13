@@ -13,6 +13,7 @@ pub mod apply;
 pub mod cards;
 pub mod gear;
 pub mod haul;
+pub mod life;
 pub mod rng;
 pub mod roll;
 pub mod sinks;

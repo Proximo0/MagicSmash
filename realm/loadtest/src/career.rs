@@ -307,7 +307,7 @@ impl Career {
             look: 0,
             class_xp: self.xp,
             picks: 0,
-            gather: [1; 3],
+            gather: [1; realm_core::tables::NODE_SKILLS],
         }
     }
 

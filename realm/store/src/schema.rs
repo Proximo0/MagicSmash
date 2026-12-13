@@ -3,7 +3,7 @@
 
 use rusqlite::{Connection, OptionalExtension};
 
-pub const LATEST: i64 = 8;
+pub const LATEST: i64 = 9;
 
 pub const V1: &str = r#"
 CREATE TABLE schema_version (version INTEGER NOT NULL);
@@ -265,7 +265,13 @@ CREATE INDEX graves_expires ON graves (expires);
 UPDATE schema_version SET version = 8;
 "#;
 
-pub const STEPS: [&str; 8] = [V1, V2, V3, V4, V5, V6, V7, V8];
+/// Version 9 (the life skills): her XP in FISHING, RUNECRAFT, COOKING and SMITHING.
+pub const V9: &str = r#"
+ALTER TABLE heroes ADD COLUMN life TEXT NOT NULL DEFAULT '0,0,0,0';
+UPDATE schema_version SET version = 9;
+"#;
+
+pub const STEPS: [&str; 9] = [V1, V2, V3, V4, V5, V6, V7, V8, V9];
 
 pub fn version(c: &Connection) -> rusqlite::Result<i64> {
 	let has: Option<String> = c

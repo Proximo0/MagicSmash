@@ -255,7 +255,7 @@ impl Field {
     fn drink(&mut self, i: usize, slot: usize, m: &Mods) {
         let h = &mut self.heroes[i];
         let (p, n) = h.belt[slot];
-        let Some(row) = POTIONS.get(p as usize) else {
+        let Some(row) = potion_row(p) else {
             return;
         };
         if n == 0 || h.belt_rest[slot] > 0 {
@@ -267,6 +267,7 @@ impl Field {
                 h.heal(amount, self.tick);
             }
             PotionFx::Effect(fx) => h.fx[fx as usize] = EFFECTS[fx as usize].ticks,
+            PotionFx::Ready(mask) => (0..3).filter(|s| mask & 1 << s != 0).for_each(|s| h.cooldowns[s] = 0),
             PotionFx::Phoenix(_) => return,
         }
         h.belt[slot].1 -= 1;

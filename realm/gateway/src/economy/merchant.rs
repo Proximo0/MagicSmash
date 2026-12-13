@@ -163,7 +163,11 @@ impl Economy {
                     1000 => EMBER_SELL,
                     1001..=1006 => FIELD_MATERIAL_SELL,
                     1010..=1017 => TROPHY_SELL,
-                    _ => return bad("the merchant does not buy that"),
+                    // Fish raw and cooked, ore, bars and essence (rules 6, life skills).
+                    _ => match super::prices::life_sell_of(kind) {
+                        Some(each) => each,
+                        None => return bad("the merchant does not buy that"),
+                    },
                 };
                 if count == 0 {
                     return bad("count");

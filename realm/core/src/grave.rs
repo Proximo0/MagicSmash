@@ -42,7 +42,7 @@ fn pour(into: &mut [(u8, u8); BELT], from: &[(u8, u8); BELT], capped: bool) {
         if n == 0 || !(to.0 == p || to.1 == 0) {
             continue;
         }
-        let cap = if capped { POTIONS.get(p as usize).map_or(0, |row| row.carried) } else { u8::MAX };
+        let cap = if capped { potion_row(p).map_or(0, |row| row.carried) } else { u8::MAX };
         *to = (p, to.1.saturating_add(n).min(cap));
     }
 }

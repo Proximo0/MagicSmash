@@ -198,6 +198,8 @@ pub struct Gateway {
     pub social: crate::social::Social,
     /// Houses and the shared places (job H1).
     pub homes: crate::homes::Homes,
+    /// The life skills in town: casts in the water (`life`).
+    pub life: crate::life::Life,
 }
 
 pub fn now_ms() -> i64 {
@@ -308,6 +310,7 @@ impl Gateway {
             ticket_rng: AtomicU64::new(IdGen::new().boot | 1),
             social: crate::social::Social::default(),
             homes: crate::homes::Homes::default(),
+            life: crate::life::Life::default(),
         });
         let g = gw.clone();
         let applier = std::thread::Builder::new().name("applier".into()).spawn(move || g.applier(rx)).expect("thread");
@@ -1255,7 +1258,7 @@ impl Gateway {
         drop(loot);
         let d = deliver(&*self.store, Meta::new(id, 0, now_ms()), hero, &now);
         if let RewardKind::Gather { level, node, .. } = kind {
-            self.gather_learn(ticket, hero, n, node, level);
+            self.gather_learn(ticket, hero, n, node, level, &d);
         }
         // The chest's coin is banked for her ticket like a flush's: her Outing pushes (now, and the last one) count
         // it, or the coin in her bag is more than she was ever told (the station's `hero 126: store 210708, reported
@@ -1279,24 +1282,42 @@ impl Gateway {
         Some(d)
     }
 
-    /// Her gathering XP in skill `node` (0 MINING, 1 HARVESTING, 2 HERBLORE), 0 when she cannot be read.
+    /// Her XP in the skill that works node kind `node` (0 MINING, 1 HARVESTING, 2 HERBLORE, 3 FISHING, 4 RUNECRAFT),
+    /// 0 when she cannot be read.
     fn gather_xp(&self, hero: i64, node: u8) -> u64 {
-        self.store.hero(hero).ok().flatten().map_or(0, |h| h.progress.gather[node as usize % 3])
+        let skill = node as usize % realm_core::tables::NODE_SKILLS;
+        self.store.hero(hero).ok().flatten().map_or(0, |h| crate::life::skill_xp(&h.progress, skill))
     }
 
-    /// A gather's XP in its skill, saved at once (an outing that carries only it); a new level is told to her.
-    fn gather_learn(&self, ticket: u64, hero: i64, n: u32, node: u8, level: u8) {
-        use realm_core::tables::{GATHER_XP_BASE, gather_level};
-        let skill = node as usize % 3;
+    /// A gather's XP in its skill, saved at once (an outing that carries only it; a craft that makes nothing for
+    /// FISHING and RUNECRAFT, whose XP is the store's `life`); a new level is told to her. A node pays
+    /// `GATHER_XP_BASE` + its ground's level, a fishing spot the XP of each fish it gave (`d`).
+    fn gather_learn(&self, ticket: u64, hero: i64, n: u32, node: u8, level: u8, d: &realm_loot::Delivered) {
+        use realm_core::tables::{gather_level, FISH, GATHER_XP_BASE, MAT_FISH, NODE_FISH, NODE_SKILLS, SK_FISHING};
+        let skill = node as usize % NODE_SKILLS;
         let before = self.gather_xp(hero, node);
-        let mut gather = [0u64; 3];
-        gather[skill] = GATHER_XP_BASE + level as u64;
+        let xp = if node == NODE_FISH {
+            let fish = |k: StackKind| FISH.get((k.0 as usize).wrapping_sub(1000 + MAT_FISH as usize));
+            d.stacks.iter().filter_map(|&(k, c)| fish(k).map(|f| f.xp as u64 * c)).sum()
+        } else {
+            GATHER_XP_BASE + level as u64
+        };
+        if xp == 0 {
+            return;
+        }
         let id = ((ticket as u128) << 64) | 0x4000_0000u128 | n as u128;
-        if let Err(e) = self.store.apply_outing(Meta::new(id, 0, now_ms()), hero, OutingDelta { gather, ..OutingDelta::default() }) {
+        let kept = if skill < SK_FISHING {
+            let mut gather = [0u64; 3];
+            gather[skill] = xp;
+            self.store.apply_outing(Meta::new(id, 0, now_ms()), hero, OutingDelta { gather, ..OutingDelta::default() }).map(|_| ())
+        } else {
+            self.store.craft(Meta::new(id, 0, now_ms()), hero, Vec::new(), Vec::new(), None, crate::life::life_xp(skill, xp), "catch").map(|_| ())
+        };
+        if let Err(e) = kept {
             eprintln!("realm-gateway: gathering XP of hero {hero} not kept: {e}");
             return;
         }
-        let (was, now) = (gather_level(before), gather_level(before + gather[skill]));
+        let (was, now) = (gather_level(before), gather_level(before + xp));
         if now > was {
             let tx = match self.locs.lock().unwrap().get(&hero) {
                 Some(Loc::Field { ticket: t, out }) if *t == ticket => Some(out.clone()),
@@ -1426,7 +1447,7 @@ pub fn sell_price(spec: &ItemSpec) -> u64 {
 }
 
 pub fn belt_potion(kind: u32) -> u8 {
-    if kind >= 100 && kind < 106 { (kind - 100) as u8 } else { P_NONE }
+    if kind >= 100 && kind < 200 && realm_core::tables::potion_row((kind - 100) as u8).is_some() { (kind - 100) as u8 } else { P_NONE }
 }
 
 #[cfg(test)]
@@ -1476,7 +1497,7 @@ mod plunder_tests {
         let p = Plundered { fall: 0, by_hero: winner as u64, by_ticket: wt, coin: 40 };
         let stone = realm_core::Grave { field: 0, x: 900 * realm_core::SUB, y: 700 * realm_core::SUB, left: realm_core::tables::GRAVE_TICKS, ..Default::default() };
         let grave = realm_server::host::GraveNews { mark: Some(stone), ..Default::default() };
-        let f = Flush { hero: victim as u64, ticket: vt, seq: 1, coin: 0, lost_coin: 40, xp: 0, potions: [0; 6], waystone: None, fell: 1, banked: false, left: None, mark: None, plunders: vec![p], plunder_coin: Vec::new(), grave };
+        let f = Flush { hero: victim as u64, ticket: vt, seq: 1, coin: 0, lost_coin: 40, xp: 0, potions: [0; realm_core::tables::POTION_IDS], waystone: None, fell: 1, banked: false, left: None, mark: None, plunders: vec![p], plunder_coin: Vec::new(), grave };
         gw.apply(f.clone());
         let got = store.items_at(PlaceKind::Bag, winner).unwrap();
         assert_eq!(got.len(), 6, "all of her haul but the bound items: {got:?}");
@@ -1493,7 +1514,7 @@ mod plunder_tests {
         assert_eq!(store.items_at(PlaceKind::Bag, winner).unwrap().len(), 6);
         assert_eq!(store.items_at(PlaceKind::Grave, victim).unwrap().len(), 3);
         // He banks 100 coin, 40 of it hers: banked as her coin moved to him, which her clawback plan reaches.
-        let wf = Flush { hero: winner as u64, ticket: wt, seq: 1, coin: 60, lost_coin: 0, xp: 0, potions: [0; 6], waystone: None, fell: 0, banked: true, left: None, mark: None, plunders: vec![], plunder_coin: vec![(victim as u64, 40)], grave: Default::default() };
+        let wf = Flush { hero: winner as u64, ticket: wt, seq: 1, coin: 60, lost_coin: 0, xp: 0, potions: [0; realm_core::tables::POTION_IDS], waystone: None, fell: 0, banked: true, left: None, mark: None, plunders: vec![], plunder_coin: vec![(victim as u64, 40)], grave: Default::default() };
         gw.apply(wf);
         assert_eq!(store.stack(Owner::bag(winner), StackKind::COIN).unwrap(), 100);
         assert_eq!(gw.tickets.lock().unwrap()[&wt].coin, 100, "she is told all she banked");

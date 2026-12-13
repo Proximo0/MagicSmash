@@ -67,6 +67,7 @@ fn case_name(c: &Cmd) -> &'static str {
 		| Cmd::BuyEntitlement { .. }
 		| Cmd::HeroFeat { .. }
 		| Cmd::TakeJob { .. }
+		| Cmd::Craft { .. }
 		| Cmd::ParcelPut { .. }
 		| Cmd::ParcelTake { .. }
 		| Cmd::ParcelReturn { .. }
@@ -74,7 +75,7 @@ fn case_name(c: &Cmd) -> &'static str {
 	}
 }
 
-const VARIANTS: usize = 29;
+const VARIANTS: usize = 30;
 
 /// One command of every kind, each aimed at y's things.
 fn cases(w: &W) -> Vec<Cmd> {
@@ -90,6 +91,7 @@ fn cases(w: &W) -> Vec<Cmd> {
 		picks: 0,
 		gather: [0; 3],
 		bounty: [0; 4],
+		life: [0; 4],
 	};
 	vec![
 		Cmd::AccountBySteam { steam_id: 99 },
@@ -120,6 +122,7 @@ fn cases(w: &W) -> Vec<Cmd> {
 		Cmd::BuyEntitlement { hero: w.hy, kind: EntitlementKind::BankTab, have: 0, price: 5, reason: "bank tab".into() },
 		Cmd::HeroFeat { hero: w.hy, feat: feats::CLASS_TRIAL },
 		Cmd::TakeJob { hero: w.hy, job: 2, price: 5 },
+		Cmd::Craft { hero: w.hy, takes: vec![(StackKind::COIN, 5)], gives: vec![(StackKind::material(130), 1)], item: Some(spec(1)), life: [0, 0, 0, 40], reason: "forge".into() },
 		Cmd::Clawback { items: vec![w.iy], stacks: vec![(Owner::bag(w.hy), StackKind::COIN, 500)], reason: "grief".into() },
 		Cmd::ParcelPut { kind: ParcelKind::Listing, from: w.hy, to: None, items: vec![w.iy], stacks: vec![], price: 50, fee: 0, expires: FAR, text: String::new() },
 		Cmd::ParcelTake { parcel: 1, hero: w.hy, tax: 4 },
@@ -262,6 +265,7 @@ fn player_save_cannot_raise_progress() {
 		picks: 0,
 		gather: [0; 3],
 		bounty: [0; 4],
+		life: [0; 4],
 	};
 	let m = w.t.by(w.y);
 	let r = w.t.s.hero_save(m, w.hy, Progress { class_level: 2, unspent: 1, ..base.clone() });

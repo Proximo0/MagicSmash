@@ -398,7 +398,10 @@ pub const FX_GAMBLER: u8 = 12;
 pub const FX_KNIGHT_OF_WANDS: u8 = 13;
 pub const FX_SHIELD: u8 = 14;
 pub const FX_DASH: u8 = 15;
-pub const NFX: usize = 16;
+/// Bound runes (runecrafting, `tables::life::BOUND`).
+pub const FX_FLIGHT: u8 = 16;
+pub const FX_STONE: u8 = 17;
+pub const NFX: usize = 18;
 
 pub const EFFECTS: [Effect; NFX] = [
     Effect { name: "PROVOKE", ticks: secs(5) as u16, taken_pct: -50, ..E },
@@ -420,6 +423,8 @@ pub const EFFECTS: [Effect; NFX] = [
     Effect { name: "KNIGHT OF WANDS", ticks: secs(3) as u16, move_pct: 15, ..E },
     Effect { name: "SHIELD", ticks: secs(2) as u16, unhurt: true, ..E },
     Effect { name: "DASH", ticks: DASH_TICKS, unhurt: true, ..E },
+    Effect { name: "RUNE OF FLIGHT", ticks: secs(12) as u16, move_pct: 25, ..E },
+    Effect { name: "RUNE OF STONE", ticks: secs(12) as u16, taken_pct: -30, ..E },
 ];
 
 /// A dash takes no time; she is unhurt for this many ticks after it.

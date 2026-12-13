@@ -483,7 +483,7 @@ impl R<'_> {
         }
         let look = self.u32()?;
         let class_xp = self.u64()?;
-        let (picks, gather) = (self.u8()?, [self.u8()?, self.u8()?, self.u8()?]);
+        let (picks, gather) = (self.u8()?, [self.u8()?, self.u8()?, self.u8()?, self.u8()?, self.u8()?]);
         Some(Sheet { class, job, race, class_level, points, gear, gear_level, deck, belt, look, class_xp, picks, gather })
     }
     fn hero(&mut self) -> Option<Hero> {
