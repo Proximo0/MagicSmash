@@ -1,6 +1,6 @@
 //! A saved hero turned into the `Sheet` the field needs (rules section 2), and class XP into class levels.
 
-use realm_core::tables::{BELT, CLASS_XP, CLASS_LEVEL_MAX, NBONUS, NONE, P_NONE, POTIONS, CLASSES, RACES};
+use realm_core::tables::{potion_row, BELT, CLASS_XP, CLASS_LEVEL_MAX, NBONUS, NODE_SKILLS, NONE, P_NONE, CLASSES, RACES};
 use realm_core::Sheet;
 use realm_store::{Hero, Owner, PlaceKind, Result, StackClass, StackKind, Store};
 
@@ -24,7 +24,7 @@ pub fn sheet_of(store: &dyn Store, h: &Hero) -> Result<Sheet> {
             continue;
         }
         let pid = (kind - 100) as usize;
-        let Some(row) = POTIONS.get(pid) else { continue };
+        let Some(row) = potion_row(pid as u8) else { continue };
         let have = bag.iter().find(|(sk, _)| *sk == k).map_or(0, |(_, n)| *n);
         let charges = have.min(row.carried as u64) as u8;
         if charges > 0 {
@@ -45,7 +45,7 @@ pub fn sheet_of(store: &dyn Store, h: &Hero) -> Result<Sheet> {
         look: h.look,
         class_xp: p.class_xp,
         picks: p.picks & (realm_core::tables::PICK_ALT1 | realm_core::tables::PICK_ALT2),
-        gather: p.gather.map(realm_core::tables::gather_level),
+        gather: std::array::from_fn::<u8, NODE_SKILLS, _>(|s| crate::life::skill_level(p, s)),
     })
 }
 

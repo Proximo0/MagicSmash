@@ -29,6 +29,10 @@ var field: int = 0
 var side: float = 0.0
 var view: Rect2 = Rect2()
 var sites: PackedFloat32Array = PackedFloat32Array()
+## The glades (`world().glades`, nine floats each): none of these dark things stands in one (FieldGlade draws them).
+var glades: PackedFloat32Array = PackedFloat32Array()
+## A prop keeps this far outside a glade's rim (px).
+const GLADE_CLEAR_PX: float = 40.0
 var _tex: Array = []
 var _any: bool = false
 var _loaded: bool = false
@@ -84,6 +88,14 @@ static func prop_in_cell(f: int, cx: int, cy: int, side_px: float, sites_px: Pac
 	return [kind_for(f, hash3(f, cx, cy, 4)), p]
 
 
+## True when `p` is in a glade or within `GLADE_CLEAR_PX` of its rim.
+static func in_glade(p: Vector2, glades_px: PackedFloat32Array) -> bool:
+	for i in range(0, glades_px.size() - FieldGlade.STRIDE + 1, FieldGlade.STRIDE):
+		if p.distance_to(Vector2(glades_px[i], glades_px[i + 1])) < glades_px[i + 2] + GLADE_CLEAR_PX:
+			return true
+	return false
+
+
 func _load() -> void:
 	_loaded = true
 	_tex.resize(KINDS.size())
@@ -110,5 +122,7 @@ func _draw() -> void:
 			if t == null:
 				continue
 			var at: Vector2 = pr[1]
+			if in_glade(at, glades):
+				continue
 			var sz: Vector2 = t.get_size()
 			draw_texture_rect(t, Rect2(at - Vector2(sz.x * 0.5, sz.y - 2.0), sz), false)

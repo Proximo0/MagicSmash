@@ -18,7 +18,7 @@ const STINGS: Dictionary = {"death": "hh_death"}
 ## The ambience beds under the music (audio/ambience/amb_*.ogg, made by tools/sfx/ambience.py), one a field by its
 ## index and the town's, at the settings screen's AMBIENCE volume. Each loops whole; a change fades out and in.
 const AMB_DIR: String = "res://audio/ambience/"
-const AMBIENCES: Array[String] = ["road", "wood", "marsh", "peaks", "tower", "edge", "town"]
+const AMBIENCES: Array[String] = ["road", "wood", "marsh", "peaks", "tower", "edge", "town", "glade"]
 const AMB_DB: float = -9.0
 const AMB_FADE_S: float = 2.0
 const FADE_S: float = 1.5

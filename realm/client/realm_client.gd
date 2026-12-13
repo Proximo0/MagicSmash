@@ -139,6 +139,16 @@ var _map: FieldMap = FieldMap.new()
 var _mini: FieldMini = FieldMini.new()
 var _mini_on: bool = true
 var _props: FieldProps = FieldProps.new()
+## The glades (rules 6, peaceful places): what stands and lives in them, under the figures and over them.
+var _glade: FieldGlade = FieldGlade.new()
+var _glade_over: FieldGlade = FieldGlade.new()
+## True while she stands in one: its bed plays in place of the field's.
+var _in_glade: bool = false
+## The glades she has walked into this outing (by index): each greets her once.
+var _glades_seen: Dictionary = {}
+## The vale's teaching stones (rules 6, the vale; the first field only) and whether she is in it now.
+var _vale: FieldVale = FieldVale.new()
+var _in_vale: bool = false
 var _fx_under: FieldFx = FieldFx.new()
 var _fx_over: FieldFx = FieldFx.new()
 var _hero: RealmLayer = RealmLayer.new()
@@ -231,6 +241,8 @@ func _ready() -> void:
 	_ground.is_ground = true
 	_world.add_child(_ground)
 	_world.add_child(_props)
+	_world.add_child(_glade)
+	_world.add_child(_vale)
 	_world.add_child(_sites)
 	_fx_under.under_figures = true
 	_fx_under.z_index = 0
@@ -247,6 +259,11 @@ func _ready() -> void:
 	_hero.z_index = 3
 	_hero.hero_entry = FieldArt.hero_entry(_hero_class + 1, _race)
 	_world.add_child(_hero)
+	# Over her and the other figures, under the effects: the trees she stands behind.
+	_glade_over.over = true
+	_glade_over.under = _glade
+	_glade_over.z_index = 3
+	_world.add_child(_glade_over)
 	_fx_over.z_index = 4
 	_world.add_child(_fx_over)
 	_world.add_child(_camera)
@@ -567,6 +584,7 @@ func _process(delta: float) -> void:
 	_monsters.set_blend(blend)
 	_players.set_blend(blend)
 	_place(hero)
+	_glade_step(delta, hero)
 	if _air.visible:
 		_air.set_field(int(_world_info.get("field", 0)))
 		_air.step(delta, Rect2(_camera.position - BASE * float(_zoom) / 2.0, BASE * float(_zoom)), bool(_world_info.get("tide", false)))
@@ -581,6 +599,7 @@ func _process(delta: float) -> void:
 	_hud.notice_prismatic = _warn_prismatic
 	_hud.bounties = bounties if not _fake.has("bounty") else {"rows": [[0, 1, 1], [4, 2, 4], [3, 0, 2]]}
 	_hud.hero_at = hero
+	_hud.vale_lesson = FieldVale.lesson_near(_world_info.get("vale", PackedFloat32Array()), hero) if _hero_ready else -1
 	_hud.me = link.hero_id()
 	_hud.entering_field = entering_field
 	_hud.near_stone = stone_near(_world_info.get("sites", PackedFloat32Array()), hero) if not _info.is_empty() else -1
@@ -809,7 +828,12 @@ func _hero_at(now: float) -> Vector2:
 
 
 func _read_keys(now: float) -> void:
-	if _bot:
+	if _bot and _fake.has("still"):
+		# Screenshots of a place: she stands where the server set her down (its --entry).
+		_bot_choices(now)
+		_move = 0
+		_buttons = 0
+	elif _bot:
 		# A slow wander: eight headings, each held a few seconds; every skill whenever it is ready, a healing
 		# potion when hurt.
 		_move = 1 + (int(now / 3.0) * 3) % 8
@@ -960,6 +984,27 @@ func _shake_step(delta: float) -> void:
 	_camera.offset = Vector2(sin(t * 47.0) + 0.5 * sin(t * 83.0), cos(t * 53.0) + 0.5 * sin(t * 71.0)) * amp / 1.5
 
 
+## The glades' creatures move; a flock that rises is heard; in a glade its own bed plays in place of the field's.
+func _glade_step(delta: float, hero: Vector2) -> void:
+	if _glade.step(delta) > 0:
+		_sound.hook("wings")
+	var here: int = FieldGlade.glade_at(_glade.glades, hero) if _hero_ready else -1
+	if (here >= 0) != _in_glade:
+		_in_glade = here >= 0
+		Music.ambience("glade" if _in_glade else Music.field_ambience(int(_world_info.get("field", 0))))
+		# The first time she walks into each glade of an outing, it says what it is.
+		if _in_glade and not _glades_seen.has(here):
+			_glades_seen[here] = true
+			_fx_over.say(hero + Vector2(0.0, -64.0), "A QUIET GLADE", Color(0.7, 0.95, 0.72), true)
+			_fx_over.say(hero + Vector2(0.0, -50.0), "NOTHING HUNTS HERE", Color(0.62, 0.8, 0.66), true)
+	# The vale greets her as she walks in from the gate, and says it again when she comes back to it.
+	var vale_now: bool = _hero_ready and FieldVale.inside(_vale.vale, hero)
+	if vale_now and not _in_vale:
+		_fx_over.say(hero + Vector2(0.0, -64.0), "THE VALE", Color(0.78, 0.95, 0.7), true)
+		_fx_over.say(hero + Vector2(0.0, -50.0), "ITS BEASTS ARE SLOW: READ THE STONES", Color(0.66, 0.84, 0.66), true)
+	_in_vale = vale_now
+
+
 func _place(hero: Vector2) -> void:
 	var s: float = _screen_px_per_field_px()
 	# Whole screen pixels, so the pixel art does not shimmer as the camera glides.
@@ -975,7 +1020,17 @@ func _place(hero: Vector2) -> void:
 	_props.field = int(_world_info.get("field", 0))
 	_props.side = float(RealmLink.field_size())
 	_props.sites = _world_info.get("sites", PackedFloat32Array())
+	_props.glades = _world_info.get("glades", PackedFloat32Array())
 	_props.queue_redraw()
+	_glade.set_glades(_props.glades, _props.field)
+	_vale.vale = _world_info.get("vale", PackedFloat32Array())
+	_vale.view = view
+	_vale.hero_at = hero
+	_vale.queue_redraw()
+	for layer: FieldGlade in [_glade, _glade_over]:
+		layer.view = view
+		layer.hero_at = hero
+		layer.queue_redraw()
 	_sites.view = view
 	_sites.px_scale = s
 	_sites.sites = _world_info.get("sites", PackedFloat32Array())

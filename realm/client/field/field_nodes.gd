@@ -1,11 +1,13 @@
 class_name FieldNodes
 extends RefCounted
-## Gathering nodes (rules 6, gathering) from `RealmLink.world().nodes` (x, y px, kind 0 vein 1 seam 2 nightshade,
-## state 0 ready 1 spent, work done 0..1, the hero working it or -1; six floats a node). Drawn by FieldWorld; the
-## HUD asks `prompt` for its line. An ember vein: a basalt boulder split by glowing cracks. A seam: the field's own
-## material (linen on a gibbet frame, a felled gallows oak, rust lumps in a bog pool, slate slabs with a rune,
-## coloured or black glass shards). Nightshade: a dark tuft with violet bells and black berries. A spent node is
-## dull and cut back; one being worked shows a gold ring filling.
+## Gathering nodes (rules 6, gathering) from `RealmLink.world().nodes` (x, y px, kind 0 vein 1 seam 2 nightshade
+## 3 fishing spot 4 cairn, state 0 ready 1 spent, work done 0..1, the hero working it or -1; six floats a node).
+## Drawn by FieldWorld; the HUD asks `prompt` for its line. An ember vein: a basalt boulder split by glowing cracks.
+## A seam: the field's own material (linen on a gibbet frame, a felled gallows oak, rust lumps in a bog pool, slate
+## slabs with a rune, coloured or black glass shards). Nightshade: a dark tuft with violet bells and black berries.
+## A fishing spot (rules 6, life skills): a rod on a forked rest at the pond's shore and rings on the water where the
+## fish rise; her float bobs there while she fishes. A cairn of the dead: piled stones and a skull, a pale wisp of
+## essence rising. A spent node is dull and cut back; one being worked shows a gold ring filling.
 
 ## A hero works a node from this near (realm/core GATHER_PX).
 const GATHER_PX: float = 40.0
@@ -23,8 +25,16 @@ const SEAM_COLS: Array[Color] = [Color(0.78, 0.74, 0.62), Color(0.36, 0.26, 0.18
 	Color(0.32, 0.36, 0.42), Color(0.35, 0.55, 0.8), Color(0.09, 0.08, 0.1)]
 const SEAM_ACCENTS: Array[Color] = [Color(0.55, 0.6, 0.3), Color(0.2, 0.15, 0.1), Color(0.3, 0.32, 0.18),
 	Color(0.45, 0.85, 1.0), Color(0.95, 0.35, 0.45), Color(0.8, 0.3, 0.2)]
-const VERBS: Array[String] = ["MINE THE EMBER VEIN", "GATHER %s", "PICK THE NIGHTSHADE"]
-const SPENT_WORDS: Array[String] = ["THE VEIN IS SPENT", "THE %s IS TAKEN", "THE NIGHTSHADE IS PICKED"]
+const VERBS: Array[String] = ["MINE THE EMBER VEIN", "GATHER %s", "PICK THE NIGHTSHADE", "CAST YOUR LINE", "DRAW ESSENCE FROM THE CAIRN"]
+const SPENT_WORDS: Array[String] = ["THE VEIN IS SPENT", "THE %s IS TAKEN", "THE NIGHTSHADE IS PICKED", "THE FISH HAVE GONE DOWN", "THE CAIRN IS EMPTY"]
+const KIND_FISH: int = 3
+const KIND_CAIRN: int = 4
+const WATER_RING: Color = Color(0.72, 0.86, 0.88)
+const WISP: Color = Color(0.72, 0.62, 0.95)
+const BONE: Color = Color(0.82, 0.8, 0.72)
+const WOOD: Color = Color(0.3, 0.21, 0.14)
+## The rings and the float lie this far (px) out on the water from the shore's spot.
+const CAST_PX: float = 58.0
 
 
 ## Draws every node in `view` on `ci` (inside its `_draw`).
@@ -33,18 +43,24 @@ static func draw(ci: CanvasItem, nodes: PackedFloat32Array, field: int, view: Re
 		var c := Vector2(nodes[k], nodes[k + 1])
 		if not view.grow(60).has_point(c):
 			continue
-		ci.draw_set_transform(c * (1.0 - SCALE), 0.0, Vector2(SCALE, SCALE))
 		var spent: bool = int(nodes[k + 3]) == 1
 		var ph: float = float(k) * 1.7
+		var work: float = nodes[k + 4]
+		if int(nodes[k + 2]) == KIND_FISH:
+			# Its own scale: the water's rings lie out on the pond, not at the spot.
+			_fish_spot(ci, c, water_side(nodes, k), spent, work if int(nodes[k + 5]) >= 0 else -1.0, wall, ph)
+			continue
+		ci.draw_set_transform(c * (1.0 - SCALE), 0.0, Vector2(SCALE, SCALE))
 		ci.draw_circle(c + Vector2(2, 1), 14.0, Color(0, 0, 0, 0.28))
 		match int(nodes[k + 2]):
 			0:
 				_vein(ci, c, spent, wall, ph)
 			1:
 				_seam(ci, c, spent, clampi(field, 0, 5), wall, ph)
+			KIND_CAIRN:
+				_cairn(ci, c, spent, wall, ph)
 			_:
 				_herb(ci, c, spent, wall, ph)
-		var work: float = nodes[k + 4]
 		if not spent and int(nodes[k + 5]) >= 0:
 			ci.draw_arc(c + Vector2(0, -8), 22.0, 0.0, TAU, 40, Color(0, 0, 0, 0.45), 4.0 * w, true)
 			ci.draw_arc(c + Vector2(0, -8), 22.0, -PI / 2.0, -PI / 2.0 + TAU * clampf(work, 0.0, 1.0), 40, RING, 2.5 * w, true)
@@ -164,16 +180,109 @@ static func _herb(ci: CanvasItem, c: Vector2, spent: bool, wall: float, ph: floa
 		ci.draw_circle(c + p + Vector2(-0.6, -0.6), 0.6, Color(0.7, 0.7, 0.8))
 
 
+## Which way the water lies from the fishing spot at offset `k`: the two spots of a pond follow each other in the
+## list (west shore, then east), so the pond is toward the other one.
+static func water_side(nodes: PackedFloat32Array, k: int) -> Vector2:
+	var fish_before: int = 0
+	for j in range(0, k, STRIDE):
+		if int(nodes[j + 2]) == KIND_FISH:
+			fish_before += 1
+	var other: int = k + STRIDE if fish_before % 2 == 0 else k - STRIDE
+	if other < 0 or other + STRIDE > nodes.size() or int(nodes[other + 2]) != KIND_FISH:
+		return Vector2.UP
+	var to: Vector2 = Vector2(nodes[other], nodes[other + 1]) - Vector2(nodes[k], nodes[k + 1])
+	return to.normalized() if to.length() > 1.0 else Vector2.UP
+
+
+## A fishing spot: the rod on its rest at `c`, and out on the water (toward `side`) the rings of rising fish, or
+## her float and line while she fishes (`work` 0..1; -1 nobody is).
+static func _fish_spot(ci: CanvasItem, c: Vector2, side: Vector2, spent: bool, work: float, wall: float, ph: float) -> void:
+	var water: Vector2 = c + side * CAST_PX
+	# The forked rest and the rod leaning out over the water.
+	ci.draw_circle(c + Vector2(1, 1), 7.0, Color(0, 0, 0, 0.22))
+	ci.draw_line(c + Vector2(0, 0), c + Vector2(0, -11), WOOD, 2.0)
+	ci.draw_line(c + Vector2(0, -11), c + Vector2(-3, -15), WOOD, 1.5)
+	ci.draw_line(c + Vector2(0, -11), c + Vector2(3, -15), WOOD, 1.5)
+	var butt: Vector2 = c + Vector2(-side.x * 9.0, 1.0)
+	var tip: Vector2 = c + Vector2(side.x * 26.0, -30.0)
+	ci.draw_line(butt, tip, WOOD.lightened(0.25), 1.5)
+	ci.draw_line(butt, butt.lerp(tip, 0.25), WOOD.darkened(0.2), 2.5)
+	if work >= 0.0:
+		# Her line runs from the rod's tip to the float, which dips as the fish takes it.
+		var dip: float = sin(wall * 5.0 + ph) * 1.2 + (2.5 if work > 0.8 else 0.0)
+		var bob: Vector2 = water + Vector2(sin(wall * 1.3 + ph) * 2.0, dip)
+		ci.draw_polyline(PackedVector2Array([tip, tip.lerp(bob, 0.5) + Vector2(0, 7), bob + Vector2(0, -4)]), Color(0.9, 0.9, 0.85, 0.7), 1.0)
+		for j in 2:
+			var grow: float = fmod(wall * 0.9 + float(j) * 0.5 + ph, 1.0)
+			ci.draw_arc(bob + Vector2(0, 1), 3.0 + grow * 11.0, 0.0, TAU, 20, Color(WATER_RING.r, WATER_RING.g, WATER_RING.b, 0.55 * (1.0 - grow)), 1.0)
+		ci.draw_rect(Rect2(bob + Vector2(-1.5, -4), Vector2(3, 3)), Color(0.9, 0.2, 0.18))
+		ci.draw_rect(Rect2(bob + Vector2(-1.5, -1), Vector2(3, 2)), Color(0.95, 0.95, 0.9))
+		ci.draw_arc(water + Vector2(0, -6), 20.0, 0.0, TAU, 36, Color(0, 0, 0, 0.45), 4.0, true)
+		ci.draw_arc(water + Vector2(0, -6), 20.0, -PI / 2.0, -PI / 2.0 + TAU * clampf(work, 0.0, 1.0), 36, RING, 2.5, true)
+		return
+	if spent:
+		# The fish have gone down: one slow ring, nothing more.
+		var slow: float = fmod(wall * 0.25 + ph, 1.0)
+		ci.draw_arc(water, 4.0 + slow * 10.0, 0.0, TAU, 20, Color(WATER_RING.r, WATER_RING.g, WATER_RING.b, 0.14 * (1.0 - slow)), 1.0)
+		return
+	# Rising fish: three rings opening one after another, and a dark back turning under them.
+	for j in 3:
+		var t: float = fmod(wall * 0.55 + float(j) / 3.0 + ph, 1.0)
+		var at: Vector2 = water + Vector2(cos(float(j) * 2.1 + ph) * 9.0, sin(float(j) * 2.1 + ph) * 5.0)
+		ci.draw_arc(at, 2.0 + t * 13.0, 0.0, TAU, 22, Color(WATER_RING.r, WATER_RING.g, WATER_RING.b, 0.6 * (1.0 - t)), 1.2)
+	var turn: float = wall * 0.9 + ph
+	var back: Vector2 = water + Vector2(cos(turn) * 8.0, sin(turn) * 4.5)
+	var along: Vector2 = Vector2(-sin(turn) * 8.0, cos(turn) * 4.5).normalized()
+	ci.draw_line(back - along * 5.0, back + along * 5.0, Color(0.04, 0.08, 0.1, 0.5), 3.0)
+	ci.draw_line(back - along * 5.0, back - along * 8.0 + Vector2(0, 1.5), Color(0.04, 0.08, 0.1, 0.4), 1.5)
+	var leap: float = fmod(wall * 0.21 + ph * 0.37, 1.0)
+	if leap < 0.06:
+		ci.draw_rect(Rect2(water + Vector2(-1, -3 - sin(leap / 0.06 * PI) * 7.0), Vector2(3, 2)), Color(0.8, 0.86, 0.9, 0.9))
+
+
+## A cairn of the dead: stones piled round a skull, a wisp of essence rising while there is some to draw.
+static func _cairn(ci: CanvasItem, c: Vector2, spent: bool, wall: float, ph: float) -> void:
+	var stone: Color = Color(0.3, 0.3, 0.33) if not spent else Color(0.22, 0.22, 0.24)
+	var rows: Array = [[Vector2(-12, -1), 6.0], [Vector2(-3, 0), 7.0], [Vector2(8, -1), 6.5], [Vector2(-8, -8), 5.5], [Vector2(3, -9), 6.0], [Vector2(-2, -16), 5.0]]
+	for j in rows.size():
+		var at: Vector2 = c + (rows[j][0] as Vector2)
+		var r: float = rows[j][1]
+		ci.draw_circle(at, r, stone.darkened(0.25))
+		ci.draw_circle(at + Vector2(-0.8, -1.0), r - 1.2, stone.lightened(0.06 * float(j % 3)))
+		ci.draw_line(at + Vector2(-r * 0.5, -r * 0.6), at + Vector2(r * 0.3, -r * 0.8), stone.lightened(0.3), 1.0)
+	# The skull set in the pile.
+	var sk: Vector2 = c + Vector2(1, -6)
+	ci.draw_circle(sk, 4.0, BONE if not spent else BONE.darkened(0.35))
+	ci.draw_rect(Rect2(sk + Vector2(-2.5, 2), Vector2(5, 3)), BONE.darkened(0.1) if not spent else BONE.darkened(0.4))
+	ci.draw_rect(Rect2(sk + Vector2(-2.5, -1), Vector2(2, 2)), Color(0.05, 0.04, 0.07))
+	ci.draw_rect(Rect2(sk + Vector2(0.8, -1), Vector2(2, 2)), Color(0.05, 0.04, 0.07))
+	if spent:
+		return
+	var glow: float = 0.6 + 0.4 * sin(wall * 1.7 + ph)
+	ci.draw_circle(sk, 10.0, Color(WISP.r, WISP.g, WISP.b, 0.1 * glow))
+	ci.draw_rect(Rect2(sk + Vector2(-2.2, -0.7), Vector2(1.4, 1.4)), Color(WISP.r, WISP.g, WISP.b, glow))
+	ci.draw_rect(Rect2(sk + Vector2(1.1, -0.7), Vector2(1.4, 1.4)), Color(WISP.r, WISP.g, WISP.b, glow))
+	for j in 3:
+		var rise: float = fmod(wall * 0.45 + float(j) / 3.0 + ph, 1.0)
+		var at: Vector2 = c + Vector2(sin(wall * 1.4 + float(j) * 2.0 + ph) * 4.0 * rise, -18.0 - rise * 20.0)
+		ci.draw_circle(at, 2.2 * (1.0 - rise) + 0.6, Color(WISP.r, WISP.g, WISP.b, 0.55 * (1.0 - rise)))
+
+
 ## The HUD's line for a hero standing at `at` (empty when no node is within reach): what holding interact does, or
 ## that the node is spent. `me` is her hero id; `work` is set to her work done 0..1 (-1 when she works none).
-static func prompt(nodes: PackedFloat32Array, field: int, at: Vector2, key: String, me: int) -> Dictionary:
+## `fishing` is her FISHING level and `fish_gate` what this field's ponds ask (rules 6, life skills).
+static func prompt(nodes: PackedFloat32Array, field: int, at: Vector2, key: String, me: int, fishing: int = 99, fish_gate: int = 1) -> Dictionary:
 	for k in range(0, nodes.size() - STRIDE + 1, STRIDE):
 		if at.distance_to(Vector2(nodes[k], nodes[k + 1])) > GATHER_PX:
 			continue
-		var kind: int = clampi(int(nodes[k + 2]), 0, 2)
+		var kind: int = clampi(int(nodes[k + 2]), 0, 4)
 		var what: String = GameNames.FIELD_MATERIALS[clampi(field, 0, 5)]
+		if kind == KIND_FISH and fishing < fish_gate:
+			return {"line": "THESE WATERS ASK FISHING %d  YOURS IS %d" % [fish_gate, fishing], "work": -1.0}
 		if int(nodes[k + 3]) == 1:
 			var s: String = SPENT_WORDS[kind] % what if kind == 1 else SPENT_WORDS[kind]
+			if kind == KIND_FISH:
+				return {"line": s + "  THEY ARE BACK IN A MOMENT", "work": -1.0}
 			return {"line": s + "  IT GROWS BACK", "work": -1.0}
 		var verb: String = VERBS[kind] % what if kind == 1 else VERBS[kind]
 		var mine: bool = int(nodes[k + 5]) == me

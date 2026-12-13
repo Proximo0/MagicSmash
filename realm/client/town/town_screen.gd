@@ -42,7 +42,8 @@ const CHAT_MAX: int = 200
 const STATION_PANELS: Dictionary = {
 	"bank": "BankPanel", "smith": "SmithPanel", "merchants": "MerchantPanel", "jeweller": "JewellerPanel",
 	"trainer": "TrainerPanel", "gate": "GatePanel", "market": "MarketPanel", "post": "PostPanel",
-	"trade": "TradePanel", "board": "BoardPanel"}
+	"trade": "TradePanel", "board": "BoardPanel",
+	"jetty": "FishPanel", "hearth": "CookPanel", "forge": "ForgePanel", "altar": "BindPanel"}
 
 var members: Dictionary = {}
 var me: int = -1
@@ -166,7 +167,8 @@ func _process(delta: float) -> void:
 		cam = Vector2(clampf(cam.x, r.position.x + half.x, r.end.x - half.x), clampf(cam.y, r.position.y + half.y, r.end.y - half.y))
 		cam = (cam * ZOOM).round() / ZOOM
 	_send_direction()
-	_prompt = TownMap.near(shown(me), TownMap.USE_PX, stations) if members.has(me) else {}
+	# No prompt while a panel is open over the town (the jetty's panel leaves the town in sight).
+	_prompt = TownMap.near(shown(me), TownMap.USE_PX, stations) if (members.has(me) and shell.top() == self) else {}
 	_poll_rest(delta)
 
 
@@ -792,6 +794,8 @@ func on_press(id: String) -> void:
 			_open_home("StreetPanel", StreetPanel)
 		"sit":
 			sit_or_stand()
+		"life":
+			_open_home("SkillsPanel", SkillsPanel)
 		"stairs":
 			floor_no = 1 - floor_no
 		"chatbox":
@@ -878,6 +882,14 @@ func open_station(sid: String) -> void:
 				p = BoardPanel.new()
 			"trial":
 				p = TrialPanel.new()
+			"jetty":
+				p = FishPanel.new()
+			"hearth":
+				p = CookPanel.new()
+			"forge":
+				p = ForgePanel.new()
+			"altar":
+				p = BindPanel.new()
 	if p != null and shell.top() == self:
 		shell.open_panel(p)
 
@@ -910,6 +922,8 @@ func _place_hud() -> void:
 		button("stairs", Rect2(270, 84, 96, 26), "UPSTAIRS" if floor_no == 0 else "DOWNSTAIRS", true, false, 12)
 	elif kind == HomeMap.STREET:
 		button("street", Rect2(178, 84, 86, 26), "STREET", true, false, 12)
+	elif kind == HomeMap.PLAZA:
+		button("life", Rect2(178, 84, 86, 26), "SKILLS", true, false, 12)
 	if bool(shell.rest.get("sitting", false)) or int(shell.rest.get("rested_ms", 0)) > 0:
 		var ms: int = int(shell.rest.get("rested_ms", 0))
 		var txt: String = ("SITTING %ds  " % int(shell.rest.get("secs", 0)) if sitting else "") + ("RESTED +%d%%  %d:%02d" % [int(shell.rest.get("pct", 0)), ms / 60000, (ms / 1000) % 60] if ms > 0 else "")

@@ -132,6 +132,7 @@ impl Field {
     }
 
     pub(crate) fn birth(&mut self, i: usize, kind: u8, level: u8, flags: u8, x: i32, y: i32) {
+        let flags = self.vale_ranks(flags, x, y);
         let m = &mut self.m;
         m.x[i] = x;
         m.y[i] = y;

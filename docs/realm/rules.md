@@ -373,8 +373,8 @@ one on the heart's rim. Six WAR ALTAR sites in the middle ring. Sites are a tabl
 | THE TOWER | 40 to 50 | ruined halls, libraries | rooms and corridors, doors 6 cells wide | THE CHANDELIER and THE GHOSTWRITER, in turn |
 | THE WORLD'S EDGE | 50 to 60 | ash, broken ground over a void | islands joined by bridges 8 cells wide; all terrain rules at once | THE UNMADE KING |
 
-**Terrain** is one byte a cell: WALL (nobody passes, bolts stop), MIRE, ROAD, DARK, QUIET (6.1). Deep WATER is a
-wall with the mire bit (it blocks like rock and is drawn as water). A field's map is made from its seed by a
+**Terrain** is one byte a cell: WALL (nobody passes, bolts stop), MIRE, ROAD, DARK, QUIET (6.1), TAME (6.7). Deep
+WATER is a wall with the mire bit (it blocks like rock and is drawn as water). A field's map is made from its seed by a
 generator per terrain rule, then checked: every site and quiet zone reachable from the gate, no passage under 6
 cells, and ground nobody can reach from the gate is made wall, so every walkable cell is reachable. Every generator
 lays blocking ground as well as its own rule, keeping 14 cells from the sites, in the field's own character: THE
@@ -491,9 +491,56 @@ the gateway puts the three levels on the field sheet (`Sheet::gather`, `STATE_VE
 Gathering stats (12 Dec 2026, "more non-combat skills with stats that support them"): three bonuses of section 2
 are gathering's own, and gems in a charm give them (TOPAZ, EMERALD and AMBER, section 9). GATHER SPEED shortens the
 work on any node (on top of her level's 1% a level; the core's `node_work_at`, the bonus on `Sheet::bonus`); GATHER
-YIELD grows the embers or material after her level has grown them (level 51 with +50% yield: three times a node's
+YIELD grows the embers or material after her level has grown them (and the life skills' ore, fish and essence, a
+rest of a piece as the chance of one more) (level 51 with +50% yield: three times a node's
 base); GATHER LUCK makes a vein's gem and nightshade's second draught likelier (+100% doubles the chance). Each has
 its cap on the stat sheet, and the sheet's GATHERING page says what a node takes and gives with her gear on.
+### 6.7 Peaceful places
+
+Glades (13 Dec 2026, "more peaceful areas in nature, animals, water, fish, birds"): three a field. The first lies
+1,150 to 1,800 px north of the gate (within 65 degrees of north), so a new hero meets one on her first walk; one
+more lies in the edge ring and one in the middle ring; each 30 cells from every site, quiet zone and other glade and
+24 from the rim. A glade is a QUIET zone of 10 cells with no shrine (all of 6.1 holds: nothing is born there, no
+monster walks in or strikes a hero there) round a POND: deep water 3 cells round a point 4 cells north of its
+middle, with a bay of 2 cells on the pond's north side, leaning west or east. Its ground and its water carry the
+TAME bit (32, sheltered ground: the client draws it as a meadow and its water clear); its ground has no mire and no
+dark. The pond's west and east shores are dry: a hero fishes there (6.9, docs/realm/life.md).
+
+Glades are placed from the seed on a stream of their own (`glade.rs`), after the map is joined: a glade takes
+ground of which 70% can be walked already (its first 600 tries), then ground whose middle can (200 more), then any
+(100 more), and is joined to the gate in a repair round of its own. So the map round them is as its generator laid
+it (as sites of the first round they drew its corridors to themselves and cut whole valleys of THE HANGED WOOD
+off). The last pass, which walls off ground nobody can reach, now keeps deep water as water: it made every pool
+rock, so no field had any water to draw. `Terrain::glades`; the map's hash changes (`STATE_VERSION` 16). A named
+rare is dormant from the tick it is born (it was awake for its first tick).
+
+The client (`field/field_glade.gd`, `field/glade_life.gd`) plants each glade from its place alone, the same on
+every client: the field's own trees round the rim (open to the south), willows over the north bank, reeds, rocks,
+bushes, a log and a stump, flowers and grass, lily pads. Fish show as shadows and leave rings where they rise; two
+ducks drift; a heron stands in the bay; dragonflies dart over the water; butterflies and fireflies keep to the
+meadow. Two hinds and a fawn graze and bolt from a hero within 104 px, rabbits from one within 62 px, and a flock
+of small birds on the grass takes to a tree when she comes within 74 px and comes down when she has gone. The
+creatures are each client's own (like the village's) and touch nothing. In a glade its own bed of sound plays
+(leaves, lapping water, birdsong) in place of the field's; a glade greets her once an outing (A QUIET GLADE). The
+dark ground props keep out of glades. The bare server's `--entry=glade[:K]` sets a bench hero down in one, and the
+client's `--fake=still` keeps the scripted hero standing there, for screenshots.
+
+### 6.8 The vale
+
+The vale (13 Dec 2026, "a slow, easy beginner area near the first town"): THE FOOL'S ROAD's ground within 2,200 px
+of its gate (not its vaults, not the duel yard). Its open cells are sheltered (TAME, no mire, no dark: drawn as a
+meadow); monsters in it walk at 60% of their pace, and none is born there an ELITE or a CHAMPION (a camp's guards
+and a woken node's pack too; a rare or a boss keeps its rank). It is laid on the finished map, so the map's hash
+changes for the first field (`STATE_VERSION` 16). Four teaching stones stand from the entrance's shrine to the first glade
+(`Terrain::vale_stones`, each on the nearest open cell): MOVING 3 cells east of the shrine, FIGHTING and THE
+GRAVESTONE 35% and 68% of the way to the glade, GATHERING 3 cells south of its pond's west shore. Nothing in it
+draws from the field's numbers. The bridge gives `world().vale` (gate, radius, then the stones); the client
+(`field/field_vale.gd`) draws standing stones with a carved sign, says THE VALE when she walks in, and while she
+stands within 70 px of a stone the HUD shows its lesson with her own keys.
+
+### 6.9 Life skills
+
+Fishing, cooking, smelting, smithing and runecraft: docs/realm/life.md.
 
 ## 7. The haul, falling and rising
 

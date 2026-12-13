@@ -126,6 +126,7 @@ fn progress(level: u16) -> Progress {
 		picks: 0,
 		gather: [0; 3],
 		bounty: [0; 4],
+		life: [0; 4],
 	}
 }
 
@@ -592,6 +593,69 @@ fn a_feat_is_kept_and_a_job_is_taken_for_coin() {
 	assert_eq!(t.s.stack(Owner::bag(h), StackKind::COIN).unwrap(), 100);
 	let flows = t.s.coin_flows().unwrap();
 	assert!(flows.iter().any(|(op, reason, _, _, total)| op == "DEBIT" && reason == "job" && *total == 400), "{flows:?}");
+	t.ok();
+}
+
+#[test]
+fn a_craft_spends_makes_and_teaches_in_one_step() {
+	// The life skills (rules 6, life skills): raw fish in, cooked fish out and COOKING XP; bars and coin in, a made item
+	// out and SMITHING XP; a catch is XP and a fish from nothing. All or nothing, once for a repeat.
+	let mut t = T::new("craft");
+	let a = t.account(1);
+	let h = t.hero(a, "Maker");
+	let bag = Owner::bag(h);
+	let (raw, cooked, bar) = (StackKind::material(100), StackKind::potion(8), StackKind::material(130));
+	let m = t.m();
+	assert!(t.s.craft(m, h, vec![], vec![(raw, 3)], None, [51, 0, 0, 0], "fish").unwrap().is_empty());
+	assert_eq!(t.s.craft(m, h, vec![], vec![(raw, 3)], None, [51, 0, 0, 0], "fish").unwrap(), vec![], "repeat: same reply");
+	assert_eq!(t.s.stack(bag, raw).unwrap(), 3, "the repeat adds nothing");
+	assert_eq!(t.s.hero(h).unwrap().unwrap().progress.life, [51, 0, 0, 0]);
+	// Cooking two of them (one burnt: two taken, one given).
+	let m = t.m();
+	t.s.craft(m, h, vec![(raw, 2)], vec![(cooked, 1)], None, [0, 0, 17, 0], "cook").unwrap();
+	assert_eq!((t.s.stack(bag, raw).unwrap(), t.s.stack(bag, cooked).unwrap()), (1, 1));
+	// More than she has: nothing is taken, nothing given, nothing learnt.
+	let m = t.m();
+	assert!(matches!(t.s.craft(m, h, vec![(raw, 2)], vec![(cooked, 2)], None, [0, 0, 34, 0], "cook"), Err(Error::Insufficient { .. })));
+	assert_eq!((t.s.stack(bag, raw).unwrap(), t.s.stack(bag, cooked).unwrap()), (1, 1));
+	assert_eq!(t.s.hero(h).unwrap().unwrap().progress.life, [51, 0, 17, 0]);
+	// The forge: bars and coin in, an item out.
+	t.credit(bag, bar, 4);
+	t.credit(bag, StackKind::COIN, 100);
+	let m = t.m();
+	let made = t.s.craft(m, h, vec![(bar, 4), (StackKind::COIN, 60)], vec![], Some(spec(5)), [0, 0, 0, 100], "forge").unwrap();
+	assert_eq!(made.len(), 1);
+	assert_eq!(made[0].1.kind, PlaceKind::Bag);
+	let it = t.s.item(made[0].0).unwrap().unwrap();
+	assert_eq!((it.spec.item_level, it.origin_hero), (5, Some(h)));
+	assert_eq!((t.s.stack(bag, bar).unwrap(), t.s.stack(bag, StackKind::COIN).unwrap()), (0, 40));
+	let p = t.s.hero(h).unwrap().unwrap().progress;
+	assert_eq!((p.life, p.gather), ([51, 0, 17, 100], [0, 0, 0]));
+	// A full bag: the made item waits in her mail, and so does a made stack of a kind that takes a slot.
+	for _ in 0..limits::BAG_SLOTS - 2 {
+		t.mint_bag(h, 1);
+	}
+	t.credit(bag, bar, 4);
+	let m = t.m();
+	let made = t.s.craft(m, h, vec![(bar, 4)], vec![(StackKind::potion(24), 2)], Some(spec(6)), [0, 9, 0, 0], "forge").unwrap();
+	assert_eq!(made[0].1.kind, PlaceKind::Mail);
+	assert_eq!(t.s.stack(Owner { kind: PlaceKind::Mail, id: h }, StackKind::potion(24)).unwrap(), 2);
+	// What is refused: nothing to do, coin made from nothing, a deleted hero's craft, a player's own request.
+	let m = t.m();
+	assert!(matches!(t.s.craft(m, h, vec![], vec![], None, [0; 4], "idle"), Err(Error::Invalid(_))));
+	let m = t.m();
+	assert!(matches!(t.s.craft(m, h, vec![], vec![(StackKind::COIN, 5)], None, [0; 4], "mint"), Err(Error::Invalid(_))));
+	let m = t.by(a);
+	assert!(matches!(t.s.craft(m, h, vec![], vec![(raw, 1)], None, [1, 0, 0, 0], "fish"), Err(Error::NotYours(_))), "the server only");
+	// A HeroSave leaves the life skills as they are.
+	let mut p = t.s.hero(h).unwrap().unwrap().progress;
+	p.life = [0; 4];
+	p.picks = 1;
+	let m = t.m();
+	t.s.hero_save(m, h, p).unwrap();
+	assert_eq!(t.s.hero(h).unwrap().unwrap().progress.life, [51, 9, 17, 100]);
+	let flows = t.s.coin_flows().unwrap();
+	assert!(flows.iter().any(|(op, reason, _, _, total)| op == "DEBIT" && reason == "forge" && *total == 60), "{flows:?}");
 	t.ok();
 }
 
