@@ -30,7 +30,9 @@ share of her health (10% for a loach, 52% for a PALE RAY), four carried a slot, 
 At the furnace two ore and some embers make a bar (the metal's SMITHING level: 1, 10, 20 ... 50). At the anvil bars
 and coin make a piece of gear of her class for a slot (weapon, head, body, hands, feet, charm), of her level inside
 the metal's ten levels; a slot asks a few SMITHING levels over the metal's. The piece is UNCOMMON, RARE more often
-as SMITHING passes the gate, and now and then EPIC.
+as SMITHING passes the gate, and now and then EPIC. Its sockets are rolled as a drop's are (rules section 9: the
+slot's and the level's most, each open by the rarity's chance, never under its floor), so the jeweller can set gems
+in it. GATHER YIELD (a charm's gems) grows the ore, fish and essence a hero gathers as it grows embers.
 
 ## Runecraft
 A bone cairn in a field gives essence of the dead to a hero holding interact (it wakes its dead one time in 3). At

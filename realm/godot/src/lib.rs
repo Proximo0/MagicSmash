@@ -10,7 +10,7 @@
 use godot::prelude::*;
 use realm_core::tables::{
     attribute_now, bonus_now, capped, class_note, gather_note, gem_effect, gem_lines, gem_name, job_note, skill_note, skill_rank, stat_amount, weapon_note, Act, GemStat, ATTRIBUTES, BONUSES,
-    BOSSES, B_COOLDOWN, B_GATHER_SPEED, DARK, GEM_ITEM_LEVEL, GEM_KINDS, GEM_TIERS, JOBS, KINDS, MIRE, NBONUS, POTIONS, QUIET, ROAD, SKILLS, TAME, WALL,
+    BOSSES, B_COOLDOWN, B_GATHER_SPEED, DARK, GEM_ITEM_LEVEL, GEM_KINDS, GEM_TIERS, JOBS, KINDS, MIRE, NBONUS, QUIET, ROAD, SKILLS, TAME, WALL,
 };
 use realm_core::{input, CLASSES, FIELD_PX, SUB};
 use realm_server::client::LockstepClient;

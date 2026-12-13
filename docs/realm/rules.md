@@ -491,7 +491,8 @@ the gateway puts the three levels on the field sheet (`Sheet::gather`, `STATE_VE
 Gathering stats (12 Dec 2026, "more non-combat skills with stats that support them"): three bonuses of section 2
 are gathering's own, and gems in a charm give them (TOPAZ, EMERALD and AMBER, section 9). GATHER SPEED shortens the
 work on any node (on top of her level's 1% a level; the core's `node_work_at`, the bonus on `Sheet::bonus`); GATHER
-YIELD grows the embers or material after her level has grown them (level 51 with +50% yield: three times a node's
+YIELD grows the embers or material after her level has grown them (and the life skills' ore, fish and essence, a
+rest of a piece as the chance of one more) (level 51 with +50% yield: three times a node's
 base); GATHER LUCK makes a vein's gem and nightshade's second draught likelier (+100% doubles the chance). Each has
 its cap on the stat sheet, and the sheet's GATHERING page says what a node takes and gives with her gear on.
 ### 6.7 Peaceful places

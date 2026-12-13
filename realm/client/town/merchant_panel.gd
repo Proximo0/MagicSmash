@@ -176,11 +176,6 @@ func _sellable() -> Array[Array]:
 	return rows
 
 
-func wheel_body(dir: int) -> void:
-	if tab == T_SELL:
-		scroll_by("sell", dir, _sellable().size(), SELL_ROWS)
-
-
 func _back(inner: Rect2) -> void:
 	var x: float = inner.position.x
 	var y: float = inner.position.y + 44
@@ -233,15 +228,12 @@ func _belt(inner: Rect2) -> void:
 
 ## The wheel turns the long lists: what he buys by the piece, what the belt may carry.
 func wheel_body(dir: int) -> void:
-	var sellable: int = 0
 	var belt_goods: int = 0
 	for s in shell.stacks_at(GameNames.PLACE_BAG):
-		if pays_for_stack(int(s[1])) > 0:
-			sellable += 1
 		if int(s[1]) >= 100 and int(s[1]) < 200:
 			belt_goods += 1
 	if tab == T_SELL:
-		scroll_by("sell", dir, sellable, 5)
+		scroll_by("sell", dir, _sellable().size(), SELL_ROWS)
 	elif tab == T_BELT:
 		scroll_by("belt", dir, belt_goods, 6)
 

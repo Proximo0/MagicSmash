@@ -116,7 +116,7 @@ static func stack_icon(kind: int, size: int = 32) -> Texture2D:
 	# What the life skills make wears its own picture (LifeNames says which).
 	var life: String = LifeNames.icon_name(kind)
 	if not life.is_empty() and has_file("stack_" + life):
-		return _icon("stack_" + life, size, Color(0, 0, 0, 0), 0)
+		return _icon("stack_" + life, size, Color(0, 0, 0, 0))
 	var n: String = "coin"
 	var specific: String = ""
 	var col: Color = UiKit.GOLD_DIM
