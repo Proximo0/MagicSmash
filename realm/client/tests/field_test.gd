@@ -12,6 +12,8 @@ func _initialize() -> void:
 	_art()
 	_looks()
 	_props()
+	_glades()
+	_vale()
 	_anim()
 	_sound()
 	_sfx()
@@ -69,6 +71,111 @@ func _props() -> void:
 	air.free()
 	_check(FieldProps.hash3(1, 2, 3, 4) == FieldProps.hash3(1, 2, 3, 4) and FieldProps.hash3(1, 2, 3, 4) != FieldProps.hash3(2, 2, 3, 4), "prop hash depends on the field")
 	_check(not FieldProps.is_clear(Vector2(1000, 2000), sites), "no prop on the gate")
+
+
+## The vale's stones (FieldVale) as the bridge gives them: in the vale or not, the lesson she stands by, and each
+## lesson's lines with her keys in them and no key left out.
+func _vale() -> void:
+	var v := PackedFloat32Array([8000.0, 16000.0, 2200.0, 8100.0, 15700.0, 0.0, 8000.0, 15200.0, 1.0, 7980.0, 14800.0, 2.0, 7900.0, 14400.0, 3.0])
+	_check(FieldVale.stone_count(v) == 4 and FieldVale.stone_count(PackedFloat32Array()) == 0, "the vale's four stones")
+	_check(FieldVale.inside(v, Vector2(8000, 15000)) and not FieldVale.inside(v, Vector2(8000, 13000)) and not FieldVale.inside(PackedFloat32Array(), Vector2(8000, 15000)), "in the vale or not")
+	_check(FieldVale.lesson_near(v, Vector2(8130, 15720)) == 0 and FieldVale.lesson_near(v, Vector2(7900, 14420)) == 3 and FieldVale.lesson_near(v, Vector2(8000, 15450)) == -1, "the stone she stands by")
+	var key := func(a: String) -> String: return "<%s>" % a
+	for l in FieldVale.TITLES.size():
+		var lines: PackedStringArray = FieldVale.lines(l, key)
+		_check(lines.size() == 3, "lesson %d has three lines" % l)
+		_check(not "\n".join(lines).contains("%s"), "lesson %d has every key" % l)
+	_check(FieldVale.lines(0, key)[0].contains("<up>") and FieldVale.lines(3, key)[1].contains("<interact>"), "the keys are the right ones")
+	_check(FieldVale.lines(9, key).is_empty(), "no lesson 9")
+
+
+## The glades' drawing (FieldGlade) and creatures (GladeLife), with no field: the plan is the same for a place,
+## nothing stands in the water, the beasts keep to dry ground and bolt from a hero, the flock rises and comes back.
+func _glades() -> void:
+	# One glade as the bridge gives it: middle, radius, the pond 128 px north of it, the bay beside the pond.
+	var g := PackedFloat32Array([5000.0, 9000.0, 320.0, 5000.0, 8872.0, 96.0, 5032.0, 8840.0, 64.0])
+	_check(FieldGlade.glade_at(g, Vector2(5100, 9100)) == 0 and FieldGlade.glade_at(g, Vector2(5400, 9000)) == -1, "a point is in a glade or in none")
+	_check(FieldProps.in_glade(Vector2(5340, 9000), g) and not FieldProps.in_glade(Vector2(5380, 9000), g), "the dark props keep out of a glade and off its rim")
+	var plan: Dictionary = FieldGlade.plan_of(1, g, 0)
+	var again: Dictionary = FieldGlade.plan_of(1, g, 0)
+	_check(str(plan) == str(again), "a glade's plan is the same every time")
+	_check(str(plan) != str(FieldGlade.plan_of(2, g, 0)), "another field's glade is planted with its own trees")
+	var life := GladeLife.new()
+	life.setup(g, 0, 5)
+	var trees: int = 0
+	var wet: int = 0
+	var north: float = -INF
+	for s in plan["stand"]:
+		var p: Vector2 = s[1]
+		trees += 1 if bool(s[3]) else 0
+		# Reeds stand in the shallows; nothing else stands in the water.
+		wet += 1 if String(s[0]) != "reeds" and life.wet(p, 0.0) else 0
+		_check(p.y >= north, "what stands is drawn north to south")
+		north = p.y
+		_check(ResourceLoader.exists("res://art/ui_village_%s.png" % String(s[0])), "the picture %s is in the art" % String(s[0]))
+	_check(trees >= 8 and wet == 0, "a glade has its trees (%d) and nothing stands in its pond (%d)" % [trees, wet])
+	_check((plan["blooms"] as Array).size() > 60 and (plan["tufts"] as PackedVector2Array).size() > 80, "flowers and grass")
+	for pad in plan["pads"]:
+		_check(life.wet(pad[0], 0.0), "a lily pad lies on the water")
+	for id in ["deer_a", "deer_b", "deer_g", "rabbit_a", "rabbit_b", "heron", "duck"]:
+		_check(ResourceLoader.exists("res://art/ui_village_%s.png" % id), "the picture %s is in the art" % id)
+	# The creatures: on dry ground at first and after a long while with nobody near.
+	_check(life.beasts.size() == 6 and life.flock.size() == GladeLife.BIRDS, "two hinds, a fawn, three rabbits and a flock")
+	var far := Vector2(-9000, -9000)
+	for i in 1200:
+		life.step(0.05, far)
+	var dry: bool = true
+	for b in life.beasts:
+		dry = dry and not life.wet(b["at"], 0.0) and (b["at"] as Vector2).distance_to(life.centre) < life.radius
+	_check(dry, "after a minute of grazing every beast is on the glade's dry ground")
+	_check(life.flock_state == 0 and life.risen == 0, "nobody near: the flock feeds")
+	# A hero walks up to a hind: she bolts, and ends farther from the hero than she was.
+	var hind: Dictionary = life.beasts[0]
+	var hero: Vector2 = (hind["at"] as Vector2) + Vector2(40, 0)
+	life.step(0.05, hero)
+	_check(int(hind["mode"]) == 2 and not bool(hind["graze"]), "a hind bolts from a hero beside her")
+	for i in 60:
+		life.step(0.05, hero)
+	_check((hind["at"] as Vector2).distance_to(hero) > GladeLife.DEER_SHY_PX, "she stops only when she is well away (%d px)" % int((hind["at"] as Vector2).distance_to(hero)))
+	# The flock rises from a hero, sits in its tree, and comes down when she has gone.
+	life.step(0.05, life.flock_home)
+	_check(life.flock_state == 1 and life.risen == 1, "the flock rises from a hero in its midst")
+	for i in 20:
+		life.step(0.05, life.flock_home)
+	var flying: int = 0
+	for n in GladeLife.BIRDS:
+		flying += 1 if bool(life.bird_at(n, 1.0)[1]) else 0
+	_check(life.flock_state == 1 and flying == GladeLife.BIRDS, "a second on, every bird is on the wing (%d)" % flying)
+	for i in 40:
+		life.step(0.05, life.flock_home)
+	_check(life.flock_state == 2 and (life.bird_at(0, 3.0)[0] as Vector2).distance_to(life.flock_perch) < 30.0, "it sits in its tree while she stays")
+	for i in 400:
+		life.step(0.05, far)
+	_check(life.flock_state == 0 and (life.bird_at(0, 3.0)[0] as Vector2).distance_to(life.flock_home) < 30.0, "it comes down again when she has gone")
+	# The pond's own life is a function of the clock: fish and ducks keep to the water, the dragonflies over it.
+	var afloat: bool = true
+	for i in 200:
+		var t: float = float(i) * 0.37
+		for n in GladeLife.FISH:
+			afloat = afloat and life.fish_at(n, t).distance_to(life.pond) < life.pond_r - 8.0
+		for n in GladeLife.DUCKS:
+			afloat = afloat and (life.duck_at(n, t)[0] as Vector2).distance_to(life.pond) < life.pond_r - 8.0
+		afloat = afloat and life.dragonfly_at(0, t).distance_to(life.pond) < life.pond_r + 12.0
+	_check(afloat, "fish and ducks keep to the pond")
+	var ring: Array = life.fish_ring(1, 100.0)
+	_check(float(ring[1]) >= 0.0 and float(ring[1]) < 10.0 and (ring[0] as Vector2) == life.fish_at(1, 100.0 - float(ring[1])), "a fish's ring stays where it rose")
+	# The two layers share one plan; the one over the figures draws nothing of its own making.
+	var under := FieldGlade.new()
+	under.set_glades(g, 1)
+	_check(under.plans.size() == 1 and under.lives.size() == 1, "the field's glades are planned once")
+	var plans_before: Array = under.plans
+	under.set_glades(g, 1)
+	_check(under.plans == plans_before, "the same glades are not planned again")
+	under.hero_at = (under.lives[0].flock_home)
+	_check(under.step(0.05) == 1 and under.step(0.05) == 0, "a flock's rising is told once, for the sound")
+	_check(FieldSound.HOOKS.has("wings") and Sfx.GROUPS.has(String(FieldSound.HOOKS["wings"][0])), "the rising flock has its sound")
+	_check(Music.AMBIENCES.has("glade") and ResourceLoader.exists(Music.AMB_DIR + "amb_glade.ogg"), "a glade has its own bed")
+	under.free()
 
 
 func _art() -> void:

@@ -68,7 +68,7 @@ fn migrate_v1_with_data() {
 	assert_eq!(schema::migrate(&c).unwrap(), Vec::<i64>::new());
 }
 
-/// Version 11: a look from before looks (a palette and a mark) is cleared; one already packed by the core is kept.
+/// Version 12: a look from before looks (a palette and a mark) is cleared; one already packed by the core is kept.
 #[test]
 fn migrate_v8_clears_the_old_looks() {
 	let path = fresh("v8looks");
@@ -171,7 +171,7 @@ fn migrating_a_version_8_store_drops_the_deck_and_keeps_its_pages() {
 	let s = SqliteStore::open(&path).unwrap();
 	assert_eq!(s.stats().unwrap().schema_version, schema::LATEST);
 	let h = s.hero(1).unwrap().unwrap();
-	// her old palette look (9) is cleared by version 11 (looks): she wears her race and class's own
+	// her old palette look (9) is cleared by version 12 (looks): she wears her race and class's own
 	assert_eq!((h.race, h.class, h.look), (2, 3, 0));
 	let p = h.progress;
 	assert_eq!((p.class_level, p.class_xp, p.stats, p.unspent), (7, 1234, [1, 2, 0, 0, 3, 0], 0));

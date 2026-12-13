@@ -71,7 +71,7 @@ pub fn read_sheet(r: &mut Rd) -> Option<Sheet> {
     if picks > realm_core::tables::PICK_ALT1 | realm_core::tables::PICK_ALT2 {
         return None;
     }
-    let gather = [r.u8()?, r.u8()?, r.u8()?];
+    let gather = [r.u8()?, r.u8()?, r.u8()?, r.u8()?, r.u8()?];
     Some(Sheet { class, job, race, class_level, points, gear, gear_level, bonus, belt, look, class_xp, picks, gather })
 }
 

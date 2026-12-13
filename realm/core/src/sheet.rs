@@ -29,8 +29,9 @@ pub struct Sheet {
     pub class_xp: u64,
     /// Which skill she picked for each slot (`PICK_ALT1`, `PICK_ALT2`: the class row's `alt1`, `alt2`).
     pub picks: u8,
-    /// MINING, HARVESTING and HERBLORE levels (1..99; 0 reads as 1): a higher one works a node faster.
-    pub gather: [u8; 3],
+    /// MINING, HARVESTING, HERBLORE, FISHING and RUNECRAFT levels (1..99; 0 reads as 1): a higher one works its
+    /// node faster, and a field's ponds ask a FISHING level (`fish_gate`).
+    pub gather: [u8; NODE_SKILLS],
 }
 
 /// Total class XP needed to reach `level` (1 needs none). `CLASS_XP[L - 1]` is the step from L to L + 1.
@@ -100,7 +101,7 @@ impl Sheet {
             look: 0,
             class_xp: class_xp_to_reach(level),
             picks: 0,
-            gather: [1; 3],
+            gather: [1; NODE_SKILLS],
         }
     }
 

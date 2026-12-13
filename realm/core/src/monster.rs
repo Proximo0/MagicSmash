@@ -297,7 +297,7 @@ impl Field {
         let beh = row.beh;
         let hero = &self.heroes[self.flow.src[c] as usize];
         let hd = if hero.alive() { isqrt(d2(hero.x, hero.y, x, y)) / SUB as i64 } else { i64::MAX } as i64;
-        let mut speed = row.speed as i64 * SUB as i64 / TICK_HZ as i64;
+        let mut speed = self.pace(row.speed, x, y);
         if self.quick() {
             speed = speed * TIDE_SPEED_PCT as i64 / 100;
         }

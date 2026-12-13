@@ -152,6 +152,10 @@ static func card_kind(n: int) -> int:
 ## What a stack kind is called (store.md: coin 1, potion 100+p, material 1000+m, gem 2000+kind*10+quality,
 ## key 3000+field, an old page 4000+card (the deck is gone: the merchant buys it), monster card 5000+card).
 static func stack_name(kind: int) -> String:
+	# What the life skills make: fish raw and cooked, ore, bars, essence, bound runes (LifeNames, from the core).
+	var life: String = LifeNames.stack_name(kind)
+	if life != "":
+		return life
 	if kind == KIND_COIN:
 		return "COIN"
 	if kind >= 100 and kind < 200:
@@ -498,6 +502,9 @@ static func gather_level(xp: int) -> int:
 
 ## The line told when a gathering skill reaches a new level.
 static func skill_line(skill: int, level: int) -> String:
+	if skill >= GATHER_SKILLS.size():
+		# FISHING, RUNECRAFT and the rest (LifeNames): a level opens new waters and runes.
+		return "%s LEVEL %d" % [LifeNames.skill_name(skill), level]
 	var sname: String = GATHER_SKILLS[skill] if skill >= 0 and skill < GATHER_SKILLS.size() else "GATHERING"
 	return "%s LEVEL %d: MORE FROM EVERY NODE" % [sname, level]
 

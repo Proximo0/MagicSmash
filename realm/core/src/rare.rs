@@ -81,6 +81,8 @@ impl Field {
             let level = level_at(self.field, x, y).saturating_add(RARE_LEVEL_UP).min(CLASS_LEVEL_MAX);
             let slot = self.free.pop()?;
             self.birth(slot as usize, kind, level, RARE | CHAMPION, x, y);
+            // Dormant from its first tick (it is born off every screen: nobody is near).
+            self.m.stun[slot as usize] = 2;
             self.spawned.push(slot);
             return Some(slot);
         }

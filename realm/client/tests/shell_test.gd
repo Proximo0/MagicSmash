@@ -213,7 +213,7 @@ func _unit() -> void:
 	# The first town's village (tools/town/plan.py, baked): its stations and doors stand on open ground joined to
 	# the green where she arrives, the houses and the river are walls, and every stretch the townsfolk walk is open.
 	var plaza: Array[Dictionary] = HomeMap.stations_for([HomeMap.PLAZA, 0])
-	_check(Village.built() and plaza.size() == 16 and TownMap.station("to_tavern", plaza)["go"] == [HomeMap.TAVERN, 0] and not TownMap.station("bank", plaza).has("go"), "the village is baked: eleven stations and five doors that lead on")
+	_check(Village.built() and plaza.size() == 20 and TownMap.station("to_tavern", plaza)["go"] == [HomeMap.TAVERN, 0] and not TownMap.station("bank", plaza).has("go"), "the village is baked: fifteen stations and five doors that lead on")
 	var joined: bool = Village.open_at(Village.arrive())
 	for s in plaza:
 		var way: PackedVector2Array = Village.route(Village.arrive(), s["at"])
@@ -778,6 +778,8 @@ func _run() -> void:
 	await _press("close")
 	await _frames(2)
 
+	await _life(town)
+
 	# The field gate.
 	await town.open_station("gate")
 	await _frames(3)
@@ -899,6 +901,123 @@ func _run() -> void:
 	_finish()
 
 
+
+## The life skills in the village (docs/realm/life.md): the debug kit's fish, ore and essence through the hearth,
+## the furnace and its anvil, the binding stone and the jetty, each a panel that asks the gateway.
+func _life(town: TownScreen) -> void:
+	var plaza: Array[Dictionary] = HomeMap.stations_for([HomeMap.PLAZA, 0])
+	for sid in ["jetty", "hearth", "forge", "altar"]:
+		_check(not TownMap.station(sid, plaza).is_empty() and TownScreen.STATION_PANELS.has(sid), "the village has the station %s" % sid)
+	var kit: Dictionary = await _shell.link.call_req(GwWire.cheat(_shell.hero_id(), GwWire.CHEAT_LIFE_KIT, 0))
+	_check(int(kit["t"]) == GwWire.R_CHEAT, "a test server serves the life kit")
+	await _shell.refresh_all()
+	var bag: int = GameNames.PLACE_BAG
+	_check(GameNames.stack_name(LifeNames.raw_fish_kind(0)) == "RAW MUD LOACH" and GameNames.stack_name(LifeNames.cooked_kind(2)) == "COOKED DITCH CARP" and GameNames.stack_name(LifeNames.ore_kind(0)) == "DULL COPPER ORE" and GameNames.stack_name(LifeNames.bar_kind(1)) == "HANGMAN'S TIN BAR" and GameNames.stack_name(LifeNames.essence_kind()) == "ESSENCE OF THE DEAD" and GameNames.stack_name(LifeNames.bound_kind(0)) == "RUNE OF FLIGHT", "the life goods are named from the core's tables")
+	_check(UiArt.has_file("stack_" + LifeNames.icon_name(LifeNames.raw_fish_kind(13))) and UiArt.has_file("stack_" + LifeNames.icon_name(LifeNames.cooked_kind(0))) and UiArt.has_file("stack_" + LifeNames.icon_name(LifeNames.bar_kind(5))) and UiArt.has_file("stack_" + LifeNames.icon_name(LifeNames.bound_kind(3))) and LifeNames.icon_name(GameNames.KIND_EMBERS) == "", "and each wears its own picture")
+
+	# The skills page, from the town's own button.
+	await _press("life")
+	var page: SkillsPanel = _shell.panel_of("SkillsPanel") as SkillsPanel
+	_check(page != null and await _until(func() -> bool: return page.have_xp), "SKILLS opens the seven life skills")
+	await _frames(2)
+	await _shot("12a_life_skills")
+	await _press("close")
+	await _frames(2)
+
+	# The hearth: the loach cooks (some may burn), the carp too; the perch asks COOKING 5.
+	await town.open_station("hearth")
+	var cook: CookPanel = _shell.panel_of("CookPanel") as CookPanel
+	_check(cook != null and await _until(func() -> bool: return cook.have_xp), "the hearth opens and knows her skills")
+	await _press("fish:1")
+	await _frames(2)
+	_check(not cook.has_hit("cook:1"), "RIVER PERCH asks COOKING 5: no button cooks it at level 1")
+	await _press("fish:0")
+	await _frames(2)
+	await _shot("12b_hearth")
+	var raw0: int = _shell.stack_count(bag, LifeNames.raw_fish_kind(0))
+	await _press("cook:all")
+	_check(await _until(func() -> bool: return cook.result.begins_with("COOKED")), "the hearth answers: %s%s" % [cook.result, cook.toast_text])
+	var cooked: int = _shell.stack_count(bag, LifeNames.cooked_kind(0))
+	_check(raw0 == 8 and _shell.stack_count(bag, LifeNames.raw_fish_kind(0)) == 0 and cooked <= raw0 and cook.xp[LifeNames.COOKING] == cooked * int(LifeNames.fish(0)["xp"]), "eight loach went on the fire, %d came off cooked, each worth its XP (%s)" % [cooked, cook.result])
+	await _shot("12c_hearth_cooked")
+	await _press("close")
+	await _frames(2)
+
+	# The furnace: twelve copper bars from twenty-four ore, then a weapon from four of them.
+	await town.open_station("forge")
+	var forge: ForgePanel = _shell.panel_of("ForgePanel") as ForgePanel
+	_check(forge != null and await _until(func() -> bool: return forge.have_xp), "the furnace opens")
+	await _press("metal:1")
+	await _frames(2)
+	_check(not forge.has_hit("smelt:1"), "HANGMAN'S TIN asks SMITHING 10")
+	await _press("metal:0")
+	await _frames(2)
+	await _shot("12d_furnace_smelt")
+	await _press("smelt:all")
+	# The bag is fresh before the panel has read the reply: wait for both.
+	_check(await _until(func() -> bool: return _shell.stack_count(bag, LifeNames.bar_kind(0)) == 12 and not forge.result.is_empty()), "twenty-four ore smelt into twelve bars: %s%s" % [forge.result, forge.toast_text])
+	_check(_shell.stack_count(bag, LifeNames.ore_kind(0)) == 0 and forge.result.begins_with("SMELTED 12 DULL COPPER BARS"), "the ore is gone and the furnace says so: %s" % forge.result)
+	await _press("tab:%d" % ForgePanel.T_FORGE)
+	await _press("piece:2")
+	await _frames(2)
+	_check(not forge.has_hit("forge") or not forge._hit_by_id("forge").get("enabled", true), "a body piece asks more SMITHING than she has")
+	await _press("piece:0")
+	await _frames(2)
+	await _shot("12e_furnace_forge")
+	var items0: int = _shell.items_at(bag).size()
+	var coin0: int = _shell.coin()
+	await _press("forge")
+	_check(await _until(func() -> bool: return forge.last_item != 0 and not _shell.item_by_id(forge.last_item).is_empty()), "the anvil makes a piece: %s%s" % [forge.result, forge.toast_text])
+	var made: Dictionary = _shell.item_by_id(forge.last_item)
+	_check(not made.is_empty() and int(made["gear_slot"]) == 0 and int(made["rarity"]) >= 1 and int(made["base"]) == forge.base_of(0) and int(made["level"]) == forge.item_level(), "it is the weapon of her class, UNCOMMON or better, of her level: %s" % str(made))
+	_check(_shell.items_at(bag).size() == items0 + 1 and _shell.stack_count(bag, LifeNames.bar_kind(0)) == 12 - LifeNames.forge_bars(0) and _shell.coin() == coin0 - LifeNames.forge_coin(forge.item_level()), "it took its bars and its coin")
+	_check(forge.level_of(LifeNames.SMITHING) == 2, "twelve bars and a weapon made her SMITHING 2 (%d XP)" % forge.xp[LifeNames.SMITHING])
+	await _frames(2)
+	await _shot("12f_furnace_made")
+	await _press("close")
+	await _frames(2)
+
+	# The binding stone: sixteen essence bind four runes of flight; the rune of stone asks RUNECRAFT 20.
+	await town.open_station("altar")
+	var bind: BindPanel = _shell.panel_of("BindPanel") as BindPanel
+	_check(bind != null and await _until(func() -> bool: return bind.have_xp), "the binding stone opens")
+	await _press("rune:1")
+	await _frames(2)
+	_check(not bind.has_hit("bind:1"), "RUNE OF STONE asks RUNECRAFT 20")
+	await _press("rune:0")
+	await _frames(2)
+	await _shot("12g_binding_stone")
+	await _press("bind:all")
+	_check(await _until(func() -> bool: return _shell.stack_count(bag, LifeNames.bound_kind(0)) == 4 and not bind.result.is_empty()), "sixteen essence bind four runes of flight: %s%s" % [bind.result, bind.toast_text])
+	_check(_shell.stack_count(bag, LifeNames.essence_kind()) == 0 and bind.level_of(LifeNames.RUNECRAFT) == 2, "the essence is spent and her RUNECRAFT rose")
+	await _press("close")
+	await _frames(2)
+
+	# The jetty: a cast, the wait, a fish; she fishes on until she reels in.
+	await town.open_station("jetty")
+	var fish: FishPanel = _shell.panel_of("FishPanel") as FishPanel
+	_check(fish != null and await _until(func() -> bool: return fish.have_xp), "the jetty opens")
+	var loach0: int = _shell.stack_count(bag, LifeNames.raw_fish_kind(0)) + _shell.stack_count(bag, LifeNames.raw_fish_kind(1))
+	await _press("cast")
+	_check(await _until(func() -> bool: return fish.line_out, 10.0), "her line goes out")
+	await _frames(20)
+	await _shot("12h_jetty")
+	_check(await _until(func() -> bool: return fish.caught > 0, 20.0), "a fish bites when the cast is ripe")
+	await _until(func() -> bool: return not fish.busy, 5.0)
+	_check(_shell.stack_count(bag, LifeNames.raw_fish_kind(0)) + _shell.stack_count(bag, LifeNames.raw_fish_kind(1)) == loach0 + fish.caught and fish.xp[LifeNames.FISHING] > 0, "it is in her bag and taught her FISHING")
+	await _shot("12i_jetty_caught")
+	await _press("cast")
+	_check(not fish.fishing and not fish.line_out, "REEL IN stops her")
+	await _press("close")
+	await _frames(2)
+
+	# The merchant buys what she made, and the belt takes a cooked fish or a rune.
+	_check(MerchantPanel.pays_for_stack(LifeNames.bar_kind(0)) == LifeNames.sell_price(LifeNames.bar_kind(0)) and LifeNames.sell_price(LifeNames.bar_kind(0)) > 0 and MerchantPanel.pays_for_stack(LifeNames.bound_kind(0)) == 0, "the merchant buys bars by the piece, never a bound rune")
+	var belt: Array = (_shell.hero.get("belt", [0, 0, 0]) as Array).duplicate()
+	belt[2] = LifeNames.bound_kind(0)
+	var set_r: Dictionary = await _shell.link.call_req(GwWire.set_belt(_shell.hero_id(), belt))
+	_check(int(set_r["t"]) != GwWire.R_ERR, "a bound rune goes on the belt: %s" % str(set_r))
+	await _shell.refresh_all()
 
 ## Gems, sockets and a PRISMATIC item (rules section 9) and the stat sheet's pages (section 2), on the test server's
 ## cheats: she is raised to level 60 and given gems of every kind and a PRISMATIC weapon, which the whole realm is
