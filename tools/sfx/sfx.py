@@ -666,6 +666,100 @@ def wings(ctx, v):
     return finish(out, 0.5, 0.05)
 
 
+def cast(ctx, v):
+    """A line cast over water (fishing): the rod's whip through the air, then the float's small plop and its ring."""
+    n = 0.85
+    whip = biquad(ctx.noise(0.22), "bp", 2600 + 500 * v, 1.6) * np.sin(np.pi * tt(0.22) / 0.22) ** 2
+    whip *= osc(sweep(9, 22, 0.22)) * 0.5 + 0.5
+    plop = thump(520 + 60 * v, 150, 0.09, 0.03) * 0.9
+    drip = osc(sweep(1500, 2300 + 200 * v, 0.05)) * env(int(0.05 * SR), 0.002, 0.02) * 0.35
+    wash = biquad(ctx.noise(0.3), "lp", 1400, 0.7) * env(int(0.3 * SR), 0.02, 0.12) * 0.25
+    out = np.zeros(int(n * SR))
+    out += at(whip * 0.55, 0, len(out)) + at(plop, 0.36, len(out)) + at(drip, 0.41, len(out)) + at(wash, 0.37, len(out))
+    return finish(reverb(out, 0.14, 0.7, 0.2), 0.6, 0.04)
+
+
+def fish_catch(ctx, v):
+    """A fish pulled out of the water: a splash, falling drops, a wet slap of the tail."""
+    n = 0.9
+    t = tt(0.45)
+    splash = lp_sweep(ctx.noise(0.45), 5200, 900, 0.8, 10) * np.minimum(1, t / 0.006) * np.exp(-t / 0.11)
+    out = np.zeros(int(n * SR))
+    out += at(splash * 0.9, 0, len(out)) + at(thump(300, 90, 0.12, 0.05) * 0.6, 0.0, len(out))
+    for k in range(5 + 2 * v):
+        f0 = ctx.rng.uniform(1300, 2600)
+        d = osc(sweep(f0, f0 * 1.5, 0.04)) * env(int(0.04 * SR), 0.002, 0.015) * ctx.rng.uniform(0.12, 0.3)
+        out += at(d, 0.12 + 0.07 * k + ctx.rng.uniform(0, 0.04), len(out))
+    slap = biquad(ctx.noise(0.06), "bp", 900 + 200 * v, 1.0) * env(int(0.06 * SR), 0.001, 0.02) * 0.6
+    out += at(slap, 0.33, len(out)) + at(slap * 0.6, 0.47, len(out))
+    return finish(reverb(out, 0.16, 0.8, 0.25), 0.65, 0.05)
+
+
+def sizzle(ctx, v):
+    """Fish laid on the hearth's iron (cooking): fat spitting on a hot plate, a few sharp pops, the fire under it."""
+    n = 1.5
+    t = tt(n)
+    hiss = biquad(ctx.noise(n), "hp", 3800 + 500 * v, 0.7) * (0.55 + 0.45 * np.sin(2 * np.pi * 7.0 * t + ctx.rng.uniform(0, 6)) ** 2)
+    hiss *= np.minimum(1, t / 0.03) * np.exp(-1.6 * t)
+    fire = biquad(ctx.noise(n), "lp", 420, 0.7) * (0.6 + 0.4 * np.sin(2 * np.pi * 3.1 * t)) * 0.5 * np.exp(-0.9 * t)
+    out = hiss * 0.6 + fire
+    for _ in range(9 + 3 * v):
+        pop = biquad(ctx.noise(0.012), "bp", ctx.rng.uniform(2200, 5200), 2.0) * env(int(0.012 * SR), 0.0004, 0.004)
+        out += at(pop * ctx.rng.uniform(0.3, 0.8), ctx.rng.uniform(0.02, 1.1), len(out))
+    return finish(out, 0.5, 0.2)
+
+
+def smelt(ctx, v):
+    """The furnace (smelting): the bellows' breath into the coals, the roar rising, the hiss of metal poured."""
+    n = 1.9
+    t = tt(n)
+    breath = biquad(ctx.noise(n), "lp", 700, 0.8) * np.sin(np.pi * np.minimum(1, t / 0.9)) ** 2
+    roar = lp_sweep(ctx.noise(n), 250, 1100, 1.2, 12) * np.minimum(1, t / 0.7) * np.exp(-0.5 * np.maximum(0, t - 1.0)) * 0.7
+    pour = biquad(ctx.noise(0.7), "hp", 4200, 0.8) * env(int(0.7 * SR), 0.05, 0.4, 3.0) * 0.5
+    glow = osc(sweep(90, 140, n)) * 0.25 * np.minimum(1, t / 0.5) * np.exp(-0.8 * np.maximum(0, t - 1.1))
+    out = breath * 0.8 + roar + glow + at(pour, 1.05, len(t))
+    return finish(reverb(drive(out, 1.6), 0.18, 1.0, 0.3), 0.6, 0.15)
+
+
+def bind(ctx, v):
+    """Essence bound into a rune at the stone (runecrafting): a breath drawn in, a low voice, a cold glassy strike."""
+    n = 1.8
+    t = tt(n)
+    draw = biquad(ctx.noise(0.8), "bp", 900, 2.5) * np.linspace(0, 1, int(0.8 * SR)) ** 2 * 0.5
+    voice = lp_sweep(choir(98.0, 1.3, 5, 0.02, ctx, 4.0), 500, 1400, 1.2, 8) * env(int(1.3 * SR), 0.3, 0.9, 2.5) * 0.6
+    strike = metal(ctx, 1244.5, 1.0, 0.45, (1.0, 2.4, 3.1, 4.7)) * 0.5
+    under = metal(ctx, 311.1, 1.0, 0.5, (1.0, 1.5, 2.02)) * 0.4
+    out = np.zeros(len(t))
+    out += at(draw, 0, len(out)) + at(voice, 0.05, len(out)) + at(strike, 0.8, len(out)) + at(under, 0.8, len(out))
+    return finish(reverb(out, 0.35, 1.5, 0.5), 0.6, 0.1)
+
+
+def cairn(ctx, v):
+    """A cairn of the dead disturbed: stones shifting on stones, and a thin breath let out of them."""
+    n = 1.2
+    out = np.zeros(int(n * SR))
+    for k in range(4):
+        knock = thump(ctx.rng.uniform(260, 420), ctx.rng.uniform(110, 160), 0.07, 0.02)
+        grit = biquad(ctx.noise(0.09), "bp", ctx.rng.uniform(1400, 2400), 1.2) * env(int(0.09 * SR), 0.001, 0.03) * 0.5
+        d = 0.02 + 0.16 * k + ctx.rng.uniform(0, 0.05)
+        out += at(knock * 0.7, d, len(out)) + at(grit, d, len(out))
+    t = tt(0.9)
+    breath = biquad(ctx.noise(0.9), "bp", sweep(700, 1500, 0.9).mean(), 3.0) * np.sin(np.pi * t / 0.9) ** 2 * 0.35
+    breath += osc(sweep(520, 780, 0.9)) * np.sin(np.pi * t / 0.9) ** 2 * 0.06
+    out += at(breath, 0.3, len(out))
+    return finish(reverb(out, 0.3, 1.3, 0.4), 0.55, 0.08)
+
+
+def skill_up(ctx, v):
+    """A life skill gains a level: three plain rising notes on a small bell, warm and short."""
+    n = 1.3
+    out = np.zeros(int(n * SR))
+    for k, fr in enumerate((523.25, 659.25, 783.99)):
+        out += at(metal(ctx, fr, 0.9, 0.35, (1.0, 2.0, 3.01, 4.2)) * (0.5 + 0.12 * k), 0.11 * k, len(out))
+    out += at(choir(261.63, 0.9, 3, 0.008, ctx) * env(int(0.9 * SR), 0.08, 0.5, 3.0) * 0.18, 0.1, len(out))
+    return finish(reverb(out, 0.28, 1.1, 0.45), 0.6, 0.08)
+
+
 SOUNDS = [
     ("hit", hit, 3), ("spell", spell, 2), ("crit", crit, 1), ("hurt", hurt, 2), ("hero_death", hero_death, 1),
     ("mon_small", mon_small, 3), ("mon_big", mon_big, 2), ("gold", gold, 1), ("item", item, 1),
@@ -680,6 +774,8 @@ SOUNDS = [
     ("bolt_fire", bolt_fire, 2), ("rune_hum", rune_hum, 2), ("rune_blast", rune_blast, 2),
     ("wolf_howl", wolf_howl, 2), ("ghost_moan", ghost_moan, 2), ("vampire_hiss", vampire_hiss, 2),
     ("wings", wings, 2),
+    ("cast", cast, 2), ("fish_catch", fish_catch, 2), ("sizzle", sizzle, 2), ("smelt", smelt, 1), ("bind", bind, 1),
+    ("cairn", cairn, 1), ("skill_up", skill_up, 1),
 ]
 
 

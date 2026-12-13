@@ -180,6 +180,10 @@ static func card_kind(n: int) -> int:
 ## What a stack kind is called (store.md: coin 1, potion 100+p, material 1000+m, rune 2000+stat*10+grade,
 ## key 3000+field, page 4000+card, monster card 5000+card).
 static func stack_name(kind: int) -> String:
+	# What the life skills make: fish raw and cooked, ore, bars, essence, bound runes (LifeNames, from the core).
+	var life: String = LifeNames.stack_name(kind)
+	if life != "":
+		return life
 	if kind == KIND_COIN:
 		return "COIN"
 	if kind >= 100 and kind < 200:

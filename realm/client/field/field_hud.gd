@@ -613,7 +613,10 @@ func _draw_chest() -> void:
 func _draw_node() -> void:
 	if not bool(hero["alive"]) or near_stone >= 0 or FieldGrave.near(FieldGrave.mine(hero, int(world.get("field", -1))), hero_at):
 		return
-	var p: Dictionary = FieldNodes.prompt(world.get("nodes", PackedFloat32Array()), int(world.get("field", 0)), hero_at, _key("interact"), me)
+	var skills: PackedInt32Array = hero.get("gather", PackedInt32Array())
+	var fishing: int = skills[FieldNodes.KIND_FISH] if skills.size() > FieldNodes.KIND_FISH else 99
+	var p: Dictionary = FieldNodes.prompt(world.get("nodes", PackedFloat32Array()), int(world.get("field", 0)), hero_at, _key("interact"), me, fishing,
+		LifeNames.fish_gate(int(world.get("field", 0))))
 	if p.is_empty():
 		return
 	var line: String = p["line"]

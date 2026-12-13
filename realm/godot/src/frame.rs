@@ -98,6 +98,9 @@ pub struct HeroView {
     pub grave_coin: i32,
     pub grave_xp: i32,
     pub grave_hold: i32,
+    /// Her levels in the skills that work nodes (MINING, HARVESTING, HERBLORE, FISHING, RUNECRAFT; rules 6, life
+    /// skills): the HUD tells her when a pond asks more FISHING than she has.
+    pub gather: [i32; 5],
 }
 
 /// The field's own state that is not a figure.
@@ -207,6 +210,7 @@ fn hero_view(h: &Hero, id: u16) -> HeroView {
         grave_coin: h.grave.coin.min(i32::MAX as u32) as i32,
         grave_xp: h.grave.xp.min(i32::MAX as u32) as i32,
         grave_hold: i32::from(h.grave.hold),
+        gather: h.sheet.gather.map(|l| i32::from(l.max(1))),
         ..HeroView::default()
     };
     for slot in 0..3 {

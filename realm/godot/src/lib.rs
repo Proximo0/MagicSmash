@@ -8,7 +8,7 @@
 //! Units: positions handed to GDScript are px (floats).
 
 use godot::prelude::*;
-use realm_core::tables::{Act, BOSSES, CARDS, DARK, KINDS, MIRE, POTIONS, QUIET, ROAD, SKILLS, TAME, WALL};
+use realm_core::tables::{Act, BOSSES, CARDS, DARK, KINDS, MIRE, QUIET, ROAD, SKILLS, TAME, WALL};
 use realm_core::{input, CLASSES, FIELD_PX, SUB};
 use realm_server::client::LockstepClient;
 use realm_server::PROTO_BP;
@@ -17,6 +17,7 @@ use std::net::{ToSocketAddrs, UdpSocket};
 
 mod draw;
 mod frame;
+mod life;
 mod worker;
 
 use frame::{Frame, HeroView};
@@ -503,9 +504,33 @@ impl RealmLink {
         GString::from(CARDS.get(id.max(0) as usize).map_or("", |c| c.name))
     }
 
+    /// A belt good's name: a potion (0 to 5), a cooked fish or a bound rune (`tables::life::potion_row`).
     #[func]
     fn potion_name(id: i32) -> GString {
-        GString::from(POTIONS.get(id.max(0) as usize).map_or("", |p| p.name))
+        GString::from(u8::try_from(id).ok().and_then(realm_core::tables::potion_row).map_or("", |p| p.name))
+    }
+
+    /// A belt good's `name`, `note` (what it does), `carried` and `rest_s`; empty for no such id.
+    #[func]
+    fn potion_info(id: i32) -> VarDictionary {
+        life::potion_info(id)
+    }
+
+    /// The life skills' tables (`life::life_tables`): fish, metals, the forge, bound runes and their numbers.
+    #[func]
+    fn life_tables() -> VarDictionary {
+        life::life_tables()
+    }
+
+    /// XP a life skill needs to reach `level`, and the level `xp` is worth (1 to 99): the core's own curve.
+    #[func]
+    fn life_xp_to_reach(level: i32) -> i64 {
+        realm_core::tables::gather_xp_to_reach(level.clamp(1, 99) as u8) as i64
+    }
+
+    #[func]
+    fn life_level(xp: i64) -> i32 {
+        i32::from(realm_core::tables::gather_level(xp.max(0) as u64))
     }
 
     /// A class's name (0 NOVICE, 1 KNIGHT, 2 MAGE, 3 ARCHER, 4 PRIEST, 5 PALADIN).
@@ -573,6 +598,7 @@ fn hero_dict(h: &HeroView) -> VarDictionary {
     d.set("belt", &(PackedInt32Array::from(belt.as_slice())).to_variant());
     d.set("offer", &(PackedInt32Array::from(&h.offer[..])).to_variant());
     d.set("copies", &(PackedInt32Array::from(h.copies.as_slice())).to_variant());
+    d.set("gather", &(PackedInt32Array::from(&h.gather[..])).to_variant());
     d
 }
 

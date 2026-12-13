@@ -10,7 +10,8 @@ extends Node
 ## mon_shot (monster shots loosed near her), mon_splat (a lobbed or bursting circle landing near her),
 ## and the casters' spells near her: acid_spit, acid_land, bolt_charge, bolt_fire, rune_hum, rune_blast.
 ## The night kinds call as they come into view: night_howl, night_moan, night_hiss.
-## The glades: wings (a flock rises as she comes near).
+## The glades: wings (a flock rises as she comes near). The life skills: fish_cast (her line goes out), fish_catch,
+## cairn_draw (she begins on a cairn), skill_up (a life skill gained a level).
 
 ## Each hook: the Sfx group it plays, least gap s.
 const HOOKS: Dictionary = {
@@ -45,6 +46,10 @@ const HOOKS: Dictionary = {
 	"gather_rustle": ["rustle", 0.4],
 	"gather_done": ["item", 0.3],
 	"gather_woke": ["curse_wake", 1.0],
+	"fish_cast": ["cast", 0.6],
+	"fish_catch": ["fish_catch", 0.4],
+	"cairn_draw": ["cairn", 0.6],
+	"skill_up": ["skill_up", 1.0],
 	"mon_shot": ["spit", 0.09],
 	"mon_splat": ["splat", 0.15],
 	"acid_spit": ["acid_spit", 0.12],
@@ -126,9 +131,17 @@ func from_events(ev: PackedInt32Array, me: int) -> void:
 				if ev[o + 3] == 4 and Vector2(ev[o + 5], ev[o + 6]).distance_to(listener) <= SITE_PX:
 					hook("gather_woke")
 				if mine and ev[o + 3] == 2:
-					hook("gather_done")
+					hook("fish_catch" if ev[o + 4] == FieldNodes.KIND_FISH else "gather_done")
 				elif mine and ev[o + 3] == 0:
-					hook("gather_rustle" if ev[o + 4] == 2 else "gather_strike")
+					match ev[o + 4]:
+						2:
+							hook("gather_rustle")
+						FieldNodes.KIND_FISH:
+							hook("fish_cast")
+						FieldNodes.KIND_CAIRN:
+							hook("cairn_draw")
+						_:
+							hook("gather_strike")
 			FieldFx.EV_GRANT:
 				if mine:
 					hook("grant")
