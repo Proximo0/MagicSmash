@@ -41,6 +41,8 @@ static var shake: float = 1.0
 static var vsync: bool = true
 ## The fields' mist, motes and vignette (FieldAir); off for weak graphics chips.
 static var weather: bool = true
+## The stains the dead leave on the field's floor (FieldSplats).
+static var stains: bool = true
 ## The field's zoom, kept from one outing to the next (one of ZOOMS).
 static var zoom: int = 1
 static var loaded: bool = false
@@ -71,6 +73,7 @@ static func load_file() -> void:
 	shake = clampf(float(cf.get_value("feel", "shake", 1.0)), 0.0, 1.0)
 	vsync = bool(cf.get_value("window", "vsync", true))
 	weather = bool(cf.get_value("feel", "weather", true))
+	stains = bool(cf.get_value("feel", "stains", true))
 	zoom = nearest_zoom(int(cf.get_value("feel", "zoom", 1)))
 
 
@@ -90,6 +93,7 @@ static func save_file() -> void:
 	cf.set_value("feel", "shake", shake)
 	cf.set_value("window", "vsync", vsync)
 	cf.set_value("feel", "weather", weather)
+	cf.set_value("feel", "stains", stains)
 	cf.set_value("feel", "zoom", zoom)
 	cf.save(PATH)
 

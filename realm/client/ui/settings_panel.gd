@@ -1,7 +1,7 @@
 class_name SettingsPanel
 extends PanelBase
 ## Settings, one panel everywhere (the title, the hero list, the town and the field): four tabs, GAME (the field's
-## feel: damage numbers, weather, screen shake, the field's zoom), SOUND (the four volumes), KEYS (click one, press
+## feel: damage numbers, weather, the stains the dead leave, screen shake, the field's zoom), SOUND (the four volumes), KEYS (click one, press
 ## the new key; the arrows always walk too) and DISPLAY (the window's size or fullscreen, v-sync). Kept in
 ## user://settings.cfg (ShellSettings). The same row of buttons stands under every tab: RESUME, LEAVE TOWN, LOG OUT,
 ## FLEE and QUIT GAME; the ones that mean nothing where she stands are grey (FLEE outside a field, LEAVE TOWN and LOG
@@ -111,6 +111,9 @@ func _paint_game(b: Rect2) -> void:
 	_head(Vector2(x, y), "WEATHER", "Mist, motes and the dark at the screen's edge. Off for a weak graphics chip.")
 	button("weather", Rect2(x + 300, y, 110, 28), "ON" if ShellSettings.weather else "OFF", true, ShellSettings.weather, 12)
 	y += 62
+	_head(Vector2(x, y), "STAINS", "What the dead leave on the field's floor: blood, ichor, ash. They dry and fade.")
+	button("stains", Rect2(x + 300, y, 110, 28), "ON" if ShellSettings.stains else "OFF", true, ShellSettings.stains, 12)
+	y += 62
 	_head(Vector2(x, y), "SCREEN SHAKE", "How hard a heavy blow shakes the screen.")
 	for i in SHAKES.size():
 		button("shake:%d" % i, Rect2(x + 300 + i * 116.0, y, 110, 28), SHAKE_NAMES[i], true, is_equal_approx(ShellSettings.shake, SHAKES[i]), 12)
@@ -204,6 +207,9 @@ func press_body(id: String) -> void:
 		ShellSettings.save_file()
 	elif id == "weather":
 		ShellSettings.weather = not ShellSettings.weather
+		ShellSettings.save_file()
+	elif id == "stains":
+		ShellSettings.stains = not ShellSettings.stains
 		ShellSettings.save_file()
 	elif id == "vsync":
 		ShellSettings.vsync = not ShellSettings.vsync

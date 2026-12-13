@@ -99,6 +99,23 @@ server (UDP) -> worker thread (realm/godot/src/worker.rs)          main thread (
   shader reads two 512 x 512 textures of the terrain's cells (`RealmLink.terrain_textures`, rebuilt only when
   `world().terrain_hash` changes) smoothed and ragged by noise: rock with a lit top lip, deep water with a slow
   ripple, mire tinted green, roads in the field's second tile, the dark shaded. No extra draw call.
+- **Floor stains** (13 Dec 2026; `FieldSplats`, `field/field_splats.gd`): a monster that dies in view leaves a splat
+  on the ground, blood, ichor or ash by its kind (`ICHOR_KINDS`, `ASH_KINDS`; anything else bleeds), wider for a
+  bigger monster and for an elite, a champion or a boss, with drops flung one way from it. It is stamped ONCE into
+  one texture that is kept and never redrawn: a `SubViewport` that is never cleared (`CLEAR_MODE_NEVER`) and drawn
+  into only on the frames with something new (`UPDATE_ONCE`), the frame's stamps as one batch of small quads added
+  to what is there. Each colour channel is how much of one stuff lies on a spot (r blood, g ichor, b ash) and the
+  ground's shader (`ground.gdshader`, `stained`) turns the amounts into pools: an edge that wanders with the tile's
+  own grain and has a dark rim, the ground soaked where the stain is thin, a wet pool with a few glints where it is
+  deep, drawn under the dark's shade, the water and the rock. So a battlefield painted by ten thousand deaths costs
+  no draw call and no script per stain per frame. Memory is fixed: 2,048 x 2,048 texels (16 MB), 2 field px a texel,
+  holding the 4,096 px square round the hero, more than a screen at the furthest zoom (8); the texture wraps (a
+  spot's texel is its position modulo the span) and as she walks the strips that come into the square are wiped
+  (`strips_between`), so nothing is copied or scrolled. Stains dry and fade: the texture is 4 x 4 squares and every
+  0.1 s one of them, in turn, loses one step of 255, so the deepest pool is gone in 6.8 minutes and an ordinary one
+  in about 3, from its rim inward. At most 256 stamps a frame (`MAX_QUADS`; a kill is 4 to 13): past it a death
+  leaves its pool only, then nothing. The settings' STAINS switch (GAME tab) and `--splats=0` turn them off;
+  `--fake=splats` stamps a fight's worth round her for screenshots. Cost: "Floor stains" under "Proof and numbers".
 - **Cursed chests** (`FieldWorld`, `world().chests`): shut, waking (its 420 px reach ring), spent; the HUD says how to
   wake one and counts the curse down.
 - **The field map** (`FieldMap`, M, rebindable): the terrain a cell a pixel (`RealmLink.terrain_map`), the heart's
@@ -136,7 +153,7 @@ outing at 48) is not sent until she answers the HUD's "LEAVE THE FIELD BY THE GA
 taken only after she has stood outside that ring and 2 s have passed since she appeared (`RealmClient._gate_guard`:
 the town's gates are on the plaza's south rim, so "down" was often still held on the way in). Flags: `--server`,
 `--class=0..4`, `--race=0..3`, `--zoom=N` (to 32), `--bot`, `--window=WxH`, `--debug=0|1`, `--mute`, `--fake=tide,boss`,
-`--shots=DIR --secs=N [--zooms=1,2,4]`. The bot wanders, holds all three skills, picks the first card and drinks
+`--splats=0` (no floor stains), `--fake=...,splats`, `--shots=DIR --secs=N [--zooms=1,2,4]`. The bot wanders, holds all three skills, picks the first card and drinks
 HEALING DRAUGHT under half health. A corner map under the coin box (`FieldMini`, `--mini=0` hides it) shows the
 terrain 4,800 px round her with the big map's marks near her; it hides while the big map (M) is open. Today's bounties
 show under it (`FieldHud._draw_bounties`, short names in `BOUNTY_SHORT`; the shell asks for them at the gate and passes
@@ -191,6 +208,25 @@ The machine was busy with other jobs (load 15 to 19 on 4 cores), which is the sp
 card has measured it yet. All 20,000 monsters are drawn in every mode.
 The bar pass holds only the barred monsters within 480 px of the hero, so its cost follows that handful and not the
 horde: the monster count stays as it was.
+
+Floor stains (`tests/splat_bench.gd`, 13 Dec 2026, the software renderer llvmpipe under Xvfb on the shared 4-core
+machine, 1440 x 810): the field's real ground and shader, 20,000 monsters drawn in one zoom-8 screen, three modes
+taking turns (medians): `off` the ground reads no stain texture, `idle` it reads one holding 600 old deaths, `kills`
+100 monsters die every tick (2,000 a second) and each is stamped. The whole process's CPU a frame, three runs:
+
+| run | off | idle | kills |
+|---|---|---|---|
+| 1 | 395.6 ms | 418.8 ms, +5.9% | 417.8 ms, +5.6% |
+| 2 | 387.3 ms | 408.3 ms, +5.4% | 414.1 ms, +6.9% |
+| 3 (machine busy, load 7) | 382.3 ms | 410.8 ms, +7.5% | 412.5 ms, +7.9% |
+
+All 20,000 monsters are drawn in every mode. The cost is the ground shader's one more texture read a screen pixel
+(about 5 to 8% of a software-rendered frame, the same whether or not anything dies); stamping 2,000 deaths a second
+is within the noise of the runs (at these 7 frames a second a frame holds 250 deaths, four times the 256-stamp cap,
+so `dropped` counts most of them: at 60 frames a second none would be). No graphics card has measured it; there the
+read is one sample of a 16 MB texture a pixel. `tests/splat_bench.gd -- --check` proves the texture on the renderer
+it runs on (a stamp is kept, the next adds to it, a fade turn takes one step, a strip that comes into the square is
+wiped and nothing else is) and `realm/check_client.sh` runs it: `stains=ok` in its line.
 
 The ground (`field/field_ground.gd`, `field/ground.gdshader`): each field has two seamless 512 px tiles in
 `realm/client/ground/`, two texture px to a field px: `a` its common ground and `b` the ground that shows in

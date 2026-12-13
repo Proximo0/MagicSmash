@@ -16,6 +16,7 @@ func _initialize() -> void:
 	_sfx()
 	_music()
 	_fx()
+	_splats()
 	_hud()
 	_input()
 	var ok: bool = _problems.is_empty()
@@ -395,6 +396,92 @@ func _fx() -> void:
 	fx.free()
 
 
+## The floor stains (FieldSplats) without a renderer: what each kind leaves, where a stamp goes in the texture that
+## wraps, which strips are wiped as the square follows the camera, and the cap on a frame's stamps. What is in the
+## texture itself is tests/splat_bench.gd --check (it needs a renderer).
+func _splats() -> void:
+	var names: Array[String] = []
+	for k in RealmLink.kind_count():
+		names.append(String(RealmLink.kind_info(k).get("name", "")))
+	for n in FieldSplats.ICHOR_KINDS + FieldSplats.ASH_KINDS:
+		_check(names.has(n), "the stains' table names a real kind: %s" % n)
+	_check(FieldSplats.type_of("plague rat") == FieldSplats.BLOOD and FieldSplats.type_of("noose spider") == FieldSplats.ICHOR
+		and FieldSplats.type_of("cinderling") == FieldSplats.ASH and FieldSplats.type_of("a kind not written yet") == FieldSplats.BLOOD, "blood, ichor or ash by the kind; blood when unnamed")
+	_check(FieldSplats.size_of(18) < FieldSplats.size_of(140) and FieldSplats.size_of(1) == FieldSplats.SIZE_MIN and FieldSplats.size_of(100000) == FieldSplats.SIZE_MAX, "a bigger monster leaves a wider pool, within its bounds")
+	_check(FieldSplats.FADE_MINUTES > 3.0 and FieldSplats.FADE_MINUTES < 15.0, "the deepest pool is gone in minutes (%.1f)" % FieldSplats.FADE_MINUTES)
+	var sheet: Image = FieldSplats.shape_sheet()
+	var mid: int = FieldSplats.SHAPE_PX / 2
+	var full: bool = true
+	for sh in FieldSplats.SHAPES:
+		full = full and sheet.get_pixel(sh * FieldSplats.SHAPE_PX + mid, mid).a > 0.99 and sheet.get_pixel(sh * FieldSplats.SHAPE_PX, 0).a == 0.0
+	_check(sheet.get_size() == Vector2i(FieldSplats.SHAPES * FieldSplats.SHAPE_PX, FieldSplats.SHAPE_PX) and full and sheet.get_data() == FieldSplats.shape_sheet().get_data(), "the stamp shapes: always the same sheet, each full in the middle and clear at its corner")
+	var span: float = FieldSplats.SPAN_PX
+	var tex: float = float(FieldSplats.TEX)
+	var step: float = FieldSplats.STEP_PX
+	_check(FieldSplats.centre_for(Vector2(8200, 8050)) == Vector2(8192, 7936) and FieldSplats.holds(Vector2(8192, 8192), Vector2(8192 + span / 2.0 - 1.0, 8192)) and not FieldSplats.holds(Vector2(8192, 8192), Vector2(8192 + span / 2.0, 8192)), "the square snaps to its step and holds half its span each way")
+	_check(FieldSplats.texel_of(Vector2(10, 6)) == Vector2(5, 3) and FieldSplats.texel_of(Vector2(span + 10, span * 3.0 + 6)) == Vector2(5, 3), "a spot's texel wraps with the span")
+	# One step right from (8192, 8192): the columns just past the old far edge, 128 texels of them, whole height.
+	var right: Array[Rect2] = FieldSplats.strips_between(Vector2(8192, 8192), Vector2(8192 + step, 8192))
+	var first: float = fposmod((8192.0 + span / 2.0) / FieldSplats.PX_PER_TEXEL, tex)
+	_check(right.size() == 1 and right[0] == Rect2(first, 0, step / FieldSplats.PX_PER_TEXEL, tex), "moving on wipes the columns that come in: %s" % str(right))
+	var left: Array[Rect2] = FieldSplats.strips_between(Vector2(8192 + step, 8192), Vector2(8192, 8192))
+	_check(left.size() == 1 and left[0] == Rect2(fposmod((8192.0 - span / 2.0) / FieldSplats.PX_PER_TEXEL, tex), 0, step / FieldSplats.PX_PER_TEXEL, tex), "moving back wipes the columns on the near side: %s" % str(left))
+	# Every texel of a strip is one that was outside the old square and is inside the new one, whichever way it wraps.
+	var moves: Array[Vector2] = [Vector2(step, 0), Vector2(-step * 3.0, step), Vector2(step * 5.0, -step * 7.0), Vector2(0, step * 2.0)]
+	var from: Vector2 = Vector2(7936, 3072)
+	var area_ok: bool = true
+	for mv in moves:
+		var area: float = 0.0
+		for r in FieldSplats.strips_between(from, from + mv):
+			area += r.get_area()
+			area_ok = area_ok and r.position.x >= 0.0 and r.position.y >= 0.0 and r.end.x <= tex and r.end.y <= tex
+		# Columns and rows overlap in a corner when it moves both ways: their sum counts it twice.
+		var dx: float = absf(mv.x) / FieldSplats.PX_PER_TEXEL
+		var dy: float = absf(mv.y) / FieldSplats.PX_PER_TEXEL
+		area_ok = area_ok and is_equal_approx(area, (dx + dy) * tex)
+		from += mv
+	_check(area_ok, "the wiped strips are as wide as the move, inside the texture")
+	_check(FieldSplats.strips_between(Vector2(0, 0), Vector2(span, 0)) == [Rect2(0, 0, tex, tex)], "a jump of the whole span wipes everything")
+	var s := FieldSplats.new()
+	s.kill(Vector2(8192, 8192), 0, 0)
+	_check(s.stamped == 0 and s.pending() == 0, "no stain before the square has a place")
+	s.follow(Vector2(8200, 8200))
+	_check(s.centre == Vector2(8192, 8192), "the square follows the camera")
+	# The texture's seams cross the square (it is one span wide): these spots are well away from them.
+	s.kill(Vector2(8700, 8600), 0, 0)
+	_check(s.pending() == 4 and s.stamped == 4, "a kill is a pool and three drops: %d" % s.pending())
+	s.kill(Vector2(8700, 8600), 0, FieldSplats.CHAMPION)
+	_check(s.pending() == 4 + 10, "a champion's is a pool and nine drops: %d" % s.pending())
+	s.kill(Vector2(8192 + span, 8192), 0, 0)
+	_check(s.pending() == 14 and s.stamped == 14, "a death outside the square leaves nothing")
+	# A pool across the texture's edge is stamped on both sides of it.
+	s.splat(Vector2(span * 2.0 + 1.0, 8600), FieldSplats.ASH, 10.0, 0)
+	_check(s.stamped == 15 and s.pending() == 16, "a stamp across the edge has its copy on the far side: %d" % (s.pending() - 14))
+	for i in 400:
+		s.kill(Vector2(8500 + i, 8600), 3, 0)
+	_check(s.pending() == FieldSplats.MAX_QUADS and s.dropped > 0, "a frame's stamps are capped (%d waiting, %d deaths left none)" % [s.pending(), s.dropped])
+	s.enabled = false
+	s.wipe_all()
+	s.kill(Vector2(8700, 8600), 0, 0)
+	_check(s.pending() == 0, "switched off, nothing is stamped")
+	s.free()
+	var ev := PackedInt32Array([FieldFx.EV_KILL, -1, 4, 2, 1, 8200, 8200, 0, FieldFx.EV_DOWN, 8, 0, 0, 0, 8200, 8200, 0])
+	var s2 := FieldSplats.new()
+	s2.follow(Vector2(8192, 8192))
+	s2.kills(ev)
+	_check(s2.stamped == 1 + 6, "the kills among the events leave stains (an elite: a pool and six drops): %d" % s2.stamped)
+	s2.free()
+	var soil := FieldGround.new()
+	soil.set_field(0, 16384.0)
+	var tex2 := ImageTexture.create_from_image(Image.create(4, 4, false, Image.FORMAT_RGBA8))
+	soil.set_splats(tex2, Vector2(512, 256), span)
+	var m := soil.material as ShaderMaterial
+	_check(m != null and bool(m.get_shader_parameter("has_splats")) and m.get_shader_parameter("splat_centre") == Vector2(512, 256), "the ground reads the stains' texture and where its square is")
+	soil.set_splats(null, Vector2(512, 256), span)
+	_check(m != null and not bool(m.get_shader_parameter("has_splats")), "and none when they are off")
+	soil.free()
+
+
 func _hud() -> void:
 	var hud := FieldHud.new()
 	hud.card_rects = [Rect2(10, 10, 20, 20), Rect2(40, 10, 20, 20)]
@@ -493,7 +580,7 @@ func _input() -> void:
 	rc._hero_to = Vector2(8192, 16288 - 60)
 	_check(rc._gate_guard(3, 21.0) == 0, "walking away takes her yes back")
 	# Never in the tree, so its own nodes are not its children yet: freed by hand.
-	for n: Node in [rc._world, rc._camera, rc._soil, rc._ground, rc._sites, rc._map, rc._mini, rc._props, rc._fx_under, rc._fx_over, rc._hero, rc._hud, rc._air, rc._sound, rc._settings_layer]:
+	for n: Node in [rc._world, rc._camera, rc._soil, rc._ground, rc._sites, rc._map, rc._mini, rc._props, rc._fx_under, rc._fx_over, rc._hero, rc._hud, rc._air, rc._sound, rc._settings_layer, rc._splats]:
 		n.free()
 	rc.free()
 	# The portraits (12 Dec 2026, "the characters seem unaligned"): one scale, centred in the box, feet on its bottom edge.
