@@ -44,7 +44,8 @@ The server keeps a hero's sheet and turns it into the numbers the field needs wh
 `Field::join`; built by the gateway's `sheet_of` for every field, vault, duel and home, its gear the loot crate's
 `gear_stats`: item lines raised 3% a smith step, plus the runes and monster cards in their sockets): class, job, race, class level, the six stats after race, points, gear, cards and runes, the deck
 (card ids), the belt (three potion ids with counts), the look, and her class XP in all (for the HUD's bar). The
-field keeps what lasts one outing: health, drawn cards and the draw queue, the haul's coin, cooldowns, effects. `join` also takes that outing state, so a hero moved
+field keeps what lasts one outing: health, drawn cards and the draw queue, the haul's coin and the class XP she has not
+banked, her gravestone (section 7), cooldowns, effects. `join` also takes that outing state, so a hero moved
 between two copies of a field (section 11) arrives as she left.
 
 **Six stats.** One point is: MIGHT +2% damage; FOCUS +1% attack speed; SWIFT +1% move speed (cap +40%); VIGOR +2%
@@ -409,16 +410,32 @@ the gateway puts the three levels on the field sheet (`Sheet::gather`, `STATE_VE
 
 ## 7. The haul, falling and rising
 
-- **The haul** is what a hero carries and has not banked: coin (in the simulation) and common and uncommon items
-  and materials (on the server). RARE and better items, cards, pages, keys and class XP are never part of the
-  haul: they are kept the moment they drop.
+- **The haul** is what a hero carries and has not banked: coin and class XP (in the simulation) and common and
+  uncommon items and materials (on the server). RARE and better items, cards, pages and keys go into her bag the
+  moment they drop.
 - **Banking.** Standing within 48 px of a waystone and holding interact for 3 seconds, unhurt, banks the whole
-  haul (event BANK) and marks that waystone as hers. A second hold of 3 seconds returns her to town. Walking out of
-  the gate also banks.
+  haul (event BANK) and marks that waystone as hers: its class XP is hers for good, its coin, items and materials
+  are in her bag. A second hold of 3 seconds returns her to town. Walking out of the gate also banks.
 - **Downed.** At 0 health a hero is DOWNED for 15 seconds: she cannot act and monsters ignore her. An ally standing
   within 40 px for 2 seconds (a PRIEST 1 second), or SANCTUARY, raises her with 30% health and 2 seconds unhurt.
-- **Fallen.** Not raised in time, she loses half her haul's coin (rounded down) and half her haul's items (the
-  server picks which), and wakes at her waystone, or the gate, with full health and her picked cards.
+- **Fallen.** Not raised in time, she loses everything she carries (Curtis, 12 Dec 2026: "when you die you should
+  lose all xp items and have it left at a timed gravestone"): the whole haul (coin, class XP, items, materials),
+  the charges on her belt and everything in her bag, which holds what she banked at a waystone on this outing too.
+  It lies at her GRAVESTONE where she fell. She wakes at her waystone, or the gate, with full health and her picked
+  cards. What she wears, her deck, her bank, her house and her mail are never touched. (QUEEN OF PENTACLES keeps a
+  tenth of the haul's coin a copy in her hands.)
+- **The gravestone** stands 15 minutes (`GRAVE_TICKS`) and is hers alone. Standing within 40 px of it and holding
+  interact for 1 second (`GRAVE_PX`, `GRAVE_HOLD`; on her feet, without the BLOOD MARK's key) gives back all of it:
+  the coin and the XP as unbanked as when she fell, the belt's charges, and the bag's things into her bag (her mail
+  when the bag is full). When its time is up, what it held is gone for good. A hero has one stone: what she loses
+  while it stands joins it where it stands, on the clock it has, so a second fall neither moves it nearer nor buys
+  time. Its clock runs wherever she is (in town, in another field, offline); she takes it back only in the field
+  it stands in, in any copy of it. No stone is raised in a vault or a duel.
+- **Fleeing** ("fleeing should make you lose all items/xp and die"). Leaving a field any way but the gate or a
+  waystone (FLEE in the settings, QUIT GAME, a closed window, a lost connection) is dying where she stood: a gravestone there
+  with all she carried, and nothing banked. A hero the server itself sends home (a stop, a kick, a closing vault) is
+  banked whole. A hero who leaves a vault or a duel before its end loses what that run gave her (its haul and XP)
+  and keeps her bag: no stone can stand there.
 - **Potions** (belt of three slots, filled from the bag when entering; charges leave the bag as they are drunk):
 
 | Potion | Effect | Charges carried | Rest between uses |
@@ -499,7 +516,9 @@ and THE ARCHLICH at 15. Entering costs the party leader a VAULT KEY. Five vaults
 with SEALS I to VIII: every seal adds 25% monster health and damage and one more reward roll. Heroes enter with
 their decks and an opening draw. There are no waystones: the downed are raised or the party fails when all eight are
 down. A win pays each hero a VAULT CHEST (rolls starting at RARE, the Archlich's card roll, a trophy roll); a loss
-pays coin for the minutes survived. The class trial is a vault row for one hero.
+pays coin for the minutes survived. The class trial is a vault row for one hero. A hero who leaves a vault before
+its end (FLEE, a lost connection) loses what the run gave her so far; her bag is not touched and no gravestone is
+raised (section 7).
 
 ## 11. Copies of a field
 
@@ -511,10 +530,11 @@ are per field, not per copy, so every copy surges together.
 ## 12. Events (output of a tick, in order)
 
 `GRANT(hero, source: enter, kill, shrine)`, `DRAW(hero, cards)`, `PICK(hero, card, copies)`, `SKILL(hero, which)`, `POTION(hero,
-slot, left)`, `DOWN(hero)`, `RAISE(hero, by)`, `FALLEN(hero, coin lost)`, `BANK(hero, coin, waystone)`,
+slot, left)`, `DOWN(hero)`, `RAISE(hero, by)`, `FALLEN(hero, coin lost, XP lost)`, `BANK(hero, coin, XP, waystone)`,
 `LEAVE(hero)`, `KILL(kind, level, flags, x, y, credited heroes)`, `XP(hero, amount)` summed per tick, `TIDE(state)`,
 `ALTAR(index, state)`, `BOSS(which, state, health)`, `REWARD(kind, heroes past the floor, their contributions)`,
-`VAULT(state)`. The server turns `KILL`, `BANK`, `FALLEN`, `XP`, `POTION` and `REWARD` into saved changes; clients
+`VAULT(state)`, `GRAVE(hero, taken back or lost, coin, XP)`. The server turns `KILL`, `BANK`, `FALLEN`, `GRAVE`,
+`POTION` and `REWARD` into saved changes (class XP is saved when a BANK makes it hers, not as it is earned); clients
 turn events into sound, text and effects.
 
 ## 13. Gates
@@ -543,7 +563,8 @@ switch on for extra risks and rewards but cant switch off if youve attacked some
   between marked and unmarked heroes work as usual, except that an unmarked hero cannot heal, shield or raise a
   marked hero who struck a hero in the last 60 seconds.
 - **Reward:** +25% coin and +15 luck while marked. **Risk:** a marked hero downed by a hero's blow and not raised
-  is FALLEN as usual, and what she loses from her haul goes to the hero who downed her.
+  is FALLEN as usual, and her haul's coin, items and materials go to the hero who downed her instead of her
+  gravestone (bound items never). Her class XP, her belt's charges and her bag lie at her gravestone as in any fall.
 - **No way back at once:** after striking a hero she cannot put the mark down (interact at a waystone) until ten
   minutes have passed without striking one. Leaving the field does not clear the wait.
 - **Safe ground:** within 300 px of a waystone or the gate, and in town, no hero can be struck by a hero.

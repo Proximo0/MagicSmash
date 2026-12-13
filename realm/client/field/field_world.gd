@@ -10,7 +10,8 @@ extends Node2D
 ## left, kills, goal): a circle of candles round a sigil; while it runs, the kills fill its rim. The camps from
 ## `RealmLink.world().camps` (x, y, state 0 waiting 1 asleep 2 awake, the captain's x, y, health, max health, level):
 ## tents, a bonfire and a war banner while it stands, cold ashes while it waits; the captain's level and health.
-## The gathering nodes from `RealmLink.world().nodes` (see FieldNodes).
+## The gathering nodes from `RealmLink.world().nodes` (see FieldNodes). The gravestones (rules 7; see FieldGrave):
+## her own with her name and its countdown, other heroes' plain.
 
 const RING_HEART_PX: float = 2500.0
 const RING_EDGE_PX: float = 6000.0
@@ -56,6 +57,11 @@ var view: Rect2 = Rect2()
 var px_scale: float = 1.0
 ## The waystone the hero banked at is marked brighter (-1 none).
 var banked_at: int = -1
+## Her own gravestone (`FieldGrave.mine`, {} when none stands), the other heroes' stones here (`world().graves`) and
+## the name cut over hers.
+var grave: Dictionary = {}
+var graves: PackedFloat32Array = PackedFloat32Array()
+var hero_name: String = ""
 ## Pictures from art/field_<name>.png (tools/char3d field_models.py), bottom centre on the site; "" until looked up,
 ## null when the file is missing (the stand-in drawing is used then).
 var _tex: Dictionary = {}
@@ -145,6 +151,12 @@ func _draw() -> void:
 			draw_circle(p2 + Vector2(0, -16), 4.0, Color(ALTAR_COL.r, ALTAR_COL.g, ALTAR_COL.b, lit))
 		if tide:
 			draw_arc(p2, 150.0, 0.0, TAU, 40, Color(1.0, 0.5, 0.2, 0.25), 2.0 * w, true)
+	# The gravestones last, over the heart and the stones (she may have fallen on one of them): a stone she cannot
+	# see is a stone she cannot find. Her own's name and clock are read at a glance: two screen px a pixel at least
+	# (one in a window too small for two).
+	var stretch: float = get_viewport().get_final_transform().x.x
+	FieldGrave.draw(self, grave, graves, hero_name, view, w, wall,
+		UiKit.crisp("jersey10", clampi(roundi(stretch / px_scale), mini(2, maxi(roundi(stretch), 1)), 8)), minf(w, CAP_LABEL_MAX))
 
 
 ## The quiet zones: a faint disc and ring at the border monsters cannot cross; a shrine is a small pale stone with a

@@ -3,7 +3,8 @@ extends Control
 ## The field map (M, rebindable), drawn over the field in the 480 x 270 canvas while it is open: the terrain
 ## (`RealmLink.terrain_map`, a cell a pixel), the heart's two rings, the gate, the seven waystones (the one she banked
 ## at bright), the six altars, the shrines, the cursed chests (violet shut, red waking, grey spent), the rite (a pulsing red ring), standing camps (orange tents), ready gathering nodes (small squares), the named rares
-## up now and where she stands. The field goes on under it: it is a glance, not a pause.
+## up now, her own gravestone with the time it has left (FieldGrave) and where she stands. The field goes on under
+## it: it is a glance, not a pause.
 
 const W: float = 480.0
 const H: float = 270.0
@@ -24,6 +25,10 @@ const NODE_COLS: Array[Color] = [Color(1.0, 0.42, 0.12), Color(0.78, 0.7, 0.55),
 const CHEST_COLS: Array[Color] = [Color(0.75, 0.3, 0.95), Color(0.95, 0.2, 0.25), Color(0.45, 0.42, 0.48)]
 const HERO_COL: Color = Color(1.0, 0.92, 0.35)
 const RARE_COL: Color = Color(1.0, 0.45, 0.15)
+## A row of the key, in canvas px.
+const KEY_PITCH: float = 14.0
+## Her stone's countdown stands this far from its mark's middle (canvas px).
+const CLOCK_GAP: float = 6.0
 
 ## How many times the whole field's size the map draws at (the wheel, + and -), a held key's slide (canvas px a
 ## frame) and how big the marks grow zoomed in.
@@ -33,6 +38,8 @@ const KEY_PAN_PX: float = 3.0
 var world: Dictionary = {}
 var hero_at: Vector2 = Vector2.ZERO
 var banked_at: int = -1
+## Her own gravestone (`FieldGrave.mine`; {} when none stands).
+var grave: Dictionary = {}
 ## The zoom (one of ZOOMS) and the field point in the middle of the map. Zoomed in, the map follows her until it is
 ## dragged; `reset_view` (a right click, or opening it) goes back to the whole field.
 var zoom: float = 1.0
@@ -136,12 +143,33 @@ func _origin() -> Vector2:
 	return Vector2(roundf((W - SIDE) / 2.0), roundf((H - SIDE) / 2.0))
 
 
-func _txt(p: Vector2, s: String, col: Color = TEXT) -> void:
+## Words at `p`, with a pixel of shadow: on this Control, or on `on` (the map's square, inside its own drawing).
+func _txt(p: Vector2, s: String, col: Color = TEXT, on: CanvasItem = null) -> void:
 	var f: Font = UiKit.face("jersey10")
 	var fs: int = UiKit.crisp("jersey10")
+	var item: CanvasItem = on if on != null else self
+	var ci: RID = item.get_canvas_item()
 	var base: Vector2 = (p + Vector2(0, UiKit.cap("jersey10"))).round()
-	f.draw_string(get_canvas_item(), base + Vector2(1, 1), s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0, 0, 0, 0.85))
-	f.draw_string(get_canvas_item(), base, s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+	f.draw_string(ci, base + Vector2(1, 1), s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0, 0, 0, 0.85))
+	f.draw_string(ci, base, s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+
+
+## How wide `_txt` draws `s` (canvas px).
+static func _width(s: String) -> float:
+	return UiKit.face("jersey10").get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, UiKit.crisp("jersey10")).x
+
+
+## Does her own gravestone stand in this field?
+func shows_grave() -> bool:
+	return not grave.is_empty() and bool(grave["here"])
+
+
+## Where the countdown beside her stone's mark at `gp` is written (`w` wide): right of the mark and a little over
+## it, or left of it where the square's right edge would cut the numbers, and never over the square's top or bottom.
+func clock_at(gp: Vector2, w: float) -> Vector2:
+	var o: Vector2 = _origin()
+	var x: float = gp.x + CLOCK_GAP if gp.x + CLOCK_GAP + w <= o.x + SIDE else gp.x - CLOCK_GAP - w
+	return Vector2(x, clampf(gp.y - 5.0, o.y, o.y + SIDE - KEY_PITCH))
 
 
 ## The map's square: the terrain and every mark, in this Control's own coordinates (the transform takes the
@@ -199,6 +227,14 @@ func _draw_view() -> void:
 		var pulse: float = 0.6 + 0.4 * sin(float(Time.get_ticks_msec()) / 180.0)
 		v.draw_arc(tp, 6.0, 0.0, TAU, 20, Color(RITE_COL.r, RITE_COL.g, RITE_COL.b, pulse), 2.0)
 		v.draw_circle(tp, 2.0, RITE_COL)
+	# Her gravestone, with its countdown beside it (left of it when the square's edge would cut the numbers; none
+	# beside a mark that lies outside the square, zoomed in).
+	if shows_grave():
+		var gp: Vector2 = at(grave["at"] as Vector2)
+		var secs: float = float(grave["secs"])
+		FieldGrave.mark(v, gp, secs)
+		if Rect2(_origin(), Vector2(SIDE, SIDE)).has_point(gp):
+			_txt(clock_at(gp, _width(FieldGrave.clock(secs))), FieldGrave.clock(secs), FieldGrave.LATE if secs < FieldGrave.LATE_S else FieldGrave.GOLD, v)
 	# Where she stands, blinking.
 	var me: Vector2 = at(hero_at)
 	var on: bool = int(Time.get_ticks_msec() / 300) % 2 == 0
@@ -219,11 +255,16 @@ func _draw() -> void:
 	var rows: Array = [["YOU", HERO_COL], ["WAYSTONE", WAY_COL], ["SHRINE", SHRINE_COL], ["ALTAR", ALTAR_COL],
 		["CURSED CHEST", CHEST_COLS[0]], ["  WAKING", CHEST_COLS[1]], ["  SPENT", CHEST_COLS[2]], ["NAMED RARE", RARE_COL], ["RITE", RITE_COL], ["CAMP", CAMP_COL],
 		["EMBER VEIN", NODE_COLS[0]], ["SEAM", NODE_COLS[1]], ["NIGHTSHADE", NODE_COLS[2]]]
+	# Her stone's row sits under her own; the rows close up by a pixel, so the key is no taller with it.
+	var pitch: float = KEY_PITCH
+	if shows_grave():
+		rows.insert(1, ["YOUR GRAVE", FieldGrave.MARK])
+		pitch = floorf(KEY_PITCH * (rows.size() - 1) / rows.size())
 	for j in rows.size():
-		var y: float = ly + 20.0 + j * 14.0
+		var y: float = ly + 20.0 + j * pitch
 		draw_rect(Rect2(lx, y + 2, 5, 5), rows[j][1])
 		_txt(Vector2(lx + 9, y), String(rows[j][0]), DIM)
-	_txt(Vector2(lx, ly + 20.0 + rows.size() * 14.0 + 8.0), "%s  CLOSE" % ShellSettings.key_label(ShellSettings.key("map")), DIM)
+	_txt(Vector2(lx, ly + 20.0 + rows.size() * pitch + 8.0), "%s  CLOSE" % ShellSettings.key_label(ShellSettings.key("map")), DIM)
 	# The map's own keys: right of it.
 	var rx: float = o.x + SIDE + 12.0
 	draw_rect(Rect2(rx - 4, o.y - 6, W - rx + 2, 8 * 14.0 + 10), PANEL)

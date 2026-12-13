@@ -50,6 +50,7 @@ fn examples() -> (Vec<Req>, Vec<Resp>) {
         WReq::VaultJoin { hero: 9, code: u64::MAX - 3, drive_ticks: 12 },
         WReq::Trial { hero: 10 },
         WReq::Bounties { hero: 11 },
+        WReq::Grave { hero: 12 },
     ];
     let resps = vec![
         WResp::Board {
@@ -66,6 +67,7 @@ fn examples() -> (Vec<Req>, Vec<Resp>) {
         WResp::Moved { hero: 3, field: 0, copy: 1, host: String::new(), port: 7802, ticket: 6, key: realm_server::TicketKey([4; 16]) },
         WResp::News { kind: NEWS_WORLD_BOSS, field: 5, boss: 7, in_ticks: 36_000 },
         WResp::Trial { hero: 3, level: 10, passed: false, job: 15, job_level: 40, job_price: 1_447_133 },
+        WResp::Grave { hero: 3, why: GRAVE_FELL, field: 2, x: 4_100, y: 7_950, left: 900, coin: 300, xp: 120, bag_coin: 5_000, items: 12, stacks: 4 },
     ];
     let mut out: Vec<Resp> = resps.iter().cloned().map(Resp::World).collect();
     out.extend(resps.into_iter().map(Resp::WorldPush));

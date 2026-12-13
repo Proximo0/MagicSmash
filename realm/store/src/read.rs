@@ -269,7 +269,7 @@ fn replay(c: &Connection, problems: &mut Vec<String>) -> Result<(BTreeMap<i64, R
 						bad(problems, format!("ledger {}: mint with no place", row.seq));
 						continue;
 					};
-					let origin_hero = if matches!(to.0, 1 | 2 | 4) { Some(to.1) } else { None };
+					let origin_hero = if matches!(to.0, 1 | 2 | 4 | 9) { Some(to.1) } else { None };
 					let it = RItem {
 						place: to,
 						spec: row.data.clone(),
@@ -374,7 +374,7 @@ fn verify_inner(c: &Connection) -> Result<VerifyReport> {
 		),
 		(
 			"an item of a hero that does not exist",
-			"SELECT count(*) FROM items WHERE place_kind IN (1, 2, 4) AND place_owner NOT IN (SELECT id FROM heroes)",
+			"SELECT count(*) FROM items WHERE place_kind IN (1, 2, 4, 9) AND place_owner NOT IN (SELECT id FROM heroes)",
 		),
 		(
 			"an item of an account that does not exist",
@@ -418,6 +418,7 @@ fn verify_inner(c: &Connection) -> Result<VerifyReport> {
 	}
 
 	crate::parcels::check(c, p)?;
+	crate::graves::check(c, p)?;
 
 	// replay
 	let (ritems, rstacks, nrows) = replay(c, p)?;
@@ -548,6 +549,7 @@ pub fn party_owners(c: &Connection, p: Party) -> Result<Vec<Owner>> {
 			for h in heroes(c, a, true)? {
 				v.push(Owner::bag(h.id));
 				v.push(Owner { kind: PlaceKind::Mail, id: h.id });
+				v.push(Owner { kind: PlaceKind::Grave, id: h.id });
 			}
 			v
 		}

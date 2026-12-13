@@ -1,16 +1,18 @@
 class_name OutingPanel
 extends PanelBase
 ## What a field outing brought back, shown over the town when she walks in again: coin banked, XP, levels, potions
-## drunk, items found, nodes gathered, and how she left (the gate, a waystone, a lost connection, a kick, a shutdown).
+## drunk, items found, nodes gathered, and how she left (the gate, a waystone, fled or a lost connection, a kick, a
+## shutdown). While a gravestone of hers stands (rules 7), three lines say where it is, what it holds and how long
+## she has to take it back.
 
-const LEFT: Array[String] = ["WALKED OUT OF THE GATE", "BANKED AT A WAYSTONE", "LOST THE CONNECTION: HALF THE COIN IS LOST", "WAS SENT HOME", "THE FIELD CLOSED"]
+const LEFT: Array[String] = ["WALKED OUT OF THE GATE", "BANKED AT A WAYSTONE", "FLED THE FIELD: YOU DIED WHERE YOU STOOD", "WAS SENT HOME", "THE FIELD CLOSED"]
 
 var outing: Dictionary = {}
 
 
 func opened() -> void:
 	title = "THE RETURN"
-	frame_rect = Rect2(260, 96, 440, 330)
+	frame_rect = Rect2(260, 96, 440, 330) if shell.grave_lines().is_empty() else Rect2(230, 78, 500, 384)
 
 
 func paint_body(inner: Rect2) -> void:
@@ -25,4 +27,7 @@ func paint_body(inner: Rect2) -> void:
 		var quiet: bool = String(rows[i][1]) == "0" or String(rows[i][1]) == "+0"
 		UiKit.text(self, Vector2(x + 30, y + 36 + i * 28.0), String(rows[i][0]), 15, UiKit.BONE_DIM if quiet else UiKit.BONE)
 		UiKit.text(self, Vector2(inner.end.x - 30, y + 36 + i * 28.0), String(rows[i][1]), 17, UiKit.BONE_DIM if quiet else UiKit.GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
+	var stone: PackedStringArray = shell.grave_lines()
+	for i in stone.size():
+		UiKit.text(self, Vector2(inner.get_center().x, y + 36 + rows.size() * 28.0 + 8.0 + i * 18.0), stone[i], 13, UiKit.BAD if i == 0 else UiKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	button("close", Rect2(inner.get_center().x - 60, inner.end.y - 40, 120, 34), "ONWARD", true, false, 15)

@@ -73,13 +73,21 @@ untouched (`Main` decides).
   with `embedded = true`, the ticket and the host (the gateway's address when the ticket names none; the port is the
   ticket's) and `RealmLink.connect_with_ticket`. Embedded, the field client does not size the window and Esc opens
   the same `SettingsPanel` as the town's (hosted by the field client on a layer at half size; its FLEE is alive
-  there and LEAVE TOWN and LOG OUT are grey); FLEE emits `fled` and the shell closes the link (the
-  host flushes: coin halved), walking out of the gate banks it all (the gate asks first: `docs/realm/client.md`,
-  Controls). One way in at a time: `Shell.field_busy()` is true while a ticket is asked for, a field is open or the
-  town loads after one, and `go_field` / `go_trial` do nothing then. The way back is the
-  gateway's `P_OUTING` push whose `left` is not 255 (255 is the host's XP flush every 10 s; ignoring it was a bug the
+  there and LEAVE TOWN and LOG OUT are grey); FLEE says what it costs, asks twice, emits `fled` and the shell closes
+  the link (the host flushes a flee: she died where she stood, nothing is banked, a gravestone there holds all she
+  carried; rules 7; QUIT GAME in a field is the same death and asks twice too), walking out of the gate banks it all
+  (the gate asks first: `docs/realm/client.md`, Controls). One way in at a time: `Shell.field_busy()` is true while a
+  ticket is asked for, a field is open or the town loads after one, and `go_field` / `go_trial` do nothing then. The
+  way back is the
+  gateway's `P_OUTING` push whose `left` is not 255 (255 is a flush while she is still out; ignoring it was a bug the
   test caught under a slow renderer): the shell closes the field, reads the hero again, enters the town again and shows
   `OutingPanel` (coin, XP, levels, potions, how she left). A lost gateway connection returns to the title.
+- **Her gravestone in town** (`Shell.refresh_grave`, `WorldWire.grave`, the `K_GRAVE` reply and pushes). Entering
+  the town asks the gateway for her stone. While one stands: the outing panel adds three lines (YOUR GRAVESTONE
+  STANDS IN the field, what it holds, HOLD F AT IT WITHIN m:ss, OR IT IS GONE), the gate panel shows "YOUR
+  GRAVESTONE  m:ss" on that field's row, and a stone whose time runs out while she is in town says so and reads
+  her inventory again (its things were hers until then, listed in place 9). The panel's line for a flee is "FLED THE
+  FIELD: YOU DIED WHERE YOU STOOD".
 - **Townsfolk** (`TownFolk`): five figures walk the plaza from station to station (a pilgrim, the lamplighter, a
   mourner, a sellsword, an old scribe), stopping at each, drawn from the clock by each client alone. Hero pictures
   dimmed, a grey name and no level, so none is taken for a player; no route crosses the hearth (shell_test).
@@ -93,7 +101,10 @@ untouched (`Main` decides).
   One panel everywhere (`SettingsPanel`: the title, the hero list, the town and the field): tabs GAME (damage
   numbers, weather, screen shake, the field's zoom), SOUND (four volumes), KEYS and DISPLAY (window, fullscreen,
   v-sync), and under every tab RESUME, LEAVE TOWN, LOG OUT, FLEE and QUIT GAME; a button that means nothing where
-  she stands is grey (`applies`) and a line says why (`grey_line`). It opens on the tab last looked at.
+  she stands is grey (`applies`) and a line says why (`grey_line`). It opens on the tab last looked at. FLEE, and
+  QUIT GAME in a field (a closed game is a flee, the same death: rules 7), say what they cost in red over the
+  buttons while the pointer or the keys are on them and ask twice (`asks_twice`, `cost_of`; the button says PRESS
+  AGAIN, and moving off it or pressing anything else takes the question back).
 - **Portraits** (`UiArt.draw_hero`, `hero_rect`, `hero_span`): every hero is drawn at one scale (the box over the
   longest side of any hero's figure), centred across her box, her feet on its bottom edge; her mark (scar, sigil,
   crown) sits on her head (`figure_head`).

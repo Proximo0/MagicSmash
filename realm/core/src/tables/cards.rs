@@ -140,8 +140,9 @@ pub const GRANT_SHRINE: u8 = 2;
 pub const NOVICE_CARDS: u8 = 12;
 pub const CARD_LEVEL_STEP: u8 = 2;
 pub const CARD_LEVEL_TOP: u8 = 24;
-/// Cards with an effect on a fall: the haul loses half (in tenths: 5 of 10).
-pub const FALL_LOSS_TENTHS: u32 = 5;
+/// A fall takes the whole haul to the gravestone (in tenths: 10 of 10); QUEEN OF PENTACLES keeps a tenth a copy
+/// in her hands.
+pub const FALL_LOSS_TENTHS: u32 = 10;
 pub const TENTHS: u32 = 10;
 
 // ---- potions

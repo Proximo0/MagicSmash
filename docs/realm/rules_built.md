@@ -345,3 +345,49 @@ What is built (rules 4 "Routing", 6 "Terrain", 6.1):
 - **Open**: the playbot's delve has had no soak (`realm/check_client.sh` does not run the playbot: a playbot soak
   on a station is owed); quiet zones are not PvP safe ground (pvp.rs is another job's); a hero resting with no draught and no
   TEMPERANCE only waits 10 s (no field heals by itself); the zones' exact radii and counts are first guesses.
+
+## The gravestone (12 Dec 2026): death and fleeing are real losses
+
+Curtis's playtest of 12 Dec: "when you die you should lose all xp items and have it left at a timed gravestone";
+"fleeing should make you lose all items/xp and die". Rules section 7 says what the player sees; this is how it is
+built.
+
+- **Numbers** (`core/src/tables/mod.rs`): `GRAVE_TICKS` 18,000 (15 minutes), `GRAVE_HOLD` 20 ticks (1 s),
+  `GRAVE_PX` 40. `FALL_LOSS_TENTHS` went from 5 to 10: a fall takes the whole haul, and QUEEN OF PENTACLES still
+  keeps a tenth of its coin a copy.
+- **Core** (`grave.rs`, `STATE_VERSION` 13): `Hero::class_xp` is now the class XP she carries and has not banked
+  (`Hero::bank` moves it into her sheet, `Event::Bank` carries it). `Hero::grave` (`Grave`: field, x, y, ticks
+  left, coin, XP, the belt's charges, the hold) is part of the outing state (`Outing::grave`, `Outing::xp`), the
+  save and the hash. `Hero::bury` on FALLEN; `Field::graves_tick` runs every stone's clock wherever its hero is;
+  `Field::touch_grave` gives it back; `Event::Grave{hero, state, coin, xp}` (rank 27) says taken or lost. A vault
+  and the yard raise none (`Field::graves_here`). A marked hero downed by a hero: the coin goes to
+  him as before, the XP and the belt to her stone.
+- **Host** (`server/src/host.rs`): XP is flushed when it is banked, no longer every 10 s. A disconnect in a field is
+  `Hero::fled`: `Flush.fell` + 1, `Flush.grave.mark` the stone as it stands, nothing banked. `Flush.grave`
+  (`GraveNews`: `lost`, `taken`, `mark`) tells the gateway what became of her stone.
+- **Store** (schema 8): place kind GRAVE 9 (owner the hero), table `graves` (one row a hero: field, x, y, expires,
+  coin, xp, belt), `Cmd::Grave` with `Bury` (her whole bag moves in, the haul's items are minted in and its stacks
+  credited), `Take` (all of it back to her bag, her mail when the bag is full) and `End` (items destroyed, stacks
+  debited with reason `grave`). Every move has its ledger row; `verify` replays them; `graves_ended(kind)` reads
+  what stones destroyed.
+- **Gateway** (`world/grave.rs`): `apply` buries, takes back or ends from a flush (request ids `grave_id`, so a
+  flush applied twice changes nothing and tells her once). The store's clock rules while she is in no field: the
+  world thread ends stones that are due once a second, and a ticket carries the stone into her next outing with
+  the ticks it has left. `WReq::Grave` asks for it, `WResp::Grave` answers and is pushed when she falls or flees
+  (1), takes it back (2) or loses it (3). The inventory reply lists place 9.
+- **Client**: `field/field_grave.gd` (`FieldGrave`) draws the stone with her name and its countdown, other heroes'
+  stones plain; the HUD has its box beside the corner map and the HOLD prompt; the corner map and the field map
+  mark it; the fall's screen says what she dropped, where it lies and how long she has; FLEE asks twice and says
+  what it costs (the settings' button, and QUIT GAME in a field, which is the same death); the gate's question
+  says a stone of hers stays behind, and beside her own stone the interact key takes it back before it answers the
+  gate; the town's gate panel and the outing panel count it down. `--fake=grave` shows it without a fall.
+- **Tests**: core `tests/graves.rs` (13), store `tests/graves.rs` (7), server host tests, gateway `world/grave.rs`
+  (4 through `apply`, with a real store) and `tests/world.rs`
+  `a_hero_who_flees_leaves_all_she_carries_at_a_gravestone_and_takes_it_back_by_walking_to_it` (a hero played by
+  hand over both wires), `tests/kill.rs` (a killed or stopped server keeps a stone as it was), client
+  `tests/field_test.gd`.
+- **Open, for Curtis**: what she wears is not dropped (a hero with no gear cannot fight her way back to her stone);
+  coin and items banked at a waystone are in her bag, so they are lost with it (only class XP is made safe by a
+  waystone; the town's bank is the safe place for things); a fled vault or duel loses that run's haul and XP only;
+  the bots never walk back to a stone, and the balance sims (`balance.md`: XP an hour, coin an hour) were fitted
+  before this rule and are not measured again here.

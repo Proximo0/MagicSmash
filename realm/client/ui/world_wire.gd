@@ -12,6 +12,7 @@ const Q_BOARD := 1
 const Q_VAULT_OPEN := 5
 const Q_TRIAL := 7
 const Q_BOUNTIES := 8
+const Q_GRAVE := 9
 ## The class trial is vault row 5 (realm/core tables VAULTS; no key, no seals, from class level 10).
 const TRIAL_VAULT := 5
 
@@ -30,6 +31,14 @@ const FEAT_CAMP := 9
 const K_SKILL := 8
 ## Her bounty board: the day, three rows [job, count, asked], what one pays, the row that just moved (255 none).
 const K_BOUNTIES := 9
+## Her gravestone (rules 7): asked for, or pushed when she falls or flees (GRAVE_FELL), takes it back (GRAVE_TAKEN)
+## or its time runs out (GRAVE_LOST). `left` is the seconds it still stands (0: none stands); `field`, `x`, `y` (px)
+## where; `coin` and `xp` what she had not banked, `bag_coin`, `items` and `stacks` what her bag held.
+const K_GRAVE := 10
+const GRAVE_ASKED := 0
+const GRAVE_FELL := 1
+const GRAVE_TAKEN := 2
+const GRAVE_LOST := 3
 ## The bounty jobs, in the gateway's order (realm/gateway/src/world/bounty.rs JOBS).
 const BOUNTY_JOBS: Array[String] = ["BREAK A CAMP", "SLAY A NAMED RARE", "WIN A RITE", "OPEN TWO CURSED CHESTS",
 	"MINE FOUR EMBER VEINS", "CUT FOUR SEAMS", "PICK FOUR NIGHTSHADE", "GATHER EIGHT NODES"]
@@ -47,6 +56,15 @@ static func bounties(hero: int) -> Array:
 	var b := StreamPeerBuffer.new()
 	b.big_endian = false
 	b.put_u8(Q_BOUNTIES)
+	b.put_u64(hero)
+	return [T_WORLD, b.data_array]
+
+
+## Her gravestone now (K_GRAVE).
+static func grave(hero: int) -> Array:
+	var b := StreamPeerBuffer.new()
+	b.big_endian = false
+	b.put_u8(Q_GRAVE)
 	b.put_u64(hero)
 	return [T_WORLD, b.data_array]
 
@@ -139,6 +157,18 @@ static func decode_body(b: StreamPeerBuffer, d: Dictionary) -> void:
 			d["coin"] = b.get_u32()
 			d["xp"] = b.get_u32()
 			d["changed"] = b.get_u8()
+		K_GRAVE:
+			d["hero"] = b.get_64()
+			d["why"] = b.get_u8()
+			d["field"] = b.get_u8()
+			d["x"] = b.get_u16()
+			d["y"] = b.get_u16()
+			d["left"] = b.get_u32()
+			d["coin"] = b.get_64()
+			d["xp"] = b.get_64()
+			d["bag_coin"] = b.get_64()
+			d["items"] = b.get_u16()
+			d["stacks"] = b.get_u16()
 		K_TRIAL:
 			d["hero"] = b.get_64()
 			d["level"] = b.get_u16()

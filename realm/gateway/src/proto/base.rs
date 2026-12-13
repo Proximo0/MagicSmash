@@ -193,7 +193,7 @@ impl ItemInfo {
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct Inventory {
     pub items: Vec<ItemInfo>,
-    /// (place kind, stack kind, count): bag, bank and mail.
+    /// (place kind, stack kind, count): bag, bank, mail, and what lies at her gravestone (place 9).
     pub stacks: Vec<(u8, u32, u64)>,
 }
 

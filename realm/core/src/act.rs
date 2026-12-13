@@ -37,6 +37,7 @@ impl Field {
                 *t = t.saturating_sub(1);
             }
         }
+        self.graves_tick();
         for i in 0..self.heroes.len() {
             if !self.heroes[i].present {
                 continue;
@@ -104,6 +105,7 @@ impl Field {
             self.touch_shrines(i);
             self.touch_chest(i, inp);
             self.touch_node(i, inp);
+            self.touch_grave(i, inp);
             let h = &mut self.heroes[i];
             // The weapon.
             let every = h.class_row().weapon.every * 100;
@@ -116,12 +118,15 @@ impl Field {
             // Walking out of the gate banks and leaves.
             let (gx, gy) = self.terrain.gate;
             if uy > 0 && d2(h.x, h.y, gx, gy) <= (GATE_PX * SUB) as i64 * (GATE_PX * SUB) as i64 {
-                let coin = std::mem::take(&mut h.coin);
+                let (coin, xp) = h.bank();
+                if h.grave.stands() {
+                    self.left_graves.push((id, h.grave));
+                }
                 // The slot is emptied as `leave` does: the save holds nothing of a hero who is gone, so the
                 // running field must not either.
                 *h = Hero::default();
                 self.forget_slot(id);
-                self.events.push(Event::Bank { hero: id, coin, waystone: NO_WAYSTONE });
+                self.events.push(Event::Bank { hero: id, coin, xp, waystone: NO_WAYSTONE });
                 self.events.push(Event::Leave { hero: id });
                 continue;
             }
@@ -155,19 +160,22 @@ impl Field {
                         h.hold = 0;
                         if h.banked && h.waystone == w as u8 {
                             // What she carries since the last bank goes in as she leaves.
-                            let coin = std::mem::take(&mut h.coin);
-                            if coin > 0 {
-                                self.events.push(Event::Bank { hero: id, coin, waystone: w as u8 });
+                            let (coin, xp) = h.bank();
+                            if coin > 0 || xp > 0 {
+                                self.events.push(Event::Bank { hero: id, coin, xp, waystone: w as u8 });
+                            }
+                            if h.grave.stands() {
+                                self.left_graves.push((id, h.grave));
                             }
                             *h = Hero::default();
                             self.forget_slot(id);
                             self.events.push(Event::Leave { hero: id });
                             continue;
                         } else {
-                            let coin = std::mem::take(&mut h.coin);
+                            let (coin, xp) = h.bank();
                             h.waystone = w as u8;
                             h.banked = true;
-                            self.events.push(Event::Bank { hero: id, coin, waystone: w as u8 });
+                            self.events.push(Event::Bank { hero: id, coin, xp, waystone: w as u8 });
                         }
                     }
                 }
@@ -227,16 +235,21 @@ impl Field {
                 return;
             }
         }
+        // FALLEN (rules 7): all she carries stays at her gravestone where she fell, but the coin a QUEEN OF
+        // PENTACLES keeps in her hands and what the hero who downed her takes; she wakes at her waystone.
         let keep = self.mods[i].keep_tenths.min(FALL_LOSS_TENTHS);
-        let lost = h.coin * (FALL_LOSS_TENTHS - keep) / TENTHS;
+        let lost = (h.coin as u64 * (FALL_LOSS_TENTHS - keep) as u64 / TENTHS as u64) as u32;
         h.coin -= lost;
+        let got = self.plunder(i, lost);
+        let (field, graves) = (self.field, self.graves_here());
+        let h = &mut self.heroes[i];
+        let xp = if graves { h.bury(field, lost - got) } else { 0 };
         let (wx, wy) = self.terrain.waystones.get(h.waystone as usize).copied().unwrap_or(self.terrain.gate);
         h.x = wx;
         h.y = wy;
         h.raise = 0;
         h.health = h.max_health;
-        self.events.push(Event::Fallen { hero: i as u16, coin: lost });
-        self.plunder(i, lost);
+        self.events.push(Event::Fallen { hero: i as u16, coin: lost, xp });
     }
 
     fn drink(&mut self, i: usize, slot: usize, m: &Mods) {
