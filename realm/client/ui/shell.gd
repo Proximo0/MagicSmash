@@ -82,6 +82,9 @@ var panels: Array[UiScreen] = []
 var base_name: String = ""
 var field_client: Node = null
 var in_field: bool = false
+## The two waits round an outing (Shell.field_busy): the gateway is asked for a ticket; the town loads after it.
+var _asking_ticket: bool = false
+var _coming_back: bool = false
 var _now: float = 0.0
 ## Where the field client's UDP goes when a ticket names no host: the gateway's own address.
 var field_flags: Array[String] = []
@@ -812,7 +815,13 @@ func _on_lost(_why: String) -> void:
 
 ## Asks for a ticket for a field and hands over to the field client. Returns "" or the problem.
 func go_field(field: int) -> String:
+	# One way in at a time: a second ENTER (a held key, two clicks) while the ticket is asked for, the field is
+	# loading or she is still on her way back would load a field twice or over the town's own load.
+	if field_busy():
+		return ""
+	_asking_ticket = true
 	var r: Dictionary = await link.call_req(GwWire.field_ticket(hero_id(), field))
+	_asking_ticket = false
 	if int(r["t"]) != GwWire.R_TICKET:
 		return error_text(r)
 	close_panels()
@@ -828,7 +837,11 @@ func go_field(field: int) -> String:
 ## Enters THE CLASS TRIAL (a vault for her alone, no key) and hands over to the field client. Returns "" or the
 ## refusal in words.
 func go_trial() -> String:
+	if field_busy():
+		return ""
+	_asking_ticket = true
 	var r: Dictionary = await link.call_req(WorldWire.vault_open(hero_id(), WorldWire.TRIAL_VAULT, 0))
+	_asking_ticket = false
 	if int(r["t"]) != WorldWire.R_WORLD or int(r.get("k", -1)) != WorldWire.K_VAULT:
 		return error_text(r)
 	close_panels()
@@ -848,6 +861,12 @@ func refresh_trial() -> Dictionary:
 		trial = r
 		data_changed.emit()
 	return r
+
+
+## True while a way into a field or back out of one is under way (a ticket asked for, the field open, or the town
+## loading after it): nothing may start another.
+func field_busy() -> bool:
+	return _asking_ticket or in_field or _coming_back
 
 
 func _open_field(host: String, port: int, ticket: int, key: PackedByteArray, field: int) -> void:
@@ -912,8 +931,10 @@ func _on_outing(msg: Dictionary) -> void:
 
 
 func _back_from_field() -> void:
+	_coming_back = true
 	await refresh_heroes()
 	var err: String = await enter_town()
+	_coming_back = false
 	if not err.is_empty():
 		show_base(HeroListScreen.new(), "hero_list")
 		base.say(err, true)

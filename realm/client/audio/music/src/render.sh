@@ -1,19 +1,22 @@
-#!/bin/bash
-# Renders the Horde & Hearth soundtrack: the hh_*.py songs with chipforge (pip install its wheel, or
-# PYTHONPATH to a copy), then OGG Vorbis (quality 2, about 96 kbit/s stereo) into the folder above, where the
-# client's Music autoload (audio/music.gd) loads them. REPORTS=dir keeps chipforge's reports and piano rolls.
-# Quiet: failures, then one summary line.
+#!/bin/sh
+# Plays the ten pieces from the instrument recordings and encodes them to ../hh_*.ogg (44.1 kHz stereo Vorbis).
+# Needs python3 with numpy and scipy, ffmpeg with libvorbis, and the recordings (./fetch_samples.sh first).
+# Usage: ./render.sh [piece ...]   all ten when none is named, e.g. ./render.sh title boss
+# The WAVs go to $HH_MUSIC_OUT (a temporary folder when unset, removed afterwards).
 set -eu
 cd "$(dirname "$0")"
-out=$(mktemp -d)
-trap 'rm -rf "$out"' EXIT
-songs=(title town field wood marsh peaks tower edge boss death)
-for s in "${songs[@]}"; do python3 "hh_$s.py" "$out" >"$out/$s.log" 2>&1 & done
-wait
-for s in "${songs[@]}"; do
-	[ -s "$out/hh_$s.wav" ] || { tail -8 "$out/$s.log"; echo "MUSIC_RENDER failed: hh_$s"; exit 1; }
-	# 1.5 dB under chipforge's -1 dBFS ceiling: Vorbis overshoots a peak by up to about 1 dB when it is decoded.
-	ffmpeg -v error -y -i "$out/hh_$s.wav" -map_metadata -1 -af volume=-1.5dB -c:a libvorbis -q:a 2 "../hh_$s.ogg"
+pieces="${*:-title town field wood marsh peaks tower edge boss death}"
+out="${HH_MUSIC_OUT:-}"
+if [ -z "$out" ]; then
+	out="$(mktemp -d)"
+	trap 'rm -rf "$out"' EXIT
+fi
+mkdir -p "$out"
+n=0
+for p in $pieces; do
+	python3 "hh_$p.py" "$out" >"$out/hh_$p.log" 2>&1 || { cat "$out/hh_$p.log"; echo "MUSIC_RENDER FAIL piece=$p"; exit 1; }
+	ffmpeg -v error -y -i "$out/hh_$p.wav" -map_metadata -1 -c:a libvorbis -q:a "${HH_MUSIC_Q:-3}" "../hh_$p.ogg"
+	n=$((n + 1))
 done
-if [ -n "${REPORTS:-}" ]; then mkdir -p "$REPORTS"; cp -r "$out"/. "$REPORTS"/; fi
-echo "MUSIC_RENDER ok songs=${#songs[@]} kb=$(du -ck ../hh_*.ogg | tail -1 | cut -f1)"
+kb=$(du -ck ../hh_*.ogg | tail -1 | cut -f1)
+echo "MUSIC_RENDER ok songs=$n kb=$kb"

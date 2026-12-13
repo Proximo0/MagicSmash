@@ -378,7 +378,9 @@ built.
 - **Client**: `field/field_grave.gd` (`FieldGrave`) draws the stone with her name and its countdown, other heroes'
   stones plain; the HUD has its box beside the corner map and the HOLD prompt; the corner map and the field map
   mark it; the fall's screen says what she dropped, where it lies and how long she has; FLEE asks twice and says
-  what it costs; the town's gate panel and the outing panel count it down. `--fake=grave` shows it without a fall.
+  what it costs (the settings' button, and QUIT GAME in a field, which is the same death); the gate's question
+  says a stone of hers stays behind, and beside her own stone the interact key takes it back before it answers the
+  gate; the town's gate panel and the outing panel count it down. `--fake=grave` shows it without a fall.
 - **Tests**: core `tests/graves.rs` (13), store `tests/graves.rs` (7), server host tests, gateway `world/grave.rs`
   (4 through `apply`, with a real store) and `tests/world.rs`
   `a_hero_who_flees_leaves_all_she_carries_at_a_gravestone_and_takes_it_back_by_walking_to_it` (a hero played by

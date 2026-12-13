@@ -42,7 +42,8 @@ func paint() -> void:
 	var c0 := Vector2(UiKit.W / 2.0, 132)
 	draw_arc(c0 + Vector2(0, 50), 70.0, 0.0, TAU, 48, Color(UiKit.GOLD_DIM, 0.7), 1.0)
 	draw_arc(c0 + Vector2(0, 50), 54.0, 0.0, TAU, 48, Color(UiKit.GOLD_DIM, 0.4), 1.0)
-	UiArt.draw_hero(self, cls, race, c0, 120.0, GameNames.look_of(palette, mark))
+	# Her feet on the plinth's middle line, whatever her class and race.
+	UiArt.draw_hero(self, cls, race, c0 + Vector2(0, -18), 136.0, GameNames.look_of(palette, mark))
 	UiKit.text(self, Vector2(UiKit.W / 2.0, 200), "%s %s" % [GameNames.RACES[race], GameNames.CLASSES[cls]], 16, UiKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	# Her look.
 	button("pal:-1", Rect2(300, 232, 28, 26), "<", true, false, 14)

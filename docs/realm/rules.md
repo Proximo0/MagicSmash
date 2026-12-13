@@ -432,7 +432,7 @@ the gateway puts the three levels on the field sheet (`Sheet::gather`, `STATE_VE
   time. Its clock runs wherever she is (in town, in another field, offline); she takes it back only in the field
   it stands in, in any copy of it. No stone is raised in a vault or a duel.
 - **Fleeing** ("fleeing should make you lose all items/xp and die"). Leaving a field any way but the gate or a
-  waystone (FLEE in the menu, a closed window, a lost connection) is dying where she stood: a gravestone there
+  waystone (FLEE in the settings, QUIT GAME, a closed window, a lost connection) is dying where she stood: a gravestone there
   with all she carried, and nothing banked. A hero the server itself sends home (a stop, a kick, a closing vault) is
   banked whole. A hero who leaves a vault or a duel before its end loses what that run gave her (its haul and XP)
   and keeps her bag: no stone can stand there.

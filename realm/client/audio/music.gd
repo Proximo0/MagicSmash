@@ -1,6 +1,7 @@
 class_name Music
 extends Node
-## The soundtrack (audio/music/hh_*.ogg, made by audio/music/src/render.sh with chipforge): one autoload
+## The soundtrack (audio/music/hh_*.ogg: pieces written for the game and played from recordings of real instruments
+## by audio/music/src/render.sh; every source and its licence is in audio/music/LICENCES.md): one autoload
 ## ("MusicBus") with two players that crossfade between the looping tracks (title, town, a field's own, boss) and a third
 ## for the stings (the hero's death). `Music.play("town")` from anywhere; asking for the track that already plays
 ## does nothing. Its volume is the settings screen's MUSIC bar (ShellSettings.music), under the master volume. At
@@ -21,8 +22,9 @@ const AMBIENCES: Array[String] = ["road", "wood", "marsh", "peaks", "tower", "ed
 const AMB_DB: float = -9.0
 const AMB_FADE_S: float = 2.0
 const FADE_S: float = 1.5
-const TRACK_DB: float = -7.0
-const STING_DB: float = -4.0
+## The files are mastered to -16 LUFS (the boss track -15) with their peaks under -1.5 dBFS.
+const TRACK_DB: float = -4.0
+const STING_DB: float = -1.0
 const DUCK_DB: float = -12.0
 const DUCK_FADE_S: float = 0.5
 const QUIET: float = 0.001

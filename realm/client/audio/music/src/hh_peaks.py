@@ -1,54 +1,59 @@
-"""hh_peaks -- THE HERMIT'S PEAKS, a field. Cold, high and wide. D minor, 112 bpm, 32 bars (69 s), loops whole.
+"""THE HERMIT'S PEAKS (field 3): one recorder on a mountain, B minor, 63 to the minute.
 
-  bars  1-8   bells ring the hearth motif's first notes over shivering string eighths and a ride
-  bars  9-16  the bells toll the whole motif, the brass answers far below
-  bars 17-24  a climb: strings and choir up through Bb, C and F, timpani roll
-  bars 25-32  bells and brass together, the answer left open for the loop
+An alto recorder plays alone and the far wall of the valley answers two beats later: the echo is its second
+voice, and the air is written so the two agree. A harp sets one chord under each bar, a bass viol holds B, and
+notes of a bowed psaltery hang above like ice. In the middle the recorder stops; the harp walks the old falling
+bass B A G F sharp with the psaltery a twelfth above every step, hollow as early organum. The air returns and
+ends open on F sharp, the fifth, so the loop falls back to B.
 """
-from hh_common import *  # noqa: F403
+from hh_common import Score, main
 
-A = ["Dm", "F", "C", "Dm", "Dm", "F", "Gm", "A"]
-B = MOTIF_H + ["Dm", "F"] + ANSWER_H + ["Gm", "A"]
-C = ["Bb", "C", "F", "Dm", "Bb", "C", "Eb", "A"]
-B2 = MOTIF_H + ["Dm", "F"] + ANSWER_OPEN_H + ["Gm", "A"]
+s = Score("hh_peaks", bpm=63, meter=4, bars=28, seed=6613, key=11)
+s.hall(rt=(3.6, 3.0, 1.5), predelay=0.035, early=0.25)
+s.dark = 6000.0
 
-song = Song("hh_peaks", bpm=112, bars=32, reverb_seconds=3.2, reverb_damp=0.35)
-rows = lay_harmony(song, A + B + C + B2)
-for bar, label in ((0, "cold"), (8, "toll"), (16, "climb"), (24, "summit")):
-    song.section(bar, label)
+rec = s.track("recorder_alto", gain=-1.0, pan=-0.1, width=0.4, send=0.24, jitter=0.02, late=0.01, gap=0.03, vib=5.0,
+              echo=(2.0 * 60.0 / 63.0, 0.3, 2400.0))
+harp = s.track("harp", gain=-8.0, pan=0.2, width=0.6, send=0.2, jitter=0.014, strum=0.055)
+viol = s.track("viol", gain=-8.0, pan=0.05, width=0.35, send=0.22, jitter=0.02, highpass=36.0)
+ice = s.track("psaltery_bow", gain=-7.0, pan=-0.38, width=0.5, send=0.32, jitter=0.03, late=0.02, vib=3.0)
+cel = s.track("cellos", gain=-13.0, pan=0.3, width=0.9, send=0.3, jitter=0.03)
 
-bell_t = song.track("bell", bell(), vol=-11, pan=0.25, reverb=0.55, delay=0.25)
-strings_t = song.track("strings", strings(cutoff=2600, a=0.02, r=0.2), vol=-15, pan=-0.2, reverb=0.4)
-pad_t = song.track("pad", strings(cutoff=1400, a=0.6, r=1.2), vol=-15, reverb=0.45)
-brass_t = song.track("brass", brass(), vol=-12, reverb=0.35)
-choir_t = song.track("choir", choir("ah"), vol=-18, reverb=0.5)
-low_t = song.track("low", bass_pulse(), vol=-13, reverb=0.05, hp=35)
-drums = song.drums("drums", vol=-10, reverb=0.4)
+for end in (4, 8, 12, 16, 20, 24):
+    s.rit(s.bar(end, 2.0), s.bar(end + 1), 0.92)
+s.rit(s.bar(28), s.bar(29), 0.85)
 
-for beat, beats, sym in rows:
-    tones = chord_tones(sym, 4)
-    for k in range(int(beats * 2)):
-        strings_t.note(beat + k * 0.5, tones[k % len(tones)], 0.4, 0.45 if k % 2 else 0.6)
-pad_chords(pad_t, rows, octave=3, vel=0.45)
-march_bass(low_t, rows, step=1.0, jump=(2,), vel=0.6)
-for bar in range(0, 6, 2):
-    bell_t.seq(bar, "A5:2 D6:2 -:4 | -:8", unit=0.5, vel=0.55)
-bell_t.seq(8, MOTIF, unit=0.5, vel=0.7, transpose=12)
-brass_t.seq(10, "D3:8 | A2:8", unit=0.5, vel=0.7)
-bell_t.seq(12, ANSWER, unit=0.5, vel=0.7, transpose=12)
-brass_t.seq(14, "G2:8 | A2:8", unit=0.5, vel=0.7)
-pad_chords(choir_t, [r for r in rows if 64 <= r[0]], octave=4, vel=0.45)
-bell_t.seq(24, MOTIF, unit=0.5, vel=0.75, transpose=12)
-brass_t.seq(24, MOTIF, unit=0.5, vel=0.75, transpose=-12)
-bell_t.seq(28, ANSWER_OPEN, unit=0.5, vel=0.75, transpose=12)
-brass_t.seq(28, ANSWER_OPEN, unit=0.5, vel=0.75, transpose=-12)
-drums.pat(0, {"ride": "x...x...x...x...", "kick": "x.........x....."}, bars=16)
-drums.pat(16, {"ride": "x.x.x.x.x.x.x.x.", "kick": "x.....x...x.....", "timp": "............x.x."}, bars=8)
-drums.pat(24, {"ride": "x.x.x.x.x.x.x.x.", "kick": "x.....x...x.....", "snare": "....x.......x..."}, bars=8)
-for bar in (0, 8, 16, 24):
-    drums.hit(bar * 4, "crash", 0.45)
-drums.fill(23, "timp timp timp_hi timp_hi timp timp timp_lo timp_lo", at=2.0)
-song.loop(0)
+# The air. Each phrase leaves room for the valley to answer.
+rec.play("mp r:2 f#5:1~ b5:1 | a5:2~ f#5:1 e5:1 | f#5:4, | r:4 | "
+         "r:2 f#5:1~ b5:1 | a5:1~ b5:1~ d6:2 | b5:2~ c#6:1 a5:1 | b5:3, r:1", at=s.bar(1))
+rec.play("mf d6:2~ b5:1 a5:1 | b5:2~ g5:1 f#5:1 | e5:2~ f#5:1 a5:1 | f#5:4, | "
+         "mp e5:2~ g5:1 f#5:1 | d5:2~ e5:1 f#5:1 | e5:3 c#5:1 | b4:4", at=s.bar(9))
+rec.play("mp r:2 f#5:1~ b5:1 | a5:2~ f#5:1 e5:1 | d5:1~ e5:1~ f#5:2~ | f#5:2, r:2 | "
+         "mf b5:2~ a5:1 f#5:1 | > e5:2~ d5:1 e5:1 | p f#5:4_ | r:4", at=s.bar(21))
+
+# The harp: a chord a bar, sometimes a second touch.
+BM, A, D, G, EM = "[b2,f#3,b3,d4]", "[a2,e3,a3,c#4]", "[d3,a3,d4,f#4]", "[g2,d3,g3,b3]", "[e2,b2,e3,g3]"
+harp.play("p %s:4 | %s:4 | %s:2 f#3:1 b3:1 | %s:4 | %s:4 | %s:4 | %s:4 | %s:2 f#3:1 d4:1" % (BM, A, BM, BM, BM, D, A, BM), at=s.bar(1))
+harp.play("mp %s:4 | %s:4 | %s:4 | %s:4 | p %s:4 | %s:4 | [f#2,c#3,e3,a3]:4 | %s:4" % (D, G, A, BM, EM, BM, BM), at=s.bar(9))
+harp.play("mp b2:1 f#3:1 b3:1 d4:1 | a2:1 e3:1 a3:1 c#4:1 | g2:1 d3:1 g3:1 b3:1 | f#2:1 c#3:1 f#3:1 a3:1", at=s.bar(17))
+harp.play("p %s:4 | %s:4 | %s:2 f#3:1 b3:1 | %s:4 | %s:4 | %s:4 | [f#2,c#3,f#3]:4 | f#2:2 c#3:2" % (BM, A, BM, BM, BM, EM), at=s.bar(21))
+
+# The ground.
+viol.hold_note(s.bar(1), "b1", 32, "p")
+viol.play("p d2:4_ g1:4_ a1:4_ b1:4_ e2:4_ b1:4_ f#1:4_ b1:4_ b1:4_ a1:4_ g1:4_ f#1:4", at=s.bar(9), shape="swell")
+viol.hold_note(s.bar(21), "b1", 16, "p")
+viol.play("p b1:4_ e2:4_ f#1:8", at=s.bar(25), shape="swell")
+
+# Ice: single high notes in the recorder's silences, and the line of the middle.
+ice.play("pp f#6:4", at=s.bar(4), shape="swell")
+ice.play("pp f#6:4", at=s.bar(12), shape="swell")
+ice.play("p f#6:4_ | e6:4_ | d6:4_ | c#6:4", at=s.bar(17), shape="swell")
+ice.play("pp b5:4", at=s.bar(24), shape="swell")
+ice.play("pp c#6:8", at=s.bar(27), shape="swell")
+
+# Low strings under the middle and the end.
+cel.play("pp [b2,f#3]:4_ | [a2,e3]:4_ | [g2,d3]:4_ | [f#2,c#3]:4", at=s.bar(17), shape="swell")
+cel.play("pp [b2,f#3]:4_ | [b2,e3]:4_ | [c#3,f#3]:8", at=s.bar(25), shape="swell")
 
 if __name__ == "__main__":
-    render_main(song)
+    main(s)

@@ -68,6 +68,11 @@ var near_stone: int = -1
 ## Where the hero stands (px), for the cursed chests' words.
 var hero_at: Vector2 = Vector2.ZERO
 var rite_held: bool = false
+## The gate's guard (RealmClient._gate_guard): a step south is held back at the gate, whether her yes can be taken
+## yet, and whether it has been given.
+var gate_asking: bool = false
+var gate_ready: bool = false
+var gate_yes: bool = false
 ## The field she is going into (-1 not known), for the way in; when she last fell (s, -1 never), what it cost and
 ## where she wakes (the waystone she banked at, 7 none): see FieldScreens.
 var entering_field: int = -1
@@ -81,8 +86,10 @@ var me: int = -1
 var bounties: Dictionary = {}
 ## Where the offered cards were drawn this frame (Rect2 each), for clicks.
 var card_rects: Array[Rect2] = []
-## Where this frame's notice is drawn (no size: none), so the gravestone's box gives way to its words.
+## Where this frame's notice and the gate's question are drawn (no size: none), so the gravestone's box gives way
+## to their words.
 var _notice_box: Rect2 = Rect2()
+var _gate_box: Rect2 = Rect2()
 
 
 func _ready() -> void:
@@ -159,6 +166,7 @@ static func clock(ticks: int) -> String:
 func _draw() -> void:
 	card_rects.clear()
 	_notice_box = Rect2()
+	_gate_box = Rect2()
 	if show_debug and not debug_text.is_empty():
 		var lines: PackedStringArray = debug_text.split("\n")
 		var dw: float = 0.0
@@ -198,6 +206,7 @@ func _draw() -> void:
 	_draw_bounties()
 	_draw_offer()
 	_draw_banking()
+	_draw_gate()
 	_draw_chest()
 	_draw_node()
 	_draw_rite()
@@ -374,6 +383,47 @@ func _draw_banking() -> void:
 		_ctxt(W / 2.0, y + 14, rite, MARK_RED if not marked() else DIM)
 
 
+## The gate's question: she pushed south at the gate, and leaving takes a yes. The gate keeps all she carries, but
+## a gravestone of hers in this field stays where it is on its clock (rules 7): a third line says so. Beside her
+## own stone the gate does not ask: the interact key takes back what she left first (RealmClient.confirm_leave),
+## and the stone's own line stands here.
+func _draw_gate() -> void:
+	if not (gate_asking or gate_yes) or not bool(hero["alive"]) or int(hero["hold"]) > 0:
+		return
+	var g: Dictionary = FieldGrave.mine(hero, int(world.get("field", -1)))
+	if FieldGrave.near(g, hero_at):
+		return
+	var lines: PackedStringArray = gate_lines(gate_yes, gate_ready, g, _key("interact"))
+	# Under her, where the banking prompt stands; over her while cards are on offer there (a third line a row higher).
+	var y: float = H / 2.0 + 16.0
+	for o in hero.get("offer", PackedInt32Array()):
+		if o > 0:
+			y = 92.0 - (lines.size() - 2) * LINE
+	var bw: float = 14.0
+	for l in lines:
+		bw = maxf(bw, _width(l) + 14.0)
+	_gate_box = Rect2(roundf(W / 2.0 - bw / 2.0), y - 4, roundf(bw), 4 + lines.size() * LINE)
+	_box(_gate_box)
+	_ctxt(W / 2.0, y, lines[0], Color(1.0, 0.85, 0.3))
+	_ctxt(W / 2.0, y + LINE, lines[1], TEXT if gate_ready or gate_yes else DIM)
+	if lines.size() > 2:
+		_ctxt(W / 2.0, y + 2 * LINE, lines[2], FieldGrave.LATE if float(g["secs"]) < FieldGrave.LATE_S else FieldGrave.PALE)
+
+
+## The gate's question in words: what she is asked, then what the interact key (`key`) does or why it does nothing
+## yet (after her yes: that the gate is open), and a third line while her own gravestone (`g`, FieldGrave.mine)
+## stands in this field: the gate keeps what she carries, the stone stays behind with the time it has left.
+static func gate_lines(yes: bool, ready: bool, g: Dictionary, key: String) -> PackedStringArray:
+	var out := PackedStringArray(["LEAVE THE FIELD BY THE GATE?", "PRESS %s  LEAVE, THE WHOLE HAUL KEPT" % key])
+	if yes:
+		out = PackedStringArray(["THE GATE IS OPEN", "WALK SOUTH THROUGH IT"])
+	elif not ready:
+		out[1] = "YOU HAVE ONLY JUST COME THROUGH: STEP AWAY FIRST"
+	if not g.is_empty() and bool(g["here"]):
+		out.append("YOUR GRAVESTONE STAYS HERE: %s LEFT" % FieldGrave.clock(float(g["secs"])))
+	return out
+
+
 ## Is she carrying the BLOOD MARK?
 func marked() -> bool:
 	return bool(hero.get("marked", false))
@@ -435,10 +485,11 @@ func _draw_grave() -> void:
 		var names: PackedStringArray = (GameNames.FIELDS[f] if f >= 0 and f < GameNames.FIELDS.size() else "AWAY").split(" ")
 		where = names[names.size() - 1]
 	# Beside the corner map, under the line the rite's banner takes. A notice that reaches it is read first, and so
-	# are the big words of a fall (which say the same) or of being struck down.
+	# are the gate's question (which says the same of a stone here), the big words of a fall (which say the same)
+	# or of being struck down.
 	var up: bool = bool(hero["alive"]) and int(hero["downed"]) <= 0
 	var falling: bool = fallen_at >= 0.0 and FieldScreens.fall_alpha(Time.get_ticks_msec() / 1000.0 - fallen_at) > 0.0
-	if up and not falling and not _notice_box.intersects(GRAVE_BOX):
+	if up and not falling and not _notice_box.intersects(GRAVE_BOX) and not _gate_box.intersects(GRAVE_BOX):
 		_box(GRAVE_BOX)
 		FieldGrave.stone(self, GRAVE_BOX.position + Vector2(13, 27), true, Time.get_ticks_msec() / 1000.0)
 		var mid: float = GRAVE_BOX.position.x + 26.0 + (GRAVE_BOX.size.x - 28.0) / 2.0

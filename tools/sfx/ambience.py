@@ -26,6 +26,7 @@ SEED = 1337
 SECS = 24.0
 FOLD = 3.0
 RMS = 0.09
+LEVEL = {"town": 0.6}  # a bed that sits lower than the rest (the hearth is in the room with you all the time)
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "realm", "client", "audio", "ambience")
 
 
@@ -105,12 +106,16 @@ def clink(rng):
 
 
 def crackle(rng, secs, rate, size=1.0):
-    """Ember pops: short clicks at random."""
+    """Ember pops heard from across the room: `rate` a second, most of them faint, each a short dull tick that
+    dies away (band 400 to 2600 Hz). Not a hiss of raw clicks: that was harsh and it was the whole bed."""
     out = np.zeros(int(secs * SR))
-    for t in times(rng, secs, 1.0 / rate, 0.0):
-        n = int(rng.uniform(0.002, 0.008) * SR)
-        out[int(t * SR):int(t * SR) + n] += rng.uniform(-1, 1, len(out[int(t * SR):int(t * SR) + n])) * rng.uniform(0.2, 1.0) * size
-    return biquad(out, "hp", 1500, 0.7)
+    for t in times(rng, secs, 1.0 / rate, 0.05):
+        seg = out[int(t * SR):int(t * SR) + int(rng.uniform(0.008, 0.03) * SR)]
+        k = len(seg)
+        if k < 16:
+            continue
+        seg += rng.uniform(-1, 1, k) * np.exp(-np.arange(k) / (k * rng.uniform(0.12, 0.3))) * rng.uniform(0.2, 1.0) ** 2 * size
+    return biquad(biquad(biquad(out, "hp", 400, 0.7), "lp", 2600, 0.7), "lp", 2600, 0.7)
 
 
 def hammer(rng):
@@ -133,7 +138,7 @@ def road(rng, n):
     bed = shaped(rng, n, 80, 1800, -1.5) * wander(rng, n, 0.05, 0.6) * 0.35
     crick = osc(4400 + np.zeros(int(n * SR))) * (0.5 + 0.5 * np.sign(np.sin(2 * np.pi * 15 * tt(n)))) * wander(rng, n, 0.2, 0.9) * 0.04
     bed += crick
-    lay(bed, rng, n, 11.0, bell, 0.12)
+    bed += at(bell(rng) * 0.06, rng.uniform(4.0, n - 8.0), len(bed))  # one far bell a loop, faint
     lay(bed, rng, n, 9.0, caw, 0.08, 0.3, 0.6)
     return bed
 
@@ -174,12 +179,14 @@ def tower(rng, n):
 def edge(rng, n):
     bed = shaped(rng, n, 120, 2200, -1.0) * wander(rng, n, 0.06, 0.7) * 0.3
     bed += shaped(rng, n, 25, 90, -1.0) * lfo(n, 1 / 6.0, 1.0, 0.6) * 0.3
-    bed += crackle(rng, n, 9.0, 0.5)
+    bed += crackle(rng, n, 1.5, 0.2)
     return bed
 
 
 def town(rng, n):
-    bed = crackle(rng, n, 14.0, 0.45) + shaped(rng, n, 60, 400, -1.0) * 0.12
+    # The hearth: a low glow that breathes, with a pop now and then.
+    bed = shaped(rng, n, 70, 700, -2.0) * wander(rng, n, 0.7, 0.45) * 0.1 + crackle(rng, n, 2.5, 0.22)
+    bed += shaped(rng, n, 60, 400, -1.0) * 0.12
     murmur = shaped(rng, n, 250, 900, -0.5) * wander(rng, n, 0.6, 0.9) * wander(rng, n, 0.05, 0.6) * 0.08
     bed += murmur
     lay(bed, rng, n, 5.0, hammer, 0.12, 0.4, 0.8)
@@ -199,7 +206,7 @@ def render(name, seed=SEED):
     # The part past the end fades out over the start while the start fades in: the loop has no seam.
     out[:tail] = out[:tail] * np.sqrt(fade) + x[head:head + tail] * np.sqrt(1 - fade)
     # Even loudness across beds (RMS), with a soft ceiling for the pops and hammer strikes.
-    out = out * (RMS / (np.sqrt((out ** 2).mean()) + 1e-9))
+    out = out * (RMS * LEVEL.get(name, 1.0) / (np.sqrt((out ** 2).mean()) + 1e-9))
     return np.tanh(out / 0.8) * 0.8
 
 

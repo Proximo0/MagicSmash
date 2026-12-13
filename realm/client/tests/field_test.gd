@@ -29,6 +29,14 @@ func _check(cond: bool, what: String) -> void:
 		_problems.append(what)
 
 
+## Stands in for the field client behind the settings panel: counts the times FLEE went through.
+class FleeProbe extends Node:
+	var fled: int = 0
+
+	func flee() -> void:
+		fled += 1
+
+
 func _props() -> void:
 	var sites := PackedFloat32Array()
 	for i in 15:
@@ -426,7 +434,8 @@ func _hud() -> void:
 
 
 ## The gravestone (rules 7): her own from the hero view, what the fall's screen and the HUD say of it, the corner
-## map's mark held at its edge, the field menu's FLEE asking twice.
+## map's mark held at its edge, the settings' FLEE (and QUIT GAME in a field) asking twice, the gate's question
+## while a stone stands, the field map's countdown.
 func _grave() -> void:
 	_check(FieldGrave.mine({}, 0).is_empty() and FieldGrave.mine({"grave_left": 0, "grave_field": 0}, 0).is_empty(), "no stone stands until one is raised")
 	var view := {"grave_left": 20 * 845, "grave_field": 2, "grave_x": 4440.0, "grave_y": 3560.0, "grave_coin": 312, "grave_xp": 1240, "grave_hold": 10}
@@ -465,24 +474,82 @@ func _grave() -> void:
 	# Her gravestone taken back or lost, as the HUD tells it.
 	_check(RealmClient.grave_said(RealmClient.GRAVE_TAKEN, 312, 1240) == "YOU TOOK BACK 312 COIN, 1,240 XP AND YOUR BAG", "taking it back is told")
 	_check(RealmClient.grave_said(RealmClient.GRAVE_LOST, 40, 0) == "YOUR GRAVESTONE CRUMBLED. LOST FOR GOOD: 40 COIN AND YOUR BAG", "a lost stone is told")
-	# The field menu: FLEE asks twice and says what it costs; another row disarms it.
-	var menu := FieldMenu.new()
-	menu.open = true
-	menu.row = FieldMenu.rows().size() - 1
-	_check(menu.key(KEY_ENTER) == FieldMenu.NONE and menu.armed, "the first Enter on FLEE only arms it")
-	menu.key(KEY_UP)
-	_check(not menu.armed, "choosing another row disarms FLEE")
-	menu.key(KEY_DOWN)
-	_check(menu.key(KEY_ENTER) == FieldMenu.NONE and menu.key(KEY_ENTER) == FieldMenu.FLEE and not menu.open, "the second Enter flees")
-	_check(menu.flee_words()[0] == "FLEE: DIE HERE, DROP ALL" and menu.flee_words()[1] == "YOUR GRAVE KEEPS IT 15 MINUTES", "FLEE says what it costs in a field")
-	var fits: bool = FieldMenu.text_width("PRESS AGAIN TO FLEE") <= FieldMenu.ROW_TEXT_W
+	# FLEE in the settings (one panel in town and field): in a field it says what it costs and asks twice; moving
+	# off it or pressing anything else takes the question back.
+	var sp := SettingsPanel.new()
+	sp.opened()
+	var tab0: int = SettingsPanel.last_tab
+	var probe := FleeProbe.new()
+	sp.field = probe
+	_check(sp.asks_twice("flee") and sp.asks_twice("quit") and not sp.asks_twice("resume") and not sp.asks_twice("heroes"), "in a field FLEE and QUIT GAME ask twice")
+	sp.press_body("flee")
+	_check(sp.armed == "flee" and probe.fled == 0, "the first press on FLEE only arms it")
+	sp.on_hover("resume", Vector2.ZERO)
+	_check(sp.armed.is_empty(), "moving off FLEE takes the question back")
+	sp.press_body("flee")
+	sp.press_body("tab:%d" % SettingsPanel.TAB_SOUND)
+	_check(sp.armed.is_empty() and sp.tab == SettingsPanel.TAB_SOUND and probe.fled == 0, "so does pressing anything else")
+	sp.press_body("flee")
+	sp.on_hover("flee", Vector2.ZERO)
+	sp.press_body("flee")
+	_check(probe.fled == 1 and sp.armed.is_empty(), "the second press flees")
+	_check(sp.flee_label() == "FLEE: DIE HERE, DROP ALL" and sp.cost_of("flee") == PackedStringArray(["FLEEING IS DYING WHERE YOU STAND: ALL YOU CARRY STAYS AT YOUR GRAVESTONE HERE.",
+		"TAKE IT BACK WITHIN 15 MINUTES, OR IT IS GONE.   THE GATE AND A WAYSTONE KEEP IT ALL."]), "FLEE says what it costs in a field: %s" % sp.cost_of("flee"))
+	sp.hover_id = ""
+	_check(sp.cost_lines().is_empty() and sp.cost_of("resume").is_empty(), "no button picked: the line over the buttons is the grey one")
+	sp.pick("flee")
+	_check(sp.cost_lines() == sp.cost_of("flee"), "picked by the pointer or the keys, FLEE's cost is over the buttons")
+	# Quitting from a field is fleeing (a lost connection): QUIT GAME says so and asks twice there.
+	sp.press_body("quit")
+	_check(sp.armed == "quit" and sp.cost_lines() == sp.cost_of("quit") and sp.cost_of("quit")[0] == "QUITTING HERE IS FLEEING: YOU DIE WHERE YOU STAND, AND ALL YOU CARRY STAYS AT YOUR GRAVESTONE."
+		and sp.cost_of("quit")[1] == sp.cost_of("flee")[1], "the first press on QUIT GAME in a field only arms it, and says it is fleeing: %s" % sp.cost_of("quit"))
+	sp.on_hover("", Vector2.ZERO)
+	_check(sp.armed.is_empty(), "moving off QUIT GAME takes the question back")
+	# Every word fits: the labels their buttons, the lines the panel (PanelBase.paint insets its body by 14 px a side).
+	var room: float = sp.frame_rect.size.x - 28.0
+	var fits: bool = UiKit.text_width("PRESS AGAIN TO FLEE", 12) <= SettingsPanel.FLEE_W - 12.0 and UiKit.text_width("PRESS AGAIN: QUIT", 14) <= SettingsPanel.QUIT_W - 12.0
 	for stones: bool in [true, false]:
-		menu.stones = stones
-		fits = fits and FieldMenu.text_width(menu.flee_words()[0]) <= FieldMenu.ROW_TEXT_W and FieldMenu.text_width(menu.flee_words()[1]) <= FieldMenu.FOOT_W
-	_check(fits, "FLEE's words fit the menu's box")
-	menu.stones = false
-	_check(menu.flee_words()[0] == "FLEE: LOSE THIS RUN'S HAUL", "and in a vault, where no stone is raised")
-	menu.free()
+		sp.stones = stones
+		fits = fits and UiKit.text_width(sp.flee_label(), 12) <= SettingsPanel.FLEE_W - 12.0
+		for id: String in ["flee", "quit"]:
+			for line in sp.cost_of(id):
+				fits = fits and UiKit.text_width(line, 11) <= room
+	_check(fits and UiKit.text_width(sp.grey_line(), 11) <= room, "FLEE's and QUIT GAME's words fit their buttons and the panel")
+	sp.stones = false
+	_check(sp.flee_label() == "FLEE: LOSE THIS RUN'S HAUL" and sp.cost_of("flee") == PackedStringArray(["NOTHING IS BANKED WHEN YOU FLEE: WHAT THIS RUN BROUGHT IS LOST.   YOUR BAG IS NOT TOUCHED."])
+		and sp.cost_of("quit").size() == 1, "and in a vault, where no stone is raised: %s" % sp.cost_of("flee"))
+	# Outside a field FLEE is grey and QUIT GAME quits at once: neither asks, neither costs.
+	sp.field = null
+	sp.stones = true
+	_check(not sp.asks_twice("flee") and not sp.asks_twice("quit") and sp.cost_of("flee").is_empty() and sp.cost_of("quit").is_empty(), "outside a field nothing asks twice")
+	sp.press_body("flee")
+	_check(sp.armed.is_empty() and probe.fled == 1, "a grey FLEE does nothing")
+	SettingsPanel.last_tab = tab0
+	probe.free()
+	sp.free()
+	# The gate's question: the gate keeps what she carries, but a stone of hers in this field stays behind on its clock.
+	_check(FieldHud.gate_lines(false, true, {}, "F") == PackedStringArray(["LEAVE THE FIELD BY THE GATE?", "PRESS F  LEAVE, THE WHOLE HAUL KEPT"]), "no stone: the gate asks in two lines")
+	var gl: PackedStringArray = FieldHud.gate_lines(false, true, g, "F")
+	_check(gl.size() == 3 and gl[1] == "PRESS F  LEAVE, THE WHOLE HAUL KEPT" and gl[2] == "YOUR GRAVESTONE STAYS HERE: 14:05 LEFT", "her stone in this field: the gate says it stays, and for how long: %s" % gl)
+	_check(FieldHud.gate_lines(false, true, FieldGrave.mine(view, 0), "F").size() == 2, "a stone in another field is not this gate's to tell")
+	_check(FieldHud.gate_lines(true, true, g, "F") == PackedStringArray(["THE GATE IS OPEN", "WALK SOUTH THROUGH IT", "YOUR GRAVESTONE STAYS HERE: 14:05 LEFT"]), "after her yes the stone's line stays")
+	_check(FieldHud.gate_lines(false, false, g, "F")[1] == "YOU HAVE ONLY JUST COME THROUGH: STEP AWAY FIRST", "too soon is still said first")
+	var ghud := FieldHud.new()
+	for ready: bool in [true, false]:
+		for line in FieldHud.gate_lines(false, ready, g, "F"):
+			_check(ghud._width(line) <= FieldHud.W - 30.0, "a line of the gate's question fits the screen: %s" % line)
+	ghud.free()
+	# The field map zooms and slides, and cuts its marks at its square's edge: her stone's countdown stays inside.
+	var gmap := FieldMap.new()
+	gmap.grave = g
+	var cw: float = FieldMap._width(FieldGrave.clock(845.0))
+	var corner: Vector2 = gmap.at(Vector2.ZERO)
+	_check(gmap.shows_grave() and gmap.clock_at(Vector2(200, 100), cw) == Vector2(206, 95), "her stone's countdown stands right of its mark, a little over it")
+	_check(is_equal_approx(gmap.clock_at(Vector2(corner.x + FieldMap.SIDE - 8.0, 100), cw).x + cw, corner.x + FieldMap.SIDE - 14.0), "left of it where the square's edge would cut it")
+	_check(gmap.clock_at(Vector2(200, corner.y + 1.0), cw).y == corner.y and gmap.clock_at(Vector2(200, corner.y + FieldMap.SIDE), cw).y == corner.y + FieldMap.SIDE - FieldMap.KEY_PITCH, "and never over the square's top or bottom")
+	gmap.grave = FieldGrave.mine(view, 0)
+	_check(not gmap.shows_grave(), "a stone in another field is not on this field's map")
+	gmap.free()
 	# The gateway's word of her stone (WorldWire K_GRAVE), as the shell's panels say it.
 	var b := StreamPeerBuffer.new()
 	b.big_endian = false
@@ -525,7 +592,97 @@ func _input() -> void:
 	_check(ShellSettings.key("map") == KEY_M, "the field map has its own rebindable key")
 	var fm := FieldMap.new()
 	_check(not fm.visible and fm.at(Vector2.ZERO) == Vector2(122, 17) and fm.at(Vector2(16384, 16384)).is_equal_approx(Vector2(358, 253)), "the field map fits the field in its square")
+	# The map's zoom and slide (12 Dec 2026): the wheel closes on the point under it, a drag slides, never past the edge.
+	fm.hero_at = Vector2(6000, 12000)
+	fm.zoom_by(-1)
+	_check(is_equal_approx(fm.zoom, 2.0) and fm.follows and fm.at(fm.hero_at).is_equal_approx(Vector2(240, 135)), "one step in, the map closes on her: %s" % fm.at(fm.hero_at))
+	fm.zoom_by(-1, Vector2(300, 60))
+	var under: Vector2 = fm.field_at(Vector2(300, 60))
+	fm.zoom_by(-1, Vector2(300, 60))
+	_check(is_equal_approx(fm.zoom, 8.0) and not fm.follows and fm.field_at(Vector2(300, 60)).distance_to(under) < 1.0, "the wheel keeps the point under the pointer: %s %s" % [under, fm.field_at(Vector2(300, 60))])
+	fm.zoom_by(-1)
+	_check(is_equal_approx(fm.zoom, 8.0), "the map's closest zoom is 8")
+	var c0: Vector2 = fm.centre
+	fm.pan_px(Vector2(-10, 0))
+	_check(is_equal_approx(fm.centre.x, c0.x - 10.0 / (FieldMap.SIDE * 8.0) * FieldMap.FIELD_PX) and is_equal_approx(fm.centre.y, c0.y), "a drag slides the map")
+	fm.pan_px(Vector2(-100000, 100000))
+	_check(fm.centre.is_equal_approx(Vector2(1024, 16384 - 1024)), "the map never slides past the field's edge: %s" % fm.centre)
+	fm.reset_view()
+	_check(is_equal_approx(fm.zoom, 1.0) and fm.follows and fm.at(Vector2.ZERO) == Vector2(122, 17), "a right click shows the whole field again")
+	fm.pan_px(Vector2(40, 40))
+	_check(fm.at(Vector2.ZERO) == Vector2(122, 17), "the whole field does not slide")
 	fm.free()
+	# The field's zooms: the wheel and + - step through them, two further out than the 1 2 3 keys go.
+	_check(ShellSettings.ZOOMS.size() == ShellSettings.ZOOM_NAMES.size() and ShellSettings.ZOOMS.max() > RealmClient.KEY_ZOOMS.max(), "there is a zoom further out than the keys'")
+	_check(ShellSettings.zoom_step(4, 1) == 6 and ShellSettings.zoom_step(8, 1) == 8 and ShellSettings.zoom_step(1, -1) == 1 and ShellSettings.zoom_step(2, -1) == 1, "zoom steps stay inside the list")
+	_check(ShellSettings.nearest_zoom(5) == 4 and ShellSettings.nearest_zoom(32) == 8 and ShellSettings.nearest_zoom(0) == 1, "a saved zoom is one of the list")
+	# The gate's guard (the double load of 12 Dec 2026): a step south at the gate needs her yes.
+	_check(RealmClient.gate_move(3, true, false) == 0 and RealmClient.gate_move(2, true, false) == 1 and RealmClient.gate_move(4, true, false) == 5, "a step south at the gate is held back (she still slides east and west)")
+	_check(RealmClient.gate_move(7, true, false) == 7 and RealmClient.gate_move(1, true, false) == 1 and RealmClient.gate_move(3, false, false) == 3 and RealmClient.gate_move(3, true, true) == 3, "north, east, away from the gate and after her yes nothing is held back")
+	_check(RealmClient.GATE_GUARD_PX >= 48.0 * 2.0, "the ring is wider than the core's 48 px gate")
+	var rc := RealmClient.new()
+	_check(rc._gate_guard(3, 0.0) == 0 and not rc._gate_asking, "before she appears no step south goes out")
+	rc._world_info = {"sites": PackedFloat32Array([8192, 16288, 8000, 8000])}
+	rc._info = {"alive": true}
+	rc._hero_ready = true
+	rc._hero_to = Vector2(8192, 16288 - 90)
+	_check(rc._gate_guard(3, 10.0) == 0 and rc._gate_asking, "she appears inside the ring holding south: held back, and asked")
+	_check(not rc.confirm_leave(), "her yes is not taken where she appeared (she has not stepped away)")
+	_check(rc._gate_guard(3, 30.0) == 0, "however long she waits there")
+	rc._hero_to = Vector2(8192, 16288 - 200)
+	_check(rc._gate_guard(3, 10.5) == 3 and not rc._gate_asking, "outside the ring she walks south freely")
+	_check(not rc.can_leave(11.0) and rc.can_leave(12.5), "her yes waits out the cooldown")
+	rc._hero_to = Vector2(8192, 16288 - 60)
+	_check(rc._gate_guard(3, 13.0) == 0 and rc._gate_asking and rc.can_leave(13.0), "back at the gate she is asked again")
+	rc._gate_yes_until = 13.0 + RealmClient.GATE_YES_S
+	_check(rc._gate_guard(3, 14.0) == 3 and not rc._gate_asking, "after her yes the step south goes through")
+	_check(rc._gate_guard(3, 13.5 + RealmClient.GATE_YES_S) == 0, "a yes she does not use runs out")
+	rc._gate_yes_until = 100.0
+	rc._hero_to = Vector2(8192, 16288 - 200)
+	rc._gate_guard(7, 20.0)
+	rc._hero_to = Vector2(8192, 16288 - 60)
+	_check(rc._gate_guard(3, 21.0) == 0, "walking away takes her yes back")
+	# Beside her own gravestone (rules 7) the interact key is the stone's: the gate takes no yes until it is taken back.
+	rc._t0_us = Time.get_ticks_usec() - 60 * 1000000
+	rc._gate_yes_until = -1.0
+	rc._hud.hero_at = rc._hero_to
+	rc._world_info["field"] = 0
+	rc._info = {"alive": true, "grave_left": 6000, "grave_field": 0, "grave_x": rc._hero_to.x + 30.0, "grave_y": rc._hero_to.y}
+	_check(rc.can_leave(rc._now()) and rc.by_grave() and not rc.confirm_leave() and rc._gate_yes_until < 0.0, "beside her own gravestone the gate takes no yes")
+	rc._info["grave_x"] = rc._hero_to.x + 300.0
+	_check(not rc.by_grave() and rc.confirm_leave() and rc._gate_yes_until > 60.0, "away from her stone her yes is taken")
+	rc._info["grave_x"] = rc._hero_to.x + 30.0
+	rc._info["grave_field"] = 3
+	_check(not rc.by_grave(), "a stone in another field is never beside her")
+	# Never in the tree, so its own nodes are not its children yet: freed by hand.
+	for n: Node in [rc._world, rc._camera, rc._soil, rc._ground, rc._sites, rc._map, rc._mini, rc._props, rc._fx_under, rc._fx_over, rc._hero, rc._hud, rc._air, rc._sound, rc._settings_layer]:
+		n.free()
+	rc.free()
+	# The portraits (12 Dec 2026, "the characters seem unaligned"): one scale, centred in the box, feet on its bottom edge.
+	var at := Vector2(300, 200)
+	var feet: Dictionary = {}
+	var mids: Dictionary = {}
+	var tallest: float = 0.0
+	for hc in range(1, 6):
+		for hr in 4:
+			var pic: Array = UiArt.hero_picture(hc, hr)
+			var dst: Rect2 = UiArt.hero_rect(pic[1], at, 100.0)
+			feet[dst.end.y] = true
+			mids[roundf(dst.get_center().x)] = true
+			tallest = maxf(tallest, maxf(dst.size.x, dst.size.y))
+			_check(absf(dst.size.y - (pic[1] as Rect2).size.y * 100.0 / UiArt.hero_span()) <= 0.5, "hero %d/%d is drawn at the heroes' one scale" % [hc, hr])
+			_check((pic[1] as Rect2).has_point(pic[2]), "hero %d/%d's head is inside her figure" % [hc, hr])
+	_check(feet.size() == 1 and feet.has(250.0), "every hero's feet stand on the box's bottom edge: %s" % str(feet.keys()))
+	_check(mids.size() <= 2 and absf(float(mids.keys()[0]) - 300.0) <= 1.0, "every hero is centred in her box: %s" % str(mids.keys()))
+	_check(tallest <= 100.5 and tallest >= 99.0, "the tallest hero fills her box and none is cut (%s)" % tallest)
+	# One settings panel everywhere: the same buttons, grey where they mean nothing.
+	var sp := SettingsPanel.new()
+	_check(sp.where() == "title" and not sp.applies("flee") and not sp.applies("heroes") and not sp.applies("logout") and sp.applies("quit") and sp.applies("resume"), "at the title only RESUME and QUIT count")
+	sp.field = Node.new()
+	_check(sp.where() == "field" and sp.applies("flee") and not sp.applies("heroes") and not sp.applies("logout"), "in the field FLEE counts and the town's buttons are grey")
+	_check(not sp.grey_line().is_empty() and SettingsPanel.TABS == (["GAME", "SOUND", "KEYS", "DISPLAY"] as Array[String]), "four tabs and a line that says why")
+	sp.field.free()
+	sp.free()
 	var sites := PackedFloat32Array([0, 0, 500, 500, 100, 100, 900, 900])
 	_check(RealmClient.stone_near(sites, Vector2(130, 120)) == 0 and RealmClient.stone_near(sites, Vector2(300, 300)) == -1, "a waystone is near within 48 px")
 	var hud := FieldHud.new()

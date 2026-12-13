@@ -103,10 +103,13 @@ server (UDP) -> worker thread (realm/godot/src/worker.rs)          main thread (
   a candle, the 40 px ring of its reach, a gold arc while she holds interact, and her name and the countdown over
   it (two screen px a pixel at least; red under two minutes); another hero's is darker and bare. `FieldHud` has
   its box left of the corner map (the stone, the countdown, "620 NE" or the other field's name; it gives way to a
-  notice, the fall's words and being struck down) and the prompt "HOLD F  TAKE BACK ALL YOU LEFT HERE" with the
-  hold as a bar; `FieldMini` and `FieldMap` mark it (a pale headstone, held at the corner map's edge when it is
-  farther; the field map writes the countdown beside it and has the key row YOUR GRAVE). Taking it back or losing
-  it (her own GRAVE event) is a notice and a sound. `--fake=grave` puts a stone beside her for screenshots.
+  notice, the gate's question, the fall's words and being struck down) and the prompt "HOLD F  TAKE BACK ALL YOU
+  LEFT HERE" with the hold as a bar (it stands in the gate's question's place when both would show: Controls);
+  `FieldMini` and `FieldMap` mark it (a pale headstone, held at the corner map's edge when it is farther; the field
+  map, at any zoom, writes the countdown beside it, on its left where the square's edge would cut it, and has the
+  key row YOUR GRAVE). Taking it back or losing it (her own GRAVE event) is a notice and a sound. `--fake=grave`
+  puts a stone beside her for screenshots (`--fake=grave,map` with the field map open, `--fake=grave,gate` the
+  gate's question with a stone standing off, `--fake=menu` the settings with FLEE picked).
 - **The field:** the gate, the heart and its two rings (2,500 and 6,000 px), seven waystones with their 48 px banking
   circle, six war altars (`FieldWorld`, from the terrain).
 - **The terrain on screen** (12 Dec 2026; until then the walls the core blocks on were not drawn at all): the ground
@@ -127,19 +130,39 @@ server (UDP) -> worker thread (realm/godot/src/worker.rs)          main thread (
   change them) through the `SfxBus` autoload (`audio/sfx.gd`): 24 voices, 1 to 3 plays per group per 100 ms, random
   variant and +-6% pitch; important sounds take the oldest voice. UI: click, panel open, bank chest, town bell. Rites toll when posted, chant when begun and ring a
   choir chord when won; a cursed chest creaks and whispers when woken; a named rare's brass stab plays the first time
-  it comes within 520 px. Each field plays its own song (`Music.field_track`, see `audio/music/src/README.md`). Under
+  it comes within 520 px. Each field plays its own piece (`Music.field_track`): the soundtrack is ten pieces written
+  for the game and played from recordings of real instruments (violin, bass viol, bowed and plucked psaltery, folk
+  harp, harpsichord, recorders, organ, hand drums), see `audio/music/src/README.md` and `audio/music/LICENCES.md`. Under
   it, each field and the town has its own 24 s ambience bed (`audio/ambience/amb_*.ogg`, made by
   `tools/sfx/ambience.py`: wind and creaking branches with crows in THE HANGED WOOD, drips and frogs in THE MOON MARSH,
-  gusts on THE HERMIT'S PEAKS, a low hum and chains in THE TOWER, ash wind and embers at THE WORLD'S EDGE, crickets and
-  a far bell on THE FOOL'S ROAD, the hearth and the smith in town), looped by `Music.ambience`. The settings screen has
+  gusts on THE HERMIT'S PEAKS, a low hum and chains in THE TOWER, ash wind and a few faint embers at THE WORLD'S EDGE,
+  crickets and one faint far bell on THE FOOL'S ROAD, the hearth's low glow with a soft pop now and then and the smith
+  in town; the town's bed sits 4 dB under the others), looped by `Music.ambience`. The settings screen has
   four volumes: master, MUSIC, EFFECTS (the SfxBus) and AMBIENCE. Gathering: a pick's strike or a rustle as she
   begins a node, the item sound when it is gathered.
 
 ## Controls
 
 Arrows or WASD move; Space skill 1, E skill 2, R the ultimate (held); F interact (hold 3 s at a waystone); 4 5 6
-potions; Z X C V or a click pick the offered card; 1 2 3 zoom 1 2 4; F3 the numbers; Esc opens the field menu (RESUME, VOLUME, MUSIC, EFFECTS, AMBIENCE bars, FLEE; `FieldMenu`, the field does not wait). FLEE is dying where she stands (rules 7): the row says "FLEE: DIE HERE, DROP ALL", the line under the rows "YOUR GRAVE KEEPS IT 15 MINUTES", and it asks twice ("PRESS AGAIN TO FLEE"; moving off the row takes the question back); in a vault or a duel it says what is lost there instead ("FLEE: LOSE THIS RUN'S HAUL"). Flags: `--server`,
-`--class=0..4`, `--race=0..3`, `--zoom=N` (to 32), `--bot`, `--window=WxH`, `--debug=0|1`, `--mute`, `--fake=tide,boss` (also `grave`, `fall`, `enter`, `menu`, `bounty`),
+potions; Z X C V or a click pick the offered card; 1 2 3 zoom 1 2 4, the mouse wheel and + - step through 1 2 3 4 6 8 (`ShellSettings.ZOOMS`; the zoom is kept for
+the next outing); F3 the numbers; Esc opens the settings (the shell's own `SettingsPanel`, on a layer at half size:
+tabs GAME, SOUND, KEYS, DISPLAY, and FLEE; the field does not wait). FLEE is dying where she stands (rules 7): its
+button says "FLEE: DIE HERE, DROP ALL", two red lines over the buttons say the rest while the pointer or the keys are
+on it ("FLEEING IS DYING WHERE YOU STAND: ALL YOU CARRY STAYS AT YOUR GRAVESTONE HERE." and "TAKE IT BACK WITHIN 15
+MINUTES, OR IT IS GONE. THE GATE AND A WAYSTONE KEEP IT ALL."), and it asks twice ("PRESS AGAIN TO FLEE"; moving off
+the button or pressing anything else takes the question back); in a vault or a duel it says what is lost there
+instead ("FLEE: LOSE THIS RUN'S HAUL"). QUIT GAME in a field is fleeing too (a lost connection is a flee): there it
+says so and asks twice as well ("PRESS AGAIN: QUIT"). M opens the field map: the
+wheel and + - zoom it 1 2 4 8 (toward the pointer), a drag or Shift and the move keys slide it, a right click shows
+the whole field again. The gate asks: a step south within 96 px of the gate (`GATE_GUARD_PX`; the core ends the
+outing at 48) is not sent until she answers the HUD's "LEAVE THE FIELD BY THE GATE?" with the interact key, which is
+taken only after she has stood outside that ring and 2 s have passed since she appeared (`RealmClient._gate_guard`:
+the town's gates are on the plaza's south rim, so "down" was often still held on the way in). The gate keeps all she
+carries ("PRESS F  LEAVE, THE WHOLE HAUL KEPT"), but a gravestone of hers in the field stays behind on its clock: a
+third line says so ("YOUR GRAVESTONE STAYS HERE: 14:05 LEFT", `FieldHud.gate_lines`), and within reach of her own
+stone the gate neither asks nor takes a yes, because there the interact key takes back what she left
+(`RealmClient.by_grave`). Flags: `--server`,
+`--class=0..4`, `--race=0..3`, `--zoom=N` (to 32), `--bot`, `--window=WxH`, `--debug=0|1`, `--mute`, `--fake=tide,boss` (also `grave`, `fall`, `enter`, `menu`, `map`, `gate`, `bounty`),
 `--shots=DIR --secs=N [--zooms=1,2,4]`. The bot wanders, holds all three skills, picks the first card and drinks
 HEALING DRAUGHT under half health. A corner map under the coin box (`FieldMini`, `--mini=0` hides it) shows the
 terrain 4,800 px round her with the big map's marks near her; it hides while the big map (M) is open. Today's bounties
@@ -219,6 +242,11 @@ Frames, software rendering on the 4-core build machine at a load of about 3.5 (o
 | 1,000 bots, 20,000 monsters, rally 0.3 | 8 | 5,300 | 102 / 145 | 8 |
 | the same | 16 | 8,500 | 104 / 145 | 8 |
 | 1,200 bots, 25,000 monsters, rally 0.5 (the `frames` job) | 16 | 13,500 | 132 / 150 | 9 |
+
+Zooms 6 and 8 (12 Dec 2026, the same software renderer, 1,000 bots, 20,000 monsters, rally 0.3, 5 s a zoom, other
+jobs running): zoom 4 2,624 monsters drawn, 132 ms mean, 427 ms of CPU a frame; zoom 6 4,003, 133 ms, 436 ms; zoom 8
+5,607, 133 ms, 455 ms (p99 150 ms at every zoom, zoom 2 included). Zoom 8 costs about 7% more CPU a frame than zoom 4
+here; no graphics card has measured it.
 
 Almost all of the frame is the software rasteriser filling figures (the script is under 1 ms); on a card the frame
 is the card's. Curtis's number comes from the Windows export and the stations' `frames` job.
