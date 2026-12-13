@@ -171,7 +171,8 @@ fn migrating_a_version_8_store_drops_the_deck_and_keeps_its_pages() {
 	let s = SqliteStore::open(&path).unwrap();
 	assert_eq!(s.stats().unwrap().schema_version, schema::LATEST);
 	let h = s.hero(1).unwrap().unwrap();
-	assert_eq!((h.race, h.class, h.look), (2, 3, 9));
+	// her old palette look (9) is cleared by version 11 (looks): she wears her race and class's own
+	assert_eq!((h.race, h.class, h.look), (2, 3, 0));
 	let p = h.progress;
 	assert_eq!((p.class_level, p.class_xp, p.stats, p.unspent), (7, 1234, [1, 2, 0, 0, 3, 0], 0));
 	assert_eq!((p.belt, p.waystones, p.picks), ([101, 0, 103], [2, -1, -1, -1, -1, -1], 3));
