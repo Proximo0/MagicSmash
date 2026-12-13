@@ -188,6 +188,14 @@ pub fn gathered(n: u64, skill: u8, yield_pct: u16) -> u64 {
 	skilled(n, skill) * (100 + yield_pct as u64) / 100
 }
 
+/// A small life-skill stack (ore, fish, essence) grown by GATHER YIELD: the whole part, and the rest as a chance
+/// of one more (two ore with 50% yield are three; one is one or two, evenly). Draws nothing when the percent
+/// leaves no rest, so a hero with no yield rolls as before.
+pub fn yielded(rng: &mut crate::rng::Rng, n: u64, yield_pct: u16) -> u64 {
+	let t = n * (100 + yield_pct as u64);
+	t / 100 + (t % 100 != 0 && rng.below(100) < t % 100) as u64
+}
+
 /// The quality (1 CHIPPED to 5 PERFECT) of a gem dropped at a level, `better` qualities up and `max` at most.
 pub fn gem_tier(level: u8, better: u32, max: u32) -> u32 {
 	(1 + GEM_DROP_LEVELS.iter().filter(|l| level >= **l).count() as u32 + better).min(max).clamp(1, GEM_TIERS as u32)
@@ -282,10 +290,10 @@ pub fn roll(secret: u64, key: &RollKey, credit: &Credit, src: &Source, gate: &mu
 			r.embers(EMBER_WORLD, level, true, Reason::Chest);
 			r.stack(StackKind::COIN, power_coin(WORLD_COIN, level), true, Reason::Chest);
 		}
-		// A vein gives embers and now and then a gem; a seam the field's own material; nightshade a potion and
-		// now and then a second.
+		// A vein gives embers, now and then a gem, and the field's ore to a miner at its gate; a seam the field's
+		// own material; nightshade a potion and now and then a second; a fishing spot a fish; a cairn essence.
 		// Her skill grows the yield, `GATHER_SKILL_PCT` more a level past the first, and her GATHER YIELD grows it
-		// again; her GATHER LUCK makes the vein's gem and the second draught likelier.
+		// again (the ore, the fish and the essence too); her GATHER LUCK makes the vein's gem and the second draught likelier.
 		Source::Gather { field, level, node, skill, yield_pct, luck_pct } => match node {
 			0 => {
 				let n = r.rng.between(EMBER_VEIN.0, EMBER_VEIN.1);
@@ -293,8 +301,26 @@ pub fn roll(secret: u64, key: &RollKey, credit: &Credit, src: &Source, gate: &mu
 				if r.luckier(GEM_VEIN_ONE_IN, luck_pct as u32) {
 					r.gem(level, 0, GEM_DROP_MAX, Reason::Cache);
 				}
+				// The field's ore, for a hero at its MINING gate (rules 6, life skills). Drawn last: the embers and
+				// the gem roll as they did before there was ore.
+				if let Some((ore, n)) = crate::life::ore(&mut r.rng, field, skill) {
+					let n = yielded(&mut r.rng, n, yield_pct);
+					r.stack(ore, n, true, Reason::Cache);
+				}
 			}
 			1 => r.stack(StackKind::material(FIELD_MATERIAL_BASE + field as u32), gathered(scaled(SEAM_FIELD_MATERIAL, level), skill, yield_pct), true, Reason::Cache),
+			// A fishing spot: the pond's fish by her FISHING; a cairn: essence (rules 6, life skills).
+			realm_core::tables::NODE_FISH => {
+				if let Some((fish, n)) = crate::life::catch(&mut r.rng, field + 1, skill) {
+					let n = yielded(&mut r.rng, n, yield_pct);
+					r.stack(crate::life::raw_fish(fish), n, true, Reason::Cache);
+				}
+			}
+			realm_core::tables::NODE_CAIRN => {
+				let (essence, n) = crate::life::essence(&mut r.rng, level, skill);
+				let n = yielded(&mut r.rng, n, yield_pct);
+				r.stack(essence, n, true, Reason::Cache);
+			}
 			_ => {
 				// A second draught one in four, and about half the rest at level 99.
 				let extra = (r.luckier(HERB_SECOND_ONE_IN, luck_pct as u32) || r.rng.below(HERB_SKILL_IN as u64) < skill.saturating_sub(1) as u64) as u64;

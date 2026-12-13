@@ -1752,6 +1752,180 @@ def cat():
     return spec(1.0, 1.2)
 
 
+def _deer(pose):
+    """A red hind, side-on, for the glades and the vale: a and b walk, g grazes."""
+    begin()
+    coat = mat("v_deer", (98, 68, 46), (142, 102, 68), tex="stone", scale=8.0, edge=0.8)
+    pale = mat("v_deerpale", (176, 158, 128))
+    dark = mat("v_deerdark", (38, 28, 26))
+    d = {"a": 0.13, "b": -0.13, "g": 0.0}[pose]
+    # Each leg hangs from its hip and swings by where its hoof lands.
+    for lx, ly, k in ((0.4, -0.1, 1), (0.36, 0.1, -1), (-0.38, -0.1, -1), (-0.42, 0.1, 1)):
+        prim("box", coat, (lx + d * k / 2, 0.3 + ly, 0.37), (0.08, 0.08, 0.76), rot=(0, -math.degrees(math.atan(d * k / 0.74)), 0))
+        box(dark, lx + d * k, 0.3 + ly, 0.0, 0.09, 0.09, 0.07)
+    sph(coat, 0, 0.3, 0.92, 1.1, 0.42, 0.5)
+    sph(pale, -0.5, 0.3, 0.98, 0.2, 0.2, 0.26, seg=6)
+    if pose == "g":
+        prim("cyl", coat, (0.6, 0.3, 0.7), (0.2, 0.2, 0.7), rot=(0, 125, 0), seg=6, r2=0.7)
+        sph(coat, 0.86, 0.3, 0.42, 0.34, 0.2, 0.22, seg=7)
+        hx, hz = 0.86, 0.42
+    else:
+        prim("cyl", coat, (0.56, 0.3, 1.22), (0.22, 0.22, 0.66), rot=(0, 28, 0), seg=6, r2=0.7)
+        sph(coat, 0.76, 0.3, 1.56, 0.36, 0.2, 0.22, seg=7)
+        hx, hz = 0.76, 1.56
+    box(dark, hx + 0.17, 0.3, hz - 0.05, 0.06, 0.1, 0.07)
+    for sy in (-1, 1):
+        prim("box", coat, (hx - 0.12, 0.3 + sy * 0.13, hz + 0.14), (0.07, 0.05, 0.2), rot=(sy * 25, -20, 0))
+        box(dark, hx + 0.06, 0.3 + sy * 0.1, hz + 0.02, 0.04, 0.03, 0.04)
+    return spec(2.4, 2.2)
+
+
+def _rabbit(pose):
+    """A rabbit, side-on: a sits up, b is stretched in a hop."""
+    begin()
+    fur = mat("v_rabbit", (112, 98, 82), (158, 142, 120), tex="stone", scale=9.0, edge=0.8)
+    pale = mat("v_rabbitpale", (204, 196, 180))
+    dark = mat("v_rabbitdark", (24, 22, 26))
+    if pose == "a":
+        sph(fur, 0, 0.2, 0.2, 0.42, 0.3, 0.38, seg=7)
+        hx, hz, ear = 0.16, 0.46, -14
+        sph(pale, -0.22, 0.2, 0.12, 0.13, seg=5)
+    else:
+        sph(fur, 0, 0.2, 0.3, 0.58, 0.26, 0.26, seg=7)
+        prim("box", fur, (-0.3, 0.2, 0.16), (0.3, 0.1, 0.08), rot=(0, 28, 0))
+        prim("box", fur, (0.3, 0.2, 0.14), (0.22, 0.08, 0.06), rot=(0, -32, 0))
+        hx, hz, ear = 0.32, 0.4, -52
+        sph(pale, -0.3, 0.2, 0.36, 0.13, seg=5)
+    sph(fur, hx, 0.2, hz, 0.24, 0.2, 0.22, seg=7)
+    for sy in (-1, 1):
+        prim("box", fur, (hx - 0.07, 0.2 + sy * 0.05, hz + 0.2), (0.07, 0.04, 0.26), rot=(0, ear, 0))
+        box(dark, hx + 0.08, 0.2 + sy * 0.1, hz, 0.03, 0.02, 0.03)
+    return spec(1.1, 1.0)
+
+
+def heron():
+    """A grey heron stood in the shallows, still as a post."""
+    P = begin()
+    grey = mat("v_heron", (122, 128, 138), (172, 178, 186), tex="stone", scale=9.0, edge=0.8)
+    dark = mat("v_herondark", (36, 38, 48))
+    for sx in (-0.04, 0.06):
+        box(P["gold"], sx, 0.2, 0.0, 0.03, 0.03, 0.52)
+    sph(grey, 0, 0.2, 0.64, 0.5, 0.24, 0.3, seg=7)
+    prim("box", dark, (-0.26, 0.2, 0.58), (0.24, 0.06, 0.12), rot=(0, 30, 0))
+    prim("cyl", grey, (0.2, 0.2, 0.92), (0.09, 0.09, 0.5), rot=(0, 20, 0), seg=5)
+    sph(grey, 0.3, 0.2, 1.18, 0.16, 0.12, 0.13, seg=6)
+    prim("box", P["gold"], (0.46, 0.2, 1.15), (0.26, 0.03, 0.04), rot=(0, 8, 0))
+    prim("box", dark, (0.24, 0.2, 1.24), (0.18, 0.05, 0.03), rot=(0, -10, 0))
+    return spec(1.3, 1.8)
+
+
+def jetty():
+    """THE JETTY's fishing stand, at the jetty's end: a post with a lantern on its arm, two rods leaned on it out
+    over the water with their lines down, a creel and a keep net. The river's fish are caught here."""
+    P = begin()
+    cyl(P["log"], 0, 0, 0, 0.3, 2.3, seg=7)
+    cyl(P["rope"], 0, 0, 0.7, 0.36, 0.14, seg=7)
+    box(P["wd"], 0.3, 0, 2.2, 0.8, 0.1, 0.1)
+    box(P["iron"], 0.6, 0, 1.96, 0.04, 0.04, 0.24)
+    lantern(0.6, 0, 1.6, 0.9, 70)
+    anchor("lantern", 0.6, -0.15, 1.75)
+    # the rods: from the post's foot up and out to the west, a line and a float under each tip
+    for cx, cy, cz, ln, tilt in ((-0.75, 0.0, 1.55, 3.4, -32), (-0.46, 0.12, 1.5, 3.0, -20)):
+        prim("cyl", P["wl"], (cx, cy, cz), (0.07, 0.07, ln), rot=(0, tilt, 0), seg=5, r2=0.4)
+        tx = cx + math.sin(math.radians(tilt)) * ln / 2
+        tz = cz + math.cos(math.radians(tilt)) * ln / 2
+        box(P["cloth"], tx, cy, 0.12, 0.035, 0.035, tz - 0.12)
+        sph(P["crim"], tx, cy, 0.1, 0.16, seg=6)
+    # the creel with a fish on its lid, the keep net hung from a peg
+    cyl(P["straw"], 0.62, -0.12, 0, 0.62, 0.46, top=0.85, seg=8)
+    cyl(P["wl"], 0.62, -0.12, 0.46, 0.56, 0.06, seg=8)
+    sph(P["steel"], 0.62, -0.14, 0.56, 0.5, 0.14, 0.12, seg=6)
+    box(P["wd"], -0.2, -0.05, 1.3, 0.3, 0.06, 0.06)
+    cyl(P["rope"], -0.34, -0.05, 0.62, 0.34, 0.66, top=0.3, seg=7)
+    return spec(3.4, 3.6)
+
+
+def forge():
+    """THE FURNACE: a bloomery of fieldstone and clay in iron hoops, its mouth glowing at the foot (anchor forge:
+    the client draws the flames and sparks), the bellows on their frame, a heap of ore, a basket of charcoal, the
+    anvil on its stump, the bars it made and a quench bucket."""
+    P = begin()
+    clay = mat("v_clay", (92, 62, 46), (136, 96, 70), tex="stone", scale=1.6, edge=0.8)
+    cyl(P["st"], 0, 1.2, 0, 2.3, 1.0, seg=10)
+    cyl(clay, 0, 1.2, 1.0, 2.0, 1.7, top=0.62, seg=10)
+    cyl(P["iron"], 0, 1.2, 1.46, 1.86, 0.1, seg=10)
+    cyl(P["iron"], 0, 1.2, 2.16, 1.54, 0.1, seg=10)
+    cyl(P["sd"], 0, 1.2, 2.7, 1.38, 0.16, seg=10)
+    cyl(P["black"], 0, 1.2, 2.86, 0.9, 0.04, seg=10)
+    cyl(P["coal"], 0, 1.2, 2.88, 0.56, 0.03, seg=8)
+    anchor("smoke", 0, 1.2, 3.0)
+    # the mouth at the foot
+    for sx in (-1, 1):
+        box(P["sd"], sx * 0.52, 0.02, 0.0, 0.22, 0.26, 0.74)
+    box(P["sd"], 0, 0.02, 0.74, 1.26, 0.26, 0.18)
+    box(P["black"], 0, 0.1, 0.0, 0.82, 0.2, 0.74)
+    box(P["coal"], 0, 0.04, 0.0, 0.7, 0.12, 0.4)
+    anchor("forge", 0, 0.0, 0.32, 1.0)
+    point(0, -0.7, 0.6, 800, (1.0, 0.5, 0.18), 0.4)
+    # the bellows, to the west
+    for bx in (-1.95, -1.3):
+        box(P["wd"], bx, 0.9, 0, 0.12, 0.6, 0.72)
+    prim("box", P["door"], (-1.62, 0.9, 0.88), (0.95, 0.6, 0.3), rot=(0, 8, 0))
+    prim("cyl", P["iron"], (-0.98, 0.9, 0.78), (0.16, 0.16, 0.5), rot=(0, 90, 0), seg=5, r2=0.4)
+    prim("box", P["wd"], (-2.1, 0.9, 1.28), (0.8, 0.08, 0.08), rot=(0, -30, 0))
+    # ore heaped before it, a basket of charcoal
+    for k, (ox, oy, s) in enumerate([(-1.0, -0.5, 0.52), (-0.58, -0.64, 0.42), (-0.8, -0.3, 0.38), (-1.34, -0.44, 0.36)]):
+        sph(P["sd"] if k % 2 else P["st"], ox, oy, s * 0.4, s, s * 0.9, s * 0.8, seg=6)
+    for ox, oy, oz in ((-0.92, -0.7, 0.3), (-0.5, -0.78, 0.2), (-1.3, -0.6, 0.2)):
+        sph(mat("v_orefleck", (196, 112, 58)), ox, oy, oz, 0.13, seg=5)
+    cyl(P["wd"], 0.95, -0.42, 0, 0.66, 0.46, top=1.15, seg=8)
+    cyl(P["black"], 0.95, -0.42, 0.42, 0.7, 0.1, seg=8)
+    # the anvil on its stump, the hammer on it
+    ax, ay = 1.85, 0.4
+    cyl(P["log"], ax, ay, 0, 0.95, 0.66, seg=9)
+    box(P["iron"], ax, ay, 0.66, 0.62, 0.42, 0.22)
+    box(P["iron"], ax, ay, 0.88, 0.36, 0.3, 0.16)
+    box(P["steel"], ax, ay, 1.04, 1.2, 0.46, 0.22)
+    prim("cyl", P["steel"], (ax + 0.86, ay, 1.15), (0.22, 0.4, 0.56), rot=(0, 90, 0), seg=6, r2=0.0)
+    box(P["wl"], ax - 0.1, ay - 0.1, 1.27, 0.5, 0.07, 0.07, rot=(0, 0, -30))
+    box(P["iron"], ax - 0.32, ay + 0.02, 1.25, 0.2, 0.2, 0.14)
+    anchor("anvil", ax, ay, 1.3)
+    # bars and the quench bucket
+    cu = mat("v_copperbar", (156, 88, 52))
+    for k in range(5):
+        box(P["steel"] if k % 2 else cu, 2.55 + (k % 2) * 0.2, -0.45, (k // 2) * 0.16, 0.5, 0.26, 0.15)
+    cyl(P["wl"], 2.7, 0.9, 0, 0.62, 0.56, top=1.1, seg=8)
+    box(mat("v_water", (46, 72, 104)), 2.7, 0.9, 0.53, 0.44, 0.44, 0.03)
+    return spec(6.0, 3.8)
+
+
+def altar():
+    """THE BINDING STONE: an old standing stone across the water, leaning a little, cord wound round it and bone
+    tablets hung on the cord to dry; a slab at its foot with the bowl the essence is poured in, tablets, candles."""
+    P = begin()
+    old = mat("v_oldstone", (50, 52, 60), (96, 98, 104), tex="stone", scale=1.3, edge=0.75)
+    prim("box", old, (0.0, 0.5, 1.0), (1.3, 0.7, 2.0), rot=(0, 4, 0))
+    prim("box", old, (0.1, 0.5, 2.3), (1.1, 0.6, 0.9), rot=(0, 7, 0))
+    prim("box", old, (0.2, 0.5, 2.95), (0.72, 0.5, 0.5), rot=(0, 12, 8))
+    box(P["crim"], 0.04, 0.5, 1.78, 1.44, 0.8, 0.07)
+    box(P["crim"], 0.12, 0.5, 2.46, 1.22, 0.7, 0.06)
+    for k, tx in enumerate((-0.48, -0.2, 0.3, 0.56)):
+        box(P["rope"], tx, 0.1, 1.5 + (k % 2) * 0.06, 0.03, 0.03, 0.28 - (k % 2) * 0.06)
+        box(P["bone"], tx, 0.1, 1.28 + (k % 2) * 0.06, 0.15, 0.04, 0.22)
+    box(P["sd"], 0, -0.4, 0, 1.8, 0.86, 0.28)
+    box(P["bone"], -0.5, -0.45, 0.28, 0.2, 0.3, 0.04, rot=(0, 0, 20))
+    box(P["bone"], -0.2, -0.34, 0.28, 0.2, 0.3, 0.04, rot=(0, 0, -12))
+    cyl(P["iron"], 0.42, -0.4, 0.28, 0.42, 0.14, top=1.2, seg=8)
+    cyl(mat("v_essence", (150, 222, 232), emit=1.3), 0.42, -0.4, 0.41, 0.32, 0.03, seg=8)
+    for cx, cy, h in ((-1.02, -0.2, 0.34), (1.0, -0.12, 0.26), (1.14, -0.52, 0.4)):
+        cyl(P["bone"], cx, cy, 0, 0.12, h, seg=6)
+        sph(P["glass"], cx, cy, h + 0.07, 0.09, 0.09, 0.15, seg=5)
+    anchor("lantern", 1.08, -0.4, 0.5)
+    point(0, -0.9, 0.7, 130, (1.0, 0.7, 0.4), 0.3)
+    point(0.42, -0.6, 0.9, 50, (0.6, 0.9, 1.0), 0.3)
+    return spec(3.6, 3.8)
+
+
 BUILDERS = {
     "hearth": hearth, "gate": gate, "bank": bank, "smith": smith, "market": market, "merchants": merchants,
     "jeweller": jeweller, "post": post, "trade": trade, "board": board, "trainer": trainer, "trial": trial,
@@ -1765,4 +1939,7 @@ BUILDERS = {
     "rock": rock, "rock_b": rock_b, "stump": stump,
     "sheep_a": lambda: _sheep("a"), "sheep_b": lambda: _sheep("b"), "sheep_g": lambda: _sheep("g"),
     "hen_a": lambda: _hen("a"), "hen_b": lambda: _hen("b"), "hen_p": lambda: _hen("p"), "duck": duck, "cat": cat,
+    "deer_a": lambda: _deer("a"), "deer_b": lambda: _deer("b"), "deer_g": lambda: _deer("g"),
+    "rabbit_a": lambda: _rabbit("a"), "rabbit_b": lambda: _rabbit("b"), "heron": heron,
+    "jetty": jetty, "forge": forge, "altar": altar,
 }

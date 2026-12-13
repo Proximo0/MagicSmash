@@ -71,6 +71,8 @@ var fake_boss: bool = false
 var near_stone: int = -1
 ## Where the hero stands (px), for the cursed chests' words.
 var hero_at: Vector2 = Vector2.ZERO
+## The lesson of the vale's teaching stone she stands by (FieldVale), or -1.
+var vale_lesson: int = -1
 var rite_held: bool = false
 ## The gate's guard (RealmClient._gate_guard): a step south is held back at the gate, whether her yes can be taken
 ## yet, and whether it has been given.
@@ -205,6 +207,7 @@ func _draw() -> void:
 		return
 	if int(hero["downed"]) > 0 or not bool(hero["alive"]):
 		_draw_downed()
+	_draw_vale()
 	_draw_vitals()
 	_draw_skills()
 	_draw_potions()
@@ -553,7 +556,10 @@ func _draw_chest() -> void:
 func _draw_node() -> void:
 	if not bool(hero["alive"]) or near_stone >= 0 or FieldGrave.near(FieldGrave.mine(hero, int(world.get("field", -1))), hero_at):
 		return
-	var p: Dictionary = FieldNodes.prompt(world.get("nodes", PackedFloat32Array()), int(world.get("field", 0)), hero_at, _key("interact"), me)
+	var skills: PackedInt32Array = hero.get("gather", PackedInt32Array())
+	var fishing: int = skills[FieldNodes.KIND_FISH] if skills.size() > FieldNodes.KIND_FISH else 99
+	var p: Dictionary = FieldNodes.prompt(world.get("nodes", PackedFloat32Array()), int(world.get("field", 0)), hero_at, _key("interact"), me, fishing,
+		LifeNames.fish_gate(int(world.get("field", 0))))
 	if p.is_empty():
 		return
 	var line: String = p["line"]
@@ -585,3 +591,19 @@ func _draw_rite() -> void:
 	var bw: float = _width(line) + 14.0
 	_box(Rect2(roundf(W / 2.0 - bw / 2.0), 52, roundf(bw), 18), PANEL, Color(0.9, 0.12, 0.16))
 	_ctxt(W / 2.0, 56, line, Color(1.0, 0.72, 0.28))
+
+
+## The vale's lesson while she stands by its stone: a title and three lines, under the world clock (clear of her).
+func _draw_vale() -> void:
+	if vale_lesson < 0 or not bool(hero["alive"]):
+		return
+	var lines: PackedStringArray = FieldVale.lines(vale_lesson, _key)
+	var title: String = "THE VALE: " + FieldVale.TITLES[vale_lesson]
+	var bw: float = _width(title) + 16.0
+	for l in lines:
+		bw = maxf(bw, _width(l) + 16.0)
+	var r := Rect2(roundf(W / 2.0 - bw / 2.0), 26, roundf(bw), 6 + (lines.size() + 1) * LINE)
+	_box(r, PANEL, Color(0.62, 0.8, 0.5))
+	_ctxt(W / 2.0, r.position.y + 3, title, Color(0.8, 0.95, 0.6))
+	for i in lines.size():
+		_ctxt(W / 2.0, r.position.y + 3 + (i + 1) * LINE, lines[i], TEXT)

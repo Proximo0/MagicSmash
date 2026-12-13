@@ -44,7 +44,7 @@ const EV_CAMP: int = 25
 ## A gathering node (`a` index, `b` state: 0 begun, 1 dropped, 2 gathered, 3 grown back, 4 woke a pack, `c` kind),
 ## at the node.
 const EV_GATHER: int = 26
-const GATHER_WORDS: Array[String] = ["EMBERS", "%s", "NIGHTSHADE"]
+const GATHER_WORDS: Array[String] = ["EMBERS", "%s", "NIGHTSHADE", "A FISH ON THE LINE", "ESSENCE OF THE DEAD"]
 const RITE_WORDS: Array[String] = ["A RITE IS POSTED", "THE RITE BEGINS", "THE RITE IS WON", "THE RITE FAILS", ""]
 ## How long a one-tick swing, ring or bolt stays on screen (s).
 const LIFE_S: float = 0.22
@@ -205,7 +205,7 @@ func events(ev: PackedInt32Array) -> void:
 					_add({"k": 21, "x": p.x, "y": p.y - 48.0, "a": 0.0, "b": 0.0, "c": "SOMETHING WAKES", "d": Color(0.95, 0.3, 0.25), "t": now, "life": TEXT_LIFE_S * 2.0})
 					_add({"k": FX_RING, "x": p.x, "y": p.y, "a": 220.0, "b": -3.0, "c": 0.0, "d": 0.0, "t": now, "life": 0.6})
 				if mine and ev[o + 3] == 2:
-					var what: String = GATHER_WORDS[clampi(ev[o + 4], 0, 2)]
+					var what: String = GATHER_WORDS[clampi(ev[o + 4], 0, GATHER_WORDS.size() - 1)]
 					if ev[o + 4] == 1:
 						what = what % GameNames.FIELD_MATERIALS[clampi(field, 0, 5)]
 					_add({"k": 21, "x": p.x, "y": p.y - 34.0, "a": 0.0, "b": 0.0, "c": "+ " + what, "d": Color(1.0, 0.8, 0.35), "t": now, "life": TEXT_LIFE_S * 1.5})
@@ -253,6 +253,11 @@ func level_up(p: Vector2, level: int) -> void:
 	_add({"k": 23, "x": p.x, "y": p.y, "a": 0.0, "b": 0.0, "c": 0.0, "d": 0.0, "t": now, "life": LEVEL_LIFE_S})
 	_add({"k": FX_RING, "x": p.x, "y": p.y, "a": 140.0, "b": -4.0, "c": 0.0, "d": 0.0, "t": now, "life": 0.8})
 	_add({"k": 21, "x": p.x, "y": p.y - 34.0, "a": 0.0, "b": 0.0, "c": "LEVEL %d" % level, "d": Color(1.0, 0.86, 0.36), "t": now, "life": TEXT_LIFE_S * 2.2})
+
+
+## Words that rise over `p` and fade (a glade's greeting, what a life skill made): `long` holds them twice as long.
+func say(p: Vector2, words: String, col: Color, long: bool = false) -> void:
+	_add({"k": 21, "x": p.x, "y": p.y, "a": 0.0, "b": 0.0, "c": words, "d": col, "t": Time.get_ticks_msec() / 1000.0, "life": TEXT_LIFE_S * (2.0 if long else 1.0)})
 
 
 func _add(d: Dictionary) -> void:

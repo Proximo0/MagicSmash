@@ -3,7 +3,7 @@
 
 use rusqlite::{Connection, OptionalExtension};
 
-pub const LATEST: i64 = 10;
+pub const LATEST: i64 = 11;
 
 pub const V1: &str = r#"
 CREATE TABLE schema_version (version INTEGER NOT NULL);
@@ -313,7 +313,13 @@ CREATE INDEX items_origin ON items (origin_account);
 UPDATE schema_version SET version = 10;
 "#;
 
-pub const STEPS: [&str; 10] = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10];
+/// Version 11 (the life skills): her XP in FISHING, RUNECRAFT, COOKING and SMITHING.
+pub const V11: &str = r#"
+ALTER TABLE heroes ADD COLUMN life TEXT NOT NULL DEFAULT '0,0,0,0';
+UPDATE schema_version SET version = 11;
+"#;
+
+pub const STEPS: [&str; 11] = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11];
 
 pub fn version(c: &Connection) -> rusqlite::Result<i64> {
 	let has: Option<String> = c

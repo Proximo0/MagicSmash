@@ -99,6 +99,9 @@ impl Enc {
 		for b in p.bounty {
 			self.u(b as u64);
 		}
+		for x in p.life {
+			self.u(x);
+		}
 		self
 	}
 	pub fn cmd(&mut self, c: &Cmd) -> &mut Self {
@@ -207,6 +210,17 @@ impl Enc {
 			}
 			Cmd::HeroFeat { hero, feat } => self.i(*hero).u(*feat as u64),
 			Cmd::TakeJob { hero, job, price } => self.i(*hero).u(*job as u64).u(*price),
+			Cmd::Craft { hero, takes, gives, item, life, reason } => {
+				self.i(*hero).stacks(takes).stacks(gives);
+				match item {
+					Some(sp) => self.w("S").spec(sp),
+					None => self.w("N"),
+				};
+				for x in life {
+					self.u(*x);
+				}
+				self.s(reason)
+			}
 			Cmd::ParcelPut { kind, from, to, items, stacks, price, fee, expires, text } => {
 				self.u(*kind as u64).i(*from).opt_i(*to);
 				self.u(items.len() as u64);
@@ -444,7 +458,14 @@ impl<'a> Dec<'a> {
 				*b = u32::try_from(self.u()?).map_err(|_| bad("bounty"))?;
 			}
 		}
-		Ok(Progress { job, class_level, class_xp, stats, unspent, belt, waystones, picks, gather, bounty })
+		// Life skill XP came with schema 11: an older save ends at the bounties.
+		let mut life = [0u64; 4];
+		if self.it.clone().next().is_some() {
+			for x in life.iter_mut() {
+				*x = self.u()?;
+			}
+		}
+		Ok(Progress { job, class_level, class_xp, stats, unspent, belt, waystones, picks, gather, bounty, life })
 	}
 	pub fn cmd(&mut self) -> Result<Cmd> {
 		let name = self.word()?;
@@ -610,6 +631,21 @@ impl<'a> Dec<'a> {
 			},
 			"hero_feat" => Cmd::HeroFeat { hero: self.i()?, feat: self.u8()? },
 			"take_job" => Cmd::TakeJob { hero: self.i()?, job: self.u8()?, price: self.u()? },
+			"craft" => {
+				let hero = self.i()?;
+				let takes = self.stacks()?;
+				let gives = self.stacks()?;
+				let item = match self.word()? {
+					"S" => Some(self.spec()?),
+					"N" => None,
+					_ => return Err(bad("opt")),
+				};
+				let mut life = [0u64; 4];
+				for x in life.iter_mut() {
+					*x = self.u()?;
+				}
+				Cmd::Craft { hero, takes, gives, item, life, reason: self.s()? }
+			}
 			"parcel_put" => {
 				let kind = ParcelKind::from_i64(self.i()?).ok_or_else(|| bad("parcel kind"))?;
 				let from = self.i()?;

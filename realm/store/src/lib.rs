@@ -263,6 +263,15 @@ pub trait Store: Send + Sync {
 	fn take_job(&self, m: Meta, hero: HeroId, job: u8, price: u64) -> Result<()> {
 		self.run(m, Cmd::TakeJob { hero, job, price }).map(|_| ())
 	}
+	/// A hero makes something with a life skill (`Cmd::Craft`): what she spends, what she makes, the XP, in one
+	/// transaction. Returns the minted item (none when the craft makes only stacks).
+	#[allow(clippy::too_many_arguments)]
+	fn craft(&self, m: Meta, hero: HeroId, takes: Vec<(StackKind, u64)>, gives: Vec<(StackKind, u64)>, item: Option<ItemSpec>, life: [u64; 4], reason: &str) -> Result<Vec<(ItemId, Place)>> {
+		match self.run(m, Cmd::Craft { hero, takes, gives, item, life, reason: reason.into() })? {
+			Reply::Items(v) => Ok(v),
+			r => Err(unexpected(r)),
+		}
+	}
 	/// Operator: removes items wherever they are and debits stacks (to zero at most; then from sockets).
 	fn clawback(&self, m: Meta, plan: ClawbackPlan, reason: &str) -> Result<(Vec<ItemId>, Vec<ItemId>, Vec<(Owner, StackKind, u64)>)> {
 		match self.run(m, Cmd::Clawback { items: plan.items, stacks: plan.stacks, reason: reason.into() })? {

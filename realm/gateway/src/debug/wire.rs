@@ -20,6 +20,10 @@ pub const GEMS: u8 = 5;
 /// One PRISMATIC item of her level, as if it had dropped: the feat and the line to the realm with it. `arg` 1 to 6
 /// asks for a gear slot (1 the weapon, 6 the charm); anything else takes the piece the roll gives.
 pub const PRISMATIC: u8 = 6;
+/// What the life stations work on: raw fish, ore, essence and embers in the bag.
+pub const LIFE_KIT: u8 = 7;
+/// `arg` levels more in FISHING, RUNECRAFT, COOKING and SMITHING.
+pub const LIFE_LEVELS: u8 = 8;
 /// Kinds from here on are the field's (heal, cannot die, spawn, teleport, the tide, bots): not built yet.
 pub const FIELD_FIRST: u8 = 32;
 pub const HEAL: u8 = 32;

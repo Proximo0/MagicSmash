@@ -72,7 +72,9 @@ static func pays_for_stack(kind: int) -> int:
 		var quality: int = (kind - 2000) % 10
 		if (kind - 2000) / 10 < GameNames.GEMS.size() and quality >= 1 and quality <= GEM_SELL.size():
 			return GEM_SELL[quality - 1]
-	return 0
+		return 0
+	# Fish raw and cooked, ore, bars and essence (the core's prices; 0 for anything else).
+	return LifeNames.sell_price(kind)
 
 
 func paint_body(inner: Rect2) -> void:
@@ -174,11 +176,6 @@ func _sellable() -> Array[Array]:
 	return rows
 
 
-func wheel_body(dir: int) -> void:
-	if tab == T_SELL:
-		scroll_by("sell", dir, _sellable().size(), SELL_ROWS)
-
-
 func _back(inner: Rect2) -> void:
 	var x: float = inner.position.x
 	var y: float = inner.position.y + 44
@@ -203,7 +200,7 @@ func _back(inner: Rect2) -> void:
 func _belt(inner: Rect2) -> void:
 	var x: float = inner.position.x
 	var y: float = inner.position.y + 44
-	UiKit.text(self, Vector2(x, y), "The three potions she takes into a field (keys 4 5 6). Choose a slot, then a potion.", 13, UiKit.BONE_DIM)
+	UiKit.text(self, Vector2(x, y), "What she takes into a field (keys 4 5 6): potions, cooked fish, bound runes. Choose a slot, then one of them.", 13, UiKit.BONE_DIM)
 	var belt: Array = shell.hero.get("belt", [0, 0, 0])
 	for s in 3:
 		var r := Rect2(x + s * 270.0, y + 30, 250, 64)
@@ -218,15 +215,27 @@ func _belt(inner: Rect2) -> void:
 			UiKit.text(self, r.position + Vector2(50, 26), GameNames.stack_name(k), 14, UiKit.BONE)
 			UiKit.text(self, r.position + Vector2(50, 44), "CARRY %d" % shell.stack_count(GameNames.PLACE_BAG, k), 11, UiKit.BONE_DIM)
 	var py: float = y + 112
-	UiKit.text(self, Vector2(x, py), "POTIONS IN YOUR BAG", 13, UiKit.BONE_DIM)
+	UiKit.text(self, Vector2(x, py), "POTIONS, COOKED FISH AND RUNES IN YOUR BAG", 13, UiKit.BONE_DIM)
 	var rows: Array[Array] = []
 	for s in shell.stacks_at(GameNames.PLACE_BAG):
 		if int(s[1]) >= 100 and int(s[1]) < 200:
 			rows.append(s)
-	stack_rows("pot:", rows, Vector2(x, py + 22), 400.0, 28.0, 6, -1)
+	stack_rows("pot:", rows, Vector2(x, py + 22), 400.0, 28.0, 6, -1, "belt")
 	button("empty", Rect2(x + 430, py + 22, 160, 30), "EMPTY THE SLOT", int(belt[belt_slot]) != 0 and not busy, false, 12)
 	if rows.is_empty():
 		UiKit.text(self, Vector2(x, py + 26), "None. Buy some at the BUY tab.", 13, UiKit.BONE_DIM)
+
+
+## The wheel turns the long lists: what he buys by the piece, what the belt may carry.
+func wheel_body(dir: int) -> void:
+	var belt_goods: int = 0
+	for s in shell.stacks_at(GameNames.PLACE_BAG):
+		if int(s[1]) >= 100 and int(s[1]) < 200:
+			belt_goods += 1
+	if tab == T_SELL:
+		scroll_by("sell", dir, _sellable().size(), SELL_ROWS)
+	elif tab == T_BELT:
+		scroll_by("belt", dir, belt_goods, 6)
 
 
 func press_body(id: String) -> void:
