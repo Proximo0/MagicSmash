@@ -8,7 +8,7 @@ extends Node2D
 ## a slow tick never stalls a frame. The field's pieces are in field/: FieldArt (pictures by file name, with
 ## stand-ins), FieldHud, FieldFx (skills and effects), FieldWorld, FieldSound.
 ## godot --path realm/client -- [--server=127.0.0.1:7777] [--class=0..4] [--race=0..3] [--zoom=N] [--bot]
-##   [--window=1440x810] [--shots=DIR --secs=N [--zooms=1,2,4]] [--debug=0|1] [--mute] [--air=0] [--mini=0] [--fake=tide,boss,rite,camp,gather,enter,fall,grave,menu,map,gate,bounty,levelup,splats,casts,arms,night]
+##   [--window=1440x810] [--shots=DIR --secs=N [--zooms=1,2,4] [--emote=wave]] [--debug=0|1] [--mute] [--air=0] [--mini=0] [--fake=tide,boss,rite,camp,gather,enter,fall,grave,menu,map,gate,bounty,levelup,splats,casts,arms,night]
 ##   [--bars=1|0|all] (monster health bars: the hurt and the ranked near her, none, or every drawn monster (bench))
 ## A scripted run (--shots) plays as the bot, records each zoom (--zooms, by default 1, 2, 4 and --zoom) for
 ## --secs seconds, saves DIR/zoom<N>.png and DIR/stats.json, prints one CLIENT_FRAMES line and quits (exit 1
@@ -111,6 +111,11 @@ var _shot_zooms: Array[int] = []
 var _window: Vector2i = Vector2i(1440, 810)
 var _shots_dir: String = ""
 var _secs: float = 6.0
+## --emote=NAME (a scripted run): the bot stands and does this emote again each time it ends, and the run saves
+## four pictures of it a quarter second apart (emote1..4.png) with the strip frames the core gave.
+var _emote_flag: String = ""
+var _emote_walk_until: float = -1.0
+const EMOTE_WALK_S: float = 2.5
 ## The numbers panel (F3, or --debug=1): off in normal play.
 var _debug: bool = false
 var _mute: bool = false
@@ -315,6 +320,8 @@ func _parse_args() -> void:
 				_shots_dir = v
 			"secs":
 				_secs = maxf(float(v), 1.0)
+			"emote":
+				_emote_flag = v.to_lower() if TownEmotes.NAMES.has(v.to_lower()) else ""
 			"debug":
 				_debug = v != "0"
 			"mute":
@@ -843,7 +850,18 @@ func _hero_at(now: float) -> Vector2:
 
 
 func _read_keys(now: float) -> void:
-	if _bot:
+	if _bot and not _emote_flag.is_empty():
+		# She stands and does her emote again whenever it has ended.
+		# (A card on offer is taken first: the emote rides the same slot of the input.) She first walks south out
+		# of the waystone's ring, where its stones would hide her.
+		if _emote_walk_until < 0.0:
+			_emote_walk_until = now + EMOTE_WALK_S
+		_move = 3 if now < _emote_walk_until else 0
+		_buttons = 0
+		_bot_choices(now)
+		if _move == 0 and _pick_latch == 0 and not _info.is_empty() and int(_info.get("emote", 0)) == 0:
+			emote(_emote_flag)
+	elif _bot:
 		# A slow wander: eight headings, each held a few seconds; every skill whenever it is ready, the first
 		# card offered, a healing potion when hurt.
 		_move = 1 + (int(now / 3.0) * 3) % 8
@@ -1165,6 +1183,8 @@ func _scripted() -> void:
 		mean_ms = _mean(_rec_frames)
 		gpu_ms = _mean(_rec_render_gpu)
 		drawn = int(sm.get("monsters_drawn_mean", 0))
+	if not _emote_flag.is_empty():
+		out["emote_frames"] = await _emote_shots()
 	var c: Dictionary = link.counters()
 	for k in ["join_tick", "join_bytes", "ticks_applied", "hash_checks_passed", "hash_checks_failed", "stall_ms_max", "mispredicts", "predictions_checked", "bad_datagrams"]:
 		out[k] = c.get(k, 0)
@@ -1178,6 +1198,22 @@ func _scripted() -> void:
 	var ok: bool = link.is_joined() and int(c.get("hash_checks_failed", 1)) == 0 and int(c.get("hash_checks_passed", 0)) > 0
 	print("CLIENT_FRAMES %s zooms=%s mean_ms=%.2f p99_ms=%.2f monsters_drawn=%d renderer=\"%s\" bars=%s render_gpu_ms=%.2f" % ["ok" if ok else "FAILED", ",".join(PackedStringArray(zooms.map(func(x: int) -> String: return str(x)))), mean_ms, worst_p99, drawn, out["renderer"], _bars, gpu_ms])
 	_quit(0 if ok else 1)
+
+
+## Four pictures of her emote a quarter second apart, and the strip frame the core gave at each (they differ
+## when the strip plays). Printed as CLIENT_EMOTE.
+func _emote_shots() -> Array[int]:
+	var frames: Array[int] = []
+	var t0: float = _now()
+	while int(_info.get("emote", 0)) == 0 and _now() - t0 < JOIN_MAX_S:
+		await get_tree().process_frame
+	for k in 4:
+		await RenderingServer.frame_post_draw
+		frames.append(int(_info.get("emote_frame", -1)) if int(_info.get("emote", 0)) > 0 else -1)
+		get_viewport().get_texture().get_image().save_png("%s/emote%d.png" % [_shots_dir, k + 1])
+		await get_tree().create_timer(0.25).timeout
+	print("CLIENT_EMOTE %s frames=%s" % [_emote_flag, ",".join(PackedStringArray(frames.map(func(x: int) -> String: return str(x))))])
+	return frames
 
 
 func _summary(dur: float, before: Dictionary, after: Dictionary) -> Dictionary:

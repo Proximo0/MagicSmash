@@ -181,6 +181,30 @@ runs two crowds of 100 for 1,200 ticks (gaps 19, 8, 76, 71, 17%), inside every b
 Numbers changed for it: WARDEN 200% weapon damage (from 100), TEMPLAR 135%, BERSERKER +1% power per 3% health
 missing (from 2%), and contribution counts half of the hit drawn rather than of the damage taken.
 
+**13 Dec 2026, the HALBERDIER (class 6) and the HALFLING (race 4).** Every gate and every balance run now plays
+all six classes and all five races (`PLAYED` in `balance.rs`; the crowds of `gates::job_crowd` and
+`gates::hash_gate` deal classes `1 + i % 6` and races `i % 5`; a career's `STAT_PLAN` for the HALBERDIER is the
+KNIGHT's). `realm-loadtest balance jobs 3 100 50 3000` with the six classes:
+
+| class | own gap | crowd gap | crowd (first / second job) |
+|---|---|---|---|
+| KNIGHT | 42% | 3% | 200k / 193k |
+| MAGE | 36% | 21% | 200k / 158k |
+| ARCHER | 76% | 42% | 160k / 280k |
+| PRIEST | 64% | 14% | 184k / 215k |
+| PALADIN | 46% | 5% | 174k / 184k |
+| HALBERDIER (SENTINEL / HEADSMAN) | 53% | 3% | 181k / 187k |
+
+The HALBERDIER's pair is even on the crowd measure (the SENTINEL holds, the HEADSMAN cuts; own contribution
+826k / 381k), and her crowd value sits inside the other classes' 158k to 280k. With a sixth of each crowd moved to
+her, the other pairs' own gaps moved too (MAGE 2% to 36%, PALADIN 15% to 46%: fewer heroes a job). The short
+test's two crowds read 7, 31, 82, 66, 37 and 74%; `JOB_GAP_REPORTED_PCT` went to 75, 50, 90, 90, 60 and 85 (MAGE
+from 40, ARCHER from 80, PALADIN from 45, the HALBERDIER new). `balance probe 2 3 15,35,55` (two seeds, 3 minutes):
+the HALBERDIER's class XP an hour against the median of six is +19%, -30% and 0% alone and -14%, +24% and -1% in a
+party of every class at levels 15, 35 and 55, inside the spread of the five (ARCHER -77% alone at 55, PALADIN +92%).
+**Not measured:** careers 1 to 60 with the HALBERDIER (the station word `balance`) and the party gate (its four
+classes are unchanged).
+
 ## Coin: what monsters mint and what sinks take
 
 A kill pays its XP in coin, so a career mints about 145 million coin, nearly all of it from level 30 on. The

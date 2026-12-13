@@ -59,8 +59,8 @@ fn tick_cost(field: u8, heroes: u32, monsters: u32, ticks: u32, threads: usize) 
     f.set_clock(realm_core::tide_start(field, 0) - 20);
     let mut bots = Vec::new();
     for i in 0..heroes {
-        let class = 1 + (i % 5) as u8;
-        let sheet = Sheet::bench(class, (i % 4) as u8, FIELDS[field as usize].bottom);
+        let class = 1 + (i % (CLASSES.len() as u32 - 1)) as u8;
+        let sheet = Sheet::bench(class, (i % RACES.len() as u32) as u8, FIELDS[field as usize].bottom);
         let n = i as i32;
         let (x, y) = (FIELD / 2 + (n % 40 - 20) * 20 * SUB, FIELD / 2 + (n / 40 - 12) * 20 * SUB);
         let id = f.join(&sheet, &Outing::new(), x, y);
@@ -122,7 +122,7 @@ pub fn run() {
                 }
             }
             let mean = |j: usize| sum[j].1.checked_div(sum[j].0 as u64).unwrap_or(0);
-            for c in 1..6usize {
+            for c in 1..CLASSES.len() {
                 let jobs: Vec<usize> = (0..JOBS.len()).filter(|&j| JOBS[j].class as usize == c).collect();
                 let (a, b) = (mean(jobs[0]), mean(jobs[1]));
                 let gap = (a.max(b) - a.min(b)) * 100 / a.max(b).max(1);

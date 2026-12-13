@@ -86,7 +86,7 @@ pub fn party(field: u8, seed: u64, ticks: u32, lead: u32) -> Outcome {
     o
 }
 
-/// Contribution per hero of each job over a crowd of `heroes` heroes (an even share of each of the ten jobs) at
+/// Contribution per hero of each job over a crowd of `heroes` heroes (an even share of each job of every class but the NOVICE) at
 /// the heart of THE WORLD'S EDGE for `ticks`, during a tide. Returns, per job id, (heroes, mean contribution).
 pub fn job_crowd(seed: u64, heroes: u32, class_level: u8, ticks: u32) -> Vec<(u8, u32, u64)> {
     let field = 5u8;
@@ -95,9 +95,10 @@ pub fn job_crowd(seed: u64, heroes: u32, class_level: u8, ticks: u32) -> Vec<(u8
     let mut owner = Vec::new();
     let mut bots = Vec::new();
     for i in 0..heroes {
-        let class = 1 + (i % 5) as u8;
-        let second = (i / 5) % 2 == 1;
-        let sheet = Sheet::bench(class | if second { crate::sheet::BENCH_SECOND_JOB } else { 0 }, (i % 4) as u8, class_level);
+        let played = CLASSES.len() as u32 - 1;
+        let class = 1 + (i % played) as u8;
+        let second = (i / played) % 2 == 1;
+        let sheet = Sheet::bench(class | if second { crate::sheet::BENCH_SECOND_JOB } else { 0 }, (i % RACES.len() as u32) as u8, class_level);
         let job = sheet.job;
         let n = i as i32;
         let (x, y) = (FIELD / 2 + (n % 10 - 5) * 24 * SUB, FIELD / 2 + (n / 10 - 5) * 24 * SUB);
@@ -140,9 +141,10 @@ pub fn hash_gate(field: u8, heroes: u32, ticks: u32) -> Result<u64, String> {
     let mut fields: Vec<Field> = (1..=4).map(open).collect();
     let mut bots = Vec::new();
     for i in 0..heroes {
-        let class = 1 + (i % 5) as u8;
-        let second = (i / 5) % 2 == 1;
-        let sheet = Sheet::bench(class | if second { crate::sheet::BENCH_SECOND_JOB } else { 0 }, (i % 4) as u8, FIELDS[field as usize].bottom);
+        let played = CLASSES.len() as u32 - 1;
+        let class = 1 + (i % played) as u8;
+        let second = (i / played) % 2 == 1;
+        let sheet = Sheet::bench(class | if second { crate::sheet::BENCH_SECOND_JOB } else { 0 }, (i % RACES.len() as u32) as u8, FIELDS[field as usize].bottom);
         let n = i as i32;
         let (x, y) = (FIELD / 2 + (n % 40 - 20) * 20 * SUB, FIELD / 2 + (n / 40 - 12) * 20 * SUB);
         let mut id = 0;
