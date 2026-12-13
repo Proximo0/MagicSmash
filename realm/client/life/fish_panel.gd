@@ -89,7 +89,7 @@ func paint_body(inner: Rect2) -> void:
 		UiKit.text(self, Vector2(x, y + i * 16.0), String(row[0]), 12, Color(row[1] as Color, 1.0 - 0.17 * i))
 	UiKit.text(self, Vector2(x, inner.end.y - 16.0), "Cook them at THE HEARTH, or sell them raw.", 11, UiKit.BONE_DIM)
 	if caught > 0:
-		UiKit.text(self, Vector2(inner.end.x, inner.end.y - 16.0), "CAUGHT %d" % caught, 12, UiKit.GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
+		UiKit.text(self, Vector2(inner.end.x, inner.end.y - 36.0), "CAUGHT %d" % caught, 12, UiKit.GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
 
 
 func press_body(id: String) -> void:

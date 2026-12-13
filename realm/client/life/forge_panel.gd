@@ -142,14 +142,16 @@ func _forge(r: Rect2) -> void:
 	y += 58.0
 	if lv < gate:
 		UiKit.text(self, Vector2(x, y), "ASKS SMITHING %d  (YOURS IS %d)" % [gate, lv], 13, UiKit.BAD)
-		_last_made(r)
+		_last_made(x, y + 30.0, w)
 		return
 	var ch: Array[int] = LifeNames.forge_chances(lv - gate)
 	UiKit.text(self, Vector2(x, y), "UNCOMMON %d%%" % (100 - ch[0] - ch[1]), 12, GameNames.rarity_colour(1))
 	UiKit.text(self, Vector2(x + w / 2.0, y), "RARE %d%%" % ch[0], 12, GameNames.rarity_colour(2), HORIZONTAL_ALIGNMENT_CENTER)
 	UiKit.text(self, Vector2(x + w, y), "EPIC %d%%" % ch[1], 12, GameNames.rarity_colour(3) if ch[1] > 0 else LOCKED, HORIZONTAL_ALIGNMENT_RIGHT)
 	y += 20.0
-	y += UiKit.paragraph(self, Vector2(x, y), "Made at your level, kept within %s's levels %d to %d. Its lines are rolled like a drop's; better odds the more SMITHING you have past %d." % [String(m["name"]), metal * 10 + 1, metal * 10 + 10, gate], w, 11) + 8.0
+	# The piece just made takes the words' place (they are the same for every piece).
+	var made_h: float = _last_made(x, y, w)
+	y += made_h if made_h > 0.0 else UiKit.paragraph(self, Vector2(x, y), "Made at your level, kept within %s's levels %d to %d. Its lines are rolled like a drop's; better odds the more SMITHING you have past %d." % [String(m["name"]), metal * 10 + 1, metal * 10 + 10, gate], w, 11) + 8.0
 	var bars: int = LifeNames.forge_bars(piece)
 	var coin: int = LifeNames.forge_coin(il)
 	var have_bars: int = shell.stack_count(GameNames.PLACE_BAG, LifeNames.bar_kind(metal))
@@ -162,24 +164,21 @@ func _forge(r: Rect2) -> void:
 	UiKit.text(self, Vector2(x + w, y), "+%d XP" % (int(m["forge_xp"]) * bars), 12, UiKit.BONE_DIM, HORIZONTAL_ALIGNMENT_RIGHT)
 	y += 28.0
 	button("forge", Rect2(x, y, w, 34), "FORGE", have_bars >= bars and shell.coin() >= coin and not busy, false, 15)
-	_last_made(r)
 
 
-## What the anvil last gave her, at the foot of the detail: its name in its rarity's colour and its lines.
-func _last_made(r: Rect2) -> void:
+## What the anvil last gave her at `(x, y)`: its name in its rarity's colour and its lines, two to a row. Returns
+## the height drawn (0 when nothing has been made yet).
+func _last_made(x: float, y: float, w: float) -> float:
 	var it: Dictionary = shell.item_by_id(last_item) if last_item != 0 else {}
 	if it.is_empty():
-		return
+		return 0.0
 	var lines: Array = it["lines"]
-	var y: float = r.end.y - 30.0 - 15.0 * minf(lines.size(), 4)
-	var x: float = r.position.x + 12.0
-	draw_line(Vector2(x, y - 6.0), Vector2(r.end.x - 12.0, y - 6.0), Color(UiKit.GOLD_DIM, 0.5), 1.0)
 	UiKit.text(self, Vector2(x, y), "MADE: %s" % GameNames.item_name(it), 13, GameNames.rarity_colour(int(it["rarity"])))
-	y += 18.0
-	for i in mini(lines.size(), 4):
+	var n: int = mini(lines.size(), 4)
+	for i in n:
 		var l: Array = lines[i]
-		UiKit.text(self, Vector2(x + 8.0, y), "+%d %s" % [int(l[1]), GameNames.STATS[int(l[0])]], 12, UiKit.BONE)
-		y += 15.0
+		UiKit.text(self, Vector2(x + 8.0 + (i % 2) * w / 2.0, y + 18.0 + (i / 2) * 15.0), "+%d %s" % [int(l[1]), GameNames.STATS[int(l[0])]], 12, UiKit.BONE)
+	return 18.0 + ceilf(n / 2.0) * 15.0 + 8.0
 
 
 func press_body(id: String) -> void:
