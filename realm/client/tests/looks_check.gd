@@ -1,0 +1,125 @@
+extends SceneTree
+## The hero shader against the CPU's composer, on a real renderer: figures_hero.gdshader (HeroBatch, the field's other
+## heroes) must draw what RealmLooks.bake composes (the town, the lists, the field's own hero), or a hero would change
+## her face between the town and the field. Every race and class, in her own look and in rolled ones, standing and in
+## each fight strip, facing both ways, hurt and dead, is drawn by the batch into a viewport at one screen pixel a
+## texel, read back and compared pixel by pixel with the composed picture of the same frame.
+## One line: LOOKS_CHECK ok figures=<n> pixels=<compared> | LOOKS_CHECK FAILED ...; exit 1 on failure
+## (realm/check_client.sh runs it). Needs a display (xvfb-run).
+## godot --path realm/client -s res://tests/looks_check.gd [-- --out=<folder for looks_check.png> --list]
+
+const CELL: Vector2i = Vector2i(200, 128)
+const COLS: int = 12
+## A colour may be one step off: the shader darkens a seam in floats, the composer in whole numbers.
+const NEAR: int = 2
+## Per hero: [state, age in ticks, faces left, flags (1 hurt, 2 dead), a look's seed or -1 her own].
+const CASES: Array = [[0, 0, false, 0, -1], [1, 3, true, 0, 11], [3, 6, false, 1, 23], [2, 1, true, 0, 37], [1, 5, false, 2, 41], [0, 0, true, 0, 53]]
+## The figures are drawn where their tick put them (no glide left).
+const BLEND: float = 1.0
+## What the hero shader does to a hurt and a dead hero's colour (figures_hero.gdshader HURT, DEAD).
+const HURT: Color = Color(1.0, 0.3, 0.3)
+const DEAD: Color = Color(0.55, 0.55, 0.6, 0.45)
+
+
+func _initialize() -> void:
+	var out: String = ""
+	var list: bool = false
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--out="):
+			out = a.trim_prefix("--out=")
+		elif a == "--list":
+			list = true
+	_run(out, list)
+
+
+## `list`: a line for every figure that differs, not only the first.
+func _run(out: String, list: bool) -> void:
+	var heroes: int = FieldArt.CLASSES.size() * FieldArt.RACES.size()
+	var n: int = heroes * CASES.size()
+	var rows: int = (n + COLS - 1) / COLS
+	var vp := SubViewport.new()
+	vp.size = Vector2i(CELL.x * COLS, CELL.y * rows)
+	vp.transparent_bg = true
+	vp.disable_3d = true
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	root.add_child(vp)
+	var world := Node2D.new()
+	vp.add_child(world)
+	var batch := HeroBatch.new(world, 2)
+	var scale: float = float(HeroLooks.side(1, 0).get("scale", 1.0))
+	# One screen pixel a texel: the strips are drawn at `scale` field px a texel.
+	world.scale = Vector2.ONE / scale
+	var buf := PackedFloat32Array()
+	var want: Array[Dictionary] = []
+	var names: Array[String] = HeroLooks.strip_names()
+	for i in n:
+		var h: int = i / CASES.size()
+		var cls: int = h / FieldArt.RACES.size()
+		var race: int = h % FieldArt.RACES.size()
+		var c: Array = CASES[i % CASES.size()]
+		var look: int = RealmLooks.own(race, cls) if int(c[4]) < 0 else RealmLooks.varied(race, cls, int(c[4]) + h)
+		var feet := Vector2i((i % COLS) * CELL.x + CELL.x / 2, (i / COLS) * CELL.y + CELL.y - 2)
+		var strip: String = HeroLooks.IDLE if int(c[0]) == 0 else names[int(c[0])]
+		var raw: Dictionary = HeroLooks.raw(cls, race, strip)
+		var frames: int = int(raw["frames"])
+		# The quad is as wide as a frame and stands on its middle: a frame of an odd width goes half a pixel over,
+		# so its texels fall on whole screen pixels.
+		var odd: float = float(((raw["size"] as Vector2i).x / frames) % 2) * 0.5
+		buf.append_array(HeroBatch.figure((Vector2(feet) + Vector2(odd, 0.0)) * scale, cls, race, look, bool(c[2]), 0, int(c[0]), int(c[1]), int(c[3])))
+		var frame: int = 0
+		if int(c[0]) > 0:
+			# As the shader steps a fight strip: its age and how far the tick has glided (BLEND) over its ticks.
+			frame = int(floor(clampf((float(c[1]) + BLEND) / float(HeroBatch.FIGHT_TICKS[strip]), 0.0, 0.999) * frames))
+		want.append({"cls": cls, "race": race, "look": look, "strip": strip, "frame": frame, "frames": frames, "feet": feet, "left": bool(c[2]), "flags": int(c[3])})
+	batch.fill(buf)
+	batch.set_blend(BLEND)
+	# Only the figures: the blob shadows would sit under their feet.
+	for s in batch._shadows:
+		s.visible = false
+	for k in 4:
+		await process_frame
+	await RenderingServer.frame_post_draw
+	var got: Image = vp.get_texture().get_image()
+	got.convert(Image.FORMAT_RGBA8)
+	if not out.is_empty():
+		DirAccess.make_dir_recursive_absolute(out)
+		got.save_png(out.path_join("looks_check.png"))
+	var bad: int = 0
+	var compared: int = 0
+	var solid: int = 0
+	var first: String = ""
+	for w in want:
+		var tex: ImageTexture = HeroLooks.bake(int(w["cls"]), int(w["race"]), String(w["strip"]), int(w["look"]))
+		var img: Image = tex.get_image()
+		var fw: int = img.get_width() / int(w["frames"])
+		var fh: int = img.get_height()
+		var feet: Vector2i = w["feet"]
+		var wrong: int = 0
+		for y in fh:
+			for x in fw:
+				var e: Color = img.get_pixel(int(w["frame"]) * fw + (fw - 1 - x if bool(w["left"]) else x), y)
+				var g: Color = got.get_pixel(feet.x - fw / 2 + x, feet.y - fh + y)
+				compared += 1
+				if e.a > 0.5:
+					solid += 1
+					if int(w["flags"]) & 2 != 0:
+						# Faded onto nothing: the viewport holds colour times alpha.
+						e = Color(e.r * DEAD.r * DEAD.a, e.g * DEAD.g * DEAD.a, e.b * DEAD.b * DEAD.a, DEAD.a)
+					elif int(w["flags"]) & 1 != 0:
+						e = Color(e.r * HURT.r, e.g * HURT.g, e.b * HURT.b, 1.0)
+				else:
+					e = Color(0, 0, 0, 0)
+				if absi(e.r8 - g.r8) > NEAR or absi(e.g8 - g.g8) > NEAR or absi(e.b8 - g.b8) > NEAR or absi(e.a8 - g.a8) > NEAR:
+					wrong += 1
+		if wrong > 0:
+			bad += 1
+			if list:
+				print("  differs: %s %s %s frame %d left=%s flags=%d look %d: %d px" % [FieldArt.RACES[int(w["race"])], FieldArt.CLASSES[int(w["cls"])], String(w["strip"]), int(w["frame"]), str(w["left"]), int(w["flags"]), int(w["look"]), wrong])
+			if first.is_empty():
+				first = "%s %s %s frame %d look %d: %d px differ" % [FieldArt.RACES[int(w["race"])], FieldArt.CLASSES[int(w["cls"])], String(w["strip"]), int(w["frame"]), int(w["look"]), wrong]
+	var ok: bool = bad == 0 and solid > n * 400
+	if ok:
+		print("LOOKS_CHECK ok figures=%d pixels=%d drawn=%d" % [n, compared, solid])
+	else:
+		print("LOOKS_CHECK FAILED %d of %d figures differ from the composed picture (%s); drawn=%d" % [bad, n, first, solid])
+	quit(0 if ok else 1)

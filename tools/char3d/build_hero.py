@@ -58,7 +58,7 @@ KITS = {
         extras=["pauldrons", "helm", "cape", "knees", "gauntlets", "boots", "skirt", "buckle", "gear_knight"],
         boot=STEEL_D, gauntlet=STEEL_D, skirt=OXBLOOD, crest=OXBLOOD,
         cape=OXBLOOD, pauldron=(STEEL_L, 0.115, False),
-        dye=dict(a=["shell3", "skirt", "sigil_bar"], b=["crest", "plume"]),      # looks: her first colour is the surcoat, her second the plume
+        dye=dict(a=["shell3", "sigil_bar"], b=["crest", "plume", "skirt"]),      # looks: her first colour is the surcoat, her second its skirt and the plume
         weapons={"1H_Sword": ("hand_r", (0.42, 0.6, 0.74)), "Rectangle_Shield": ("hand_l", (0.52, 0.52, 0.56))},
     ),
     "novice": dict(
@@ -124,7 +124,7 @@ KITS = {
         ],
         extras=["pauldrons", "helm", "cape", "knees", "gauntlets", "boots", "skirt", "cross", "gear_paladin"],
         cape=(0.6, 0.57, 0.47), pauldron=(GOLD, 0.115, False), boot=TGOLD, gauntlet=TGOLD, skirt=(0.7, 0.67, 0.58), crest=GOLD,
-        dye=dict(a=["shell3", "skirt"], b=["crest"]),                            # the surcoat; the helm's crest
+        dye=dict(a=["shell3", "skirt"], b=["crest", "cross_*"]),                 # the surcoat; its cross and the helm's crest
         weapons={"1H_Sword": ("hand_r", (0.65, 0.65, 0.8), "mace"), "Round_Shield": ("hand_l", (0.5, 0.5, 0.5))},
     ),
     # ---- monsters on the same bodies (road field) ----

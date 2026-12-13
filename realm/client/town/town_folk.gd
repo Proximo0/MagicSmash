@@ -41,6 +41,12 @@ static func race_of(i: int) -> int:
 	return int(_rows()[i]["race"])
 
 
+## Walker `i`'s look: her own, the same on every client (RealmLooks.varied by her place in the list), so the lanes
+## are not walked by copies of one figure.
+static func look_of(i: int) -> int:
+	return RealmLooks.varied(race_of(i), class_of(i), 4000 + i)
+
+
 ## The lanes' points walker `i` stops at, in the order of her round.
 static func round_of(i: int) -> Array:
 	return _rows()[i]["round"]

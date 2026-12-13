@@ -372,11 +372,31 @@ func _run() -> void:
 	await _frames(3)
 	_check(_shell.base_name == "hero_builder", "an empty card opens the builder")
 	builder = _shell.base as HeroBuilderScreen
+	# Her look (no marks: what she chooses here is what tells her from another elf knight). A choice she has not
+	# touched follows her race and class; one she set stays hers.
+	var human_hair: int = builder.look[HeroLooks.HAIR_COLOUR]
+	await _press("look:%d:1" % HeroLooks.FIRST)
 	await _press("race:1")
 	await _press("class:1")
-	await _press("pal:1")
-	await _press("mark:1")
-	_check(builder.race == 1 and builder.cls == 1 and builder.palette == 1 and builder.mark == 1, "race, class and look are chosen")
+	var own: PackedInt32Array = RealmLooks.fields(1, 1, 0)
+	_check(builder.look[HeroLooks.HAIR_COLOUR] == own[HeroLooks.HAIR_COLOUR] and own[HeroLooks.HAIR_COLOUR] != human_hair, "an untouched choice follows her race (an elf's own hair)")
+	_check(builder.look[HeroLooks.FIRST] == posmod(RealmLooks.fields(0, 1, 0)[HeroLooks.FIRST] + 1, builder.choices(HeroLooks.FIRST)), "a choice she set stays hers")
+	_check(builder.applies(HeroLooks.BARE_HEAD) and not builder.applies(HeroLooks.HAIR) and not builder.applies(HeroLooks.FACE), "a knight has a helm to wear or leave off, and under it neither hair nor face is hers to choose")
+	await _press("look:%d:1" % HeroLooks.BARE_HEAD)
+	_check(builder.look[HeroLooks.BARE_HEAD] == 1 and builder.applies(HeroLooks.HAIR) and builder.applies(HeroLooks.FACE), "with her helm off her hair and face show")
+	await _press("look:%d:1" % HeroLooks.HAIR)
+	await _press("look:%d:-1" % HeroLooks.HAIR_COLOUR)
+	await _press("look:%d:1" % HeroLooks.SKIN)
+	await _press("look:%d:1" % HeroLooks.FACE)
+	await _press("look:%d:1" % HeroLooks.CLOAK)
+	await _press("look:%d:1" % HeroLooks.CLOAK_COLOUR)
+	_check(builder.look[HeroLooks.HAIR] == own[HeroLooks.HAIR] + 1 and builder.look[HeroLooks.SKIN] == 1 and builder.look[HeroLooks.FACE] == 1, "each arrow steps its choice")
+	await _press("roll")
+	var rolled: PackedInt32Array = builder.look.duplicate()
+	_check(RealmLooks.pack(rolled) > 0 and builder.touched.size() == 9, "RANDOM rolls a whole look the tables hold")
+	await _press("look:%d:1" % HeroLooks.SECOND)
+	var wanted: int = builder.look_value()
+	_check(builder.race == 1 and builder.cls == 1 and wanted > 0 and wanted != RealmLooks.own(1, 1), "race, class and look are chosen")
 	builder.board.text = ""
 	await _press("create")
 	_check(_shell.heroes.is_empty(), "no hero without a name")
@@ -389,7 +409,7 @@ func _run() -> void:
 	_check(await _until(func() -> bool: return _shell.base_name == "hero_list"), "HEROES brings the hero list up")
 	await _frames(3)
 	_check(String(_shell.hero.get("name", "")) == "MIRA" and int(_shell.hero["race"]) == 1 and int(_shell.hero["class"]) == 1, "she is an elf knight called MIRA")
-	_check(GameNames.look_palette(int(_shell.hero["look"])) == 1 and GameNames.look_mark(int(_shell.hero["look"])) == 1, "her look is kept")
+	_check(int(_shell.hero["look"]) == wanted and RealmLooks.shown(1, 1, wanted) == wanted, "her look is kept as she chose it")
 	await _shot("06_heroes")
 
 	# Into the town.

@@ -14,6 +14,9 @@ const ZOOM: float = 2.0
 const SNAP_S: float = 0.1
 ## A hero's height for names and speech above her (world px): the field's walk strips at their own scale.
 const HERO_BOX: float = 40.0
+## A walker's picture stands with its bottom edge (her feet) this far under her spot, in art px: her spot is where
+## her body meets the ground, not her toes. One number for every hero and strip, so she does not hop between them.
+const FOOT_DROP: float = 7.5
 ## World px per px of a station's picture: the heroes' walk-strip scale in the field, so every pixel in the town is
 ## the same size and a building stands as tall against a hero as the art was made to.
 const PIC_K: float = 0.4667
@@ -435,47 +438,35 @@ func _station_labels() -> void:
 			UiKit.text(self, Vector2(c.x, hy), hint, 12, UiKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 
 
-## The field's hero pictures (walk, attack strips) by class * 4 + race, loaded once.
-var _hero_art: Dictionary = {}
-
-
-func _hero_entry(cls: int, race: int) -> Dictionary:
-	var k: int = cls * 4 + race
-	if not _hero_art.has(k):
-		_hero_art[k] = FieldArt.hero_entry(cls, race)
-	return _hero_art[k]
-
-
 ## A hero, on the sheet `c` (this screen in the flat places, the village's scene in the plaza).
 func _hero(id: int, c: CanvasItem = self) -> void:
 	var m: Dictionary = members[id]
 	var p: Vector2 = w2s(shown(id))
 	if p.x < -60 or p.x > UiKit.W + 60 or p.y < -60 or p.y > UiKit.H + 100:
 		return
-	var mine: bool = id == me
-	_foot_shadow(c, p, 0.4, mine)
+	_foot_shadow(c, p, 0.4)
 	var d: int = int(m["dir"])
 	var moving: bool = (m["from"] as Vector2).distance_to(m["to"]) > 0.5
-	var e: Dictionary = _hero_entry(int(m["class"]), int(m["race"]))
+	# Her pictures in her own look (HeroLooks keeps them): what tells her from another of her race and class.
+	var e: Dictionary = FieldArt.hero_entry(int(m["class"]), int(m["race"]), int(m["look"]))
 	if e.is_empty():
-		UiArt.draw_hero(c, int(m["class"]), int(m["race"]), p + Vector2(0, -HERO_BOX * ZOOM * 0.4), HERO_BOX * ZOOM, int(m["look"]), d in [4, 5, 6])
 		return
-	# As in the field: the walk strip's frames while she moves, its first frame standing, mirrored facing west.
-	var tex: Texture2D = e["tex"]
-	var n: int = int(e["anim"])
+	# As in the field: the walk strip's frames while she moves, the frame she stands in when still, mirrored facing west.
+	var tex: Texture2D = e["tex"] if moving else e["still"]
+	var n: int = int(e["anim"]) if moving else 1
 	var fw: float = float(tex.get_width()) / n
 	var f: int = (int((_clock + float(id) * 0.37) * float(e["fps"])) % n) if moving else 0
 	var region := Rect2(f * fw, 0, fw, tex.get_height())
 	var sz: Vector2 = region.size * float(e["scale"]) * ZOOM
-	var dst := Rect2(p - Vector2(sz.x / 2.0, sz.y * 0.82), sz)
-	var col: Color = GameNames.LOOK_PALETTES[GameNames.look_palette(int(m["look"]))]
+	var dst := Rect2(p.x - sz.x / 2.0, p.y + FOOT_DROP * ZOOM - sz.y, sz.x, sz.y)
+	var col: Color = Color.WHITE
 	var flip: bool = d in [4, 5, 6]
 	var emote: String = emote_of(id)
 	if not emote.is_empty() and not moving:
 		# The emote's pose: lifted, squashed from the feet, or turned (a dance turns her back and forth).
 		var pose: Array = TownEmotes.pose(emote, _clock - float(m["emote_at"]))
 		var h: float = sz.y * float(pose[1])
-		dst = Rect2(dst.position.x, p.y + sz.y * 0.18 - h - float(pose[0]) * ZOOM, sz.x, h)
+		dst = Rect2(dst.position.x, p.y + FOOT_DROP * ZOOM - h - float(pose[0]) * ZOOM, sz.x, h)
 		flip = flip != bool(pose[2])
 	if flip:
 		c.draw_set_transform(Vector2(p.x * 2.0, 0), 0.0, Vector2(-1, 1))
@@ -485,18 +476,14 @@ func _hero(id: int, c: CanvasItem = self) -> void:
 		c.draw_texture_rect_region(tex, dst, region, col)
 
 
-## The shadow under a walker's feet (and the gold ring under your own hero): a disc on the flat floors, an oval on
-## the village's slanted ground.
-func _foot_shadow(c: CanvasItem, p: Vector2, dark: float, ring: bool) -> void:
+## The shadow under a walker's feet: a disc on the flat floors, an oval on the village's slanted ground. Your own
+## hero has the same one as everybody (no ring): her name over her head is gold.
+func _foot_shadow(c: CanvasItem, p: Vector2, dark: float) -> void:
 	if _village == null:
 		c.draw_circle(p + Vector2(0, 2), 12.0 * ZOOM * 0.8, Color(0, 0, 0, dark))
-		if ring:
-			c.draw_arc(p + Vector2(0, 2), 13.0 * ZOOM * 0.8, 0.0, TAU, 20, UiKit.GOLD, 1.5)
 		return
 	c.draw_set_transform(p + Vector2(0, 1), 0.0, Vector2(1.0, 0.4))
 	c.draw_circle(Vector2.ZERO, 9.0 * ZOOM * 0.8, Color(0, 0, 0, dark + 0.1))
-	if ring:
-		c.draw_arc(Vector2.ZERO, 11.0 * ZOOM * 0.8, 0.0, TAU, 20, UiKit.GOLD, 1.5)
 	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
@@ -514,17 +501,18 @@ func _folk(i: int, fp: Array, c: CanvasItem = self) -> void:
 	var p: Vector2 = w2s(fp[0])
 	if p.x < -60 or p.x > UiKit.W + 60 or p.y < -60 or p.y > UiKit.H + 100:
 		return
-	_foot_shadow(c, p, 0.3, false)
-	var e: Dictionary = _hero_entry(TownFolk.class_of(i), TownFolk.race_of(i))
+	_foot_shadow(c, p, 0.3)
+	var e: Dictionary = FieldArt.hero_entry(TownFolk.class_of(i), TownFolk.race_of(i), TownFolk.look_of(i))
 	if e.is_empty():
 		return
-	var tex: Texture2D = e["tex"]
-	var n: int = int(e["anim"])
+	var walking: bool = bool(fp[2])
+	var tex: Texture2D = e["tex"] if walking else e["still"]
+	var n: int = int(e["anim"]) if walking else 1
 	var fw: float = float(tex.get_width()) / n
-	var fr: int = (int((_clock + float(i) * 0.53) * float(e["fps"]) * 0.8) % n) if bool(fp[2]) else 0
+	var fr: int = (int((_clock + float(i) * 0.53) * float(e["fps"]) * 0.8) % n) if walking else 0
 	var region := Rect2(fr * fw, 0, fw, tex.get_height())
 	var sz: Vector2 = region.size * float(e["scale"]) * ZOOM
-	var dst := Rect2(p - Vector2(sz.x / 2.0, sz.y * 0.82), sz)
+	var dst := Rect2(p.x - sz.x / 2.0, p.y + FOOT_DROP * ZOOM - sz.y, sz.x, sz.y)
 	if bool(fp[1]):
 		c.draw_set_transform(Vector2(p.x * 2.0, 0), 0.0, Vector2(-1, 1))
 		c.draw_texture_rect_region(tex, dst, region, TownFolk.TINT)

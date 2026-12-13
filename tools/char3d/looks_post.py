@@ -81,7 +81,7 @@ class Palette:
         return P.ROW_FIXED + i, np.array(self.rows[i]["tones"], np.float32)
 
     def save(self):
-        self.path.write_text(json.dumps({"rows": self.rows}, indent=0) + "\n")
+        self.path.write_text('{"rows": [\n' + ",\n".join(json.dumps(r) for r in self.rows) + "\n]}\n")
 
 
 def cut(px, n):
@@ -313,62 +313,63 @@ def cmd_import(root, buckets_path, art):
         for (r, b), t in cloaks.items():
             cext[b] = union(cext[b], bbox(t))
         for cls in CLASSES:
-            d = root / ("body_%s_%s" % (race, cls))
-            if not d.exists():
+            # Her body's folders: the walk and the fight, and (when they are rendered) the emotes.
+            dirs = [d for d in (root / ("body_%s_%s" % (race, cls)), root / ("emote_%s_%s" % (race, cls))) if d.exists()]
+            if not dirs:
                 continue
-            st = RawSet(d, pal)
-            meta = json.loads((d / "meta.json").read_text())
-            anch = json.loads((d / "anchors.json").read_text())
-            st.learn(["%s_%02d" % (a, i) for a, n in meta.items() for i in range(n)])
             strips, mids = {}, []
-            ext_x0 = ext_x1 = None
-            top, bottom = 10 ** 6, 0
-            for a, n in meta.items():
-                name = strip_name(a)
-                if not name:
-                    continue
-                frames, marks = [], []
-                for i in range(n):
-                    f = st.finish("%s_%02d" % (a, i), hf=True)
-                    h, bk = anch[a][i]["head"], anch[a][i]["back"]
-                    hb, bb = nearest(buckets["head"], h[2:]), nearest(buckets["back"], bk[2:])
-                    ho = (round((RES - h[0]) / BLOCK - half_h), round(h[1] / BLOCK - half_h))
-                    bo = (round((RES - bk[0]) / BLOCK - half_c), round(bk[1] / BLOCK - half_c))
-                    frames.append(f)
-                    marks.append((ho, hb, bo, bb))
-                    box = bbox(f)
-                    if name in ("idle", "walk") and box:
-                        mids.append((box[0] + box[2]) / 2.0)
-                    for o, e in ((ho, hext[hb]), (bo, cext[bb] if cext else None)):
-                        if e:
-                            box = union(box, (o[0] + e[0], o[1] + e[1], o[0] + e[2], o[1] + e[3]))
-                    if box:
-                        ext_x0 = box[0] if ext_x0 is None else min(ext_x0, box[0])
-                        ext_x1 = box[2] if ext_x1 is None else max(ext_x1, box[2])
-                        top, bottom = min(top, box[1]), max(bottom, box[3])
-                strips[name] = (frames, marks)
+            bottom = 0
+            for d in dirs:
+                st = RawSet(d, pal)
+                meta = json.loads((d / "meta.json").read_text())
+                anch = json.loads((d / "anchors.json").read_text())
+                st.learn(["%s_%02d" % (a, i) for a, n in meta.items() for i in range(n)])
+                for a, n in meta.items():
+                    name = strip_name(a)
+                    if not name:
+                        continue
+                    frames, marks, ext = [], [], None
+                    for i in range(n):
+                        f = st.finish("%s_%02d" % (a, i), hf=True)
+                        h, bk = anch[a][i]["head"], anch[a][i]["back"]
+                        hb, bb = nearest(buckets["head"], h[2:]), nearest(buckets["back"], bk[2:])
+                        ho = (round((RES - h[0]) / BLOCK - half_h), round(h[1] / BLOCK - half_h))
+                        bo = (round((RES - bk[0]) / BLOCK - half_c), round(bk[1] / BLOCK - half_c))
+                        frames.append(f)
+                        marks.append((ho, hb, bo, bb))
+                        box = bbox(f)
+                        if name in ("idle", "walk") and box:
+                            mids.append((box[0] + box[2]) / 2.0)
+                        for o, e in ((ho, hext[hb]), (bo, cext[bb] if cext else None)):
+                            if e:
+                                box = union(box, (o[0] + e[0], o[1] + e[1], o[0] + e[2], o[1] + e[3]))
+                        ext = union(ext, box)
+                    strips[name] = (frames, marks, ext)
+                    bottom = max(bottom, ext[3])
+            # One middle and one bottom line for the hero (her body's middle, her feet): every strip is drawn centred
+            # on the one and standing on the other. Each strip is as wide and as tall as its own frames need, so a
+            # death's width is not paid by every frame of the walk.
             centre = int(round(sorted(mids)[len(mids) // 2]))
-            half = max(centre - ext_x0, ext_x1 - centre) + PAD
-            x0, x1, y0, y1 = centre - half, centre + half, max(top - PAD, 0), min(bottom + PAD, RES // BLOCK)
+            y1 = min(bottom + PAD, RES // BLOCK)
             key = "hero_%s_%s" % (race, cls)
-            look = {}
-            for name, (frames, marks) in strips.items():
+            look, sizes = {}, []
+            for name, (frames, marks, ext) in strips.items():
+                half = max(centre - ext[0], ext[2] - centre) + PAD
+                x0, x1, y0 = centre - half, centre + half, max(ext[1] - PAD, 0)
                 img = np.zeros((y1 - y0, (x1 - x0) * len(frames), 4), np.uint8)
                 for i, f in enumerate(frames):
                     lo, hi = max(x0, 0), min(x1, f.shape[1])
                     img[:, i * (x1 - x0) + lo - x0:i * (x1 - x0) + hi - x0] = f[y0:y1, lo:hi]
                 # Where each frame's head and cloak tiles go (their top left, in the frame), and which.
                 look[name] = [v for ho, hb, bo, bb in marks for v in (ho[0] + hbox[0] - x0, ho[1] + hbox[1] - y0, hb, bo[0] + cbox[0] - x0, bo[1] + cbox[1] - y0, bb)]
-                if name == "idle":
-                    look[name] = look[name][:6]
-                    img = img[:, :x1 - x0]
+                sizes.append("%s:%dx%dx%d" % (name, len(frames), x1 - x0, y1 - y0))
                 Image.fromarray(img).save(art / ("%s_%s.png" % (key, name) if name != "idle" else key + ".png"))
             side = {"frames": len(strips["walk"][0]), "fps": 12, "scale": SCALE, "atk_frames": len(strips["atk"][0]),
                     "hit_frames": len(strips["hit"][0]), "die_frames": len(strips["die"][0]),
                     "emotes": {e: len(strips[e][0]) for e in EMOTES if e in strips}, "look": look}
             (art / (key + "_walk.json")).write_text(json.dumps(side) + "\n")
             n_heroes += 1
-            print(key, "frame %dx%d" % (x1 - x0, y1 - y0), "strips", " ".join("%s:%d" % (k, len(v[0])) for k, v in strips.items()))
+            print(key, " ".join(sizes))
     pal.save()
     rows = P.palette_rows(pal.rows)
     Image.fromarray(np.array(rows, np.uint8).reshape(P.ROWS, P.TONES, 3)).convert("RGBA").save(art / "hero_palette.png")

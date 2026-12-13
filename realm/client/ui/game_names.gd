@@ -109,11 +109,6 @@ const UNSOCKET_COIN_PER_LEVEL: int = 25
 ## What a merchant pays (gateway.rs `sell_price`).
 const SELL_BY_RARITY: Array[int] = [1, 2, 5, 12, 40]
 
-const LOOK_PALETTES: Array[Color] = [
-	Color(1, 1, 1), Color(0.82, 0.74, 0.7), Color(0.62, 0.7, 0.9), Color(0.78, 0.92, 0.74), Color(0.9, 0.7, 0.9), Color(0.7, 0.62, 0.52)]
-const LOOK_PALETTE_NAMES: Array[String] = ["NATIVE", "ASHEN", "DUSK", "MOSS", "PLUM", "RUST"]
-const LOOK_MARKS: Array[String] = ["NONE", "SCAR", "SIGIL", "CROWN"]
-
 
 static func class_name_of(c: int) -> String:
 	return CLASSES[clampi(c, 0, CLASSES.size() - 1)]
@@ -125,19 +120,6 @@ static func race_name_of(r: int) -> String:
 
 static func job_name_of(j: int) -> String:
 	return JOBS[j] if j >= 0 and j < JOBS.size() else "NONE"
-
-
-## A look is palette (bits 0..7) and mark (bits 8..15); the field draws by class and race only.
-static func look_of(palette: int, mark: int) -> int:
-	return (palette & 0xFF) | ((mark & 0xFF) << 8)
-
-
-static func look_palette(look: int) -> int:
-	return clampi(look & 0xFF, 0, LOOK_PALETTES.size() - 1)
-
-
-static func look_mark(look: int) -> int:
-	return clampi((look >> 8) & 0xFF, 0, LOOK_MARKS.size() - 1)
 
 
 static func base_name(base: int) -> String:
