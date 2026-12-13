@@ -267,9 +267,9 @@ func _unit() -> void:
 	_check(GameNames.monster_card_name(53) == "CARD OF 53" and GameNames.stack_name(5050) == "CARD OF WEREWOLF", "a card no kind has is its number")
 	# What a socketed card gives is the loot crate's rule (its table in economy.md): werewolf swift 5, ghost ward 7,
 	# vampire vigor 11, and a boss's card is still a boss's (THE HARVESTER might 16, DEATH fortune 36).
-	_check(GameNames.socket_points(5050) == [2, 5] and GameNames.socket_points(5051) == [4, 7] and GameNames.socket_points(5052) == [3, 11], "the night kinds' cards: %s %s %s" % [GameNames.socket_points(5050), GameNames.socket_points(5051), GameNames.socket_points(5052)])
-	_check(GameNames.socket_points(5042) == [0, 16] and GameNames.socket_points(5049) == [5, 36] and GameNames.socket_points(5041) == [3, 13], "the bosses' cards and the last field kind's are as before")
-	_check(GameNames.socket_points(5053) == [0, 0], "no such card gives nothing")
+	_check(GameNames.card_points(5050) == [2, 5] and GameNames.card_points(5051) == [4, 7] and GameNames.card_points(5052) == [3, 11], "the night kinds' cards: %s %s %s" % [GameNames.card_points(5050), GameNames.card_points(5051), GameNames.card_points(5052)])
+	_check(GameNames.card_points(5042) == [0, 16] and GameNames.card_points(5049) == [5, 36] and GameNames.card_points(5041) == [3, 13], "the bosses' cards and the last field kind's are as before")
+	_check(GameNames.card_points(5053) == [0, 0], "no such card gives nothing")
 	# The ouija board.
 	var o := OuijaBoard.new()
 	o.upper = true
