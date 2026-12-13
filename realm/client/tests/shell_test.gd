@@ -904,7 +904,8 @@ func _life(town: TownScreen) -> void:
 	await _frames(2)
 	await _shot("12d_furnace_smelt")
 	await _press("smelt:all")
-	_check(await _until(func() -> bool: return _shell.stack_count(bag, LifeNames.bar_kind(0)) == 12), "twenty-four ore smelt into twelve bars: %s%s" % [forge.result, forge.toast_text])
+	# The bag is fresh before the panel has read the reply: wait for both.
+	_check(await _until(func() -> bool: return _shell.stack_count(bag, LifeNames.bar_kind(0)) == 12 and not forge.result.is_empty()), "twenty-four ore smelt into twelve bars: %s%s" % [forge.result, forge.toast_text])
 	_check(_shell.stack_count(bag, LifeNames.ore_kind(0)) == 0 and forge.result.begins_with("SMELTED 12 DULL COPPER BARS"), "the ore is gone and the furnace says so: %s" % forge.result)
 	await _press("tab:%d" % ForgePanel.T_FORGE)
 	await _press("piece:2")
@@ -937,7 +938,7 @@ func _life(town: TownScreen) -> void:
 	await _frames(2)
 	await _shot("12g_binding_stone")
 	await _press("bind:all")
-	_check(await _until(func() -> bool: return _shell.stack_count(bag, LifeNames.bound_kind(0)) == 4), "sixteen essence bind four runes of flight: %s%s" % [bind.result, bind.toast_text])
+	_check(await _until(func() -> bool: return _shell.stack_count(bag, LifeNames.bound_kind(0)) == 4 and not bind.result.is_empty()), "sixteen essence bind four runes of flight: %s%s" % [bind.result, bind.toast_text])
 	_check(_shell.stack_count(bag, LifeNames.essence_kind()) == 0 and bind.level_of(LifeNames.RUNECRAFT) == 2, "the essence is spent and her RUNECRAFT rose")
 	await _press("close")
 	await _frames(2)
