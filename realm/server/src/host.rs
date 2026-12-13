@@ -79,19 +79,22 @@ pub struct HostOpts {
     pub entry: Option<EntryAt>,
 }
 
-/// A place a bare server sets its bench heroes down: a point (px), or the middle of a glade by its index.
+/// A place a bare server sets its bench heroes down: a point (px), the middle of a glade by its index, or beside a
+/// teaching stone of the first field's vale by its index.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EntryAt {
     Px(i32, i32),
     Glade(u8),
+    Vale(u8),
 }
 
 impl EntryAt {
-    /// The place in the field (sub units); None for a glade the field has not got.
+    /// The place in the field (sub units); None for a glade or a stone the field has not got.
     fn spot(self, field: &Field) -> Option<(i32, i32)> {
         match self {
             EntryAt::Px(x, y) => Some((x * SUB, y * SUB)),
             EntryAt::Glade(k) => field.terrain().glades.get(k as usize).map(|g| (g.x, g.y)),
+            EntryAt::Vale(k) => field.terrain().vale_stones().get(k as usize).map(|s| (s.0 + 24 * SUB, s.1 + 16 * SUB)),
         }
     }
 }

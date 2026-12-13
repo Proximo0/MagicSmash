@@ -56,9 +56,9 @@ fn parse_args() -> Args {
             "--warmup" => a.warmup = num(v) as u32,
             "--field" => a.field = (num(v) as u8).min(5),
             "--level" => a.level = (num(v) as u8).min(60),
-            "--entry" => a.entry = Some(entry_at(v).unwrap_or_else(|| die("bad --entry (glade, glade:1 or X,Y px)"))),
+            "--entry" => a.entry = Some(entry_at(v).unwrap_or_else(|| die("bad --entry (glade, glade:1, vale:2 or X,Y px)"))),
             "--help" | "-h" => {
-                println!("realm-server [--port=7777] [--seed=1] [--bots=N] [--monsters=M] [--rally=0.3] [--threads=T] [--report=secs] [--ticks=N] [--bench] [--follow] [--zoom=1] [--warmup=100] [--field=0..5] [--level=N (0: the field's top)] [--entry=glade|glade:K|X,Y (where bench heroes appear instead of by the heart, px)]");
+                println!("realm-server [--port=7777] [--seed=1] [--bots=N] [--monsters=M] [--rally=0.3] [--threads=T] [--report=secs] [--ticks=N] [--bench] [--follow] [--zoom=1] [--warmup=100] [--field=0..5] [--level=N (0: the field's top)] [--entry=glade|glade:K|vale:K|X,Y (where bench heroes appear instead of by the heart, px)]");
                 std::process::exit(0);
             }
             _ => die(&format!("unknown flag {arg}")),
@@ -67,8 +67,11 @@ fn parse_args() -> Args {
     a
 }
 
-/// "glade", "glade:2" or "5200,9100" (px).
+/// "glade", "glade:2", "vale:1" (a teaching stone of the first field) or "5200,9100" (px).
 fn entry_at(v: &str) -> Option<EntryAt> {
+    if let Some(rest) = v.strip_prefix("vale") {
+        return Some(EntryAt::Vale(if rest.is_empty() { 0 } else { rest.strip_prefix(':')?.parse().ok()? }));
+    }
     if let Some(rest) = v.strip_prefix("glade") {
         return Some(EntryAt::Glade(if rest.is_empty() { 0 } else { rest.strip_prefix(':')?.parse().ok()? }));
     }

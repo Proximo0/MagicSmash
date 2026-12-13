@@ -501,7 +501,7 @@ The vale (13 Dec 2026, "a slow, easy beginner area near the first town"): THE FO
 of its gate (not its vaults, not the duel yard). Its open cells are sheltered (TAME, no mire, no dark: drawn as a
 meadow); monsters in it walk at 60% of their pace, and none is born there an ELITE or a CHAMPION (a camp's guards
 and a woken node's pack too; a rare or a boss keeps its rank). It is laid on the finished map, so the map's hash
-changes for the first field. Four teaching stones stand from the entrance's shrine to the first glade
+changes for the first field (`STATE_VERSION` 16). Four teaching stones stand from the entrance's shrine to the first glade
 (`Terrain::vale_stones`, each on the nearest open cell): MOVING 3 cells east of the shrine, FIGHTING and THE
 GRAVESTONE 35% and 68% of the way to the glade, GATHERING 3 cells south of its pond's west shore. Nothing in it
 draws from the field's numbers. The bridge gives `world().vale` (gate, radius, then the stones); the client
