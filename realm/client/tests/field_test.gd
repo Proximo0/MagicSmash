@@ -347,13 +347,13 @@ func _sound() -> void:
 	for _i in 100:
 		s.hook("kill")
 	_check(int(s.played.get("kill", 0)) == 1, "a hundred kills in one instant make one bleep")
-	s.hook("grant")
+	s.hook("bless")
 	s.hook("nonsense")
-	_check(int(s.played.get("grant", 0)) == 1 and not s.played.has("nonsense"), "known hooks play, unknown ones do not")
-	var ev := PackedInt32Array([FieldFx.EV_GRANT, 3, 5, 0, 0, 10, 10, 0, FieldFx.EV_DOWN, 4, 0, 0, 0, 10, 10, 0, FieldFx.EV_BANK, 9, 40, 1, 0, 0, 0, 0])
+	_check(int(s.played.get("bless", 0)) == 1 and not s.played.has("nonsense"), "known hooks play, unknown ones do not")
+	var ev := PackedInt32Array([FieldFx.EV_SHRINE, 3, 5, 0, 0, 10, 10, 0, FieldFx.EV_DOWN, 4, 0, 0, 0, 10, 10, 0, FieldFx.EV_BANK, 9, 40, 1, 0, 0, 0, 0])
 	s.from_events(ev, 3)
 	_check(int(s.played.get("ally_down", 0)) == 1 and not s.played.has("down"), "an ally's fall makes the ally's bleep, not her own")
-	_check(int(s.played.get("grant", 0)) == 1, "the draw's bleep is rate limited")
+	_check(int(s.played.get("bless", 0)) == 1, "the shrine's bleep is rate limited")
 	_check(not s.played.has("bank"), "another hero's bank is silent")
 	# Monster attacks from the shot rows: a bolt loosed near her spits, one far off does not, a circle landing splats.
 	s.listener = Vector2(100, 100)
@@ -451,11 +451,11 @@ func _fx() -> void:
 	_check(fx._items.size() == 3, "a swing, a ring and a bolt are transient effects, a zone and a status are state: %d" % fx._items.size())
 	var ev := PackedInt32Array([
 		FieldFx.EV_KILL, -1, 4, 2, 1, 50, 50, 0,
-		FieldFx.EV_GRANT, 3, 7, 0, 0, 60, 60, 0,
-		FieldFx.EV_GRANT, 8, 7, 0, 0, 60, 60, 0,
+		FieldFx.EV_SHRINE, 3, 7, 0, 0, 60, 60, 0,
+		FieldFx.EV_SHRINE, 8, 7, 0, 0, 60, 60, 0,
 		FieldFx.EV_DOWN, 8, 0, 0, 0, 70, 70, 0])
 	fx.events(ev)
-	# A burst, my draw granted (words and a ring), another's (a ring, no words), another's down (words).
+	# A burst, a shrine blessing me (words and a ring), another (a ring, no words), another's down (words).
 	_check(fx._items.size() == 3 + 1 + 2 + 1 + 1, "events add bursts and words: %d" % fx._items.size())
 	for i in 2000:
 		fx._add({"k": 20, "x": 0.0, "y": 0.0, "a": 3, "b": 0.0, "c": "ffffff", "t": 0.0, "life": 1.0})
@@ -756,14 +756,9 @@ func _splats() -> void:
 
 func _hud() -> void:
 	var hud := FieldHud.new()
-	hud.card_rects = [Rect2(10, 10, 20, 20), Rect2(40, 10, 20, 20)]
-	_check(hud.card_at(Vector2(15, 15)) == 0 and hud.card_at(Vector2(45, 15)) == 1 and hud.card_at(Vector2(5, 5)) == -1, "a click finds its card")
 	_check(FieldHud.clock(20 * 125) == "2:05", "the clock reads minutes and seconds")
-	var wrapped: PackedStringArray = hud._wrap_px("THE WHEEL OF FORTUNE AND MORE WORDS THAN FIT IN TWO LINES", 60.0, 2)
-	_check(wrapped.size() == 2 and hud._width(wrapped[0]) <= 60.0 and hud._width(wrapped[1]) <= 60.0, "a card's words wrap in two lines that fit: %s" % str(wrapped))
-	_check(hud._wrap_px("STRENGTH", 100.0, 2) == PackedStringArray(["STRENGTH"]), "a short name stays one line")
 	_check(FieldHud.TIDE_EVERY_TICKS == 36000 and FieldHud.TIDE_LEN_TICKS == 6000, "a tide every 30 minutes for 5")
-	_check(RealmLink.card_name(1) == "STRENGTH" and RealmLink.potion_name(0) == "HEALING DRAUGHT", "names come from the core's tables")
+	_check(RealmLink.potion_name(0) == "HEALING DRAUGHT", "names come from the core's tables")
 	_check(String(RealmLink.skill_info(1)["name"]) == "PROVOKE" and RealmLink.class_name(5) == "PALADIN", "skill and class names")
 	hud.free()
 	# The way in and the fall.
@@ -935,9 +930,9 @@ func _input() -> void:
 	# IN_INTERACT (0x80) and IN_MARK (0x4000) in the one input word; plain interact sends no mark.
 	var rite: int = RealmClient.held_buttons(func(a: String) -> bool: return a == "mark")
 	_check(rite == RealmClient.BTN_INTERACT | RealmClient.BTN_MARK, "the rite's key holds interact and the mark: %d" % rite)
-	var word: int = RealmLink.input_word(0, rite, 0)
+	var word: int = RealmLink.input_word(0, rite)
 	_check(word & 0x4000 != 0 and word & 0x80 != 0, "the input word carries IN_MARK and interact: %x" % word)
-	var bank: int = RealmLink.input_word(0, RealmClient.held_buttons(func(a: String) -> bool: return a == "interact"), 0)
+	var bank: int = RealmLink.input_word(0, RealmClient.held_buttons(func(a: String) -> bool: return a == "interact"))
 	_check(bank & 0x80 != 0 and bank & 0x4000 == 0, "plain interact sends no mark: %x" % bank)
 	_check(ShellSettings.key("mark") == KEY_G and ShellSettings.key("interact") == KEY_F, "the rite has its own rebindable key")
 	_check(ShellSettings.key("map") == KEY_M, "the field map has its own rebindable key")

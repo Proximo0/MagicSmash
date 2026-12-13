@@ -20,8 +20,6 @@ pub struct Outcome {
     /// Tides won and lost.
     pub won: u32,
     pub lost: u32,
-    /// Draws the first hero was granted (rules 5).
-    pub draws: u32,
 }
 
 fn tally(f: &Field, o: &mut Outcome, t: u32) {
@@ -42,8 +40,7 @@ fn tally(f: &Field, o: &mut Outcome, t: u32) {
 /// One hero of `class` alone at the first edge waystone of THE FOOL'S ROAD for `minutes`, played by a class bot.
 pub fn alone(class: u8, class_level: u8, seed: u64, minutes: u32) -> Outcome {
     let mut f = Field::open(0, 100 + seed, Config { monsters: 4_096, threads: 1 });
-    let mut s = Sheet::bench(class, HUMAN, class_level);
-    s.deck = (1..=crate::owned_cards(class_level).min(DECK_SIZE as u8)).collect();
+    let s = Sheet::bench(class, HUMAN, class_level);
     let (x, y) = f.terrain().waystones[0];
     let id = f.join(&s, &Outing::new(), x, y);
     let mut bot = Bot::new(id, seed, Plan::alone(7_000));
@@ -54,7 +51,6 @@ pub fn alone(class: u8, class_level: u8, seed: u64, minutes: u32) -> Outcome {
         tally(&f, &mut o, t);
     }
     o.kills = f.counters().0;
-    o.draws = f.heroes()[id as usize].draws + f.heroes()[id as usize].owed as u32;
     o
 }
 
@@ -68,8 +64,7 @@ pub fn party(field: u8, seed: u64, ticks: u32, lead: u32) -> Outcome {
     let (cx, cy) = f.terrain().waystones[0];
     let mut bots = Vec::new();
     for (k, class) in [KNIGHT, PRIEST, ARCHER, MAGE].into_iter().enumerate() {
-        let mut s = Sheet::bench(class, (k % 4) as u8, level);
-        s.deck = (1..=crate::owned_cards(level).min(DECK_SIZE as u8)).collect();
+        let s = Sheet::bench(class, (k % 4) as u8, level);
         let id = f.join(&s, &Outing::new(), cx + (k as i32 % 2) * 20 * SUB, cy + (k as i32 / 2) * 20 * SUB);
         let mut plan = Plan::party(4_200);
         plan.objectives = false;
@@ -82,7 +77,6 @@ pub fn party(field: u8, seed: u64, ticks: u32, lead: u32) -> Outcome {
         tally(&f, &mut o, t);
     }
     o.kills = f.counters().0;
-    o.draws = f.heroes()[0].draws + f.heroes()[0].owed as u32;
     o
 }
 
@@ -126,7 +120,7 @@ pub fn job_crowd(seed: u64, heroes: u32, class_level: u8, ticks: u32) -> Vec<(u8
     (0..JOBS.len()).map(|j| (j as u8, sums[j].0, sums[j].1.checked_div(sums[j].0 as u64).unwrap_or(0))).collect()
 }
 
-/// The same-hash gate: `heroes` bot heroes of mixed classes and jobs, using skills, picks, potions and waystones,
+/// The same-hash gate: `heroes` bot heroes of mixed classes and jobs, using skills, potions and waystones,
 /// play `ticks` of the field through a tide and a boss on 1, 2, 3 and 4 threads and on a follower loaded from
 /// the bytes a third of the way in. Every hundred ticks and at the end all five hashes must agree.
 /// Returns the final hash, or what differed and when.

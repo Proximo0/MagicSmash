@@ -338,8 +338,7 @@ pub const INPUT_QUEUE_MAX: usize = 3;
 
 /// A lockstep player's inputs on the server: each tick uses the next one in seq order, so inputs that
 /// arrive unevenly (jitter) still move the hero one input a tick, as the player's prediction assumes. With
-/// none waiting the last one holds (the core reads picks and potions as edges, so a held word does not
-/// pick or drink twice).
+/// none waiting the last one holds (the core reads potions as edges, so a held word does not drink twice).
 #[derive(Clone, Debug, Default)]
 pub struct InputQueue {
     newest: u32,
@@ -525,7 +524,7 @@ mod tests {
                 rec.leaves.push(5);
             }
             if t == 160 {
-                rec.joins.push({ let mut j = Join::bench(5, 1, 1, 30, FIELD / 3, FIELD / 3); j.outing.coin = 90; j.outing.draws = 4; j });
+                rec.joins.push({ let mut j = Join::bench(5, 1, 1, 30, FIELD / 3, FIELD / 3); j.outing.coin = 90; j.outing.fx[realm_core::tables::FX_BLESSED as usize] = 400; j });
             }
             // The realm clock moves the field into a tide, and later to a field boss's rising, on both sides.
             let fid = server.field_id();

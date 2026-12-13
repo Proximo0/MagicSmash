@@ -2,7 +2,8 @@ class_name BagPanel
 extends PanelBase
 ## The bag: 40 slots, her stacks, and what she wears (six slots). Click an item to see it; EQUIP wears it (a worn
 ## item of that slot goes back to the bag first), an unequip button takes a worn one off. A hero wears gear up to
-## her class level.
+## her class level. Every item shows its sockets (a gem in its colour, an empty one hollow); the mouse on an item or
+## on a gem says what it adds.
 
 var sel_item: int = 0
 var last_result: String = ""
@@ -22,7 +23,8 @@ func paint_body(inner: Rect2) -> void:
 	stack_rows("stk:", rows, Vector2(x, y + 22 + 5 * 42.0 + 10), 334.0, 22.0, 6, -1, "stacks")
 	# What she wears.
 	var wx: float = x + 370
-	UiKit.text(self, Vector2(wx, y), "WORN", 14, UiKit.GOLD)
+	# At the column's right end: the title's rule runs over its left.
+	UiKit.text(self, Vector2(wx + 450, y), "WORN", 14, UiKit.GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
 	var worn: Dictionary = {}
 	for it in shell.items_at(GameNames.PLACE_WORN):
 		worn[int(it["slot"])] = it
@@ -35,7 +37,13 @@ func paint_body(inner: Rect2) -> void:
 			var it: Dictionary = worn[s]
 			hit("wornit:%d" % int(it["id"]), Rect2(r.position + Vector2(70, 0), Vector2(250, 36)))
 			draw_texture_rect(UiArt.item_icon(s, int(it["rarity"]), 28, int(it.get("base", -1))), Rect2(r.position + Vector2(72, 4), Vector2(28, 28)), false)
-			UiKit.text(self, r.position + Vector2(108, 9), GameNames.item_name(it), 13, GameNames.rarity_colour(int(it["rarity"])))
+			if int(it["rarity"]) >= GameNames.PRISMATIC:
+				draw_rect(Rect2(r.position + Vector2(72, 4), Vector2(28, 28)), GameNames.prismatic_colour(time), false, 1.0)
+			UiKit.item_title(self, r.position + Vector2(108, 3), it, 13, time)
+			# Her sockets under the name: what is set in each, by its colour.
+			socket_pips(it, r.position + Vector2(113, 27), 3.0, 9.0)
+			if int(it.get("sockets", 0)) == 0:
+				UiKit.text(self, r.position + Vector2(108, 20), "no sockets", 10, Color(0.4, 0.38, 0.34))
 			button("off:%d" % int(it["id"]), Rect2(r.end.x - 90, r.position.y + 4, 84, 28), "TAKE OFF", not busy, false, 11)
 		else:
 			UiKit.text(self, r.position + Vector2(108, 9), "Nothing", 12, Color(0.4, 0.38, 0.34))
@@ -43,7 +51,7 @@ func paint_body(inner: Rect2) -> void:
 	var by: float = y + 22 + 6 * 40.0 + 6
 	if not it2.is_empty() and int(it2["place"]) == GameNames.PLACE_BAG:
 		var lvl: int = int(shell.hero.get("level", 1))
-		UiKit.text(self, Vector2(wx, by), GameNames.item_name(it2), 14, GameNames.rarity_colour(int(it2["rarity"])))
+		UiKit.item_title(self, Vector2(wx, by), it2, 14, time)
 		var ok: bool = int(it2["level"]) <= lvl
 		button("equip", Rect2(wx + 290, by - 4, 160, 30), "WEAR IT" if ok else "LEVEL %d NEEDED" % int(it2["level"]), ok and not busy, false, 12)
 	UiKit.text(self, Vector2(x, inner.end.y - 14), last_result, 12, UiKit.GOLD)

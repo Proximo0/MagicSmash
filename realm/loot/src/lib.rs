@@ -6,7 +6,8 @@
 //!   reads a core event. Seeded from the server secret and the event's place in the field's output.
 //! - `Haul::take(found)` keeps the haul's share (COMMON and UNCOMMON items, materials) and gives back the rest;
 //!   `deliver(store, meta, hero, &kept)` writes those to the store; `Haul::into_delta` joins the haul to an outing.
-//! - `Smith::new(store, secret)`: `salvage`, `upgrade`, `reroll`, `socket`, `unsocket`, `fuse`.
+//! - `Smith::new(store, secret)`: `salvage`, `upgrade`, `reroll`, `socket`, `unsocket`, `combine`.
+//! - `gear::gear_stats` and `gear::gear_bonus`: what worn gear and the gems and cards in its sockets add to a `Sheet`.
 //! - Every mint goes through the `Store` trait as the server (actor 0): an origin and a ledger row each.
 
 pub mod apply;
@@ -21,7 +22,7 @@ pub mod tables;
 
 pub use apply::{deliver, drops_percent_of, sub_id, Delivered};
 pub use haul::Haul;
-pub use roll::{power_coin, reduced_percent, roll, roll_seed, scaled, skilled, Credit, Found, Reason, RollGate, RollKey, Source, What};
+pub use roll::{gathered, gem_tier, power_coin, prismatic, reduced_percent, roll, roll_seed, scaled, skilled, Credit, Found, Reason, RollGate, RollKey, Source, What};
 pub use smith::{Cost, Salvaged, Smith, Upgraded};
 
 impl Source {

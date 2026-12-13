@@ -36,6 +36,9 @@ pub const GRAVE_FELL: u8 = 1;
 pub const GRAVE_TAKEN: u8 = 2;
 pub const GRAVE_LOST: u8 = 3;
 
+/// `WResp::Feat::kind` for a PRISMATIC item found (the other kinds are the REWARD that paid the feat).
+pub const FEAT_PRISMATIC: u8 = 100;
+
 /// `WResp::News` kinds.
 pub const NEWS_FIELD_BOSS: u8 = 1;
 pub const NEWS_WORLD_BOSS: u8 = 2;
@@ -92,7 +95,8 @@ pub enum WResp {
     /// the class level of a job and what the trainer asks for one at her level now. Also pushed when she passes.
     Trial { hero: i64, level: u16, passed: bool, job: u8, job_level: u16, job_price: u64 },
     /// Told to the realm: a feat in a field (`kind` the REWARD that paid it: `R_NAMED_RARE`, `R_RITE`, `R_CAMP`),
-    /// led by the hero `name`, with `heroes` sharing it in all.
+    /// led by the hero `name`, with `heroes` sharing it in all. `FEAT_PRISMATIC`: `name` found a PRISMATIC item
+    /// (one kill in a hundred thousand) in `field`, and `heroes` is the item's base (its name).
     Feat { kind: u8, field: u8, heroes: u16, name: String },
     /// Her gathering skill (0 MINING, 1 HARVESTING, 2 HERBLORE) reached `level` (to her alone).
     Skill { skill: u8, level: u8 },

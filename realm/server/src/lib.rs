@@ -226,7 +226,7 @@ pub fn unseal<'a>(key: &TicketKey, msg: &'a [u8]) -> Option<(u32, &'a [u8])> {
 }
 
 /// INPUT: `0x02, u32 ticks applied, u8 byte 0, u8 zoom, u8 byte 1` (rules section 1: direction and skills,
-/// then the pick and potions). A byte-0-only client sends 0 for byte 1.
+/// then the potions). A byte-0-only client sends 0 for byte 1.
 pub fn input(ack: u32, mv: u8, zoom: u8) -> Vec<u8> {
     input_word(ack, mv as u16, zoom)
 }

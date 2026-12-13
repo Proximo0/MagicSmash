@@ -40,7 +40,7 @@ const CHAT_SHOW_S: float = 25.0
 const SAY_S: float = 6.0
 const CHAT_MAX: int = 200
 const STATION_PANELS: Dictionary = {
-	"bank": "BankPanel", "smith": "SmithPanel", "merchants": "MerchantPanel", "reader": "ReaderPanel",
+	"bank": "BankPanel", "smith": "SmithPanel", "merchants": "MerchantPanel", "jeweller": "JewellerPanel",
 	"trainer": "TrainerPanel", "gate": "GatePanel", "market": "MarketPanel", "post": "PostPanel",
 	"trade": "TradePanel", "board": "BoardPanel"}
 
@@ -862,8 +862,8 @@ func open_station(sid: String) -> void:
 				p = SmithPanel.new()
 			"merchants":
 				p = MerchantPanel.new()
-			"reader":
-				p = ReaderPanel.new()
+			"jeweller":
+				p = JewellerPanel.new()
 			"trainer":
 				p = TrainerPanel.new()
 			"gate":

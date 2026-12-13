@@ -723,7 +723,7 @@ impl Gateway {
     }
 
     /// Sends one world message to every session in the realm.
-    fn tell_realm(&self, n: WResp) {
+    pub(crate) fn tell_realm(&self, n: WResp) {
         let frame = resp_frame(0, &Resp::WorldPush(n));
         for s in self.world.sessions.lock().unwrap().values() {
             let _ = s.send(frame.clone());

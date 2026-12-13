@@ -34,7 +34,7 @@ fn a_plundered_haul_moves_once_with_ledger_lines_and_the_victim_as_origin() {
 	let mut w = world("plunder-once");
 	let m = w.t.m();
 	let items = vec![spec(3), spec_slot(4, 2)];
-	let stacks = vec![(StackKind::material(1), 7), (StackKind::rune(0, 1), 2)];
+	let stacks = vec![(StackKind::material(1), 7), (StackKind::gem(0, 1), 2)];
 	let got = w.t.s.plunder(m, w.victim, w.winner, items.clone(), stacks.clone(), 120).unwrap();
 	assert_eq!(got.len(), 2);
 	for (id, p) in &got {
@@ -43,7 +43,7 @@ fn a_plundered_haul_moves_once_with_ledger_lines_and_the_victim_as_origin() {
 		assert_eq!((it.origin_hero, it.origin_account), (Some(w.victim), w.a), "the victim stays the origin");
 	}
 	assert_eq!(w.t.s.stack(Owner::bag(w.winner), StackKind::material(1)).unwrap(), 7);
-	assert_eq!(w.t.s.stack(Owner::bag(w.winner), StackKind::rune(0, 1)).unwrap(), 2);
+	assert_eq!(w.t.s.stack(Owner::bag(w.winner), StackKind::gem(0, 1)).unwrap(), 2);
 	assert!(w.t.s.stacks(Owner { kind: PlaceKind::Mail, id: w.victim }).unwrap().is_empty(), "the waypoint is empty");
 	assert!(w.t.s.items_at(PlaceKind::Mail, w.victim).unwrap().is_empty());
 
@@ -83,11 +83,11 @@ fn a_full_bag_sends_the_plunder_to_the_winners_mail() {
 		w.t.mint_bag(w.winner, 1);
 	}
 	let m = w.t.m();
-	let got = w.t.s.plunder(m, w.victim, w.winner, vec![spec(1), spec(2), spec(3)], vec![(StackKind::rune(0, 2), 1)], 0).unwrap();
+	let got = w.t.s.plunder(m, w.victim, w.winner, vec![spec(1), spec(2), spec(3)], vec![(StackKind::gem(0, 2), 1)], 0).unwrap();
 	let kinds: Vec<PlaceKind> = got.iter().map(|g| g.1.kind).collect();
 	assert_eq!(kinds, [PlaceKind::Bag, PlaceKind::Mail, PlaceKind::Mail]);
 	assert!(got.iter().all(|g| g.1.owner == w.winner));
-	assert_eq!(w.t.s.stack(Owner { kind: PlaceKind::Mail, id: w.winner }, StackKind::rune(0, 2)).unwrap(), 1, "a slot-taking stack too");
+	assert_eq!(w.t.s.stack(Owner { kind: PlaceKind::Mail, id: w.winner }, StackKind::gem(0, 2)).unwrap(), 1, "a slot-taking stack too");
 	w.t.ok();
 }
 
@@ -154,11 +154,11 @@ fn a_full_bag_and_mail_on_both_sides_lose_nothing() {
 		}
 	}
 	let m = w.t.m();
-	let got = w.t.s.plunder(m, w.victim, w.winner, (1..=5).map(spec).collect(), vec![(StackKind::rune(0, 3), 2)], 0).unwrap();
+	let got = w.t.s.plunder(m, w.victim, w.winner, (1..=5).map(spec).collect(), vec![(StackKind::gem(0, 3), 2)], 0).unwrap();
 	assert_eq!(got.len(), 5);
 	assert!(got.iter().all(|g| g.1.kind == PlaceKind::Mail && g.1.owner == w.winner));
 	assert_eq!(w.t.s.items_at(PlaceKind::Mail, w.victim).unwrap().len(), 30, "nothing left at the waypoint");
-	assert_eq!(w.t.s.stack(Owner { kind: PlaceKind::Mail, id: w.winner }, StackKind::rune(0, 3)).unwrap(), 2);
+	assert_eq!(w.t.s.stack(Owner { kind: PlaceKind::Mail, id: w.winner }, StackKind::gem(0, 3)).unwrap(), 2);
 	w.t.ok();
 }
 

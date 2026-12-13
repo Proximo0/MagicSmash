@@ -18,12 +18,42 @@ fn main() {
 		println!("| {c} | {} | {} | {} | {} |", card_name(c), STAT_NAMES[r.stat as usize], r.points, r.own_pct);
 	}
 	println!();
-	println!("| level | COMMON line | UNCOMMON | RARE | EPIC | RELIC |\n|---|---|---|---|---|---|");
+	println!("| level | COMMON line | UNCOMMON | RARE | EPIC | RELIC | PRISMATIC |\n|---|---|---|---|---|---|---|");
 	for l in [1u16, 10, 20, 30, 40, 50, 60] {
-		println!("| {l} | {} | {} | {} | {} | {} |", line_value(l, 0), line_value(l, 1), line_value(l, 2), line_value(l, 3), line_value(l, 4));
+		println!("| {l} | {} | {} | {} | {} | {} | {} |", line_value(l, 0), line_value(l, 1), line_value(l, 2), line_value(l, 3), line_value(l, 4), line_value(l, 5));
 	}
 	println!();
-	println!("| item level | salvage COMMON | RARE | RELIC | step +1 | step +5 | step +10 | all ten steps | reroll COMMON | reroll RELIC |\n|---|---|---|---|---|---|---|---|---|---|");
+	println!("| item level | WEAPON, BODY | HEAD, HANDS, FEET, CHARM |\n|---|---|---|");
+	for l in [1u16, 10, 25, 40] {
+		println!("| {l}+ | {} | {} |", socket_cap(WEAPON, l), socket_cap(HEAD, l));
+	}
+	println!();
+	println!("| rarity | each socket open | at least | mean on a level 40 weapon |\n|---|---|---|---|");
+	let mut rng = realm_loot::rng::Rng::new(5);
+	for r in 0..RARITIES as u8 {
+		let mean = (0..100_000).map(|_| roll_sockets(&mut rng, WEAPON, 40, r) as u64).sum::<u64>() as f64 / 100_000.0;
+		println!("| {} | {}% | {} | {mean:.2} |", RARITY_NAMES[r as usize], SOCKET_OPEN_PCT[r as usize], SOCKET_FLOOR[r as usize]);
+	}
+	println!();
+	println!("| gem | in a weapon | in armour | in a charm |\n|---|---|---|---|");
+	for k in 0..GEM_KINDS as u8 {
+		let cell = |slot: u8| {
+			let all: Vec<String> = (1..=GEM_TIERS as u8).map(|q| realm_core::tables::gem_effect(k, q, slot).map(|e| e.1.to_string()).unwrap_or_default()).collect();
+			let (stat, _) = realm_core::tables::gem_effect(k, 1, slot).unwrap();
+			let name = realm_core::tables::stat_amount(stat, 0);
+			format!("{} {}", name.split_once(' ').map(|x| x.1).unwrap_or(""), all.join(" / "))
+		};
+		println!("| {} | {} | {} | {} |", realm_core::tables::GEM_NAMES[k as usize], cell(0), cell(1), cell(5));
+	}
+	println!();
+	println!("| quality | fits item level | combine three of the one below |\n|---|---|---|");
+	for q in 1..=GEM_TIERS {
+		let name = realm_core::tables::GEM_TIER_NAMES[q - 1];
+		let cost = if q == 1 { "-".to_string() } else { format!("{} coin", combine_coin(q as u32 - 1)) };
+		println!("| {} | {}+ | {cost} |", if name.is_empty() { "(plain)" } else { name }, GEM_ITEM_LEVEL[q - 1]);
+	}
+	println!();
+	println!("| item level | salvage COMMON | RARE | RELIC | PRISMATIC | step +1 | step +5 | step +10 | all ten steps | reroll COMMON | reroll RELIC |\n|---|---|---|---|---|---|---|---|---|---|---|");
 	for l in [1u16, 10, 20, 30, 40, 50, 60] {
 		let (mut e, mut c) = (0, 0);
 		for p in 0..10 {
@@ -34,10 +64,11 @@ fn main() {
 		let s = |p| upgrade_cost(&spec(l, 0, p)).unwrap();
 		let (r0, r4) = (reroll_cost(&spec(l, 0, 0)), reroll_cost(&spec(l, 4, 0)));
 		println!(
-			"| {l} | {} | {} | {} | {}e {}c | {}e {}c | {}e {}c | {e}e {c}c | {}e {}c | {}e {}c |",
+			"| {l} | {} | {} | {} | {} | {}e {}c | {}e {}c | {}e {}c | {e}e {c}c | {}e {}c | {}e {}c |",
 			salvage_embers(&spec(l, 0, 0)),
 			salvage_embers(&spec(l, 2, 0)),
 			salvage_embers(&spec(l, 4, 0)),
+			salvage_embers(&spec(l, 5, 0)),
 			s(0).embers,
 			s(0).coin,
 			s(4).embers,
@@ -57,8 +88,8 @@ fn main() {
 		println!("| {} | {} | {:.0} | {} |", f.name, f.top, one * 1000.0, power_coin(BOSS_COIN, f.top));
 	}
 	println!();
-	println!("| boss | field | page (card) | card stat |\n|---|---|---|---|");
+	println!("| boss | field | card stat |\n|---|---|---|");
 	for (i, b) in BOSSES.iter().enumerate() {
-		println!("| {} | {} | {} | {} |", b.name, FIELDS[b.field as usize].name, b.page + 1, STAT_NAMES[BOSS_CARD_STAT[i] as usize]);
+		println!("| {} | {} | {} |", b.name, FIELDS[b.field as usize].name, STAT_NAMES[BOSS_CARD_STAT[i] as usize]);
 	}
 }

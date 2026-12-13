@@ -2,8 +2,9 @@
 mod common;
 use common::*;
 
-/// Scripted heroes of every class and job at the field's top level: around the heart, and a few at a
-/// waystone holding interact.
+/// Scripted heroes of every class and job at the field's top level, with gems of every kind in their gear (so
+/// crits, life steal, thorns and regen run in every determinism check): around the heart, and a few at a waystone
+/// holding interact.
 fn scripted(field: u8, threads: usize) -> Field {
     let mut f = Field::open(field, 40 + field as u64, Config { monsters: 5000, threads });
     let top = FIELDS[field as usize].top;
@@ -11,7 +12,9 @@ fn scripted(field: u8, threads: usize) -> Field {
     for i in 0..36i32 {
         let class = 1 + (i % 5) as u8 | if i % 10 >= 5 { 8 } else { 0 };
         let mut s = Sheet::bench(class, (i % 4) as u8, top);
-        s.deck = (1..=30).collect();
+        for (b, v) in s.bonus.iter_mut().enumerate() {
+            *v = (BONUSES[b].cap / 2).min(5 + (i as u16 % 4) * 5);
+        }
         s.belt = [(P_HEALING, 3), (P_VEIL + (i % 4) as u8, 2), (P_PHOENIX, 1)];
         let (x, y) = if i < 30 { (cx + (i % 6 - 3) * px(40), cy + (i / 6 - 3) * px(40)) } else { f.terrain().waystones[(i % 7) as usize] };
         f.join(&s, &Outing::new(), x, y);
@@ -23,7 +26,6 @@ fn script(f: &Field) -> Vec<u16> {
     let t = f.tick();
     (0..f.heroes().len() as u32)
         .map(|i| {
-            let h = &f.heroes()[i as usize];
             if i >= 30 {
                 // Waystone heroes: hold interact, let go now and then.
                 return if (t / 70 + i) % 3 == 2 { 0 } else { IN_INTERACT };
@@ -32,9 +34,6 @@ fn script(f: &Field) -> Vec<u16> {
             let dir = ((r >> 7) % 9) as u16;
             let skills = if (r >> 3) % 4 == 0 { IN_SKILL1 | IN_SKILL2 | IN_ULT } else { 0 };
             let mut b1 = 0u16;
-            if (t + i) % 6 == 0 && !h.offers.is_empty() {
-                b1 |= 1 + ((r >> 11) % 3) as u16;
-            }
             if (t + i * 7) % 120 == 0 {
                 b1 |= 1 << (3 + (i % 3));
             }
@@ -77,7 +76,6 @@ fn every_field_same_hash_on_1_2_3_4_threads_and_through_save_and_load() {
             }
         }
         assert!(seen[SKILL as usize] > 20, "field {field}: skills {seen:?}");
-        assert!(seen[PICK as usize] > 5, "field {field}: picks {seen:?}");
         assert!(seen[POTION as usize] > 5, "field {field}: potions {seen:?}");
         assert!(seen[BANK as usize] > 0, "field {field}: banks {seen:?}");
         assert!(seen[KILL as usize] > 50, "field {field}: kills {seen:?}");
@@ -133,8 +131,8 @@ fn an_outing_carries_to_another_copy() {
     let id = b.join(&sheet, &o, FIELD / 2, FIELD / 2);
     let h = &b.heroes()[id as usize];
     let ha = &a.heroes()[3];
-    assert_eq!((h.health, h.draws, h.owed, h.coin, h.copies, h.belt), (ha.health, ha.draws, ha.owed, ha.coin, ha.copies, ha.belt));
-    assert_eq!(b.outing(id).unwrap().offers, o.offers);
+    assert_eq!((h.health, h.coin, h.belt, h.fx, h.cooldowns), (ha.health, ha.coin, ha.belt, ha.fx, ha.cooldowns));
+    assert_eq!(b.outing(id).unwrap(), o);
 }
 
 #[test]

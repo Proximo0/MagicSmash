@@ -54,12 +54,12 @@ fn spot_free_of(f: &Field, cells: i32, shut: u8) -> Option<(i32, i32)> {
     None
 }
 
-/// A sheet with no points and no gear (race stats only), deck and belt empty.
+/// A sheet with no points, no gear and no gems (race stats only), the belt empty.
 pub fn bare(class: u8, level: u8) -> Sheet {
     let mut s = Sheet::bench(class, HUMAN, level);
     s.points = [0; 6];
     s.gear = [0; 6];
-    s.deck = Vec::new();
+    s.bonus = [0; NBONUS];
     s.belt = [(P_NONE, 0); BELT];
     s
 }
@@ -92,6 +92,18 @@ pub fn mon(f: &mut Field, kind: u8, level: u8, x: i32, y: i32) -> u32 {
     f.place_monster(kind, level, 0, x, y).expect("room")
 }
 
+/// What a hero's own regen (rules section 2: every hero's 1% a second and her HEALTH REGEN) adds to her health over
+/// the next `n` steps if nothing else touches it: nothing at full health, never past it. A test that counts a blow
+/// or a heal to the point counts this back in.
+pub fn regen_over(f: &Field, id: u16, n: u32) -> u32 {
+    let h = &f.heroes()[id as usize];
+    if h.downed > 0 || h.health >= h.max_health {
+        return 0;
+    }
+    let per_tick = h.max_health as u64 * f.mods(id).unwrap().regen_tenths as u64;
+    ((h.regen as u64 + n as u64 * per_tick) / REGEN_DEN as u64).min((h.max_health - h.health) as u64) as u32
+}
+
 /// Keeps a hero unhurt (AEGIS) so a test can watch her.
 pub fn guard(f: &mut Field, id: u16) {
     f.hero_mut(id).fx[FX_AEGIS as usize] = 1_000;
@@ -102,9 +114,7 @@ pub fn count(f: &Field, rank: u8) -> usize {
     f.events().iter().filter(|e| e.rank() == rank).count()
 }
 
-pub const GRANT: u8 = 0;
-pub const DRAW: u8 = 1;
-pub const PICK: u8 = 2;
+pub const SHRINE: u8 = 0;
 pub const SKILL: u8 = 3;
 pub const POTION: u8 = 4;
 pub const DOWN: u8 = 5;

@@ -15,7 +15,7 @@ measured rates by `--example million`.
 2. The result is a list of `Found { what, kept, reason }`. `Haul::take` keeps the ones with `kept == false`
    (COMMON and UNCOMMON items, EMBERS and field materials, in the haul until banked, half lost to a fall with
    `Haul::fall`, banked with `Haul::into_delta` into `apply_outing` which mints them as `haul`). The rest
-   (`kept == true`: RARE and better, cards, pages, runes, keys, every cache and chest) go to `deliver`, which writes
+   (`kept == true`: RARE and better, cards, gems, keys, every cache and chest) go to `deliver`, which writes
    them to the store at once as the server: one transaction, a request id per part (`sub_id`), overflow into the
    hero's mail when the bag is full, and a repeated call repeats nothing.
 3. The store gives every item an origin (account, hero) and a `MINT` ledger row; every stack credit is a `CREDIT`
@@ -31,12 +31,13 @@ measured rates by `--example million`.
 | item roll, CHAMPION | always, from UNCOMMON | always, from UNCOMMON |
 | luck | each point +1%, relative | chance x (100 + luck)%; luck is given by the caller (FORTUNE points, GAMBLER'S COIN +20) |
 | cap | 12 non-boss item rolls a minute | `RollGate`: the 12th-last roll must be 1,200 ticks old; only a roll that hit uses a place |
-| rarity | 60 / 30 / 8.5 / 1.4 / 0.1 % | the same, in thousandths; a floor cuts the lower tiers and renormalises |
-| lines | 1, 2, 3, 4, 4 | the same, different stats; each `1 + level / 4` points x 100/120/150/190/240% |
-| sockets | RARE+ one, RELIC two | the same |
+| rarity | 60 / 30 / 8.5 / 1.4 / 0.1 % | the same, in thousandths; a floor cuts the lower tiers and renormalises. PRISMATIC is never drawn here |
+| lines | 1, 2, 3, 4, 4; PRISMATIC all six | the same, different attributes; each `1 + level / 4` points x 100/120/150/190/240/300% |
+| sockets | 0 to 4 by slot, item level and rarity | `roll_sockets`, below |
 | monster card | 1 in 20,000 of its kind; CHAMPION 1 in 200; boss 1 in 100 | the same, no luck |
-| rune | ELITE 1 in 30 grade I; bosses grade II | the same; every boss chest holds one grade II (random stat) |
-| page | ELITE 1 in 300; each boss's first kill | ELITE 1 in 300, one of the 18 pages at random; the first kill gives the boss's page |
+| gem | ELITE 1 in 30; CHAMPION 1 in 4; any other monster 1 in 2,500; an ember vein 1 in 25 | the same, of a random kind out of seven; CHIPPED under level 15, FLAWED from 15, plain from 30; no luck (a vein's reads GATHER LUCK) |
+| prismatic item | 1 in 100,000 kills, no guarantee | `roll::prismatic`: a stream of its own, per kill per credited hero; no luck, no cap, no memory |
+| page | none since 13 Dec 2026 (the per-field deck is gone, rules section 5) | no roll; a boss's first kill adds a gem two qualities better instead |
 | vault key | ELITE 1 in 150, field top level 20+ | the same (fields 2 to 6 of the table: HANGED WOOD to WORLD'S EDGE) |
 | EMBERS | "from every field" | below |
 | field material | ELITES | ELITE 1 in 2, one piece (x level scale) |
@@ -44,18 +45,28 @@ measured rates by `--example million`.
 Measured over 1,000,000 kills (`tests/drops.rs::a_million_kills_match_the_contract`, every rate within 5 sigma;
 one run of `--example million` with a seed of its own):
 
-| tier | kills | items | embers | runes | pages | keys | cards | field material |
-|---|---|---|---|---|---|---|---|---|
-| monster | 979,562 | 2,435 (1 in 402) | 123,064 (1 in 8) | 0 | 0 | 0 | 47 (1 in 20,842) | 0 |
-| ELITE | 19,954 | 963 (1 in 21) | 19,954 (every one) | 660 (1 in 30) | 67 (1 in 298) | 102 (1 in 196 over all fields; 1 in 150 where they drop) | 1 | 9,978 (1 in 2) |
-| CHAMPION | 484 | 484 (every one) | 484 | 0 | 0 | 0 | 2 (1 in 242) | 484 |
+| tier | kills | items | embers | gems | keys | cards | field material |
+|---|---|---|---|---|---|---|---|
+| monster | 979,562 | 2,442 (1 in 401) | 122,822 (1 in 8) | 377 (1 in 2,598) | 0 | 47 (1 in 20,842) | 0 |
+| ELITE | 19,954 | 964 (1 in 21) | 19,954 (every one) | 662 (1 in 30) | 112 (1 in 178 over all fields; 1 in 150 where they drop) | 1 | 9,909 (1 in 2) |
+| CHAMPION | 484 | 484 (every one) | 484 | 128 (1 in 4) | 0 | 3 (1 in 161) | 484 |
 
-Items by rarity in that run: 2,080 / 1,337 / 398 / 66 / 1 (COMMON to RELIC). Other tests: 4,000,000 rarity draws
-(each share within 5 sigma, and from UNCOMMON up for a champion); every one of the 45 kinds gets its own card at
-1 in 20,000 over 300,000 kills each and never another's, and the 13.5 million together are within 5 sigma; a champion's card 1 in 200
-and a boss's 1 in 100 over 400,000 rolls each; luck 25, luck 100 and a 40% account all scale an item roll as
-specified; the cap gives 24 items in two minutes of a champion a tick; a replay gives equal drops and another secret
-does not. All 9 in 0.5 s.
+Items by rarity in that run: 2,080 / 1,337 / 398 / 66 / 1 (COMMON to RELIC) and 8 PRISMATIC (counted in the items
+above; 10 were due). Sockets on those items, mean by rarity over every slot and level: 0.22, 0.39, 1.15, 1.48,
+2.00 and 2.12 (a PRISMATIC item has every socket its slot and level allow). The 1,167 gems by kind, CHIPPED /
+FLAWED / plain: RUBY 46 / 27 / 91, TOPAZ 39 / 31 / 81, EMERALD 40 / 43 / 90, AMETHYST 43 / 41 / 100, SAPPHIRE
+38 / 49 / 77, AMBER 34 / 39 / 82, SKULL 33 / 41 / 102; no kill gave a FLAWLESS or a PERFECT one. Half are plain
+because half the fields' levels are 30 and over. The prismatic roll alone, over 100 million kills: 1,051 (1 in
+95,147), and the longest wait between two was 503,433 kills.
+
+Other tests: 4,000,000 rarity draws (each share within 5 sigma, and from UNCOMMON up for a champion); every one of
+the 45 kinds gets its own card at 1 in 20,000 over 300,000 kills each and never another's, and the 13.5 million
+together are within 5 sigma; a champion's card 1 in 200 and a boss's 1 in 100 over 400,000 rolls each; luck 25, luck 100 and a 40%
+account all scale an item roll as specified; the cap gives 24 items in two minutes of a champion a tick; a replay
+gives equal drops and another secret does not; gems of every kind at each tier's rate and of the quality their
+level gives; sockets within each slot's, level's and rarity's bounds; the prismatic roll over 30 million kills
+(one in 100,000, the same kills with 500 luck and with the cap full, a 40% account sees 40% of them, a third of the
+waits longer than 100,000 kills).
 
 **Cards "about one in a hundred outings".** A kill gives its kind's card 1 in 20,000, so a hero who gets K credited
 kills in an outing meets a card in about K / 20,000 of outings: 1% at K = 200. R1's lone kiting bot makes 124 to 172
@@ -68,16 +79,80 @@ more. Ultra-rare, as Curtis asked; the number to move is `CARD_KIND_ONE_IN`.
   tiers of name: PILGRIM'S, HANGED, BOG, HERMIT'S, GILDED, ASHEN) and the variants are weapon (DIRK, CLEAVER,
   STAFF, LONGBOW, CENSER, MACE: the six classes' own), cowl/helm/crown, robe/mail/coat, gloves/gauntlets/wraps,
   boots/greaves/sandals, talisman/ring/amulet. Slots and variants are drawn evenly. Item level is the monster's
-  level (the store allows 1 to 60). The contract's "tiers 1 to 5" are read as the five rarities.
+  level (the store allows 1 to 60). The contract's "tiers 1 to 5" are read as the five rarities a roll can draw;
+  PRISMATIC (rarity 5) is the sixth and has a roll of its own (below).
 - Line points of a fresh item by level and rarity: COMMON 1+L/4 (1, 3, 6, 8, 11, 13, 16 at levels 1, 10, 20 ... 60),
   UNCOMMON 1, 3, 7, 9, 13, 15, 19; RARE 1, 4, 9, 12, 16, 19, 24; EPIC 1, 5, 11, 15, 20, 24, 30; RELIC 2, 7, 14, 19,
-  26, 31, 38. This is the same `1 + level / 4` the core's bench sheet assumes (a test pins them equal); R1's open
-  question 5 (bench = six UNCOMMON items of the hero's level) therefore reads: UNCOMMON is 30% of rolls, so the
-  bench is better than the average dropped item; B1 should weigh that.
+  26, 31, 38; PRISMATIC 3, 9, 18, 24, 33, 39, 48 on each of its six lines. This is the same `1 + level / 4` the
+  core's bench sheet assumes (a test pins them equal); R1's open question 5 (bench = six UNCOMMON items of the
+  hero's level) therefore reads: UNCOMMON is 30% of rolls, so the bench is better than the average dropped item; B1
+  should weigh that.
 - `plus` (+1 to +10, from the smith) adds 3% to each line a step. The stored lines never change; `item_hundredths`
   and `gear_stats` (the `Sheet.gear` array) multiply by `(100 + 3 x plus)%` and sum in hundredths over the worn items,
   and rounding is done once at the end, so +3% on a 1-point line is not lost.
-- Sockets hold a rune (2, 4 or 7 points of its stat for grades I to III) or a monster card (below).
+- **Sockets** (`roll_sockets`, drawn after the lines so an item's lines are what they were before sockets grew). A
+  slot and an item level give the most a piece can have; each of those is open with a chance by rarity, and a
+  rarity has a floor (never above what the piece can have):
+
+  | item level | WEAPON, BODY | HEAD, HANDS, FEET, CHARM |
+  |---|---|---|
+  | 1+ | 1 | 1 |
+  | 10+ | 2 | 2 |
+  | 25+ | 3 | 2 |
+  | 40+ | 4 | 2 |
+
+  | rarity | each socket open | at least | mean on a level 40 weapon |
+  |---|---|---|---|
+  | COMMON | 10% | 0 | 0.40 |
+  | UNCOMMON | 20% | 0 | 0.80 |
+  | RARE | 35% | 1 | 1.58 |
+  | EPIC | 50% | 1 | 2.06 |
+  | RELIC | 65% | 2 | 2.74 |
+  | PRISMATIC | 100% | 4 | 4.00 |
+
+  A socket holds a gem or a monster card (below). An item made before schema 10 keeps the sockets it had (none,
+  one or two).
+
+## Gems (7 kinds x 5 qualities)
+
+Stack kind `gem(kind, quality)` = `2000 + kind x 10 + quality`, kinds 0 to 6 and qualities 1 to 5. The table is the
+core's (`realm/core/src/tables/gems.rs`), so the sheet, the gateway and the client read one set of numbers. A gem
+adds by the piece it sits in: a weapon, armour (head, body, hands, feet) and a charm each take something else from
+it. CHIPPED / FLAWED / plain / FLAWLESS / PERFECT:
+
+| gem | in a weapon | in armour | in a charm |
+|---|---|---|---|
+| RUBY | POWER 2 / 4 / 7 / 10 / 14 | THORNS 5 / 10 / 15 / 25 / 40 | ELITE DAMAGE 3 / 6 / 10 / 15 / 20 |
+| TOPAZ | HASTE 2 / 4 / 7 / 10 / 14 | COOLDOWN 1 / 2 / 3 / 4 / 6 | GATHER SPEED 3 / 6 / 10 / 15 / 25 |
+| EMERALD | CRIT CHANCE 1 / 2 / 3 / 4 / 6 | AGILITY 2 / 4 / 7 / 10 / 14 | GATHER YIELD 5 / 10 / 15 / 25 / 40 |
+| AMETHYST | AREA 2 / 4 / 6 / 9 / 12 | VITALITY 2 / 4 / 7 / 10 / 14 | XP GAIN 2 / 3 / 5 / 7 / 10 |
+| SAPPHIRE | COOLDOWN 1 / 2 / 3 / 4 / 6 | ARMOUR 2 / 4 / 7 / 10 / 14 | HEALTH REGEN 1 / 2 / 3 / 4 / 6 |
+| AMBER | ELITE DAMAGE 3 / 6 / 10 / 15 / 20 | LUCK 2 / 4 / 7 / 10 / 14 | GATHER LUCK 5 / 10 / 15 / 25 / 40 |
+| SKULL | LIFE STEAL 2 / 3 / 5 / 7 / 10 | HEALTH REGEN 1 / 2 / 3 / 4 / 6 | THORNS 5 / 10 / 15 / 25 / 40 |
+
+Attributes are points; the rest are percent, LIFE STEAL and HEALTH REGEN in tenths of a percent (a PERFECT SKULL
+in a weapon is 1% LIFE STEAL). Every bonus has a cap on the sheet (rules section 2), so four PERFECT gems of one
+kind do not run away: four PERFECT EMERALDS in a weapon are 24% CRIT CHANCE of a cap of 50.
+
+| quality | fits item level | combine three of the one below | a merchant pays |
+|---|---|---|---|
+| CHIPPED | 1+ | | 20 |
+| FLAWED | 5+ | 100 coin | 80 |
+| (plain) | 10+ | 400 coin | 300 |
+| FLAWLESS | 20+ | 1,500 coin | 1,200 |
+| PERFECT | 40+ | 6,000 coin | 5,000 |
+
+- A gem fits gear of the level it dropped at: CHIPPED drops under level 15 and fits anything, FLAWED from 15
+  (fits 5), plain from 30 (fits 10). `GEM_ITEM_LEVEL` is there so a PERFECT gem cannot be handed down to a new
+  hero's first dirk.
+- Nothing drops a FLAWLESS gem but a hero's first kill of a boss of level 30 or more, and nothing drops a PERFECT
+  one: three of a kind and quality **combine** into one of the next at the jeweller. A PERFECT gem is 81 CHIPPED
+  ones (or 9 plain) and 16,800 coin in all (27 x 100 + 9 x 400 + 3 x 1,500 + 6,000). At 1 gem in 30 ELITES and
+  1 in 2,500 monsters, with a seventh of them her kind, a PERFECT gem of one kind out of her own drops alone is
+  months of play; the market and the merchant's price are what move gems between heroes.
+- A merchant's price is under a third of the next combine's inputs, so buying low and combining never makes coin.
+- The first six kinds were the six runes (store schema 10 turns a rune of grade I, II or III into its attribute's
+  gem, CHIPPED, FLAWED or plain; a rune in a weapon gave the attribute the gem gives there).
 
 ## Monster cards (42 kinds, 8 bosses and the 3 night kinds)
 
@@ -119,19 +194,44 @@ and strong below it; a boss's is a line and a half at the field's top.
 ## Bosses, caches and chests
 
 The core has no boss table yet (R2). This crate holds the tier list in `cards.rs` (`BOSSES`, 0 to 7 in the contract's
-order, 7 the world boss) and the page of each first kill; when R2's table exists, the index must be the same.
+order, 7 the world boss) ; when R2's table exists, the index must be the same.
 
 | Source | Contents |
 |---|---|
 | TIDE CACHE | 3 item rolls from UNCOMMON; 10 to 20 EMBERS; 3 field material; coin `60 x power%` (`100 + 12 x (level - 1)`) |
-| BOSS CHEST | 2 item rolls from RARE; the boss's card 1 in 100; one grade II rune; the trophy (`material(10 + boss)`) 1 in 4; the page on the hero's first kill of that boss; 30 to 50 EMBERS; 10 field material; coin `400 x power%` |
+| BOSS CHEST | 2 item rolls from RARE; the boss's card 1 in 100; one gem a quality better than the level drops (a plain gem at most); the trophy (`material(10 + boss)`) 1 in 4; a second gem two qualities better (FLAWLESS at most) on the hero's first kill of that boss; 30 to 50 EMBERS; 10 field material; coin `400 x power%` |
 | WORLD CHEST | one RELIC item (top 100 contributions) or one EPIC or better (everyone past the floor); DEATH's card 1 in 100; trophy 1 in 4; 100 to 150 EMBERS; coin `4,000 x power%` |
 
-Pages by boss (deck card, the contract's numbering): HARVESTER 14 DEATH, HANGING TREE 20 THE HANGED MAN, MOTHER OF
-LEECHES 18 THE LOVERS, GOAT PROPHET 15 THE DEVIL, CHANDELIER 13 THE TOWER, GHOSTWRITER 16 THE MOON, UNMADE KING 19 THE
-EMPEROR, DEATH 21 JUDGEMENT. Their stack kind is `page(card - 1)` (the store counts cards from 0).
+Until 13 Dec 2026 each boss's first kill gave a page of the per-field deck. The deck is gone; an old page (stack
+kinds 4000 to 4099) left in a bag is bought by any merchant for 40 coin (`PAGE_SELL`).
 Chest and cache items are kept at once (they are not in the haul), at the level given by the caller. EMBERS and field
-materials from a chest or cache scale with level like a kill's.
+materials from a chest or cache scale with level like a kill's. No chest, cache, vault or node ever holds a
+PRISMATIC item: only a kill rolls one.
+
+## Prismatic items (rarity 5; Curtis, 12 Dec 2026: ".001 percent prismatic drops with no guarantee of collection")
+
+- **The roll** (`roll::prismatic`): every kill, for each hero it credits, one chance in `PRISMATIC_ONE_IN` =
+  100,000, from a stream of its own (`roll_seed(secret, key, PRISMATIC_SALT)`), so adding it moved no other drop
+  and a replay gives the same finds. It does not read her luck, the 12-rolls-a-minute cap (`RollGate`), her
+  level against the monster's or anything she has found before: there is no pity timer, no rising chance and no
+  guarantee. Only an account on reduced drops sees fewer (its percent of them, like every other drop).
+- **What a wait looks like**: the chance that a hero has seen none after N kills is `(1 - 1/100,000)^N`: 90% after
+  10,000 kills, 37% after 100,000, 5% after 300,000, under 1% after 500,000. At 150 to 1,500 kills an hour that
+  is 70 to 700 hours of play for an even chance (69,300 kills). Some heroes will never see one; that is the
+  design.
+- **The item**: of the monster's level and its field's bases, a random slot; all six attributes, each at 300% of a
+  COMMON line (3, 9, 18, 24, 33, 39, 48 points at levels 1, 10, 20 ... 60, so 288 points at level 60 against a
+  RELIC's 152); every socket its slot and level allow (a weapon or body piece of item level 40: four). It is kept
+  at once (never in the haul, so a fall cannot lose a fresh one) and can be traded, sold, upgraded, socketed
+  and salvaged like any item. The smith will not reroll it (there is nothing to draw again; `Error::Invalid`).
+- **The telling**: `deliver` reports each PRISMATIC item it wrote (`Delivered::prismatic`); the gateway gives the
+  hero the feat PRISMATIC (`feats::PRISMATIC`, kept for good, once) and tells the whole realm, every town and
+  every field, who found what and where (`WResp::Feat`, kind `FEAT_PRISMATIC`; wire.md). The client shows the
+  line, the item's name and its cell's edge turning through the colour wheel.
+- **In the economy**: a PRISMATIC item is worth `RARITY_VALUE_MUL` 1,000 at the merchant's reference (a RELIC is
+  250) and he pays 800 times the COMMON price for one (a level 60 piece: 46,250 coin); salvage gives 64 times a
+  COMMON's embers (448 at level 60). With about one find per 100,000 kills in the whole realm, they are too few to
+  move the coin supply: 1,000 heroes at 500 kills an hour make 5 an hour between them.
 
 ## Materials
 
@@ -148,27 +248,32 @@ Every cost is checked, debited in one transaction and refunded if a later part f
 
 | Operation | Cost | Result |
 |---|---|---|
-| salvage | none | destroys the item; sockets come back to the bag; `(1 + L/10) x (1, 2, 4, 8, 16)` embers by rarity, x `(100 + 10 x plus)%` |
-| upgrade to +s | `(2 + L/3) x s` e and `4 x L x s^2` c | +1..+5 never fail; +6 80%, +7 65%, +8 50%, +9 40%, +10 30%; a failure costs the embers only, never the item or the coin |
-| reroll | `(6 + L/2) x (rarity+1) x (10+plus)/10` e, `30 x L x (rarity+1)` c | draws the lines again (rarity, level, base, plus, sockets kept) |
-| socket | `10 x L` c | a card or rune from the bag into an empty socket |
-| unsocket | `25 x L` c | the card or rune goes back to the bag (the store never destroys it) |
-| fuse | 3 runes of grade I (II) and 100 (400) c | one rune of the next grade; the runes are destroyed (value is lost, never gained) |
+| salvage | none | destroys the item; what its sockets held comes back to the bag; `(1 + L/10) x (1, 2, 4, 8, 16, 64)` embers by rarity, x `(100 + 10 x plus)%` |
+| upgrade to +s | `(2 + L/3) x s` e and coin: the larger of `4 x L x s^2` and 1.5% of an hour's income at the item's level x `s^2` (job B1, balance.md) | +1..+5 never fail; +6 80%, +7 65%, +8 50%, +9 40%, +10 30%; a failure costs the embers only, never the item or the coin |
+| reroll | `(6 + L/2) x (rarity+1) x (10+plus)/10` e, `30 x L x (rarity+1)` c | draws the lines again (rarity, level, base, plus and sockets kept; what the sockets hold stays in them). Refused for a PRISMATIC item |
+| socket | `10 x L` c | a gem or card from the bag into an empty socket; a gem's quality must fit the item level (the gems table above) |
+| unsocket | `25 x L` c | the gem or card goes back to the bag (the store never destroys it) |
+| combine | 3 gems of a kind and quality and 100 / 400 / 1,500 / 6,000 c (from CHIPPED, FLAWED, plain, FLAWLESS) | one gem of that kind of the next quality; the three are destroyed (value is lost, never gained) |
 
-| item level | salvage COMMON / RARE / RELIC | step +1 | step +5 | step +10 | all ten steps | reroll COMMON / RELIC |
+The socket, unsocket and combine rows are the jeweller's in the client; the smith keeps salvage, upgrade and
+reroll. All six are `Smith` calls on the server.
+
+| item level | salvage COMMON / RARE / RELIC / PRISMATIC | step +1 | step +5 | step +10 | all ten steps | reroll COMMON / RELIC |
 |---|---|---|---|---|---|---|
-| 10 | 2 / 8 / 32 | 5e 40c | 25e 1,000c | 50e 4,000c | 275e 15,400c | 11e 300c / 55e 1,500c |
-| 30 | 4 / 16 / 64 | 12e 120c | 60e 3,000c | 120e 12,000c | 660e 46,200c | 21e 900c / 105e 4,500c |
-| 60 | 7 / 28 / 112 | 22e 240c | 110e 6,000c | 220e 24,000c | 1,210e 92,400c | 36e 1,800c / 180e 9,000c |
+| 10 | 2 / 8 / 32 / 128 | 5e 1,047c | 25e 26,193c | 50e 104,775c | 275e 403,380c | 11e 300c / 55e 1,500c |
+| 30 | 4 / 16 / 64 / 256 | 12e 18,519c | 60e 462,991c | 120e 1,851,967c | 660e 7,130,070c | 21e 900c / 105e 4,500c |
+| 60 | 7 / 28 / 112 / 448 | 22e 74,534c | 110e 1,863,368c | 220e 7,453,474c | 1,210e 28,695,870c | 36e 1,800c / 180e 9,000c |
 
-A hero at level 30 earns about 416 embers per 1,000 kills, so +10 on one item is about 1,600 kills of embers (and
-the coin: a kill at level 30 pays about 10 coin, so about 4,600 kills of it; coin is the binding cost, and E1's
-merchants must not pay more than that). Expected embers to reach +10 on a level-30 item including failures: a step costs `12 x s` embers and is tried
+(The coin of a step follows `sinks::income_per_hour` since job B1; until then this table read 40c, 120c and 240c
+for step +1. The numbers here are `--example tables` of 13 Dec 2026.) A hero at level 30 earns about 416 embers
+per 1,000 kills, so +10 on one item is about 1,600 kills of embers; the coin is the binding cost, by design
+(balance.md: +1 to +5 together are 0.8 hours of income). Expected embers to reach +10 on a level-30 item
+including failures: a step costs `12 x s` embers and is tried
 `1 / chance` times on average, so steps 6 to 10 cost 72 x 1.25 + 84 x 1.54 + 96 x 2 + 108 x 2.5 + 120 x 3.33 = 1,081,
 plus 180 for steps 1 to 5: about 1,260 embers, 1.9 times the sure price of 660.
 
 **Conserve or destroy, never copy** (`tests/store.rs::smith_operations_conserve_or_destroy_never_copy` runs 400
-seeded operations and checks after each that items, cards and runes never grow, that three runes make one, and that
+seeded operations and checks after each that items, cards and gems never grow, that three gems make one, and that
 the store's ledger replay holds). Upgrade and reroll are by necessity "destroy the old item, mint the new one in the
 same slot" in one transaction (a new item id), because the store cannot rewrite an item; see open questions.
 
@@ -176,9 +281,9 @@ same slot" in one transaction (a new item id), because the store cannot rewrite 
 
 | Faucet (value in) | Sink (value out) |
 |---|---|
-| kills: items, EMBERS, materials, runes, pages, cards, keys (the roll tables above) | salvage destroys items; upgrade, reroll and fuse destroy embers, coin and runes |
+| kills: items, EMBERS, materials, gems, cards, keys (the roll tables above) | salvage destroys items; upgrade, reroll and combine destroy embers, coin and gems (two of every three) |
 | caches and chests (tide, boss, world) | a failed upgrade destroys embers |
-| coin: kills pay their XP in coin (the core); chests pay coin | socket and unsocket coin; the smith's coin |
+| coin: kills pay their XP in coin (the core); chests pay coin | socket, unsocket and combine coin (16,800 a PERFECT gem); the smith's coin |
 | the account's drop percent (DROPS_REDUCED) cuts every roll | a gravestone nobody came back to destroys all it held: the haul and the whole bag of a fall or a flee (rules 7) |
 
 Gold sinks at the smith are the main coin sink (46k to 92k a fully upgraded item at the top). The faucet that can run
@@ -193,14 +298,10 @@ simulation must measure what the markets do with 4 to 20 an hour typical (1 in 4
   the hero's own (else upgrading would rewrite a traded item's origin and defeat clawback by origin). So a bought item
   can be salvaged, socketed and unsocketed but not upgraded or rerolled until the call exists.
 - **First kill of a boss** needs a kept record per account or hero (`boss_kills`). `Source::BossChest.first_kill`
-  is passed by the caller; W1 or the store must remember it, or heroes get the page every time they ask.
+  is passed by the caller; W1 or the store must remember it, or heroes get the first kill's gem every time they ask.
 - **Boss tiers**: this crate defines them (above); R2 should keep the order or give a table to replace `BOSSES`.
-- **Pages**: the store unlocks cards 12 to 23 (0-based) at even class levels 2 to 24 and a page is also accepted for
-  them; a page for a card the account already owns is refused by `LearnPage`. Elite pages are drawn from all 18
-  pages evenly, so below level 24 about two thirds are already (or soon) owned. A better draw would skip owned
-  cards; it needs the account's cards passed in (`Credit`). Left as the contract says.
-- **A CHAMPION** gets embers and field material but none of an ELITE's rune, page or key rolls (the contract lists
-  them for ELITES only).
+- **A CHAMPION** gets embers, field material and a gem 1 in 4, but none of an ELITE's key rolls (the contract
+  lists them for ELITES only).
 - **Gear slot weights** are even and line stats uniform; slot or class bias (a weapon leaning to MIGHT) is a table
   change, as is a base's own numbers. The core does not yet scale the weapon by a base, only by item level.
 - **Fall**: the whole haul, items and materials (`Haul::fall`), to her gravestone with her bag (`Cmd::Grave`), or to
@@ -241,7 +342,7 @@ error, nothing done.
 - Daily caps per hero (restock at dawn): 20 potions, 100 embers, 2 gear pieces. Caps are in memory and reset on a server
   restart (open question).
 - Buyback: a sold item can be bought back at 110% of what he paid for 30 minutes, the last 12 sales. It is in memory and
-  re-mints the item with a new id (open question); a sold item with filled sockets is refused (the rune would be lost).
+  re-mints the item with a new id (open question); a sold item with filled sockets is refused (the gem would be lost).
 - Buying is a store DEBIT then a MINT/CREDIT, refunded if the second step fails.
 
 ## Trade (hand to hand)
@@ -335,7 +436,8 @@ purchases, 4.4M listing fees, 0.64M sale tax. See the open questions.
   smith cost, repair, house, listing fees that grow with the number of open listings), or less haul coin at high levels. The
   sim's bots do not hoard for a purpose a player has, so the real glut may be smaller; measure on the station (`economy` job).
 - Prices fall to the 40 to 60% band on oversupplied classes; 79% of listings expire unsold. Is a larger fee on a relist wanted?
-- `stack_ref` (the cap reference of potions, runes, keys, pages, cards) is a guess: the merchant has a price for only some.
+- `stack_ref` (the cap reference of potions, gems, keys, cards) is a guess: the merchant has a price for only some
+  (gems: he pays 20, 80, 300, 1,200 and 5,000 by quality, `GEM_SELL`; their reference `GEM_REF` is twice that).
 - Self-found heroes and the shared bank: a self-found hero may still reach the account's bank by a path other than trade
   (store.md); settle with the bank's rules.
 - Buyback and the daily caps are in memory (lost on restart; buyback re-mints under a new id). Move them to the store when

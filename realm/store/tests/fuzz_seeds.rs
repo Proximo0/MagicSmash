@@ -3,7 +3,9 @@
 //! clawback that destroyed everything a parcel held in escrow and left the parcel row behind; see
 //! `a_clawback_that_empties_a_parcel_ends_it` in tests/parcels.rs. Each run below is the shortest one found that
 //! still fails without `parcels::end_if_empty` in the clawback (same kill spacing ops/kills = 250 where kills
-//! matter), so the seeds stay covered without the full 50,000-op runs.
+//! matter), so the seeds stay covered without the full 50,000-op runs. When the per-field deck left (schema 9) a
+//! page is sold where it was learned, which moved seed 621015's shortest failing run from 8,250 operations to 9,250;
+//! the other three fail without the fix as they did.
 mod common;
 use realm_store::fuzz::{FuzzConfig, parent};
 
@@ -24,7 +26,7 @@ fn fuzz_seed_389451() {
 
 #[test]
 fn fuzz_seed_621015() {
-	run(621_015, 8250, 33);
+	run(621_015, 9250, 37);
 }
 
 #[test]

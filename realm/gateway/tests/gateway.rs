@@ -262,10 +262,6 @@ fn spends_and_the_smith_are_the_players_own() {
     assert_eq!(ann.call(Req::SpendPoint { hero: h, stat: 0, n: 2 }).unwrap(), Resp::Ok);
     let info = &ann.heroes().unwrap()[0];
     assert_eq!((info.stats[0], info.unspent, info.class_level), (2, 0, 3));
-    // The deck: cards she owns; one she does not is refused by the store.
-    assert_eq!(ann.call(Req::SetDeck { hero: h, cards: vec![0, 1, 2] }).unwrap(), Resp::Ok);
-    assert_eq!(ann.heroes().unwrap()[0].deck, vec![0, 1, 2]);
-    assert_eq!(code_of(ann.call(Req::SetDeck { hero: h, cards: vec![29] }).unwrap()), code::MISSING);
     assert_eq!(code_of(ann.call(Req::ChooseJob { hero: h, job: 0 }).unwrap()), code::BAD_REQUEST, "a job comes at class level 40");
     // The belt: potions only.
     w.store.stack_credit(sys(&w, 2), Owner::bag(h), StackKind::potion(0), 3, true, "grant").unwrap();
@@ -278,7 +274,6 @@ fn spends_and_the_smith_are_the_players_own() {
     let sheet = realm_gateway::sheet::sheet_of(&*w.store, &hero).unwrap();
     assert_eq!((sheet.class, sheet.race, sheet.class_level, sheet.points[0], sheet.gear[0], sheet.gear_level), (1, 1, 3, 2, 2, 2));
     assert_eq!(sheet.belt[0], (0, 3));
-    assert_eq!(sheet.deck, vec![1, 2, 3], "the store counts cards from 0, the core from 1");
     assert_eq!(ann.call(Req::Unequip { hero: h, item: sword }).unwrap(), Resp::Ok);
     // The smith: a salvage gives embers and removes the item.
     let junk = w.store.mint(sys(&w, 4), Dest::bag(h), spec(4), "grant").unwrap().0;
@@ -288,8 +283,9 @@ fn spends_and_the_smith_are_the_players_own() {
     assert_eq!(w.store.verify().unwrap().problems, Vec::<String>::new());
 }
 
-/// The smith's + and a socketed monster card count in the field: the sheet a field host fights with is the loot
-/// rules' own sum of what she wears (`realm_loot::gear::gear_stats`), and the same hero without them is weaker.
+/// The smith's +, a socketed monster card and socketed gems count in the field: the sheet a field host fights with
+/// is the loot rules' own sum of what she wears (`realm_loot::gear::gear_stats` and `gear_bonus`), the same hero
+/// without them is weaker, and her inventory carries the same sums for the stat sheet.
 #[test]
 fn the_field_sheet_counts_the_smiths_plus_and_socketed_cards() {
     let w = world("sheet-plus", true);
@@ -297,25 +293,49 @@ fn the_field_sheet_counts_the_smiths_plus_and_socketed_cards() {
     let h = make_hero(&mut ann, "Annie", 1);
     let plain = |slot: u8| ItemSpec { base: 1, gear_slot: slot, item_level: 1, rarity: 2, lines: vec![(0, 40), (3, 20)], sockets: 2, plus: 0, bound: false };
     let card = StackKind::card(0);
-    let rune = StackKind::rune(1, 3);
+    let topaz = StackKind::gem(1, 3);
     w.store.stack_credit(sys(&w, 1), Owner::bag(h), card, 1, true, "grant").unwrap();
-    w.store.stack_credit(sys(&w, 2), Owner::bag(h), rune, 1, true, "grant").unwrap();
+    w.store.stack_credit(sys(&w, 2), Owner::bag(h), topaz, 3, true, "grant").unwrap();
     let smithed = w.store.mint(sys(&w, 3), Dest::bag(h), ItemSpec { plus: 5, ..plain(0) }, "grant").unwrap().0;
     assert_eq!(ann.call(Req::Equip { hero: h, item: smithed }).unwrap(), Resp::Ok);
     w.store.socket(sys(&w, 4), h, smithed, 0, card).unwrap();
-    w.store.socket(sys(&w, 5), h, smithed, 1, rune).unwrap();
+    w.store.socket(sys(&w, 5), h, smithed, 1, topaz).unwrap();
     let hero = w.store.hero(h).unwrap().unwrap();
     let sheet = realm_gateway::sheet::sheet_of(&*w.store, &hero).unwrap();
     let worn: Vec<_> = w.store.items_at(PlaceKind::Worn, h).unwrap().into_iter().map(|i| (i.spec, i.socketed)).collect();
     assert_eq!(sheet.gear, realm_loot::gear::gear_stats(&worn), "the field's gear is the loot rules' sum");
     let rule = realm_loot::cards::card_rule(0).unwrap();
-    // 40 x 1.15 = 46 might, 20 x 1.15 = 23 on stat 3, a grade III rune's 7 on stat 1, and the card's points.
+    // 40 x 1.15 = 46 POWER, 20 x 1.15 = 23 VITALITY, a plain TOPAZ in a weapon is 7 HASTE, and the card's points.
     let mut want = [0u16; 6];
     want[0] = 46;
     want[3] = 23;
     want[1] += 7;
     want[rule.stat as usize] += rule.points;
     assert_eq!(sheet.gear, want);
+    assert_eq!(sheet.bonus, [0; realm_core::tables::NBONUS], "a TOPAZ in a weapon is an attribute, no bonus");
+    // The same TOPAZ in a helm and in a charm is no attribute: her skills are ready sooner, and she gathers faster.
+    for (n, slot) in [(0u128, 1u8), (1, 5)] {
+        let piece = w.store.mint(sys(&w, 10 + n), Dest::bag(h), ItemSpec { lines: vec![(4, 1)], ..plain(slot) }, "grant").unwrap().0;
+        w.store.socket(sys(&w, 20 + n), h, piece, 0, topaz).unwrap();
+        assert_eq!(ann.call(Req::Equip { hero: h, item: piece }).unwrap(), Resp::Ok);
+    }
+    let gemmed = realm_gateway::sheet::sheet_of(&*w.store, &w.store.hero(h).unwrap().unwrap()).unwrap();
+    want[4] += 2;
+    assert_eq!(gemmed.gear, want, "nothing but the two pieces' own lines");
+    use realm_core::tables::{gem_effect, GemStat, B_COOLDOWN, B_GATHER_SPEED};
+    let mut bonus = [0u16; realm_core::tables::NBONUS];
+    bonus[B_COOLDOWN] = 3;
+    bonus[B_GATHER_SPEED] = 10;
+    assert_eq!(gemmed.bonus, bonus);
+    assert_eq!((gem_effect(1, 3, 1), gem_effect(1, 3, 5)), (Some((GemStat::Bonus(B_COOLDOWN), 3)), Some((GemStat::Bonus(B_GATHER_SPEED), 10))));
+    // Her inventory carries the same two sums, for the stat sheet.
+    let inv = ann.inventory(h).unwrap();
+    assert_eq!((inv.gear, inv.bonus.clone()), (gemmed.gear, gemmed.bonus.to_vec()));
+    for piece in w.store.items_at(PlaceKind::Worn, h).unwrap() {
+        if piece.id != smithed {
+            assert_eq!(ann.call(Req::Unequip { hero: h, item: piece.id }).unwrap(), Resp::Ok);
+        }
+    }
     // The same hero in the same item with no plus and empty sockets.
     assert_eq!(ann.call(Req::Unequip { hero: h, item: smithed }).unwrap(), Resp::Ok);
     let bare = w.store.mint(sys(&w, 6), Dest::bag(h), plain(0), "grant").unwrap().0;
@@ -325,40 +345,44 @@ fn the_field_sheet_counts_the_smiths_plus_and_socketed_cards() {
     assert_ne!(bare_sheet.gear, sheet.gear);
 }
 
-/// What the shell (job C2) added to the gateway: the item list carries `+` and what the sockets hold, the deck cards
-/// a hero may use, a merchant's buy and sell, and the dev kit a new hero gets under `--dev-grant`.
+/// What the shell (job C2) added to the gateway: the item list carries `+` and what the sockets hold, a merchant's
+/// buy and sell, and the dev kit a new hero gets under `--dev-grant`.
 #[test]
-fn the_shells_calls_cards_merchants_and_the_dev_kit() {
+fn the_shells_calls_merchants_and_the_dev_kit() {
     let w = world_with("shell", Config { dev_login: true, dev_grant: true, secret: 77, ..Config::default() });
     let mut ann = login(&w, "ann");
     let h = make_hero(&mut ann, "Annie", 1);
-    // The kit: coin, embers, runes, two draughts and three items of level 1.
+    // The kit: coin, embers, four CHIPPED RUBIES, two draughts and three items of level 1.
     let inv = ann.inventory(h).unwrap();
     assert_eq!((inv.stack(1, 1), inv.stack(1, 1000), inv.stack(1, 2001), inv.stack(1, 100)), (6500, 30, 4, 2));
     assert_eq!(inv.items.len(), 3);
     assert!(inv.items.iter().all(|i| i.level == 1 && i.kind == PlaceKind::Bag as u8 && i.plus == 0));
+    assert_eq!((inv.gear, inv.bonus.len()), ([0; 6], realm_core::tables::NBONUS), "she wears nothing yet");
     // No kit without the flag.
     let plain = world("shell-plain", true);
     let mut bo = login(&plain, "bo");
     let hb = make_hero(&mut bo, "Bobby", 2);
     assert!(bo.inventory(hb).unwrap().items.is_empty());
 
-    // A socketed rune and a plus show in the list.
-    let rare = inv.items.iter().find(|i| i.rarity == 2).unwrap().id;
+    // A socketed gem and a plus show in the list. A gem of a quality fits only gear of its item level: a plain
+    // RUBY (level 10) is refused in the kit's level 1 rare, and nothing is paid.
+    let rare = inv.items.iter().find(|i| i.rarity == 2).unwrap();
+    assert_eq!(rare.sockets, 1, "a RARE of level 1 has its one socket");
+    let rare = rare.id;
+    w.store.stack_credit(sys(&w, 50), Owner::bag(h), StackKind::gem(0, 3), 1, true, "grant").unwrap();
+    assert_eq!(code_of(ann.call(Req::Socket { hero: h, item: rare, socket: 0, kind: 2003 }).unwrap()), code::INVALID);
+    assert_eq!(ann.inventory(h).unwrap().stack(1, 1), 6500);
+    // Three CHIPPED RUBIES combine into a FLAWED one for the jeweller's coin; the fourth goes into the socket.
+    assert_eq!(ann.call(Req::Combine { hero: h, gem: 0, quality: 1 }).unwrap(), Resp::Smith { item: 0, plus: 0, success: true, amount: 2002 });
+    let inv = ann.inventory(h).unwrap();
+    assert_eq!((inv.stack(1, 1), inv.stack(1, 2001), inv.stack(1, 2002)), (6400, 1, 1));
+    assert_eq!(code_of(ann.call(Req::Combine { hero: h, gem: 0, quality: 5 }).unwrap()), code::INVALID, "PERFECT is the top");
+    assert_eq!(code_of(ann.call(Req::Combine { hero: h, gem: 0, quality: 1 }).unwrap()), code::INSUFFICIENT, "one is not three");
     assert_eq!(ann.call(Req::Socket { hero: h, item: rare, socket: 0, kind: 2001 }).unwrap().clone(), Resp::Smith { item: rare, plus: 0, success: true, amount: 10 });
     let Resp::Smith { item: up, plus, .. } = ann.call(Req::Upgrade { hero: h, item: rare }).unwrap() else { panic!() };
     assert_eq!(plus, 1);
     let it = ann.inventory(h).unwrap().items.into_iter().find(|i| i.id == up).unwrap();
     assert_eq!((it.plus, it.socketed.clone()), (1, vec![2001]));
-
-    // The deck cards: the novice twelve at level 1; a hero of level 5 has two more.
-    assert_eq!(ann.call(Req::Cards { hero: h }).unwrap(), Resp::Cards((0..12).collect()));
-    let mut cy = login(&w, "cy");
-    let hc = make_hero(&mut cy, "Cyrus", 2);
-    assert_eq!(code_of(ann.call(Req::Cards { hero: hc }).unwrap()), code::NOT_YOURS, "not her hero");
-    w.store.stack_credit(sys(&w, 90), Owner::bag(h), StackKind::page(25), 1, true, "grant").unwrap();
-    assert_eq!(ann.call(Req::LearnPage { hero: h, card: 25 }).unwrap(), Resp::Ok);
-    assert_eq!(ann.call(Req::Cards { hero: h }).unwrap(), Resp::Cards((0..12).chain([25]).collect()));
 
     // Buy: a draught is 20 coin; the price list is the merchant's; coin and bag judge the rest.
     let coin0 = ann.inventory(h).unwrap().stack(1, 1);
@@ -382,12 +406,12 @@ fn the_shells_calls_cards_merchants_and_the_dev_kit() {
 
 /// The debug menu (job D1): every cheat is the server's to allow. A server without `--dev-login` and
 /// `--dev-grant` refuses each kind, whatever the client sends; a test server gives levels (with their points),
-/// coin, gear, every page and the kit, each only to the account's own hero.
+/// coin, gear and the kit, each only to the account's own hero.
 #[test]
 fn a_release_server_refuses_every_cheat_and_a_test_server_serves_them() {
     use realm_gateway::debug::wire::*;
     let cheat = |hero: i64, kind: u8, arg: u32| Req::Debug(DReq::Cheat { hero, kind, arg });
-    let kinds = [LEVELS, COIN, GEAR, PAGES, KIT, HEAL, GOD, SPAWN, TELEPORT, TIDE, BOTS, 200];
+    let kinds = [LEVELS, COIN, GEAR, KIT, GEMS, PRISMATIC, HEAL, GOD, SPAWN, TELEPORT, TIDE, BOTS, 200];
     // Dev login alone (a closed test with no grant) is not a test server for cheats, nor is the dev grant alone.
     for (name, dev_login, dev_grant) in [("cheat-login", true, false), ("cheat-grant", false, true), ("cheat-none", false, false)] {
         let w = world_with(name, Config { dev_login, dev_grant, secret: 77, ..Config::default() });
@@ -431,16 +455,46 @@ fn a_release_server_refuses_every_cheat_and_a_test_server_serves_them() {
     let inv = ann.inventory(h).unwrap();
     assert_eq!(inv.items.len(), items0 + 4);
     assert_eq!(inv.items.iter().filter(|i| i.rarity == 3 && i.level == 60).count(), 4);
-    // Every page: the deck may hold all thirty cards.
-    assert!(done(ann.call(cheat(h, PAGES, 0)).unwrap()).starts_with("18 pages"));
-    assert_eq!(ann.call(Req::Cards { hero: h }).unwrap(), Resp::Cards((0..30).collect()));
+    // Gems: two of each of the seven kinds, plain ones (quality 3).
+    done(ann.call(cheat(h, GEMS, 3 << 8 | 2)).unwrap());
+    let inv = ann.inventory(h).unwrap();
+    for gem in 0..7u32 {
+        assert_eq!(inv.stack(1, 2000 + gem * 10 + 3), 2, "gem {gem}");
+    }
+    // A PRISMATIC item, as if it had dropped: every attribute, every socket its piece can have at her level, the
+    // feat kept for good, and the whole realm told who found what (bo, in town, hears it too).
+    let mut bo = login(&w, "bo");
+    let hb = make_hero(&mut bo, "Bobby", 2);
+    assert!(w.store.feats(h).unwrap().is_empty());
+    assert!(done(ann.call(cheat(h, PRISMATIC, 0)).unwrap()).contains("PRISMATIC"));
+    let inv = ann.inventory(h).unwrap();
+    let p = inv.items.iter().find(|i| i.rarity == 5).expect("a PRISMATIC item in her bag");
+    assert_eq!(p.lines, (0..6).map(|a| (a, realm_loot::gear::line_value(60, 5))).collect::<Vec<_>>());
+    assert_eq!((p.level, p.sockets), (60, realm_loot::gear::socket_cap(p.gear_slot, 60)));
+    assert_eq!(w.store.feats(h).unwrap(), vec![realm_store::feats::PRISMATIC]);
+    let told = bo
+        .wait_push(Duration::from_secs(5), |r| match r {
+            Resp::WorldPush(realm_gateway::world::wire::WResp::Feat { kind, field, heroes, name }) if *kind == realm_gateway::world::wire::FEAT_PRISMATIC => Some((*field, *heroes as u32, name.clone())),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(told, Some((5, p.base, "Annie".to_string())));
+    // Asked for a gear slot (1 the weapon to 6 the charm), the cheat gives that piece: a weapon of level 60 has
+    // four sockets, a charm two.
+    for (arg, slot, sockets) in [(1u32, 0u8, 4u8), (6, 5, 2)] {
+        ann.call(cheat(h, PRISMATIC, arg)).unwrap();
+        let inv = ann.inventory(h).unwrap();
+        let got = inv.items.iter().filter(|i| i.rarity == 5).max_by_key(|i| i.id).unwrap();
+        assert_eq!((got.gear_slot, got.sockets), (slot, sockets), "arg {arg}");
+    }
+    // Kind 3 gave every page of the deck until the deck left: it is no cheat now.
+    assert_eq!(code_of(ann.call(cheat(h, 3, 0)).unwrap()), code::BAD_REQUEST);
     // Field cheats are refused until they are built; a kind nobody knows is a bad request.
     assert_eq!(code_of(ann.call(cheat(h, HEAL, 0)).unwrap()), code::REFUSED);
     assert_eq!(code_of(ann.call(cheat(h, 200, 0)).unwrap()), code::BAD_REQUEST);
     // Not her hero.
-    let mut bo = login(&w, "bo");
-    let hb = make_hero(&mut bo, "Bobby", 2);
     assert_eq!(code_of(ann.call(cheat(hb, COIN, 5)).unwrap()), code::NOT_YOURS);
+    assert_eq!(code_of(ann.call(cheat(hb, PRISMATIC, 0)).unwrap()), code::NOT_YOURS);
     assert_eq!(w.store.verify().unwrap().problems, Vec::<String>::new());
 }
 
