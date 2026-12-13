@@ -12,8 +12,10 @@ pub const IN_SKILL1: u16 = 0x10;
 pub const IN_SKILL2: u16 = 0x20;
 pub const IN_ULT: u16 = 0x40;
 pub const IN_INTERACT: u16 = 0x80;
-/// Input byte 1 (bits 8..15): bits 0..2 are free (they were the card pick until the deck was removed, 12 Dec
-/// 2026), then potion slots 1, 2, 3.
+/// Input byte 1 (bits 8..15): bits 0..2 name an emote 0..7 when bit 7 is set (`emote::IN_EMOTE`; they were the
+/// card pick until the deck was removed, 12 Dec 2026, and are nothing without bit 7), then potion slots 1, 2, 3.
+pub const IN_PICK_SHIFT: u32 = 8;
+pub const IN_PICK: u16 = 0x0700;
 pub const IN_POTION1: u16 = 0x0800;
 pub const IN_POTION_SHIFT: u32 = 11;
 
@@ -92,6 +94,9 @@ pub struct Hero {
     pub boss_contrib: u32,
     /// A wailer was near at the end of the last tick.
     pub wailed: bool,
+    /// The emote she is doing (1..8, 0 none) and its age in ticks (`emote`).
+    pub emote: u8,
+    pub emote_age: u16,
     // ---- this tick only (output; not saved)
     pub hurt: bool,
     pub fired: bool,
@@ -143,6 +148,8 @@ impl Default for Hero {
             tide_contrib: 0,
             boss_contrib: 0,
             wailed: false,
+            emote: 0,
+            emote_age: 0,
             hurt: false,
             fired: false,
             cast: 0,

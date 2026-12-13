@@ -68,6 +68,31 @@ fn migrate_v1_with_data() {
 	assert_eq!(schema::migrate(&c).unwrap(), Vec::<i64>::new());
 }
 
+/// Version 12: a look from before looks (a palette and a mark) is cleared; one already packed by the core is kept.
+#[test]
+fn migrate_v8_clears_the_old_looks() {
+	let path = fresh("v8looks");
+	{
+		let c = Connection::open(&path).unwrap();
+		c.execute_batch("PRAGMA journal_mode = WAL").unwrap();
+		assert_eq!(schema::migrate_to(&c, 8).unwrap(), (1..=8).collect::<Vec<i64>>());
+		c.execute("INSERT INTO accounts (id, steam_id, created) VALUES (1, 55, 0)", []).unwrap();
+		for (id, look) in [(1i64, 0x0203i64), (2, (1 << 31) | 0x0123_4567), (3, 0)] {
+			c.execute(
+				"INSERT INTO heroes (id, account, name, name_key, race, class, look, stats, deck, belt, waystones, created) \
+				VALUES (?1, 1, ?2, ?3, 0, 1, ?4, '0,0,0,0,0,0', '0,1,2', '0,0,0', '-1,-1,-1,-1,-1,-1', 0)",
+				params![id, format!("Old{id}"), format!("old{id}"), look],
+			)
+			.unwrap();
+		}
+	}
+	let s = SqliteStore::open(&path).unwrap();
+	assert_eq!(s.stats().unwrap().schema_version, schema::LATEST);
+	let looks: Vec<u32> = (1..=3).map(|id| s.hero(id).unwrap().unwrap().look).collect();
+	assert_eq!(looks, vec![0, (1 << 31) | 0x0123_4567, 0]);
+	assert!(s.verify().unwrap().ok());
+}
+
 #[test]
 fn fresh_database_is_latest() {
 	let path = fresh("v0");
@@ -146,7 +171,8 @@ fn migrating_a_version_8_store_drops_the_deck_and_keeps_its_pages() {
 	let s = SqliteStore::open(&path).unwrap();
 	assert_eq!(s.stats().unwrap().schema_version, schema::LATEST);
 	let h = s.hero(1).unwrap().unwrap();
-	assert_eq!((h.race, h.class, h.look), (2, 3, 9));
+	// her old palette look (9) is cleared by version 12 (looks): she wears her race and class's own
+	assert_eq!((h.race, h.class, h.look), (2, 3, 0));
 	let p = h.progress;
 	assert_eq!((p.class_level, p.class_xp, p.stats, p.unspent), (7, 1234, [1, 2, 0, 0, 3, 0], 0));
 	assert_eq!((p.belt, p.waystones, p.picks), ([101, 0, 103], [2, -1, -1, -1, -1, -1], 3));
@@ -290,7 +316,7 @@ fn migrating_a_version_9_store_keeps_sockets_and_opens_four() {
 	assert_eq!(StackKind::COIN.gem_parts(), None);
 }
 
-/// Schema 12: a house's strongbox (place 10, CHEST). An item of a version 10 store keeps its four sockets, ids are
+/// Schema 13: a house's strongbox (place 10, CHEST). An item of a version 10 store keeps its four sockets, ids are
 /// never given again, and the store then takes an item into the strongbox, 48 slots, never a 49th.
 #[test]
 fn migrating_a_version_10_store_keeps_items_and_opens_the_strongbox() {

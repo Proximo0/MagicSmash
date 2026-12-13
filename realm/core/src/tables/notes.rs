@@ -131,6 +131,9 @@ pub fn skill_note(skill: u8, class_level: u8, cdr_pct: u32) -> String {
             let at = if reach > 0 { format!("On the thickest crowd within {reach} px") } else { "Round her".to_string() };
             format!("{at}: {}", zone_words(zone, rp))
         }
+        Act::Pull { px, pull, dmg, stun: t } => {
+            format!("Strikes every monster within {px} px for {} damage{} and drags each {pull} px toward her", dmg * rp / 100, stun(t))
+        }
         Act::Curse { px, ticks } => {
             format!("Curses every monster within {px} px for {}: it takes {}% more damage from everyone", secs_text(ticks as u32 * rp / 100), CURSE_TAKEN_PCT - 100)
         }
@@ -159,7 +162,8 @@ pub fn weapon_note(class: u8) -> String {
         Shape::Drop { reach, px, delay } => format!("a blast of {px} px on the nearest monster within {reach} px, landing after {}", secs_text(delay as u32)),
     };
     let push = if w.push_px > 0 { format!(", pushing back {} px", w.push_px) } else { String::new() };
-    format!("{}: {shape}, {} damage every {}{push}.", w.name, w.damage, secs_text(w.every))
+    let slow = if w.slow > 0 { format!(" and slowing what it strikes for {}", secs_text(w.slow as u32)) } else { String::new() };
+    format!("{}: {shape}, {} damage every {}{push}{slow}.", w.name, w.damage, secs_text(w.every))
 }
 
 /// A class's or a job's passive in sentences ("" when it has none).

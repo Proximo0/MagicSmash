@@ -40,7 +40,8 @@ one and copies every row as it is; the id counter is carried over, so no item id
 Version 9 (13 Dec 2026, the per-field deck is gone, rules section 5) drops `heroes.deck` and the `owned_cards`
 table and removes `learn_page`. Pages already in a bag or a bank stay as stacks (kinds 4000 to 4099); a kept reply
 or a ledger row written before still decodes, its deck numbers read past (`tests/schema.rs`).
-Version 12 (13 Dec 2026, player houses; docs/realm/homes.md "The strongbox") adds the place kind CHEST 10, a
+Version 12 (13 Dec 2026, looks) clears an old palette look in `heroes.look`.
+Version 13 (13 Dec 2026, player houses; docs/realm/homes.md "The strongbox") adds the place kind CHEST 10, a
 house's strongbox, by building `items` again as version 8 did; every row (all four sockets) and the id counter are
 carried over.
 

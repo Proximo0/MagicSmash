@@ -3,7 +3,7 @@
 
 use rusqlite::{Connection, OptionalExtension};
 
-pub const LATEST: i64 = 12;
+pub const LATEST: i64 = 13;
 
 pub const V1: &str = r#"
 CREATE TABLE schema_version (version INTEGER NOT NULL);
@@ -319,11 +319,20 @@ ALTER TABLE heroes ADD COLUMN life TEXT NOT NULL DEFAULT '0,0,0,0';
 UPDATE schema_version SET version = 11;
 "#;
 
-/// Version 12 (houses, 13 Dec 2026; docs/realm/homes.md "The strongbox"): a tenth place, CHEST (10), a house's
+/// Version 12 (looks, rules section 2): `heroes.look` holds what she chose at creation (hair and its colour, skin,
+/// face, headgear on or off, cloak and its colour, her two colours), packed by the core (`realm_core::looks`) with
+/// bit 31 set. Before, it held a palette and a mark; those are gone from the game, so such a value becomes 0 and she
+/// wears her race and class's own look.
+pub const V12: &str = r#"
+UPDATE heroes SET look = 0 WHERE look < 2147483648;
+UPDATE schema_version SET version = 12;
+"#;
+
+/// Version 13 (houses, 13 Dec 2026; docs/realm/homes.md "The strongbox"): a tenth place, CHEST (10), a house's
 /// strongbox owned by the account. `place_kind` is a check on `items`, so the table is built again as in version 10
 /// and every row copied as it is; the id counter is carried over.
-pub const V12: &str = r#"
-CREATE TABLE items_v12 (
+pub const V13: &str = r#"
+CREATE TABLE items_v13 (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
 	base INTEGER NOT NULL,
 	gear_slot INTEGER NOT NULL CHECK (gear_slot BETWEEN 0 AND 5),
@@ -347,19 +356,19 @@ CREATE TABLE items_v12 (
 	mint_seq INTEGER NOT NULL DEFAULT 0,
 	UNIQUE (place_kind, place_owner, place_tab, place_slot)
 );
-INSERT INTO items_v12 (id, base, gear_slot, item_level, rarity, lines, sockets, sock0, sock1, sock2, sock3, plus, bound, place_kind,
+INSERT INTO items_v13 (id, base, gear_slot, item_level, rarity, lines, sockets, sock0, sock1, sock2, sock3, plus, bound, place_kind,
 	place_owner, place_tab, place_slot, minted, origin_account, origin_hero, mint_seq)
 	SELECT id, base, gear_slot, item_level, rarity, lines, sockets, sock0, sock1, sock2, sock3, plus, bound, place_kind,
 	place_owner, place_tab, place_slot, minted, origin_account, origin_hero, mint_seq FROM items;
-DELETE FROM sqlite_sequence WHERE name = 'items_v12';
-INSERT INTO sqlite_sequence (name, seq) SELECT 'items_v12', seq FROM sqlite_sequence WHERE name = 'items';
+DELETE FROM sqlite_sequence WHERE name = 'items_v13';
+INSERT INTO sqlite_sequence (name, seq) SELECT 'items_v13', seq FROM sqlite_sequence WHERE name = 'items';
 DROP TABLE items;
-ALTER TABLE items_v12 RENAME TO items;
+ALTER TABLE items_v13 RENAME TO items;
 CREATE INDEX items_origin ON items (origin_account);
-UPDATE schema_version SET version = 12;
+UPDATE schema_version SET version = 13;
 "#;
 
-pub const STEPS: [&str; 12] = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12];
+pub const STEPS: [&str; 13] = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13];
 
 pub fn version(c: &Connection) -> rusqlite::Result<i64> {
 	let has: Option<String> = c

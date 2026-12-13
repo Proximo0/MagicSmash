@@ -10,6 +10,7 @@ var _checks: int = 0
 
 func _initialize() -> void:
 	_art()
+	_looks()
 	_props()
 	_glades()
 	_vale()
@@ -194,7 +195,7 @@ func _art() -> void:
 		_check(t != null and t.get_width() > 4 and t.get_height() > 4, "a picture or a stand-in with a size")
 		_check(int(e["anim"]) >= 1 and float(e["scale"]) > 0.0, "anim and scale are set")
 	var heroes: Array[Dictionary] = FieldArt.hero_entries()
-	_check(heroes.size() == 24, "24 hero entries, got %d" % heroes.size())
+	_check(heroes.size() == 35, "35 hero entries (five races, seven classes), got %d" % heroes.size())
 	var walk: Dictionary = FieldArt.hero_entry(1, 1)
 	_check(walk["art"] == "walk" and int(walk["anim"]) == 8 and float(walk["scale"]) < 0.5, "elf knight is the 8-frame walk strip from its sidecar")
 	_check((walk["tex"] as Texture2D).get_width() % 8 == 0, "a strip of eight whole frames")
@@ -204,7 +205,7 @@ func _art() -> void:
 	_sidecar()
 	var novice: Dictionary = FieldArt.hero_entry(0, 0)
 	_check(novice["art"] == "walk", "human novice is a walk strip")
-	_check(int(FieldArt.art_summary(heroes)["walk"]) == 24, "all 24 heroes have walk strips")
+	_check(int(FieldArt.art_summary(heroes)["walk"]) == 35, "all 35 heroes have walk strips")
 	var old_style: Dictionary = FieldArt.entry_for("ground_0a", "res://ground")
 	_check(not old_style.has("atk_n") and old_style["art"] == "still", "art without strips keeps the old defaults")
 	var scare: Dictionary = FieldArt.entry_for(FieldArt.kind_key("scarecrow"))
@@ -276,6 +277,108 @@ func _art() -> void:
 
 
 ## A strip's frames, fps and scale come from its .json next to it; a bad count falls back to 4.
+## Heroes by look (HeroLooks, RealmLooks, HeroBatch): the pictures, the core's tables and the batch agree, and a
+## look changes what is drawn and nothing else. That the hero shader draws what RealmLooks.bake composes is checked
+## on a real renderer by tests/looks_check.gd (check_client.sh).
+func _looks() -> void:
+	var info: Dictionary = HeroLooks.info()
+	_check(not info.is_empty(), "hero_looks.json is there")
+	var counts: PackedInt32Array = RealmLooks.counts()
+	var lay: PackedInt32Array = RealmLooks.layout()
+	# The pictures were made for the core's choices: one more than the named ones (0 is shaven, bare, none).
+	_check((info["hairs"] as Array).size() + 1 == counts[0] and (info["hair_colours"] as Array).size() == counts[1] and (info["faces"] as Array).size() + 1 == counts[3]
+		and (info["cloaks"] as Array).size() + 1 == counts[4] and (info["dyes"] as Array).size() == counts[5], "the art has every hair, face, cloak and colour the core lets a hero choose")
+	for race in FieldArt.RACES:
+		_check(((info["skins"] as Dictionary).get(race, []) as Array).size() == counts[2], "%s has the core's %d skins" % [race, counts[2]])
+	_check(int(info["rows"]) >= lay[11] + FieldArt.CLASSES.size(), "the head tiles have a row for every class's headgear")
+	var hides: Array = info["gear_hides"]
+	for c in FieldArt.CLASSES.size():
+		_check(int(hides[c]) == lay[12 + c], "what the %s's headgear hides is the core's" % FieldArt.CLASSES[c])
+	var pal: PackedByteArray = HeroLooks.palette()
+	var worn: PackedInt32Array = RealmLooks.worn_layout()
+	var pal_rows: int = worn[2] + worn[3] * worn[1]
+	_check(pal.size() == lay[3] * pal_rows * 4, "the palette picture is %d tones by %d rows (the worn armour tiers past %d)" % [lay[3], pal_rows, worn[2]])
+	# The armour she wears (13 Dec 2026): a knight in GILDED mail is not the knight in none; her colours stay hers.
+	var plain: int = RealmLooks.own(0, 1)
+	var gilded: int = RealmLooks.with_worn(plain, 5)
+	_check(RealmLooks.worn(gilded) == 5 and RealmLooks.worn(RealmLooks.shown(0, 1, gilded)) == 5 and RealmLooks.with_worn(gilded, 0) == plain, "a look carries the worn tier")
+	var a_img: Image = (HeroLooks.entry(1, 0, plain)["still"] as ImageTexture).get_image()
+	var b_img: Image = (HeroLooks.entry(1, 0, gilded)["still"] as ImageTexture).get_image()
+	var differ: int = 0
+	for y in a_img.get_height():
+		for x in a_img.get_width():
+			if a_img.get_pixel(x, y) != b_img.get_pixel(x, y):
+				differ += 1
+	_check(differ > 60, "the knight's plate takes the GILDED finish: %d px differ" % differ)
+	var tile := Vector2i(int(info["tile"][0]), int(info["tile"][1]))
+	var ctile := Vector2i(int(info["cloak_tile"][0]), int(info["cloak_tile"][1]))
+	for r in FieldArt.RACES.size():
+		var p: Dictionary = HeroLooks.parts(r)
+		_check(not p.is_empty() and p["heads_size"] == Vector2i(tile.x * int(info["buckets"]), tile.y * int(info["rows"])) and p["cloaks_size"] == Vector2i(ctile.x * int(info["cloak_buckets"]), ctile.y * (counts[4] - 1)),
+			"%s's head and cloak tiles are whole" % FieldArt.RACES[r])
+		for c in FieldArt.CLASSES.size():
+			for strip in HeroLooks.FIGHT + [HeroLooks.IDLE]:
+				var raw: Dictionary = HeroLooks.raw(c, r, strip)
+				_check(not raw.is_empty() and (raw["marks"] as PackedInt32Array).size() == int(raw["frames"]) * 6, "%s %s has her %s strip and its marks" % [FieldArt.RACES[r], FieldArt.CLASSES[c], strip])
+				if raw.is_empty():
+					continue
+				# Every head and cloak turn a frame names is a column of the tiles.
+				var marks: PackedInt32Array = raw["marks"]
+				var turns_ok: bool = true
+				for f in int(raw["frames"]):
+					turns_ok = turns_ok and marks[f * 6 + 2] >= 0 and marks[f * 6 + 2] < int(info["buckets"]) and marks[f * 6 + 5] >= 0 and marks[f * 6 + 5] < int(info["cloak_buckets"])
+				_check(turns_ok, "%s %s's %s frames name turns the tiles have" % [FieldArt.RACES[r], FieldArt.CLASSES[c], strip])
+	# A look is drawn: her own, another's, and a stored value from before looks.
+	var own: Dictionary = FieldArt.hero_entry(1, 0)
+	_check(own == FieldArt.hero_entry(1, 0, RealmLooks.own(0, 1)) and own == FieldArt.hero_entry(1, 0, 0x0203), "no look, her own look and a value from before looks are one picture, kept")
+	var f: PackedInt32Array = RealmLooks.fields(0, 1, 0)
+	_check(f.size() == 9 and RealmLooks.pack(f) == RealmLooks.own(0, 1), "a look is nine choices and packs back")
+	var bad: PackedInt32Array = f.duplicate()
+	bad[HeroLooks.HAIR_COLOUR] = counts[1]
+	_check(RealmLooks.pack(bad) == -1, "a choice the tables do not hold makes no look")
+	var seen: Dictionary = {}
+	var base: PackedByteArray = (own["still"] as ImageTexture).get_image().get_data()
+	for which in 9:
+		var g: PackedInt32Array = f.duplicate()
+		# Her helm off first, so hair and face show; then one choice changed.
+		g[HeroLooks.BARE_HEAD] = 1
+		if which != HeroLooks.BARE_HEAD:
+			g[which] = (g[which] + 1) % maxi(counts[[0, 1, 2, 3, 0, 4, 5, 5, 5][which]], 2)
+		if which == HeroLooks.CLOAK_COLOUR or which == HeroLooks.HAIR_COLOUR:
+			g[HeroLooks.CLOAK] = 1
+			g[HeroLooks.HAIR] = 2
+		var e: Dictionary = FieldArt.hero_entry(1, 0, RealmLooks.pack(g))
+		var px: PackedByteArray = (e["still"] as ImageTexture).get_image().get_data()
+		_check(px.size() == base.size() and px != base, "changing choice %d changes her picture" % which)
+		seen[px] = true
+		_check((e["tex"] as Texture2D).get_size() == (own["tex"] as Texture2D).get_size() and int(e["anim"]) == 8 and e["art"] == "walk", "and nothing else about her entry")
+	_check(seen.size() == 9, "nine choices, nine different pictures (%d)" % seen.size())
+	_check(float(own["tall"]) > 24.0 and float(own["tall"]) < 40.0 and float(FieldArt.hero_entry(1, 2)["tall"]) < float(own["tall"]), "a hero's height is read off her picture (a dwarf is shorter)")
+	_check(HeroLooks.has_gear(1, 0) and not HeroLooks.has_gear(4, 0) and not HeroLooks.has_gear(0, 3), "a knight has a helm, a priest and a novice go bare")
+	_check(HeroLooks.names(HeroLooks.HAIR, 0).size() == counts[0] and HeroLooks.names(HeroLooks.SKIN, 3).size() == counts[2] and HeroLooks.names(HeroLooks.FIRST, 0).size() == counts[5]
+		and HeroLooks.names(HeroLooks.HAIR, 0)[0] == "SHAVEN" and HeroLooks.names(HeroLooks.CLOAK, 0)[0] == "NONE", "every choice has its names for the builder")
+	_check(HeroLooks.swatch(HeroLooks.SKIN, 3, 0).g > HeroLooks.swatch(HeroLooks.SKIN, 3, 0).r and HeroLooks.swatch(HeroLooks.SKIN, 0, 0).r > HeroLooks.swatch(HeroLooks.SKIN, 0, 0).g, "an orc's first skin is green, a human's is not")
+	# The batch: one atlas, a row a strip in its table, a figure's sixteen floats with her look in the colour.
+	var holder := Node.new()
+	var hb := HeroBatch.new(holder, 2)
+	_check(hb.heroes == FieldArt.CLASSES.size() * FieldArt.RACES.size() and hb.strips_a_hero == HeroLooks.strip_names().size() and holder.get_child_count() == 4, "the heroes' batch has its figures and its shadows")
+	_check(hb.atlas_size.x <= RealmBatch.ATLAS_SIDE_MAX and hb.atlas_size.y <= RealmBatch.ATLAS_SIDE_MAX, "the heroes' atlas is %s" % hb.atlas_size)
+	var look: int = RealmLooks.varied(1, 2, 9)
+	var fig: PackedFloat32Array = HeroBatch.figure(Vector2(10, 20), 2, 1, look, true, 3, 0, 0, 1)
+	var back: int = roundi(fig[8] * 1024.0) | (roundi(fig[9] * 1024.0) << 10) | ((roundi(fig[10] * 1024.0) & 255) << 20)
+	_check(fig.size() == 16 and (back | (1 << 31)) == look and roundi(fig[10] * 1024.0) >> 8 == 1 and fig[0] == -1.0 and int(fig[14]) == 2 * FieldArt.RACES.size() + 1, "a figure carries her look and the hurt flag in its colour")
+	hb.fill(fig)
+	hb.set_blend(0.5)
+	_check(hb.count == 1, "the batch takes the link's buffer")
+	holder.free()
+	# The townsfolk each have a look of their own, the same every time.
+	var folk: Dictionary = {}
+	for i in TownFolk.count():
+		folk[TownFolk.look_of(i)] = true
+		_check(TownFolk.look_of(i) == TownFolk.look_of(i) and RealmLooks.shown(TownFolk.race_of(i), TownFolk.class_of(i), TownFolk.look_of(i)) == TownFolk.look_of(i), "walker %d has a look a hero can wear" % i)
+	_check(folk.size() >= mini(TownFolk.count(), 4), "the townsfolk are not copies of one figure")
+
+
 func _sidecar() -> void:
 	var dir: String = OS.get_temp_dir().path_join("field_test_sidecar")
 	DirAccess.make_dir_recursive_absolute(dir)
@@ -306,7 +409,7 @@ func _sidecar() -> void:
 	var flat: Array[Dictionary] = [{"tex": ImageTexture.create_from_image(img), "anim": 4, "fps": 8.0, "scale": 0.5, "art": "walk"}]
 	var holder_flat := Node.new()
 	var bf := RealmBatch.new(holder_flat, flat, 1)
-	_check(bf.shadow_material != null and bf._shadows.size() == 2 and holder_flat.get_child_count() == 4, "a batch with no floating kind still has its blob layer (contact shadows, rank rings)")
+	_check(bf.shadow_material != null and bf._shadows.size() == 2 and holder_flat.get_child_count() == 4, "a batch with no floating kind still has its blob layer (contact shadows)")
 	holder_flat.free()
 	# With strips: entry 0 has a die strip of 2 frames, entry 1 none; they sit after the main entries (2 + 3 * kind + 2 for die).
 	var with_die: Array[Dictionary] = [
@@ -330,11 +433,13 @@ func _real_atlas() -> void:
 	var kinds: Array[Dictionary] = FieldArt.monster_entries()
 	var monsters: Array[Dictionary] = kinds.duplicate()
 	monsters.append_array(FieldArt.boss_entries(kinds))
-	var lists: Dictionary = {"monsters": RealmBatch.atlas_strips(monsters, true), "heroes": RealmBatch.atlas_strips(FieldArt.hero_entries(), false)}
+	var lists: Dictionary = {"monsters": RealmBatch.atlas_strips(monsters, true), "heroes": HeroBatch.pictures()}
 	for name in lists:
 		var all: Array[Dictionary] = []
 		all.assign(lists[name])
-		var sizes: Array[Vector2i] = RealmBatch.atlas_sizes(all)
+		# The heroes' atlas holds index pictures (HeroBatch), and its strips' places are in a texture, not in the
+		# shader's table of MAX_FRAMES.
+		var sizes: Array[Vector2i] = HeroBatch.sizes_of(all) if name == "heroes" else RealmBatch.atlas_sizes(all)
 		var lay: Dictionary = RealmBatch.layout(sizes)
 		var size: Vector2i = lay["size"]
 		var at: Array[Vector2i] = []
@@ -345,7 +450,7 @@ func _real_atlas() -> void:
 		for i in sizes.size():
 			texels += sizes[i].x * sizes[i].y
 			inside = inside and (sizes[i] == Vector2i.ZERO or bounds.encloses(Rect2i(at[i], sizes[i])))
-		_check(all.size() <= RealmBatch.MAX_FRAMES, "the %s' %d strips fit the shader's table of %d" % [name, all.size(), RealmBatch.MAX_FRAMES])
+		_check(name == "heroes" or all.size() <= RealmBatch.MAX_FRAMES, "the %s' %d strips fit the shader's table of %d" % [name, all.size(), RealmBatch.MAX_FRAMES])
 		_check(bool(lay["fits"]) and size.x <= RealmBatch.ATLAS_SIDE_MAX and size.y <= RealmBatch.ATLAS_SIDE_MAX, "the %s' real atlas is %d x %d px (%d strips), over %d px a side: page it or cut the art" % [name, size.x, size.y, sizes.size(), RealmBatch.ATLAS_SIDE_MAX])
 		_check(inside, "every real %s strip lies inside the atlas" % name)
 		print("ATLAS %s strips=%d size=%dx%d limit=%d filled=%d%% room_left=%d%%" % [name, sizes.size(), size.x, size.y, RealmBatch.ATLAS_SIDE_MAX, texels * 100 / (size.x * size.y), 100 - texels * 100 / (RealmBatch.ATLAS_SIDE_MAX * RealmBatch.ATLAS_SIDE_MAX)])
@@ -1042,6 +1147,15 @@ func _input() -> void:
 	_check(word & 0x4000 != 0 and word & 0x80 != 0, "the input word carries IN_MARK and interact: %x" % word)
 	var bank: int = RealmLink.input_word(0, RealmClient.held_buttons(func(a: String) -> bool: return a == "interact"))
 	_check(bank & 0x80 != 0 and bank & 0x4000 == 0, "plain interact sends no mark: %x" % bank)
+	# Emotes in the field (13 Dec 2026): the buttons' bits 8 to 11 name one; the word carries IN_EMOTE (0x8000) and its
+	# number in byte 1's bits 0 to 2 (the card pick's until the deck left).
+	var dance: int = RealmLink.input_word(3, 4 << RealmClient.BTN_EMOTE_SHIFT)
+	_check(dance & 0x8000 != 0 and (dance >> 8) & 7 == 3 and dance & 0x0F == 3, "DANCE is bit 15 and 3 in those bits, walking on: %x" % dance)
+	_check(RealmLink.input_word(0, 0) & 0x8700 == 0, "no emote, no emote bits")
+	var emoter := RealmClient.new()
+	_check(emoter.emote("weep") and emoter._emote_latch == 8 and not emoter.emote("sing"), "the field's emote keys latch WEEP as 8; no such emote does nothing")
+	emoter.free()
+	_check(RealmClient.EMOTE_KEYS.size() == TownEmotes.NAMES.size(), "a key for every emote")
 	_check(ShellSettings.key("mark") == KEY_G and ShellSettings.key("interact") == KEY_F, "the rite has its own rebindable key")
 	_check(ShellSettings.key("map") == KEY_M, "the field map has its own rebindable key")
 	var fm := FieldMap.new()
@@ -1117,15 +1231,17 @@ func _input() -> void:
 	var feet: Dictionary = {}
 	var mids: Dictionary = {}
 	var tallest: float = 0.0
-	for hc in range(1, 6):
-		for hr in 4:
+	for hc in range(1, FieldArt.CLASSES.size()):
+		for hr in FieldArt.RACES.size():
 			var pic: Array = UiArt.hero_picture(hc, hr)
 			var dst: Rect2 = UiArt.hero_rect(pic[1], at, 100.0)
 			feet[dst.end.y] = true
 			mids[roundf(dst.get_center().x)] = true
 			tallest = maxf(tallest, maxf(dst.size.x, dst.size.y))
 			_check(absf(dst.size.y - (pic[1] as Rect2).size.y * 100.0 / UiArt.hero_span()) <= 0.5, "hero %d/%d is drawn at the heroes' one scale" % [hc, hr])
-			_check((pic[1] as Rect2).has_point(pic[2]), "hero %d/%d's head is inside her figure" % [hc, hr])
+			# Another look of her stands in the same place: the part is her race and class's, not the look's.
+			var other: Array = UiArt.hero_picture(hc, hr, RealmLooks.varied(hr, hc, 5))
+			_check(other[1] == pic[1] and other[0] != pic[0] and (other[0] as Texture2D).get_size() == (pic[0] as Texture2D).get_size(), "hero %d/%d in another look stands where she stood" % [hc, hr])
 	_check(feet.size() == 1 and feet.has(250.0), "every hero's feet stand on the box's bottom edge: %s" % str(feet.keys()))
 	_check(mids.size() <= 2 and absf(float(mids.keys()[0]) - 300.0) <= 1.0, "every hero is centred in her box: %s" % str(mids.keys()))
 	_check(tallest <= 100.5 and tallest >= 99.0, "the tallest hero fills her box and none is cut (%s)" % tallest)

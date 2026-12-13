@@ -25,13 +25,15 @@ use realm_store::{ItemSpec, StackClass, StackKind};
 
 // ---- the numbers of a person's choices (each is reported in balance.md)
 
-/// Stat points by class, in twelfths of the points spent (NOVICE, KNIGHT, MAGE, ARCHER, PRIEST, PALADIN).
-pub const STAT_PLAN: [[u16; 6]; 6] = [
+/// Stat points by class, in twelfths of the points spent (NOVICE, KNIGHT, MAGE, ARCHER, PRIEST, PALADIN,
+/// HALBERDIER: a line holder spends as the KNIGHT does).
+pub const STAT_PLAN: [[u16; 6]; CLASSES.len()] = [
     [6, 2, 2, 2, 0, 0],
     [5, 1, 0, 4, 2, 0],
     [6, 3, 1, 2, 0, 0],
     [6, 3, 2, 1, 0, 0],
     [4, 2, 0, 4, 2, 0],
+    [5, 1, 0, 4, 2, 0],
     [5, 1, 0, 4, 2, 0],
 ];
 /// She fights monsters this many levels below her own (a margin of safety).
@@ -769,15 +771,15 @@ fn kill_coin(level: u8) -> u32 {
 }
 
 impl Cohort {
-    /// `per` careers of each of the ten jobs; races and preferred party sizes in turn.
+    /// `per` careers of each job of every class but the NOVICE; races and preferred party sizes in turn.
     pub fn new(seed: u64, per: usize) -> Cohort {
         let mut careers = Vec::new();
-        for class in 1..6u8 {
+        for class in 1..CLASSES.len() as u8 {
             for second in [false, true] {
                 for j in 0..per {
                     let idx = careers.len();
                     let party = PARTY_SIZES[(idx + j) % PARTY_SIZES.len()];
-                    careers.push(Career::new(idx, class, second, (idx % 4) as u8, party, seed));
+                    careers.push(Career::new(idx, class, second, (idx % RACES.len()) as u8, party, seed));
                 }
             }
         }

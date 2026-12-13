@@ -21,7 +21,7 @@ pub mod limits {
 	/// Mail is where a haul overflows when the bag is full, so it has no slot limit.
 	pub const MAIL_SLOTS: u32 = u32::MAX;
 	pub const HOUSE_SLOTS: u32 = 200;
-	/// A house's strongbox (schema 12): 48 things kept apart from the furniture, safe from a fall like the bank.
+	/// A house's strongbox (schema 13): 48 things kept apart from the furniture, safe from a fall like the bank.
 	pub const CHEST_SLOTS: u32 = 48;
 	pub const GUILD_SLOTS: u32 = 100;
 	pub const GUILD_TABS: u32 = 8;
@@ -83,7 +83,7 @@ pub enum PlaceKind {
 	Guild = 8,
 	/// owner = hero: what she carried when she fell, at her gravestone (`Cmd::Grave`; hers alone, for a set time)
 	Grave = 9,
-	/// owner = account: her house's strongbox, slot 0..48 (schema 12). Any item; safe from a fall like the bank.
+	/// owner = account: her house's strongbox, slot 0..48 (schema 13). Any item; safe from a fall like the bank.
 	Chest = 10,
 }
 

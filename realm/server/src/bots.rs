@@ -49,9 +49,9 @@ pub fn dir_toward(dx: i32, dy: i32) -> u8 {
 /// Where a new bot joins: rally bots within 300 px of the centre, others anywhere 200 px from a wall.
 pub fn join_spot(rng: &mut u64, rally: bool) -> (u8, u8, i32, i32) {
     let r = rng_next(rng);
-    // KNIGHT to PALADIN, half of them on the class's second job (from class level 40).
-    let class = 1 + (r % 5) as u8 | (((r >> 5) & 1) as u8) << 3;
-    let race = ((r >> 8) % 4) as u8;
+    // KNIGHT to HALBERDIER, half of them on the class's second job (from class level 40); every race.
+    let class = 1 + (r % (realm_core::CLASSES.len() as u64 - 1)) as u8 | (((r >> 5) & 1) as u8) << 3;
+    let race = ((r >> 8) % realm_core::tables::RACES.len() as u64) as u8;
     let (x, y) = if rally {
         let span = (2 * RALLY_PX) as u64;
         (FIELD / 2 + ((r >> 16) % span) as i32 * SUB - RALLY_PX * SUB, FIELD / 2 + ((r >> 40) % span) as i32 * SUB - RALLY_PX * SUB)

@@ -34,9 +34,12 @@ in CAPITALS are on-screen names. The town, the bank, trade, the market, guilds a
 - 20 ticks a second. Positions are 1/256 px. A field is 16,384 px square, 512 x 512 cells of 32 px; a vault is
   2,048 px square. The screen shows 480 x 270.
 - Input is two bytes a tick per hero. Byte 0: direction 0..8 in bits 0..3, bit 4 skill 1, bit 5 skill 2, bit 6 the
-  job's ultimate, bit 7 interact (hold). Byte 1: bits 0..2 zero (they were the card pick until the per-field deck was
-  removed, 13 Dec 2026), bit 3 potion slot 1, bit 4 potion slot 2, bit 5 potion slot 3, bit 6 the BLOOD MARK's
-  rite (section 14); bit 7 zero.
+  job's ultimate, bit 7 interact (hold). Byte 1: bits 0..2 zero unless bit 7 is set (they were the card pick until
+  the per-field deck was removed, 13 Dec 2026), bit 3 potion slot 1, bit 4 potion slot 2, bit 5 potion slot 3, bit 6
+  the BLOOD MARK's rite (section 14); bit 7 an **emote**: while it is set, bits 0..2 name one (0..7: WAVE, BOW,
+  CHEER, DANCE, LAUGH, KNEEL, SALUTE, WEEP, the town's order). An emote starts when it is newly asked for and ends
+  when she moves, falls or its time is up (3, 2.5, 3, 8, 3, 8, 2.5 and 5 s; `realm_core::emote`). It is state (a
+  joining copy sees it) but only a look: nothing reads it but the drawing (13 Dec 2026).
 - The simulation returns a list of **events** each tick (section 12). Events are output, not state.
 
 ## 2. The saved hero and the field hero
@@ -98,7 +101,8 @@ bonus totals on the sheet are the gateway's own (`Inventory.gear`, `Inventory.bo
 field), not a sum made by the client.
 
 **Races.** HUMAN +1 to all six, +5% class XP. ELF AGILITY +4, HASTE +3. DWARF VITALITY +4, ARMOUR +3, pushed half
-as far. ORC POWER +5, VITALITY +2, +10% damage under 30% health.
+as far. ORC POWER +5, VITALITY +2, +10% damage under 30% health. HALFLING LUCK +4, AGILITY +3 (13 Dec 2026: the
+small folk, lucky and quick; the only race that favours LUCK).
 
 **Class level** (kept for good): 1 to 60, the only level a hero has: Horde & Hearth is an MMO first, with the
 survivor horde as its survival element. There is no field level and no field XP (removed 27 Nov 2026) and no
@@ -117,7 +121,7 @@ itself is not play (job F2).
 
 ## 3. Classes, skills and jobs
 
-Everyone starts a NOVICE. At class level 10 the trainer in town offers the five classes after a short trial (a
+Everyone starts a NOVICE. At class level 10 the trainer in town offers the six classes after a short trial (a
 solo vault of three minutes). Skill 1 comes with the class, skill 2 at 15. At 40 she chooses one of the class's two
 **jobs**, which changes a passive and gives an ultimate. A skill's rank is `1 + (class level - its level) / 10`
 (at most 5); each rank adds 15% to its damage, healing or length.
@@ -125,8 +129,10 @@ solo vault of three minutes). Skill 1 comes with the class, skill 2 at 15. At 40
 Attack shapes the core implements once: `arc` (a cone toward the nearest monster), `ring` (a circle on the hero),
 `bolt` (flies to the nearest monster in reach, may pierce or burst, stops at walls), `drop` (a circle at a point in
 reach, after a delay), `zone` (a circle on the ground that lasts and acts every 10 ticks; one pool of 2,048),
-`dash` (the hero moves along a line, unhurt). Hero effects are timed rows: damage, attack speed, move speed and
-damage taken in percent, unhurt, cannot fall. Monster effects are three small timers: stunned, slowed, cursed.
+`dash` (the hero moves along a line, unhurt), `pull` (a circle on the hero whose monsters are struck and dragged
+toward her, stopping 20 px short; a brute or a boss is only struck). Hero effects are timed rows: damage, attack
+speed, move speed and damage taken in percent, unhurt, cannot fall. Monster effects are three small timers: stunned,
+slowed, cursed. A weapon may slow what it strikes (the HALBERD).
 
 | Class | Role | Health (level 1, +per level) | Weapon | Threat | Passive |
 |---|---|---|---|---|---|
@@ -136,6 +142,7 @@ damage taken in percent, unhurt, cannot fall. Monster effects are three small ti
 | ARCHER | ranged | 240, +24 | LONGBOW: bolt, reach 400 px, 40 damage, pierces 4, 10 ticks | 0.8 | walks 8% faster |
 | PRIEST | healer | 264, +26 | HOLY LIGHT: ring 96 px, 15 damage, 12 ticks; each attack also heals the most hurt ally within 160 px for 3% of her health | 0.7 | raises in half the time |
 | PALADIN | tank and support | 360, +36 | SMITE: drop, reach 200 px, 60 px circle, 36 damage, 12 ticks, lands after 6 ticks | 1.6 | allies within 100 px take 8% less |
+| HALBERDIER | line holder | 336, +34 | HALBERD: arc 50 deg, 110 px, 34 damage, 12 ticks, pushes back 20 px and slows what it strikes for 1 s | 1.4 | +15% damage to ELITES and CHAMPIONS |
 
 Every class's first button does damage (job K1, 11 Dec 2026): the novice's WHIRL and SECOND WIND both at level 1; a
 class's damage skill comes with it at 10 and its second skill at 15 (was 25, and a knight, priest or paladin had no
@@ -149,6 +156,7 @@ damage button until then).
 | ARCHER | VOLLEY: 12 arrows in a 120 degree fan, each as LONGBOW (15 s) | TUMBLE: dash 120 px along her movement, 60 damage along it, leaves a zone 60 px that slows 50% for 4 s (10 s) |
 | PRIEST | CONSECRATE: zone 140 px for 8 s, allies in it regain 4% a second, monsters take 20 a second (25 s) | SANCTUARY: allies within 200 px heal 40%, the downed among them rise (40 s) |
 | PALADIN | HAMMERFALL: ring 100 px, 120 damage, 1.5 s stun (18 s) | AEGIS: allies within 120 px take no damage for 3 s (45 s) |
+| HALBERDIER | REAP: pull 130 px, 90 damage, drags every monster in it 60 px toward her (14 s) | STAKES: zone 110 px for 6 s, monsters in it are slowed and take 30 a second (22 s) |
 
 Each class skill has a **second choice** (job K1 part two, 12 Dec 2026), at the same level. The trainer's SWAP
 button trades a slot for it, free and back and forth; the hero takes it into her next field (`Progress::picks`,
@@ -161,6 +169,7 @@ bit 1 = slot 1, bit 2 = slot 2; gateway request CHOOSE SKILL 0x20). The novice h
 | ARCHER | PIN: 5 arrows in a 30 degree fan, each as LONGBOW (6 s) | SNARE: the slowing zone of TUMBLE thrown up to 300 px (14 s) |
 | PRIEST | HOLY BURST: ring 160 px, 90 damage (15 s) | PENANCE: curses monsters within 250 px for 8 s (30 s) |
 | PALADIN | JUDGMENT: drop on the thickest cell within 260 px, 80 px, 200 damage (14 s) | HALLOWED GROUND: the zone of CONSECRATE (30 s) |
+| HALBERDIER | IMPALE: drop on the thickest cell within 130 px, 44 px, 240 damage, lands after 5 ticks (10 s) | STAND FAST: allies within 140 px take 25% less for 6 s (30 s) |
 
 | Job (class) | Role | Passive | Ultimate (cooldown) |
 |---|---|---|---|
@@ -174,6 +183,8 @@ bit 1 = slot 1, bit 2 = slot 2; gateway request CHOOSE SKILL 0x20). The novice h
 | INQUISITOR (priest) | damage | HOLY LIGHT damage x2, its healing halved | PYRE: zone 180 px for 10 s, 90 a second (90 s) |
 | TEMPLAR (paladin) | tank | his aura's 8% becomes 14% and reaches 140 px | MARTYR: for 8 s allies within 200 px cannot fall below 1 health (120 s) |
 | CRUSADER (paladin) | damage | +2% damage per ally within 100 px, at most 20% | CRUSADE: 10 s in which SMITE strikes three targets and he moves 30% faster (90 s) |
+| SENTINEL (halberdier) | tank and control | threat 2.0; allies within 100 px take 6% less | HARVEST: pull 260 px, 200 damage and 1.5 s stun, drags every monster in it 200 px toward her (100 s) |
+| HEADSMAN (halberdier) | damage | HALBERD damage x1.25; +25% more damage to ELITES and CHAMPIONS (40% in all) | BEHEAD: drop on the thickest cell within 140 px, 60 px, 1,200 damage, lands after 10 ticks (90 s) |
 
 Damage dealt = weapon damage x (100 + 2 x POWER)% x (100 + 2 x (class level - 1))% x effects, doubled on a CRIT
 CHANCE roll and raised by ELITE DAMAGE against an ELITE, CHAMPION or boss. Group effects (auras, BENEDICTION) do
@@ -396,6 +407,9 @@ Every field has QUIET zones, placed by its map generator from the seed (so every
 Each zone is cleared of walls 6 cells beyond its edge, so monsters walk round it. Inside a zone nothing is born, no
 monster walks in (its edge is a wall to monsters and to the flow field; a hero inside is not chased), no monster
 strikes a hero inside it (contact, bolts, lobbed and bursting circles), and a monster found inside walks out.
+The NEUTRAL RING is the zone and 3 cells past its edge (`NEUTRAL_RING`, `Terrain::neutral`): a hero there strikes
+nothing (weapon and skills) and regains no health of her own (the 1% a second every hero has, HEALTH REGEN from gear
+and gems), so the zone's edge cannot be worked from safety. Shrines, potions and SECOND WIND still heal there.
 The entrance and each intermission have a SHRINE at their centre. A hero up who comes within 28 px of one is
 BLESSED (`touch_shrines` in the core's `quiet.rs`, event SHRINE): her health is made whole and for two minutes she
 deals 10% more damage, takes 10% less and earns 10% more class XP (the effect SHRINE'S BLESSING; it does not stack
@@ -561,7 +575,7 @@ THE WELL OF WHISPERS, THE HANGED MAN, THE GRAVEDIGGER, THE SHRINE OF ASH, THE DE
 stream (the field's seed, the tick, the hero; its roll is kept in the tale), never the field's, and its packs are
 born after the spawn phase's target like a gathering node's. The chest is the gateway's to roll, as every chest:
 the client only shows. Events: `TALE {hero, kind, state, outcome, x, y}` (found or led on, spoke, took, left,
-reached, stood, faded). State: `Realm::tales` (`STATE_VERSION` 17, after the vale's 16). The client draws a candle on a stone (hers ringed,
+reached, stood, faded). State: `Realm::tales` (`STATE_VERSION` 18, after the looks' 17). The client draws a candle on a stone (hers ringed,
 others' dim), a card at the foot of the screen with the tale's name, lines and the two choices (the interact key's
 name, and a bar that fills as she walks away), a STAND count in a trial, and what came of it for 7 s.
 

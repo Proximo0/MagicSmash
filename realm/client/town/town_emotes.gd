@@ -15,6 +15,9 @@ const EMOTES: Dictionary = {
 	"salute": ["SALUTES", 2.5],
 	"weep": ["WEEPS", 5.0],
 }
+## The emotes in the core's order (its emote numbers 1 to 8, `realm_core::EMOTES`), which is also the order of a
+## hero's emote strips in the hero shader.
+const NAMES: Array[String] = ["wave", "bow", "cheer", "dance", "laugh", "kneel", "salute", "weep"]
 ## The hint under the say box.
 const HINT: String = "/wave /bow /cheer /dance /kneel ..."
 
@@ -37,7 +40,22 @@ static func seconds(emote: String) -> float:
 	return float(EMOTES[emote][1]) if EMOTES.has(emote) else 0.0
 
 
-## How a hero's picture moves `t` seconds into an emote: [lift px (up is +), height scale, mirrored].
+## The emotes whose strips loop; the others play once over their time and hold the last frame (realm_core::emote).
+const LOOPS: Array[String] = ["wave", "cheer", "dance", "laugh", "weep"]
+## Frames a second an emote strip steps at (the core's EMOTE_FPS).
+const FPS: float = 12.0
+
+
+## The frame of an emote's strip of `n` frames `t` seconds in, as the core counts it in the field.
+static func frame(emote: String, t: float, n: int) -> int:
+	var m: int = maxi(n, 1)
+	var step: int = int(maxf(t, 0.0) * FPS)
+	if LOOPS.has(emote):
+		return step % m
+	return mini(mini(int(maxf(t, 0.0) / maxf(seconds(emote), 0.01) * float(m)), step), m - 1)
+
+
+## How a hero's picture moves `t` seconds into an emote (when she has no strip for it): [lift px (up is +), height scale, mirrored].
 static func pose(emote: String, t: float) -> Array:
 	match emote:
 		"dance":

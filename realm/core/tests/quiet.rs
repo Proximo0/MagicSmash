@@ -170,6 +170,57 @@ fn a_hero_inside_is_out_of_reach_and_a_monster_found_inside_is_pushed_out() {
     assert_eq!(f.heroes()[id as usize].health, hp0, "no blow lands inside");
 }
 
+/// The neutral ring (rules 6, quiet zones): inside a quiet zone or within NEUTRAL_RING cells of its edge a hero strikes
+/// nothing and her HEALTH REGEN (her own 1% a second and her gear's) stops; a few cells further out both work again.
+#[test]
+fn in_the_neutral_ring_she_strikes_nothing_and_regains_nothing() {
+    let mut f = quiet(0);
+    let z = shrine_zones(f.terrain())[2];
+    let cell = 1 << CELL_SHIFT;
+    let near = (z.x + (z.r + NEUTRAL_RING - 1) * cell, z.y);
+    let far = (z.x + (z.r + NEUTRAL_RING + 2) * cell, z.y);
+    let t = f.terrain();
+    assert!(!t.quiet(near.0, near.1) && t.neutral(near.0, near.1), "the near spot is in the ring, outside the zone");
+    assert!(!t.neutral(far.0, far.1) && t.at(far.0, far.1) & WALL == 0, "the far spot is open ground past the ring");
+    assert!(t.neutral(z.x, z.y), "the zone itself is neutral");
+    let mut s = bare(KNIGHT, 10);
+    s.bonus[B_REGEN] = 20;
+    for (at, works) in [(near, false), (far, true)] {
+        let id = add(&mut f, &s, at.0, at.1);
+        f.hero_mut(id).fx[FX_AEGIS as usize] = 1_000;
+        f.step::<u16>(&[]);
+        let k = mon(&mut f, kind("scarecrow"), 1, at.0 + px(30), at.1);
+        f.hero_mut(id).health = 1;
+        let own = regen_over(&f, id, TICK_HZ);
+        assert!(own > 0);
+        let mut dealt = 0;
+        for _ in 0..TICK_HZ {
+            {
+                let m = f.monsters_mut();
+                m.hp[k as usize] = 1_000_000;
+                m.stun[k as usize] = 250;
+                m.x[k as usize] = at.0 + px(30);
+                m.y[k as usize] = at.1;
+            }
+            f.hero_mut(id).x = at.0;
+            f.hero_mut(id).y = at.1;
+            f.hero_mut(id).charge = 1_000_000;
+            f.step::<u16>(&[]);
+            dealt += 1_000_000 - f.monsters().hp[k as usize];
+        }
+        let h = &f.heroes()[id as usize];
+        if works {
+            assert!(dealt > 0, "past the ring her blows land");
+            assert!(h.health > 1, "past the ring she regains health");
+        } else {
+            assert_eq!(dealt, 0, "no blow from the ring");
+            assert_eq!(h.health, 1, "no regen in the ring");
+        }
+        f.monsters_mut().hp[k as usize] = 0;
+        f.hero_mut(id).x = far.0 + (40 << CELL_SHIFT);
+    }
+}
+
 /// A shrine restores a hero's health and blesses her (rules 6, quiet zones); while the blessing lasts no shrine
 /// gives her another, and it goes with her to another copy of the field.
 #[test]

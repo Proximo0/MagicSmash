@@ -107,8 +107,10 @@ pub fn cycle(addr: &str, tls: Option<&Arc<ClientConfig>>, bot: u64, field: u8, p
     }
     let mut heroes = gw.heroes().map_err(io)?;
     if heroes.is_empty() {
-        let class = 1 + (bot % 5) as u8;
-        match gw.call(Req::CreateHero { name: bot_hero_name(bot), race: (bot % 4) as u8, class, look: bot as u32, self_found: false }).map_err(io)? {
+        let (race, class) = ((bot % 4) as u8, 1 + (bot % 5) as u8);
+        // Each bot in a look of her own, so a town or a field of them shows what players will see.
+        let look = realm_core::looks::varied(race, class, bot as u32);
+        match gw.call(Req::CreateHero { name: bot_hero_name(bot), race, class, look, self_found: false }).map_err(io)? {
             Resp::HeroCreated(_) => stats.heroes_made += 1,
             r => return Err(format!("create hero: {r:?}")),
         }

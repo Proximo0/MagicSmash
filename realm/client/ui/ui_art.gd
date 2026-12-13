@@ -9,7 +9,7 @@ extends RefCounted
 ##                         ui_item_<slot>.png is the fallback. Rebuild: tools/char3d/icons.txt
 ##   ui_stack_<kind>.png   a stack's icon: coin, embers, potion[_0..5], gem[_<kind>_<quality 1..5>], material[_1..6], trophy, page, card, key
 ##   ui_ground.png         the town's ground tile
-## Heroes in town use the field's hero pictures (FieldArt.hero_entry).
+## Heroes in town use the field's hero pictures, composed in each one's look (FieldArt.hero_entry, HeroLooks).
 
 const DIR: String = "res://art/"
 const SIZE: int = 48
@@ -151,21 +151,21 @@ static func stack_icon(kind: int, size: int = 32) -> Texture2D:
 	return texture("stack_" + n, size, col)
 
 
-## A hero's picture (the field's art by class and race): [texture, region of the first frame cropped to the figure,
-## the top of her head in the texture's px].
-## The field's frames carry wide empty margins (room for a swing), so a portrait fitted to the whole frame came out
-## a third of its box; the crop is the frame's painted pixels, found once.
-## Kept: a texture loaded and dropped inside a frame is drawn white, so the entry stays held here.
-static func hero_picture(cls: int, race: int) -> Array:
-	var key: int = clampi(cls, 0, 5) * 4 + clampi(race, 0, 3)
+## A hero's portrait: [the frame she stands in, composed in `look` (HeroLooks); the painted part of that frame in her
+## race and class's own look]. The part is the same for every look of a hero, so her feet and her middle stay where
+## they are whatever hair or cloak she wears (those may reach past it).
+## The frames carry wide empty margins (room for a swing), so a portrait fitted to the whole frame came out a third
+## of its box; the crop is the frame's painted pixels, found once.
+static func hero_picture(cls: int, race: int, look: int = 0) -> Array:
+	var c: int = clampi(cls, 0, FieldArt.CLASSES.size() - 1)
+	var r: int = clampi(race, 0, FieldArt.RACES.size() - 1)
+	var key: int = c * 16 + r
 	if not _heroes.has(key):
-		var e: Dictionary = FieldArt.hero_entry(clampi(cls, 0, 5), clampi(race, 0, 3))
-		var tex: Texture2D = e["tex"]
-		var frames: int = maxi(int(e["anim"]), 1)
-		var region := Rect2(0, 0, tex.get_width() / float(frames), tex.get_height())
-		var used: Rect2 = figure_rect(tex, region)
-		_heroes[key] = [tex, used, figure_head(tex, used)]
-	return _heroes[key]
+		var own: Dictionary = FieldArt.hero_entry(c, r)
+		var t: Texture2D = own.get("still", null)
+		_heroes[key] = figure_rect(t, Rect2(Vector2.ZERO, t.get_size())) if t != null else Rect2(0, 0, 1, 1)
+	var e: Dictionary = FieldArt.hero_entry(c, r, look)
+	return [e.get("still", null), _heroes[key]]
 
 
 ## The longest side of any hero's figure (texture px), found once: every portrait is drawn at `box` over this, so
@@ -173,8 +173,8 @@ static func hero_picture(cls: int, race: int) -> Array:
 ## size) and the tallest still fits her box.
 static func hero_span() -> float:
 	if _hero_span <= 0.0:
-		for cls in range(1, 6):
-			for race in 4:
+		for cls in range(1, FieldArt.CLASSES.size()):
+			for race in FieldArt.RACES.size():
 				var used: Rect2 = hero_picture(cls, race)[1]
 				_hero_span = maxf(_hero_span, maxf(used.size.x, used.size.y))
 		_hero_span = maxf(_hero_span, 1.0)
@@ -204,76 +204,21 @@ static func figure_rect(tex: Texture2D, region: Rect2) -> Rect2:
 	return Rect2(region.position + Vector2(used.position), Vector2(used.size))
 
 
-## The top of the head of the figure in `used` (texture px): the first painted pixel going down the body's own
-## column (the middle of what is painted in the figure's lower third: her legs), not a raised sword's or staff's tip.
-static func figure_head(tex: Texture2D, used: Rect2) -> Vector2:
-	var top := Vector2(used.get_center().x, used.position.y)
-	var img: Image = tex.get_image() if tex != null else null
-	if img == null or img.is_empty() or (img.is_compressed() and img.decompress() != OK):
-		return top
-	var r := Rect2i(used).intersection(Rect2i(0, 0, img.get_width(), img.get_height()))
-	if r.size.x < 2 or r.size.y < 2:
-		return top
-	var sum: float = 0.0
-	var n: int = 0
-	for y in range(r.end.y - r.size.y / 3, r.end.y):
-		for x in range(r.position.x, r.end.x):
-			if img.get_pixel(x, y).a > 0.5:
-				sum += x
-				n += 1
-	if n == 0:
-		return top
-	var cx: int = roundi(sum / n)
-	const BAND: int = 3
-	for y in range(r.position.y, r.end.y):
-		for x in range(maxi(cx - BAND, r.position.x), mini(cx + BAND + 1, r.end.x)):
-			if img.get_pixel(x, y).a > 0.5:
-				return Vector2(_head_middle(img, r, cx, y), y)
-	return top
-
-
-## The middle of the head whose top is at (cx, y): the mean x of what is painted in the few rows under it, near that
-## column (she leans into her stride, so her head is ahead of her legs).
-static func _head_middle(img: Image, r: Rect2i, cx: int, y: int) -> float:
-	const ROWS: int = 5
-	const REACH: int = 9
-	var sum: float = 0.0
-	var n: int = 0
-	for yy in range(y, mini(y + ROWS, r.end.y)):
-		for x in range(maxi(cx - REACH, r.position.x), mini(cx + REACH + 1, r.end.x)):
-			if img.get_pixel(x, yy).a > 0.5:
-				sum += x
-				n += 1
-	return sum / n if n > 0 else float(cx)
-
-
 ## Draws a hero's portrait in a box `box` px a side centred at `at` (`hero_rect`: one scale for every hero, centred,
-## feet on the box's bottom edge), tinted by the look's palette, her mark on her head.
+## feet on the box's bottom edge), in her look: her hair, face, skin, colours and cloak, and nothing else on her.
 static func draw_hero(ci: CanvasItem, cls: int, race: int, at: Vector2, box: float, look: int = 0, flip: bool = false) -> void:
-	var p: Array = hero_picture(cls, race)
+	var p: Array = hero_picture(cls, race, look)
 	var tex: Texture2D = p[0]
-	var region: Rect2 = p[1]
-	var dst: Rect2 = hero_rect(region, at, box)
+	if tex == null:
+		return
+	var used: Rect2 = p[1]
+	var dst: Rect2 = hero_rect(used, at, box)
 	var k: float = box / hero_span()
-	var col: Color = GameNames.LOOK_PALETTES[GameNames.look_palette(look)]
-	# Her head on the canvas (mirrored with her when she faces left).
-	var head: Vector2 = dst.position + ((p[2] as Vector2) - region.position) * k
+	# The whole frame, placed so that the figure's own part lands on `dst`.
+	var full := Rect2((dst.position - used.position * k).round(), (Vector2(tex.get_size()) * k).round())
 	if flip:
 		ci.draw_set_transform(Vector2(at.x * 2.0, 0), 0.0, Vector2(-1, 1))
-		ci.draw_texture_rect_region(tex, dst, region, col)
+		ci.draw_texture_rect(tex, full, false)
 		ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		head.x = at.x * 2.0 - head.x
 	else:
-		ci.draw_texture_rect_region(tex, dst, region, col)
-	var mark: int = GameNames.look_mark(look)
-	var u: float = box / 100.0
-	if mark == 1:
-		# A scar down her face.
-		ci.draw_line(head + Vector2(-3, 3) * u, head + Vector2(3, 12) * u, UiKit.BLOOD_BRIGHT, 1.5)
-	elif mark == 2:
-		# A rune over her head.
-		UiKit.rune(ci, head + Vector2(-0.07, -0.24) * box, 2, box * 0.14, UiKit.GOLD, 1.0)
-	elif mark == 3:
-		# A crown on it.
-		var y: float = head.y - 2.0 * u
-		ci.draw_polyline(PackedVector2Array([Vector2(head.x - 0.08 * box, y + 3), Vector2(head.x - 0.05 * box, y - 3), Vector2(head.x, y + 2), Vector2(head.x + 0.05 * box, y - 3), Vector2(head.x + 0.08 * box, y + 3)]), UiKit.GOLD, 1.5)
+		ci.draw_texture_rect(tex, full, false)

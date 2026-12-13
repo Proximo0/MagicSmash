@@ -17,7 +17,7 @@ use crate::vault::VaultRun;
 use crate::{Config, Drop, Field, Shot, Zone, terrain};
 
 /// Format version of `to_bytes`.
-pub const STATE_VERSION: u32 = 17;
+pub const STATE_VERSION: u32 = 18;
 /// The vault byte of a field (not a vault).
 const NO_VAULT: u8 = u8::MAX;
 
@@ -341,13 +341,12 @@ impl W {
         self.u8(h.marked as u8);
         self.u32(h.last_struck);
         self.u16(h.input);
-        // `hurt` is read by the next tick's banking hold (a hit pauses it), so it is state (job B1 found a loaded
-        // copy that counted one tick more of a hold than the field it was saved from).
         self.u8(h.facing_left as u8 | (h.moving as u8) << 1 | (h.wailed as u8) << 2 | (h.hurt as u8) << 3);
         self.u8(h.dir);
         self.u16(h.idle);
         self.u32(h.tide_contrib);
         self.u32(h.boss_contrib);
+        self.u16(crate::emote::word(h));
         crate::grave::put(h, self);
     }
     fn realm(&mut self, s: &Realm) {
@@ -522,6 +521,7 @@ impl R<'_> {
         h.idle = self.u16()?;
         h.tide_contrib = self.u32()?;
         h.boss_contrib = self.u32()?;
+        crate::emote::set_word(&mut h, self.u16()?);
         crate::grave::get(&mut h, self)?;
         Some(h)
     }

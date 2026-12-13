@@ -46,6 +46,7 @@ impl Field {
             let h = &mut self.heroes[i];
             let prev = h.input;
             h.input = inp;
+            crate::emote::start(h, inp, prev);
             h.fired = false;
             h.cast = 0;
             h.dash_from = None;
@@ -59,8 +60,8 @@ impl Field {
                 continue;
             }
             let id = i as u16;
-            // HEALTH REGEN.
-            if m.regen_tenths > 0 && h.health < h.max_health {
+            // HEALTH REGEN: every hero's own and her gear's, but not in a quiet zone or its neutral ring.
+            if m.regen_tenths > 0 && h.health < h.max_health && !self.terrain.neutral(h.x, h.y) {
                 h.regen += h.max_health * m.regen_tenths;
                 let add = h.regen / REGEN_DEN;
                 h.regen %= REGEN_DEN;
@@ -94,6 +95,7 @@ impl Field {
                 }
                 (h.x, h.y) = walk_step(&self.terrain, m.move_pct, h.x, h.y, dir);
             }
+            crate::emote::age(h);
             // A shrine of a quiet zone (rules 6, quiet zones).
             self.touch_shrines(i);
             self.touch_chest(i, inp);

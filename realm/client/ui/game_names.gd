@@ -4,20 +4,21 @@ extends RefCounted
 ## tables and smith). The server judges everything; these only say what a thing is called and what it will cost.
 ## Where a number comes from is written beside it.
 
-const CLASSES: Array[String] = ["NOVICE", "KNIGHT", "MAGE", "ARCHER", "PRIEST", "PALADIN"]
-const RACES: Array[String] = ["HUMAN", "ELF", "DWARF", "ORC"]
-const RACE_NOTES: Array[String] = ["+1 to all six, +5% class XP", "AGILITY +4, HASTE +3", "VITALITY +4, ARMOUR +3, pushed half as far", "POWER +5, VITALITY +2, +10% damage under 30% health"]
-const CLASS_ROLES: Array[String] = ["none", "tank", "damage", "ranged", "healer", "tank and support"]
-const CLASS_WEAPONS: Array[String] = ["DIRK", "CLEAVE", "FIREBALL", "LONGBOW", "HOLY LIGHT", "SMITE"]
+const CLASSES: Array[String] = ["NOVICE", "KNIGHT", "MAGE", "ARCHER", "PRIEST", "PALADIN", "HALBERDIER"]
+const RACES: Array[String] = ["HUMAN", "ELF", "DWARF", "ORC", "HALFLING"]
+const RACE_NOTES: Array[String] = ["+1 to all six, +5% class XP", "AGILITY +4, HASTE +3", "VITALITY +4, ARMOUR +3, pushed half as far", "POWER +5, VITALITY +2, +10% damage under 30% health", "LUCK +4, AGILITY +3"]
+const CLASS_ROLES: Array[String] = ["none", "tank", "damage", "ranged", "healer", "tank and support", "line holder"]
+const CLASS_WEAPONS: Array[String] = ["DIRK", "CLEAVE", "FIREBALL", "LONGBOW", "HOLY LIGHT", "SMITE", "HALBERD"]
 const CLASS_NOTES: Array[String] = [
 	"Everyone starts here",
 	"Pushed half as far. Cleaves in a wide arc",
 	"Skills ready 15% sooner. Fireball bursts",
 	"Walks 8% faster. Arrows pierce four",
 	"Raises in half the time. Heals as she strikes",
-	"Allies within 100 px take 8% less. Smite drops from above"]
+	"Allies within 100 px take 8% less. Smite drops from above",
+	"+15% damage to elites and champions. The halberd slows"]
 ## Stat points a race gives (rules section 2), in the order of STATS.
-const RACE_BONUS: Array = [[1, 1, 1, 1, 1, 1], [0, 3, 4, 0, 0, 0], [0, 0, 0, 4, 3, 0], [5, 0, 0, 2, 0, 0]]
+const RACE_BONUS: Array = [[1, 1, 1, 1, 1, 1], [0, 3, 4, 0, 0, 0], [0, 0, 0, 4, 3, 0], [5, 0, 0, 2, 0, 0], [0, 0, 3, 0, 0, 4]]
 ## The six attributes (rules section 2; the core's `ATTRIBUTES`, which also holds what each does: `stat_note`).
 ## shell_test holds these names to the core's.
 const STATS: Array[String] = ["POWER", "HASTE", "AGILITY", "VITALITY", "ARMOUR", "LUCK"]
@@ -51,15 +52,15 @@ const POTION_NOTES: Array[String] = ["heals 35%", "unseen for a while", "sharper
 ## What a merchant asks per potion (gateway.rs `potion_price`).
 const POTION_PRICES: Array[int] = [20, 60, 60, 120, 120, 400]
 const NO_JOB: int = 15
-const JOBS: Array[String] = ["WARDEN", "BERSERKER", "ARCHMAGE", "HEXER", "RANGER", "SHARPSHOOTER", "ORACLE", "INQUISITOR", "TEMPLAR", "CRUSADER"]
+const JOBS: Array[String] = ["WARDEN", "BERSERKER", "ARCHMAGE", "HEXER", "RANGER", "SHARPSHOOTER", "ORACLE", "INQUISITOR", "TEMPLAR", "CRUSADER", "SENTINEL", "HEADSMAN"]
 ## What a job is for; what it does, in numbers, is the core's sentence (`job_note`), as is its ultimate (`job_ultimate`).
-const JOB_ROLES: Array[String] = ["tank", "damage", "damage", "support", "ranged", "damage", "healer", "damage", "tank", "damage"]
+const JOB_ROLES: Array[String] = ["tank", "damage", "damage", "support", "ranged", "damage", "healer", "damage", "tank", "damage", "tank", "damage"]
 ## Skill ids (the core's SKILLS table) of each class: skill 1, skill 2.
 ## Skill ids per class, skill 1 then skill 2 (the core's ClassRow); each skill's level is the core's (RealmLink.skill_info).
-const CLASS_SKILLS: Array = [[21, 0], [2, 1], [3, 4], [5, 6], [8, 7], [10, 9]]
+const CLASS_SKILLS: Array = [[21, 0], [2, 1], [3, 4], [5, 6], [8, 7], [10, 9], [32, 33]]
 ## Each class's second choice for slot 1 and slot 2 (core `ClassRow::alt1`, `alt2`); the trainer swaps them.
 ## `picks` on the hero: bit 1 = slot 1 takes its second choice, bit 2 = slot 2 does.
-const CLASS_ALTS: Array = [[-1, -1], [22, 23], [24, 25], [26, 27], [28, 29], [30, 31]]
+const CLASS_ALTS: Array = [[-1, -1], [22, 23], [24, 25], [26, 27], [28, 29], [30, 31], [34, 35]]
 ## Levels: skill 1 at 10 (the novice has both at 1), skill 2 at 15, job and ultimate at 40.
 const SKILL1_LEVEL: int = 10
 const SKILL2_LEVEL: int = 15
@@ -106,11 +107,6 @@ const UNSOCKET_COIN_PER_LEVEL: int = 25
 ## What a merchant pays (gateway.rs `sell_price`).
 const SELL_BY_RARITY: Array[int] = [1, 2, 5, 12, 40, 800]
 
-const LOOK_PALETTES: Array[Color] = [
-	Color(1, 1, 1), Color(0.82, 0.74, 0.7), Color(0.62, 0.7, 0.9), Color(0.78, 0.92, 0.74), Color(0.9, 0.7, 0.9), Color(0.7, 0.62, 0.52)]
-const LOOK_PALETTE_NAMES: Array[String] = ["NATIVE", "ASHEN", "DUSK", "MOSS", "PLUM", "RUST"]
-const LOOK_MARKS: Array[String] = ["NONE", "SCAR", "SIGIL", "CROWN"]
-
 
 static func class_name_of(c: int) -> String:
 	return CLASSES[clampi(c, 0, CLASSES.size() - 1)]
@@ -122,19 +118,6 @@ static func race_name_of(r: int) -> String:
 
 static func job_name_of(j: int) -> String:
 	return JOBS[j] if j >= 0 and j < JOBS.size() else "NONE"
-
-
-## A look is palette (bits 0..7) and mark (bits 8..15); the field draws by class and race only.
-static func look_of(palette: int, mark: int) -> int:
-	return (palette & 0xFF) | ((mark & 0xFF) << 8)
-
-
-static func look_palette(look: int) -> int:
-	return clampi(look & 0xFF, 0, LOOK_PALETTES.size() - 1)
-
-
-static func look_mark(look: int) -> int:
-	return clampi((look >> 8) & 0xFF, 0, LOOK_MARKS.size() - 1)
 
 
 static func base_name(base: int) -> String:
@@ -484,9 +467,9 @@ static func skill_words(id: int, cls: int, level: int, cooldown: int = 0) -> Str
 	return String(RealmLink.skill_note(id, maxi(level, at), RealmLink.cooldown_cut(cls, cooldown)))
 
 
-## The two jobs of a class (indexes into JOBS): knights 0 1, mages 2 3, archers 4 5, priests 6 7, paladins 8 9.
+## The two jobs of a class (indexes into JOBS): knights 0 1, mages 2 3, archers 4 5, priests 6 7, paladins 8 9, halberdiers 10 11.
 static func class_jobs(cls: int) -> Array[int]:
-	if cls < 1 or cls > 5:
+	if cls < 1 or cls >= CLASSES.size():
 		return []
 	return [(cls - 1) * 2, (cls - 1) * 2 + 1]
 
