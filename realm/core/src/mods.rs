@@ -147,7 +147,7 @@ pub fn mods_of(f: &Field, id: usize) -> Mods {
         m.coin_pct += crate::pvp::MARK_COIN_PCT;
         m.luck += crate::pvp::MARK_LUCK;
     }
-    m.elite_pct = bonus[B_SLAYER] as u32 + pj.elite_pct;
+    m.elite_pct = bonus[B_SLAYER] as u32 + pc.elite_pct + pj.elite_pct;
     m.crit_chance = bonus[B_CRIT] as u32;
     m.reflect_pct = bonus[B_THORNS] as u32;
     m.leech_tenths = bonus[B_LEECH] as u32;
