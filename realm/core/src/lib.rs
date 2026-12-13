@@ -44,6 +44,7 @@ mod rite;
 mod tide;
 mod transfer;
 mod util;
+mod vale;
 mod vault;
 
 pub use act::walk_step;
@@ -54,6 +55,7 @@ pub use cast::{S_AIM, S_BLAST, S_BOLT, S_GLOB, S_POOL, S_RUNE, S_SPARK, Spell};
 pub use chest::Chest;
 pub use gather::Node;
 pub use glade::Glade;
+pub use vale::{LESSON_FIGHT, LESSON_GATHER, LESSON_GRAVE, LESSON_MOVE};
 pub use grave::Grave;
 pub use rare::{RARE_UP, rare_name};
 pub use rite::Rite;

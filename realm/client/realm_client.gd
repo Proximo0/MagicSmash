@@ -145,6 +145,9 @@ var _glade_over: FieldGlade = FieldGlade.new()
 var _in_glade: bool = false
 ## The glades she has walked into this outing (by index): each greets her once.
 var _glades_seen: Dictionary = {}
+## The vale's teaching stones (rules 6, the vale; the first field only) and whether she is in it now.
+var _vale: FieldVale = FieldVale.new()
+var _in_vale: bool = false
 var _fx_under: FieldFx = FieldFx.new()
 var _fx_over: FieldFx = FieldFx.new()
 var _hero: RealmLayer = RealmLayer.new()
@@ -239,6 +242,7 @@ func _ready() -> void:
 	_world.add_child(_ground)
 	_world.add_child(_props)
 	_world.add_child(_glade)
+	_world.add_child(_vale)
 	_world.add_child(_sites)
 	_fx_under.under_figures = true
 	_fx_under.z_index = 0
@@ -611,6 +615,7 @@ func _process(delta: float) -> void:
 	_hud.notice = _warn_text if _now() < _warn_until else ""
 	_hud.bounties = bounties if not _fake.has("bounty") else {"rows": [[0, 1, 1], [4, 2, 4], [3, 0, 2]]}
 	_hud.hero_at = hero
+	_hud.vale_lesson = FieldVale.lesson_near(_world_info.get("vale", PackedFloat32Array()), hero) if _hero_ready else -1
 	_hud.me = link.hero_id()
 	_hud.entering_field = entering_field
 	_hud.near_stone = stone_near(_world_info.get("sites", PackedFloat32Array()), hero) if not _info.is_empty() else -1
@@ -1014,6 +1019,12 @@ func _glade_step(delta: float, hero: Vector2) -> void:
 			_glades_seen[here] = true
 			_fx_over.say(hero + Vector2(0.0, -64.0), "A QUIET GLADE", Color(0.7, 0.95, 0.72), true)
 			_fx_over.say(hero + Vector2(0.0, -50.0), "NOTHING HUNTS HERE", Color(0.62, 0.8, 0.66), true)
+	# The vale greets her as she walks in from the gate, and says it again when she comes back to it.
+	var vale_now: bool = _hero_ready and FieldVale.inside(_vale.vale, hero)
+	if vale_now and not _in_vale:
+		_fx_over.say(hero + Vector2(0.0, -64.0), "THE VALE", Color(0.78, 0.95, 0.7), true)
+		_fx_over.say(hero + Vector2(0.0, -50.0), "ITS BEASTS ARE SLOW: READ THE STONES", Color(0.66, 0.84, 0.66), true)
+	_in_vale = vale_now
 
 
 func _place(hero: Vector2) -> void:
@@ -1034,6 +1045,10 @@ func _place(hero: Vector2) -> void:
 	_props.glades = _world_info.get("glades", PackedFloat32Array())
 	_props.queue_redraw()
 	_glade.set_glades(_props.glades, _props.field)
+	_vale.vale = _world_info.get("vale", PackedFloat32Array())
+	_vale.view = view
+	_vale.hero_at = hero
+	_vale.queue_redraw()
 	for layer: FieldGlade in [_glade, _glade_over]:
 		layer.view = view
 		layer.hero_at = hero

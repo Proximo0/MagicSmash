@@ -119,6 +119,9 @@ pub struct World {
     /// The glades (rules 6, peaceful places): `x px, y px, radius px, pond x px, pond y px, pond radius px, bay x px, bay y px, bay radius px`, nine a
     /// glade. Each is one of the quiet zones too.
     pub glades: Vec<f32>,
+    /// The vale (rules 6, the vale), the first field's only: `gate x px, gate y px, radius px`, then its teaching
+    /// stones, `x px, y px, lesson` three a stone; empty in any other field.
+    pub vale: Vec<f32>,
     /// The terrain's cells (`realm_core::tables` WALL, MIRE, ROAD, DARK, QUIET, TAME bits; 512 x 512, row by row) and
     /// their hash: shared, not copied, from frame to frame.
     pub cells: std::sync::Arc<Vec<u8>>,
@@ -465,6 +468,11 @@ pub fn build(c: &LockstepClient, view: SubRect, draw: &mut DrawState) -> Frame {
         sites,
         quiet,
         glades: t.glades.iter().flat_map(|g| { let (bay, br) = g.bay(); [px(g.x), px(g.y), (g.r * 32) as f32, px(g.pond.0), px(g.pond.1), (g.pond_r * 32) as f32, px(bay.0), px(bay.1), (br * 32) as f32] }).collect(),
+        vale: if t.vale_stones().is_empty() {
+            Vec::new()
+        } else {
+            [px(t.gate.0), px(t.gate.1), realm_core::tables::VALE_PX as f32].into_iter().chain(t.vale_stones().iter().flat_map(|s| [px(s.0), px(s.1), f32::from(s.2)])).collect()
+        },
         rares: f
             .rares()
             .flat_map(|(ring, s)| {

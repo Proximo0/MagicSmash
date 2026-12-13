@@ -389,6 +389,7 @@ pub fn build(field: u8, seed: u64) -> Terrain {
     for gl in &glades {
         crate::glade::tame_glade(&mut g.map, gl);
     }
+    crate::vale::lay_vale(&mut g.map, field, gate);
     let hash = map_hash(&g.map);
     let edges = edges_of(&g.map);
     let mut t = Terrain { field, map: g.map, gate, waystones, altars, heart, quiet, glades, chests: Vec::new(), camps: Vec::new(), nodes: Vec::new(), hash, edges };

@@ -6,8 +6,8 @@ use super::classes::{FX_FLIGHT, FX_STONE};
 use super::fields::{RING_EDGE, RING_MIDDLE};
 
 // ---- sheltered ground
-/// A cell of sheltered ground: a glade, the vale by the first gate, its paddock. Nothing of the horde is born on it
-/// (births, night packs, a woken node's pack), and the client draws it green. A glade's cells are `QUIET` too.
+/// A cell of sheltered ground: a glade, or the vale by the first gate. The client draws it green. A glade's cells are
+/// `QUIET` too (nothing of the horde is born there); the vale's are not (its horde is slow and plain).
 pub const TAME: u8 = 32;
 
 // ---- glades (rules 6, peaceful places)
@@ -35,6 +35,21 @@ pub const GLADE_TRIES: u32 = 900;
 pub const GLADE_OPEN_TRIES: u32 = 600;
 pub const GLADE_REACH_TRIES: u32 = 200;
 pub const GLADE_OPEN_PCT: i32 = 70;
+
+// ---- the vale (rules 6, the vale)
+/// The vale: the first field's ground within `VALE_PX` of its gate, where a new hero learns to move, fight, gather
+/// and keep her gravestone. Its open ground is sheltered (no mire, no dark), the horde in it walks at
+/// `VALE_SPEED_PCT` of its pace and none of it is born an elite or a champion.
+pub const VALE_FIELD: u8 = 0;
+pub const VALE_PX: i32 = 2_200;
+pub const VALE_SPEED_PCT: i64 = 60;
+/// Its teaching stones: one this many cells east of the entrance's shrine, two this far (percent) along the way
+/// from there to the first glade, one this many cells south of the glade's west shore; each on the nearest open
+/// cell within `VALE_STONE_SEEK` cells.
+pub const VALE_STONES: usize = 4;
+pub const VALE_STONE_SIDE: i32 = 3;
+pub const VALE_STONE_ALONG: [i64; 2] = [35, 68];
+pub const VALE_STONE_SEEK: i32 = 8;
 
 // ---- life skills (rules 6, life skills)
 /// The seven life skills, by index. The first three are the gathering skills (saved in the store's `gather`), the

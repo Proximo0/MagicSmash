@@ -474,7 +474,7 @@ more lies in the edge ring and one in the middle ring; each 30 cells from every 
 monster walks in or strikes a hero there) round a POND: deep water 3 cells round a point 4 cells north of its
 middle, with a bay of 2 cells on the pond's north side, leaning west or east. Its ground and its water carry the
 TAME bit (32, sheltered ground: the client draws it as a meadow and its water clear); its ground has no mire and no
-dark. The pond's west and east shores are dry: a hero fishes there (6.8).
+dark. The pond's west and east shores are dry: a hero fishes there (6.9, docs/realm/life.md).
 
 Glades are placed from the seed on a stream of their own (`glade.rs`), after the map is joined: a glade takes
 ground of which 70% can be walked already (its first 600 tries), then ground whose middle can (200 more), then any
@@ -494,6 +494,23 @@ creatures are each client's own (like the village's) and touch nothing. In a gla
 (leaves, lapping water, birdsong) in place of the field's; a glade greets her once an outing (A QUIET GLADE). The
 dark ground props keep out of glades. The bare server's `--entry=glade[:K]` sets a bench hero down in one, and the
 client's `--fake=still` keeps the scripted hero standing there, for screenshots.
+
+### 6.8 The vale
+
+The vale (13 Dec 2026, "a slow, easy beginner area near the first town"): THE FOOL'S ROAD's ground within 2,200 px
+of its gate (not its vaults, not the duel yard). Its open cells are sheltered (TAME, no mire, no dark: drawn as a
+meadow); monsters in it walk at 60% of their pace, and none is born there an ELITE or a CHAMPION (a camp's guards
+and a woken node's pack too; a rare or a boss keeps its rank). It is laid on the finished map, so the map's hash
+changes for the first field. Four teaching stones stand from the entrance's shrine to the first glade
+(`Terrain::vale_stones`, each on the nearest open cell): MOVING 3 cells east of the shrine, FIGHTING and THE
+GRAVESTONE 35% and 68% of the way to the glade, GATHERING 3 cells south of its pond's west shore. Nothing in it
+draws from the field's numbers. The bridge gives `world().vale` (gate, radius, then the stones); the client
+(`field/field_vale.gd`) draws standing stones with a carved sign, says THE VALE when she walks in, and while she
+stands within 70 px of a stone the HUD shows its lesson with her own keys.
+
+### 6.9 Life skills
+
+Fishing, cooking, smelting, smithing and runecraft: docs/realm/life.md.
 
 ## 7. The haul, falling and rising
 

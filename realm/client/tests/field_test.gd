@@ -12,6 +12,7 @@ func _initialize() -> void:
 	_art()
 	_props()
 	_glades()
+	_vale()
 	_anim()
 	_sound()
 	_sfx()
@@ -69,6 +70,22 @@ func _props() -> void:
 	air.free()
 	_check(FieldProps.hash3(1, 2, 3, 4) == FieldProps.hash3(1, 2, 3, 4) and FieldProps.hash3(1, 2, 3, 4) != FieldProps.hash3(2, 2, 3, 4), "prop hash depends on the field")
 	_check(not FieldProps.is_clear(Vector2(1000, 2000), sites), "no prop on the gate")
+
+
+## The vale's stones (FieldVale) as the bridge gives them: in the vale or not, the lesson she stands by, and each
+## lesson's lines with her keys in them and no key left out.
+func _vale() -> void:
+	var v := PackedFloat32Array([8000.0, 16000.0, 2200.0, 8100.0, 15700.0, 0.0, 8000.0, 15200.0, 1.0, 7980.0, 14800.0, 2.0, 7900.0, 14400.0, 3.0])
+	_check(FieldVale.stone_count(v) == 4 and FieldVale.stone_count(PackedFloat32Array()) == 0, "the vale's four stones")
+	_check(FieldVale.inside(v, Vector2(8000, 15000)) and not FieldVale.inside(v, Vector2(8000, 13000)) and not FieldVale.inside(PackedFloat32Array(), Vector2(8000, 15000)), "in the vale or not")
+	_check(FieldVale.lesson_near(v, Vector2(8130, 15720)) == 0 and FieldVale.lesson_near(v, Vector2(7900, 14420)) == 3 and FieldVale.lesson_near(v, Vector2(8000, 15450)) == -1, "the stone she stands by")
+	var key := func(a: String) -> String: return "<%s>" % a
+	for l in FieldVale.TITLES.size():
+		var lines: PackedStringArray = FieldVale.lines(l, key)
+		_check(lines.size() == 3, "lesson %d has three lines" % l)
+		_check(not "\n".join(lines).contains("%s"), "lesson %d has every key" % l)
+	_check(FieldVale.lines(0, key)[0].contains("<up>") and FieldVale.lines(3, key)[1].contains("<interact>"), "the keys are the right ones")
+	_check(FieldVale.lines(9, key).is_empty(), "no lesson 9")
 
 
 ## The glades' drawing (FieldGlade) and creatures (GladeLife), with no field: the plan is the same for a place,

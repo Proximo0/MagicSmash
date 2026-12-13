@@ -288,7 +288,8 @@ impl RealmLink {
 
     /// The field's own state: `field`, `tick`, `tide` (a tide is running), `sites` (px pairs: the gate, the
     /// heart, seven waystones, six altars), `quiet` (4 floats a quiet zone: x, y, radius px, shrine or -1), `glades`
-    /// (9 floats a glade: x, y, radius px, its pond: x, y, radius px, the pond's bay: x, y, radius px), `chests`
+    /// (9 floats a glade: x, y, radius px, its pond: x, y, radius px, the pond's bay: x, y, radius px), `vale` (the
+    /// first field's: its gate x, y and radius px, then 3 floats a teaching stone: x, y px, lesson), `chests`
     /// (4 floats a cursed chest: x, y px, state 0 shut 1 waking 2 spent, seconds left), `rite` (x, y px, state 1
     /// posted 2 running, seconds left, kills, goal; empty while none is posted), `camps` (8 floats a camp: x, y px,
     /// state 0 waiting 1 asleep 2 awake, the captain's x, y px, health, max health and level), `nodes` (6 floats a
@@ -308,6 +309,7 @@ impl RealmLink {
         d.set("sites", &(PackedFloat32Array::from(w.sites.as_slice())).to_variant());
         d.set("quiet", &(PackedFloat32Array::from(w.quiet.as_slice())).to_variant());
         d.set("glades", &(PackedFloat32Array::from(w.glades.as_slice())).to_variant());
+        d.set("vale", &(PackedFloat32Array::from(w.vale.as_slice())).to_variant());
         d.set("terrain_hash", w.terrain_hash as i64);
         d.set("rares", &(PackedFloat32Array::from(w.rares.as_slice())).to_variant());
         let names: Vec<GString> = w.rare_names.iter().map(GString::from).collect();
