@@ -97,6 +97,7 @@ impl Field {
             // A shrine of a quiet zone (rules 6, quiet zones).
             self.touch_shrines(i);
             self.touch_chest(i, inp);
+            self.touch_tale(i, inp);
             self.touch_node(i, inp);
             self.touch_grave(i, inp);
             let h = &mut self.heroes[i];

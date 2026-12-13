@@ -164,6 +164,18 @@ pub enum Event {
         coin: u32,
         xp: u32,
     },
+    /// Rules 6, things to find: `hero`'s story encounter (row `kind`) found her or led her on (`TALE_FOUND`, at its
+    /// place; `outcome` `OUT_LEAD` for a lead), she reached it (`TALE_SPOKE`), chose (`TALE_TOOK`, `TALE_LEFT`),
+    /// found where it led (`TALE_REACHED`), stood its trial or fell (`TALE_STOOD`), or it faded (`TALE_FADED`);
+    /// `outcome` is what came of it (`OUT_*`; a chest is a REWARD of the same tick).
+    Tale {
+        hero: u16,
+        kind: u8,
+        state: u8,
+        outcome: u8,
+        x: i32,
+        y: i32,
+    },
 }
 
 impl Event {
@@ -196,6 +208,7 @@ impl Event {
             Event::Camp { .. } => 25,
             Event::Gather { .. } => 26,
             Event::Grave { .. } => 27,
+            Event::Tale { .. } => 28,
         }
     }
 }

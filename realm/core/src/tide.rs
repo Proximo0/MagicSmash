@@ -124,6 +124,8 @@ pub struct Realm {
     pub camps: [crate::Camp; CAMPS],
     /// The gathering nodes' states (`gather.rs`), by the terrain's node index.
     pub nodes: [crate::Node; NODES],
+    /// The story encounters standing now (`tale.rs`).
+    pub tales: [crate::Tale; TALES],
 }
 
 impl Realm {
@@ -146,6 +148,7 @@ impl Realm {
             rite: crate::Rite::new(),
             camps: [crate::Camp { state: CAMP_WAITING, left: CAMP_FIRST, captain: 0 }; CAMPS],
             nodes: [crate::Node::ready(); NODES],
+            tales: [crate::Tale::default(); TALES],
         }
     }
 }

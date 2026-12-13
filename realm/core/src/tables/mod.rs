@@ -9,6 +9,7 @@ pub mod notes;
 pub mod potions;
 pub mod realm;
 pub mod stats;
+pub mod tales;
 
 pub use classes::*;
 pub use fields::*;
@@ -18,6 +19,7 @@ pub use notes::*;
 pub use potions::*;
 pub use realm::*;
 pub use stats::*;
+pub use tales::*;
 
 pub const TICK_HZ: u32 = 20;
 
