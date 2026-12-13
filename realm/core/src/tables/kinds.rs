@@ -1,4 +1,4 @@
-//! The 42 monster kinds (rules section 4) and the numbers of the 14 behaviours.
+//! The 42 monster kinds (rules section 4), the numbers of the 14 behaviours and of the three spells.
 
 use super::secs;
 
@@ -43,6 +43,10 @@ pub struct Kind {
     pub split: u8,
     /// Spawn weight within its field.
     pub weight: u32,
+    /// The spell it casts (`CAST_NONE`, `CAST_ACID`, `CAST_BOLT`, `CAST_RUNE`), and whether only its elites,
+    /// champions and named rares do.
+    pub cast: u8,
+    pub cast_elites: bool,
 }
 
 const fn k(name: &'static str, field: u8, beh: Beh, speed: u32, health: u32, damage: u32, xp: u32) -> Kind {
@@ -54,7 +58,18 @@ const fn k(name: &'static str, field: u8, beh: Beh, speed: u32, health: u32, dam
     } else {
         WEIGHT_BASE
     };
-    Kind { name, field, beh, speed, health, damage, xp, clutch, hits: 1, split: NO_KIND, weight }
+    Kind { name, field, beh, speed, health, damage, xp, clutch, hits: 1, split: NO_KIND, weight, cast: CAST_NONE, cast_elites: false }
+}
+/// A kind that casts `spell`: every one of it.
+const fn casts(mut kd: Kind, spell: u8) -> Kind {
+    kd.cast = spell;
+    kd
+}
+/// A kind whose elites, champions and named rares cast `spell`.
+const fn elites_cast(mut kd: Kind, spell: u8) -> Kind {
+    kd.cast = spell;
+    kd.cast_elites = true;
+    kd
 }
 const fn clutch(mut kd: Kind, n: u8) -> Kind {
     kd.clutch = n;
@@ -87,39 +102,39 @@ pub const KINDS: [Kind; 42] = [
     k("plague rat", 0, SWARM, 55, 18, 3, 1),
     k("carrion crow", 0, RUNNER, 70, 22, 4, 1),
     k("scarecrow", 0, WALKER, 40, 45, 6, 2),
-    k("bloated pilgrim", 0, BURSTER, 30, 60, 6, 3),
-    k("penitent", 0, SPITTER, 40, 35, 5, 2),
+    casts(k("bloated pilgrim", 0, BURSTER, 30, 60, 6, 3), CAST_ACID),
+    elites_cast(k("penitent", 0, SPITTER, 40, 35, 5, 2), CAST_BOLT),
     k("gravedigger", 0, BRUTE, 25, 140, 10, 5),
     // 6 THE HANGED WOOD
     k("hanged man", 1, WALKER, 40, 50, 7, 2),
     k("noose spider", 1, LEAPER, 60, 30, 6, 2),
     clutch(k("wood wolf", 1, RUNNER, 75, 30, 6, 2), 4),
     k("wisp", 1, BURSTER, 65, 15, 8, 1),
-    k("wood witch", 1, LOBBER, 35, 40, 9, 3),
-    k("bark wight", 1, SHIELDED, 35, 90, 8, 4),
+    elites_cast(k("wood witch", 1, LOBBER, 35, 40, 9, 3), CAST_RUNE),
+    casts(k("bark wight", 1, SHIELDED, 35, 90, 8, 4), CAST_ACID),
     split(k("lumberer", 1, BRUTE | SPLITTER, 22, 180, 12, 6), HANGED_MAN),
     // 13 THE MOON MARSH
     k("drowned", 2, WALKER, 45, 55, 7, 2),
     k("leech", 2, SWARM | DRAINER, 60, 16, 3, 1),
     k("eel knight", 2, RUNNER, 80, 45, 8, 3),
-    k("marsh light", 2, WAILER, 50, 30, 4, 2),
+    elites_cast(k("marsh light", 2, WAILER, 50, 30, 4, 2), CAST_BOLT),
     k("toadstone", 2, LOBBER, 30, 60, 10, 3),
-    k("bog hag", 2, MENDER, 35, 70, 6, 4),
-    split(k("corpse barge", 2, BRUTE | SPLITTER, 20, 220, 12, 7), DROWNED),
+    elites_cast(k("bog hag", 2, MENDER, 35, 70, 6, 4), CAST_RUNE),
+    casts(split(k("corpse barge", 2, BRUTE | SPLITTER, 20, 220, 12, 7), DROWNED), CAST_ACID),
     // 20 THE HERMIT'S PEAKS
     k("goat cultist", 3, WALKER, 45, 55, 8, 2),
     k("flagellant", 3, RUNNER, 85, 25, 11, 2),
-    k("rune carver", 3, SPITTER, 40, 45, 8, 3),
+    casts(k("rune carver", 3, SPITTER, 40, 45, 8, 3), CAST_RUNE),
     k("cliff harpy", 3, LEAPER, 70, 35, 8, 3),
     k("bone piper", 3, HOWLER, 40, 60, 5, 4),
-    k("frost revenant", 3, WAILER, 40, 80, 8, 4),
+    elites_cast(k("frost revenant", 3, WAILER, 40, 80, 8, 4), CAST_BOLT),
     k("stone anchorite", 3, BRUTE | SHIELDED, 20, 240, 13, 7),
     // 27 THE TOWER
     k("shard", 4, WALKER, 50, 25, 4, 1),
     k("cinderling", 4, SWARM, 55, 20, 4, 1),
     k("hound", 4, RUNNER, 70, 30, 6, 2),
-    k("bloat", 4, BURSTER, 30, 60, 6, 3),
-    k("censor", 4, SPITTER, 40, 40, 5, 2),
+    casts(k("bloat", 4, BURSTER, 30, 60, 6, 3), CAST_ACID),
+    casts(k("censor", 4, SPITTER, 40, 40, 5, 2), CAST_BOLT),
     k("guard", 4, SHIELDED, 35, 80, 8, 4),
     twice(k("swords", 4, WALKER, 45, 50, 7, 3)),
     split(k("coffin", 4, BRUTE | SPLITTER, 20, 120, 10, 5), CINDERLING),
@@ -127,9 +142,9 @@ pub const KINDS: [Kind; 42] = [
     k("ash legionary", 5, SHIELDED, 45, 90, 9, 4),
     clutch(k("pit hound", 5, RUNNER, 90, 35, 8, 2), 4),
     k("hollow angel", 5, LEAPER, 70, 50, 10, 4),
-    k("void eye", 5, SPITTER, 40, 45, 10, 3),
-    k("blood priest", 5, HOWLER | MENDER, 40, 70, 6, 5),
-    k("flesh choir", 5, WAILER | DRAINER, 35, 110, 8, 5),
+    casts(k("void eye", 5, SPITTER, 40, 45, 10, 3), CAST_BOLT),
+    casts(k("blood priest", 5, HOWLER | MENDER, 40, 70, 6, 5), CAST_RUNE),
+    elites_cast(k("flesh choir", 5, WAILER | DRAINER, 35, 110, 8, 5), CAST_ACID),
     split(k("the unmade", 5, BRUTE | SPLITTER, 22, 260, 14, 8), ASH_LEGIONARY),
 ];
 
@@ -201,6 +216,50 @@ pub const WAIL_PX: i32 = 80;
 pub const WAIL_MOVE_PCT: i32 = -20;
 /// Monster bolts and lobbed circles share one pool.
 pub const SHOT_POOL: usize = 4_096;
+
+// ---- spells (rules 4, monsters that cast)
+pub const CAST_NONE: u8 = 0;
+pub const CAST_ACID: u8 = 1;
+pub const CAST_BOLT: u8 = 2;
+pub const CAST_RUNE: u8 = 3;
+/// A spell's numbers. A caster casts on its beat (every `every` ticks, by its slot) at the hero it is coming for,
+/// when she is `min_px` to `near_px` away; `warn` ticks later it strikes within `px` for `dmg_pct` of the caster's
+/// contact damage. The warning is the glob's flight, the aim, the rune's charge.
+#[derive(Clone, Copy, Debug)]
+pub struct SpellRow {
+    pub name: &'static str,
+    pub every: u32,
+    pub near_px: i32,
+    pub min_px: i32,
+    pub warn: u16,
+    pub px: i32,
+    pub dmg_pct: u32,
+}
+pub const SPELLS: [SpellRow; 4] = [
+    SpellRow { name: "none", every: 1, near_px: 0, min_px: 0, warn: 0, px: 0, dmg_pct: 0 },
+    SpellRow { name: "acid", every: secs(5), near_px: 190, min_px: 40, warn: 24, px: 26, dmg_pct: 100 },
+    SpellRow { name: "bolt", every: secs(4), near_px: 210, min_px: 50, warn: 16, px: 10, dmg_pct: 160 },
+    SpellRow { name: "rune", every: secs(6), near_px: 260, min_px: 0, warn: 30, px: 44, dmg_pct: 220 },
+];
+/// Acid lies as a pool this long and bites every `ACID_BITE_EVERY` ticks for this percent of its splash.
+pub const ACID_POOL_TICKS: u16 = secs(4) as u16;
+pub const ACID_BITE_EVERY: u16 = 10;
+pub const ACID_POOL_PCT: i64 = 35;
+/// A bolt flies this fast and this far; no wall may stand between the caster and its hero (but on high ground).
+pub const BOLT_SPEED_PX_S: i32 = 220;
+pub const BOLT_REACH_PX: i32 = 260;
+/// An aiming caster stands still; pushed, pulled or stunned more than this far (px) off its spot, the aim breaks.
+pub const AIM_SLIP_PX: i32 = 12;
+/// A rune's eruption and a bolt's end are shown this many ticks (no damage: the client draws them from state).
+pub const BLAST_TICKS: u16 = 8;
+pub const SPARK_TICKS: u16 = 5;
+/// No spell is begun at a hero within this many ticks of the last one cast at her, however many casters are in
+/// reach (shorter than every warning but an aim's, so the spells on their way tell it), and a field holds this
+/// many spells of every stage; a caster with no room walks on.
+pub const CAST_GAP: u16 = 20;
+/// Nothing below this level casts: the outer ring of THE FOOL'S ROAD, where a new hero learns to walk and strike.
+pub const CAST_LEVEL_MIN: u8 = 4;
+pub const SPELL_POOL: usize = 2_048;
 
 // ---- monster effects (three small timers)
 pub const SLOW_SPEED_PCT: u32 = 50;

@@ -16,6 +16,7 @@ func _initialize() -> void:
 	_sfx()
 	_music()
 	_fx()
+	_casts()
 	_splats()
 	_hud()
 	_input()
@@ -394,6 +395,109 @@ func _fx() -> void:
 		fx._add({"k": 20, "x": 0.0, "y": 0.0, "a": 3, "b": 0.0, "c": "ffffff", "t": 0.0, "life": 1.0})
 	_check(fx._items.size() <= FieldFx.MAX_ITEMS, "effects are capped at %d" % FieldFx.MAX_ITEMS)
 	fx.free()
+
+
+## Monster attacks (FieldCasts): what a spell's row says, the colour of each caster, the test card, the sound of a
+## stage as it begins, the light list, and the marks a pool and an eruption leave on the floor.
+func _casts() -> void:
+	var pilgrim: int = FieldCasts.kind_named("bloated pilgrim")
+	_check(pilgrim >= 0 and FieldCasts.kind_named("no such kind") == -1, "a kind is found by its name")
+	var from := Vector2(10, 20)
+	var land := Vector2(110, 20)
+	var r: PackedFloat32Array = FieldCasts.row(FieldCasts.GLOB, pilgrim, from, land, 18.0, 24.0)
+	_check(r.size() == FieldFx.STRIDE and int(r[0]) == FieldFx.FX_SPELL, "a spell is one effect row")
+	_check(FieldCasts.stage_of(r, 0) == FieldCasts.GLOB and FieldCasts.kind_of(r, 0) == pilgrim, "its stage and its caster's kind are read back")
+	_check(is_equal_approx(FieldCasts.progress(r, 0, 0.0), 0.25) and FieldCasts.progress(r, 0, 1.0) > 0.25 and FieldCasts.progress(r, 0, 99.0) == 1.0,
+		"progress: 6 of 24 ticks, on between two rows, never past the end")
+	_check(FieldCasts.glob_at(from, land, 0.0).is_equal_approx(from) and FieldCasts.glob_at(from, land, 1.0).is_equal_approx(land), "a glob leaves the mouth and lands on its mark")
+	_check(FieldCasts.glob_at(from, land, 0.5).y < from.y - FieldCasts.GLOB_RISE, "and is highest half way")
+	_check(FieldCasts.spell_px(FieldCasts.ACID) == float(RealmLink.spell_info(1)["px"]) and FieldCasts.spell_px(FieldCasts.SIGIL) > FieldCasts.spell_px(FieldCasts.ACID)
+		and FieldCasts.spell_px(FieldCasts.DART) > 0.0, "the strikes' radii are the core's")
+	var casters: int = 0
+	var tints: Dictionary = {}
+	for k in RealmLink.kind_count():
+		var info: Dictionary = RealmLink.kind_info(k)
+		if int(info.get("cast", 0)) != 0:
+			casters += 1
+			_check(FieldCasts.KIND_TINT.has(String(info["name"])), "%s casts and has its colour" % info["name"])
+			tints[FieldCasts.tint(k, FieldCasts.GLOB)] = true
+	_check(casters >= 12 and tints.size() == casters, "every caster's colour is its own: %d casters, %d colours" % [casters, tints.size()])
+	_check(FieldCasts.tint(-1, FieldCasts.RUNE) == FieldCasts.SPELL_TINT[FieldCasts.SIGIL], "an unknown caster gets its spell's colour")
+	var card: PackedFloat32Array = FieldCasts.card(Vector2(1000, 1000))
+	var stages: Dictionary = {}
+	var sound: bool = card.size() % FieldFx.STRIDE == 0
+	var old_shots: int = 0
+	for o in range(0, card.size(), FieldFx.STRIDE):
+		if int(card[o]) == FieldFx.FX_SPELL:
+			stages[FieldCasts.stage_of(card, o)] = true
+			sound = sound and FieldCasts.kind_of(card, o) >= 0 and FieldCasts.kind_of(card, o) < RealmLink.kind_count() and card[o + 4] > 0.0 and card[o + 4] <= card[o + 5]
+		elif int(card[o]) == FieldFx.FX_SHOT:
+			old_shots += 1
+	_check(sound and stages.size() == 7 and old_shots == 5, "the card shows all seven stages with real kinds, and the spit, lob and burst: %s" % str(stages.keys()))
+	# The sound of a stage as it begins, once, near her; a stage first seen a tick late still sounds.
+	var s := FieldSound.new()
+	s.muted = true
+	s.listener = Vector2(100, 100)
+	s.from_rows(PackedFloat32Array(), 10)
+	var glob: PackedFloat32Array = FieldCasts.row(FieldCasts.GLOB, pilgrim, Vector2(150, 100), Vector2(100, 100), 24.0, 24.0)
+	s.from_rows(glob, 11)
+	_check(int(s.played.get("acid_spit", 0)) == 1, "acid spat near her is heard")
+	glob[4] = 23.0
+	s.from_rows(glob, 12)
+	_check(int(s.played.get("acid_spit", 0)) == 1, "once: the next tick's row is the same glob")
+	s.from_rows(FieldCasts.row(FieldCasts.RUNE, pilgrim, Vector2(120, 100), Vector2(300, 100), 29.0, 30.0), 14)
+	_check(int(s.played.get("rune_hum", 0)) == 1, "a rune laid while a frame was slow (first seen a tick old) still hums")
+	s.from_rows(FieldCasts.row(FieldCasts.BLAST, pilgrim, Vector2(4000, 4000), Vector2.ZERO, 8.0, 8.0), 15)
+	_check(not s.played.has("rune_blast"), "an eruption far off is silent")
+	var each: PackedFloat32Array = FieldCasts.row(FieldCasts.POOL, pilgrim, Vector2(100, 100), Vector2.ZERO, 80.0, 80.0)
+	each.append_array(FieldCasts.row(FieldCasts.AIM, pilgrim, Vector2(110, 100), Vector2(300, 100), 16.0, 16.0))
+	each.append_array(FieldCasts.row(FieldCasts.BOLT, pilgrim, Vector2(120, 100), Vector2(11, 0), 23.0, 23.0))
+	each.append_array(FieldCasts.row(FieldCasts.BLAST, pilgrim, Vector2(130, 100), Vector2.ZERO, 8.0, 8.0))
+	each.append_array(FieldCasts.row(FieldCasts.SPARK, pilgrim, Vector2(130, 100), Vector2.ZERO, 5.0, 5.0))
+	s.from_rows(each, 16)
+	var heard: bool = true
+	for hook in ["acid_land", "bolt_charge", "bolt_fire", "rune_blast"]:
+		heard = heard and int(s.played.get(hook, 0)) == 1
+	_check(heard, "acid landing, an aim, a bolt loosed and an eruption each have their sound: %s" % str(s.played))
+	for hook in FieldSound.SPELL_HOOKS:
+		_check(hook == "" or (FieldSound.HOOKS.has(hook) and Sfx.GROUPS.has(String(FieldSound.HOOKS[hook][0]))), "the hook %s plays a sound that is there" % hook)
+	s.free()
+	# The light: dots listed while FieldFx draws are painted once and gone; never more than the cap.
+	var g := FieldGlow.new()
+	g.add(Vector2(5, 5), 10.0, Color(1, 0.5, 0.2, 0.5))
+	g.add(Vector2(5, 5), 0.0, Color(1, 1, 1, 1))
+	g.add(Vector2(5, 5), 10.0, Color(1, 1, 1, 0))
+	_check(g.dots.size() == FieldGlow.DOT, "a light of no size or no strength is not listed")
+	for i in FieldGlow.MAX_DOTS * 2:
+		g.add(Vector2(i, 0), 4.0, Color(1, 1, 1, 0.5))
+	_check(g.dots.size() == FieldGlow.MAX_DOTS * FieldGlow.DOT, "lights are capped at %d a frame" % FieldGlow.MAX_DOTS)
+	var dot: Image = FieldGlow.dot_texture().get_image()
+	_check(dot.get_pixel(FieldGlow.TEX / 2, FieldGlow.TEX / 2).a > 0.85 and dot.get_pixel(0, 0).a == 0.0 and dot.get_pixel(FieldGlow.TEX / 2, 1).a < 0.02, "the light's dot is bright in the middle and nothing at its rim")
+	g.free()
+	var under := FieldFx.new()
+	under.under_figures = true
+	under.glow(Vector2.ZERO, 5.0, Color.WHITE)
+	_check(under._glow == null, "the effects under the figures have no light of their own")
+	under.free()
+	# What spells leave on the floor: acid where a pool begins, ash where a rune erupts, each once.
+	var sp := FieldSplats.new()
+	sp.follow(Vector2(8192, 8192))
+	var marks: PackedFloat32Array = FieldCasts.row(FieldCasts.POOL, pilgrim, Vector2(8300, 8300), Vector2.ZERO, 80.0, 80.0)
+	marks.append_array(FieldCasts.row(FieldCasts.POOL, pilgrim, Vector2(8400, 8300), Vector2.ZERO, 30.0, 80.0))
+	marks.append_array(FieldCasts.row(FieldCasts.RUNE, pilgrim, Vector2(8500, 8300), Vector2.ZERO, 30.0, 30.0))
+	sp.spells(PackedFloat32Array(), 20)
+	sp.spells(marks, 21)
+	_check(sp.stamped == 1 + 4, "a pool that has just landed marks the floor; an old one and a rune still charging do not: %d" % sp.stamped)
+	sp.spells(marks, 21)
+	marks[4] = 79.0
+	sp.spells(marks, 22)
+	_check(sp.stamped == 1 + 4, "each spell once")
+	sp.spells(FieldCasts.row(FieldCasts.BLAST, pilgrim, Vector2(8500, 8300), Vector2.ZERO, 8.0, 8.0), 23)
+	_check(sp.stamped == 1 + 4 + 1 + 6, "an eruption scorches it: %d" % sp.stamped)
+	sp.enabled = false
+	sp.spells(FieldCasts.row(FieldCasts.BLAST, pilgrim, Vector2(8600, 8300), Vector2.ZERO, 8.0, 8.0), 24)
+	_check(sp.stamped == 1 + 4 + 1 + 6, "switched off, none")
+	sp.free()
 
 
 ## The floor stains (FieldSplats) without a renderer: what each kind leaves, where a stamp goes in the texture that

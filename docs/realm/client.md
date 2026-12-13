@@ -116,6 +116,26 @@ server (UDP) -> worker thread (realm/godot/src/worker.rs)          main thread (
   in about 3, from its rim inward. At most 256 stamps a frame (`MAX_QUADS`; a kill is 4 to 13): past it a death
   leaves its pool only, then nothing. The settings' STAINS switch (GAME tab) and `--splats=0` turn them off;
   `--fake=splats` stamps a fight's worth round her for screenshots. Cost: "Floor stains" under "Proof and numbers".
+- **Monster attacks** (13 Dec 2026; `FieldCasts`, `field/field_casts.gd`, called by `FieldFx` for each row): the
+  three spells of the casters (rules 4) are drawn from the core's state, one effect row a spell (`fx::SPELL`: stage
+  plus 8 times the caster's kind, ticks left, ticks at the stage's start, a second point), so every stage shows
+  whenever a client first sees it and nothing is kept on the client. **Acid**: a glob with drops strung behind it on
+  an arc from the caster's mouth, its shadow on the ground, a ring where it will land with a second ring closing in;
+  then a splash (a burst ring, drops thrown up) and a pool of lobes with bubbles that swell and pop, drying in its
+  last second. **Bolt**: a dashed line from the caster with the band the bolt will sweep and a light gathering over
+  the caster; the dashes close up and flash white just before it looses; the bolt is a bright head on a tail that
+  thins to nothing with sparks behind; where it ends, a ring and six rays. **Rune**: a circle with twelve marks on
+  its rim that light one by one (the clock of its charge), a triangle turning in it and a second one once it is half
+  full, motes rising, a flicker in its last fifth; then spikes shoot up, a ring bursts out and the ground is left
+  scorched a moment. Each caster kind has its own colour (`KIND_TINT`: bile for the pilgrim, sap for the bark wight,
+  ember for the censor, violet for the void eye, blood for the priest...). The older attacks got the same care: a
+  spitter's bolt is a drop with a tail in its field's colour, a lobber's throw comes down onto its circle from above
+  while a ring closes in, a burster's circle swells and quickens (`fx::SHOT` now says which circle is a throw).
+  Warnings stay thin lines over the figures so a crowd never hides them; what lies on the ground (a pool's body, a
+  rune's fill, a scorch) is drawn under them. Light is `FieldGlow` (`field/field_glow.gd`): soft dots listed while
+  `FieldFx` draws and painted by a child with an additive blend, at most 600 a frame. A caster in its wind-up shows
+  its attack strip (`draw.rs` `cast_pose`). A pool leaves an acid mark and an eruption a scorch on the floor
+  (`FieldSplats.spells`). `--fake=casts` shows every attack at fixed moments round the hero (`FieldCasts.card`).
 - **Cursed chests** (`FieldWorld`, `world().chests`): shut, waking (its 420 px reach ring), spent; the HUD says how to
   wake one and counts the curse down.
 - **The field map** (`FieldMap`, M, rebindable): the terrain a cell a pixel (`RealmLink.terrain_map`), the heart's
@@ -126,9 +146,11 @@ server (UDP) -> worker thread (realm/godot/src/worker.rs)          main thread (
   and its bar) from `world().boss`. See "Waiting for R2".
 - **Sound hooks** (`FieldSound`): hit (own health fell), kill, skill, level, down, raise, potion, bank, pick, tide, bad,
   each rate limited per hook (0.07 to 1 s), plus boss roar and death and the field portal. They play WAVs from
-  `realm/client/audio/sfx/` (32 sounds, made by our own seeded generator `tools/sfx/sfx.py`, numpy only; rerun it to
+  `realm/client/audio/sfx/` (40 sounds in 60 files, made by our own seeded generator `tools/sfx/sfx.py`, numpy only; rerun it to
   change them) through the `SfxBus` autoload (`audio/sfx.gd`): 24 voices, 1 to 3 plays per group per 100 ms, random
-  variant and +-6% pitch; important sounds take the oldest voice. UI: click, panel open, bank chest, town bell. Rites toll when posted, chant when begun and ring a
+  variant and +-6% pitch; important sounds take the oldest voice. UI: click, panel open, bank chest, town bell. The casters' spells near her (within 420 px) each have a sound as a stage begins, read from the
+  spell rows: a retch and a wet glob as acid is spat, a slap and a hiss as it lands, a whine that climbs while a bolt
+  is aimed and a crack as it is loosed, a drone that swells while a rune fills and a deep blow as it erupts. Rites toll when posted, chant when begun and ring a
   choir chord when won; a cursed chest creaks and whispers when woken; a named rare's brass stab plays the first time
   it comes within 520 px. Each field plays its own piece (`Music.field_track`): the soundtrack is ten pieces written
   for the game and played from recordings of real instruments (violin, bass viol, bowed and plucked psaltery, folk
@@ -153,7 +175,7 @@ outing at 48) is not sent until she answers the HUD's "LEAVE THE FIELD BY THE GA
 taken only after she has stood outside that ring and 2 s have passed since she appeared (`RealmClient._gate_guard`:
 the town's gates are on the plaza's south rim, so "down" was often still held on the way in). Flags: `--server`,
 `--class=0..4`, `--race=0..3`, `--zoom=N` (to 32), `--bot`, `--window=WxH`, `--debug=0|1`, `--mute`, `--fake=tide,boss`,
-`--splats=0` (no floor stains), `--fake=...,splats`, `--shots=DIR --secs=N [--zooms=1,2,4]`. The bot wanders, holds all three skills, picks the first card and drinks
+`--splats=0` (no floor stains), `--fake=...,splats,casts`, `--shots=DIR --secs=N [--zooms=1,2,4]`. The bot wanders, holds all three skills, picks the first card and drinks
 HEALING DRAUGHT under half health. A corner map under the coin box (`FieldMini`, `--mini=0` hides it) shows the
 terrain 4,800 px round her with the big map's marks near her; it hides while the big map (M) is open. Today's bounties
 show under it (`FieldHud._draw_bounties`, short names in `BOUNTY_SHORT`; the shell asks for them at the gate and passes

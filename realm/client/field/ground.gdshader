@@ -46,6 +46,9 @@ const vec3 ASH_POOL = vec3(0.10, 0.10, 0.11);
 const vec3 ASH_FLECK = vec3(0.50, 0.49, 0.47);
 // A deep pool of blood or ichor is wet: a few pale glints on it, from the tile's own speckle.
 const float GLINT_AT = 0.86;
+// A pool's colour times this share at least (on the darkest floor), growing with the floor's own light.
+const float POOL_LIT_FLOOR = 0.42;
+const float POOL_LIT_GAIN = 2.6;
 // A wall's edge wanders this much (in the smoothed 0..1 value) with the fine patch map; its rim, its lit top lip.
 const float EDGE_NOISE = 0.32;
 const float LIP_PX = 6.0;
@@ -102,8 +105,10 @@ vec3 stained(vec3 c, float grain) {
 	float fleck = step(0.80, texture(tile_a, at / 7.0 + vec2(0.4, 0.1)).g + n * 0.25);
 	c = stain(c, s.b, rag, c * ASH_TINT, mix(ASH_POOL, ASH_FLECK, fleck * 0.7));
 	float glint = step(GLINT_AT, texture(tile_b, at / 5.0 + vec2(0.13, 0.57)).r + n * 0.2);
-	c = stain(c, s.r, rag, c * BLOOD_TINT + BLOOD_ADD, BLOOD_POOL + vec3(0.30, 0.10, 0.10) * glint);
-	c = stain(c, s.g, rag, c * ICHOR_TINT + ICHOR_ADD, ICHOR_POOL + vec3(0.16, 0.20, 0.08) * glint);
+	// A pool takes the light of the floor it lies on: on black rock it is dark too, never a bright patch.
+	float lit = clamp(dot(c, vec3(0.3, 0.5, 0.2)) * POOL_LIT_GAIN + POOL_LIT_FLOOR, POOL_LIT_FLOOR, 1.1);
+	c = stain(c, s.r, rag, c * BLOOD_TINT + BLOOD_ADD * lit, (BLOOD_POOL + vec3(0.30, 0.10, 0.10) * glint) * lit);
+	c = stain(c, s.g, rag, c * ICHOR_TINT + ICHOR_ADD * lit, (ICHOR_POOL + vec3(0.16, 0.20, 0.08) * glint) * lit);
 	return c;
 }
 

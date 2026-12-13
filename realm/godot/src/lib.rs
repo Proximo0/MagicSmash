@@ -432,6 +432,25 @@ impl RealmLink {
             d.set("beh", i32::from(k.beh));
             d.set("health", k.health as i32);
             d.set("speed", k.speed as i32);
+            d.set("cast", i32::from(k.cast));
+            d.set("cast_elites", k.cast_elites);
+        }
+        d
+    }
+
+    /// A spell row's numbers (1 acid, 2 bolt, 3 rune): `name`, `px` (the strike's radius), `warn` (ticks of
+    /// warning), `near_px`, and the shared `pool_ticks`, `reach_px` (a bolt's) and `bolt_px_s`.
+    #[func]
+    fn spell_info(spell: i32) -> VarDictionary {
+        let mut d = VarDictionary::new();
+        if let Some(r) = realm_core::tables::SPELLS.get(spell.max(0) as usize) {
+            d.set("name", &(GString::from(r.name)).to_variant());
+            d.set("px", r.px);
+            d.set("warn", i32::from(r.warn));
+            d.set("near_px", r.near_px);
+            d.set("pool_ticks", i32::from(realm_core::tables::ACID_POOL_TICKS));
+            d.set("reach_px", realm_core::tables::BOLT_REACH_PX);
+            d.set("bolt_px_s", realm_core::tables::BOLT_SPEED_PX_S);
         }
         d
     }

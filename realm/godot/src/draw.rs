@@ -148,6 +148,17 @@ struct Seen {
     now: u32,
 }
 
+/// A caster's pose from its spell (slot, ticks into its attack strip): an aiming caster holds the strip's first
+/// frame and ends it as the bolt is loosed; one that spat acid or laid a rune plays it once from the cast.
+fn cast_pose(s: &realm_core::Spell) -> Option<(u32, u32)> {
+    let age = u32::from(s.total.saturating_sub(s.left));
+    match s.what {
+        realm_core::S_AIM => Some((s.who, ATK_PERIOD.saturating_sub(u32::from(s.left)))),
+        realm_core::S_GLOB | realm_core::S_RUNE if age < ATK_PERIOD => Some((s.who, age)),
+        _ => None,
+    }
+}
+
 /// A monster that died in view: drawn playing its die strip where it fell, until it has faded.
 struct Ghost {
     x: i32,
@@ -290,6 +301,8 @@ impl DrawState {
         }
         self.ghosts.retain(|g| now - g.born < DIE_TICKS + FADE_TICKS);
         let heroes: Vec<(i32, i32)> = f.players().iter().filter(|p| p.present && p.alive()).map(|p| (p.x, p.y)).collect();
+        let mut casting: Vec<(u32, u32)> = f.spells().iter().filter_map(cast_pose).collect();
+        casting.sort_unstable();
         let reach = ATTACK_PX as i64 * SUB as i64;
         self.bars.clear();
         let (cx, cy) = ((r.x0 as i64 + r.x1 as i64) / 2, (r.y0 as i64 + r.y1 as i64) / 2);
@@ -350,6 +363,9 @@ impl DrawState {
             let since_hit = now - self.monsters.hit_at[i];
             let (state, age) = if self.monsters.hit_at[i] != 0 && since_hit < HIT_TICKS {
                 (ST_HIT, since_hit)
+            } else if let Ok(k) = casting.binary_search_by_key(&(i as u32), |c| c.0) {
+                // A caster in its spell's wind-up.
+                (ST_ATK, casting[k].1)
             } else if m.stun[i] == 0 && ranged(m.kind[i]) && back == (0.0, 0.0) && (1..ATK_PERIOD as u8).contains(&m.timer[i]) {
                 // A spitter or lobber standing to throw: its strip ends on the tick it lets go (its timer at 0).
                 (ST_ATK, ATK_PERIOD - m.timer[i] as u32)

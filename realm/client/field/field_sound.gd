@@ -7,7 +7,8 @@ extends Node
 ## pick, draw, tide, boss, boss_down, portal, bad, chest_wake, chest_open, rite_post, rite_begin, rite_won,
 ## rite_failed, rare_spot (a named rare first comes into sight),
 ## camp_wake, camp_broken, gather_strike, gather_rustle (her own work on a node), gather_done, gather_woke (a node woke a pack),
-## mon_shot (monster shots loosed near her), mon_splat (a lobbed or bursting circle landing near her).
+## mon_shot (monster shots loosed near her), mon_splat (a lobbed or bursting circle landing near her),
+## and the casters' spells near her: acid_spit, acid_land, bolt_charge, bolt_fire, rune_hum, rune_blast.
 
 ## Each hook: the Sfx group it plays, least gap s.
 const HOOKS: Dictionary = {
@@ -44,12 +45,20 @@ const HOOKS: Dictionary = {
 	"gather_woke": ["curse_wake", 1.0],
 	"mon_shot": ["spit", 0.09],
 	"mon_splat": ["splat", 0.15],
+	"acid_spit": ["acid_spit", 0.12],
+	"acid_land": ["acid_land", 0.2],
+	"bolt_charge": ["bolt_charge", 0.3],
+	"bolt_fire": ["bolt_fire", 0.1],
+	"rune_hum": ["rune_hum", 0.4],
+	"rune_blast": ["rune_blast", 0.2],
 	"rite_failed": ["ui_error", 1.0],
 }
 ## Chests and rites sound only this near the listener (px).
 const SITE_PX: float = 2000.0
 ## Monster shots and globs sound only this near the listener (px).
 const ATTACK_PX: float = 420.0
+## The hook a spell's stage plays as it begins (FieldCasts' stages: glob, pool, aim, bolt, rune, blast, spark).
+const SPELL_HOOKS: Array[String] = ["", "acid_spit", "acid_land", "bolt_charge", "bolt_fire", "rune_hum", "rune_blast", ""]
 ## Kills farther than this from the listener are silent (px).
 const NEAR_PX: float = 900.0
 
@@ -143,12 +152,19 @@ func from_events(ev: PackedInt32Array, me: int) -> void:
 		hook("kill")
 
 
+## True when the stage of the spell row at `o` began after tick `last` (the rows before these): a row says how
+## many ticks its stage has left and began with, so its first tick is known whenever it is first seen.
+static func spell_began(rows: PackedFloat32Array, o: int, tick: int, last: int) -> bool:
+	return tick - int(rows[o + 5] - rows[o + 4]) > last
+
+
 ## Monster attacks from the effect rows (FieldFx shots: a bolt has radius 0, a lobbed or bursting circle lands when
 ## its ticks left reach 0): more shots in flight near the listener than last tick means some were loosed (a spit); a
 ## circle about to land near her is a splat. Read once a tick.
 func from_rows(rows: PackedFloat32Array, tick: int) -> void:
 	if tick == _rows_tick:
 		return
+	var last: int = _rows_tick
 	_rows_tick = tick
 	var shots: int = 0
 	var landing: bool = false
@@ -156,6 +172,10 @@ func from_rows(rows: PackedFloat32Array, tick: int) -> void:
 		if int(rows[o]) == FieldFx.FX_SHOT and Vector2(rows[o + 1], rows[o + 2]).distance_to(listener) <= ATTACK_PX:
 			shots += 1
 			landing = landing or (rows[o + 3] > 0.0 and rows[o + 4] <= 1.0)
+		elif int(rows[o]) == FieldFx.FX_SPELL and spell_began(rows, o, tick, last):
+			# A spell's stage that began since the rows were last read, near her.
+			if Vector2(rows[o + 1], rows[o + 2]).distance_to(listener) <= ATTACK_PX:
+				hook(SPELL_HOOKS[clampi(FieldCasts.stage_of(rows, o), 0, SPELL_HOOKS.size() - 1)])
 	if shots > _near_shots:
 		hook("mon_shot")
 	if landing:

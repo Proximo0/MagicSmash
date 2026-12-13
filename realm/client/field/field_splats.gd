@@ -52,6 +52,9 @@ const BOSS: int = 4
 const RANK_SIZE: Array[float] = [1.0, 1.5, 2.1, 4.0]
 ## The shape's blob fills about this much of its cell, so a stamp's quad is that much wider than its pool.
 const SHAPE_FILL: float = 0.6
+## A spell's mark on the floor, as a share of its strike's radius: where acid lay, where a rune erupted.
+const ACID_MARK: float = 0.5
+const RUNE_MARK: float = 0.45
 ## What each kind leaves. Anything not named bleeds.
 const ICHOR_KINDS: PackedStringArray = ["bloated pilgrim", "noose spider", "leech", "toadstone", "drowned", "corpse barge", "bog hag", "bloat",
 	"void eye", "flesh choir", "marsh light"]
@@ -102,6 +105,8 @@ var _fade_turn: int = 0
 var _kind_type: PackedInt32Array = PackedInt32Array()
 var _kind_size: PackedFloat32Array = PackedFloat32Array()
 var _n: int = 0
+## The tick of the effect rows last read for spells.
+var _spell_tick: int = -1
 
 
 func _init() -> void:
@@ -242,6 +247,24 @@ func kills(ev: PackedInt32Array) -> void:
 		var o: int = i * FieldFx.EV_STRIDE
 		if ev[o] == FieldFx.EV_KILL:
 			kill(Vector2(ev[o + 5], ev[o + 6]), ev[o + 2], ev[o + 4])
+
+
+## What the casters' spells leave (the effect rows of tick `tick`): a pool of acid marks the floor where it
+## landed, a rune's eruption scorches it. Each spell once, when its stage is first seen.
+func spells(rows: PackedFloat32Array, tick: int) -> void:
+	var last: int = _spell_tick
+	_spell_tick = tick
+	if not enabled or tick == last:
+		return
+	for o in range(0, rows.size() - FieldFx.STRIDE + 1, FieldFx.STRIDE):
+		if int(rows[o]) != FieldFx.FX_SPELL or not FieldSound.spell_began(rows, o, tick, last):
+			continue
+		var p := Vector2(rows[o + 1], rows[o + 2])
+		match FieldCasts.stage_of(rows, o):
+			FieldCasts.POOL:
+				splat(p, ICHOR, FieldCasts.spell_px(FieldCasts.ACID) * ACID_MARK, 4)
+			FieldCasts.BLAST:
+				splat(p, ASH, FieldCasts.spell_px(FieldCasts.SIGIL) * RUNE_MARK, 6)
 
 
 ## One death at `p`: its pool, and drops flung one way from it; wider for an elite, a champion, a boss.

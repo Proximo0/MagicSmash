@@ -2,8 +2,9 @@ class_name FieldFx
 extends Node2D
 ## Skills and effects drawn for every class, from the effect and event rows of RealmLink's frame (field px).
 ## Two instances share this script: `under_figures` draws what lies on the ground (zones, drop circles, the
-## raise ring), the other draws what flies and flashes over the figures (swings, rings, bolts, dashes,
-## monster shots, statuses, bursts, floating words).
+## raise ring, acid pools, a rune's fill), the other draws what flies and flashes over the figures (swings, rings,
+## bolts, dashes, monster shots and spells, statuses, bursts, floating words) and owns the light added over them
+## (FieldGlow). Monster attacks are drawn by FieldCasts.
 ## Rows come once a tick (20 a second); a swing or a bolt lasts one tick in the core, so it is drawn for a
 ## little longer here (LIFE_S) and fades. Zones, drops, shots and statuses are state: drawn from the newest rows.
 
@@ -16,6 +17,9 @@ const FX_DASH: int = 6
 const FX_SHOT: int = 7
 const FX_STATUS: int = 8
 const FX_RAISE: int = 9
+## A monster's spell (FieldCasts draws it): its stage plus 8 times the caster's kind, ticks left, ticks at the
+## stage's start, and a second point.
+const FX_SPELL: int = 10
 const STRIDE: int = 8
 const EV_STRIDE: int = 8
 ## Event ranks (the contract's order).
@@ -100,6 +104,25 @@ var _items: Array[Dictionary] = []
 ## Circles already filled this draw (x, y, radius): fills that overlap most of one are skipped so alpha never piles up.
 var _filled: PackedVector3Array = PackedVector3Array()
 var _skill_col: Dictionary = {}
+## The light added over the effects (the instance over the figures makes one when it enters the tree).
+var _glow: FieldGlow = null
+
+
+func _ready() -> void:
+	if not under_figures:
+		_glow = FieldGlow.new()
+		add_child(_glow)
+
+
+## A soft light at `p` (field px), added to what is drawn there; nothing on the instance under the figures.
+func glow(p: Vector2, radius: float, col: Color) -> void:
+	if _glow != null:
+		_glow.add(p, radius, col)
+
+
+## The part of a tick (0..1) since the newest rows came, for what moves between two of them.
+func sub_tick() -> float:
+	return clampf((Time.get_ticks_usec() / 1000000.0 - frame_time) * 20.0, 0.0, 1.0)
 
 
 func ingest(new_rows: PackedFloat32Array) -> void:
@@ -239,6 +262,9 @@ func _fs() -> int:
 
 func _process(_delta: float) -> void:
 	queue_redraw()
+	# After its owner, in the same frame: the owner lists the lights while it draws.
+	if _glow != null:
+		_glow.queue_redraw()
 
 
 func _draw() -> void:
@@ -273,11 +299,14 @@ func _fill_once(p: Vector2, r: float, col: Color) -> void:
 
 
 func _draw_ground(wall: float, w: float) -> void:
+	var sub: float = sub_tick()
 	for i in rows.size() / STRIDE:
 		var o: int = i * STRIDE
 		var t: int = int(rows[o])
 		var p := Vector2(rows[o + 1], rows[o + 2])
 		match t:
+			FX_SPELL:
+				FieldCasts.ground(self, rows, o, sub, wall)
 			FX_ZONE:
 				var r: float = rows[o + 3]
 				var col: Color = ZONE_COL[clampi(int(rows[o + 4]), 0, ZONE_COL.size() - 1)]
@@ -302,20 +331,15 @@ func _draw_ground(wall: float, w: float) -> void:
 
 
 func _draw_state(wall: float, w: float) -> void:
+	var sub: float = sub_tick()
 	for i in rows.size() / STRIDE:
 		var o: int = i * STRIDE
 		var t: int = int(rows[o])
 		var p := Vector2(rows[o + 1], rows[o + 2])
 		if t == FX_SHOT:
-			var r: float = rows[o + 3]
-			if r > 0.0:
-				# A lobbed circle: landing soon.
-				draw_arc(p, r, 0.0, TAU, 28, Color(0.95, 0.4, 0.3, EDGE_ALPHA), 1.5 * w, true)
-				_fill_once(p, r, Color(0.95, 0.3, 0.2, FILL_ALPHA))
-			else:
-				var v := Vector2(rows[o + 5], rows[o + 6])
-				draw_line(p - v * 2.5, p, Color(0.8, 0.5, 1.0, 0.55), 2.0 * w)
-				draw_circle(p, 2.2, Color(0.9, 0.7, 1.0))
+			FieldCasts.shot(self, rows, o, sub, wall, w)
+		elif t == FX_SPELL:
+			FieldCasts.over(self, rows, o, sub, wall, w)
 		elif t == FX_STATUS:
 			var mask: int = int(rows[o + 3])
 			var k: int = 0

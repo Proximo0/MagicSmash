@@ -9,6 +9,7 @@ mod act;
 mod attack;
 mod boss;
 mod camp;
+mod cast;
 mod chest;
 pub mod bots;
 mod combat;
@@ -46,6 +47,7 @@ pub use act::walk_step;
 pub use attack::Hit;
 pub use boss::{Boss, Cast, Mire};
 pub use camp::Camp;
+pub use cast::{S_AIM, S_BLAST, S_BOLT, S_GLOB, S_POOL, S_RUNE, S_SPARK, Spell};
 pub use chest::Chest;
 pub use gather::Node;
 pub use rare::{RARE_UP, rare_name};
@@ -184,6 +186,7 @@ pub struct Field {
     pub(crate) zones: Vec<Zone>,
     pub(crate) drops: Vec<Drop>,
     pub(crate) shots: Vec<Shot>,
+    pub(crate) spells: Vec<Spell>,
     /// A tide is running (rules 8; JUDGEMENT reads it).
     pub(crate) tide: bool,
     /// The clock, the tide's altars, the boss and the vault run: state.
@@ -258,6 +261,7 @@ impl Field {
             zones: Vec::new(),
             drops: Vec::new(),
             shots: Vec::new(),
+            spells: Vec::new(),
             tide: false,
             realm: tide::Realm::new(),
             pvp: pvp::Pvp::default(),
@@ -475,6 +479,7 @@ impl Field {
         self.build_hero_grid();
         mark(Phase::Grid);
         self.phase_move();
+        self.spells_hold();
         mark(Phase::Move);
         self.phase_fight();
         self.chests_step();

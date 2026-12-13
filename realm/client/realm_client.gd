@@ -605,6 +605,9 @@ func _on_frame() -> void:
 	_monsters.fill_bars(barred)
 	_players.fill(link.player_buffer())
 	var rows: PackedFloat32Array = link.fx_rows()
+	if _fake.has("casts") and _hero_ready:
+		# Screenshots: every monster attack round her at once.
+		rows.append_array(FieldCasts.card(_hero_at(_now())))
 	var ev: PackedInt32Array = link.event_rows()
 	_fx_under.ingest(rows)
 	_fx_over.my_id = link.hero_id()
@@ -617,6 +620,8 @@ func _on_frame() -> void:
 	_shake_from(ev)
 	_sound.from_events(ev, link.hero_id())
 	_sound.from_rows(rows, int(_world_info.get("tick", 0)))
+	if not _fake.has("casts"):
+		_splats.spells(rows, int(_world_info.get("tick", 0)))
 	_world_sounds()
 	_mark_events(ev)
 	if not _info.is_empty():

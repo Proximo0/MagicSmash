@@ -345,3 +345,36 @@ What is built (rules 4 "Routing", 6 "Terrain", 6.1):
 - **Open**: the playbot's delve has had no soak (`realm/check_client.sh` does not run the playbot: a playbot soak
   on a station is owed); quiet zones are not PvP safe ground (pvp.rs is another job's); a hero resting with no draught and no
   TEMPERANCE only waits 10 s (no field heals by itself); the zones' exact radii and counts are first guesses.
+
+## Monsters that cast (13 Dec 2026, Curtis: "monsters that cast, spells, spit acid")
+
+- **What**: three spells (rules 4, "Spells"; core `cast.rs`, table `tables/kinds.rs` `SPELLS`), each with a warning
+  a player can walk out of. Acid: a glob lobbed in an arc for 24 ticks to where the hero stood, then a pool of 26 px
+  for 4 s that bites every half second. Bolt: the caster stands and aims for 16 ticks along a line, then a bolt
+  flies it at 220 px/s; a caster that dies, is stunned or is pushed off its spot loses the bolt. Rune: a circle of
+  44 px under the hero that fills for 30 ticks and erupts. Fourteen kinds cast, some only as elites (the Behaviour
+  column of the kinds table says which).
+- **No dice**: a monster casts on its own beat (`tick + slot` against the spell's `every`) at the hero the flow
+  leads it to; nothing draws from `Field::rng`, so a field with no caster in reach runs tick for tick as before.
+- **Who never casts**: nothing below level 4, no boss, nothing in or at a quiet zone, and no hero is cast at twice
+  within 20 ticks (`CAST_GAP`) however many casters stand round her. The level floor is there for the lone novice:
+  her gate (`gates.rs`, 8 of 10 seeds never fallen) stands at exactly 8 of 10 on main while 40 seeds give 23 of 40,
+  so any change to her first ten minutes re-rolls it. The outer ring of the Fool's Road is levels 1 to 3; with the
+  floor her ten seeds run bit for bit as before (6 of 10 never downed, 8 of 10 never fallen, 98 kills a run, first
+  downs at 555, 596, 168, 542 s, before and after).
+- **Measured** (`realm-loadtest bots party`, 5 min a run, main to this change, never fallen / never downed):
+  Fool's Road 24 / 22 to 22 / 21 of 30, Hanged Wood 8 / 0 to 6 / 0 of 30, Moon Marsh 24 / 17 to 22 / 13 of 30;
+  Hermit's Peaks, Tower and World's Edge 10 / 10 of 10 after (30 of 30 never fallen on main). A first table with
+  every bog hag casting runes and no gap gave the Moon Marsh 4 / 0 of 10: about 335 runes a run, and the bots
+  walked out of 97 in 100 of them but stopped fighting to do it. Hence the gap and the elites-only rows.
+- **Bots** (`bots/nav.rs` `dodge`): a spell's circle (a glob's landing, a pool, a rune) pushes a bot out as a
+  lobbed circle does. They do not sidestep an aimed bolt.
+- **Wire**: the spell list is state (`STATE_VERSION` 13) and hashed. The bridge sends each spell as an effect row
+  (`fx::SPELL`: place, stage, the caster's kind, ticks left and at start, the far end) and a caster's attack pose
+  while it aims.
+- **Client** (`field/field_casts.gd`, `field/field_glow.gd`): a glob with a shadow and a ring that closes on where
+  it lands, a pool with bubbles, an aiming line that tightens and a charge that gathers on the caster, a bolt with a tail, a
+  rune of marks that light one by one and spikes when it erupts; each caster kind has its own colour; light is
+  added on top (one extra draw). Six sounds (`tools/sfx/sfx.py`). Pools and blasts leave stains on the floor.
+- **Open**: bots do not dodge aimed bolts; players have not played against it yet, so every number in the spell
+  table is a first guess; bosses do not cast.
