@@ -77,21 +77,23 @@ const EDGE_ALPHA_SOFT: float = 0.35   # inner, secondary arcs
 ## Class colours: novice, knight, mage, archer, priest, paladin.
 const CLASS_COL: Array[Color] = [
 	Color(0.8, 0.8, 0.8), Color(0.85, 0.9, 1.0), Color(1.0, 0.55, 0.15),
-	Color(0.65, 0.95, 0.4), Color(1.0, 0.95, 0.6), Color(0.75, 0.88, 1.0)]
-## Zone rows: tumble, consecrate, rampart, hail, pyre.
+	Color(0.65, 0.95, 0.4), Color(1.0, 0.95, 0.6), Color(0.75, 0.88, 1.0), Color(0.85, 0.35, 0.3)]
+## Zone rows: tumble, consecrate, rampart, hail, pyre, stakes.
 const ZONE_COL: Array[Color] = [
-	Color(0.4, 0.85, 0.8), Color(1.0, 0.92, 0.5), Color(0.45, 0.6, 1.0), Color(0.8, 0.92, 1.0), Color(1.0, 0.45, 0.15)]
+	Color(0.4, 0.85, 0.8), Color(1.0, 0.92, 0.5), Color(0.45, 0.6, 1.0), Color(0.8, 0.92, 1.0), Color(1.0, 0.45, 0.15),
+	Color(0.62, 0.42, 0.26)]
 ## Hero effect rows (the core's FX_ order): provoke, aegis, rampart, blood rage, benediction, martyr, crusade,
-## deadeye, raised, veil, whetstone, ink, gambler, knight of wands, shield, dash.
+## deadeye, raised, veil, whetstone, ink, gambler, knight of wands, shield, dash, stand fast.
 const STATUS_COL: Array[Color] = [
 	Color(0.95, 0.3, 0.25), Color(0.75, 0.9, 1.0), Color(0.45, 0.6, 1.0), Color(0.75, 0.1, 0.15),
 	Color(1.0, 0.9, 0.4), Color(1.0, 0.97, 0.8), Color(1.0, 0.8, 0.2), Color(0.5, 1.0, 0.45),
 	Color(0.6, 1.0, 0.7), Color(0.7, 0.7, 0.8), Color(1.0, 0.6, 0.2), Color(0.5, 0.6, 1.0),
-	Color(0.5, 0.9, 0.4), Color(0.9, 0.9, 0.5), Color(0.85, 0.95, 1.0), Color(1, 1, 1, 0)]
+	Color(0.5, 0.9, 0.4), Color(0.9, 0.9, 0.5), Color(0.85, 0.95, 1.0), Color(1, 1, 1, 0), Color(0.8, 0.55, 0.4)]
 const ACT_COL: Dictionary = {
 	"heal": Color(0.5, 1.0, 0.55), "self": Color(1.0, 0.6, 0.3), "group": Color(1.0, 0.9, 0.45),
 	"groupheal": Color(1.0, 1.0, 0.75), "ring": Color(1.0, 0.7, 0.35), "curse": Color(0.7, 0.4, 0.95),
-	"volley": Color(0.65, 0.95, 0.4), "dash": Color(0.8, 0.9, 1.0), "zone": Color(1.0, 0.9, 0.5), "drop": Color(1.0, 0.5, 0.2)}
+	"volley": Color(0.65, 0.95, 0.4), "dash": Color(0.8, 0.9, 1.0), "zone": Color(1.0, 0.9, 0.5), "drop": Color(1.0, 0.5, 0.2),
+	"pull": Color(0.85, 0.35, 0.3)}
 
 var under_figures: bool = false
 ## Screen px per field px (the width of a one-pixel line is its inverse).

@@ -4,7 +4,7 @@ extends UiScreen
 ## ouija board. Her look is what tells her from every other hero of her race and class (there are no marks): her
 ## hair and its colour, her skin, her face, her class's headgear worn or off, a cloak and its colour, and the two
 ## colours of her clothes (HeroLooks; the gateway keeps it only as the core packs it). RANDOM rolls one.
-## The gateway makes classes 1 to 5 (KNIGHT to PALADIN) at creation.
+## The gateway makes classes 1 to the last (KNIGHT to HALBERDIER) at creation.
 
 const NAME_MIN: int = 3
 const NAME_MAX: int = 16

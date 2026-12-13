@@ -29,9 +29,9 @@ const TICK_S: float = 0.05
 ## Screen shake's reach at full trauma (field px) and the seconds full trauma takes to die away.
 const SHAKE_PX: float = 3.0
 const SHAKE_DECAY_S: float = 1.6
-## The HELLO's class 0..4 joins as KNIGHT..PALADIN (the core's classes 1..5; 0 is the NOVICE).
-const CLASS_COUNT: int = 5
-const RACE_COUNT: int = 4
+## The HELLO's class 0..5 joins as KNIGHT..HALBERDIER (the core's classes 1..6; 0 is the NOVICE).
+const CLASS_COUNT: int = 6
+const RACE_COUNT: int = 5
 ## Button bits of RealmLink.send_input.
 const BTN_SKILL1: int = 1
 const BTN_SKILL2: int = 2

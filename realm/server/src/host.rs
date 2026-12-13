@@ -834,9 +834,11 @@ fn run(opts: HostOpts, sock: UdpSocket, cmds: Receiver<HostCmd>, msgs: Option<Se
                             let rr = realm_core::rng_next(&mut rng);
                             let x = FIELD / 2 + ((rr % 400) as i32 - 200) * SUB;
                             let y = FIELD / 2 + (((rr >> 20) % 400) as i32 - 200) * SUB;
-                            // The HELLO's class is 0..4 (KNIGHT to PALADIN); the core's class 0 is the NOVICE. A bench
-                            // hero has no look of her own: she gets one from the same roll as her place.
-                            let mut sheet = Sheet::bench(1 + class.min(4), race.min(3), sim.bench_level());
+                            // The HELLO's class is 0..5 (KNIGHT to HALBERDIER); the core's class 0 is the NOVICE. A
+                            // bench hero has no look of her own: she gets one from the same roll as her place.
+                            let last_class = (realm_core::CLASSES.len() - 2) as u8;
+                            let last_race = (realm_core::tables::RACES.len() - 1) as u8;
+                            let mut sheet = Sheet::bench(1 + class.min(last_class), race.min(last_race), sim.bench_level());
                             sheet.look = realm_core::looks::varied(sheet.race, sheet.class, (rr >> 40) as u32);
                             req = Some(JoinReq { sheet, outing: Outing::new(), x, y, guild: 0 });
                         }

@@ -69,7 +69,7 @@ pub struct RealmLink {
 
 #[godot_api]
 impl RealmLink {
-    /// Opens a socket toward `host:port` and starts joining as a player of `class` (0..4) and `race`
+    /// Opens a socket toward `host:port` and starts joining as a player of `class` (0..5) and `race`
     /// (0..3). False (and an error printed) when the address does not resolve or the socket cannot open.
     #[func]
     fn connect_to_host(&mut self, host: GString, port: i32, class: i32, race: i32) -> bool {

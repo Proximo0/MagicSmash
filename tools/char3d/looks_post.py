@@ -184,7 +184,7 @@ def cmd_buckets(root, out):
     have = json.loads(out.read_text()) if out.exists() else {"head": [], "back": []}
     for key, deg in (("head", HEAD_DEG), ("back", BACK_DEG)):
         qs = []
-        for d in sorted(root.glob("body_*")):
+        for d in sorted([*root.glob("body_*"), *root.glob("emote_*")]):
             a = json.loads((d / "anchors.json").read_text())
             for act in sorted(a):
                 qs += [f[key][2:] for f in a[act]]

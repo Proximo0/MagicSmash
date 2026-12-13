@@ -2,6 +2,7 @@
 # Heroes by look (README "Looks"): every race x class of looks_classes.txt as a body without head or cloak, then the
 # head and cloak tiles of each race, then the game's files.
 #   tools/char3d/build_looks.sh bodies <bodies dir> <KayKit gltf dir> <raw root> [race ...]   (each race x class; a folder with meta.json is kept)
+#   tools/char3d/build_looks.sh emotes <bodies dir> <KayKit gltf dir> <raw root> [race ...]   (each race x class's emotes, EMOTE_ACTS, into emote_<race>_<class>)
 #   tools/char3d/build_looks.sh tiles  <bodies dir> <KayKit gltf dir> <raw root> [race ...]   (buckets, then heads and cloaks; a folder with meta.json is kept,
 #                                           and when buckets.json grew only its new turns are rendered into it)
 #   tools/char3d/build_looks.sh import <raw root> <realm/client/art>
@@ -27,6 +28,8 @@ if [ "$mode" = import ]; then
 fi
 bodies=$1 packs=$2 root=$3; shift 3
 races=${*:-human elf dwarf orc halfling}
+# The town's emotes (realm/client/town/town_emotes.gd, in its order) on clips of the pack; build_hero.py EMOTES bends them.
+EMOTE_ACTS=${EMOTE_ACTS:-Emote_wave=Idle:8,Emote_bow=Idle:8,Emote_cheer=Cheer:8,Emote_dance=Jump_Full_Short:8,Emote_laugh=Idle:8,Emote_kneel=Sit_Floor_Down:6,Emote_salute=Idle:6,Emote_weep=Idle:8}
 mkdir -p "$root"
 if [ "$mode" = bodies ]; then
   for r in $races; do
@@ -37,6 +40,18 @@ if [ "$mode" = bodies ]; then
       [ -f "$raw/meta.json" ] && continue
       wait_slot
       run "$root/log_body_${r}_$kit.txt" PARTS=body RACE=$r -- "$bodies/$r.glb" "$packs/$pack.glb" "$raw" "$kit" "$acts" &
+    done < "$here/looks_classes.txt"
+  done
+  wait
+elif [ "$mode" = emotes ]; then
+  for r in $races; do
+    while read -r kit pack acts; do
+      [ -n "$kit" ] || continue
+      [ -z "${ONLY_CLASS:-}" ] || [ "$ONLY_CLASS" = "$kit" ] || continue
+      raw="$root/emote_${r}_$kit"
+      [ -f "$raw/meta.json" ] && continue
+      wait_slot
+      run "$root/log_emote_${r}_$kit.txt" PARTS=body RACE=$r -- "$bodies/$r.glb" "$packs/$pack.glb" "$raw" "$kit" "$EMOTE_ACTS" &
     done < "$here/looks_classes.txt"
   done
   wait

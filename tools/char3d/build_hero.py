@@ -1872,6 +1872,30 @@ if E("STILL"):
         sc.render.filepath = os.path.join(out, "still_%s.png" % nm)
         bpy.ops.render.render(write_still=True)
     sys.exit(0)
+
+
+def _ease(i, n, k=2):
+    """0 at the first frame rising to 1 by frame k (an emote's way in)."""
+    return min(1.0, i / float(k)) if k else 1.0
+
+
+# The emotes (realm/client/town/town_emotes.gd, their order there): each, for frame i of n, gives bones bent about
+# the world x axis (+ leans forward) and limbs aimed along world directions (x her left, y behind her, z up). The
+# clip under them is named in build_looks.sh (`Emote_<name>=<clip>:<frames>`); a clip that does it all gives nothing.
+EMOTES = {
+    "wave": lambda i, n: ([], [("upperarm_r", (-0.62, -0.12, 0.78)),
+                               ("lowerarm_r", (-0.1 - 0.42 * math.sin(2 * math.pi * i / n), -0.15, 0.9))]),
+    "bow": lambda i, n: ([("spine_01", 34 * math.sin(math.pi * i / (n - 1))), ("spine_02", 28 * math.sin(math.pi * i / (n - 1))),
+                          ("neck_01", 16 * math.sin(math.pi * i / (n - 1)))], []),
+    "laugh": lambda i, n: ([("spine_02", -18 - 12 * abs(math.sin(2 * math.pi * i / n))), ("neck_01", -14 - 6 * abs(math.sin(2 * math.pi * i / n)))],
+                           [("lowerarm_l", (-0.55, -0.75, 0.1)), ("lowerarm_r", (0.55, -0.75, 0.1))]),
+    "salute": lambda i, n: ([], [("upperarm_r", (-0.72 * _ease(i, n) - 0.05, -0.5 * _ease(i, n), 0.45 * _ease(i, n) - 0.9 * (1 - _ease(i, n)))),
+                                 ("lowerarm_r", (0.72 * _ease(i, n), -0.25, 0.65 * _ease(i, n) - 0.9 * (1 - _ease(i, n))))]),
+    "weep": lambda i, n: ([("neck_01", 26), ("spine_03", 10 + 4 * math.sin(2 * math.pi * i / n))],
+                          [("upperarm_l", (0.15, -0.45, -0.88)), ("upperarm_r", (-0.15, -0.45, -0.88)),
+                           ("lowerarm_l", (-0.38, -0.45, 0.8)), ("lowerarm_r", (0.38, -0.45, 0.8))]),
+}
+
 ad = src.animation_data
 meta = {}
 for spec in acts.split(","):
@@ -1935,6 +1959,22 @@ for spec in acts.split(","):
                     q_ = ((dst.matrix_world @ pb_.tail) - h_).rotation_difference(Vector(d_))
                     R_ = Matrix.Translation(h_) @ q_.to_matrix().to_4x4() @ Matrix.Translation(-h_)
                     pb_.matrix = dst.matrix_world.inverted() @ R_ @ dst.matrix_world @ pb_.matrix
+        emote_ = EMOTES.get(name[6:]) if name.startswith("Emote_") else None
+        if emote_:                                    # an emote (town_emotes.gd): bones bent (about world x: + leans forward) and limbs aimed, by frame
+            bends_, aims_ = emote_(i, n)
+            for bn_, deg_ in bends_:
+                vl.update()
+                pb_ = dst.pose.bones[bn_]
+                h_ = dst.matrix_world @ pb_.head
+                R_ = Matrix.Translation(h_) @ Matrix.Rotation(math.radians(deg_), 4, "X") @ Matrix.Translation(-h_)
+                pb_.matrix = dst.matrix_world.inverted() @ R_ @ dst.matrix_world @ pb_.matrix
+            for bn_, d_ in aims_:
+                vl.update()
+                pb_ = dst.pose.bones[bn_]
+                h_ = dst.matrix_world @ pb_.head
+                q_ = ((dst.matrix_world @ pb_.tail) - h_).rotation_difference(Vector(d_).normalized())
+                R_ = Matrix.Translation(h_) @ q_.to_matrix().to_4x4() @ Matrix.Translation(-h_)
+                pb_.matrix = dst.matrix_world.inverted() @ R_ @ dst.matrix_world @ pb_.matrix
         for bn, k in dict(kit.get("bulk", {}), **({"spine_02": 1.2} if RACE == "dwarf" else {})).items():
             dst.pose.bones[bn].scale = tuple(k) if isinstance(k, (tuple, list)) else (k, k, k)
         if kit.get("float") and not name.startswith("Death"):                     # a floating boss: the whole body lifted off the ground

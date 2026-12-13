@@ -15,7 +15,7 @@ extends RefCounted
 ##   the heroes (8 walk frames at 12 fps, 8 / 4 / 8 atk, hit, die, scale 0.4667, frames 94 to 150 px wide). The
 ##   monster batch (RealmBatch, a shelf-packed atlas) steps the walk strip while a monster moves and draws frame 0 when it stands;
 ##   atk, hit and die are loaded into the entry but not drawn for monsters.
-##   The 24 heroes are tools/char3d/looks_post.py output (README "Looks"): 8 walk frames at 12 fps, 8 attack, 4 hit,
+##   The 35 heroes are tools/char3d/looks_post.py output (README "Looks"): 8 walk frames at 12 fps, 8 attack, 4 hit,
 ##   8 death frames and the emotes, one crop per hero (centre of the frame = body centre, bottom edge = feet), scale
 ##   0.4667 so a human stands 28 world px tall. Each is drawn in a look (hair, face, skin, colours, cloak):
 ##   `hero_entry` gives the strips composed in one (HeroLooks.entry), HeroBatch draws a field of them from one atlas.
@@ -23,8 +23,8 @@ extends RefCounted
 ## its health and its behaviour.
 ## An entry is {tex, anim (frames), fps, scale, art}: `art` is "walk", "still" or "stand-in".
 
-const CLASSES: Array[String] = ["novice", "knight", "mage", "archer", "priest", "paladin"]
-const RACES: Array[String] = ["human", "elf", "dwarf", "orc"]
+const CLASSES: Array[String] = ["novice", "knight", "mage", "archer", "priest", "paladin", "halberdier"]
+const RACES: Array[String] = ["human", "elf", "dwarf", "orc", "halfling"]
 const WALK_FRAMES: int = 4
 ## A walk strip has 2 texture px per world px.
 const WALK_SCALE: float = 0.5
@@ -154,7 +154,7 @@ static func hero_entry(cls: int, race: int, look: int = 0) -> Dictionary:
 	return HeroLooks.entry(clampi(cls, 0, CLASSES.size() - 1), clampi(race, 0, RACES.size() - 1), look)
 
 
-## The 24 heroes, each in her race and class's own look: class * 4 + race (the order RealmLink writes in the
+## The 35 heroes, each in her race and class's own look: class * 4 + race (the order RealmLink writes in the
 ## player buffer).
 static func hero_entries() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []

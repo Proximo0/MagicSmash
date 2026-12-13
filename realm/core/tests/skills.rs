@@ -753,12 +753,14 @@ fn reap_and_harvest_drag_the_horde_to_her_and_never_a_brute() {
     warm(&mut g);
     assert_eq!(g.heroes()[hid as usize].skill(2), Some(U_HARVEST));
     let far = mon(&mut g, DROWNED_K, 60, gx + px(240), gy);
+    g.monsters_mut().hp[far as usize] = 1_000_000; // HARVEST at class level 40 would kill it where it stands
     hold(&mut g, &[IN_ULT]);
     let m = g.monsters();
     let left = isqrt_px(m.x[far as usize] - gx, m.y[far as usize] - gy);
     assert!((38..=42).contains(&left), "HARVEST drags 200 px: 240 to {left}");
     assert!(m.stun[far as usize] > 0, "and stuns");
     let close = mon(&mut g, DROWNED_K, 60, gx + px(60), gy);
+    g.monsters_mut().hp[close as usize] = 1_000_000;
     g.hero_mut(hid).cooldowns[2] = 0;
     hold(&mut g, &[IN_ULT]);
     let m = g.monsters();
@@ -773,6 +775,7 @@ fn reap_and_harvest_drag_the_horde_to_her_and_never_a_brute() {
     add(&mut q, &bare(HALBERDIER, 40), hx, hy);
     warm(&mut q);
     let m = stunned(&mut q, DROWNED_K, 60, ox, oy);
+    q.monsters_mut().hp[m as usize] = 1_000_000;
     hold(&mut q, &[IN_ULT]);
     let (mx, my) = (q.monsters().x[m as usize], q.monsters().y[m as usize]);
     assert!(!q.terrain().quiet(mx, my), "a monster is never dragged onto quiet ground");

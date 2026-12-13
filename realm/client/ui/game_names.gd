@@ -4,20 +4,21 @@ extends RefCounted
 ## tables and smith). The server judges everything; these only say what a thing is called and what it will cost.
 ## Where a number comes from is written beside it.
 
-const CLASSES: Array[String] = ["NOVICE", "KNIGHT", "MAGE", "ARCHER", "PRIEST", "PALADIN"]
-const RACES: Array[String] = ["HUMAN", "ELF", "DWARF", "ORC"]
-const RACE_NOTES: Array[String] = ["+1 to all six, +5% class XP", "SWIFT +4, FOCUS +3", "VIGOR +4, WARD +3, pushed half as far", "MIGHT +5, VIGOR +2, +10% damage under 30% health"]
-const CLASS_ROLES: Array[String] = ["none", "tank", "damage", "ranged", "healer", "tank and support"]
-const CLASS_WEAPONS: Array[String] = ["DIRK", "CLEAVE", "FIREBALL", "LONGBOW", "HOLY LIGHT", "SMITE"]
+const CLASSES: Array[String] = ["NOVICE", "KNIGHT", "MAGE", "ARCHER", "PRIEST", "PALADIN", "HALBERDIER"]
+const RACES: Array[String] = ["HUMAN", "ELF", "DWARF", "ORC", "HALFLING"]
+const RACE_NOTES: Array[String] = ["+1 to all six, +5% class XP", "SWIFT +4, FOCUS +3", "VIGOR +4, WARD +3, pushed half as far", "MIGHT +5, VIGOR +2, +10% damage under 30% health", "FORTUNE +4, SWIFT +3"]
+const CLASS_ROLES: Array[String] = ["none", "tank", "damage", "ranged", "healer", "tank and support", "line holder"]
+const CLASS_WEAPONS: Array[String] = ["DIRK", "CLEAVE", "FIREBALL", "LONGBOW", "HOLY LIGHT", "SMITE", "HALBERD"]
 const CLASS_NOTES: Array[String] = [
 	"Everyone starts here",
 	"Pushed half as far. Cleaves in a wide arc",
 	"Draws show four cards. Fireball bursts",
 	"Walks 8% faster. Arrows pierce four",
 	"Raises in half the time. Heals as she strikes",
-	"Allies within 100 px take 8% less. Smite drops from above"]
+	"Allies within 100 px take 8% less. Smite drops from above",
+	"+15% damage to elites and champions. The halberd slows"]
 ## Stat points a race gives (rules section 2), in the order of STATS.
-const RACE_BONUS: Array = [[1, 1, 1, 1, 1, 1], [0, 3, 4, 0, 0, 0], [0, 0, 0, 4, 3, 0], [5, 0, 0, 2, 0, 0]]
+const RACE_BONUS: Array = [[1, 1, 1, 1, 1, 1], [0, 3, 4, 0, 0, 0], [0, 0, 0, 4, 3, 0], [5, 0, 0, 2, 0, 0], [0, 0, 3, 0, 0, 4]]
 const STATS: Array[String] = ["MIGHT", "FOCUS", "SWIFT", "VIGOR", "WARD", "FORTUNE"]
 const STAT_NOTES: Array[String] = ["+2% damage", "+1% attack speed", "+1% move speed (cap 40%)", "+2% health", "-1% damage taken (cap 60%)", "+3% coin, +1 luck"]
 const RARITIES: Array[String] = ["COMMON", "UNCOMMON", "RARE", "EPIC", "RELIC"]
@@ -43,20 +44,21 @@ const POTION_NOTES: Array[String] = ["heals 35%", "unseen for a while", "sharper
 ## What a merchant asks per potion (gateway.rs `potion_price`).
 const POTION_PRICES: Array[int] = [20, 60, 60, 120, 120, 400]
 const NO_JOB: int = 15
-const JOBS: Array[String] = ["WARDEN", "BERSERKER", "ARCHMAGE", "HEXER", "RANGER", "SHARPSHOOTER", "ORACLE", "INQUISITOR", "TEMPLAR", "CRUSADER"]
+const JOBS: Array[String] = ["WARDEN", "BERSERKER", "ARCHMAGE", "HEXER", "RANGER", "SHARPSHOOTER", "ORACLE", "INQUISITOR", "TEMPLAR", "CRUSADER", "SENTINEL", "HEADSMAN"]
 const JOB_NOTES: Array[String] = [
 	"tank: threat 2.6, PROVOKE pulls monsters inward", "damage: more damage as health falls",
 	"damage: FIREBALL bursts a second time", "support: cursed monsters take 15% more",
 	"ranged: pierce 8, 10% faster", "damage: reach +25%, +30% to elites and bosses",
 	"healer: heals also shield the ally under 30%", "damage: HOLY LIGHT doubled, healing halved",
-	"tank: the aura grows to 14%, 140 px", "damage: more damage near allies"]
-const JOB_ULTIMATES: Array[String] = ["RAMPART", "BLOOD RAGE", "CATACLYSM", "PLAGUE", "HAIL", "DEADEYE", "BENEDICTION", "PYRE", "MARTYR", "CRUSADE"]
+	"tank: the aura grows to 14%, 140 px", "damage: more damage near allies",
+	"tank: threat 2.0, allies within 100 px take 6% less", "damage: HALBERD x1.25, +40% to elites and champions"]
+const JOB_ULTIMATES: Array[String] = ["RAMPART", "BLOOD RAGE", "CATACLYSM", "PLAGUE", "HAIL", "DEADEYE", "BENEDICTION", "PYRE", "MARTYR", "CRUSADE", "HARVEST", "BEHEAD"]
 ## Skill ids (the core's SKILLS table) of each class: skill 1, skill 2.
 ## Skill ids per class, skill 1 then skill 2 (the core's ClassRow); each skill's level is the core's (RealmLink.skill_info).
-const CLASS_SKILLS: Array = [[21, 0], [2, 1], [3, 4], [5, 6], [8, 7], [10, 9]]
+const CLASS_SKILLS: Array = [[21, 0], [2, 1], [3, 4], [5, 6], [8, 7], [10, 9], [32, 33]]
 ## Each class's second choice for slot 1 and slot 2 (core `ClassRow::alt1`, `alt2`); the trainer swaps them.
 ## `picks` on the hero: bit 1 = slot 1 takes its second choice, bit 2 = slot 2 does.
-const CLASS_ALTS: Array = [[-1, -1], [22, 23], [24, 25], [26, 27], [28, 29], [30, 31]]
+const CLASS_ALTS: Array = [[-1, -1], [22, 23], [24, 25], [26, 27], [28, 29], [30, 31], [34, 35]]
 ## Levels: skill 1 at 10 (the novice has both at 1), skill 2 at 15, job and ultimate at 40.
 const SKILL1_LEVEL: int = 10
 const SKILL2_LEVEL: int = 15
@@ -306,9 +308,9 @@ static func class_skills(cls: int, job: int, level: int, picks: int = 0) -> Arra
 	return out
 
 
-## The two jobs of a class (indexes into JOBS): knights 0 1, mages 2 3, archers 4 5, priests 6 7, paladins 8 9.
+## The two jobs of a class (indexes into JOBS): knights 0 1, mages 2 3, archers 4 5, priests 6 7, paladins 8 9, halberdiers 10 11.
 static func class_jobs(cls: int) -> Array[int]:
-	if cls < 1 or cls > 5:
+	if cls < 1 or cls >= CLASSES.size():
 		return []
 	return [(cls - 1) * 2, (cls - 1) * 2 + 1]
 
