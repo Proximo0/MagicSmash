@@ -527,6 +527,12 @@ end. The gate passes at 8 of 10 as it did with the deck, and it says more about 
 novice's strength. Open: teach the lone bot to walk out of a corner (`bots.rs`, the direction choice next to walls),
 then read the gate again.
 
+**Open ground in a crowd (13 Dec 2026, with the life skills).** The glades and the vale move the Fool's Road's map,
+and the lone novice fell to 7 of 10 (27 of 40): seed 3 was caught in a corridor between two walls north of the ring
+by a crowd of 30 to 50. In a crowd (3 or more within 150 px) the bot now weighs each way by the open ground ahead of
+it as well (`OPEN_W` for each 32 px free, to 192 px): 9 of 10 and 32 of 40, and the party gate and the hash gates
+pass as before.
+
 ## Staying alive with no deck (13 Dec 2026)
 
 The deck's removal and the casting monsters met in one build, and `the_party_gate_short` (loadtest: a party of a
