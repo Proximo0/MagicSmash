@@ -72,6 +72,8 @@ const PLACE_BANK: int = 3
 const PLACE_MAIL: int = 4
 ## What lies at her gravestone (rules 7): hers, but out of reach until she takes the stone back in the field.
 const PLACE_GRAVE: int = 9
+## Her house's strongbox (account-owned, safe from a fall like the bank).
+const PLACE_CHEST: int = 10
 const BAG_SLOTS: int = 40
 const BANK_SLOTS: int = 100
 const KIND_COIN: int = 1

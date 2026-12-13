@@ -512,3 +512,59 @@ fn furniture_is_not_worn_and_a_plaque_is_neither_sold_nor_listed() {
     assert_eq!(code_of(ann.c.call(list).unwrap()), code::BAD_REQUEST);
     assert_eq!(w.store.item(plaque).unwrap().unwrap().place.kind, PlaceKind::Bag);
 }
+
+#[test]
+fn the_strongbox_keeps_things_safe_a_bed_rests_and_the_carpenter_sells_for_coin() {
+    use realm_gateway::homes::catalogue::{shop_price, FURNITURE_BASE, SHOP};
+    let w = world("strongbox");
+    let mut ann = player(&w, "ann");
+    let mut bob = player(&w, "bob");
+    let (ha, hb) = (ann.hero, bob.hero);
+    w.give(ha, StackKind::COIN, 6_000);
+    w.give(ha, StackKind::material(2), 12);
+    let sword = w.store.mint(w.sys(), Dest::bag(ha), ItemSpec { base: 1, gear_slot: 1, item_level: 3, rarity: 2, lines: vec![(0, 2)], sockets: 1, plus: 0, bound: false }, "grant").unwrap().0;
+    // The carpenter's coin pieces, and a bed bought with coin alone.
+    let HResp::Shop(shop) = home(&mut ann, HReq::Shop { hero: ha }) else { panic!() };
+    assert_eq!(shop, SHOP.to_vec());
+    assert_eq!(code_of(call(&mut ann, HReq::BuyPiece { hero: ha, kind: 23 })), code::BAD_REQUEST, "an ASH THRONE is made, never bought");
+    let before = w.coin(ha);
+    let HResp::Crafted(bed) = home(&mut ann, HReq::BuyPiece { hero: ha, kind: 1 }) else { panic!() };
+    assert_eq!((bed.base, bed.rarity), (FURNITURE_BASE + 1, 0));
+    assert_eq!(w.coin(ha), before - shop_price(1).unwrap());
+    // No house: no strongbox to stow into.
+    assert_eq!(code_of(call(&mut ann, HReq::Stow { hero: ha, item: sword })), code::NOT_YOURS);
+    let plot = plot_id(1, 0);
+    assert!(matches!(rent(&mut ann, plot, 1), Resp::Home(HResp::Paid { .. })));
+    assert!(matches!(walk_in(&mut ann, plot), Resp::Town { .. }));
+    // Into the strongbox: the sword and 5 of her 12 cloth; the same item, not a copy.
+    let HResp::Chest { items, stacks } = home(&mut ann, HReq::Stow { hero: ha, item: sword }) else { panic!() };
+    assert_eq!((items.len(), items[0].id, items[0].kind), (1, sword, PlaceKind::Chest as u8));
+    assert!(stacks.is_empty());
+    let HResp::Chest { stacks, .. } = home(&mut ann, HReq::StowStack { hero: ha, kind: StackKind::material(2).0, count: 5 }) else { panic!() };
+    assert_eq!(stacks, vec![(StackKind::material(2).0, 5)]);
+    assert_eq!(w.store.stack(Owner::bag(ha), StackKind::material(2)).unwrap(), 7);
+    assert_eq!(code_of(call(&mut ann, HReq::StowStack { hero: ha, kind: StackKind::material(2).0, count: 99 })), code::INSUFFICIENT);
+    // A visitor sees only her own (empty) strongbox and takes nothing from Ann's.
+    assert!(matches!(walk_in(&mut bob, plot), Resp::Town { .. }));
+    assert_eq!(home(&mut bob, HReq::Chest { hero: hb }), HResp::Chest { items: vec![], stacks: vec![] });
+    assert_eq!(code_of(call(&mut bob, HReq::Take { hero: hb, item: sword })), code::NOT_YOURS);
+    // A bed placed where she stands: lying down there is a sleep.
+    let cell = 3 * GRID_W as u16 + 3;
+    assert!(matches!(home(&mut ann, HReq::Place { hero: ha, item: bed.id, cell }), HResp::Moved { house: true, .. }));
+    let HResp::Rest { sitting, bed: asleep, .. } = home(&mut ann, HReq::Sit { hero: ha }) else { panic!() };
+    assert!(sitting && asleep, "she lies down in her bed");
+    let HResp::Rest { sitting, bed: asleep, .. } = home(&mut ann, HReq::Stand { hero: ha }) else { panic!() };
+    assert!(!sitting && !asleep);
+    // Given up, the house is not hers: she cannot stow, but takes back what is hers from anywhere in town.
+    go(&mut ann, PLAZA, 0);
+    assert_eq!(code_of(call(&mut ann, HReq::Chest { hero: ha })), code::NOT_YOURS, "she holds a house: the box is in it");
+    assert!(matches!(home(&mut ann, HReq::Release { hero: ha }), HResp::Ok));
+    assert_eq!(code_of(call(&mut ann, HReq::StowStack { hero: ha, kind: StackKind::material(2).0, count: 1 })), code::NOT_YOURS);
+    let HResp::Chest { items, .. } = home(&mut ann, HReq::Take { hero: ha, item: sword }) else { panic!() };
+    assert!(items.is_empty());
+    let HResp::Chest { stacks, .. } = home(&mut ann, HReq::TakeStack { hero: ha, kind: StackKind::material(2).0, count: 5 }) else { panic!() };
+    assert!(stacks.is_empty());
+    assert_eq!(w.store.item(sword).unwrap().unwrap().place, Place { kind: PlaceKind::Bag, owner: ha, tab: 0, slot: w.store.item(sword).unwrap().unwrap().place.slot });
+    assert_eq!(w.store.stack(Owner::bag(ha), StackKind::material(2)).unwrap(), 12);
+    assert!(w.store.verify().unwrap().ok());
+}

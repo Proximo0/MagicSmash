@@ -37,6 +37,12 @@ const FURNITURE: Array[String] = [
 	"URN", "SKULL SHELF", "BLACK MIRROR", "ASH THRONE"]
 const TROPHY_CRAFT := 100
 const HEARTH := 8
+## The beds (STRAW BED, IRON BED): lying down within BED_REACH of one in a house is a sleep (the gateway's
+## catalogue::BEDS and place::BED_REACH_PX).
+const BEDS: Array[int] = [1, 11]
+const BED_REACH := 192.0
+## Her house's strongbox holds this many things (the store's CHEST_SLOTS).
+const CHEST_SLOTS := 48
 
 ## The plaza's doors (the village's pictures of the same ids; tools/town/plan.py places them): where each leads.
 const PLAZA_DOORS: Dictionary = {"to_tavern": [TAVERN, 0], "to_market": [MARKET, 0], "to_yard": [YARD, 0], "to_hall": [GUILD_HALL, 0], "to_street": [STREET, 1]}
@@ -178,6 +184,17 @@ static func fires_here(place: Array, house_items: Array = []) -> Array[Vector2]:
 		for it in house_items:
 			if int(it["base"]) == FURNITURE_BASE + HEARTH:
 				out.append(cell_px(int(it["slot"])))
+	return out
+
+
+## The beds of the house she stands in (cells' points).
+static func beds_here(place: Array, house_items: Array = []) -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	if int(place[0]) != HOUSE:
+		return out
+	for it in house_items:
+		if int(it["base"]) - FURNITURE_BASE in BEDS:
+			out.append(cell_px(int(it["slot"])))
 	return out
 
 

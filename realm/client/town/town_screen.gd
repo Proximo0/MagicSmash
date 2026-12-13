@@ -899,12 +899,17 @@ func _place_hud() -> void:
 	button("places", Rect2(10, 84, 86, 26), "PLACES", true, false, 12)
 	var fires: Array[Vector2] = HomeMap.fires_here(shell.place, shell.house.get("items", []))
 	var at_fire: bool = false
+	var at_bed: bool = false
 	if members.has(me):
 		for f in fires:
 			if shown(me).distance_to(f) <= HomeMap.FIRE_REACH:
 				at_fire = true
+		for b in HomeMap.beds_here(shell.place, shell.house.get("items", [])):
+			if shown(me).distance_to(b) <= HomeMap.BED_REACH:
+				at_bed = true
 	var sitting: bool = bool(shell.rest.get("sitting", false))
-	button("sit", Rect2(102, 84, 70, 26), "STAND" if sitting else "SIT", at_fire or sitting, sitting, 12)
+	var lie: String = "WAKE" if bool(shell.rest.get("bed", false)) else "STAND"
+	button("sit", Rect2(102, 84, 70, 26), lie if sitting else ("SLEEP" if at_bed else "SIT"), at_fire or at_bed or sitting, sitting, 12)
 	if kind == HomeMap.HOUSE:
 		button("house", Rect2(178, 84, 86, 26), "HOUSE", true, false, 12)
 		button("stairs", Rect2(270, 84, 96, 26), "UPSTAIRS" if floor_no == 0 else "DOWNSTAIRS", true, false, 12)
@@ -912,7 +917,8 @@ func _place_hud() -> void:
 		button("street", Rect2(178, 84, 86, 26), "STREET", true, false, 12)
 	if bool(shell.rest.get("sitting", false)) or int(shell.rest.get("rested_ms", 0)) > 0:
 		var ms: int = int(shell.rest.get("rested_ms", 0))
-		var txt: String = ("SITTING %ds  " % int(shell.rest.get("secs", 0)) if sitting else "") + ("RESTED +%d%%  %d:%02d" % [int(shell.rest.get("pct", 0)), ms / 60000, (ms / 1000) % 60] if ms > 0 else "")
+		var doing: String = "ASLEEP" if bool(shell.rest.get("bed", false)) else "SITTING"
+		var txt: String = ("%s %ds  " % [doing, int(shell.rest.get("secs", 0))] if sitting else "") + ("RESTED +%d%%  %d:%02d" % [int(shell.rest.get("pct", 0)), ms / 60000, (ms / 1000) % 60] if ms > 0 else "")
 		UiKit.text(self, Vector2(10, 114), txt, 12, UiKit.GOOD)
 
 

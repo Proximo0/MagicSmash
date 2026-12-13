@@ -1,6 +1,6 @@
 # Horde & Hearth: homes and the shared places (job H1)
 
-Code: `realm/gateway/src/homes/` (`place.rs` places and numbers, `plots.rs` who holds what, `catalogue.rs` the carpenter,
+Code: `realm/gateway/src/homes/` (`place.rs` places and numbers, `plots.rs` who holds what, `catalogue.rs` the carpenter, `chest.rs` the strongbox and coin pieces,
 `yard.rs`, `rest.rs`, `wire.rs`, `mod.rs` the calls), `realm/client/homes/` (the screens), small hooks named at the end.
 Proof: `realm/gateway/tests/homes.rs` (24 houses, 200 bots, store verify) and the shell test's walk into a house.
 
@@ -61,6 +61,30 @@ a crowd; 40 in the yard keeps the dummy readable; 16 in a house (owner included)
   10 BRAZIER, 11 IRON BED | 12 SIGIL RUG, 13 ALTAR, 14 SCRYING BOWL, 15 RUNE LAMP | 16 WINDOW, 17 MIRROR, 18 LANTERN, 19 SAINT'S SCREEN |
   20 URN, 21 SKULL SHELF, 22 BLACK MIRROR, 23 ASH THRONE. A HEARTH placed in a house is a campfire in its cell.
 
+## The strongbox (schema 11)
+
+Every account has a **strongbox**: the store's tenth place, `CHEST` (10), owned by the account, **48 slots** (`CHEST_SLOTS`),
+any item and any stack. A fall buries her bag; what is in the strongbox stays, as with the bank (`store/tests/graves.rs`).
+She **stows** (`Stow`, `StowStack`) and **takes** (`Take`, `TakeStack`) standing in her own house with its rent paid; when she holds no
+house any more she may still read and take from it anywhere in town (nothing is locked away for good), but not stow.
+Every move is the store's `MoveItem` or `StackTransfer` by the account as actor; nothing is minted or destroyed
+(`gateway/src/homes/chest.rs`). The house screen's STRONGBOX page: a click on a thing in her bag stows it, a click on a
+thing in the box takes it back; stacks other than coin move all at once (coin lives in the bag and the bank).
+
+## Beds
+
+A STRAW BED or IRON BED placed in a house (`catalogue::BEDS`) is a place to **sleep**: within 192 px of one (`BED_REACH_PX`) the
+town screen's SIT button reads SLEEP, and `Sit` there is a sleep (`Rest` reply `bed`). Each minute asleep is **an hour** of RESTED
+(`BED_REST_MS`), up to **two hours** (`BED_CAP_MS`), against a fire's half hour a minute up to an hour; a fire never takes away
+what a bed gave. Any house she may enter has beds she may sleep in.
+
+## Coin pieces
+
+The carpenter also sells eight plain pieces for **coin alone** (`catalogue::SHOP`, `Shop` and `BuyPiece`): CHAIR 300, STRAW BED 900,
+LINEN RUG 750, TABLE 700, CHEST 1,500, HEARTH 2,500, CANDELABRA 1,500, LANTERN 3,600. Each costs at least four times the coin of
+having it made (a test holds it), so the fields' materials still pay; a bought piece is COMMON. A new hero with a week's rent can
+furnish a bed and a chair on her first day; the HEARTH is the dearest, as a fire of one's own should be.
+
 ## Visiting
 
 The owner sets the door (`Rule`): **0 open, 1 friends** (she is in the owner's friends list), **2 guild** (same guild as the owner),
@@ -94,10 +118,12 @@ The sit is settled when she asks (`Status`, `Sit`, `Stand`) and when she leaves,
 Requests (sub): 0 Streets, 1 Street{street u32}, 2 Buy{street u32, plot u8}, 3 Rent{street, plot, weeks u8}, 4 Renew{weeks}, 5 Release,
 6 Rule{u8}, 7 Name{str}, 8 Go{kind u8, arg u32}, 9 House, 10 Place{item u64, cell u16}, 11 Move{item, cell}, 12 Pickup{item},
 13 Sign{str}, 14 Wipe{entry u64}, 15 Craft{kind u16: 0..23 furniture, 100..107 plaque}, 16 Catalogue, 17 Strike, 18 YardBoard, 19 Sit,
-20 Stand, 21 Status, 22 Stalls{offset u32}, 23 Where. `Go` answers with the ordinary `Town` reply of the new room.
+20 Stand, 21 Status, 22 Stalls{offset u32}, 23 Where, 24 Chest, 25 Stow{item u64}, 26 Take{item u64}, 27 StowStack{kind u32, count u64},
+28 TakeStack{kind, count}, 29 Shop, 30 BuyPiece{kind u16}. `Go` answers with the ordinary `Town` reply of the new room.
 Replies (first byte): 0 Ok, 1 Streets{open, taken[u8], mine}, 2 Street{plots: index, status, rule, owner, name, buy, rent, until},
 3 House{plot, owner, name, rule, status, mine, until, items (ItemInfo, slot = cell), book}, 4 Moved, 5 Crafted, 6 Paid, 7 Strike, 8 Board,
-9 Rest, 10 Stalls, 11 Where, 12 Catalogue, 13 Book, 14 Notice (push). Home requests need the hero to be in the town on this connection;
+9 Rest{sitting, secs, rested_ms, pct, bed}, 10 Stalls, 11 Where, 12 Catalogue, 13 Book, 14 Notice (push), 15 Chest{items, stacks[kind u32,
+count u64]}, 16 Shop{[kind u16, coin u64]}; a bought piece answers 5 Crafted. Home requests need the hero to be in the town on this connection;
 a hero may make 40 in a burst and 8 a second after (`LIMIT_*`).
 
 ## The client (`realm/client/homes`)

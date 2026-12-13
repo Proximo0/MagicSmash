@@ -40,6 +40,17 @@ pub enum HReq {
     Status { hero: i64 },
     Stalls { hero: i64, offset: u32 },
     Where { hero: i64 },
+    /// Her house's strongbox: what is in it (`HResp::Chest`).
+    Chest { hero: i64 },
+    /// An item from her bag into the strongbox, or back.
+    Stow { hero: i64, item: i64 },
+    Take { hero: i64, item: i64 },
+    /// A stack (coin, materials, gems ...) from her bag into the strongbox, or back.
+    StowStack { hero: i64, kind: u32, count: u64 },
+    TakeStack { hero: i64, kind: u32, count: u64 },
+    /// The furniture the carpenter sells for coin alone (`HResp::Shop`), and buying one.
+    Shop { hero: i64 },
+    BuyPiece { hero: i64, kind: u16 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -97,7 +108,7 @@ pub enum HResp {
     Paid { plot: u32, until: i64, coin: u64 },
     Strike { damage: u32, total: u64, dps: u32, count: u32, best: u32 },
     Board(Vec<(String, u8, u32)>),
-    Rest { sitting: bool, secs: u32, rested_ms: u32, pct: u8 },
+    Rest { sitting: bool, secs: u32, rested_ms: u32, pct: u8, bed: bool },
     Stalls(Vec<Stall>),
     Where { kind: u8, arg: u32 },
     Catalogue(Vec<(u16, u32, u64, u64)>),
@@ -105,6 +116,10 @@ pub enum HResp {
     /// A push: `kind` 0 someone came into your house (text: her name), 1 someone signed your guestbook, 2 your rent
     /// ends soon (a: ms left), 3 a hero in the yard finished a round (text: name, a: dps).
     Notice { kind: u8, a: i64, text: String },
+    /// Her strongbox: its items (`slot` is the box's slot) and its stacks.
+    Chest { items: Vec<ItemInfo>, stacks: Vec<(u32, u64)> },
+    /// The coin pieces: (furniture kind, coin).
+    Shop(Vec<(u16, u64)>),
 }
 
 fn hero(r: &mut Rd) -> Option<i64> {
@@ -189,6 +204,30 @@ impl HReq {
                 put_u32(w, *offset);
             }
             HReq::Where { hero } => h(w, 23, *hero),
+            HReq::Chest { hero } => h(w, 24, *hero),
+            HReq::Stow { hero, item } => {
+                h(w, 25, *hero);
+                put_u64(w, *item as u64);
+            }
+            HReq::Take { hero, item } => {
+                h(w, 26, *hero);
+                put_u64(w, *item as u64);
+            }
+            HReq::StowStack { hero, kind, count } => {
+                h(w, 27, *hero);
+                put_u32(w, *kind);
+                put_u64(w, *count);
+            }
+            HReq::TakeStack { hero, kind, count } => {
+                h(w, 28, *hero);
+                put_u32(w, *kind);
+                put_u64(w, *count);
+            }
+            HReq::Shop { hero } => h(w, 29, *hero),
+            HReq::BuyPiece { hero, kind } => {
+                h(w, 30, *hero);
+                put_u16(w, *kind);
+            }
         }
     }
 
@@ -220,6 +259,13 @@ impl HReq {
             21 => HReq::Status { hero },
             22 => HReq::Stalls { hero, offset: r.u32()? },
             23 => HReq::Where { hero },
+            24 => HReq::Chest { hero },
+            25 => HReq::Stow { hero, item: self::hero(r)? },
+            26 => HReq::Take { hero, item: self::hero(r)? },
+            27 => HReq::StowStack { hero, kind: r.u32()?, count: r.u64()? },
+            28 => HReq::TakeStack { hero, kind: r.u32()?, count: r.u64()? },
+            29 => HReq::Shop { hero },
+            30 => HReq::BuyPiece { hero, kind: r.u16()? },
             _ => return None,
         })
     }
@@ -309,12 +355,13 @@ impl HResp {
                     put_u32(w, *d);
                 }
             }
-            HResp::Rest { sitting, secs, rested_ms, pct } => {
+            HResp::Rest { sitting, secs, rested_ms, pct, bed } => {
                 w.push(9);
                 w.push(*sitting as u8);
                 put_u32(w, *secs);
                 put_u32(w, *rested_ms);
                 w.push(*pct);
+                w.push(*bed as u8);
             }
             HResp::Stalls(v) => {
                 w.push(10);
@@ -349,6 +396,26 @@ impl HResp {
                 w.push(*kind);
                 put_u64(w, *a as u64);
                 put_str(w, text);
+            }
+            HResp::Chest { items, stacks } => {
+                w.push(15);
+                put_u16(w, items.len() as u16);
+                for i in items {
+                    i.put(w);
+                }
+                put_u16(w, stacks.len() as u16);
+                for (k, n) in stacks {
+                    put_u32(w, *k);
+                    put_u64(w, *n);
+                }
+            }
+            HResp::Shop(v) => {
+                w.push(16);
+                put_u16(w, v.len() as u16);
+                for (k, c) in v {
+                    put_u16(w, *k);
+                    put_u64(w, *c);
+                }
             }
         }
     }
@@ -389,7 +456,7 @@ impl HResp {
                 let n = r.count16()?;
                 HResp::Board((0..n).map(|_| Some((read_str(r)?, r.u8()?, r.u32()?))).collect::<Option<_>>()?)
             }
-            9 => HResp::Rest { sitting: r.flag()?, secs: r.u32()?, rested_ms: r.u32()?, pct: r.u8()? },
+            9 => HResp::Rest { sitting: r.flag()?, secs: r.u32()?, rested_ms: r.u32()?, pct: r.u8()?, bed: r.flag()? },
             10 => {
                 let n = r.count16()?;
                 HResp::Stalls((0..n).map(|_| Some(Stall { seller: read_str(r)?, listings: r.u32()?, cheapest: r.u64()? })).collect::<Option<_>>()?)
@@ -401,6 +468,16 @@ impl HResp {
             }
             13 => HResp::Book(read_entries(r)?),
             14 => HResp::Notice { kind: r.u8()?, a: r.u64()? as i64, text: read_str(r)? },
+            15 => {
+                let n = r.count16()?;
+                let items = (0..n).map(|_| ItemInfo::read(r)).collect::<Option<Vec<_>>>()?;
+                let n = r.count16()?;
+                HResp::Chest { items, stacks: (0..n).map(|_| Some((r.u32()?, r.u64()?))).collect::<Option<_>>()? }
+            }
+            16 => {
+                let n = r.count16()?;
+                HResp::Shop((0..n).map(|_| Some((r.u16()?, r.u64()?))).collect::<Option<_>>()?)
+            }
             _ => return None,
         })
     }
@@ -441,6 +518,13 @@ mod tests {
             HReq::Status { hero: 1 },
             HReq::Stalls { hero: 1, offset: 40 },
             HReq::Where { hero: 1 },
+            HReq::Chest { hero: 1 },
+            HReq::Stow { hero: 1, item: 9 },
+            HReq::Take { hero: 1, item: 9 },
+            HReq::StowStack { hero: 1, kind: 1001, count: 8 },
+            HReq::TakeStack { hero: 1, kind: 1, count: 300 },
+            HReq::Shop { hero: 1 },
+            HReq::BuyPiece { hero: 1, kind: 8 },
         ];
         for q in reqs {
             let mut w = Vec::new();
@@ -462,12 +546,14 @@ mod tests {
             HResp::Paid { plot: 1, until: 5, coin: 6 },
             HResp::Strike { damage: 10, total: 100, dps: 55, count: 10, best: 60 },
             HResp::Board(vec![("Ann".into(), 2, 300)]),
-            HResp::Rest { sitting: true, secs: 4, rested_ms: 5, pct: 10 },
+            HResp::Rest { sitting: true, secs: 4, rested_ms: 5, pct: 10, bed: true },
             HResp::Stalls(vec![Stall { seller: "Zed".into(), listings: 3, cheapest: 40 }]),
             HResp::Where { kind: 6, arg: 9 },
             HResp::Catalogue(vec![(0, 1001, 4, 60)]),
             HResp::Book(vec![e]),
             HResp::Notice { kind: 0, a: 1, text: "Bob".into() },
+            HResp::Chest { items: vec![item(3)], stacks: vec![(1001, 8), (1, 300)] },
+            HResp::Shop(vec![(0, 300), (8, 1500)]),
         ];
         for p in rs {
             let mut w = Vec::new();

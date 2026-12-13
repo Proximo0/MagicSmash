@@ -83,3 +83,40 @@ pub fn is_hearth(base: u32) -> bool {
 pub fn is_plaque(base: u32) -> bool {
     (TROPHY_ITEM_BASE..TROPHY_ITEM_BASE + TROPHIES as u32).contains(&base)
 }
+
+/// The beds: a hero who lies down by one in a house sleeps (`rest::Rest::sit` with a bed), which rests her faster.
+pub const BEDS: [u16; 2] = [1, 11];
+
+pub fn is_bed(base: u32) -> bool {
+    BEDS.iter().any(|k| base == FURNITURE_BASE + *k as u32)
+}
+
+/// What the carpenter sells for coin alone, no materials (docs/realm/homes.md, "Coin pieces"): the plain pieces of a
+/// first house. Each costs several times what the same piece costs to have made from field materials (a CHAIR is 60
+/// coin and 4 linen made, 300 bought), so the field still pays; a bought piece is COMMON (rarity 0).
+pub const SHOP: [(u16, u64); 8] = [(0, 300), (1, 900), (2, 750), (4, 700), (6, 1_500), (8, 2_500), (9, 1_500), (18, 3_600)];
+
+pub fn shop_price(kind: u16) -> Option<u64> {
+    SHOP.iter().find(|(k, _)| *k == kind).map(|(_, c)| *c)
+}
+
+pub fn shop_spec(kind: u16) -> ItemSpec {
+    ItemSpec { base: FURNITURE_BASE + kind as u32, gear_slot: 5, item_level: 1, rarity: 0, lines: vec![(0, 0)], sockets: 0, plus: 0, bound: false }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_bought_piece_costs_more_coin_than_having_it_made_and_is_a_house_thing() {
+        for (k, coin) in SHOP {
+            let r = recipe(k).unwrap();
+            assert!(coin >= 4 * r.coin, "{} costs {coin} bought, {} made", NAMES[k as usize], r.coin);
+            assert!(is_house_thing(shop_spec(k).base));
+        }
+        assert!(SHOP.iter().any(|(k, _)| *k == HEARTH), "a first house can have a fire");
+        assert!(SHOP.iter().any(|(k, _)| is_bed(FURNITURE_BASE + *k as u32)), "and a bed");
+        assert_eq!(shop_price(23), None, "the ASH THRONE is made, never bought");
+    }
+}
