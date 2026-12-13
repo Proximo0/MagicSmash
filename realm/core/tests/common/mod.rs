@@ -44,12 +44,12 @@ pub fn spot(f: &Field, cells: i32) -> (i32, i32) {
     panic!("no open square of {cells} cells");
 }
 
-/// A sheet with no points and no gear (race stats only), deck and belt empty.
+/// A sheet with no points, no gear and no gems (race stats only), the belt empty.
 pub fn bare(class: u8, level: u8) -> Sheet {
     let mut s = Sheet::bench(class, HUMAN, level);
     s.points = [0; 6];
     s.gear = [0; 6];
-    s.deck = Vec::new();
+    s.bonus = [0; NBONUS];
     s.belt = [(P_NONE, 0); BELT];
     s
 }
@@ -92,9 +92,7 @@ pub fn count(f: &Field, rank: u8) -> usize {
     f.events().iter().filter(|e| e.rank() == rank).count()
 }
 
-pub const GRANT: u8 = 0;
-pub const DRAW: u8 = 1;
-pub const PICK: u8 = 2;
+pub const SHRINE: u8 = 0;
 pub const SKILL: u8 = 3;
 pub const POTION: u8 = 4;
 pub const DOWN: u8 = 5;

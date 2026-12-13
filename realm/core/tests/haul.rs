@@ -409,10 +409,9 @@ fn there_is_no_field_level_kills_leave_damage_alone_and_pay_class_xp() {
     for _ in 0..30 {
         f.hero_mut(id).active = f.tick();
         kill_one(&mut f, id, DROWNED_K, 5);
-        assert_eq!(count(&f, GRANT), 0, "a plain kill grants no draw");
     }
     idle(&mut f, 1);
-    assert_eq!(f.mods(id).unwrap().power, p1, "damage = base x weapon x MIGHT x cards x effects, no outing term");
+    assert_eq!(f.mods(id).unwrap().power, p1, "damage = base x weapon x POWER x class level x effects, no outing term");
     // Class XP: the kill's XP x the class XP percent x the race's (HUMAN 105%), booked on the hero and in XP.
     let (mut g, j) = one(KNIGHT, 10);
     g.hero_mut(j).active = g.tick();
@@ -427,47 +426,43 @@ fn there_is_no_field_level_kills_leave_damage_alone_and_pay_class_xp() {
     assert!(g.events().contains(&Event::Xp { hero: j, amount: want }));
 }
 
+/// The deck is gone (12 Dec 2026): an ELITE, CHAMPION or boss kill pays its sharers class XP and nothing that
+/// lasts only an outing, and the three bits of input byte 1 that picked a card do nothing.
 #[test]
-fn an_elite_champion_or_boss_kill_grants_a_draw_to_every_active_sharer() {
+fn an_elite_champion_or_boss_kill_changes_no_hero_but_her_haul() {
     for flags in [ELITE, CHAMPION, BOSS] {
         let mut f = quiet(2);
         let (x, y) = spot(&f, 30);
         let a = add(&mut f, &Sheet::bench(KNIGHT, HUMAN, 10), x, y);
         let b = add(&mut f, &Sheet::bench(MAGE, HUMAN, 10), x + px(150), y);
-        let c = add(&mut f, &Sheet::bench(MAGE, HUMAN, 10), x + px(260), y);
-        let idle_one = add(&mut f, &Sheet::bench(MAGE, HUMAN, 10), x - px(100), y);
         idle(&mut f, 1);
-        let d0: Vec<u32> = f.heroes().iter().map(|h| h.draws + h.owed as u32).collect();
         let t = f.tick();
-        for i in [a, b, c] {
+        for i in [a, b] {
             f.hero_mut(i).active = t;
         }
-        f.hero_mut(idle_one).active = 0;
+        let before: Vec<Mods> = [a, b].map(|i| *f.mods(i).unwrap()).to_vec();
         let k = f.place_monster(DROWNED_K, 5, flags, x + px(30), y).expect("room");
         f.monsters_mut().hp[k as usize] = 1;
         f.hero_mut(a).charge = 1_000_000;
         f.step::<u16>(&[]);
-        let d1: Vec<u32> = f.heroes().iter().map(|h| h.draws + h.owed as u32).collect();
-        assert_eq!([a, b, c, idle_one].map(|i| d1[i as usize] - d0[i as usize]), [1, 1, 0, 0], "flags {flags}");
-        let grants: Vec<Event> = f.events().iter().copied().filter(|e| e.rank() == GRANT).collect();
-        assert_eq!(grants, vec![Event::Grant { hero: a, source: GRANT_KILL }, Event::Grant { hero: b, source: GRANT_KILL }]);
-        f.step::<u16>(&[]);
-        assert_eq!(count(&f, GRANT), 0, "once");
+        assert_eq!(count(&f, KILL), 1, "flags {flags}");
+        // No event below SKILL's rank exists but a shrine's, and no kill makes one.
+        assert!(f.events().iter().all(|e| e.rank() >= SKILL), "flags {flags}: {:?}", f.events());
+        f.step(&[0x0700u16, 0x0700]);
+        for (n, i) in [a, b].into_iter().enumerate() {
+            let m = f.mods(i).unwrap();
+            assert_eq!((m.power, m.as_pct, m.taken, m.crit_chance), (before[n].power, before[n].as_pct, before[n].taken, before[n].crit_chance), "flags {flags}");
+        }
     }
 }
 
 #[test]
-fn skill_and_pick_and_draw_events_fire_once() {
-    let (mut f, id) = one(KNIGHT, 10);
+fn a_skill_event_fires_once() {
+    let (mut f, _id) = one(KNIGHT, 10);
     for t in 0..5 {
         f.step(&[IN_SKILL1]);
         assert_eq!(count(&f, SKILL), (t == 0) as usize);
     }
-    f.hero_mut(id).offers.push([1, 2, 3, 0]);
-    f.step(&[2u16 << IN_PICK_SHIFT]);
-    assert!(f.events().contains(&Event::Pick { hero: id, card: 2, copies: 1 }));
-    f.step(&[2u16 << IN_PICK_SHIFT]);
-    assert_eq!(count(&f, PICK), 0);
 }
 
 #[test]
@@ -475,23 +470,32 @@ fn events_come_in_the_contracts_order() {
     let mut f = quiet(2);
     let (x, y) = spot(&f, 24);
     let id = add(&mut f, &Sheet::bench(KNIGHT, HUMAN, 10), x, y);
+    // An ally beside her goes down now and then, so RAISE comes among the SKILL, POTION, KILL and XP of the ticks.
+    let ally = add(&mut f, &Sheet::bench(MAGE, HUMAN, 10), x, y + px(20));
     let mut ranks = Vec::new();
     for _ in 0..secs(20) {
         let (hx, hy) = at(&f, id);
         if f.tick() % 7 == 0 {
-            // Every third an ELITE: its kill grants a draw (GRANT, DRAW) in the same tick as KILL and XP.
+            // Every third an ELITE: KILL and XP of the same tick.
             let flags = if f.tick() % 21 == 0 { ELITE } else { 0 };
             let k = f.place_monster(DROWNED_K, 10, flags, hx + px(30), hy).expect("room");
             f.monsters_mut().hp[k as usize] = 1;
         }
-        f.step(&[IN_SKILL1 | IN_POTION1]);
+        if f.tick() % 100 == 50 {
+            // Beside the knight wherever her CHARGE has taken her.
+            let a = f.hero_mut(ally);
+            (a.x, a.y) = (hx, hy + px(20));
+            a.health = 0;
+            a.downed = DOWNED_TICKS;
+        }
+        f.step(&[IN_SKILL1 | IN_POTION1, 0]);
         let r: Vec<u8> = f.events().iter().map(|e| e.rank()).collect();
         assert!(r.windows(2).all(|w| w[0] <= w[1]), "{r:?}");
         ranks.extend(r);
     }
     ranks.sort();
     ranks.dedup();
-    assert!(ranks.len() >= 5, "{ranks:?}");
+    assert!(ranks.len() >= 5 && ranks.contains(&RAISE), "{ranks:?}");
 }
 
 #[test]

@@ -3,21 +3,11 @@
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Event {
-    /// A draw was granted (rules 5): `source` is `GRANT_ENTER`, `GRANT_KILL` or `GRANT_SHRINE`. Its DRAW follows
-    /// at once while the queue has room.
-    Grant {
+    /// Shrine `index` restored her health and blessed her (rules 6, quiet zones). Rank 0; ranks 1 and 2 were the
+    /// deck's DRAW and PICK and are not used again.
+    Shrine {
         hero: u16,
-        source: u8,
-    },
-    Draw {
-        hero: u16,
-        cards: [u8; 4],
-        n: u8,
-    },
-    Pick {
-        hero: u16,
-        card: u8,
-        copies: u8,
+        index: u8,
     },
     /// `which`: 1 skill 1, 2 skill 2, 3 the ultimate.
     Skill {
@@ -180,9 +170,7 @@ impl Event {
     /// Position in the contract's list.
     pub fn rank(&self) -> u8 {
         match self {
-            Event::Grant { .. } => 0,
-            Event::Draw { .. } => 1,
-            Event::Pick { .. } => 2,
+            Event::Shrine { .. } => 0,
             Event::Skill { .. } => 3,
             Event::Potion { .. } => 4,
             Event::Down { .. } => 5,

@@ -47,8 +47,8 @@ pub struct ClassRow {
 pub struct Passive {
     /// Pushed this percent as far (knight, dwarf: 50).
     pub pushed_pct: u32,
-    /// Cards a draw shows (mage: 4).
-    pub draw_size: u8,
+    /// Skill cooldowns this percent shorter (mage: 15).
+    pub cdr_pct: u32,
     pub move_pct: i32,
     /// Raises this percent as fast (priest: 200).
     pub raise_pct: u32,
@@ -84,7 +84,7 @@ pub struct Passive {
 
 const NO: Passive = Passive {
     pushed_pct: 0,
-    draw_size: 0,
+    cdr_pct: 0,
     move_pct: 0,
     raise_pct: 0,
     aura_pct: 0,
@@ -153,7 +153,7 @@ pub const CLASSES: [ClassRow; 6] = [
         alt1: S_FIRESTORM,
         alt2: S_FROST_RING,
         jobs: [J_ARCHMAGE, J_HEXER],
-        passive: Passive { draw_size: 4, ..NO },
+        passive: Passive { cdr_pct: 15, ..NO },
     },
     ClassRow {
         name: "ARCHER",
@@ -395,7 +395,7 @@ pub const FX_VEIL: u8 = 9;
 pub const FX_WHETSTONE: u8 = 10;
 pub const FX_INK: u8 = 11;
 pub const FX_GAMBLER: u8 = 12;
-pub const FX_KNIGHT_OF_WANDS: u8 = 13;
+pub const FX_BLESSED: u8 = 13;
 pub const FX_SHIELD: u8 = 14;
 pub const FX_DASH: u8 = 15;
 pub const NFX: usize = 16;
@@ -416,8 +416,8 @@ pub const EFFECTS: [Effect; NFX] = [
     Effect { name: "WHETSTONE OIL", ticks: secs(30) as u16, dmg_pct: 20, ..E },
     Effect { name: "SCHOLAR'S INK", ticks: secs(120) as u16, xp_pct: 50, ..E },
     Effect { name: "GAMBLER'S COIN", ticks: secs(120) as u16, luck: 20, ..E },
-    // KNIGHT OF WANDS: +15% move per copy, for 3 s after a kill.
-    Effect { name: "KNIGHT OF WANDS", ticks: secs(3) as u16, move_pct: 15, ..E },
+    // A shrine's blessing (rules 6, quiet zones): a shrine gives it, with full health, to a hero who has none.
+    Effect { name: "SHRINE'S BLESSING", ticks: secs(120) as u16, dmg_pct: 10, taken_pct: -10, xp_pct: 10, ..E },
     Effect { name: "SHIELD", ticks: secs(2) as u16, unhurt: true, ..E },
     Effect { name: "DASH", ticks: DASH_TICKS, unhurt: true, ..E },
 ];
@@ -471,6 +471,8 @@ pub const WARD_CAP_PCT: i32 = 60;
 /// field level, at most +160%) on 27 Nov 2026; 2 matches what that gave a lone hero over a 5-minute outing
 /// (rules_built.md, `measure pace`).
 pub const CLASS_LEVEL_DMG_PCT: u32 = 2;
+/// Every hero regains this many tenths of a percent of her health a second by herself (HEALTH REGEN adds to it).
+pub const HERO_REGEN_TENTHS: u32 = 0;
 /// A bolt hits monsters this close to its line.
 pub const BOLT_HALF_WIDTH_PX: i32 = 10;
 /// A weapon's damage grows with its item level (the gear the bench sheet wears): `155 + 4 x (level - 1)`

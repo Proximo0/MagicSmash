@@ -236,9 +236,9 @@ impl Field {
     }
 
     /// One hit of a boss on a hero: a share of her health, then her own reductions; a drainer heals.
-    fn boss_hit(&mut self, b: &Boss, q: usize, mille: u16, killed: &mut Vec<(u32, u16)>) {
+    fn boss_hit(&mut self, b: &Boss, q: usize, mille: u16) {
         let raw = (self.heroes[q].max_health as u64 * mille as u64 / 1000 * b.dmg_pct as u64 / 100).min(u32::MAX as u64) as u32;
-        let taken = self.hurt_hero(q, raw.max(1), killed);
+        let taken = self.hurt_hero(q, raw.max(1));
         let drain = BOSSES[b.which as usize].drain_pct;
         if drain > 0 && taken > 0 && self.m.hp[b.slot as usize] > 0 {
             let i = b.slot as usize;
@@ -258,7 +258,7 @@ impl Field {
     }
 
     /// The boss's tick: phase, mire, walking, the casts it has out, and a new one when it is rested.
-    pub(crate) fn boss_act(&mut self, killed: &mut Vec<(u32, u16)>) {
+    pub(crate) fn boss_act(&mut self) {
         let Some(mut b) = self.realm.boss.take() else {
             return;
         };
@@ -312,7 +312,7 @@ impl Field {
         let mut k = 0;
         while k < casts.len() {
             let mut c = std::mem::replace(&mut casts[k], Cast { atk: 0, age: 0, x: 0, y: 0, angle: 0, pts: Vec::new(), hit: Vec::new(), rides: 0 });
-            let done = self.cast_step(&mut b, &mut c, killed);
+            let done = self.cast_step(&mut b, &mut c);
             if done {
                 let next = row.attacks[c.atk as usize].then;
                 if next != NO_NEXT {
@@ -355,7 +355,7 @@ impl Field {
     }
 
     /// Advances one cast by a tick; true when it is over.
-    fn cast_step(&mut self, b: &mut Boss, c: &mut Cast, killed: &mut Vec<(u32, u16)>) -> bool {
+    fn cast_step(&mut self, b: &mut Boss, c: &mut Cast) -> bool {
         let row = &BOSSES[b.which as usize];
         let a = row.attacks[c.atk as usize];
         let slot = b.slot as usize;
@@ -367,7 +367,7 @@ impl Field {
                 c.y = by;
                 if c.age >= a.warn {
                     for q in self.heroes_near(bx, by, a.px) {
-                        self.boss_hit(b, q as usize, a.dmg, killed);
+                        self.boss_hit(b, q as usize, a.dmg);
                     }
                     return true;
                 }
@@ -404,7 +404,7 @@ impl Field {
                         hit.sort_unstable();
                         hit.dedup();
                         for q in hit {
-                            self.boss_hit(b, q as usize, a.dmg, killed);
+                            self.boss_hit(b, q as usize, a.dmg);
                         }
                     } else {
                         for &(x, y) in &c.pts {
@@ -446,7 +446,7 @@ impl Field {
                                 in_beam(bx, by, ang, a.px, SWEEP_HALF_W_PX, hx, hy)
                             });
                             if struck {
-                                self.boss_hit(b, q as usize, a.dmg, killed);
+                                self.boss_hit(b, q as usize, a.dmg);
                             }
                         }
                     }
@@ -496,7 +496,7 @@ impl Field {
                     for q in v {
                         if !c.hit.contains(&q) {
                             c.hit.push(q);
-                            self.boss_hit(b, q as usize, a.dmg, killed);
+                            self.boss_hit(b, q as usize, a.dmg);
                         }
                     }
                     if go >= len {
@@ -550,7 +550,7 @@ impl Field {
                             if dot * Q14 >= cos_gap * vl * 1024 {
                                 continue;
                             }
-                            self.boss_hit(b, q as usize, a.dmg, killed);
+                            self.boss_hit(b, q as usize, a.dmg);
                         }
                     }
                     if t + 1 >= a.dur as i32 {

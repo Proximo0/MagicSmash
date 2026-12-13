@@ -9,8 +9,7 @@
 //!   altar in a tide; walk to the boss; bank at a waystone with a full haul; patrol a ring of the field
 //!   (clockwise, which keeps a lone hero moving along the edge) or the middle of a vault;
 //! and then presses what its class does best: skills when the crowd is thick or a boss is near, the healer's
-//! skills when an ally is hurt, a draught under 45% health, WHETSTONE OIL in a thick fight, and the best card of
-//! an offer for its role.
+//! skills when an ally is hurt, a draught under 45% health and WHETSTONE OIL in a thick fight.
 
 use crate::geo::in_beam;
 use crate::hero::*;
@@ -128,10 +127,6 @@ const HORIZON_TICKS: i64 = 40;
 const GOAL_W: i64 = 90;
 /// The pull of a patrol against fleeing: a hundredth of a monster's push at 1 px, like a slow orbit.
 const PATROL_W: i64 = 8;
-/// Card preference by role: the first of these in an offer is taken.
-const PICKS_MELEE: [u8; 12] = [4, 12, 5, 1, 3, 19, 2, 13, 7, 14, 17, 25];
-const PICKS_RANGED: [u8; 12] = [3, 1, 2, 4, 8, 12, 5, 19, 7, 23, 22, 17];
-const PICKS_HEALER: [u8; 12] = [4, 12, 5, 21, 2, 3, 8, 17, 19, 1, 7, 24];
 
 impl Bot {
     pub fn new(id: u16, seed: u64, plan: Plan) -> Bot {
@@ -591,31 +586,9 @@ impl Bot {
             press |= IN_INTERACT;
         }
 
-        // Cards and potions fire on the press: let go every other decision.
+        // Potions fire on the press: let go every other decision.
         let released = self.input & 0xFF00 == 0;
         if released {
-            if !h.offers.is_empty() {
-                let picks: &[u8] = match role {
-                    Role::Melee => &PICKS_MELEE,
-                    Role::Ranged => &PICKS_RANGED,
-                    Role::Healer => &PICKS_HEALER,
-                };
-                let offer = &h.offers[0];
-                let mut choice = 1u16;
-                'find: for &want in picks {
-                    for (k, &c) in offer.iter().enumerate() {
-                        if c == want && h.copies[c as usize] < MAX_COPIES {
-                            choice = k as u16 + 1;
-                            break 'find;
-                        }
-                    }
-                }
-                // Never pick a slot that is empty (a draw of three has no fourth).
-                if offer[(choice - 1) as usize] == 0 {
-                    choice = 1;
-                }
-                b1 |= choice << IN_PICK_SHIFT;
-            }
             for (slot, &(p, n)) in h.belt.iter().enumerate() {
                 if n == 0 || h.belt_rest[slot] > 0 {
                     continue;

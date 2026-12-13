@@ -17,7 +17,7 @@ use crate::vault::VaultRun;
 use crate::{Config, Drop, Field, Shot, Zone, terrain};
 
 /// Format version of `to_bytes`.
-pub const STATE_VERSION: u32 = 13;
+pub const STATE_VERSION: u32 = 14;
 /// The vault byte of a field (not a vault).
 const NO_VAULT: u8 = u8::MAX;
 
@@ -282,12 +282,8 @@ impl W {
         for b in [s.class, s.job, s.race, s.class_level, s.gear_level] {
             self.u8(b);
         }
-        for v in s.points.iter().chain(s.gear.iter()) {
+        for v in s.points.iter().chain(s.gear.iter()).chain(s.bonus.iter()) {
             self.u16(*v);
-        }
-        self.u8(s.deck.len() as u8);
-        for &c in &s.deck {
-            self.u8(c);
         }
         for (p, n) in s.belt {
             self.u8(p);
@@ -309,26 +305,14 @@ impl W {
         for b in [h.class, h.job, h.race, h.class_level] {
             self.u8(b);
         }
-        for v in h.stats {
-            self.u16(v);
+        for v in h.stats.iter().chain(h.bonus.iter()) {
+            self.u16(*v);
         }
         self.u32(h.health);
         self.u32(h.max_health);
         self.u32(h.class_xp);
-        for c in h.copies {
-            self.u8(c);
-        }
-        self.u8(h.offers.len() as u8);
-        for o in &h.offers {
-            for &c in o {
-                self.u8(c);
-            }
-        }
-        self.u16(h.owed);
-        self.u32(h.draws);
         self.u32(h.coin);
         self.u32(h.charge);
-        self.u32(h.attacks);
         for c in h.cooldowns {
             self.u32(c);
         }
@@ -350,8 +334,8 @@ impl W {
         self.u8(h.banked as u8);
         self.u32(h.active);
         self.u32(h.regen);
-        self.u32(h.lovers);
-        self.u32(h.lovers_carry);
+        self.u32(h.leech);
+        self.u32(h.leech_carry);
         self.u8(h.marked as u8);
         self.u32(h.last_struck);
         self.u16(h.input);
@@ -362,7 +346,6 @@ impl W {
         self.u16(h.idle);
         self.u32(h.tide_contrib);
         self.u32(h.boss_contrib);
-        self.u8(h.shrines);
         crate::grave::put(h, self);
     }
     fn realm(&mut self, s: &Realm) {
@@ -470,11 +453,10 @@ impl R<'_> {
         let (class, job, race, class_level, gear_level) = (self.u8()?, self.u8()?, self.u8()?, self.u8()?, self.u8()?);
         let mut points = [0u16; 6];
         let mut gear = [0u16; 6];
-        for v in points.iter_mut().chain(gear.iter_mut()) {
+        let mut bonus = [0u16; NBONUS];
+        for v in points.iter_mut().chain(gear.iter_mut()).chain(bonus.iter_mut()) {
             *v = self.u16()?;
         }
-        let n = self.u8()? as usize;
-        let deck = (0..n).map(|_| self.u8()).collect::<Option<Vec<u8>>>()?;
         let mut belt = [(0u8, 0u8); BELT];
         for s in belt.iter_mut() {
             *s = (self.u8()?, self.u8()?);
@@ -482,7 +464,7 @@ impl R<'_> {
         let look = self.u32()?;
         let class_xp = self.u64()?;
         let (picks, gather) = (self.u8()?, [self.u8()?, self.u8()?, self.u8()?]);
-        Some(Sheet { class, job, race, class_level, points, gear, gear_level, deck, belt, look, class_xp, picks, gather })
+        Some(Sheet { class, job, race, class_level, points, gear, bonus, gear_level, belt, look, class_xp, picks, gather })
     }
     fn hero(&mut self) -> Option<Hero> {
         if self.u8()? == 0 {
@@ -496,28 +478,14 @@ impl R<'_> {
         if h.class as usize >= CLASSES.len() || h.race as usize >= RACES.len() {
             return None;
         }
-        for v in h.stats.iter_mut() {
+        for v in h.stats.iter_mut().chain(h.bonus.iter_mut()) {
             *v = self.u16()?;
         }
         h.health = self.u32()?;
         h.max_health = self.u32()?;
         h.class_xp = self.u32()?;
-        for c in h.copies.iter_mut() {
-            *c = self.u8()?;
-        }
-        let n = self.u8()? as usize;
-        for _ in 0..n {
-            let mut o = [0u8; DRAW_MAX as usize];
-            for c in o.iter_mut() {
-                *c = self.u8()?;
-            }
-            h.offers.push(o);
-        }
-        h.owed = self.u16()?;
-        h.draws = self.u32()?;
         h.coin = self.u32()?;
         h.charge = self.u32()?;
-        h.attacks = self.u32()?;
         for c in h.cooldowns.iter_mut() {
             *c = self.u32()?;
         }
@@ -538,8 +506,8 @@ impl R<'_> {
         h.banked = self.u8()? != 0;
         h.active = self.u32()?;
         h.regen = self.u32()?;
-        h.lovers = self.u32()?;
-        h.lovers_carry = self.u32()?;
+        h.leech = self.u32()?;
+        h.leech_carry = self.u32()?;
         h.marked = self.u8()? != 0;
         h.last_struck = self.u32()?;
         h.input = self.u16()?;
@@ -552,7 +520,6 @@ impl R<'_> {
         h.idle = self.u16()?;
         h.tide_contrib = self.u32()?;
         h.boss_contrib = self.u32()?;
-        h.shrines = self.u8()?;
         crate::grave::get(&mut h, self)?;
         Some(h)
     }

@@ -1,4 +1,4 @@
-//! The tables against the contract (`docs/realm/rules.md`): every monster row, card name, class row and field row
+//! The tables against the contract (`docs/realm/rules.md`): every monster row, stat row, class row and field row
 //! is read from the contract's own tables, so a change to one side fails here. Plus the rules behind the rows
 //! that no other test reaches: level scaling, ELITES and CHAMPIONS, births only of the field's kinds.
 mod common;
@@ -76,13 +76,39 @@ fn every_monster_row_matches_the_contract() {
     }
 }
 
+/// The stat sheet's rows are the contract's two tables, word for word: the six attributes and the gems' bonuses.
 #[test]
-fn every_card_name_matches_the_contract() {
-    let rows = table(&contract(), "| # | Card |");
-    assert_eq!(rows.len(), NCARDS);
-    for r in rows {
-        let id: usize = r[0].parse().unwrap();
-        assert_eq!(CARDS[id].name, r[1]);
+fn every_stat_row_matches_the_contract() {
+    let doc = contract();
+    let rows = table(&doc, "| Attribute | What a point does |");
+    assert_eq!(rows.len(), ATTRIBUTES.len());
+    for (r, a) in rows.iter().zip(ATTRIBUTES.iter()) {
+        assert_eq!((r[0].as_str(), r[1].as_str()), (a.name, a.note));
+    }
+    let rows = table(&doc, "| Bonus | What it does |");
+    assert_eq!(rows.len(), NBONUS);
+    for (r, b) in rows.iter().zip(BONUSES.iter()) {
+        assert_eq!((r[0].as_str(), r[1].as_str()), (b.name, b.note));
+    }
+    assert_eq!(STAT_NAMES.to_vec(), ATTRIBUTES.iter().map(|a| a.name).collect::<Vec<_>>());
+}
+
+/// Every note quotes the number the rules use: a changed constant with a stale note fails here.
+#[test]
+fn every_stat_note_quotes_its_number() {
+    let quoted = |note: &str, n: u32| note.contains(&format!(" {n}%"));
+    assert!(quoted(ATTRIBUTES[MIGHT].note, MIGHT_PCT as u32));
+    assert!(quoted(ATTRIBUTES[FOCUS].note, FOCUS_PCT as u32));
+    assert!(quoted(ATTRIBUTES[SWIFT].note, SWIFT_PCT as u32) && quoted(ATTRIBUTES[SWIFT].note, SWIFT_CAP_PCT as u32));
+    assert!(quoted(ATTRIBUTES[VIGOR].note, VIGOR_PCT));
+    assert!(quoted(ATTRIBUTES[WARD].note, WARD_PCT as u32) && quoted(ATTRIBUTES[WARD].note, WARD_CAP_PCT as u32));
+    assert!(quoted(ATTRIBUTES[FORTUNE].note, FORTUNE_COIN_PCT) && quoted(ATTRIBUTES[FORTUNE].note, FORTUNE_LUCK as u32));
+    assert!(quoted(BONUSES[B_LEECH].note, LEECH_CAP_PCT));
+    for b in BONUSES.iter() {
+        // The cap is written as the player reads it: tenths as a whole percent.
+        let cap = if b.tenths { b.cap as u32 / 10 } else { b.cap as u32 };
+        assert!(b.note.ends_with(&format!("At most {cap}%.")), "{}: {}", b.name, b.note);
+        assert!(b.cap > 0 && (!b.tenths || b.cap % 10 == 0), "{}", b.name);
     }
 }
 

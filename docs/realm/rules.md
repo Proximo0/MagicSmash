@@ -48,8 +48,37 @@ field keeps what lasts one outing: health, drawn cards and the draw queue, the h
 banked, her gravestone (section 7), cooldowns, effects. `join` also takes that outing state, so a hero moved
 between two copies of a field (section 11) arrives as she left.
 
-**Six stats.** One point is: MIGHT +2% damage; FOCUS +1% attack speed; SWIFT +1% move speed (cap +40%); VIGOR +2%
-health; WARD 1% less damage taken (cap 60%); FORTUNE +3% coin and +1 luck (section 9).
+**Six attributes** (12 Dec 2026, Curtis: "different and clearer stats with descriptions of what each skill and stat
+does"). A hero spends her points on them and her gear's lines add to them. The names changed with that note: MIGHT,
+FOCUS, SWIFT, VIGOR, WARD and FORTUNE are now the six below (the code keeps the old words as index names). The stat
+sheet prints each row's sentence as it stands here, and `tests/tables.rs` holds both to it.
+
+| Attribute | What a point does |
+|---|---|
+| POWER | Each point adds 2% to all damage she deals. |
+| HASTE | Each point makes her weapon attack 1% faster. |
+| AGILITY | Each point makes her walk 1% faster, up to 40%. |
+| VITALITY | Each point adds 2% to her health. |
+| ARMOUR | Each point takes 1% off the damage she takes, up to 60%. |
+| LUCK | Each point adds 3% to coin from kills and 1% to her chance of an item drop. |
+
+**Bonuses.** The gems in her gear's sockets (section 9) add to the six attributes or to one of these, each a
+number of its own with a cap. A bonus is a whole percent, but LIFE STEAL and HEALTH REGEN, which are kept in tenths
+of a percent. In a field below her gear's level they count as her gear's lines do (the level ceiling, section 6).
+
+| Bonus | What it does |
+|---|---|
+| CRIT CHANCE | That share of her hits strike for double damage. At most 50%. |
+| LIFE STEAL | She heals that share of the damage she deals, at most 2% of her health a second. At most 5%. |
+| AREA | Her attacks and the ground her skills cover are that much larger. At most 100%. |
+| COOLDOWN | Her skills are ready that much sooner. At most 50%. |
+| ELITE DAMAGE | She deals that much more to ELITES, CHAMPIONS and bosses. At most 200%. |
+| THORNS | A monster that strikes her takes that share of its blow back. At most 300%. |
+| HEALTH REGEN | She regains that share of her health every second. At most 3%. |
+| XP GAIN | Kills pay her that much more class XP. At most 50%. |
+| GATHER SPEED | She works a vein, a seam or a herb patch that much faster. At most 75%. |
+| GATHER YIELD | A node gives her that much more embers or material. At most 200%. |
+| GATHER LUCK | A node's rare find (a vein's gem, a second draught) is that much likelier. At most 100%. |
 
 **Races.** HUMAN +1 to all six, +5% class XP. ELF SWIFT +4, FOCUS +3. DWARF VIGOR +4, WARD +3, pushed half as far.
 ORC MIGHT +5, VIGOR +2, +10% damage under 30% health.

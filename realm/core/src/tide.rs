@@ -356,7 +356,7 @@ impl Field {
 
     /// The fight phase's realm part, before the kills are settled: contribution from this tick's damage, the
     /// altars, and the boss's attacks.
-    pub(crate) fn realm_fight(&mut self, killed: &mut Vec<(u32, u16)>) {
+    pub(crate) fn realm_fight(&mut self) {
         if self.tide || self.realm.boss.is_some() || self.realm.vault.is_some() {
             for i in 0..self.dealt.len().min(self.heroes.len()) {
                 let d = self.dealt[i];
@@ -368,7 +368,7 @@ impl Field {
             self.altars_tick();
         }
         if self.realm.boss.is_some() {
-            self.boss_act(killed);
+            self.boss_act();
         }
     }
 
