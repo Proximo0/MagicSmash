@@ -16,6 +16,11 @@ const RUST_PARTS: Array = [
 	["unicode-ident", "(MIT OR Apache-2.0) AND Unicode-3.0", "https://github.com/dtolnay/unicode-ident"],
 	["venial", "MIT", "https://github.com/PoignardAzur/venial"],
 ]
+## The two sample libraries the soundtrack is played from (audio/music/LICENCES.md lists every track).
+const MUSIC_PARTS: Array = [
+	["VSCO 2 Community Edition, Versilian Studios (recorded by Sam Gossner and Simon Dalzell): violin, bass viol, cellos, violas", "CC0 1.0", "https://github.com/sgossner/VSCO-2-CE"],
+	["Versilian Community Sample Library, Versilian Studios: bowed and plucked psaltery, folk harp, harpsichords, recorders, organ, drums", "CC0 1.0", "https://github.com/sgossner/VCSL"],
+]
 ## The fonts and their licence files under res://ui/fonts/.
 const FONTS: Array = [
 	["JERSEY 10, 15, 20, 25", "OFL-Jersey10.txt"],
@@ -40,7 +45,12 @@ static func build_lines(width: float) -> Array:
 	var out: Array = []
 	var per: int = maxi(int(width / maxf(UiKit.text_width("abcdefghijklmnopqrstuvwxyz", BODY_SIZE) / 26.0, 1.0)), 20)
 	_head(out, "HORDE & HEARTH")
-	_body(out, "A game by Proximo0. Game design, code, pictures, music and sounds were made for this game, the music and sounds with our own chiptune tool.", per)
+	_body(out, "A game by Proximo0. Game design, code, pictures, music and sounds were made for this game. The sound effects come from our own sound tool; the music was written for the game and is played from recordings of real instruments.", per)
+	_gap(out)
+	_head(out, "THE INSTRUMENTS IN THE MUSIC")
+	for m in MUSIC_PARTS:
+		_body(out, "%s: %s, %s" % [m[0], m[1], m[2]], per)
+	_body(out, "Both libraries are given to the public domain (CC0 1.0), so no credit is owed; we thank the players and the people who recorded them all the same. The ground of THE TOWER's music is the first phrase of the Dies irae, a chant of the 13th century.", per)
 	_gap(out)
 	_head(out, "MADE WITH THE GODOT ENGINE")
 	var v: Dictionary = Engine.get_version_info()

@@ -1,74 +1,53 @@
-"""Shared pieces of the Horde & Hearth soundtrack (chipforge songs hh_*.py in this folder).
+"""Shared pieces of the Horde & Hearth soundtrack (the hh_*.py pieces in this folder, played by the consort).
 
-THE HEARTH MOTIF, the one theme every track uses. D minor with the Phrygian Eb and the harmonic C#:
-a rising 4th (the call to the hearth), the Eb that leans on it, and a fall back to the dominant.
-Written once here in eighth notes (unit=0.5), two bars each; the songs change its speed with `unit`.
-  title  the motif tolled by a bell at quarter speed          town   a flute plays it over a plucked harp
-  field  brass carries it over the marching bass              boss   the 4th bent to a tritone (BOSS_MOTIF),
-  death  it falls instead of rising, then the hearth answers         then the true motif breaks through
-Everything is synthesised by chipforge from these scripts: no samples.
+THE HEARTH MOTIF is the one theme the set keeps coming back to, in D: a rising fourth (the call to the hearth), the
+Phrygian E flat that leans on it, and a fall back to the dominant.  a4 d5 eb5 d5 | c5 bb4 a4
+  title  the violin sings it over the lament ground, the bowed harp answers
+  tower  the organ's two voices chase each other on it     edge   the violin tries it, far off, and breaks off
+  boss   the fourth bent to a tritone                       death  it falls instead of rising; the hearth answers
 """
-from chipforge import *  # noqa: F403
+import re
+import sys
+from fractions import Fraction
 
-MOTIF = "A4:2 D5:2 Eb5:3 D5:1 | C5:2 Bb4:2 A4:4"
-ANSWER = "A4:2 D5:2 F5:3 Eb5:1 | D5:2 C#5:2 D5:4"
-# The answer that stops on the dominant, for the bar before a loop point.
-ANSWER_OPEN = "A4:2 D5:2 F5:3 Eb5:1 | D5:2 Bb4:2 C#5:4"
-BOSS_MOTIF = "D5:2 Ab5:2 F5:3 Ab5:1 | G5:2 Eb5:2 D5:4"
-# Harmony under each of them, one string per bar ("Sym:beats", a bare symbol is the whole bar).
-MOTIF_H = ["Dm:2 Eb:2", "Cm:2 A:2"]
-ANSWER_H = ["Dm:2 Bb:2", "Gm:1 A:1 Dm:2"]
-ANSWER_OPEN_H = ["Dm:2 Bb:2", "Gm:2 A:2"]
-BOSS_H = ["Dm:2 Ddim:2", "Cm:2 D5:2"]
+from consort import Score  # noqa: F401  (the pieces import it from here)
 
 
-def lay_harmony(song, plan, first_bar=0, stretch=1):
-    """Declares the harmony map from `plan` (one string per bar) and returns it as rows
-    (beat, beats, symbol). `stretch` multiplies every length (2: each bar of the plan lasts two)."""
-    rows = []
-    for i, text in enumerate(plan):
-        at = 0
-        for tok in text.split():
-            sym, _, n = tok.partition(":")
-            beats = int(n) if n else 4
-            rows.append(((first_bar + i * stretch) * 4 + at * stretch, beats * stretch, sym))
-            at += beats
-        assert at == 4, (i, text)
-    for beat, beats, sym in rows:
-        bar, off = divmod(beat, 4)
-        song.chords(bar + off / 4.0, sym, per=beats / 4.0)
-    return rows
+def brise(low, a, b, c, unit=".5"):
+    """A broken chord in the lute style, up and back: low a b c b a, each `unit` beats."""
+    return " ".join("%s:%s" % (n, unit) for n in (low, a, b, c, b, a))
 
 
-def root(sym, octave=2):
-    """The chord's root (or slash bass) as a MIDI number in `octave`."""
-    pc, _, bass = parse_chord(sym)
-    return 12 * (octave + 1) + (pc if bass is None else bass)
+_NOTE_TOKEN = re.compile(r"^(\[[^\]]+\]|[a-g][#b]?\d|r)(?::([0-9./]+))?([~'_^!,]*)$")
 
 
-def pad_chords(track, rows, octave=3, vel=0.5):
-    for beat, beats, sym in rows:
-        for m in chord_tones(sym, octave):
-            track.note(beat, m, beats, vel)
+def droned(text, note):
+    """The drone string of a bowed harp: it sounds under the tune whenever the bow moves, so it takes the tune's
+    bowing (a slur is one bow) and none of its notes. Every note of `text` becomes `note`."""
+    out, dur, tied = [], Fraction(1), False
+    for tok in text.split():
+        m = _NOTE_TOKEN.match(tok)
+        if not m:
+            if tok not in ("|", "tr", "mo", "lm", "sl") and not tok.startswith("g:"):
+                out.append(tok)  # loudness marks and hairpins
+            continue
+        if m.group(2):
+            dur = Fraction(m.group(2)) if "/" in m.group(2) else Fraction(str(float(m.group(2))))
+        if m.group(1) == "r":
+            out.append(["r", dur])
+        elif tied:
+            out[-1][1] += dur
+        else:
+            out.append([note, dur])
+        tied = "~" in m.group(3) and m.group(1) != "r"
+    return " ".join(t if isinstance(t, str) else "%s:%d/%d" % (t[0], t[1].numerator, t[1].denominator) for t in out)
 
 
-def held_bass(track, rows, octave=2, vel=0.7):
-    for beat, beats, sym in rows:
-        track.note(beat, root(sym, octave), beats, vel)
-
-
-def march_bass(track, rows, step=0.5, octave=2, vel=0.8, jump=(2, 5, 7), tritone=()):
-    """A driving bass: the root every `step` beats, an octave up on the steps in `jump`,
-    the tritone on the steps in `tritone` (counted inside each bar)."""
-    for beat, beats, sym in rows:
-        r = root(sym, octave)
-        for k in range(int(round(beats / step))):
-            b = beat + k * step
-            in_bar = int(round((b % 4) / step))
-            m = r + 6 if in_bar in tritone else (r + 12 if in_bar in jump else r)
-            track.note(b, m, step * 0.85, vel * (1.0 if in_bar % 4 == 0 else 0.85))
-
-
-def render_main(song):
-    import sys
-    song.render(out_dir=sys.argv[1] if len(sys.argv) > 1 else "out")
+def main(score):
+    """Renders the piece to the folder given on the command line (default out/); --clashes lists semitone rubs."""
+    if "--clashes" in sys.argv:
+        for row in score.clashes():
+            print("bar %3d beat %.2f  %-22s %-22s %.2f beats" % row)
+        return
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    score.write(args[0] if args else "out")
