@@ -15,13 +15,18 @@ pub const fn word_of(byte0: u8, byte1: u8) -> u16 {
     realm_core::input(byte0, byte1)
 }
 
-/// The bits of the word a field reads: byte 0 and the three potion bits of byte 1.
+/// The bits of the word a field reads: byte 0, the three potion bits of byte 1, and an emote (bit 7 with its
+/// number in bits 0 to 2).
 pub const INPUT_BITS: u16 = 0x38FF;
 
-/// Clears the bits rules section 1 says are zero: byte 1 bits 0 to 2 (the card pick, until the deck left) and
-/// bits 6 and 7.
+/// Clears the bits rules section 1 says are zero: byte 1 bit 6, and bits 0 to 2 unless bit 7 says they name an
+/// emote (they were the card pick until the deck left).
 pub fn clean_input(w: u16) -> u16 {
-    w & INPUT_BITS
+    if w & realm_core::emote::IN_EMOTE != 0 {
+        w & (INPUT_BITS | realm_core::emote::IN_EMOTE | realm_core::IN_PICK)
+    } else {
+        w & INPUT_BITS
+    }
 }
 
 pub fn put_sheet(w: &mut Vec<u8>, s: &Sheet) {
@@ -210,8 +215,9 @@ mod tests {
         assert_eq!(w & realm_core::IN_DIR, 3);
         assert_ne!(w & realm_core::IN_SKILL2, 0);
         assert_eq!(clean_input(w), w);
-        assert_eq!(clean_input(0xC000 | 5), 5);
-        assert_eq!(clean_input(0x0700), 0, "the bits a card pick had are spare");
+        assert_eq!(clean_input(0x4000 | 5), 5);
+        assert_eq!(clean_input(0xC000 | 0x0700 | 5), 0x8000 | 0x0700 | 5, "an emote keeps its number");
+        assert_eq!(clean_input(0x0700), 0, "the bits a card pick had name nothing without an emote");
         assert_eq!(clean_input(0x3800), 0x3800, "the three potions");
     }
 }

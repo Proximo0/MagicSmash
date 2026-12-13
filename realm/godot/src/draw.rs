@@ -37,11 +37,12 @@ pub const PLY_DEAD: i32 = 8;
 #[cfg(test)]
 pub const PLY_ME: i32 = 16;
 
-/// The atlas frames: one per monster kind (the core's 45), and one per class (NOVICE and the five classes)
-/// by race. The field client builds the atlases from art files by name, with stand-ins for missing ones.
+/// The atlas frames: one per monster kind (the core's 45), and one per class (NOVICE and the classes a hero takes)
+/// by race, as many as the core's tables hold. The field client builds the atlases from art files by name, with
+/// stand-ins for missing ones.
 pub const MONSTER_FRAMES: usize = realm_core::KINDS.len();
-pub const HERO_CLASSES: usize = 6;
-pub const HERO_RACES: usize = 4;
+pub const HERO_CLASSES: usize = realm_core::CLASSES.len();
+pub const HERO_RACES: usize = realm_core::tables::RACES.len();
 
 fn monster_frame(kind: u8) -> usize {
     usize::from(kind).min(MONSTER_FRAMES - 1)
@@ -110,7 +111,6 @@ const CURSED: [f32; 4] = [0.65, 0.45, 0.85, 1.0];
 const STUNNED: [f32; 4] = [0.6, 0.75, 1.0, 1.0];
 const SLOWED: [f32; 4] = [0.55, 0.85, 0.95, 1.0];
 pub const CHAMP_SCALE: f32 = 1.6;
-const DEAD: [f32; 4] = [0.55, 0.55, 0.6, 0.45];
 /// Bob seeds run 1..=BOB_SEEDS so neighbours bob out of step.
 const BOB_SEEDS: usize = 31;
 /// Instance float 14 is `kind + STATE_STEP * state` and float 15 is `bob + BOB_STEP * age` (age in ticks since
@@ -122,6 +122,8 @@ pub const ST_WALK: usize = 0;
 pub const ST_ATK: usize = 1;
 pub const ST_HIT: usize = 2;
 pub const ST_DIE: usize = 3;
+/// Emote 1..8 is state `ST_EMOTE + emote - 1`; its age is the strip's frame (`realm_core::emote::frame`).
+pub const ST_EMOTE: usize = 4;
 /// Ticks a hit strip plays (FieldAnim.HIT_S 0.15 s at 20 a second), an attack strip 6 (ATK_S 0.3), a die strip
 /// (DIE_S 0.6): the shader spreads the strip's frames over them.
 pub const HIT_TICKS: u32 = 3;
@@ -253,6 +255,21 @@ fn rank_of(m: &realm_core::Monsters, i: usize) -> i32 {
     } else {
         0
     }
+}
+
+/// A hero's colour in the players' buffer: not a tint but her look for figures_hero.gdshader. The renderer keeps
+/// a colour as half floats, which hold eleven bits exactly, so the look's first 28 bits go ten, ten and eight to
+/// red, green and blue as n / 1024, blue's bits 8 and 9 say she is hurt or dead, and alpha is 1 - her worn armour
+/// tier (bits 28..30) / 8.
+pub const LOOK_HURT: u32 = 1 << 8;
+pub const LOOK_DEAD: u32 = 1 << 9;
+
+pub fn look_tint(look: u32, hurt: bool, dead: bool) -> [f32; 4] {
+    let l = look & ((1 << realm_core::looks::BITS) - 1);
+    let flags = if dead { LOOK_DEAD } else if hurt { LOOK_HURT } else { 0 };
+    // The armour tier she wears (bits 28..30) rides in alpha: 1 - tier / 8.
+    let worn = (l >> 28) & 7;
+    [(l & 1023) as f32 / 1024.0, (l >> 10 & 1023) as f32 / 1024.0, ((l >> 20 & 255) | flags) as f32 / 1024.0, 1.0 - worn as f32 / 8.0]
 }
 
 fn put(out: &mut Vec<f32>, x: i32, y: i32, sx: f32, sy: f32, tint: [f32; 4], back: (f32, f32), frame: usize, bob: usize) {
@@ -410,8 +427,9 @@ impl DrawState {
         out
     }
 
-    /// Every present player in `r` but `me`, deepest first: frame = class * 4 + race, flipped when facing
-    /// left, red when hurt, faded while dead.
+    /// Every present player in `r` but `me`, deepest first: frame = class * `HERO_RACES` + race, flipped when
+    /// facing left; the colour is her look with the hurt and dead flags (`look_tint`), which the hero shader
+    /// draws her by (red when hurt, faded while dead).
     pub fn players(&mut self, f: &Field, r: SubRect, me: Option<u16>) -> Vec<f32> {
         let ps = f.players();
         self.players.begin(ps.len());
@@ -426,10 +444,15 @@ impl DrawState {
         for &(_, id) in &self.order {
             let i = id as usize;
             let p = &ps[i];
-            let tint = if !p.alive() { DEAD } else if p.hurt { HURT } else { WHITE };
+            let tint = look_tint(realm_core::looks::shown(p.race, p.class, p.sheet.look), p.hurt, !p.alive());
             let back = self.players.back(i, p.x, p.y);
             let sx = if p.facing_left { -1.0 } else { 1.0 };
             let bob = if p.moving && p.alive() { 1 + i % BOB_SEEDS } else { 0 };
+            if p.emote != 0 && p.alive() {
+                let age = realm_core::emote::frame(p.emote, p.emote_age);
+                put_state(&mut out, p.x, p.y, sx, 1.0, tint, back, hero_frame(p.class, p.race), ST_EMOTE + usize::from(p.emote) - 1, 0, age);
+                continue;
+            }
             put(&mut out, p.x, p.y, sx, 1.0, tint, back, hero_frame(p.class, p.race), bob);
         }
         out
@@ -492,6 +515,21 @@ mod tests {
         assert_eq!(ps.len() / 6, 6);
         assert!(ps.chunks(6).zip(ps.chunks(6).skip(1)).all(|(a, b)| a[0] < b[0]));
         assert_eq!(ps.chunks(6).filter(|p| p[5] & PLY_ME != 0).map(|p| p[0]).collect::<Vec<_>>(), vec![2]);
+    }
+
+    #[test]
+    fn an_emoting_hero_is_drawn_in_her_emote_strip_at_its_frame() {
+        let mut f = busy_field();
+        let wave = realm_core::emote::ask(0, 1);
+        f.step(&[wave, 0, 0, 0, 0, 0]);
+        f.step(&[wave, 0, 0, 0, 0, 0]);
+        let mut d = DrawState::default();
+        let buf = d.players(&f, ALL, Some(5));
+        let first = &buf[..STRIDE];
+        assert_eq!(first[14] as usize / STATE_STEP, ST_EMOTE, "WAVE is the first emote strip");
+        assert_eq!(first[14] as usize % STATE_STEP, hero_frame(f.players()[0].class, f.players()[0].race));
+        assert_eq!(first[15] as u32 / BOB_STEP as u32, realm_core::emote::frame(1, f.players()[0].emote_age));
+        assert!(buf.chunks(STRIDE).skip(1).all(|c| (c[14] as usize) < STATE_STEP), "the others stand as ever");
     }
 
     #[test]
@@ -687,6 +725,43 @@ mod tests {
         let b = d.players(&f, ALL, Some(0));
         assert_eq!(b.len(), 5 * STRIDE);
         assert!(b.chunks(STRIDE).all(|c| (c[14] as usize) < HERO_FRAMES));
+    }
+
+    /// The look a figure's colour carries, read back as the hero shader reads it.
+    fn look_in(c: &[f32]) -> (u32, u32) {
+        let (r, g, b) = ((c[8] * 1024.0 + 0.5) as u32, (c[9] * 1024.0 + 0.5) as u32, (c[10] * 1024.0 + 0.5) as u32);
+        let worn = ((1.0 - c[11]) * 8.0 + 0.5) as u32;
+        (r | g << 10 | (b & 255) << 20 | worn << 28, b >> 8)
+    }
+
+    #[test]
+    fn a_heros_colour_is_her_look_for_the_hero_shader() {
+        use realm_core::looks::{default_look, varied, BITS, SET};
+        // Every look survives the half floats a colour is kept in: each part is n / 1024 with n under 1024.
+        for seed in 0..300 {
+            let look = realm_core::looks::with_worn(varied((seed % 5) as u8, (seed % 7) as u8, seed), (seed % 7) as u8);
+            for (hurt, dead, flags) in [(false, false, 0), (true, false, 1), (false, true, 2), (true, true, 2)] {
+                let t = look_tint(look, hurt, dead);
+                assert!(t[..3].iter().all(|&v| (0.0..1.0).contains(&v) && (v * 1024.0).fract() == 0.0), "{t:?}");
+                assert_eq!(look_in(&[[0.0; 8].as_slice(), t.as_slice()].concat()), (look & ((1 << BITS) - 1), flags));
+            }
+        }
+        // In the buffer: a hero who joined with a look of her own is drawn in it, one from before looks in her
+        // race and class's own.
+        let mut f = Field::new(9, Config { monsters: 0, threads: 1 });
+        join(&mut f, 0, 0, FIELD / 2, FIELD / 2);
+        let mine = varied(1, 2, 77);
+        let mut sheet = Sheet::bench(2, 1, 30);
+        sheet.look = mine;
+        f.join(&sheet, &Outing::new(), FIELD / 2 + 60 * SUB, FIELD / 2);
+        let mut old = Sheet::bench(3, 2, 30);
+        old.look = 0x0203;
+        f.join(&old, &Outing::new(), FIELD / 2 + 120 * SUB, FIELD / 2 + SUB);
+        let mut d = DrawState::default();
+        let b = d.players(&f, ALL, Some(0));
+        assert_eq!(b.len(), 2 * STRIDE);
+        assert_eq!(look_in(&b[..STRIDE]), (mine & !SET, 0));
+        assert_eq!(look_in(&b[STRIDE..]), (default_look(2, 3).pack() & !SET, 0));
     }
 
     /// The entry the shader draws an instance from: its frame without the state (draw.rs `put_state`).

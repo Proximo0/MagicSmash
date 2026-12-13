@@ -200,7 +200,14 @@ if [ -n "${DISPLAY:-}" ] || [ ${#runner[@]} -gt 0 ]; then
 		echo "${splat:-SPLAT_CHECK printed nothing}"
 		fail "floor stains"
 	fi
-	shots="zoom 1/2/4 $(grep -m1 -Eo 'monsters_drawn=[0-9]+' "$work/shots.log") gl_errors=0 stains=ok"
+	# The heroes' looks on this renderer (tests/looks_check.gd, read back): every race and class as the hero shader
+	# draws her, pixel for pixel what the bridge composes for the town and the lists.
+	looks=$(timeout 240 "${runner[@]}" "$GODOT" --path client --rendering-driver opengl3 -s res://tests/looks_check.gd 2>&1 | grep -m1 "^LOOKS_CHECK")
+	if [[ "$looks" != "LOOKS_CHECK ok"* ]]; then
+		echo "${looks:-LOOKS_CHECK printed nothing}"
+		fail "hero looks"
+	fi
+	shots="zoom 1/2/4 $(grep -m1 -Eo 'monsters_drawn=[0-9]+' "$work/shots.log") gl_errors=0 stains=ok looks=$(echo "$looks" | grep -Eo 'figures=[0-9]+' | cut -d= -f2)"
 fi
 
 # The relay reports every 10 s: its last line covers the whole test (to the server / to the clients).

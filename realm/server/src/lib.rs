@@ -148,7 +148,7 @@ impl<'a> Rd<'a> {
 /// HELLO: `0x01, u32 proto, u8 class, u8 race, u64 ticket, [u64 nonce, u64 mac]`. A field host that was given a
 /// gateway wants a ticket (from `FIELD_TICKET`) and proof of its key: the client's `nonce` and
 /// `mac = SipHash(key, "H", proto, ticket, nonce)`; it ignores class and race. A crowd-test server has no tickets and
-/// joins a bench hero of that class (0..4 is KNIGHT to PALADIN) and race.
+/// joins a bench hero of that class (0..5 is KNIGHT to HALBERDIER) and race.
 pub fn hello(proto: u32, class: u8, race: u8) -> Vec<u8> {
     hello_ticket(proto, class, race, 0, None)
 }

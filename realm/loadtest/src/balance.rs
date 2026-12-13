@@ -34,19 +34,26 @@ fn per_hour(p: &Played, ticks: u64) -> Rate {
     }
 }
 
-/// The probe at one level and seed: `[alone, party]` x the five classes (KNIGHT..PALADIN; NOVICEs below 10).
-pub fn probe(level: u8, seed: u64, ticks: u32) -> [[Rate; 5]; 2] {
-    let mut out = [[Rate::default(); 5]; 2];
+/// The classes a career plays (every class but the NOVICE): KNIGHT..HALBERDIER, in class order.
+pub const PLAYED: usize = CLASSES.len() - 1;
+
+/// The name of the class a played index `k` stands for.
+pub fn played_name(k: usize) -> &'static str {
+    CLASSES[k + 1].name
+}
+
+/// The probe at one level and seed: `[alone, party]` x the played classes (KNIGHT..HALBERDIER; NOVICEs below 10).
+pub fn probe(level: u8, seed: u64, ticks: u32) -> [[Rate; PLAYED]; 2] {
+    let mut out = [[Rate::default(); PLAYED]; 2];
     let (field, ring) = Career::place(level);
-    let classes = [KNIGHT, MAGE, ARCHER, PRIEST, PALADIN];
-    let hero = |k: usize| Career::at_level(k, classes[k], seed % 2 == 1, (k as u64 + seed) as u8 % 4, level, seed);
-    let sheets: Vec<_> = (0..5).map(|k| (hero(k).sheet(), 1u64, BANK_KILLS * 2 * (100 + 12 * (level as u32 - 1)) / 100)).collect();
-    let alone = Instance { field, seed: 7_000 + seed * 64 + level as u64, clock: probe_clock(field, seed), groups: (0..5).map(|k| Group { members: vec![k], ring_px: ring }).collect() };
-    let party = Instance { field, seed: 8_000 + seed * 64 + level as u64, clock: probe_clock(field, seed + 1), groups: vec![Group { members: (0..5).collect(), ring_px: ring }] };
+    let hero = |k: usize| Career::at_level(k, k as u8 + 1, seed % 2 == 1, ((k as u64 + seed) % RACES.len() as u64) as u8, level, seed);
+    let sheets: Vec<_> = (0..PLAYED).map(|k| (hero(k).sheet(), 1u64, BANK_KILLS * 2 * (100 + 12 * (level as u32 - 1)) / 100)).collect();
+    let alone = Instance { field, seed: 7_000 + seed * 64 + level as u64, clock: probe_clock(field, seed), groups: (0..PLAYED).map(|k| Group { members: vec![k], ring_px: ring }).collect() };
+    let party = Instance { field, seed: 8_000 + seed * 64 + level as u64, clock: probe_clock(field, seed + 1), groups: vec![Group { members: (0..PLAYED).collect(), ring_px: ring }] };
     let both = [alone, party];
     let res = par_map(&both, 2, |inst| run(inst, &sheets, ticks));
     for (m, played) in res.iter().enumerate() {
-        for k in 0..5 {
+        for k in 0..PLAYED {
             out[m][k] = per_hour(&played[k], ticks as u64);
         }
     }
@@ -61,16 +68,16 @@ fn probe_clock(field: u8, seed: u64) -> u64 {
 pub const PROBE_LEVELS: [u8; 13] = [1, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60];
 
 /// Probe rates per level (rows) for `seeds` seeds, summed and divided.
-pub fn probe_table(levels: &[u8], seeds: u64, ticks: u32) -> Vec<(u8, [[Rate; 5]; 2])> {
+pub fn probe_table(levels: &[u8], seeds: u64, ticks: u32) -> Vec<(u8, [[Rate; PLAYED]; 2])> {
     let jobs: Vec<(u8, u64)> = levels.iter().flat_map(|&l| (0..seeds).map(move |s| (l, s))).collect();
     let res = par_map(&jobs, (threads() / 2).max(1), |&(l, s)| probe(l, s, ticks));
     let mut out = Vec::new();
     for (i, &l) in levels.iter().enumerate() {
-        let mut sum = [[Rate::default(); 5]; 2];
+        let mut sum = [[Rate::default(); PLAYED]; 2];
         for s in 0..seeds as usize {
             let r = &res[i * seeds as usize + s];
             for m in 0..2 {
-                for k in 0..5 {
+                for k in 0..PLAYED {
                     let (a, b) = (&mut sum[m][k], &r[m][k]);
                     a.xp += b.xp / seeds;
                     a.kills += b.kills / seeds;
@@ -90,9 +97,9 @@ fn median(mut v: Vec<u64>) -> u64 {
     if v.is_empty() { 0 } else { v[v.len() / 2] }
 }
 
-pub fn print_probe(rows: &[(u8, [[Rate; 5]; 2])]) {
-    let names = ["KNIGHT", "MAGE", "ARCHER", "PRIEST", "PALADIN"];
-    for (m, mode) in ["alone", "party of five"].iter().enumerate() {
+pub fn print_probe(rows: &[(u8, [[Rate; PLAYED]; 2])]) {
+    let names: [&str; PLAYED] = std::array::from_fn(played_name);
+    for (m, mode) in ["alone", "a party of every class"].iter().enumerate() {
         println!("class XP an hour, {mode} (kills an hour; downs and falls summed over seeds)");
         println!("{:>5} {:>8} | {}", "level", "median", names.map(|n| format!("{n:>22}")).join(""));
         for (l, r) in rows {
@@ -168,7 +175,7 @@ pub fn hours_from(table: &[u32], rows: &[(u8, u64)]) -> [f64; 61] {
 
 /// The career rate of a level: the harmonic mean of the median class alone and in a party (half of the careers
 /// play alone, half in parties, so this is the rate at which the median career's time passes).
-pub fn career_rate(r: &[[Rate; 5]; 2]) -> u64 {
+pub fn career_rate(r: &[[Rate; PLAYED]; 2]) -> u64 {
     let s = median(r[0].iter().map(|x| x.xp).collect()).max(1);
     let p = median(r[1].iter().map(|x| x.xp).collect()).max(1);
     2 * s * p / (s + p)
@@ -216,9 +223,9 @@ pub const CURVE: [(usize, f64); 4] = [(10, 25.0 / 60.0), (20, 4.0), (40, 25.0), 
 /// No class more than this far behind the median at any band (percent).
 pub const BEHIND_MAX_PCT: i64 = 15;
 
-/// Per class (KNIGHT..PALADIN) the median hours to each level 1..60.
+/// Per class (KNIGHT..HALBERDIER) the median hours to each level 1..60.
 pub fn class_hours(all: &[Career]) -> Vec<[Option<f64>; 61]> {
-    (1..6u8)
+    (1..CLASSES.len() as u8)
         .map(|class| {
             let mine: Vec<&Career> = all.iter().filter(|c| c.class == class).collect();
             let mut row = [None; 61];
@@ -240,7 +247,7 @@ pub fn class_hours(all: &[Career]) -> Vec<[Option<f64>; 61]> {
 /// Per class and band, class XP an hour (from the bands' own books), and the worst gap behind the median.
 pub fn band_rates(all: &[Career]) -> (Vec<[u64; BANDS]>, [u64; BANDS], i64) {
     let mut rates = Vec::new();
-    for class in 1..6u8 {
+    for class in 1..CLASSES.len() as u8 {
         let mut row = [0u64; BANDS];
         for b in 0..BANDS {
             let (xp, t) = all.iter().filter(|c| c.class == class).fold((0u64, 0u64), |a, c| (a.0 + c.bands[b].xp, a.1 + c.bands[b].ticks));
@@ -263,7 +270,7 @@ pub fn band_rates(all: &[Career]) -> (Vec<[u64; BANDS]>, [u64; BANDS], i64) {
 }
 
 pub fn print_careers(all: &[Career]) {
-    let names = ["KNIGHT", "MAGE", "ARCHER", "PRIEST", "PALADIN"];
+    let names: [&str; PLAYED] = std::array::from_fn(played_name);
     let hours = class_hours(all);
     println!("median hours to a class level (credited field time), {} careers", all.len());
     print!("{:>8}", "level");
@@ -377,7 +384,7 @@ pub fn print_book(all: &[Career]) {
 pub const FORCED_SINK_MIN_PCT: u64 = 40;
 /// Bounds on the jobs gate's own-contribution gaps (percent, by class, NOVICE unused) the short test (1 seed, 50
 /// heroes, 1,200 ticks) holds the pairs to: the full gate's gaps (balance.md) with room for the short run's noise.
-pub const JOB_GAP_REPORTED_PCT: [u64; 6] = [0, 75, 40, 80, 90, 45];
+pub const JOB_GAP_REPORTED_PCT: [u64; CLASSES.len()] = [0, 75, 50, 90, 90, 60, 85];
 
 pub fn party_gate(seeds: u64, ticks: u32, fields: &[u8]) -> Vec<(u8, u32)> {
     let jobs: Vec<(u8, u64)> = fields.iter().flat_map(|&f| (0..seeds).map(move |s| (f, s))).collect();
@@ -396,7 +403,7 @@ pub fn jobs_gate(seeds: u64, heroes: u32, level: u8, ticks: u32) -> Vec<(u8, u64
         }
     }
     let mean = |j: usize| sum[j].1.checked_div(sum[j].0 as u64).unwrap_or(0);
-    (1..6u8)
+    (1..CLASSES.len() as u8)
         .map(|c| {
             let (a, b) = (mean(CLASSES[c as usize].jobs[0] as usize), mean(CLASSES[c as usize].jobs[1] as usize));
             (c, a, b, (a.max(b) - a.min(b)) * 100 / a.max(b).max(1))
@@ -415,9 +422,9 @@ pub fn crowd_value(seed: u64, heroes: u32, level: u8, ticks: u32, class: u8, sec
     f.set_clock(realm_core::tide_start(field, 0) - 2);
     let mut bots = Vec::new();
     for i in 0..heroes {
-        let c = 1 + (i % 5) as u8;
-        let job2 = if c == class { second } else { (i / 5) % 2 == 1 };
-        let mut sheet = Sheet::bench(c, (i % 4) as u8, level);
+        let c = 1 + (i % PLAYED as u32) as u8;
+        let job2 = if c == class { second } else { (i / PLAYED as u32) % 2 == 1 };
+        let mut sheet = Sheet::bench(c, (i % RACES.len() as u32) as u8, level);
         if level >= JOB_LEVEL {
             sheet.job = CLASSES[c as usize].jobs[job2 as usize];
         }
@@ -508,7 +515,7 @@ pub fn main() {
             // Both measures of the jobs gate: each job's own contribution, and the crowd's XP with the class on it.
             let (seeds, heroes, level, ticks) = (arg(3, 2), arg(4, 100) as u32, arg(5, 50) as u8, arg(6, 3_000) as u32);
             let own = jobs_gate(seeds, heroes, level, ticks);
-            let runs: Vec<(u8, bool, u64)> = (1..6u8).flat_map(|c| [false, true].into_iter().flat_map(move |j| (0..seeds).map(move |s| (c, j, s)))).collect();
+            let runs: Vec<(u8, bool, u64)> = (1..CLASSES.len() as u8).flat_map(|c| [false, true].into_iter().flat_map(move |j| (0..seeds).map(move |s| (c, j, s)))).collect();
             let vals = par_map(&runs, threads(), |&(c, j, s)| crowd_value(s, heroes, level, ticks, c, j));
             for (k, (c, a, b, gap)) in own.iter().enumerate() {
                 let n = seeds as usize;

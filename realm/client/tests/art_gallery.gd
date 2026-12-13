@@ -1,6 +1,7 @@
 extends SceneTree
 ## Every picture in realm/client/art at game size over each field's ground colour, with a 56 px ruler, saved as a PNG.
-## A walk strip is drawn as its first frame at its scale (FieldArt.walk_params: 0.5, 2 texture px per world px, unless its .json says otherwise), a still at 1:1; the
+## A walk strip is drawn as its first frame at its scale (FieldArt.walk_params: 0.5, 2 texture px per world px, unless its .json says otherwise), a still at 1:1; a
+## hero's strips (index pictures, HeroLooks) composed in her race and class's own look, the first frame at her scale; the
 ## whole sheet is then magnified x3 so a world pixel is 3 on the PNG. One row per picture, one column per field
 ## (FieldArt.FIELD_COLOURS), the file name on the left. Pure Image work: needs no display. Prints
 ## ART_GALLERY ok sprites=<n> out=<path> and exits 1 when a picture cannot be read.
@@ -11,6 +12,19 @@ const RULER: int = 56
 const PAD: int = 4
 const LABEL_W: int = 150
 const MAX_CELL: int = 128
+
+
+## [class, race, strip] when `file` is one of a hero's strips (hero_<race>_<class>[_<strip>].png), else [].
+func _hero_of(file: String) -> Array:
+	var bits: PackedStringArray = file.trim_suffix(".png").split("_")
+	if bits.size() < 3 or bits.size() > 4 or bits[0] != "hero":
+		return []
+	var race: int = FieldArt.RACES.find(bits[1])
+	var cls: int = FieldArt.CLASSES.find(bits[2])
+	var strip: String = bits[3] if bits.size() > 3 else HeroLooks.IDLE
+	if race < 0 or cls < 0 or HeroLooks.raw(cls, race, strip).is_empty():
+		return []
+	return [cls, race, strip]
 
 
 func _initialize() -> void:
@@ -26,14 +40,32 @@ func _initialize() -> void:
 	var sprites: Array[Image] = []
 	var cell: Vector2i = Vector2i(RULER, 16)
 	var bad: int = 0
-	for f in names:
+	for f in names.duplicate():
 		var img: Image = Image.load_from_file(ProjectSettings.globalize_path("res://art/" + f))
 		if img == null or img.is_empty():
 			print("ART_GALLERY unreadable ", f)
 			bad += 1
 			continue
 		img.convert(Image.FORMAT_RGBA8)
-		if f.ends_with("_walk.png"):
+		var hero: Array = _hero_of(f)
+		if not hero.is_empty():
+			# A hero's file is an index picture (HeroLooks): drawn as she is in the game, composed in her own look,
+			# her first frame at her scale.
+			var tex: ImageTexture = HeroLooks.bake(int(hero[0]), int(hero[1]), String(hero[2]), 0)
+			if tex == null:
+				print("ART_GALLERY cannot compose ", f)
+				bad += 1
+				continue
+			var whole: Image = tex.get_image()
+			var fw: int = whole.get_width() / int(HeroLooks.raw(int(hero[0]), int(hero[1]), String(hero[2]))["frames"])
+			var hs: float = float(HeroLooks.side(int(hero[0]), int(hero[1])).get("scale", FieldArt.WALK_SCALE))
+			img = whole.get_region(Rect2i(0, 0, fw, whole.get_height()))
+			img.resize(maxi(1, roundi(fw * hs)), maxi(1, roundi(img.get_height() * hs)), Image.INTERPOLATE_NEAREST)
+		elif f.begins_with("hero_"):
+			# The heroes' parts (head tiles, cloak tiles, the palette) are not pictures of anything by themselves.
+			names.erase(f)
+			continue
+		elif f.ends_with("_walk.png"):
 			var p: Dictionary = FieldArt.walk_params(f.trim_suffix("_walk.png"), "res://art", img.get_width())
 			var w: int = img.get_width() / int(p["anim"])
 			var sc: float = float(p["scale"])

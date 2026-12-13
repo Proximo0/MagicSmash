@@ -25,6 +25,43 @@ body centre, bottom edge 1 px under the feet, no resampling) and writes `<key>_w
 `enemy_<name>_<action>.png` (walk = any `walking_*`, death = any `death_*`, attack = the remaining action). Keys in
 `art/locked.txt` are skipped. Godot makes the `.import` files the first time the editor opens the folder.
 
+## Looks: heroes as bodies, heads and cloaks (`build_looks.sh`)
+
+Since 13 Dec 2026 a hero is not one sprite set but parts the game puts together by her look (Curtis: "no marks, you
+differentiate between classes/races of the same type with cosmetics"; `docs/realm/client.md`, "Heroes in their
+looks"). The heroes' files in `realm/client/art` are made by this route only; `import_sprites.py heroes` is the old one.
+
+1. `build_looks.sh bodies <bodies dir> <KayKit gltf dir> <raw root> [race ...]`: every race x class of
+   `looks_classes.txt` (kit, pack, actions) through `build_hero.py` with `PARTS=body`: the outfit and the weapons
+   with the head cut off and capped and no cloak, three passes a frame (colour, material ids, and which body pixels
+   the head hides), and `anchors.json`: where the head and the chest are in every frame and how each is turned.
+   About 50 s a hero on two cores.
+1b. `build_looks.sh emotes ...` (13 Dec 2026): the town's eight emotes (`EMOTE_ACTS`: wave, bow, cheer, dance, laugh,
+   kneel, salute, weep) for every race x class into `emote_<race>_<class>`, bodies as in 1; `build_hero.py`'s
+   `EMOTES` bends bones and aims limbs frame by frame over the pack's Idle, Cheer, Jump and Sit clips. Their frame
+   counts are the core's (`realm_core::emote::EMOTES`). Run `tiles` after it: the emotes turn heads the walk never did.
+2. `build_looks.sh tiles ...`: `looks_post.py buckets` groups every frame's head turn and chest turn into a few
+   buckets (13 and 15 degrees apart; `buckets.json` only ever grows), then `PARTS=heads` renders, per race, the bare
+   head in each bucket with each hair, each face (`look_parts.py`) and each class's headgear as its own picture, and
+   `PARTS=cloaks` each cloak in each chest bucket.
+3. `build_looks.sh import <raw root> realm/client/art`: `looks_post.py import` shrinks 4x4 as `post.py` does but to
+   index pictures (red a palette row, green a tone, blue a seam bit and a head-goes-over bit), crops every strip to
+   its own box, writes `hero_<race>_<class>_<strip>.png`, the still, `_walk.json` (with `look`: six ints a frame),
+   `hero_<race>_parts.png`, `hero_<race>_cloaks.png`, `hero_palette.png` and `hero_looks.json`.
+
+- **Colours** live in `looks_palette.py` (skins by race, hair colours, dyes) and `hero_palette.json` (the fixed
+  materials' rows, kept so a row never moves once the game has it). A kit's `dye=dict(a=[...], b=[...])` names the
+  materials that take the player's first and second colour; skin and hair materials are found by name.
+- **A new hair, face or cloak**: a prim in `look_parts.py`, its name in the list there and one more in the core's
+  table (`realm/core/src/looks.rs` `HAIRS`, `FACES`, `CLOAKS`), then remove the `heads_*` (or `cloaks_*`) folders
+  and run `tiles` and `import`. A new dye or hair colour is a row in `looks_palette.py` and the core's count.
+- **A new class or race**: a kit in `build_hero.py` and a line in `looks_classes.txt` (a body `<race>.glb` for a
+  race), `bodies` for the new folders, then `tiles` (after removing the tile folders if `buckets.json` grew) and
+  `import`. `GEAR_HIDES` in the core says whether its headgear hides the hair (1), the face (2) or both.
+- Read the pictures back after importing: `looks_post.py sheet realm/client/art <out.png> human:knight:all
+  orc:mage:atk:hair=3,face=2,cloak=1` composes the named heroes' strips as the game does. Count arms, hands, legs
+  and feet, and check that no head floats.
+
 ## Monsters (monsters.txt)
 
 `build_monsters.sh <human body glb> <KayKit Characters/gltf dir> <out dir> <name> [name ...]` renders the named rows

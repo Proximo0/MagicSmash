@@ -577,3 +577,35 @@ or without the three rules and at +60% health too; with the deck 3 of 10 came th
 party and none was changed, but it is the one place a bottom-level party does worse than on main, and it wants
 its own look (what meets a party in the wood's middle ring in its first minute) rather than more health. The
 XP-an-hour fits of the sections above were measured with the deck and have not been run again.
+
+## Looks (13 Dec 2026, Curtis: "no marks, you differentiate between classes/races of the same type with cosmetics")
+
+- **The look** (`core/src/looks.rs`): `Sheet.look` is one u32 with bit 31 set (`SET`): hair 3 bits (8, 0
+  shaven), hair colour 4 (12), skin 3 (6 a race), face 3 (7, 0 bare), bare head 1 (her class's headgear left
+  off), cloak 2 (4, 0 none), cloak colour 4 (16 dyes), first colour 4, second colour 4 (`Look::pack`,
+  `unpack`, `valid`). It changes nothing in a fight: no rule reads it, and it was already part of the sheet on
+  the wire and in the save, so `STATE_VERSION` did not move.
+- **The armour she wears** (13 Dec 2026): bits 28..30 are `worn`, 0 none or 1..6 the tier of her BODY item + 1
+  (PILGRIM'S, HANGED, BOG, HERMIT'S, GILDED, ASHEN; an item's base is slot x 100 + tier x 10 + variant). It is not a
+  choice: the gateway strips it at creation and sets it from what she wears whenever it sends her look (the field
+  sheet, the town's members, the hero list: `gateway/src/sheet.rs` `worn_look`). Her metal (a fixed material that is
+  metallic, or the pack's knight texture) is drawn from the tier's copy of the fixed rows (`ROW_WORN` +
+  (tier - 1) x `FIXED_ROWS`, palette rows 256..543, `tools/char3d/looks_palette.py` `WORN`: rust, blackened iron,
+  bog-green, slate, gold, ash); her colours, skin and hair stay hers. The figures carry it in the colour's alpha.
+- **The HALFLING and the HALBERDIER** (13 Dec 2026): race 4 (LUCK +4, AGILITY +3; barefoot, small) and class 6
+  (rules 3: 336 health +34 a level after the fifth more of "Staying alive with no deck"; a long narrow HALBERD that shoves and slows, REAP and HARVEST drag the horde in, jobs SENTINEL and
+  HEADSMAN), each through `tools/char3d` like the rest (a kettle hat, a padded jack, a halberd taller than she is).
+- **A value without `SET`** (0, a hero made before looks, a bot's old palette number) is drawn as her race and
+  class's own look (`default_look`: `RACE_LOOKS` gives hair, hair colour and face, `CLASS_LOOKS` the two
+  colours and the cloak), which is the figure the sprites showed before. `shown(race, class, look)` is the look
+  every client draws.
+- **Server-side**: the gateway keeps a new hero's look only as `checked(race, class, look)` returns it (every
+  field inside its table; anything else is refused with "that look is not one a hero can wear"). The field host
+  never reads it. Bots are dressed by `varied(race, class, seed)` so a crowd of them is not 24 figures repeated.
+- **Store** (schema 12): `heroes.look` keeps the u32; the step from schema 11 sets every older value (a palette and
+  mark number under 2^31) to 0, the race and class's own look. `Cmd::CreateHero` takes any race under 8 and any
+  class under 16 (the gateway decides which exist).
+- **Wire** (`STATE_VERSION` 17, after the vale's 16): the HALBERDIER's STAND FAST is effect 18, after the two bound
+  runes (16 and 17), so every hero's effect list is one longer.
+- **No marks**: the rings under elites, champions and your own hero are gone (`client.md`, "Heroes in their
+  looks"); nothing in the core changed for that, they were drawn from the tint.

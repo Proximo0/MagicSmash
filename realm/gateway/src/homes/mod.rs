@@ -412,7 +412,8 @@ impl Homes {
         }
         let (cap, overflow) = rules(kind).ok_or_else(|| bad("no such place"))?;
         let (old_room, old_me, _) = s.town.ok_or_else(|| bad("not in a town"))?;
-        let info = Member { id: 0, name: h.name.clone(), class: h.class, race: h.race, level: h.progress.class_level, look: h.look };
+        let look = crate::sheet::seen_look(&*gw.store, &h).map_err(serr)?;
+        let info = Member { id: 0, name: h.name.clone(), class: h.class, race: h.race, level: h.progress.class_level, look };
         let Some((room, me, members)) = gw.towns.enter_at(key(kind, arg), cap, overflow, info, s.out.clone()) else {
             return Err(fail(code::FULL, "that place is full"));
         };

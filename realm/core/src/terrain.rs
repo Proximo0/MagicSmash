@@ -142,6 +142,22 @@ impl Terrain {
         (bx, by, false)
     }
 
+    /// How far a monster dragged from a toward b gets: the last point before a wall or a quiet zone (sampled every
+    /// half cell), or b.
+    pub fn drag_end(&self, ax: i32, ay: i32, bx: i32, by: i32) -> (i32, i32) {
+        let half = 1 << (CELL_SHIFT - 1);
+        let n = (crate::util::isqrt(crate::util::d2(ax, ay, bx, by)) / half as i64).max(1);
+        let mut at = (ax, ay);
+        for s in 1..=n {
+            let p = (ax + ((bx - ax) as i64 * s / n) as i32, ay + ((by - ay) as i64 * s / n) as i32);
+            if self.blocked(p.0, p.1) {
+                break;
+            }
+            at = p;
+        }
+        at
+    }
+
     /// The nearest open cell centre to a point (sub units), searching rings outward.
     pub fn nearest_open(&self, x: i32, y: i32) -> (i32, i32) {
         let x = x.clamp(0, FIELD - 1);

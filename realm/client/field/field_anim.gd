@@ -9,6 +9,8 @@ const WALK: int = 1
 const ATTACK: int = 2
 const HIT: int = 3
 const DIE: int = 4
+## An emote (RealmLayer draws its strip; the core says the frame).
+const EMOTE: int = 5
 
 const ATK_FRAMES: int = 3
 const DIE_FRAMES: int = 3

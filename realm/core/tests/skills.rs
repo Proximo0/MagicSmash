@@ -205,7 +205,7 @@ fn a_novice_whirls_at_level_1_and_a_class_strikes_with_its_first_skill() {
     hold(&mut f, &[IN_SKILL1]);
     assert!(hp(&f, m) < before, "WHIRL hits within 90 px");
     assert_eq!(f.heroes()[id as usize].cooldowns[0], SKILLS[S_WHIRL as usize].cooldown);
-    for class in [KNIGHT, MAGE, ARCHER, PRIEST, PALADIN] {
+    for class in [KNIGHT, MAGE, ARCHER, PRIEST, PALADIN, HALBERDIER] {
         let s = &SKILLS[CLASSES[class as usize].skill1 as usize];
         assert_eq!(s.level, SKILL1_LEVEL, "{}", s.name);
         assert!(!matches!(s.act, Act::HealSelf { .. } | Act::SelfEffect { .. } | Act::GroupEffect { .. } | Act::GroupHeal { .. }), "{} does damage", s.name);
@@ -695,7 +695,7 @@ fn damage_is_weapon_x_power_x_class_level_x_effects() {
 #[test]
 fn every_second_choice_is_cast_from_its_slot_and_the_first_slots_all_strike() {
     // Job K1: with both picks a class casts its `alt1` and `alt2`; each first-slot choice does damage around her.
-    for class in [KNIGHT, MAGE, ARCHER, PRIEST, PALADIN] {
+    for class in [KNIGHT, MAGE, ARCHER, PRIEST, PALADIN, HALBERDIER] {
         let row = &CLASSES[class as usize];
         let mut f = quiet(2);
         let (x, y) = spot(&f, 30);
@@ -716,4 +716,150 @@ fn every_second_choice_is_cast_from_its_slot_and_the_first_slots_all_strike() {
         let h = &f.heroes()[id as usize];
         assert!(h.cooldowns[0] > 0 && h.cooldowns[1] > 0, "{name} and {}: both cast", SKILLS[row.alt2 as usize].name);
     }
+}
+
+// ---- the halberdier (13 Dec 2026)
+
+#[test]
+fn the_halberd_reaches_far_in_a_narrow_cone_shoves_and_slows() {
+    let (mut f, id, x, y) = arena(2, HALBERDIER, 10);
+    // She aims at the nearest: the one 90 px down her line; the other stands 104 px off, 40 degrees to the side.
+    let far = stunned(&mut f, DROWNED_K, 60, x + px(90), y);
+    let wide = stunned(&mut f, DROWNED_K, 60, x + px(80), y + px(67));
+    let (b_far, b_wide) = (hp(&f, far), hp(&f, wide));
+    let far_x = f.monsters().x[far as usize];
+    fire(&mut f, &[]);
+    assert_eq!(b_far - hp(&f, far), expect(&f, id, 34), "HALBERD: 34 at 90 px, past a CLEAVE's 72");
+    assert_eq!(hp(&f, wide), b_wide, "a 50 degree cone misses what stands 40 degrees off its line");
+    let m = f.monsters();
+    assert!((px(19)..=px(20)).contains(&(m.x[far as usize] - far_x)), "pushed back 20 px ({})", (m.x[far as usize] - far_x) / SUB);
+    assert!(m.slow[far as usize] > 0 && m.slow[far as usize] <= secs(1) as u8, "and slowed a second ({})", m.slow[far as usize]);
+    // No other class's weapon slows.
+    for class in [NOVICE, KNIGHT, MAGE, ARCHER, PRIEST, PALADIN] {
+        assert_eq!(CLASSES[class as usize].weapon.slow, 0, "{}", CLASSES[class as usize].name);
+    }
+}
+
+#[test]
+fn reap_and_harvest_drag_the_horde_to_her_and_never_a_brute() {
+    let (mut f, _, x, y) = arena(2, HALBERDIER, 10);
+    let near = stunned(&mut f, DROWNED_K, 60, x + px(100), y);
+    let side = stunned(&mut f, DROWNED_K, 60, x, y - px(120));
+    let out = stunned(&mut f, DROWNED_K, 60, x + px(150), y);
+    let brute = (0..KINDS.len() as u8).find(|&k| KINDS[k as usize].beh & BRUTE != 0).expect("a brute kind");
+    let big = stunned(&mut f, brute, 60, x - px(100), y);
+    let before = [hp(&f, near), hp(&f, side), hp(&f, out), hp(&f, big)];
+    hold(&mut f, &[IN_SKILL1]);
+    let m = f.monsters();
+    let d = |i: u32| isqrt_px(m.x[i as usize] - x, m.y[i as usize] - y);
+    assert!((38..=42).contains(&d(near)), "REAP drags it 60 px nearer: 100 to {}", d(near));
+    assert!((58..=62).contains(&d(side)), "from every side: 120 to {}", d(side));
+    assert_eq!(d(out), 150, "what stands outside its 130 px is left alone");
+    assert_eq!(d(big), 100, "a brute is not dragged");
+    assert!(hp(&f, near) < before[0] && hp(&f, side) < before[1] && hp(&f, big) < before[3] && hp(&f, out) == before[2], "and everything in it is cut");
+    // HARVEST (the SENTINEL's): from 240 px to 20 px short of her, stunned.
+    // (On ground with no quiet zone near: a monster is never dragged into one.)
+    let mut g = quiet(3);
+    let (gx, gy) = [30, 24, 18].into_iter().find_map(|cells| try_spot(&g, cells)).expect("open ground");
+    let hid = add(&mut g, &bare(HALBERDIER, 40), gx, gy);
+    warm(&mut g);
+    assert_eq!(g.heroes()[hid as usize].skill(2), Some(U_HARVEST));
+    let far = mon(&mut g, DROWNED_K, 60, gx + px(240), gy);
+    g.monsters_mut().hp[far as usize] = 1_000_000; // HARVEST at class level 40 would kill it where it stands
+    hold(&mut g, &[IN_ULT]);
+    let m = g.monsters();
+    let left = isqrt_px(m.x[far as usize] - gx, m.y[far as usize] - gy);
+    assert!((38..=42).contains(&left), "HARVEST drags 200 px: 240 to {left}");
+    assert!(m.stun[far as usize] > 0, "and stuns");
+    let close = mon(&mut g, DROWNED_K, 60, gx + px(60), gy);
+    g.monsters_mut().hp[close as usize] = 1_000_000;
+    g.hero_mut(hid).cooldowns[2] = 0;
+    hold(&mut g, &[IN_ULT]);
+    let m = g.monsters();
+    let left = isqrt_px(m.x[close as usize] - gx, m.y[close as usize] - gy);
+    assert!((PULL_STOP_PX - 2..=PULL_STOP_PX + 2).contains(&left), "nothing is dragged onto her spot: it stops {left} px short");
+    // Dragged toward a hero who stands on quiet ground, a monster stops at its border.
+    let mut q = quiet(3);
+    let z = q.terrain().quiet[0];
+    let (hx, hy) = (z.x + ((z.r - 1) << CELL_SHIFT), z.y);
+    let (ox, oy) = q.terrain().nearest_open(z.x + ((z.r + 3) << CELL_SHIFT), z.y);
+    assert!(q.terrain().quiet(hx, hy) && !q.terrain().quiet(ox, oy), "zone of {} cells", z.r);
+    add(&mut q, &bare(HALBERDIER, 40), hx, hy);
+    warm(&mut q);
+    let m = stunned(&mut q, DROWNED_K, 60, ox, oy);
+    q.monsters_mut().hp[m as usize] = 1_000_000;
+    hold(&mut q, &[IN_ULT]);
+    let (mx, my) = (q.monsters().x[m as usize], q.monsters().y[m as usize]);
+    assert!(!q.terrain().quiet(mx, my), "a monster is never dragged onto quiet ground");
+    assert!(dist(mx, my, hx, hy) + (px(16) as i64) < dist(ox, oy, hx, hy), "it is dragged as far as the border");
+}
+
+fn isqrt_px(dx: i32, dy: i32) -> i32 {
+    (((dx as i64 * dx as i64 + dy as i64 * dy as i64) as f64).sqrt() / SUB as f64).round() as i32
+}
+
+#[test]
+fn stakes_slow_and_cut_and_stand_fast_shields_the_line() {
+    let (mut f, id, x, y) = arena(2, HALBERDIER, 15);
+    let m = stunned(&mut f, DROWNED_K, 60, x + px(80), y);
+    let out = stunned(&mut f, DROWNED_K, 60, x + px(140), y);
+    let before = (hp(&f, m), hp(&f, out));
+    hold(&mut f, &[IN_SKILL2]);
+    for _ in 0..ZONE_EVERY * 2 {
+        hold(&mut f, &[]);
+    }
+    assert!(hp(&f, m) < before.0 && f.monsters().slow[m as usize] > 0, "STAKES cut and slow what stands in their 110 px");
+    assert!(hp(&f, out) == before.1 && f.monsters().slow[out as usize] == 0, "and nothing outside");
+    assert_eq!(f.heroes()[id as usize].cooldowns[1] > 0, true);
+    // The second choice: STAND FAST, a quarter less for her and the ally beside her, not for one far off.
+    let mut g = quiet(2);
+    let (gx, gy) = spot(&g, 30);
+    let mut s = bare(HALBERDIER, 15);
+    s.picks = PICK_ALT2;
+    let a = add(&mut g, &s, gx, gy);
+    let b = add(&mut g, &bare(MAGE, 15), gx + px(100), gy);
+    let c = add(&mut g, &bare(MAGE, 15), gx + px(300), gy);
+    warm(&mut g);
+    let taken = [g.mods(a).unwrap().taken, g.mods(b).unwrap().taken, g.mods(c).unwrap().taken];
+    hold(&mut g, &[0, 0, 0]);
+    hold(&mut g, &[IN_SKILL2, 0, 0]);
+    hold(&mut g, &[0, 0, 0]);
+    assert!(g.heroes()[a as usize].has_fx(FX_STAND_FAST) && g.heroes()[b as usize].has_fx(FX_STAND_FAST) && !g.heroes()[c as usize].has_fx(FX_STAND_FAST));
+    assert_eq!(g.mods(a).unwrap().taken, taken[0] * 75 / 100, "STAND FAST: 25% less");
+    assert_eq!(g.mods(b).unwrap().taken, taken[1] * 75 / 100, "for an ally within 140 px too");
+    assert_eq!(g.mods(c).unwrap().taken, taken[2], "not for one 300 px away");
+}
+
+#[test]
+fn a_halberdier_brings_down_the_big_ones_and_her_jobs_part_ways() {
+    // Class passive: +15% to an elite; the HEADSMAN +25% more and a heavier HALBERD; the SENTINEL an aura and a tank's threat.
+    let (mut f, id, x, y) = arena(2, HALBERDIER, 10);
+    let plain = stunned(&mut f, DROWNED_K, 60, x + px(60), y - px(8));
+    let elite = f.place_monster(DROWNED_K, 60, ELITE, x + px(60), y + px(8)).unwrap();
+    f.monsters_mut().stun[elite as usize] = 250;
+    let before = (hp(&f, plain), hp(&f, elite));
+    fire(&mut f, &[]);
+    let (dp, de) = ((before.0 - hp(&f, plain)) as u64, (before.1 - hp(&f, elite)) as u64);
+    assert_eq!(dp, expect(&f, id, 34) as u64);
+    assert!((de * 100 / dp) >= 114 && (de * 100 / dp) <= 116, "an elite takes 15% more from her ({} against {})", de, dp);
+    let (mut g, hs, gx, gy) = arena(3, HALBERDIER | 8, 40);
+    assert_eq!(g.heroes()[hs as usize].job, J_HEADSMAN);
+    assert_eq!(g.heroes()[hs as usize].skill(2), Some(U_BEHEAD));
+    let plain = stunned(&mut g, DROWNED_K, 60, gx + px(60), gy - px(8));
+    let elite = g.place_monster(DROWNED_K, 60, ELITE, gx + px(60), gy + px(8)).unwrap();
+    g.monsters_mut().stun[elite as usize] = 250;
+    let before = (hp(&g, plain), hp(&g, elite));
+    fire(&mut g, &[]);
+    let (dp, de) = ((before.0 - hp(&g, plain)) as u64, (before.1 - hp(&g, elite)) as u64);
+    assert_eq!(dp, expect(&g, hs, 34) as u64 * 125 / 100, "the HEADSMAN's HALBERD is a quarter heavier");
+    assert!((de * 100 / dp) >= 139 && (de * 100 / dp) <= 141, "and an elite takes 40% more ({} against {})", de, dp);
+    let mut t = quiet(3);
+    let (tx, ty) = spot(&t, 24);
+    let s = add(&mut t, &Sheet::bench(HALBERDIER, HUMAN, 40), tx, ty);
+    let ally = add(&mut t, &bare(MAGE, 40), tx + px(80), ty);
+    let far = add(&mut t, &bare(MAGE, 40), tx + px(300), ty);
+    warm(&mut t);
+    assert_eq!(t.heroes()[s as usize].job, J_SENTINEL);
+    assert_eq!(t.heroes()[s as usize].threat(), 20, "a SENTINEL draws the horde as a KNIGHT does");
+    assert_eq!(t.mods(ally).unwrap().taken, t.mods(far).unwrap().taken * 94 / 100, "allies within 100 px of her take 6% less");
 }

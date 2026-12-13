@@ -48,8 +48,32 @@ server (UDP) -> worker thread (realm/godot/src/worker.rs)          main thread (
   (`figures.gdshader`): a moving figure with a strip steps through four frames at 8 a second, a still one bobs. Every figure gets a one px edge: an opaque pixel with an empty one above is lit, with an empty one
   elsewhere is darkened, so dark figures read on dark ground (`--outline=0` turns it off to compare).
   Under every figure a blob (`figures_shadow.gdshader`, one layer lower): a floating kind's shadow, a smaller contact
-  shadow under one on the ground, a gold ring under an elite and a violet one under a champion (read from the tint), so
-  the dangerous ones read in a crowd.
+  shadow under one on the ground. No rings or marks under anyone (Curtis, 12 Dec 2026: "no marks"): an elite or a
+  champion is told by its size, its colour and its health bar, a hero by her look.
+- **Heroes in their looks** (`HeroLooks`, `HeroBatch`, `figures_hero.gdshader`, `realm/godot/src/looks.rs`; the
+  look itself is `realm/core/src/looks.rs`). Two heroes of one race and class are told apart by what the player
+  chose at creation and by nothing else: hair (8, one shaven) and its colour (12), skin (6 a race), face (7: bare,
+  beards, a moustache, a scar, an eye patch, war paint), her class's headgear worn or off, a cloak (none, cape, cloak,
+  ragged) and its colour (16 dyes), and the two colours of her clothes (16 dyes each). It is one u32 on her sheet
+  (`Sheet.look`, bit 31 set; the gateway refuses a value outside the tables, `looks::checked`), so it travels
+  wherever her sheet does and every client draws her the same.
+  - **The pictures are index pictures**, not colours (`tools/char3d/looks_post.py`): a pixel is a palette row
+    (red), a tone of it (green) and two bits (blue: a seam, the head goes over this pixel). `hero_<race>_<class>_<strip>.png`
+    is her body in her class's outfit with no head and no cloak; `hero_<race>_parts.png` the race's head tiles (a
+    column a turn of the head, a row the bare head, each hair, each face, each class's headgear);
+    `hero_<race>_cloaks.png` its cloak tiles; `hero_palette.png` 8 tones a row (fixed materials, then skins by race,
+    hair colours, dyes); the sidecar's `look` says where the head and the cloak go in every frame and how each is
+    turned. A new hair or dye is a row, not 35 new sprite sets (five races, seven classes with the HALFLING and the
+    HALBERDIER of 13 Dec 2026; each has the walk, the fight and eight emote strips).
+  - **Composed two ways that must agree**: the bridge composes whole strips on the CPU (`RealmLooks.bake`, 5 to
+    11 ms a hero, kept by `HeroLooks.entry`) for the town, the lists, the builder and the field's own hero; the
+    field's other heroes are composed per pixel by `figures_hero.gdshader` out of one atlas, her look riding in the
+    instance colour (`draw.rs` `look_tint`: ten bits in red, ten in green, eight and the hurt and dead flags in
+    blue), the strips' places and each frame's head and cloak spots in a float texture. `tests/looks_check.gd`
+    draws every race and class through the shader in six cases and compares it pixel by pixel with the composed
+    picture (`LOOKS_CHECK ok figures=144`; `realm/check_client.sh` runs it).
+  - **No ring under your own hero**: her name stands over her head on a dark plate (`RealmLayer._draw_name`), in
+    town in gold (`TownScreen._hero_labels`, just over her own head whatever her race).
 - **Skills and effects for every class** (`FieldFx`, from effect rows the worker builds, `frame.rs`): the weapon of
   each class (CLEAVE and DIRK arcs, FIREBALL and LONGBOW lines with a burst circle, HOLY LIGHT ring, SMITE's drop
   circle), every skill and ultimate by its act (rings for NOVA, HAMMERFALL, SANCTUARY and the group effects, fans of

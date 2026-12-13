@@ -23,6 +23,8 @@ pub struct Weapon {
     /// Ticks between attacks.
     pub every: u32,
     pub push_px: i32,
+    /// Ticks a monster it strikes stays slowed (an arc or a ring; the HALBERD's hook).
+    pub slow: u8,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -112,15 +114,16 @@ pub const MAGE: u8 = 2;
 pub const ARCHER: u8 = 3;
 pub const PRIEST: u8 = 4;
 pub const PALADIN: u8 = 5;
+pub const HALBERDIER: u8 = 6;
 /// No skill or job.
 pub const NONE: u8 = u8::MAX;
 
-pub const CLASSES: [ClassRow; 6] = [
+pub const CLASSES: [ClassRow; 7] = [
     ClassRow {
         name: "NOVICE",
         health: 240,
         health_per_level: 24,
-        weapon: Weapon { name: "DIRK", shape: Shape::Arc { deg: 90, px: 48 }, damage: 14, every: 12, push_px: 0 },
+        weapon: Weapon { name: "DIRK", shape: Shape::Arc { deg: 90, px: 48 }, damage: 14, every: 12, push_px: 0, slow: 0 },
         threat: 10,
         skill1: S_WHIRL,
         skill2: S_SECOND_WIND,
@@ -133,7 +136,7 @@ pub const CLASSES: [ClassRow; 6] = [
         name: "KNIGHT",
         health: 432,
         health_per_level: 43,
-        weapon: Weapon { name: "CLEAVE", shape: Shape::Arc { deg: 110, px: 72 }, damage: 30, every: 10, push_px: 12 },
+        weapon: Weapon { name: "CLEAVE", shape: Shape::Arc { deg: 110, px: 72 }, damage: 30, every: 10, push_px: 12, slow: 0 },
         threat: 20,
         skill1: S_CHARGE,
         skill2: S_PROVOKE,
@@ -146,7 +149,7 @@ pub const CLASSES: [ClassRow; 6] = [
         name: "MAGE",
         health: 216,
         health_per_level: 22,
-        weapon: Weapon { name: "FIREBALL", shape: Shape::Bolt { reach: 320, pierce: 0, burst: 60 }, damage: 40, every: 16, push_px: 0 },
+        weapon: Weapon { name: "FIREBALL", shape: Shape::Bolt { reach: 320, pierce: 0, burst: 60 }, damage: 40, every: 16, push_px: 0, slow: 0 },
         threat: 8,
         skill1: S_NOVA,
         skill2: S_METEOR,
@@ -159,7 +162,7 @@ pub const CLASSES: [ClassRow; 6] = [
         name: "ARCHER",
         health: 240,
         health_per_level: 24,
-        weapon: Weapon { name: "LONGBOW", shape: Shape::Bolt { reach: 400, pierce: 4, burst: 0 }, damage: 40, every: 10, push_px: 0 },
+        weapon: Weapon { name: "LONGBOW", shape: Shape::Bolt { reach: 400, pierce: 4, burst: 0 }, damage: 40, every: 10, push_px: 0, slow: 0 },
         threat: 8,
         skill1: S_VOLLEY,
         skill2: S_TUMBLE,
@@ -172,7 +175,7 @@ pub const CLASSES: [ClassRow; 6] = [
         name: "PRIEST",
         health: 264,
         health_per_level: 26,
-        weapon: Weapon { name: "HOLY LIGHT", shape: Shape::Ring { px: 96 }, damage: 28, every: 12, push_px: 0 },
+        weapon: Weapon { name: "HOLY LIGHT", shape: Shape::Ring { px: 96 }, damage: 28, every: 12, push_px: 0, slow: 0 },
         threat: 7,
         skill1: S_CONSECRATE,
         skill2: S_SANCTUARY,
@@ -185,7 +188,7 @@ pub const CLASSES: [ClassRow; 6] = [
         name: "PALADIN",
         health: 360,
         health_per_level: 36,
-        weapon: Weapon { name: "SMITE", shape: Shape::Drop { reach: 200, px: 60, delay: 6 }, damage: 36, every: 12, push_px: 0 },
+        weapon: Weapon { name: "SMITE", shape: Shape::Drop { reach: 200, px: 60, delay: 6 }, damage: 36, every: 12, push_px: 0, slow: 0 },
         threat: 16,
         skill1: S_HAMMERFALL,
         skill2: S_AEGIS,
@@ -193,6 +196,21 @@ pub const CLASSES: [ClassRow; 6] = [
         alt2: S_HALLOWED,
         jobs: [J_TEMPLAR, J_CRUSADER],
         passive: Passive { aura_pct: 8, aura_px: 100, ..NO },
+    },
+    // The line holder (13 Dec 2026): a long narrow reach that shoves the horde back and hooks it slow, and skills
+    // that drag monsters together for everyone else's blows.
+    ClassRow {
+        name: "HALBERDIER",
+        health: 336,
+        health_per_level: 34,
+        weapon: Weapon { name: "HALBERD", shape: Shape::Arc { deg: 50, px: 110 }, damage: 34, every: 12, push_px: 20, slow: secs(1) as u8 },
+        threat: 14,
+        skill1: S_REAP,
+        skill2: S_STAKES,
+        alt1: S_IMPALE,
+        alt2: S_STAND_FAST,
+        jobs: [J_SENTINEL, J_HEADSMAN],
+        passive: Passive { elite_pct: 15, ..NO },
     },
 ];
 
@@ -220,6 +238,8 @@ pub enum Act {
     Zone { zone: u8, reach: i32 },
     /// Curses monsters within `px` for `ticks`.
     Curse { px: i32, ticks: u8 },
+    /// A circle on the hero: damage and stun ticks, and every monster in it is dragged `pull` px toward her.
+    Pull { px: i32, pull: i32, dmg: u32, stun: u8 },
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -263,6 +283,12 @@ pub const S_HOLY_BURST: u8 = 28;
 pub const S_PENANCE: u8 = 29;
 pub const S_JUDGMENT: u8 = 30;
 pub const S_HALLOWED: u8 = 31;
+pub const S_REAP: u8 = 32;
+pub const S_STAKES: u8 = 33;
+pub const S_IMPALE: u8 = 34;
+pub const S_STAND_FAST: u8 = 35;
+pub const U_HARVEST: u8 = 36;
+pub const U_BEHEAD: u8 = 37;
 /// `Sheet::picks`: the second choice for skill 1, for skill 2.
 pub const PICK_ALT1: u8 = 1;
 pub const PICK_ALT2: u8 = 2;
@@ -280,7 +306,7 @@ pub const RANK_LEVELS: u8 = 10;
 pub const RANK_MAX: u8 = 5;
 pub const RANK_PCT: u32 = 15;
 
-pub const SKILLS: [Skill; 32] = [
+pub const SKILLS: [Skill; 38] = [
     Skill { name: "SECOND WIND", level: NOVICE_SKILL2_LEVEL, cooldown: secs(20), act: Act::HealSelf { pct: 40 } },
     Skill { name: "PROVOKE", level: SKILL2_LEVEL, cooldown: secs(20), act: Act::SelfEffect { fx: FX_PROVOKE } },
     Skill { name: "CHARGE", level: SKILL1_LEVEL, cooldown: secs(14), act: Act::Dash { len: 200, dmg: 80, stun: secs(1) as u8, along_move: false, zone: NONE } },
@@ -329,6 +355,13 @@ pub const SKILLS: [Skill; 32] = [
         act: Act::Thick { reach: 260, px: 80, dmg: 200, delay: 12, count: 1, every: 0 },
     },
     Skill { name: "HALLOWED GROUND", level: SKILL2_LEVEL, cooldown: secs(30), act: Act::Zone { zone: Z_CONSECRATE, reach: 0 } },
+    // The HALBERDIER's (13 Dec 2026): two skills, their second choices and the two ultimates.
+    Skill { name: "REAP", level: SKILL1_LEVEL, cooldown: secs(14), act: Act::Pull { px: 130, pull: 60, dmg: 90, stun: 0 } },
+    Skill { name: "STAKES", level: SKILL2_LEVEL, cooldown: secs(22), act: Act::Zone { zone: Z_STAKES, reach: 0 } },
+    Skill { name: "IMPALE", level: SKILL1_LEVEL, cooldown: secs(10), act: Act::Thick { reach: 130, px: 44, dmg: 240, delay: 5, count: 1, every: 0 } },
+    Skill { name: "STAND FAST", level: SKILL2_LEVEL, cooldown: secs(30), act: Act::GroupEffect { px: 140, fx: FX_STAND_FAST } },
+    Skill { name: "HARVEST", level: JOB_LEVEL, cooldown: secs(100), act: Act::Pull { px: 260, pull: 200, dmg: 200, stun: 30 } },
+    Skill { name: "BEHEAD", level: JOB_LEVEL, cooldown: secs(90), act: Act::Thick { reach: 140, px: 60, dmg: 1200, delay: 10, count: 1, every: 0 } },
 ];
 
 #[derive(Clone, Copy, Debug)]
@@ -349,8 +382,10 @@ pub const J_ORACLE: u8 = 6;
 pub const J_INQUISITOR: u8 = 7;
 pub const J_TEMPLAR: u8 = 8;
 pub const J_CRUSADER: u8 = 9;
+pub const J_SENTINEL: u8 = 10;
+pub const J_HEADSMAN: u8 = 11;
 
-pub const JOBS: [Job; 10] = [
+pub const JOBS: [Job; 12] = [
     Job { name: "WARDEN", class: KNIGHT, ultimate: U_RAMPART, passive: Passive { threat: 26, provoke_pull_px: 40, weapon_dmg_mul_pct: 200, ..NO } },
     Job { name: "BERSERKER", class: KNIGHT, ultimate: U_BLOOD_RAGE, passive: Passive { threat: 14, dmg_per_missing: 3, ..NO } },
     Job { name: "ARCHMAGE", class: MAGE, ultimate: U_CATACLYSM, passive: Passive { second_burst_pct: 100, ..NO } },
@@ -362,6 +397,8 @@ pub const JOBS: [Job; 10] = [
     Job { name: "INQUISITOR", class: PRIEST, ultimate: U_PYRE, passive: Passive { weapon_dmg_mul_pct: 200, heal_mul_pct: 50, ..NO } },
     Job { name: "TEMPLAR", class: PALADIN, ultimate: U_MARTYR, passive: Passive { aura_pct: 14, aura_px: 140, weapon_dmg_mul_pct: 135, ..NO } },
     Job { name: "CRUSADER", class: PALADIN, ultimate: U_CRUSADE, passive: Passive { ally_dmg_pct: 2, ally_dmg_max: 20, ally_px: 100, ..NO } },
+    Job { name: "SENTINEL", class: HALBERDIER, ultimate: U_HARVEST, passive: Passive { threat: 20, aura_pct: 6, aura_px: 100, ..NO } },
+    Job { name: "HEADSMAN", class: HALBERDIER, ultimate: U_BEHEAD, passive: Passive { elite_pct: 25, weapon_dmg_mul_pct: 125, ..NO } },
 ];
 
 /// A timed hero effect row. Percents add within the effects group; `unhurt` takes no damage; `nofall`
@@ -401,7 +438,8 @@ pub const FX_DASH: u8 = 15;
 /// Bound runes (runecrafting, `tables::life::BOUND`).
 pub const FX_FLIGHT: u8 = 16;
 pub const FX_STONE: u8 = 17;
-pub const NFX: usize = 18;
+pub const FX_STAND_FAST: u8 = 18;
+pub const NFX: usize = 19;
 
 pub const EFFECTS: [Effect; NFX] = [
     Effect { name: "PROVOKE", ticks: secs(5) as u16, taken_pct: -50, ..E },
@@ -425,10 +463,13 @@ pub const EFFECTS: [Effect; NFX] = [
     Effect { name: "DASH", ticks: DASH_TICKS, unhurt: true, ..E },
     Effect { name: "RUNE OF FLIGHT", ticks: secs(12) as u16, move_pct: 25, ..E },
     Effect { name: "RUNE OF STONE", ticks: secs(12) as u16, taken_pct: -30, ..E },
+    Effect { name: "STAND FAST", ticks: secs(6) as u16, taken_pct: -25, ..E },
 ];
 
 /// A dash takes no time; she is unhurt for this many ticks after it.
 pub const DASH_TICKS: u16 = 6;
+/// A dragged monster (REAP, HARVEST) stops this far from the hero who hooked it.
+pub const PULL_STOP_PX: i32 = 20;
 /// CRUSADE: SMITE strikes this many targets.
 pub const CRUSADE_TARGETS: u8 = 3;
 
@@ -455,13 +496,15 @@ pub const Z_CONSECRATE: u8 = 1;
 pub const Z_RAMPART: u8 = 2;
 pub const Z_HAIL: u8 = 3;
 pub const Z_PYRE: u8 = 4;
+pub const Z_STAKES: u8 = 5;
 
-pub const ZONES: [ZoneRow; 5] = [
+pub const ZONES: [ZoneRow; 6] = [
     ZoneRow { name: "TUMBLE", px: 60, ticks: secs(4) as u16, dmg_s: 0, heal_s: 0, slow: true, fx: NONE },
     ZoneRow { name: "CONSECRATE", px: 140, ticks: secs(8) as u16, dmg_s: 20, heal_s: 4, slow: false, fx: NONE },
     ZoneRow { name: "RAMPART", px: 160, ticks: secs(8) as u16, dmg_s: 0, heal_s: 0, slow: false, fx: FX_RAMPART },
     ZoneRow { name: "HAIL", px: 300, ticks: secs(8) as u16, dmg_s: 60, heal_s: 0, slow: false, fx: NONE },
     ZoneRow { name: "PYRE", px: 180, ticks: secs(10) as u16, dmg_s: 90, heal_s: 0, slow: false, fx: NONE },
+    ZoneRow { name: "STAKES", px: 110, ticks: secs(6) as u16, dmg_s: 30, heal_s: 0, slow: true, fx: NONE },
 ];
 /// A slowing zone keeps monsters in it slowed this long.
 pub const ZONE_SLOW_TICKS: u8 = ZONE_EVERY as u8 + 1;

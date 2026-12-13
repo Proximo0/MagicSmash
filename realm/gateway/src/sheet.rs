@@ -13,6 +13,7 @@ pub fn sheet_of(store: &dyn Store, h: &Hero) -> Result<Sheet> {
     let p = &h.progress;
     let worn = store.items_at(PlaceKind::Worn, h.id)?;
     let gear_level = worn.iter().map(|it| it.spec.item_level).max().unwrap_or(0);
+    let look = worn_look(h, &worn);
     let gear = gear_stats_of(&worn);
     let mut points = [0u16; 6];
     points.copy_from_slice(&p.stats);
@@ -42,11 +43,26 @@ pub fn sheet_of(store: &dyn Store, h: &Hero) -> Result<Sheet> {
         gear_level: gear_level.clamp(1, CLASS_LEVEL_MAX as u16) as u8,
         bonus: gear_bonus_of(&worn),
         belt,
-        look: h.look,
+        look,
         class_xp: p.class_xp,
         picks: p.picks & (realm_core::tables::PICK_ALT1 | realm_core::tables::PICK_ALT2),
         gather: std::array::from_fn::<u8, NODE_SKILLS, _>(|s| crate::life::skill_level(p, s)),
     })
+}
+
+/// The gear slot whose item shows on her figure (realm_store `ItemSpec::gear_slot`: BODY).
+const BODY_SLOT: u8 = 2;
+
+/// Her look as others see her (rules 2, looks): her choices, and the armour she wears on her figure: the tier of her
+/// body armour + 1 (`realm_core::looks::with_worn`; an item's base is slot x 100 + tier x 10 + variant), 0 without.
+pub fn worn_look(h: &Hero, worn: &[realm_store::Item]) -> u32 {
+    let tier = worn.iter().find(|it| it.spec.gear_slot == BODY_SLOT).map_or(0, |it| (it.spec.base / 10 % 10) as u8 + 1);
+    realm_core::looks::with_worn(realm_core::looks::shown(h.race, h.class, h.look), tier)
+}
+
+/// `worn_look` with her worn items read from the store.
+pub fn seen_look(store: &dyn Store, h: &Hero) -> Result<u32> {
+    Ok(worn_look(h, &store.items_at(PlaceKind::Worn, h.id)?))
 }
 
 /// The six gear stats of what a hero wears: `realm_loot::gear::gear_stats` over her worn items and their sockets.

@@ -50,6 +50,9 @@ pub mod fx {
 #[derive(Clone, Debug, Default)]
 pub struct HeroView {
     pub id: i32,
+    /// The emote she is doing (1..8, 0 none) and its strip's frame now (`realm_core::emote::frame`).
+    pub emote: i32,
+    pub emote_frame: i32,
     pub class: i32,
     pub job: i32,
     pub race: i32,
@@ -96,6 +99,8 @@ pub struct HeroView {
     pub grave_coin: i32,
     pub grave_xp: i32,
     pub grave_hold: i32,
+    /// Her look as drawn (`realm_core::looks::shown`): her own choices, or her race and class's when she has none.
+    pub look: i64,
     /// Her levels in the skills that work nodes (MINING, HARVESTING, HERBLORE, FISHING, RUNECRAFT; rules 6, life
     /// skills): the HUD tells her when a pond asks more FISHING than she has.
     pub gather: [i32; 5],
@@ -178,6 +183,8 @@ fn hero_view(h: &Hero, id: u16) -> HeroView {
     let level = level.max(h.sheet.class_level);
     let mut v = HeroView {
         id: i32::from(id),
+        emote: i32::from(h.emote),
+        emote_frame: if h.emote == 0 { 0 } else { realm_core::emote::frame(h.emote, h.emote_age) as i32 },
         class: i32::from(h.class),
         job: if h.job == u8::MAX { -1 } else { i32::from(h.job) },
         race: i32::from(h.race),
@@ -210,6 +217,7 @@ fn hero_view(h: &Hero, id: u16) -> HeroView {
         grave_coin: h.grave.coin.min(i32::MAX as u32) as i32,
         grave_xp: h.grave.xp.min(i32::MAX as u32) as i32,
         grave_hold: i32::from(h.grave.hold),
+        look: i64::from(realm_core::looks::shown(h.race, h.class, h.sheet.look)),
         gather: h.sheet.gather.map(|l| i32::from(l.max(1))),
         ..HeroView::default()
     };
@@ -269,7 +277,7 @@ fn weapon_reach(h: &Hero) -> i32 {
 /// The skill's radius for a ring or pulse drawn on the caster.
 fn pulse_px(act: &Act) -> i32 {
     match *act {
-        Act::Ring { px, .. } | Act::GroupEffect { px, .. } | Act::GroupHeal { px, .. } | Act::Curse { px, .. } => px,
+        Act::Ring { px, .. } | Act::GroupEffect { px, .. } | Act::GroupHeal { px, .. } | Act::Curse { px, .. } | Act::Pull { px, .. } => px,
         _ => 40,
     }
 }

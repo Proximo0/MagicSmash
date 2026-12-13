@@ -797,7 +797,9 @@ pub fn apply(t: &mut Tx) -> Result<Reply> {
 			t.account_row(*account)?;
 			t.mine(*account, "account")?;
 			let key = check_name(name)?;
-			if *race >= 4 || *class >= 16 {
+			// The gateway knows the races and classes there are (the core's tables); here only that they are in the
+			// room kept for them (8 races, as the looks' palette has skins for; 16 classes).
+			if *race >= 8 || *class >= 16 {
 				return Err(inv("race or class"));
 			}
 			let live: i64 = t

@@ -46,6 +46,7 @@ impl Field {
             let h = &mut self.heroes[i];
             let prev = h.input;
             h.input = inp;
+            crate::emote::start(h, inp, prev);
             h.fired = false;
             h.cast = 0;
             h.dash_from = None;
@@ -94,6 +95,7 @@ impl Field {
                 }
                 (h.x, h.y) = walk_step(&self.terrain, m.move_pct, h.x, h.y, dir);
             }
+            crate::emote::age(h);
             // A shrine of a quiet zone (rules 6, quiet zones).
             self.touch_shrines(i);
             self.touch_chest(i, inp);

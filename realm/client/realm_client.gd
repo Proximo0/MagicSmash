@@ -8,7 +8,7 @@ extends Node2D
 ## a slow tick never stalls a frame. The field's pieces are in field/: FieldArt (pictures by file name, with
 ## stand-ins), FieldHud, FieldFx (skills and effects), FieldWorld, FieldSound.
 ## godot --path realm/client -- [--server=127.0.0.1:7777] [--class=0..4] [--race=0..3] [--zoom=N] [--bot]
-##   [--window=1440x810] [--shots=DIR --secs=N [--zooms=1,2,4]] [--debug=0|1] [--mute] [--air=0] [--mini=0] [--fake=tide,boss,rite,camp,gather,enter,fall,grave,menu,map,gate,bounty,levelup,splats,casts,arms,night]
+##   [--window=1440x810] [--shots=DIR --secs=N [--zooms=1,2,4] [--emote=wave]] [--debug=0|1] [--mute] [--air=0] [--mini=0] [--fake=tide,boss,rite,camp,gather,enter,fall,grave,menu,map,gate,bounty,levelup,splats,casts,arms,night]
 ##   [--bars=1|0|all] (monster health bars: the hurt and the ranked near her, none, or every drawn monster (bench))
 ## A scripted run (--shots) plays as the bot, records each zoom (--zooms, by default 1, 2, 4 and --zoom) for
 ## --secs seconds, saves DIR/zoom<N>.png and DIR/stats.json, prints one CLIENT_FRAMES line and quits (exit 1
@@ -29,9 +29,9 @@ const TICK_S: float = 0.05
 ## Screen shake's reach at full trauma (field px) and the seconds full trauma takes to die away.
 const SHAKE_PX: float = 3.0
 const SHAKE_DECAY_S: float = 1.6
-## The HELLO's class 0..4 joins as KNIGHT..PALADIN (the core's classes 1..5; 0 is the NOVICE).
-const CLASS_COUNT: int = 5
-const RACE_COUNT: int = 4
+## The HELLO's class 0..5 joins as KNIGHT..HALBERDIER (the core's classes 1..6; 0 is the NOVICE).
+const CLASS_COUNT: int = 6
+const RACE_COUNT: int = 5
 ## Button bits of RealmLink.send_input.
 const BTN_SKILL1: int = 1
 const BTN_SKILL2: int = 2
@@ -40,6 +40,8 @@ const BTN_INTERACT: int = 8
 const BTN_POTION_SHIFT: int = 4
 ## The BLOOD MARK's rite (rules section 14): held with interact at a waystone; the mark key sends both.
 const BTN_MARK: int = 128
+## Bits 8 to 11: an emote 1..8 (TownEmotes.NAMES' order), one press.
+const BTN_EMOTE_SHIFT: int = 8
 ## Within this many px of a waystone the rite and banking can be held (realm/core WAYSTONE_PX).
 const WAYSTONE_PX: float = 48.0
 ## The rite's outcomes (realm/core pvp.rs MARK_*), the Mark event's `a`.
@@ -52,6 +54,8 @@ const GRAVE_LOST: int = 2
 const MARK_WORDS: Array[String] = ["", "YOU TAKE THE BLOOD MARK: HEROES WHO CARRY IT CAN STRIKE YOU", "YOU PUT THE BLOOD MARK DOWN",
 	"THE BLOOD MARK IS FROM CLASS LEVEL 20", "YOU STRUCK A HERO: THE MARK STAYS FOR TEN MINUTES AFTER", "THIS REALM MARKS YOU FOR GOOD", "THE REALM MARKS YOU"]
 const KEY_ZOOMS: Array[int] = [1, 2, 4]
+## The emote keys in the field, one per TownEmotes.NAMES.
+const EMOTE_KEYS: Array[int] = [KEY_F5, KEY_F6, KEY_F7, KEY_F8, KEY_F9, KEY_F10, KEY_F11, KEY_F12]
 ## The gate's guard (the double load of 12 Dec 2026: the town's gates stood on the plaza's south rim then, so she
 ## came into the field still holding "down", and the core ends an outing on one step south within 48 px of the gate,
 ## about a second's walk from where she appears; the village's gatehouse is in its north wall, the guard stays). A step south inside this ring is not sent until she has said she
@@ -110,6 +114,11 @@ var _shot_zooms: Array[int] = []
 var _window: Vector2i = Vector2i(1440, 810)
 var _shots_dir: String = ""
 var _secs: float = 6.0
+## --emote=NAME (a scripted run): the bot stands and does this emote again each time it ends, and the run saves
+## four pictures of it a quarter second apart (emote1..4.png) with the strip frames the core gave.
+var _emote_flag: String = ""
+var _emote_walk_until: float = -1.0
+const EMOTE_WALK_S: float = 2.5
 ## The numbers panel (F3, or --debug=1): off in normal play.
 var _debug: bool = false
 var _mute: bool = false
@@ -153,7 +162,7 @@ var _fx_under: FieldFx = FieldFx.new()
 var _fx_over: FieldFx = FieldFx.new()
 var _hero: RealmLayer = RealmLayer.new()
 var _monsters: RealmBatch
-var _players: RealmBatch
+var _players: HeroBatch
 var _hud: FieldHud = FieldHud.new()
 ## The settings panel (the shell's own SettingsPanel, on a layer at half size so its 960 x 540 fits the field's
 ## 480 x 270 canvas), or null while it is shut. Esc opens it; the field goes on under it.
@@ -182,6 +191,8 @@ var _move: int = 0
 var _buttons: int = 0
 ## Presses that are sent once: potions (bits).
 var _potion_latch: int = 0
+## An emote to send (1..8, TownEmotes.NAMES' order; 0 none): one press, in the buttons' bits 8 to 11.
+var _emote_latch: int = 0
 var _bot_potion_at: float = -100.0
 var _hero_ready: bool = false
 var _hero_from: Vector2 = Vector2.ZERO
@@ -206,7 +217,7 @@ const RARE_SPOT_PX: float = 520.0
 const FAKE_SPLATS: int = 240
 var _boss_low: bool = false
 var _told_portal: bool = false
-var _hero_key: int = -1
+var _hero_key: String = ""
 var _debug_text: String = ""
 
 # Per-frame measurements: poll (taking the newest frame), the drawing reads (the buffers, on frames after a
@@ -253,11 +264,12 @@ func _ready() -> void:
 	_monsters = RealmBatch.new(_world, atlas, 1, false, true, true)
 	_monsters.set_bars(_bars != "0", _bars == "all")
 	var heroes: Array[Dictionary] = FieldArt.hero_entries()
-	_players = RealmBatch.new(_world, heroes, 2)
+	_players = HeroBatch.new(_world, 2)
 	_art = {"monsters": FieldArt.art_summary(kinds), "heroes": FieldArt.art_summary(heroes)}
 	_hero.is_ground = false
 	_hero.z_index = 3
 	_hero.hero_entry = FieldArt.hero_entry(_hero_class + 1, _race)
+	_hero.hero_name = hero_name
 	_world.add_child(_hero)
 	# Over her and the other figures, under the effects: the trees she stands behind.
 	_glade_over.over = true
@@ -327,6 +339,8 @@ func _parse_args() -> void:
 				_shots_dir = v
 			"secs":
 				_secs = maxf(float(v), 1.0)
+			"emote":
+				_emote_flag = v.to_lower() if TownEmotes.NAMES.has(v.to_lower()) else ""
 			"debug":
 				_debug = v != "0"
 			"mute":
@@ -390,9 +404,7 @@ func _apply_zoom(z: int) -> void:
 	_camera.zoom = Vector2.ONE / float(z)
 	var smooth: bool = _screen_px_per_field_px() < 1.0
 	_monsters.set_smooth(smooth)
-	_players.set_smooth(smooth)
 	_monsters.set_outline(_outline)
-	_players.set_outline(_outline)
 
 
 func _screen_px_per_field_px() -> float:
@@ -448,6 +460,9 @@ func _unhandled_input(e: InputEvent) -> void:
 				zoom_step(1)
 			KEY_EQUAL, KEY_PLUS, KEY_KP_ADD:
 				zoom_step(-1)
+			KEY_F5, KEY_F6, KEY_F7, KEY_F8, KEY_F9, KEY_F10, KEY_F11, KEY_F12:
+				# The emotes, F5 to F12 in TownEmotes.NAMES' order (WAVE .. WEEP), as /wave .. /weep in town.
+				emote(TownEmotes.NAMES[EMOTE_KEYS.find(e.physical_keycode)])
 			KEY_F3:
 				_debug = not _debug
 				_hud.show_debug = _debug
@@ -815,9 +830,20 @@ func _send_input(now: float, delta: float) -> void:
 	_read_keys(now)
 	while _input_acc >= TICK_S:
 		_input_acc -= TICK_S
-		link.send_input(_move, _buttons | (_potion_latch << BTN_POTION_SHIFT))
-		# A potion is one press: sent with the first input only.
+		link.send_input(_move, _buttons | (_potion_latch << BTN_POTION_SHIFT) | (_emote_latch << BTN_EMOTE_SHIFT))
+		# A potion or an emote is one press: sent with the first input only.
 		_potion_latch = 0
+		_emote_latch = 0
+
+
+## Does an emote in the field ("wave" .. "weep", TownEmotes.NAMES): the next input asks the core for it, and every
+## player near sees it. Unknown names do nothing. Returns whether it was one.
+func emote(name: String) -> bool:
+	var k: int = TownEmotes.NAMES.find(name)
+	if k < 0:
+		return false
+	_emote_latch = k + 1
+	return true
 
 
 ## The hero between the last two predictions, over one input tick.
@@ -828,7 +854,17 @@ func _hero_at(now: float) -> Vector2:
 
 
 func _read_keys(now: float) -> void:
-	if _bot and _fake.has("still"):
+	if _bot and not _emote_flag.is_empty():
+		# She stands and does her emote again whenever it has ended. She first walks south out of the waystone's
+		# ring, where its stones would hide her.
+		if _emote_walk_until < 0.0:
+			_emote_walk_until = now + EMOTE_WALK_S
+		_move = 3 if now < _emote_walk_until else 0
+		_buttons = 0
+		_bot_choices(now)
+		if _move == 0 and not _info.is_empty() and int(_info.get("emote", 0)) == 0:
+			emote(_emote_flag)
+	elif _bot and _fake.has("still"):
 		# Screenshots of a place: she stands where the server set her down (its --entry).
 		_bot_choices(now)
 		_move = 0
@@ -1073,11 +1109,16 @@ func _place(hero: Vector2) -> void:
 	_hero.px_scale = s
 	_hero.hero_alive = bool(_info.get("alive", true))
 	_hero.hero_moving = _move != 0
+	# Her emote, as the field has it (everyone sees the same: it went through the core).
+	_hero.hero_emote = int(_info.get("emote", 0))
+	_hero.hero_emote_frame = int(_info.get("emote_frame", 0))
 	if not _info.is_empty():
-		var key: int = int(_info["class"]) * RACE_COUNT + int(_info["race"])
+		# Her pictures, composed in her look once (and again when her class changes).
+		var key: String = "%d:%d:%d" % [int(_info["class"]), int(_info["race"]), int(_info.get("look", 0))]
 		if key != _hero_key:
 			_hero_key = key
-			_hero.hero_entry = FieldArt.hero_entry(int(_info["class"]), int(_info["race"]))
+			_hero.hero_entry = FieldArt.hero_entry(int(_info["class"]), int(_info["race"]), int(_info.get("look", 0)))
+	_hero.hero_name = hero_name
 	_hero.visible = _hero_ready
 	_hero.queue_redraw()
 
@@ -1176,6 +1217,8 @@ func _scripted() -> void:
 		mean_ms = _mean(_rec_frames)
 		gpu_ms = _mean(_rec_render_gpu)
 		drawn = int(sm.get("monsters_drawn_mean", 0))
+	if not _emote_flag.is_empty():
+		out["emote_frames"] = await _emote_shots()
 	var c: Dictionary = link.counters()
 	for k in ["join_tick", "join_bytes", "ticks_applied", "hash_checks_passed", "hash_checks_failed", "stall_ms_max", "mispredicts", "predictions_checked", "bad_datagrams"]:
 		out[k] = c.get(k, 0)
@@ -1189,6 +1232,22 @@ func _scripted() -> void:
 	var ok: bool = link.is_joined() and int(c.get("hash_checks_failed", 1)) == 0 and int(c.get("hash_checks_passed", 0)) > 0
 	print("CLIENT_FRAMES %s zooms=%s mean_ms=%.2f p99_ms=%.2f monsters_drawn=%d renderer=\"%s\" bars=%s render_gpu_ms=%.2f" % ["ok" if ok else "FAILED", ",".join(PackedStringArray(zooms.map(func(x: int) -> String: return str(x)))), mean_ms, worst_p99, drawn, out["renderer"], _bars, gpu_ms])
 	_quit(0 if ok else 1)
+
+
+## Four pictures of her emote a quarter second apart, and the strip frame the core gave at each (they differ
+## when the strip plays). Printed as CLIENT_EMOTE.
+func _emote_shots() -> Array[int]:
+	var frames: Array[int] = []
+	var t0: float = _now()
+	while int(_info.get("emote", 0)) == 0 and _now() - t0 < JOIN_MAX_S:
+		await get_tree().process_frame
+	for k in 4:
+		await RenderingServer.frame_post_draw
+		frames.append(int(_info.get("emote_frame", -1)) if int(_info.get("emote", 0)) > 0 else -1)
+		get_viewport().get_texture().get_image().save_png("%s/emote%d.png" % [_shots_dir, k + 1])
+		await get_tree().create_timer(0.25).timeout
+	print("CLIENT_EMOTE %s frames=%s" % [_emote_flag, ",".join(PackedStringArray(frames.map(func(x: int) -> String: return str(x))))])
+	return frames
 
 
 func _summary(dur: float, before: Dictionary, after: Dictionary) -> Dictionary:

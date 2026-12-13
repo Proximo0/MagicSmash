@@ -21,6 +21,7 @@ use std::net::{ToSocketAddrs, UdpSocket};
 mod draw;
 mod frame;
 mod life;
+mod looks;
 mod worker;
 
 use frame::{Frame, HeroView};
@@ -40,6 +41,8 @@ const BTN_INTERACT: i32 = 8;
 const BTN_POTION_SHIFT: i32 = 4;
 /// Bit 7: the BLOOD MARK's rite (`IN_MARK`, input byte 1 bit 6), held with interact at a waystone.
 const BTN_MARK: i32 = 128;
+/// Bits 8 to 11: an emote 1..8 (`emote::ask`), 0 for none.
+const BTN_EMOTE_SHIFT: i32 = 8;
 
 /// The core's two-byte input from the GDScript form: direction 0..8 and the button bits.
 fn core_input(direction: i32, buttons: i32) -> u16 {
@@ -50,7 +53,12 @@ fn core_input(direction: i32, buttons: i32) -> u16 {
         | if buttons & BTN_INTERACT != 0 { 0x80 } else { 0 };
     let potions = ((buttons >> BTN_POTION_SHIFT) & 7) as u8;
     let mark = if buttons & BTN_MARK != 0 { (realm_core::IN_MARK >> 8) as u8 } else { 0 };
-    input(b0, potions << 3 | mark)
+    let word = input(b0, potions << 3 | mark);
+    // Bits 8 to 11: an emote 1..8 (town_emotes.gd's order), 0 for none.
+    match (buttons >> BTN_EMOTE_SHIFT) & 15 {
+        0 => word,
+        e => realm_core::emote::ask(word, e.min(8) as u8),
+    }
 }
 
 /// One lockstep player's connection to a realm server, for GDScript.
@@ -72,11 +80,11 @@ pub struct RealmLink {
 
 #[godot_api]
 impl RealmLink {
-    /// Opens a socket toward `host:port` and starts joining as a player of `class` (0..4) and `race`
-    /// (0..3). False (and an error printed) when the address does not resolve or the socket cannot open.
+    /// Opens a socket toward `host:port` and starts joining as a player of `class` (0..5) and `race`
+    /// (0..4). False (and an error printed) when the address does not resolve or the socket cannot open.
     #[func]
     fn connect_to_host(&mut self, host: GString, port: i32, class: i32, race: i32) -> bool {
-        let client = LockstepClient::new(PROTO_BP, class.clamp(0, 4) as u8, race.clamp(0, 3) as u8, self.threads.max(1) as usize);
+        let client = LockstepClient::new(PROTO_BP, class.clamp(0, CLASSES.len() as i32 - 2) as u8, race.clamp(0, realm_core::tables::RACES.len() as i32 - 1) as u8, self.threads.max(1) as usize);
         self.open_link(host, port, client)
     }
 
@@ -135,7 +143,8 @@ impl RealmLink {
 
     /// Sends this tick's input: `direction` 0 none, 1 E, 2 SE, 3 S, 4 SW, 5 W, 6 NW, 7 N, 8 NE; `buttons`
     /// bit 0 skill 1, 1 skill 2, 2 the ultimate, 3 interact, 4 to 6 potion slots 1 to 3, 7 the BLOOD MARK's rite
-    /// (with interact, at a waystone). Call it 20 times a second; the worker predicts the hero at once.
+    /// (with interact, at a waystone), 8 to 11 an emote 1..8 (town_emotes.gd's order; 0 none). Call it 20 times a
+    /// second; the worker predicts the hero at once.
     #[func]
     fn send_input(&mut self, direction: i32, buttons: i32) {
         if let Some(w) = self.worker.as_ref() {
@@ -266,7 +275,8 @@ impl RealmLink {
         PackedInt32Array::from(self.frame.damage.as_slice())
     }
 
-    /// As `monster_buffer` for players other than this one (frame `class * 4 + race`, class 0 the NOVICE).
+    /// As `monster_buffer` for players other than this one (frame `class * 4 + race`, class 0 the NOVICE), for
+    /// HeroBatch: a figure's colour is not a tint but her look and the hurt and dead flags (`draw::look_tint`).
     #[func]
     fn player_buffer(&self) -> PackedFloat32Array {
         PackedFloat32Array::from(self.frame.player_buf.as_slice())
@@ -532,7 +542,7 @@ impl RealmLink {
         i32::from(realm_core::tables::gather_level(xp.max(0) as u64))
     }
 
-    /// A class's name (0 NOVICE, 1 KNIGHT, 2 MAGE, 3 ARCHER, 4 PRIEST, 5 PALADIN).
+    /// A class's name (0 NOVICE, 1 KNIGHT, 2 MAGE, 3 ARCHER, 4 PRIEST, 5 PALADIN, 6 HALBERDIER).
     #[func]
     fn class_name(id: i32) -> GString {
         GString::from(CLASSES.get(id.max(0) as usize).map_or("", |c| c.name))
@@ -687,6 +697,7 @@ fn act_name(a: &Act) -> &'static str {
         Act::Dash { .. } => "dash",
         Act::Zone { .. } => "zone",
         Act::Curse { .. } => "curse",
+        Act::Pull { .. } => "pull",
     }
 }
 
@@ -694,6 +705,8 @@ fn hero_dict(h: &HeroView) -> VarDictionary {
     let mut d = VarDictionary::new();
     let ints = [
         ("id", h.id),
+        ("emote", h.emote),
+        ("emote_frame", h.emote_frame),
         ("class", h.class),
         ("job", h.job),
         ("race", h.race),
@@ -725,6 +738,7 @@ fn hero_dict(h: &HeroView) -> VarDictionary {
     }
     d.set("x", h.x);
     d.set("y", h.y);
+    d.set("look", h.look);
     d.set("grave_x", h.grave_x);
     d.set("grave_y", h.grave_y);
     let skills: Vec<i32> = h.skills.iter().flatten().copied().collect();
