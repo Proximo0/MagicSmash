@@ -117,15 +117,10 @@ impl Bot {
         if near_wall && local <= CROWDED {
             dir = dir_toward(cx, cy);
         }
-        // Byte 1 (a card pick, potion slot 1 when hurt) is pressed for one decision and released the next.
+        // Byte 1 (potion slot 1 when hurt) is pressed for one decision and released the next.
         let mut b1 = 0u16;
-        if self.input >> 8 == 0 {
-            if !p.offers.is_empty() {
-                b1 |= 1 + ((r >> 24) % 3) as u16;
-            }
-            if p.health * 100 < p.max_health * 40 {
-                b1 |= IN_POTION1 >> 8;
-            }
+        if self.input >> 8 == 0 && p.health * 100 < p.max_health * 40 {
+            b1 |= IN_POTION1 >> 8;
         }
         self.input = dir as u16 | if skill { IN_SKILL1 | IN_SKILL2 | IN_ULT } else { 0 } | b1 << 8;
     }

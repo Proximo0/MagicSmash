@@ -129,6 +129,28 @@ fn the_merchant_sells_by_field_and_buys_at_a_quarter_and_caps_a_day() {
     w.ok(a, EReq::MerchantSell { hero: h, what: Thing::Stack(1000, 10) });
     assert_eq!(w.have(h), c0 + 20);
     assert_eq!(w.code(a, EReq::MerchantSell { hero: h, what: Thing::Stack(100, 1) }), code::BAD_REQUEST);
+    // an old page (the per-field deck is gone) is worth its paper to him
+    w.store.stack_credit(sys(), Owner::bag(h), StackKind(4012), 2, true, "drop").unwrap();
+    let c0 = w.have(h);
+    w.ok(a, EReq::MerchantSell { hero: h, what: Thing::Stack(4012, 2) });
+    assert_eq!(w.have(h), c0 + 2 * PAGE_SELL);
+    // gems sell by the piece and by quality, far under what one is worth to a player (the market's reference)
+    for (quality, pays) in GEM_SELL.iter().enumerate() {
+        let gem = StackKind::gem(6, quality as u32 + 1);
+        w.store.stack_credit(sys(), Owner::bag(h), gem, 3, true, "drop").unwrap();
+        let c0 = w.have(h);
+        w.ok(a, EReq::MerchantSell { hero: h, what: Thing::Stack(gem.0, 3) });
+        assert_eq!(w.have(h), c0 + 3 * pays);
+        assert_eq!(stack_ref(gem.0), Some(GEM_REF[quality]));
+        assert!(pays * 4 < GEM_REF[quality], "quality {}", quality + 1);
+    }
+    assert!(GEM_REF.windows(2).all(|g| g[1] == 4 * g[0]), "three and the jeweller's coin make the next");
+    assert_eq!(w.code(a, EReq::MerchantSell { hero: h, what: Thing::Stack(2071, 1) }), code::BAD_REQUEST, "no such gem");
+    // a PRISMATIC item has a value like any other: the merchant's floor and the market's ceiling
+    let relic = ItemSpec { base: 3, gear_slot: 0, item_level: 60, rarity: 4, lines: vec![(0, 38)], sockets: 2, plus: 0, bound: false };
+    let prismatic = ItemSpec { rarity: 5, lines: (0..6).map(|s| (s, 48)).collect(), sockets: 4, ..relic.clone() };
+    assert_eq!(item_value(&prismatic), 20 * item_value(&relic));
+    assert_eq!(item_value(&ItemSpec { rarity: 9, ..relic.clone() }), item_value(&prismatic), "a rarity past the table reads as the top");
     // never below: buying an item and selling it back loses money
     w.ok(a, EReq::MerchantBuy { hero: h, offer: 8, count: 1 });
     w.verify();
@@ -288,7 +310,7 @@ fn requests_are_rate_limited_per_hero() {
 
 #[test]
 fn the_wire_round_trips() {
-    let it = EItem { info: ItemInfo { id: 5, base: 7, gear_slot: 1, level: 12, rarity: 2, lines: vec![(0, 3), (2, 4)], sockets: 1, kind: 1, tab: 0, slot: 3, plus: 3, socketed: vec![2001] }, plus: 3, bound: false, socketed: [2001, 0] };
+    let it = EItem { info: ItemInfo { id: 5, base: 7, gear_slot: 1, level: 12, rarity: 2, lines: vec![(0, 3), (2, 4)], sockets: 1, kind: 1, tab: 0, slot: 3, plus: 3, socketed: vec![2001] }, plus: 3, bound: false };
     let reqs = vec![
         EReq::MerchantList { hero: 3 },
         EReq::MerchantBuy { hero: 3, offer: 7, count: 2 },

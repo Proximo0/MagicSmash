@@ -86,7 +86,7 @@ untouched (`Main` decides).
   market square and the guild hall as arches beside it; a row of the post, the bank, the great hall (open at the
   front, the hearth burning inside it; arrivals stand on the cobbled green before it: the first into a room at
   (2048, 2068), the rest spread over 140 x 68 px round it, no two of a full room on one spot), the market
-  and the card reader; the world board and a well on the green; the trade table, the merchants' wagon, the smith,
+  and the jeweller (the card reader's house until 13 Dec 2026); the world board and a well on the green; the trade table, the merchants' wagon, the smith,
   the trainer and the yard's gate along a cobbled quay; a river with a bridge, a jetty, reeds, ducks and fish; on
   the far bank a meadow with a campfire to sit at, a sheepfold, a stable and the old tower of THE CLASS TRIAL.
   Dirt lanes with ruts and puddles, 40 to 52 px wide, run between them; the whole village is about two screens
@@ -149,10 +149,10 @@ untouched (`Main` decides).
   sees them; the field's heroes draw the strip in the hero shader (states 4 to 11, `draw.rs` `ST_EMOTE`).
   A scripted field run proves it: `--shots=DIR --emote=dance` walks her out of the waystone's ring, emotes, saves
   `emote1..4.png` a quarter second apart and prints `CLIENT_EMOTE dance frames=...` (the core's strip frames).
-- **Settings** (`ShellSettings`, `user://settings.cfg`): 17 rebindable keys (move x4, skill 1, skill 2, ultimate,
-  interact, potions 4 5 6, card picks Z X C V, sheet H, bag I; the arrows always walk), volume (0 to 1 in steps of
+- **Settings** (`ShellSettings`, `user://settings.cfg`): the rebindable keys (move x4, skill 1, skill 2, ultimate,
+  interact, potions 4 5 6, sheet H, bag I and the rest; the card picks Z X C V left with the per-field deck; the arrows always walk), volume (0 to 1 in steps of
   0.05, the master bus), window size (960x540 to 1920x1080) or fullscreen. A key given to a second action swaps, so two
-  never share. `realm_client.gd` reads its keys from here (the potions and picks too) and the town does.
+  never share. `realm_client.gd` reads its keys from here (the potions too) and the town does.
   One panel everywhere (`SettingsPanel`: the title, the hero list, the town and the field): tabs GAME (damage
   numbers, weather, screen shake, the field's zoom), SOUND (four volumes), KEYS and DISPLAY (window, fullscreen,
   v-sync), and under every tab RESUME, LEAVE TOWN, LOG OUT, FLEE and QUIT GAME; a button that means nothing where
@@ -186,14 +186,14 @@ untouched (`Main` decides).
 | Post | INBOX (take, pay cash on delivery, refuse), WRITE (text, 1 to 8 things, coin, a price), SENT (recall), SHELF (what came back) | `ECON` letters, `MAIL_TAKE` |
 | Trade table | invite by name, accept, lay items and coin, confirm the seen version, cancel; the invitation opens the table by itself | `ECON` trade, pushes `P_ECON` |
 | World board | six fields' tide and boss countdowns, the world boss's ride, heroes in copies, queue, vaults (read every 5 s) | `WORLD` board (`ui/world_wire.gd`) |
-| Smith | SALVAGE, UPGRADE, REROLL, SOCKET (set in, take out), FUSE; the price before the click | `SALVAGE`, `UPGRADE`, `REROLL`, `SOCKET`, `UNSOCKET`, `FUSE` |
+| Smith | SALVAGE, UPGRADE, REROLL; the price before the click | `SALVAGE`, `UPGRADE`, `REROLL` |
 | Merchants | BUY potions, embers and gear (daily stock), SELL items and embers or materials by the piece, BUY BACK, the BELT | `ECON` merchant list, buy, sell, buyback; `SET_BELT` |
-| Card reader | the 30 cards (owned or not, why), the deck of up to 20 as a row of cards, learn a page | `CARDS` (new), `SET_DECK`, `LEARN_PAGE` |
+| Jeweller (`JewellerPanel`; the card reader until the per-field deck left, 13 Dec 2026) | SOCKETS (set a rune or a monster card in, take it out), FUSE (three of a grade into the next); the price before the click | `SOCKET`, `UNSOCKET`, `FUSE` |
 | Trainer | skills with ranks, stat points (+1, +5), the job at level 40 (after THE CLASS TRIAL, its price shown) | `SPEND_POINT`, `CHOOSE_JOB`, `WORLD` Trial |
 | The class trial | what it asks (level 10, alone, no key), passed or not, the job's price; ENTER; back from it, how it went | `WORLD` Trial, VaultOpen (vault 5) |
 | The duel ring (yard) | a challenge waiting (ACCEPT, REFUSE), challenge by name or from the heroes near her, the last result | `SOCIAL` Duel 0x5F, pushes 12 to 15 |
 | Gates | six fields with levels and bosses | `FIELD_TICKET` |
-| Sheet (H) | portrait, stats (spent, race, gear, total), skills, deck, belt | none (reads) |
+| Sheet (H) | portrait, stats (spent, race, gear, total), skills, belt, gathering | none (reads) |
 | Bag (I) | bag, stacks, six worn slots; wear (the worn one goes to the bag first) and take off | `EQUIP`, `UNEQUIP` |
 
 The smith's prices are the loot crate's (`GameNames` mirrors `realm/loot` tables and `smith.rs`; the test checks
@@ -207,9 +207,8 @@ label.
 
 - `ItemInfo` carries `plus` and `socketed` (a stack kind per socket, 0 empty): the smith screen needs them. Appended to
   the item's encoding (after its lines).
-- `Req::Cards{hero}` (0x30) -> `Resp::Cards` (0x8A): the deck cards she may use (the novice twelve, a card each even
-  level to 24 as the store's `card_owned` says, and the pages she learned). Uses a new store read,
-  `Store::owned_cards(account)` (realm/store: `read.rs`, `sqlite.rs`, the trait).
+- `Req::Cards{hero}` (0x30) -> `Resp::Cards` (0x8A) listed the deck cards she might use. Retired with the per-field
+  deck (13 Dec 2026), with `SET_DECK` (0x12) and `LEARN_PAGE` (0x14): the tags are never used again.
 - `Req::Buy{hero,kind,n}` (0x31), `Req::Sell{hero,item}` (0x32), both answered `Resp::Smith { amount }`. Buy: a potion
   (stack kind 100 to 105) at 20, 60, 60, 120, 120, 400 coin, 1 to 99 at a time: coin debited then the potion credited,
   the coin given back if the credit fails. Sell: an item in her bag pays `2 x (1 + level/4) x (1, 2, 5, 12, 40)[rarity]`
@@ -228,13 +227,12 @@ label.
 checks (wire frames, names, prices against `economy.md`, the ouija board, key swapping) then the whole walk: title,
 settings and a rebound key, the login on the board, the empty list, the builder (a name is required), the made hero
 (elf knight MIRA, her look kept), the town (snapshots arrive, walking east moves her, her chat line comes back), the
-bank (10 coin in, an item in and out), the smith (salvage gives the table's embers, an upgrade makes +1, a rune set in
-a socket, three runes fused to grade II, a reroll), the merchants (5 draughts for 100, a sale, the belt), the card
-reader (a card out and one out and in, the deck saved), the trainer, the sheet, the bag (an item worn), the settings,
+bank (10 coin in, an item in and out), the smith (salvage gives the table's embers, an upgrade makes +1, a reroll), the merchants (5 draughts for 100, a
+sale, the belt), the jeweller (a rune set in a socket, three runes fused to grade II), the trainer, the sheet, the bag (an item worn), the settings,
 a field gate (the ticket, the field client joins and runs 40 ticks with no hash failure), walking out of the gate (the
 outing's `left` is 0) and back in town with the outing panel. Screenshots (1440 x 810, software rendering):
 `/home/claude/c2_shots/` (01 title, 02 settings, 03 login, 04 empty list, 05 builder, 06 list, 07 town (and 07_town_*
-plaza, bank, trainer, smith, gates, river, meadow), 08 bank, 09 to 11 smith, 12 to 14 merchants, 15 reader, 16 trainer, 17 sheet, 18
+plaza, bank, trainer, smith, gates, river, meadow), 08 bank, 09 and 10 smith, 11 and 15 jeweller, 12 to 14 merchants, 16 trainer, 17 sheet, 18
 bag, 19 settings in town, 20 gates, 21 the field, 22 back in town; `zoom*.png` are the field client's).
 
 ## Open questions
@@ -243,8 +241,7 @@ bag, 19 settings in town, 20 gates, 21 the field, 22 back in town; `zoom*.png` a
    chooses a class at level 10 after a trial). The builder offers the five; no call changes a class later and the
    trial vault is not built. The field shows her as a NOVICE (the sheet's class below some level, W1's), the shell as
    the class she was made.
-2. **A deck card is held once** (the store refuses duplicates); the "5 copies" of the rules come from picks in the field.
-   The reader shows each card once.
+2. (Closed: the per-field deck is gone, 13 Dec 2026.)
 3. **Walls of the town.** The gateway's rooms are flat: no collision or zones. The village's walls are each client's
    own (`Village.steer`), so a changed client could walk through a house and others would see her do it (nothing is
    gained by it: stations answer by distance to their doors). Walls on the gateway need the walk grid there too.

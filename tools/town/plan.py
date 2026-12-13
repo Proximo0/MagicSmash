@@ -23,7 +23,7 @@ THINGS = [
     ("to_hall", 2332, ROW_N),
     # the hall row
     ("post", 1730, ROW_2), ("bank", 1838, ROW_2), ("hearth", 2048, ROW_2), ("market", 2294, ROW_2),
-    ("reader", 2440, ROW_2),
+    ("jeweller", 2440, ROW_2),
     # the green
     ("board", 1930, 2092), ("well", 2166, 2100, {"solid": "foot", "foot": (40, 16)}),
     ("signpost", 2086, 2132, {"solid": "foot", "foot": (6, 4)}),
@@ -105,9 +105,9 @@ def _to_river(x, y):
 STATIONS = [
     ("trainer", "THE TRAINER", "Skills and points", (2300, 2210), 46),
     ("bank", "THE BANK", "Deposit and withdraw", (1838, 2022), 44),
-    ("smith", "THE SMITH", "Salvage, upgrade, reroll, socket, fuse", (2158, 2210), 46),
+    ("smith", "THE SMITH", "Salvage, upgrade, reroll", (2158, 2210), 46),
     ("merchants", "THE MERCHANTS", "Potions, embers, gear, selling, the belt", (1938, 2212), 46),
-    ("reader", "THE CARD READER", "Your deck of cards", (2452, 2022), 40),
+    ("jeweller", "THE JEWELLER", "Sockets and gems: set in, take out, combine", (2452, 2022), 40),
     ("market", "THE MARKET", "Buy and sell with other heroes", (2294, 2022), 46),
     ("post", "THE POST", "Letters and what came back", (1718, 2022), 40),
     ("trade", "THE TRADE TABLE", "Trade hand to hand", (1795, 2210), 40),
@@ -176,7 +176,7 @@ NODES = {
     "gate": (2048, 1836), "nw": (1925, 1842), "ne": (2170, 1842), "tavern": (1754, 1836), "guild": (2332, 1838),
     "w_alley": (1925, 2030), "e_alley": (2170, 2030), "green": (2048, 2060), "hall": (2048, 2026),
     "hall_w": (2004, 2028), "hall_e": (2086, 2028),
-    "post": (1716, 2030), "bank": (1838, 2030), "market": (2294, 2030), "reader": (2454, 2030),
+    "post": (1716, 2030), "bank": (1838, 2030), "market": (2294, 2030), "jeweller": (2454, 2030),
     "high_w": (1876, 2030), "board_w": (1876, 2104), "board": (1930, 2104), "board_e": (1984, 2104),
     "well": (2166, 2112), "well_w": (2122, 2112),
     "lane": (2048, 2140), "quay": (2048, 2226),
@@ -190,7 +190,7 @@ LINKS = [
     ("tavern", "nw"), ("nw", "gate"), ("gate", "ne"), ("ne", "guild"), ("nw", "w_alley"), ("ne", "e_alley"),
     ("post", "bank"), ("bank", "high_w"), ("high_w", "w_alley"), ("w_alley", "hall_w"), ("hall_w", "hall"),
     ("hall", "hall_e"), ("hall_e", "e_alley"),
-    ("e_alley", "market"), ("market", "reader"), ("hall", "green"),
+    ("e_alley", "market"), ("market", "jeweller"), ("hall", "green"),
     ("high_w", "board_w"), ("board_w", "board"), ("board", "board_e"), ("board_e", "green"), ("board_e", "lane"),
     ("e_alley", "well_w"), ("well_w", "well"), ("well_w", "green"),
     ("green", "lane"), ("lane", "quay"),

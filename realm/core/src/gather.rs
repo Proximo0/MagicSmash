@@ -100,10 +100,11 @@ impl Field {
         }
     }
 
-    /// Ticks of work a node of `kind` asks of hero `by` (her gathering skill's level; the base time for nobody).
+    /// Ticks of work a node of `kind` asks of hero `by` (her gathering skill's level and her gems' GATHER SPEED;
+    /// the base time for nobody).
     pub fn node_need(&self, kind: u8, by: u16) -> u32 {
-        let level = self.heroes.get(by as usize).map_or(1, |h| h.sheet.gather[kind as usize % 3]);
-        node_work(kind, level)
+        let (level, speed) = self.heroes.get(by as usize).map_or((1, 0), |h| (h.sheet.gather[kind as usize % 3], h.bonus[B_GATHER_SPEED] as u32));
+        node_work_at(kind, level, speed)
     }
 
     /// Each tick: worked nodes gain a tick of work (and pay when done), dropped work is lost, spent nodes grow back.

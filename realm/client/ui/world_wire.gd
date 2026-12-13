@@ -22,11 +22,13 @@ const K_VAULT := 3
 const K_MOVED := 4
 const K_NEWS := 5
 const K_TRIAL := 6
-## A feat told to the realm: a named rare slain, a rite won, a camp broken (the REWARD kind: 7, 8, 9).
+## A feat told to the realm: a named rare slain, a rite won, a camp broken (the REWARD kind: 7, 8, 9), or a
+## PRISMATIC item found (one kill in a hundred thousand: `heroes` is then the item's base, `field` where).
 const K_FEAT := 7
 const FEAT_RARE := 7
 const FEAT_RITE := 8
 const FEAT_CAMP := 9
+const FEAT_PRISMATIC := 100
 ## A gathering skill reached a new level (skill 0 mining, 1 harvesting, 2 herblore).
 const K_SKILL := 8
 ## Her bounty board: the day, three rows [job, count, asked], what one pays, the row that just moved (255 none).

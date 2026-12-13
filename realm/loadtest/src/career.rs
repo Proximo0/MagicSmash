@@ -3,7 +3,7 @@
 //! 40, spends her points, wears the better item, sells junk to the merchant, salvages the rest, buys gear on the
 //! market when hers falls behind, restocks her belt, repairs, pays the fare to her waystone and visits the smith.
 //! In the field she is a core class bot (`realm_core::bots`), alone or in a party of two to eight, at the ring
-//! whose monsters are her level; she kills, picks cards, drinks, banks, is downed, raised and sometimes falls.
+//! whose monsters are her level; she kills, drinks, banks, is downed, raised and sometimes falls.
 //!
 //! Every number of a career is a whole number and every choice is seeded, so a cohort is a pure function of its
 //! seed (instances of one round run on threads and are applied in order). Coin is booked as minted (kills,
@@ -17,9 +17,9 @@ use realm_core::tables::*;
 use realm_core::rng_next;
 use realm_core::{Config, Event, FIELD, Field, Outing, SUB, Sheet};
 use realm_gateway::economy::prices;
-use realm_loot::gear::{base_id, gear_stats, line_value, roll_lines};
+use realm_loot::gear::{base_id, gear_bonus, gear_stats, line_value, roll_lines};
 use realm_loot::rng::{Rng, mix};
-use realm_loot::tables::{BASE_VARIANTS, FIRST_KEPT_RARITY, RARITY_LINES, RARITY_SOCKETS, UNCOMMON};
+use realm_loot::tables::{BASE_VARIANTS, FIRST_KEPT_RARITY, RARITY_LINES, UNCOMMON};
 use realm_loot::{Credit, Found, Haul, RollGate, RollKey, Source, What, roll, sinks, smith};
 use realm_store::{ItemSpec, StackClass, StackKind};
 
@@ -199,7 +199,8 @@ pub struct Career {
     pub xp: u64,
     pub worn: [Option<ItemSpec>; 6],
     pub sockets: [Vec<Option<StackKind>>; 6],
-    pub runes: Vec<StackKind>,
+    /// Gems she has found and not yet set in a socket.
+    pub gems: Vec<StackKind>,
     pub embers: u64,
     pub coin: u64,
     pub potions: [u64; 6],
@@ -221,7 +222,7 @@ pub struct Played {
     pub chest_coin: u64,
     pub fall_coin: u64,
     pub potions: [u64; 6],
-    /// Kept drops (RARE and better, runes, chest coin as `What::Stack(COIN)`), and the banked haul.
+    /// Kept drops (RARE and better, gems, chest coin as `What::Stack(COIN)`), and the banked haul.
     pub found: Vec<Found>,
     pub haul: Haul,
 }
@@ -238,7 +239,7 @@ impl Career {
             xp: 0,
             worn: Default::default(),
             sockets: Default::default(),
-            runes: Vec::new(),
+            gems: Vec::new(),
             embers: 0,
             coin: 0,
             potions: [0; 6],
@@ -288,6 +289,7 @@ impl Career {
         let worn: Vec<(ItemSpec, Vec<Option<StackKind>>)> =
             (0..6).filter_map(|s| self.worn[s].clone().map(|w| (w, self.sockets[s].clone()))).collect();
         let gear = gear_stats(&worn);
+        let bonus = gear_bonus(&worn);
         let gear_level = self.worn[0].as_ref().map_or(1, |w| w.item_level).clamp(1, CLASS_LEVEL_MAX as u16) as u8;
         let mut belt = [(P_NONE, 0u8); BELT];
         for (slot, &p) in self.belt_plan().iter().enumerate() {
@@ -304,7 +306,7 @@ impl Career {
             points,
             gear,
             gear_level,
-            deck: (1..=realm_core::owned_cards(self.level).min(DECK_SIZE as u8)).collect(),
+            bonus,
             belt,
             look: 0,
             class_xp: self.xp,
@@ -346,7 +348,8 @@ impl Career {
         (field, d.clamp(RING_MIN_PX, RING_MAX_PX))
     }
 
-    /// An UNCOMMON piece of a slot at an item level, the best for her of `MARKET_CHOICE` listings.
+    /// An UNCOMMON piece of a slot at an item level, the best for her of `MARKET_CHOICE` listings (the plain kind:
+    /// no sockets).
     fn market_item(&mut self, slot: u8, level: u16) -> ItemSpec {
         let field = Career::place(level as u8).0;
         let mut best: Option<ItemSpec> = None;
@@ -359,7 +362,7 @@ impl Career {
                 item_level: level,
                 rarity: UNCOMMON,
                 lines,
-                sockets: RARITY_SOCKETS[UNCOMMON as usize],
+                sockets: 0,
                 plus: 0,
                 bound: false,
             };
@@ -412,14 +415,14 @@ impl Career {
         self.coin -= book.travel;
         book.repair = book.repair.min(self.coin);
         self.coin -= book.repair;
-        // What she found: chest coin is already booked; runes kept; items worn, sold or salvaged.
+        // What she found: chest coin is already booked; gems kept; items worn, sold or salvaged.
         let mut items: Vec<ItemSpec> = p.haul.items.clone();
         for f in &p.found {
             match &f.what {
                 What::Item(s) => items.push(s.clone()),
-                What::Stack(kind, n) if kind.class() == Some(StackClass::Rune) => {
+                What::Stack(kind, n) if kind.class() == Some(StackClass::Gem) => {
                     for _ in 0..*n {
-                        self.runes.push(*kind);
+                        self.gems.push(*kind);
                     }
                 }
                 What::Stack(kind, n) if *kind == StackKind::material(realm_loot::tables::EMBERS) => self.embers += n,
@@ -450,22 +453,28 @@ impl Career {
                 self.offer(spec, &mut book);
             }
         }
-        // Runes into empty sockets.
-        while let Some(rune) = self.runes.pop() {
-            let Some(slot) = (0..6).find(|&s| self.sockets[s].iter().any(|x| x.is_none())) else {
-                break;
+        // Gems into empty sockets: the first piece with one open that is of the gem's item level. One that fits
+        // nothing yet, or that she cannot pay the jeweller for, waits in her bag.
+        let mut waiting = Vec::new();
+        for gem in std::mem::take(&mut self.gems) {
+            let need = smith::socket_level(gem);
+            let fits = |s: &usize| self.sockets[*s].iter().any(|x| x.is_none()) && self.worn[*s].as_ref().is_some_and(|w| w.item_level >= need);
+            let Some(slot) = (0..6).find(fits) else {
+                waiting.push(gem);
+                continue;
             };
             let level = self.worn[slot].as_ref().map_or(1, |w| w.item_level) as u64;
             let cost = realm_loot::tables::SOCKET_COIN_PER_LEVEL * level;
             if self.coin < cost {
-                self.runes.push(rune);
-                break;
+                waiting.push(gem);
+                continue;
             }
             self.coin -= cost;
             book.smith += cost;
             let free = self.sockets[slot].iter().position(|x| x.is_none()).unwrap();
-            self.sockets[slot][free] = Some(rune);
+            self.sockets[slot][free] = Some(gem);
         }
+        self.gems = waiting;
         // The belt: what was drunk beyond one outing's worth is paid for as it was bought.
         for (i, &n) in drunk.iter().enumerate() {
             let extra = n - p.potions[i];
@@ -703,7 +712,7 @@ pub fn run(inst: &Instance, sheets: &[(Sheet, u64, u32)], ticks: u32) -> Vec<Pla
                         R_BOSS_CHEST => Source::BossChest { boss: last_boss.min(6), level, first_kill: false },
                         R_WORLD_RELIC => Source::WorldChest { level, top: true },
                         R_WORLD_EPIC => Source::WorldChest { level, top: false },
-                        R_GATHER => Source::Gather { field: source, level, node: seals, skill: 1 },
+                        R_GATHER => Source::Gather { field: source, level, node: seals, skill: 1, yield_pct: 0, luck_pct: 0 },
                         _ => continue,
                     };
                     for &(q, _) in f.rewarded(first, count) {

@@ -40,10 +40,10 @@ pub struct Strikes {
     pub phits: Vec<crate::pvp::PHit>,
 }
 
-/// THE MOON's draw for a hero's n-th hit this tick.
-const STREAM_MOON: u64 = 0x4D00_4E00;
-/// THE MOON's draw for a hero's n-th blow on a hero this tick (its own stream: monster hits roll as before).
-const STREAM_MOON_PVP: u64 = 0x4D00_4E01;
+/// CRIT CHANCE's draw for a hero's n-th hit this tick.
+const STREAM_CRIT: u64 = 0x4D00_4E00;
+/// CRIT CHANCE's draw for a hero's n-th blow on a hero this tick (its own stream: monster hits roll as before).
+const STREAM_CRIT_PVP: u64 = 0x4D00_4E01;
 /// A dash hits monsters this close to its line (px).
 pub const DASH_HALF_WIDTH_PX: i32 = 24;
 pub const WARDEN_PROVOKE_PX: i32 = 200;
@@ -83,15 +83,12 @@ impl Field {
         out
     }
 
-    /// The damage multiplier a monster takes from a hero (percent): ELITES, DEATH, curses, shields.
+    /// The damage multiplier a monster takes from a hero (percent): ELITE DAMAGE, curses, shields.
     pub(crate) fn target_pct(&self, m: &Mods, i: usize, sx: i32, sy: i32) -> u64 {
         let mon = &self.m;
         let mut p: u64 = 100;
         if mon.flags[i] & (ELITE | CHAMPION) != 0 {
             p = p * (100 + m.elite_pct) as u64 / 100;
-        }
-        if m.execute_pct > 0 && (mon.hp[i] as u64 * 100) < mon.max_hp(i) as u64 * m.execute_under as u64 {
-            p = p * (100 + m.execute_pct) as u64 / 100;
         }
         if mon.curse[i] > 0 {
             p = p * CURSE_TAKEN_PCT as u64 / 100;
@@ -215,7 +212,7 @@ impl Field {
 }
 
 impl Ctx<'_> {
-    /// Damage of a base number for this hero: the weapon's item level, then MIGHT, class level, cards, effects.
+    /// Damage of a base number for this hero: the weapon's item level, then POWER, class level, effects.
     fn power(&self, base: u32) -> u64 {
         let lvl = weapon_pct(self.h.sheet.weapon_level_top(self.f.top_level()));
         base as u64 * lvl / 100 * self.m.power / POWER_ONE
@@ -225,7 +222,7 @@ impl Ctx<'_> {
         let f = self.f;
         let mut d = dmg * f.target_pct(self.m, i, sx, sy) / 100;
         if self.m.crit_chance > 0 {
-            let r = mix(f.seed ^ STREAM_MOON, f.tick as u64, self.id as u64, self.n);
+            let r = mix(f.seed ^ STREAM_CRIT, f.tick as u64, self.id as u64, self.n);
             if (r % 100) < self.m.crit_chance as u64 {
                 d *= 2;
             }
@@ -234,11 +231,11 @@ impl Ctx<'_> {
         out.hits.push(Hit { m: i as u32, dmg: d.min(u32::MAX as u64) as u32, hero: self.id as u16, stun, slow, push, sx, sy });
     }
 
-    /// A blow on hero `q`: THE MOON's crit on its own stream, then 40%.
+    /// A blow on hero `q`: CRIT CHANCE on its own stream, then 40%.
     fn phit(&mut self, out: &mut Strikes, q: u16, dmg: u64) {
         let mut d = dmg;
         if self.m.crit_chance > 0 {
-            let r = mix(self.f.seed ^ STREAM_MOON_PVP, self.f.tick as u64, self.id as u64, self.pn);
+            let r = mix(self.f.seed ^ STREAM_CRIT_PVP, self.f.tick as u64, self.id as u64, self.pn);
             if (r % 100) < self.m.crit_chance as u64 {
                 d *= 2;
             }
@@ -280,18 +277,17 @@ impl Ctx<'_> {
         if pj.weapon_dmg_mul_pct > 0 {
             base = base * pj.weapon_dmg_mul_pct as u64 / 100;
         }
-        let push = if w.push_px + self.m.push_add > 0 { (w.push_px + self.m.push_add) * SUB } else { 0 };
-        let repeats = if self.m.every_nth > 0 && h.attacks % self.m.every_nth == 0 { 1 + self.m.nth_extra } else { 1 };
+        let push = if w.push_px > 0 { w.push_px * SUB } else { 0 };
         let (x, y) = (h.x, h.y);
         let size = self.m.size_pct as i32;
         let reach = self.m.reach_pct as i32;
         let mut struck = false;
-        for _ in 0..repeats {
+        'strike: {
             match w.shape {
                 Shape::Arc { deg, px } => {
                     let r = px * size / 100 * reach / 100 * SUB;
                     let Some((dx, dy)) = self.aim(r) else {
-                        break;
+                        break 'strike;
                     };
                     self.arc(out, x, y, dx, dy, deg, r, base, push, w.slow);
                     struck = true;
@@ -314,10 +310,10 @@ impl Ctx<'_> {
                     let r = rch * reach / 100 * SUB;
                     let deadeye = h.has_fx(FX_DEADEYE);
                     let (targets, pierce) = if burst > 0 {
-                        (1 + self.m.targets_add as usize, 0)
+                        (1usize, 0)
                     } else {
                         let p = if pj.pierce > 0 { pj.pierce } else { pierce };
-                        (1, if deadeye { u8::MAX } else { p.saturating_add(self.m.pierce_add) })
+                        (1usize, if deadeye { u8::MAX } else { p })
                     };
                     let mut dirs: Vec<(i32, i32)> = self.f.nearest_k(x, y, r, targets).into_iter().map(|t| (self.f.m.x[t as usize] - x, self.f.m.y[t as usize] - y)).collect();
                     if self.pvp {
@@ -335,7 +331,7 @@ impl Ctx<'_> {
                 }
                 Shape::Drop { reach: rch, px, delay } => {
                     let r = rch * reach / 100 * SUB;
-                    let mut k = 1 + self.m.targets_add as usize;
+                    let mut k = 1usize;
                     if h.has_fx(FX_CRUSADE) {
                         k += CRUSADE_TARGETS as usize - 1;
                     }
@@ -521,7 +517,7 @@ impl Ctx<'_> {
                 };
                 let pj = h.job_row().map(|j| j.passive).unwrap_or_default();
                 let r = reach * self.m.reach_pct as i32 / 100 * SUB;
-                let p = if h.has_fx(FX_DEADEYE) { u8::MAX } else { (if pj.pierce > 0 { pj.pierce } else { pierce }).saturating_add(self.m.pierce_add) };
+                let p = if h.has_fx(FX_DEADEYE) { u8::MAX } else { if pj.pierce > 0 { pj.pierce } else { pierce } };
                 let (dx, dy) = match self.aim(r) {
                     Some(d) => d,
                     None => {

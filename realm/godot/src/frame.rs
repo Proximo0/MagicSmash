@@ -74,11 +74,9 @@ pub struct HeroView {
     pub skills: [[i32; 4]; 3],
     /// Per belt slot: potion id or -1, charges, ticks of rest left.
     pub belt: [[i32; 3]; 3],
-    /// The draw on offer (card ids, 0 for none), how many draws are queued behind it.
-    pub offer: [i32; 4],
-    pub owed: i32,
-    pub copies: Vec<i32>,
     pub fx_mask: i32,
+    /// Ticks left of a shrine's blessing (0: none).
+    pub blessed: i32,
     /// Ticks of interact held at a waystone, and the waystone she banked at (7 none).
     pub hold: i32,
     pub waystone: i32,
@@ -191,9 +189,8 @@ fn hero_view(h: &Hero, id: u16) -> HeroView {
         downed: i32::from(h.downed),
         raise_pct: (h.raise.saturating_mul(100) / RAISE_NEED.max(1)).min(100) as i32,
         coin: h.coin.min(i32::MAX as u32) as i32,
-        owed: i32::from(h.owed),
-        copies: h.copies.iter().map(|&c| i32::from(c)).collect(),
         fx_mask: fx_mask(h),
+        blessed: i32::from(h.fx[realm_core::tables::FX_BLESSED as usize]),
         hold: i32::from(h.hold),
         waystone: i32::from(h.waystone),
         banked: h.banked,
@@ -222,11 +219,6 @@ fn hero_view(h: &Hero, id: u16) -> HeroView {
     }
     for (slot, &(potion, n)) in h.belt.iter().enumerate() {
         v.belt[slot] = [if potion == u8::MAX { -1 } else { i32::from(potion) }, i32::from(n), i32::from(h.belt_rest[slot])];
-    }
-    if let Some(o) = h.offers.first() {
-        for (k, &c) in o.iter().enumerate() {
-            v.offer[k] = i32::from(c);
-        }
     }
     v
 }
@@ -375,9 +367,8 @@ fn event_row(f: &Field, e: &Event) -> [i32; EV_STRIDE] {
     let at = |hero: u16| f.players().get(usize::from(hero)).map_or((0, 0), |p| (p.x / SUB, p.y / SUB));
     let rank = i32::from(e.rank());
     let (hero, a, b, c, (x, y)) = match *e {
-        Event::Grant { hero, source } => (i32::from(hero), i32::from(source), 0, 0, at(hero)),
-        Event::Draw { hero, n, .. } => (i32::from(hero), i32::from(n), 0, 0, at(hero)),
-        Event::Pick { hero, card, copies } => (i32::from(hero), i32::from(card), i32::from(copies), 0, at(hero)),
+        // A shrine's blessing (rules 6, quiet zones): `a` the shrine.
+        Event::Shrine { hero, index } => (i32::from(hero), i32::from(index), 0, 0, at(hero)),
         Event::Skill { hero, which } => {
             let id = f.players().get(usize::from(hero)).and_then(|p| p.skill(usize::from(which).saturating_sub(1))).map_or(-1, i32::from);
             (i32::from(hero), i32::from(which), id, 0, at(hero))
@@ -660,7 +651,7 @@ mod tests {
     #[test]
     fn events_become_rows_of_eight() {
         let f = hero_field();
-        let r = event_row(&f, &Event::Grant { hero: 2, source: 1 });
+        let r = event_row(&f, &Event::Shrine { hero: 2, index: 1 });
         assert_eq!((r[0], r[1], r[2]), (0, 2, 1));
         let r = event_row(&f, &Event::Kill { kind: 3, level: 2, flags: 1, x: 5 * SUB, y: 6 * SUB, first: 0, count: 0 });
         assert_eq!((r[1], r[2], r[5], r[6]), (-1, 3, 5, 6));

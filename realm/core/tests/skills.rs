@@ -186,13 +186,13 @@ fn dash_moves_her_along_a_line_unhurt() {
 // ---- skills
 
 #[test]
-fn second_wind_heals_30_percent() {
+fn second_wind_heals_40_percent_every_20_seconds() {
     let (mut f, id, _, _) = arena(2, NOVICE, 1);
     let max = f.heroes()[id as usize].max_health;
     f.hero_mut(id).health = max / 4;
     hold(&mut f, &[IN_SKILL2]);
-    assert_eq!(f.heroes()[id as usize].health, max / 4 + max * 30 / 100);
-    assert_eq!(f.heroes()[id as usize].cooldowns[1], secs(30));
+    assert_eq!(f.heroes()[id as usize].health, max / 4 + max * 40 / 100);
+    assert_eq!(f.heroes()[id as usize].cooldowns[1], secs(20));
     assert!(f.events().contains(&Event::Skill { hero: id, which: 2 }));
 }
 
@@ -400,11 +400,12 @@ fn blood_rage_attacks_60_percent_faster_and_heals_on_kills() {
     let max = f.heroes()[id as usize].max_health;
     f.hero_mut(id).health = max / 2;
     stunned(&mut f, CULTIST, 1, x + px(30), y);
-    let h0 = f.heroes()[id as usize].health;
     for _ in 0..20 {
+        // Her own regen of the tick is counted apart.
+        let (h0, own) = (f.heroes()[id as usize].health, regen_over(&f, id, 1));
         f.step::<u16>(&[]);
         if f.events().iter().any(|e| matches!(e, Event::Kill { .. })) {
-            assert_eq!(f.heroes()[id as usize].health, h0 + max / 100);
+            assert_eq!(f.heroes()[id as usize].health, h0 + own + max / 100);
             return;
         }
     }
@@ -515,11 +516,18 @@ fn martyr_keeps_allies_above_1_health() {
     hold(&mut f, &[IN_ULT]);
     f.hero_mut(a).health = 5;
     let g = mon(&mut f, kind("stone anchorite"), 60, x + px(150) + px(10), y);
+    // Every blow that would down her leaves her at 1 (between blows she regains a little by herself).
+    let mut blows = 0;
     for _ in 0..20 {
         hold(&mut f, &[]);
+        let h = &f.heroes()[a as usize];
+        if h.hurt {
+            blows += 1;
+            assert_eq!(h.health, 1);
+        }
+        assert_eq!(h.downed, 0);
     }
-    assert_eq!(f.heroes()[a as usize].health, 1);
-    assert_eq!(f.heroes()[a as usize].downed, 0);
+    assert!(blows >= 1, "the anchorite struck her");
     let _ = g;
 }
 
@@ -598,9 +606,10 @@ fn oracle_heals_shield_the_low_and_inquisitor_doubles_holy_light() {
     let max = f.heroes()[a as usize].max_health;
     f.hero_mut(a).health = max / 5;
     stunned(&mut f, CULTIST, 60, x + px(50), y);
+    let own = regen_over(&f, a, 1);
     fire(&mut f, &[]);
     let h = &f.heroes()[a as usize];
-    assert_eq!(h.health, max / 5 + max * 3 / 100);
+    assert_eq!(h.health, max / 5 + own + max * 3 / 100);
     assert!(h.has_fx(FX_SHIELD));
     let (mut g, i, x, y) = arena(3, PRIEST | 8, 40);
     let m = stunned(&mut g, CULTIST, 60, x + px(50), y);
@@ -623,7 +632,11 @@ fn class_passives() {
     assert_eq!(f.heroes()[k as usize].pushed_pct(), 50);
     assert_eq!(f.mods(a).unwrap().move_pct - f.mods(k).unwrap().move_pct, 8);
     assert_eq!(f.mods(n).unwrap().taken * 92 / 100, f.mods(m).unwrap().taken, "PALADIN aura 8% within 100 px");
-    assert_eq!(CLASSES[MAGE as usize].passive.draw_size, 4);
+    // The MAGE's skills are ready 15% sooner (her passive since the deck went: it was "draws show four cards").
+    assert_eq!(CLASSES[MAGE as usize].passive.cdr_pct, 15);
+    assert_eq!((f.mods(m).unwrap().cdr_pct, f.mods(k).unwrap().cdr_pct), (15, 0));
+    step(&mut f, &[0, 0, 0, IN_SKILL1]);
+    assert_eq!(f.heroes()[m as usize].cooldowns[0], SKILLS[S_NOVA as usize].cooldown * 85 / 100);
     assert_eq!(CLASSES[PRIEST as usize].passive.raise_pct, 200);
     let _ = p;
     // Pushes on heroes are halved for knights.
@@ -664,10 +677,9 @@ fn inside_two_cells_a_monster_walks_at_the_highest_threat_over_distance() {
 }
 
 #[test]
-fn damage_is_weapon_x_might_x_class_level_x_cards_x_effects() {
+fn damage_is_weapon_x_power_x_class_level_x_effects() {
     let (mut f, id, x, y) = arena(2, KNIGHT, 10);
     let h = f.hero_mut(id);
-    h.copies[1] = 2;
     h.fx[FX_WHETSTONE as usize] = 100;
     idle(&mut f, 1);
     let might = f.heroes()[id as usize].stats[MIGHT] as u64;
@@ -676,7 +688,7 @@ fn damage_is_weapon_x_might_x_class_level_x_cards_x_effects() {
     fire(&mut f, &[]);
     let wl = weapon_pct(10);
     let cl = 100 + CLASS_LEVEL_DMG_PCT as u64 * 9;
-    let want = 30 * wl / 100 * (100 + 2 * might) * cl * 120 * 120 / 100_000_000;
+    let want = 30 * wl / 100 * (100 + 2 * might) * cl * 120 / 1_000_000;
     assert_eq!((before - hp(&f, m)) as u64, want);
 }
 

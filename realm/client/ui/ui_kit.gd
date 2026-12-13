@@ -194,6 +194,28 @@ static func text(ci: CanvasItem, pos: Vector2, s: String, size: int = 14, col: C
 	ci.draw_string(f, base, s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
 
 
+## A line in the PRISMATIC colours: each letter a step further round the wheel, all of it turning with `t` (seconds).
+static func prismatic_text(ci: CanvasItem, pos: Vector2, s: String, size: int, t: float, align: int = HORIZONTAL_ALIGNMENT_LEFT) -> void:
+	var x: float = pos.x
+	if align == HORIZONTAL_ALIGNMENT_CENTER:
+		x -= text_width(s, size) / 2.0
+	elif align == HORIZONTAL_ALIGNMENT_RIGHT:
+		x -= text_width(s, size)
+	for i in s.length():
+		var ch: String = s[i]
+		if ch != " ":
+			text(ci, Vector2(x, pos.y), ch, size, GameNames.prismatic_colour(t, i * 0.04))
+		x += text_width(ch, size)
+
+
+## An item's name in its rarity's colour; a PRISMATIC item's in all of them.
+static func item_title(ci: CanvasItem, pos: Vector2, it: Dictionary, size: int, t: float, align: int = HORIZONTAL_ALIGNMENT_LEFT) -> void:
+	if int(it["rarity"]) >= GameNames.PRISMATIC:
+		prismatic_text(ci, pos, GameNames.item_name(it), size, t, align)
+	else:
+		text(ci, pos, GameNames.item_name(it), size, GameNames.rarity_colour(int(it["rarity"])), align)
+
+
 ## `s` broken into lines no wider than `width` at a requested size (at spaces; a word wider than a line stands alone).
 static func fit_lines(s: String, size: int, width: float) -> PackedStringArray:
 	var p: Array = pick(size)
@@ -296,7 +318,7 @@ static func glow(ci: CanvasItem, r: Rect2, t: float) -> void:
 	ci.draw_rect(r.grow(8.0 + 5.0 * k), Color(GOLD, 0.12 + 0.2 * k), false, 1.0)
 
 
-## A flickering candle, for the title and the card reader.
+## A flickering candle, for the title.
 static func candle(ci: CanvasItem, at: Vector2, t: float, seed_: float = 0.0) -> void:
 	var fl: float = 0.85 + 0.15 * sin(t * 9.0 + seed_) * sin(t * 5.3 + seed_ * 2.0)
 	ci.draw_rect(Rect2(at + Vector2(-3, 0), Vector2(6, 22)), Color(0.8, 0.76, 0.62))

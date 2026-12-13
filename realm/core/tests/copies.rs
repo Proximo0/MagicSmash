@@ -9,14 +9,11 @@ fn copy(seed: u64, clock: u64) -> Field {
     f
 }
 
-/// A veteran of an outing: cards, draws, coin, a draught drunk, effects, a banked waystone.
+/// A veteran of an outing: coin, a draught drunk, effects, a shrine's blessing, a banked waystone.
 fn veteran(f: &mut Field, class: u8, x: i32, y: i32) -> u16 {
     let mut out = Outing::new();
     out.coin = 940;
-    out.copies[3] = 2;
-    out.copies[9] = 1;
-    out.offers = vec![[1, 2, 3, 0]];
-    out.draws = 12;
+    out.fx[FX_BLESSED as usize] = 900;
     out.cooldowns = [30, 0, 500];
     out.belt = Some([(P_HEALING, 1), (P_WHETSTONE, 2), (P_PHOENIX, 1)]);
     out.belt_rest = [100, 0, 0];
@@ -53,14 +50,13 @@ fn a_hero_moves_with_everything_she_carries_into_the_same_ring() {
         for (name, got, want) in [
             ("coin", h.coin as i64, before.coin as i64),
             ("health", h.health as i64, before.health as i64),
-            ("draws", h.draws as i64, 12),
+            ("blessing", h.fx[FX_BLESSED as usize] as i64, before.fx[FX_BLESSED as usize] as i64),
             ("tide", h.tide_contrib as i64, 1_234),
             ("boss", h.boss_contrib as i64, 99),
         ] {
             assert_eq!(got, want, "{name}");
         }
-        assert_eq!(h.copies[3], 2);
-        assert_eq!(h.offers, vec![[1, 2, 3, 0]]);
+        assert!(h.has_fx(FX_BLESSED), "the blessing came with her");
         assert_eq!(h.cooldowns, before.cooldowns, "cooldowns carried");
         assert_eq!(h.waystone, 4);
         assert_eq!(h.belt[2], (P_PHOENIX, 1));

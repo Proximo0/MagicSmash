@@ -4,14 +4,14 @@ use common::*;
 use realm_core::emote::{EMOTES, IN_EMOTE, ask, asked, frame};
 
 #[test]
-fn an_emote_is_asked_for_in_the_pick_bits_and_is_no_card_pick() {
+fn an_emote_is_asked_for_in_byte_one_with_bit_seven() {
     for e in 1..=EMOTES.len() as u8 {
         let w = ask(3 | IN_SKILL1, e);
         assert_eq!(asked(w), e);
         assert_eq!(w & IN_DIR, 3, "the direction and buttons stay");
         assert_ne!(w & IN_EMOTE, 0);
     }
-    assert_eq!(asked(input(0, 2)), 0, "a plain pick is no emote");
+    assert_eq!(asked(input(0, 2)), 0, "the low bits of byte 1 without bit 7 are no emote");
 }
 
 #[test]
@@ -20,10 +20,9 @@ fn she_waves_until_its_time_is_up_or_she_moves_and_the_state_keeps_it() {
     let (x, y) = spot(&f, 16);
     let id = add(&mut f, &bare(HALBERDIER, 10), x, y);
     warm(&mut f);
-    let offers = f.heroes()[id as usize].offers.len();
     step(&mut f, &[ask(0, 1)]);
     let h = &f.heroes()[id as usize];
-    assert_eq!((h.emote, h.offers.len()), (1, offers), "WAVE starts and no card is picked");
+    assert_eq!(h.emote, 1, "WAVE starts");
     for _ in 0..10 {
         step(&mut f, &[ask(0, 1)]);
     }

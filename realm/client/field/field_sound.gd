@@ -3,8 +3,8 @@ extends Node
 ## Sound hooks of the field: `hook("kill")` and the like play a group of the sound effects (audio/sfx.gd, the
 ## files made by tools/sfx/sfx.py). Each hook has its own least gap, and Sfx limits voices and plays per group
 ## on top, so ten thousand monsters dying are a few thumps. Kills sound only near the listener (the hero).
-## Hooks: hit (own health fell), kill, bigkill, skill, ult, melee, level, down, ally_down, raise, potion, bank,
-## pick, draw, tide, boss, boss_down, portal, bad, chest_wake, chest_open, rite_post, rite_begin, rite_won,
+## Hooks: hit (own health fell), kill, bigkill, skill, ult, melee, bless (a shrine's blessing), down, ally_down,
+## raise, potion, bank, tide, boss, boss_down, portal, bad, chest_wake, chest_open, rite_post, rite_begin, rite_won,
 ## rite_failed, rare_spot (a named rare first comes into sight),
 ## camp_wake, camp_broken, gather_strike, gather_rustle (her own work on a node), gather_done, gather_woke (a node woke a pack),
 ## mon_shot (monster shots loosed near her), mon_splat (a lobbed or bursting circle landing near her),
@@ -19,14 +19,12 @@ const HOOKS: Dictionary = {
 	"melee": ["hit", 0.05],
 	"skill": ["spell", 0.1],
 	"ult": ["crit", 0.3],
-	"grant": ["level_up", 0.3],
+	"bless": ["level_up", 0.3],
 	"down": ["hero_death", 0.4],
 	"ally_down": ["hurt", 0.3],
 	"raise": ["bell", 0.3],
 	"potion": ["item", 0.15],
 	"bank": ["gold", 0.3],
-	"pick": ["card", 0.1],
-	"draw": ["rare", 0.5],
 	"tide": ["horn", 1.0],
 	"boss": ["boss_roar", 1.0],
 	"boss_down": ["boss_death", 1.0],
@@ -127,9 +125,9 @@ func from_events(ev: PackedInt32Array, me: int) -> void:
 					hook("gather_done")
 				elif mine and ev[o + 3] == 0:
 					hook("gather_rustle" if ev[o + 4] == 2 else "gather_strike")
-			FieldFx.EV_GRANT:
+			FieldFx.EV_SHRINE:
 				if mine:
-					hook("grant")
+					hook("bless")
 			FieldFx.EV_DOWN:
 				hook("down" if mine else "ally_down")
 			FieldFx.EV_RAISE:
@@ -140,12 +138,6 @@ func from_events(ev: PackedInt32Array, me: int) -> void:
 			FieldFx.EV_POTION:
 				if mine:
 					hook("potion")
-			FieldFx.EV_PICK:
-				if mine:
-					hook("pick")
-			FieldFx.EV_DRAW:
-				if mine:
-					hook("draw")
 			FieldFx.EV_SKILL:
 				if mine:
 					match ev[o + 2]:

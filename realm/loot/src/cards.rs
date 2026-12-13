@@ -1,5 +1,4 @@
-//! Monster cards (42 kinds, 8 bosses, then the night kinds), boss tiers and the pages of the deck (rules sections 8
-//! and 9).
+//! Monster cards (42 kinds, 8 bosses, then the night kinds) and boss tiers (rules sections 8 and 9).
 //!
 //! R2 builds the bosses in `realm/core`; until its table exists this crate holds the tier list. A boss is
 //! `0..8` in the order of the contract's table; 7 is the world boss.
@@ -36,24 +35,18 @@ pub struct BossRow {
 	pub name: &'static str,
 	/// The field it rises in; the world boss rides any (field 5 is used for its level and base tier).
 	pub field: u8,
-	/// The page of the deck its first kill gives (0-based card index, 12 to 29).
-	pub page: u8,
 }
 
 pub const BOSSES: [BossRow; BOSS_COUNT] = [
-	BossRow { name: "THE HARVESTER", field: 0, page: 13 },
-	BossRow { name: "THE HANGING TREE", field: 1, page: 19 },
-	BossRow { name: "MOTHER OF LEECHES", field: 2, page: 17 },
-	BossRow { name: "THE GOAT PROPHET", field: 3, page: 14 },
-	BossRow { name: "THE CHANDELIER", field: 4, page: 12 },
-	BossRow { name: "THE GHOSTWRITER", field: 4, page: 15 },
-	BossRow { name: "THE UNMADE KING", field: 5, page: 18 },
-	BossRow { name: "DEATH, THE PALE RIDER", field: 5, page: 20 },
+	BossRow { name: "THE HARVESTER", field: 0 },
+	BossRow { name: "THE HANGING TREE", field: 1 },
+	BossRow { name: "MOTHER OF LEECHES", field: 2 },
+	BossRow { name: "THE GOAT PROPHET", field: 3 },
+	BossRow { name: "THE CHANDELIER", field: 4 },
+	BossRow { name: "THE GHOSTWRITER", field: 4 },
+	BossRow { name: "THE UNMADE KING", field: 5 },
+	BossRow { name: "DEATH, THE PALE RIDER", field: 5 },
 ];
-
-/// Pages exist for deck cards 12 to 29 (0-based; the contract's 13 to 30).
-pub const PAGE_FIRST: u32 = 12;
-pub const PAGE_LAST: u32 = 29;
 
 /// A card's rule when socketed: points of one stat (like one more line), and a percent against its own kind
 /// (damage dealt to it, damage taken from it). The core does not read `own_pct` yet.

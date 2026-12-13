@@ -49,8 +49,8 @@ pub struct ClassRow {
 pub struct Passive {
     /// Pushed this percent as far (knight, dwarf: 50).
     pub pushed_pct: u32,
-    /// Cards a draw shows (mage: 4).
-    pub draw_size: u8,
+    /// Skill cooldowns this percent shorter (mage: 15).
+    pub cdr_pct: u32,
     pub move_pct: i32,
     /// Raises this percent as fast (priest: 200).
     pub raise_pct: u32,
@@ -86,7 +86,7 @@ pub struct Passive {
 
 const NO: Passive = Passive {
     pushed_pct: 0,
-    draw_size: 0,
+    cdr_pct: 0,
     move_pct: 0,
     raise_pct: 0,
     aura_pct: 0,
@@ -121,8 +121,8 @@ pub const NONE: u8 = u8::MAX;
 pub const CLASSES: [ClassRow; 7] = [
     ClassRow {
         name: "NOVICE",
-        health: 200,
-        health_per_level: 20,
+        health: 240,
+        health_per_level: 24,
         weapon: Weapon { name: "DIRK", shape: Shape::Arc { deg: 90, px: 48 }, damage: 14, every: 12, push_px: 0, slow: 0 },
         threat: 10,
         skill1: S_WHIRL,
@@ -134,8 +134,8 @@ pub const CLASSES: [ClassRow; 7] = [
     },
     ClassRow {
         name: "KNIGHT",
-        health: 360,
-        health_per_level: 36,
+        health: 432,
+        health_per_level: 43,
         weapon: Weapon { name: "CLEAVE", shape: Shape::Arc { deg: 110, px: 72 }, damage: 30, every: 10, push_px: 12, slow: 0 },
         threat: 20,
         skill1: S_CHARGE,
@@ -147,8 +147,8 @@ pub const CLASSES: [ClassRow; 7] = [
     },
     ClassRow {
         name: "MAGE",
-        health: 180,
-        health_per_level: 18,
+        health: 216,
+        health_per_level: 22,
         weapon: Weapon { name: "FIREBALL", shape: Shape::Bolt { reach: 320, pierce: 0, burst: 60 }, damage: 40, every: 16, push_px: 0, slow: 0 },
         threat: 8,
         skill1: S_NOVA,
@@ -156,12 +156,12 @@ pub const CLASSES: [ClassRow; 7] = [
         alt1: S_FIRESTORM,
         alt2: S_FROST_RING,
         jobs: [J_ARCHMAGE, J_HEXER],
-        passive: Passive { draw_size: 4, ..NO },
+        passive: Passive { cdr_pct: 15, ..NO },
     },
     ClassRow {
         name: "ARCHER",
-        health: 200,
-        health_per_level: 20,
+        health: 240,
+        health_per_level: 24,
         weapon: Weapon { name: "LONGBOW", shape: Shape::Bolt { reach: 400, pierce: 4, burst: 0 }, damage: 40, every: 10, push_px: 0, slow: 0 },
         threat: 8,
         skill1: S_VOLLEY,
@@ -173,8 +173,8 @@ pub const CLASSES: [ClassRow; 7] = [
     },
     ClassRow {
         name: "PRIEST",
-        health: 220,
-        health_per_level: 22,
+        health: 264,
+        health_per_level: 26,
         weapon: Weapon { name: "HOLY LIGHT", shape: Shape::Ring { px: 96 }, damage: 28, every: 12, push_px: 0, slow: 0 },
         threat: 7,
         skill1: S_CONSECRATE,
@@ -186,8 +186,8 @@ pub const CLASSES: [ClassRow; 7] = [
     },
     ClassRow {
         name: "PALADIN",
-        health: 300,
-        health_per_level: 30,
+        health: 360,
+        health_per_level: 36,
         weapon: Weapon { name: "SMITE", shape: Shape::Drop { reach: 200, px: 60, delay: 6 }, damage: 36, every: 12, push_px: 0, slow: 0 },
         threat: 16,
         skill1: S_HAMMERFALL,
@@ -201,8 +201,8 @@ pub const CLASSES: [ClassRow; 7] = [
     // that drag monsters together for everyone else's blows.
     ClassRow {
         name: "HALBERDIER",
-        health: 280,
-        health_per_level: 28,
+        health: 336,
+        health_per_level: 34,
         weapon: Weapon { name: "HALBERD", shape: Shape::Arc { deg: 50, px: 110 }, damage: 34, every: 12, push_px: 20, slow: secs(1) as u8 },
         threat: 14,
         skill1: S_REAP,
@@ -307,7 +307,7 @@ pub const RANK_MAX: u8 = 5;
 pub const RANK_PCT: u32 = 15;
 
 pub const SKILLS: [Skill; 38] = [
-    Skill { name: "SECOND WIND", level: NOVICE_SKILL2_LEVEL, cooldown: secs(30), act: Act::HealSelf { pct: 30 } },
+    Skill { name: "SECOND WIND", level: NOVICE_SKILL2_LEVEL, cooldown: secs(20), act: Act::HealSelf { pct: 40 } },
     Skill { name: "PROVOKE", level: SKILL2_LEVEL, cooldown: secs(20), act: Act::SelfEffect { fx: FX_PROVOKE } },
     Skill { name: "CHARGE", level: SKILL1_LEVEL, cooldown: secs(14), act: Act::Dash { len: 200, dmg: 80, stun: secs(1) as u8, along_move: false, zone: NONE } },
     Skill { name: "NOVA", level: SKILL1_LEVEL, cooldown: secs(25), act: Act::Ring { px: 200, dmg: 160, stun: 0 } },
@@ -432,7 +432,7 @@ pub const FX_VEIL: u8 = 9;
 pub const FX_WHETSTONE: u8 = 10;
 pub const FX_INK: u8 = 11;
 pub const FX_GAMBLER: u8 = 12;
-pub const FX_KNIGHT_OF_WANDS: u8 = 13;
+pub const FX_BLESSED: u8 = 13;
 pub const FX_SHIELD: u8 = 14;
 pub const FX_DASH: u8 = 15;
 pub const FX_STAND_FAST: u8 = 16;
@@ -454,8 +454,8 @@ pub const EFFECTS: [Effect; NFX] = [
     Effect { name: "WHETSTONE OIL", ticks: secs(30) as u16, dmg_pct: 20, ..E },
     Effect { name: "SCHOLAR'S INK", ticks: secs(120) as u16, xp_pct: 50, ..E },
     Effect { name: "GAMBLER'S COIN", ticks: secs(120) as u16, luck: 20, ..E },
-    // KNIGHT OF WANDS: +15% move per copy, for 3 s after a kill.
-    Effect { name: "KNIGHT OF WANDS", ticks: secs(3) as u16, move_pct: 15, ..E },
+    // A shrine's blessing (rules 6, quiet zones): a shrine gives it, with full health, to a hero who has none.
+    Effect { name: "SHRINE'S BLESSING", ticks: secs(120) as u16, dmg_pct: 10, taken_pct: -10, xp_pct: 10, ..E },
     Effect { name: "SHIELD", ticks: secs(2) as u16, unhurt: true, ..E },
     Effect { name: "DASH", ticks: DASH_TICKS, unhurt: true, ..E },
     Effect { name: "STAND FAST", ticks: secs(6) as u16, taken_pct: -25, ..E },

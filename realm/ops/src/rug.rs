@@ -117,7 +117,7 @@ fn kind_name(k: StackKind) -> String {
         Some(Coin) => "coin".into(),
         Some(Potion) => format!("potion {}", k.0 - 100),
         Some(Material) => format!("material {}", k.0 - 1000),
-        Some(Rune) => format!("rune {}", k.0 - 2000),
+        Some(Gem) => format!("gem {}", k.0 - 2000),
         Some(Key) => format!("key {}", k.0 - 3000),
         Some(Page) => format!("page {}", k.0 - 4000),
         Some(Card) => format!("card {}", k.0 - 5000),

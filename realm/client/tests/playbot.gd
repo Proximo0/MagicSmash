@@ -6,7 +6,7 @@ extends SceneTree
 ## decide, as a player reads the screen. Title -> login (types its name) -> heroes or the builder -> town (walks,
 ## opens a panel or two, buys HEALING DRAUGHTS for her belt when it has none, closes them) -> the field gates -> a
 ## field (delves from quiet zone to quiet zone, fights on the way, rests in the nearest quiet zone when hurt, kites,
-## drinks, uses skills, picks cards, banks at a waystone, leaves by the waystone, the gate or Esc) -> town again,
+## drinks, uses skills, banks at a waystone, leaves by the waystone, the gate or Esc) -> town again,
 ## until --secs runs out.
 ##   godot --path realm/client -s res://tests/playbot.gd -- --gateway=IP:PORT [--dev-cert=PEM] --secs=N --out=DIR
 ##     [--name=NAME] [--seed=N]
@@ -95,7 +95,6 @@ var _kills: int = 0
 var _deaths: int = 0
 var _coin: int = 0
 var _potions: int = 0
-var _picks: Array[Dictionary] = []
 var _banks: int = 0
 var _walked_px: float = 0.0
 var _heat: Dictionary = {}
@@ -542,7 +541,7 @@ func _town() -> void:
 			await _think()
 			await _key_or_click(ShellSettings.key("sheet"), "sheet")
 		else:
-			var ids: Array[String] = ["bank", "smith", "merchants", "reader", "trainer", "market", "post", "board"]
+			var ids: Array[String] = ["bank", "smith", "merchants", "jeweller", "trainer", "market", "post", "board"]
 			await _visit_station(town, ids[_rng.randi_range(0, ids.size() - 1)])
 		if await _until(func() -> bool: return _top_id() != tid, 3.0):
 			_panels_opened.append(_screen_now())
@@ -804,7 +803,7 @@ func _field() -> void:
 
 
 ## The player in the field: reads the hero, the monsters in view and the sites; holds the move keys toward a
-## goal, the skill keys while fighting, taps a potion when hurt and a card key when a draw is offered.
+## goal, the skill keys while fighting and taps a potion when hurt.
 class Brain extends RefCounted:
 	var bot: Variant = null
 	var c: RealmClient = null
@@ -823,7 +822,6 @@ class Brain extends RefCounted:
 	var detour: Vector2 = Vector2.ZERO
 	var detour_until: float = 0.0
 	var alive: bool = true
-	var pick_at: float = -1.0
 	var potion_t: float = -100.0
 	var hold_t: float = -1.0
 	var esc_n: int = 0
@@ -871,10 +869,9 @@ class Brain extends RefCounted:
 		if tapping:
 			return
 		if not alive:
-			# Downed: hands off the keys, but a card on offer is still picked.
+			# Downed: hands off the keys.
 			if not bot._held.is_empty():
 				bot._release_all()
-			await _pick(info, now())
 			return
 		if not was:
 			# Up again (raised or back at the start): away from where she fell, roaming for a while.
@@ -1063,31 +1060,8 @@ class Brain extends RefCounted:
 				goal = _site(0)
 
 
-	## A card on offer: a moment to read it, then its key. True when it tapped one.
-	func _pick(info: Dictionary, t: float) -> bool:
-		var offer: PackedInt32Array = info.get("offer", PackedInt32Array())
-		var slots: Array[int] = []
-		for s in offer.size():
-			if offer[s] > 0:
-				slots.append(s)
-		if slots.is_empty():
-			pick_at = -1.0
-		elif pick_at < 0.0:
-			pick_at = t + bot._rng.randf_range(0.5, 2.0)
-		elif t >= pick_at:
-			var s: int = slots[bot._rng.randi_range(0, slots.size() - 1)]
-			bot._picks.append({"t": snappedf(t, 0.1), "field": field, "slot": s + 1, "card": offer[s]})
-			pick_at = t + 1.5
-			tapping = true
-			await bot._tap_action("pick%d" % (s + 1))
-			tapping = false
-			return true
-		return false
-
 	func _hands(info: Dictionary, t: float) -> void:
 		var frac: float = float(info["health"]) / maxf(float(info["max_health"]), 1.0)
-		if await _pick(info, t):
-			return
 		# A potion when hurt (one with charges, not resting).
 		if frac < POTION_UNDER and t - potion_t > POTION_GAP_S:
 			var belt: PackedInt32Array = info.get("belt", PackedInt32Array())
@@ -1291,7 +1265,7 @@ func _finish() -> void:
 		"frames": {"count": _frames.size(), "fps_p50": snappedf(fps50, 0.1), "ms_p50": snappedf(p50, 0.01), "ms_p99": snappedf(p99, 0.01), "ms_max": snappedf(fmax, 0.01),
 			"over_50ms": _hitch50, "over_100ms": _hitch100, "hitches": _hitches},
 		"screens": screens, "fields_entered": _fields, "outings": _outings, "kills": _kills, "deaths": _deaths, "coin": _coin,
-		"potions": _potions, "card_picks": _picks, "banks": _banks, "km_walked": snappedf(km, 0.001), "unsticks": _unsticks, "kites": _kites,
+		"potions": _potions, "banks": _banks, "km_walked": snappedf(km, 0.001), "unsticks": _unsticks, "kites": _kites,
 		"panels_opened": _panels_opened, "net": _net, "heat": heat, "errors": errors, "warnings": warnings, "first_errors": first_errors,
 		"dead_clicks": _dead_clicks, "notes": _notes, "shots": _shots}
 	var f := FileAccess.open(_out.path_join("summary.json"), FileAccess.WRITE)

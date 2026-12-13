@@ -1,4 +1,4 @@
-//! The smith: salvage, upgrade, socket, unsocket, reroll and rune fusing. Every operation conserves value or
+//! The smith and the jeweller: salvage, upgrade, reroll; socket, unsocket and combining gems. Every operation conserves value or
 //! destroys it, never copies it: costs are debited before anything is made, a destroyed item is gone from the
 //! store before its replacement exists, and a failed part is refunded.
 //!
@@ -66,9 +66,13 @@ pub fn socket_coin(spec: &ItemSpec) -> u64 {
 pub fn unsocket_coin(spec: &ItemSpec) -> u64 {
 	UNSOCKET_COIN_PER_LEVEL * spec.item_level as u64
 }
-/// Coin to fuse three runes of `grade` (1 or 2).
-pub fn fuse_coin(grade: u32) -> u64 {
-	FUSE_COIN[grade as usize - 1]
+/// Coin to combine three gems of quality `tier` (1 CHIPPED to 4 FLAWLESS) into one of the next.
+pub fn combine_coin(tier: u32) -> u64 {
+	COMBINE_COIN[(tier as usize).clamp(1, COMBINE_COIN.len()) - 1]
+}
+/// The lowest item level a gem fits (`GEM_ITEM_LEVEL` of its quality); 1 for a monster card.
+pub fn socket_level(kind: StackKind) -> u16 {
+	kind.gem_parts().map_or(1, |(_, tier)| GEM_ITEM_LEVEL[(tier as usize).clamp(1, GEM_TIERS) - 1] as u16)
 }
 
 // ---- results
@@ -76,7 +80,7 @@ pub fn fuse_coin(grade: u32) -> u64 {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Salvaged {
 	pub embers: u64,
-	/// Cards and runes that were in its sockets and are back in the bag.
+	/// Gems and cards that were in its sockets and are back in the bag.
 	pub returned: Vec<StackKind>,
 }
 
@@ -211,12 +215,16 @@ impl<'a, S: Store + ?Sized> Smith<'a, S> {
 		Ok(Upgraded { success: true, item: new, plus: step, spent: cost })
 	}
 
-	/// Draws the item's lines again (same rarity, level, base and plus).
+	/// Draws the item's lines again (same rarity, level, base, sockets and plus). A PRISMATIC item has every
+	/// attribute already: there is nothing to draw, and the smith takes no coin for it.
 	pub fn reroll(&self, m: Meta, hero: HeroId, item: ItemId) -> Result<ItemId> {
 		let h = self.hero_of(hero)?;
 		let it = self.carried(hero, item, false)?;
 		if it.origin_account != h.account {
 			return Err(Error::Refused);
+		}
+		if it.spec.rarity >= PRISMATIC {
+			return Err(inv("a PRISMATIC item has every attribute: nothing to reroll"));
 		}
 		let cost = reroll_cost(&it.spec);
 		self.need(hero, &[(ember(), cost.embers), (StackKind::COIN, cost.coin)])?;
@@ -253,7 +261,7 @@ impl<'a, S: Store + ?Sized> Smith<'a, S> {
 					.map(|(i, k)| request(m, 70 + *i as u32, Cmd::Socket { hero, item: id, socket: *i, kind: *k }))
 					.collect();
 				if !socks.is_empty() {
-					// a refused refill leaves the card or rune in the bag: nothing is lost
+					// a refused refill leaves the gem or card in the bag: nothing is lost
 					let _ = self.store.submit_batch(socks);
 				}
 				Ok(id)
@@ -269,17 +277,21 @@ impl<'a, S: Store + ?Sized> Smith<'a, S> {
 		}
 	}
 
-	/// Puts a card or rune from the bag into an empty socket for coin.
+	/// Puts a gem or a monster card from the bag into an empty socket for coin. A gem of a quality fits only gear
+	/// of at least its item level (`socket_level`).
 	pub fn socket(&self, m: Meta, hero: HeroId, item: ItemId, socket: u8, kind: StackKind) -> Result<u64> {
 		self.hero_of(hero)?;
 		let it = self.carried(hero, item, true)?;
+		if it.spec.item_level < socket_level(kind) {
+			return Err(inv("this gem needs gear of a higher item level"));
+		}
 		let coin = socket_coin(&it.spec);
 		self.need(hero, &[(StackKind::COIN, coin)])?;
 		self.with_coin(m, hero, coin, "socket", Cmd::Socket { hero, item, socket, kind })?;
 		Ok(coin)
 	}
 
-	/// Takes the card or rune out of a socket (back into the bag) for coin.
+	/// Takes the gem or card out of a socket (back into the bag) for coin.
 	pub fn unsocket(&self, m: Meta, hero: HeroId, item: ItemId, socket: u8) -> Result<u64> {
 		self.hero_of(hero)?;
 		let it = self.carried(hero, item, true)?;
@@ -298,20 +310,20 @@ impl<'a, S: Store + ?Sized> Smith<'a, S> {
 		Ok(())
 	}
 
-	/// Three runes of a grade into one of the next, for coin. Returns the new rune's kind.
-	pub fn fuse(&self, m: Meta, hero: HeroId, stat: u32, grade: u32) -> Result<StackKind> {
+	/// Three gems of a kind and quality into one of the next quality, for coin. Returns the new gem's kind.
+	pub fn combine(&self, m: Meta, hero: HeroId, kind: u32, tier: u32) -> Result<StackKind> {
 		self.hero_of(hero)?;
-		if stat >= 6 || !(1..=2).contains(&grade) {
-			return Err(inv("fuse: stat 0..6, grade 1 or 2"));
+		if kind >= GEM_KINDS as u32 || !(1..GEM_TIERS as u32).contains(&tier) {
+			return Err(inv("combine: a gem of quality 1 to 4"));
 		}
-		let from = StackKind::rune(stat, grade);
-		let to = StackKind::rune(stat, grade + 1);
-		let coin = fuse_coin(grade);
-		self.need(hero, &[(from, FUSE_COUNT), (StackKind::COIN, coin)])?;
-		self.debit_all(m, 0, hero, &[(from, FUSE_COUNT), (StackKind::COIN, coin)], "fuse")?;
-		let r = self.store.submit(request(m, 5, Cmd::StackCredit { to: Owner::bag(hero), kind: to, count: 1, minted: false, reason: "fuse".into() }));
+		let from = StackKind::gem(kind, tier);
+		let to = StackKind::gem(kind, tier + 1);
+		let coin = combine_coin(tier);
+		self.need(hero, &[(from, COMBINE_COUNT), (StackKind::COIN, coin)])?;
+		self.debit_all(m, 0, hero, &[(from, COMBINE_COUNT), (StackKind::COIN, coin)], "combine")?;
+		let r = self.store.submit(request(m, 5, Cmd::StackCredit { to: Owner::bag(hero), kind: to, count: 1, minted: false, reason: "combine".into() }));
 		if let Err(e) = r {
-			self.refund(m, 6, hero, from, FUSE_COUNT);
+			self.refund(m, 6, hero, from, COMBINE_COUNT);
 			self.refund(m, 7, hero, StackKind::COIN, coin);
 			return Err(e);
 		}

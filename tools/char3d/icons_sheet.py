@@ -40,7 +40,7 @@ for i, n in enumerate(items):
     d.rectangle([x, y, x + 39, y + 39], fill=(15, 13, 15), outline=(60, 50, 30))
     d.rectangle([x, y, x + 39, y + 39], outline=RAR[i % 5])
     bag.paste(icon("item_" + n, 32, i % 5), (x + 4, y + 4))
-stacks = [("stack_coin", "COIN", "2,841"), ("stack_potion_0", "HEALING DRAUGHT", "7"), ("stack_potion_1", "VEIL OF ASH", "2"), ("stack_embers", "EMBERS", "11"), ("stack_material_1", "PLAGUE LINEN", "4"), ("stack_rune_might", "RUNE OF MIGHT II", "1"), ("stack_key", "VAULT KEY", "1"), ("stack_page", "PAGE OF THE FOOL", "3"), ("stack_card", "CARD OF BONE WIGHT", "2"), ("stack_trophy", "TROPHY OF THE HARVESTER", "1")]
+stacks = [("stack_coin", "COIN", "2,841"), ("stack_potion_0", "HEALING DRAUGHT", "7"), ("stack_potion_1", "VEIL OF ASH", "2"), ("stack_embers", "EMBERS", "11"), ("stack_material_1", "PLAGUE LINEN", "4"), ("stack_gem_ruby_2", "FLAWED RUBY", "1"), ("stack_key", "VAULT KEY", "1"), ("stack_page", "OLD PAGE", "3"), ("stack_card", "CARD OF BONE WIGHT", "2"), ("stack_trophy", "TROPHY OF THE HARVESTER", "1")]
 for i, (n, t, c) in enumerate(stacks):
     y = 190 + (i % 5) * 26 if i < 5 else 190 + (i - 5) * 26
     x = 10 if i < 5 else 390

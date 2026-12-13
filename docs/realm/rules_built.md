@@ -470,6 +470,108 @@ built.
   the core keeps no day and night. The Fool's Road has none because the lone novice's gate stands at exactly 8 of
   10, and the Peaks and the Edge have none because nothing was drawn for them.
 
+## The per-field deck is removed (13 Dec 2026, Curtis)
+
+Curtis, 12 Dec 2026: "i think we should remove the per field card system as we are gravitating toward more full on
+mmo with some survival aspects." The sections above that speak of draws, picks, pages and the deck are history.
+
+- **Core** (`STATE_VERSION` 15; the casting monsters took 14 the same day): `deck.rs` and `tests/cards.rs` are gone, with the thirty cards (`tables/cards.rs`
+  is now `tables/potions.rs`), `Sheet::deck`, the outing's copies, offers, owed draws and touched shrines, the
+  pick bits of input byte 1 and the events GRANT, DRAW and PICK (ranks 1 and 2 are not used again; rank 0 is
+  `SHRINE(hero, which)`). `Mods` is built from the class, the job, the attributes and `Sheet::bonus`, eleven
+  capped numbers a hero's gems add (`tables/stats.rs`: CRIT CHANCE, LIFE STEAL, AREA, COOLDOWN, ELITE DAMAGE,
+  THORNS, HEALTH REGEN, XP GAIN and the three gathering bonuses; `tests/bonuses.rs`, 11 tests).
+- **Shrines** bless instead of dealing a card (`quiet.rs`, effect `FX_BLESSED`): full health at once, and for two
+  minutes +10% damage, 10% less damage taken and +10% class XP. A shrine blesses again when the blessing has run
+  out, so there is no once-an-outing list to keep or to carry between copies of a field.
+- **Where the cards' power went.** The MAGE's passive is "skills ready 15% sooner" (it was "draws show four
+  cards"). SECOND WIND heals 40% every 20 s (30% every 30 s) and the class bots keep a heal of their own for when
+  they are under 60% health (they pressed it in any thick fight and threw it away at full health). Everything
+  else is gear: the gems of rules section 9 carry the effects the cards had. `CLASS_LEVEL_DMG_PCT` stays 2: at 3
+  the short jobs gate reads PALADIN 51% (bound 45), because monsters that die sooner strike the TEMPLAR less
+  and half of what she draws is her contribution.
+- **Store** (schema 9): `heroes.deck` and `owned_cards` are dropped, `Cmd::LearnPage` is gone; a save written
+  before still decodes (its deck numbers are read past). Stack kinds 4000 to 4099 stay valid as OLD PAGES.
+- **Gateway**: requests 0x12 (set the deck), 0x14 (learn a page) and 0x30 (cards) and reply 0x8A are retired and
+  never used again; the debug grant kind 3 (every page) is retired; a merchant buys an old page for 40 coin.
+- **Loot**: ELITES drop no page; a boss's first kill adds a grade III rune to her chest where its page was.
+- **Client**: no card offer, no pick keys, no DECK line; the HUD shows BLESSED with its time left; the card
+  reader's tent in town is THE JEWELLER (sockets and fusing moved there from the smith).
+
+**Measured, `measure pace 3 5`** (one class bot alone on the ring of her level, five classes, 3 seeds, 5 minutes;
+mean kills a run), in bench gear with no gems:
+
+| field, class level | with the deck | without |
+|---|---|---|
+| FOOL'S ROAD 10 | 728 | 786 |
+| HANGED WOOD 10 / 15 | 800 / 872 | 625 / 668 |
+| MOON MARSH 20 / 25 | 548 / 489 | 551 / 438 |
+| HERMIT'S PEAKS 30 / 35 | 562 / 479 | 437 / 436 |
+| THE TOWER 40 / 45 | 294 / 881 | 293 / 893 |
+| WORLD'S EDGE 50 / 55 | 1,914 / 1,792 | 1,250 / 1,126 |
+
+A hero with empty sockets kills about a fifth fewer at 10 to 35 and a third fewer at 50 and 55, where an outing
+used to draw twenty cards and more. That gap is what gems are for.
+
+**The gates, `measure gates 10`** (never fallen, of 10 seeds): with the deck lone NOVICE 8, FOOL'S ROAD 7, HANGED
+WOOD 2, MOON MARSH 8, HERMIT'S PEAKS 10, THE TOWER 10, WORLD'S EDGE 10; without it lone NOVICE 8, FOOL'S ROAD 8,
+HANGED WOOD 0, MOON MARSH 0, HERMIT'S PEAKS 10, THE TOWER 10, WORLD'S EDGE 9. The tests hold the lone novice and
+the last three fields, as before.
+
+**What the lone novice gate measures.** Over 40 seeds the lone novice is never fallen in 29 (with the deck: 23 of
+40, the old build). In 12 of the 40 the kiting bot never leaves the waystone's quiet ward (1 to 18 kills in ten
+minutes) and in every seed where she falls she is wedged against a wall or the rim on the west side of the ring,
+150 to 200 s in, and stands there until the horde has her. 20% more health, 1% of her health a second, a shorter
+rest between draughts and the stronger SECOND WIND each move that moment by a few seconds and change no seed's
+end. The gate passes at 8 of 10 as it did with the deck, and it says more about the bot's path than about a
+novice's strength. Open: teach the lone bot to walk out of a corner (`bots.rs`, the direction choice next to walls),
+then read the gate again.
+
+## Staying alive with no deck (13 Dec 2026)
+
+The deck's removal and the casting monsters met in one build, and `the_party_gate_short` (loadtest: a party of a
+field's bottom level in the middle ring of the first three fields, 2 seeds, 2 minutes; at least 2 of the 6 never
+fallen) read 1 of 6. Each change alone had passed it: with the deck and the casters 3 of 6, without either 2 of
+6. The bots' first picks had been the cards that kept a hero on her feet (THE EMPRESS, TEMPERANCE, JUSTICE), and
+a bench hero wears no gems, so nothing stood in for them. The gate's bound is unchanged; three rules were added
+(rules sections 3, 4 and 5), chosen by measuring each alone and together on THE MOON MARSH (never fallen, of 10
+seeds, 5 minutes; 0 with none of them):
+
+| tried alone | never fallen | tried together | never fallen |
+|---|---|---|---|
+| 1% of her health a second | 1 | 1% a second, health +15% | 4 |
+| 2.5% a second | 3 | 1% a second, ELITE heal 10% | 4 |
+| health +30% / +60% | 0 / 1 | 1% a second, ELITE heal 15% | 4 |
+| damage +30% / +50% | 0 / 3 | 0.5% a second, health +20%, ELITE heal 10% | 5 |
+| ELITE or CHAMPION death heals 10% / 20% | 2 / 1 | 1% a second, health +20%, ELITE heal 10% | 6 |
+| two or six gems in bench gear | 1 | | |
+
+- **Every class has a fifth more health** (`tables/classes.rs`; NOVICE 240 +24 a level, KNIGHT 432 +43, MAGE 216
+  +22, ARCHER 240 +24, PRIEST 264 +26, PALADIN 360 +36).
+- **Every hero regains 1% of her health a second**, whatever she wears (`HERO_REGEN_TENTHS`; HEALTH REGEN's gems
+  add to it, 3% at most, so 4% in all). Not while downed, never past full health.
+- **The death of an ELITE or a CHAMPION heals every hero who shares in the kill for 10% of her health**
+  (`ELITE_HEAL_PCT`). A boss's does not. The heal is not a deed: it does not make a hero active, so a hero who
+  only stands by is not kept in the share by her friends' kills.
+
+**Measured on the build as merged** (never fallen, and in brackets never downed, of 10 seeds, 5 minutes;
+`realm-loadtest bots party 10 6000 FIELD`, `bots alone 10 10 1`):
+
+| | lone NOVICE | FOOL'S ROAD | HANGED WOOD | MOON MARSH | HERMIT'S PEAKS | THE TOWER | WORLD'S EDGE |
+|---|---|---|---|---|---|---|---|
+| main (deck, casters) | 8 (6) | 6 (6) | 3 (1) | 6 (2) | 10 (10) | 10 (10) | 10 (10) |
+| no deck, casters, none of the three | 8, read before the merge (nothing she meets casts) | 8 | 0 | 0 | 10 (5) | 10 | 9 (7) |
+| no deck, casters, the three rules | 8 (8) | 9 (8) | 0 (0) | 5 (1) | 10 (10) | 10 (10) | 9 (9) |
+
+The short gate reads 4 of 6 (FOOL'S ROAD 1 of 2, HANGED WOOD 1 of 2, MOON MARSH 2 of 2); the core's gates
+(`tests/gates.rs`: the lone novice at 8 of 10 and the last three fields) pass as they did.
+
+**Open.** THE HANGED WOOD's party is down inside the first minute in all 10 seeds (first downs at 7 to 62 s), with
+or without the three rules and at +60% health too; with the deck 3 of 10 came through. No test holds that field's
+party and none was changed, but it is the one place a bottom-level party does worse than on main, and it wants
+its own look (what meets a party in the wood's middle ring in its first minute) rather than more health. The
+XP-an-hour fits of the sections above were measured with the deck and have not been run again.
+
 ## Looks (13 Dec 2026, Curtis: "no marks, you differentiate between classes/races of the same type with cosmetics")
 
 - **The look** (`core/src/looks.rs`): `Sheet.look` is one u32 with bit 31 set (`SET`): hair 3 bits (8, 0
@@ -484,8 +586,8 @@ built.
   metallic, or the pack's knight texture) is drawn from the tier's copy of the fixed rows (`ROW_WORN` +
   (tier - 1) x `FIXED_ROWS`, palette rows 256..543, `tools/char3d/looks_palette.py` `WORN`: rust, blackened iron,
   bog-green, slate, gold, ash); her colours, skin and hair stay hers. The figures carry it in the colour's alpha.
-- **The HALFLING and the HALBERDIER** (13 Dec 2026): race 4 (FORTUNE +4, SWIFT +3; barefoot, small) and class 6
-  (rules 3: a long narrow HALBERD that shoves and slows, REAP and HARVEST drag the horde in, jobs SENTINEL and
+- **The HALFLING and the HALBERDIER** (13 Dec 2026): race 4 (LUCK +4, AGILITY +3; barefoot, small) and class 6
+  (rules 3: 336 health +34 a level after the fifth more of "Staying alive with no deck"; a long narrow HALBERD that shoves and slows, REAP and HARVEST drag the horde in, jobs SENTINEL and
   HEADSMAN), each through `tools/char3d` like the rest (a kettle hat, a padded jack, a halberd taller than she is).
 - **A value without `SET`** (0, a hero made before looks, a bot's old palette number) is drawn as her race and
   class's own look (`default_look`: `RACE_LOOKS` gives hair, hair colour and face, `CLASS_LOOKS` the two
@@ -494,7 +596,7 @@ built.
 - **Server-side**: the gateway keeps a new hero's look only as `checked(race, class, look)` returns it (every
   field inside its table; anything else is refused with "that look is not one a hero can wear"). The field host
   never reads it. Bots are dressed by `varied(race, class, seed)` so a crowd of them is not 24 figures repeated.
-- **Store** (schema 9): `heroes.look` keeps the u32; the step from schema 8 sets every older value (a palette and
+- **Store** (schema 11): `heroes.look` keeps the u32; the step from schema 10 sets every older value (a palette and
   mark number under 2^31) to 0, the race and class's own look. `Cmd::CreateHero` takes any race under 8 and any
   class under 16 (the gateway decides which exist).
 - **No marks**: the rings under elites, champions and your own hero are gone (`client.md`, "Heroes in their

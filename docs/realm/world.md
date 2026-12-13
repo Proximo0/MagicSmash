@@ -195,7 +195,7 @@ last byte is now flags (bit 0 hash, bit 1 clock) followed by the hash and the cl
 
 ## Heroes play as their class (the NOVICE question)
 
-The gateway already carried the whole `Sheet` (class, class level, job, gear, deck, belt) into the field (W1).
+The gateway already carried the whole `Sheet` (class, class level, job, gear, belt; the deck until it was removed, 13 Dec 2026) into the field (W1).
 What a player sees as "made a class, plays a NOVICE" is the core's rule of rules section 3: below class level 10
 every class is a NOVICE (`core/src/hero.rs`, `Hero::enter`), and a new hero is level 1. Tested end to end
 (`heroes_play_their_own_class_level_job_and_gear`): a PRIEST of class level 45 with a job and worn gear is a PRIEST

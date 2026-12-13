@@ -12,19 +12,17 @@ pub const T_ECON: u8 = 0x33;
 pub const R_ECON: u8 = 0x8B;
 pub const P_ECON: u8 = 0xA8;
 
-/// An item as the economy screens show it: the gateway's `ItemInfo` plus what a price depends on.
+/// An item as the economy screens show it: the gateway's `ItemInfo` (which lists what each of its sockets holds)
+/// plus what a price depends on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EItem {
     pub info: ItemInfo,
     pub plus: u8,
     pub bound: bool,
-    /// Stack kind in each socket, 0 for empty.
-    pub socketed: [u32; 2],
 }
 
 impl EItem {
     pub fn of(i: &Item) -> EItem {
-        let s = |k: usize| i.socketed.get(k).copied().flatten().map_or(0, |x| x.0);
         EItem {
             info: ItemInfo {
                 id: i.id,
@@ -42,17 +40,14 @@ impl EItem {
             },
             plus: i.spec.plus,
             bound: i.spec.bound,
-            socketed: [s(0), s(1)],
         }
     }
     fn put(&self, w: &mut Vec<u8>) {
         self.info.put(w);
         w.extend_from_slice(&[self.plus, self.bound as u8]);
-        put_u32(w, self.socketed[0]);
-        put_u32(w, self.socketed[1]);
     }
     fn read(r: &mut Rd) -> Option<EItem> {
-        Some(EItem { info: ItemInfo::read(r)?, plus: r.u8()?, bound: r.flag()?, socketed: [r.u32()?, r.u32()?] })
+        Some(EItem { info: ItemInfo::read(r)?, plus: r.u8()?, bound: r.flag()? })
     }
 }
 

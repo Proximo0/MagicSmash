@@ -1,7 +1,7 @@
 class_name TrainerPanel
 extends PanelBase
 ## The trainer: her skills (skill 1 at level 10, skill 2 at 15, the ultimate at 40; each rank adds 15%, one rank
-## every ten levels), her stat points (one a level) and, at level 40, the choice of the class's two jobs: after
+## every ten levels), her attribute points (one a level) and, at level 40, the choice of the class's two jobs: after
 ## THE CLASS TRIAL (its own station) and for coin (the gateway's price, `job_change_cost`, shown before the click).
 ## Each class skill has a second choice: the SWAP button trades the slot for it (free, back and forth, once its level
 ## is reached), and the hero takes the choice into her next field.
@@ -26,6 +26,7 @@ func paint_body(inner: Rect2) -> void:
 	# Skills.
 	UiKit.text(self, Vector2(x, y + 56), "SKILLS", 13, UiKit.GOLD)
 	var skills: Array = GameNames.class_skills(cls, job, level, int(h.get("picks", 0)))
+	var cooldown: int = shell.gear_bonus(GameNames.B_COOLDOWN)
 	for i in skills.size():
 		var s: Array = skills[i]
 		var ry: float = y + 78 + i * 52.0
@@ -33,13 +34,19 @@ func paint_body(inner: Rect2) -> void:
 		draw_rect(r, Color(0.07, 0.058, 0.066))
 		draw_rect(r, Color(UiKit.GOLD_DIM, 0.4), false, 1.0)
 		var rank: int = int(s[2])
+		# The mouse on a skill says what it does at her level, in numbers (the core's sentence).
+		if int(s[6]) >= 0:
+			hit("skill:%d" % i, r)
+			tip("skill:%d" % i, String(s[0]), GameNames.skill_words(int(s[6]), cls, level, cooldown), "RANK %d OF 5" % rank if rank > 0 else "HERS AT LEVEL %d" % int(s[1]))
 		UiKit.text(self, r.position + Vector2(10, 4), String(s[0]), 15, UiKit.BONE if rank > 0 else Color(0.4, 0.38, 0.34))
 		var other: String = String(s[5])
 		UiKit.text(self, r.position + Vector2(10, 26), String(s[3]) + ("" if other == "" else "  ·  or " + other), 11, UiKit.BONE_DIM)
 		if other != "":
 			var slot: int = int(s[4])
 			var second: bool = int(h.get("picks", 0)) & (1 << slot) == 0
-			button("pick:%d:%d" % [slot, 1 if second else 0], Rect2(r.end.x + 6, ry + 8, 42, 30), "SWAP", rank > 0 and not busy, false, 10)
+			var pick: String = "pick:%d:%d" % [slot, 1 if second else 0]
+			button(pick, Rect2(r.end.x + 6, ry + 8, 42, 30), "SWAP", rank > 0 and not busy, false, 10)
+			tip(pick, other, GameNames.skill_words(int(s[7]), cls, level, cooldown), "THE OTHER CHOICE FOR THIS SLOT")
 		if rank > 0:
 			UiKit.text(self, Vector2(r.end.x - 10, r.position.y + 6), "RANK %d" % rank, 14, UiKit.GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
 			UiKit.text(self, Vector2(r.end.x - 10, r.position.y + 26), "+%d%% power" % ((rank - 1) * 15), 11, UiKit.BONE_DIM, HORIZONTAL_ALIGNMENT_RIGHT)
@@ -61,10 +68,12 @@ func paint_body(inner: Rect2) -> void:
 			# The trainer says in words why not (the trial, the coin): the button only waits for the level.
 			var can: bool = level >= GameNames.JOB_LEVEL and not busy
 			button("job:%d" % jobs[i], jr, GameNames.JOBS[jobs[i]], can, false, 14)
-			UiKit.paragraph(self, jr.position + Vector2(4, 64), GameNames.JOB_NOTES[jobs[i]], 190.0, 10, UiKit.BONE_DIM)
+			var ultimate: int = GameNames.job_ultimate(jobs[i])
+			tip("job:%d" % jobs[i], "%s (%s)" % [GameNames.JOBS[jobs[i]], GameNames.JOB_ROLES[jobs[i]]], GameNames.job_note(jobs[i]), "%s: %s" % [GameNames.skill_name(ultimate), GameNames.skill_words(ultimate, cls, level, cooldown)])
+			UiKit.paragraph(self, jr.position + Vector2(4, 64), GameNames.job_note(jobs[i]), 190.0, 10, UiKit.BONE_DIM)
 	# Points.
 	var px: float = x + 450
-	UiKit.text(self, Vector2(px, y + 56), "STAT POINTS", 13, UiKit.GOLD)
+	UiKit.text(self, Vector2(px, y + 56), "ATTRIBUTE POINTS", 13, UiKit.GOLD)
 	var unspent: int = int(h.get("unspent", 0))
 	UiKit.text(self, Vector2(inner.end.x, y + 56), "%d TO SPEND" % unspent, 13, UiKit.GOOD if unspent > 0 else UiKit.BONE_DIM, HORIZONTAL_ALIGNMENT_RIGHT)
 	var stats: Array = h.get("stats", [0, 0, 0, 0, 0, 0])
@@ -73,10 +82,15 @@ func paint_body(inner: Rect2) -> void:
 		var ry: float = y + 78 + i * 52.0
 		var spent: int = int(stats[i])
 		var bonus: int = int((GameNames.RACE_BONUS[race] as Array)[i])
+		var gear: int = shell.gear_points(i)
+		var now: String = String(RealmLink.attribute_now(i, spent + bonus + gear))
+		# The mouse on an attribute says what a point does (the core's sentence) and what hers comes to.
+		hit("stat:%d" % i, Rect2(px - 4, ry, 288, 40))
+		tip("stat:%d" % i, GameNames.STATS[i], GameNames.stat_note(i), "NOW: " + now)
 		UiKit.text(self, Vector2(px, ry + 2), GameNames.STATS[i], 15, UiKit.BONE)
-		UiKit.text(self, Vector2(px, ry + 24), GameNames.STAT_NOTES[i], 11, UiKit.BONE_DIM)
-		UiKit.text(self, Vector2(px + 200, ry + 8), "%d" % (spent + bonus), 18, UiKit.GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
-		UiKit.text(self, Vector2(px + 206, ry + 12), "(%d + race %d)" % [spent, bonus], 10, UiKit.BONE_DIM)
+		UiKit.text(self, Vector2(px + UiKit.text_width(GameNames.STATS[i], 15) + 10.0, ry + 6), "%d + race %d + gear %d" % [spent, bonus, gear], 10, UiKit.BONE_DIM)
+		UiKit.text(self, Vector2(px, ry + 24), now, 11, UiKit.GOOD)
+		UiKit.text(self, Vector2(px + 280, ry + 4), "%d" % (spent + bonus + gear), 18, UiKit.GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
 		button("pt:%d:1" % i, Rect2(px + 290, ry + 4, 46, 30), "+1", unspent >= 1 and not busy, false, 13)
 		button("pt:%d:5" % i, Rect2(px + 342, ry + 4, 46, 30), "+5", unspent >= 5 and not busy, false, 13)
 	UiKit.text(self, Vector2(x, inner.end.y - 14), last_result, 12, UiKit.GOLD)

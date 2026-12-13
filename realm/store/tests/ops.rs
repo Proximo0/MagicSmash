@@ -121,7 +121,6 @@ fn progress(level: u16) -> Progress {
 		class_xp: 5000,
 		stats: [level - 1, 0, 0, 0, 0, 0],
 		unspent: 0,
-		deck: (0..12).collect(),
 		belt: [StackKind::potion(0).0, 0, 0],
 		waystones: [3, -1, -1, -1, -1, -1],
 		picks: 0,
@@ -149,32 +148,10 @@ fn hero_save_rules() {
 	p.unspent = 3;
 	let m = t.m();
 	assert!(matches!(t.s.hero_save(m, h, p), Err(Error::Invalid(_))), "points add up");
-	let mut p = progress(10);
-	p.deck.push(25);
-	let m = t.m();
-	assert!(matches!(t.s.hero_save(m, h, p.clone()), Err(Error::Missing(_))), "card 25 not owned");
-	let mut p2 = progress(10);
-	p2.deck.push(13); // unlocked at level 4
-	let m = t.m();
-	t.s.hero_save(m, h, p2).unwrap();
-	let mut p3 = progress(10);
-	p3.deck.push(0);
-	let m = t.m();
-	assert!(matches!(t.s.hero_save(m, h, p3), Err(Error::Invalid(_))), "duplicate card");
 	let mut p4 = progress(10);
 	p4.belt[1] = StackKind::COIN.0;
 	let m = t.m();
 	assert!(matches!(t.s.hero_save(m, h, p4), Err(Error::Invalid(_))), "belt holds potions");
-	// learning the page owns the card
-	let m = t.m();
-	assert!(matches!(t.s.learn_page(m, h, 25), Err(Error::Insufficient { .. })));
-	t.credit(Owner::bag(h), StackKind::page(25), 1);
-	let m = t.m();
-	t.s.learn_page(m, h, 25).unwrap();
-	let m = t.m();
-	assert!(matches!(t.s.learn_page(m, h, 25), Err(Error::Invalid(_))));
-	let m = t.m();
-	t.s.hero_save(m, h, p).unwrap();
 	t.ok();
 }
 
@@ -344,7 +321,7 @@ fn sockets() {
 	let a = t.account(1);
 	let h = t.hero(a, "Morwen");
 	let i = t.mint_bag(h, 1);
-	let rune = StackKind::rune(0, 1);
+	let rune = StackKind::gem(0, 1);
 	let card = StackKind::card(7);
 	let m = t.m();
 	assert!(matches!(t.s.socket(m, h, i, 0, rune), Err(Error::Insufficient { .. })));
@@ -436,7 +413,7 @@ fn outing_delta() {
 		xp: 900,
 		levels: 2,
 		items: vec![spec(1), spec(2), spec(3), spec(4)],
-		stacks: vec![(StackKind::material(1), 40), (StackKind::key(2), 1), (StackKind::rune(1, 1), 1)],
+		stacks: vec![(StackKind::material(1), 40), (StackKind::key(2), 1), (StackKind::gem(1, 1), 1)],
 		potions_used: vec![(StackKind::potion(0), 3)],
 		waystone: Some((1, 4)),
 		plundered: Vec::new(),
@@ -472,8 +449,8 @@ fn outing_delta() {
 	assert!(matches!(t.s.apply_outing(m, h, OutingDelta { levels: 60, ..Default::default() }), Err(Error::Invalid(_))));
 	// a new slot kind with a full bag goes to mail
 	let m = t.m();
-	t.s.apply_outing(m, h, OutingDelta { stacks: vec![(StackKind::page(20), 1)], ..Default::default() }).unwrap();
-	assert_eq!(t.s.stack(Owner { kind: PlaceKind::Mail, id: h }, StackKind::page(20)).unwrap(), 1);
+	t.s.apply_outing(m, h, OutingDelta { stacks: vec![(StackKind::card(20), 1)], ..Default::default() }).unwrap();
+	assert_eq!(t.s.stack(Owner { kind: PlaceKind::Mail, id: h }, StackKind::card(20)).unwrap(), 1);
 	t.ok();
 }
 
@@ -488,9 +465,9 @@ fn trade() {
 	let i2 = t.mint_bag(ha, 1);
 	let j1 = t.mint_bag(hb, 1);
 	t.credit(Owner::bag(ha), StackKind::COIN, 500);
-	t.credit(Owner::bag(hb), StackKind::rune(2, 2), 3);
+	t.credit(Owner::bag(hb), StackKind::gem(2, 2), 3);
 	let sa = TradeSide { hero: ha, items: vec![i1, i2], stacks: vec![(StackKind::COIN, 200)] };
-	let sb = TradeSide { hero: hb, items: vec![j1], stacks: vec![(StackKind::rune(2, 2), 2)] };
+	let sb = TradeSide { hero: hb, items: vec![j1], stacks: vec![(StackKind::gem(2, 2), 2)] };
 	let rid = trade_request_id(&sa, &sb, 1);
 	assert_eq!(rid, trade_request_id(&sb, &sa, 1), "both parties derive the same id");
 	t.now += 1000;
@@ -501,7 +478,7 @@ fn trade() {
 	assert_eq!(t.s.item(j1).unwrap().unwrap().place.owner, ha);
 	assert_eq!(t.s.stack(Owner::bag(ha), StackKind::COIN).unwrap(), 300);
 	assert_eq!(t.s.stack(Owner::bag(hb), StackKind::COIN).unwrap(), 200);
-	assert_eq!(t.s.stack(Owner::bag(ha), StackKind::rune(2, 2)).unwrap(), 2);
+	assert_eq!(t.s.stack(Owner::bag(ha), StackKind::gem(2, 2)).unwrap(), 2);
 	assert_eq!(t.s.item(i1).unwrap().unwrap().origin_account, a, "origin survives a trade");
 	// bound
 	let m = t.m();

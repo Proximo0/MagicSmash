@@ -179,6 +179,9 @@ pub const POWER_PCT_PER_LEVEL: u32 = 12;
 pub const ELITE_ONE_IN: u64 = 50;
 pub const ELITE_HEALTH_MUL: u32 = 4;
 pub const ELITE_XP_MUL: u32 = 3;
+/// The death of an ELITE or a CHAMPION heals every hero who shares in the kill this percent of her health (13 Dec
+/// 2026: with the deck, such a kill dealt a card, and the card most often taken healed a tenth).
+pub const ELITE_HEAL_PCT: u32 = 10;
 pub const CHAMPION_ONE_IN: u64 = 2_000;
 pub const CHAMPION_HEART_ONE_IN: u64 = 800;
 pub const CHAMPION_HEALTH_MUL: u32 = 25;
