@@ -37,6 +37,11 @@ fn hero(t: &mut T) -> (AccountId, HeroId, Vec<ItemId>, ItemId, ItemId) {
 fn a_fall_buries_the_whole_bag_and_the_haul_and_taking_it_back_returns_all() {
 	let mut t = T::new("grave-bury");
 	let (a, h, bag, worn, banked) = hero(&mut t);
+	// Something kept in her house's strongbox, and a stack beside it.
+	let kept = t.mint_bag(h, 1);
+	let m = t.m();
+	t.s.move_item(m, kept, Dest::any(PlaceKind::Chest, a)).unwrap();
+	t.credit(Owner { kind: PlaceKind::Chest, id: a }, StackKind::material(3), 9);
 	let st = stone(t.now + 900_000);
 	let m = t.m();
 	let n = t.s.grave_bury(m, h, st, vec![spec(1), spec(1)], vec![(StackKind::material(2), 4), (StackKind::material(5), 1)]).unwrap();
@@ -52,6 +57,9 @@ fn a_fall_buries_the_whole_bag_and_the_haul_and_taking_it_back_returns_all() {
 	assert_eq!(t.s.item(worn).unwrap().unwrap().place.kind, PlaceKind::Worn);
 	assert_eq!(t.s.item(banked).unwrap().unwrap().place.kind, PlaceKind::Bank);
 	assert_eq!(t.s.stack(Owner::bank(a), StackKind::COIN).unwrap(), 77);
+	// Nor what is in her strongbox.
+	assert_eq!(t.s.item(kept).unwrap().unwrap().place.kind, PlaceKind::Chest);
+	assert_eq!(t.s.stack(Owner { kind: PlaceKind::Chest, id: a }, StackKind::material(3)).unwrap(), 9);
 	assert_eq!(t.s.grave(h).unwrap(), Some(st));
 	t.ok();
 	// The same request again changes nothing.

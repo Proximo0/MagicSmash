@@ -2,7 +2,7 @@ class_name FieldMini
 extends Control
 ## The corner map: a small window of the terrain round her under the coin box, with what the big map (FieldMap, M)
 ## marks near her: the gate, the waystones (the one she banked at bright), the altars, the shrines, the rite, camps,
-## named rares and cursed chests, and her own gravestone (FieldGrave; held at the window's edge while it is farther
+## named rares and cursed chests, her story encounter (FieldTale), and her own gravestone (FieldGrave; held at the window's edge while it is farther
 ## off, so the map always points to it). North is up; she is the blinking dot in the middle. Hidden while the big map
 ## is open.
 
@@ -18,6 +18,8 @@ var hero_at: Vector2 = Vector2.ZERO
 var banked_at: int = -1
 ## Her own gravestone (`FieldGrave.mine`; {} when none stands).
 var grave: Dictionary = {}
+## Her hero id: her story encounter (FieldTale) is marked, held at the window's edge like her stone.
+var hero_id: int = -1
 
 
 func _init() -> void:
@@ -88,6 +90,9 @@ func _draw() -> void:
 		if inside(tp):
 			var pulse: float = 0.6 + 0.4 * sin(float(Time.get_ticks_msec()) / 180.0)
 			draw_arc(tp, 4.0, 0.0, TAU, 16, Color(FieldMap.RITE_COL, pulse), 1.0)
+	var tale: Dictionary = FieldTale.mine(world.get("tales", PackedFloat32Array()), hero_id)
+	if not tale.is_empty():
+		FieldTale.mark(self, held(at(tale["at"] as Vector2)))
 	if not grave.is_empty() and bool(grave["here"]):
 		FieldGrave.mark(self, held(at(grave["at"] as Vector2)), float(grave["secs"]))
 	var on: bool = int(Time.get_ticks_msec() / 300) % 2 == 0

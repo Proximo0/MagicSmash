@@ -21,6 +21,8 @@ pub mod limits {
 	/// Mail is where a haul overflows when the bag is full, so it has no slot limit.
 	pub const MAIL_SLOTS: u32 = u32::MAX;
 	pub const HOUSE_SLOTS: u32 = 200;
+	/// A house's strongbox (schema 13): 48 things kept apart from the furniture, safe from a fall like the bank.
+	pub const CHEST_SLOTS: u32 = 48;
 	pub const GUILD_SLOTS: u32 = 100;
 	pub const GUILD_TABS: u32 = 8;
 	pub const TRADE_SLOTS: u32 = 16;
@@ -81,10 +83,12 @@ pub enum PlaceKind {
 	Guild = 8,
 	/// owner = hero: what she carried when she fell, at her gravestone (`Cmd::Grave`; hers alone, for a set time)
 	Grave = 9,
+	/// owner = account: her house's strongbox, slot 0..48 (schema 13). Any item; safe from a fall like the bank.
+	Chest = 10,
 }
 
 impl PlaceKind {
-	pub const ALL: [PlaceKind; 9] = [
+	pub const ALL: [PlaceKind; 10] = [
 		PlaceKind::Bag,
 		PlaceKind::Worn,
 		PlaceKind::Bank,
@@ -94,6 +98,7 @@ impl PlaceKind {
 		PlaceKind::House,
 		PlaceKind::Guild,
 		PlaceKind::Grave,
+		PlaceKind::Chest,
 	];
 	pub fn from_i64(v: i64) -> Option<PlaceKind> {
 		PlaceKind::ALL.iter().copied().find(|k| *k as i64 == v)
@@ -109,6 +114,7 @@ impl PlaceKind {
 			PlaceKind::House => "house",
 			PlaceKind::Guild => "guild",
 			PlaceKind::Grave => "grave",
+			PlaceKind::Chest => "chest",
 		}
 	}
 	/// Slots per tab.
@@ -124,6 +130,7 @@ impl PlaceKind {
 			PlaceKind::House => HOUSE_SLOTS,
 			PlaceKind::Guild => GUILD_SLOTS,
 			PlaceKind::Grave => GRAVE_SLOTS,
+			PlaceKind::Chest => CHEST_SLOTS,
 		}
 	}
 	pub fn has_tabs(self) -> bool {

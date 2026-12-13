@@ -172,6 +172,27 @@ pub fn play_field(gw: &mut GatewayClient, host: &str, port: u16, ticket: u64, ke
                         if banked_at.is_none() && p.banked {
                             banked_at = Some(tick);
                         }
+                    } else if f.terrain().neutral(p.x, p.y) {
+                        // Nothing is struck from a quiet zone or its neutral ring: walk out of it first, away from
+                        // the gate (away from the zone's centre would walk the entrance's out through the gate),
+                        // a wall in the way met by the wiggle below.
+                        let g = f.terrain().gate;
+                        let (dx, dy) = (p.x - g.0, p.y - g.1);
+                        word = dir_toward(if (dx, dy) == (0, 0) { 0 } else { dx }, if (dx, dy) == (0, 0) { -1 } else { dy }) as u16;
+                        if (p.x, p.y) == last_pos {
+                            still += 1;
+                        } else {
+                            still = 0;
+                        }
+                        if still > 30 {
+                            wiggle = 20;
+                            still = 0;
+                        }
+                        if wiggle > 0 {
+                            wiggle -= 1;
+                            word = ((tick / 5) % 8 + 1) as u16;
+                        }
+                        last_pos = (p.x, p.y);
                     } else if let Some(bt) = bot.as_mut() {
                         bt.decide(f);
                         word = bt.input;

@@ -11,6 +11,7 @@
 //! The registry of plots (`plots.rs`) is the gateway's own small file; every item and every coin is the store's.
 
 pub mod catalogue;
+mod chest;
 pub mod place;
 pub mod plots;
 mod rest;
@@ -181,7 +182,7 @@ impl Homes {
 
     fn run(&self, gw: &Gateway, s: &mut Session, account: i64, req: HReq, now: i64) -> R {
         let hero_id = match &req {
-            HReq::Streets { hero } | HReq::Street { hero, .. } | HReq::Buy { hero, .. } | HReq::Rent { hero, .. } | HReq::Renew { hero, .. } | HReq::Release { hero } | HReq::Rule { hero, .. } | HReq::Name { hero, .. } | HReq::Go { hero, .. } | HReq::House { hero } | HReq::Place { hero, .. } | HReq::Move { hero, .. } | HReq::Pickup { hero, .. } | HReq::Sign { hero, .. } | HReq::Wipe { hero, .. } | HReq::Craft { hero, .. } | HReq::Catalogue { hero } | HReq::Strike { hero } | HReq::YardBoard { hero } | HReq::Sit { hero } | HReq::Stand { hero } | HReq::Status { hero } | HReq::Stalls { hero, .. } | HReq::Where { hero } => *hero,
+            HReq::Streets { hero } | HReq::Street { hero, .. } | HReq::Buy { hero, .. } | HReq::Rent { hero, .. } | HReq::Renew { hero, .. } | HReq::Release { hero } | HReq::Rule { hero, .. } | HReq::Name { hero, .. } | HReq::Go { hero, .. } | HReq::House { hero } | HReq::Place { hero, .. } | HReq::Move { hero, .. } | HReq::Pickup { hero, .. } | HReq::Sign { hero, .. } | HReq::Wipe { hero, .. } | HReq::Craft { hero, .. } | HReq::Catalogue { hero } | HReq::Strike { hero } | HReq::YardBoard { hero } | HReq::Sit { hero } | HReq::Stand { hero } | HReq::Status { hero } | HReq::Stalls { hero, .. } | HReq::Where { hero } | HReq::Chest { hero } | HReq::Stow { hero, .. } | HReq::Take { hero, .. } | HReq::StowStack { hero, .. } | HReq::TakeStack { hero, .. } | HReq::Shop { hero } | HReq::BuyPiece { hero, .. } => *hero,
         };
         let h = self.me(gw, s, account, hero_id, now)?;
         let here = self.place_of(hero_id);
@@ -279,7 +280,7 @@ impl Homes {
                 let r = st.rest.entry(hero_id).or_default();
                 r.stand(now, at);
                 let v = r.view(now);
-                ok(HResp::Rest { sitting: v.sitting, secs: v.secs, rested_ms: v.rested_ms, pct: v.pct })
+                ok(HResp::Rest { sitting: v.sitting, secs: v.secs, rested_ms: v.rested_ms, pct: v.pct, bed: v.bed })
             }
             HReq::Status { .. } => {
                 let at = self.position(gw, s);
@@ -287,9 +288,16 @@ impl Homes {
                 let r = st.rest.entry(hero_id).or_default();
                 r.settle(now, at);
                 let v = r.view(now);
-                ok(HResp::Rest { sitting: v.sitting, secs: v.secs, rested_ms: v.rested_ms, pct: v.pct })
+                ok(HResp::Rest { sitting: v.sitting, secs: v.secs, rested_ms: v.rested_ms, pct: v.pct, bed: v.bed })
             }
             HReq::Stalls { offset, .. } => self.stalls(gw, here, offset, now),
+            HReq::Chest { .. } => self.chest(gw, account, here, now),
+            HReq::Stow { item, .. } => self.chest_item(gw, account, &h, here, item, true, now),
+            HReq::Take { item, .. } => self.chest_item(gw, account, &h, here, item, false, now),
+            HReq::StowStack { kind, count, .. } => self.chest_stack(gw, account, &h, here, kind, count, true, now),
+            HReq::TakeStack { kind, count, .. } => self.chest_stack(gw, account, &h, here, kind, count, false, now),
+            HReq::Shop { .. } => ok(HResp::Shop(catalogue::SHOP.to_vec())),
+            HReq::BuyPiece { kind, .. } => self.buy_piece(gw, &h, kind, now),
         }
     }
 
@@ -602,16 +610,17 @@ impl Homes {
 
     fn sit(&self, gw: &Gateway, s: &Session, h: &Hero, here: (u8, u32), now: i64) -> R {
         let at = self.position(gw, s).ok_or_else(|| bad("not in a town"))?;
-        let fires = self.fires(gw, here);
-        if !fires.iter().any(|f| near(at, *f, FIRE_REACH_PX)) {
-            return Err(bad("there is no fire near you"));
+        // A bed in the house she stands in is a sleep; else she sits at a fire.
+        let bed = self.beds(gw, here).iter().any(|b| near(at, *b, BED_REACH_PX));
+        if !bed && !self.fires(gw, here).iter().any(|f| near(at, *f, FIRE_REACH_PX)) {
+            return Err(bad("there is no fire or bed near you"));
         }
         let mut st = self.st.lock().unwrap();
         let r = st.rest.entry(h.id).or_default();
         r.settle(now, Some(at));
-        r.sit(now, at);
+        r.sit(now, at, bed);
         let v = r.view(now);
-        ok(HResp::Rest { sitting: v.sitting, secs: v.secs, rested_ms: v.rested_ms, pct: v.pct })
+        ok(HResp::Rest { sitting: v.sitting, secs: v.secs, rested_ms: v.rested_ms, pct: v.pct, bed: v.bed })
     }
 
     // ---- the market square

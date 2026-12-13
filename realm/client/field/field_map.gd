@@ -36,6 +36,8 @@ const ZOOMS: Array[float] = [1.0, 2.0, 4.0, 8.0]
 const KEY_PAN_PX: float = 3.0
 
 var world: Dictionary = {}
+## Her hero id (her story encounter is marked).
+var hero_id: int = -1
 var hero_at: Vector2 = Vector2.ZERO
 var banked_at: int = -1
 ## Her own gravestone (`FieldGrave.mine`; {} when none stands).
@@ -227,6 +229,10 @@ func _draw_view() -> void:
 		var pulse: float = 0.6 + 0.4 * sin(float(Time.get_ticks_msec()) / 180.0)
 		v.draw_arc(tp, 6.0, 0.0, TAU, 20, Color(RITE_COL.r, RITE_COL.g, RITE_COL.b, pulse), 2.0)
 		v.draw_circle(tp, 2.0, RITE_COL)
+	# Her story encounter (FieldTale): its flame.
+	var tale: Dictionary = FieldTale.mine(world.get("tales", PackedFloat32Array()), hero_id)
+	if not tale.is_empty():
+		FieldTale.mark(v, at(tale["at"] as Vector2))
 	# Her gravestone, with its countdown beside it (left of it when the square's edge would cut the numbers; none
 	# beside a mark that lies outside the square, zoomed in).
 	if shows_grave():

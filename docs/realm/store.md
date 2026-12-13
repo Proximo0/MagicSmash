@@ -40,6 +40,10 @@ one and copies every row as it is; the id counter is carried over, so no item id
 Version 9 (13 Dec 2026, the per-field deck is gone, rules section 5) drops `heroes.deck` and the `owned_cards`
 table and removes `learn_page`. Pages already in a bag or a bank stay as stacks (kinds 4000 to 4099); a kept reply
 or a ledger row written before still decodes, its deck numbers read past (`tests/schema.rs`).
+Version 12 (13 Dec 2026, looks) clears an old palette look in `heroes.look`.
+Version 13 (13 Dec 2026, player houses; docs/realm/homes.md "The strongbox") adds the place kind CHEST 10, a
+house's strongbox, by building `items` again as version 8 did; every row (all four sockets) and the id counter are
+carried over.
 
 | Table | Columns | Rules |
 |---|---|---|
@@ -59,7 +63,8 @@ tab, 100 a tab; 1 tab free, more by entitlement), MAIL 4 (hero, no limit: where 
 (listing, 1), TRADE 6 (session, 16; session 0 is the trade commit's staging and is always empty between
 transactions), HOUSE 7 (account, 200), GUILD 8 (guild, 8 tabs of 100), GRAVE 9 (hero, no limit: what she carried
 when she fell, at her gravestone; things enter and leave it only through `Cmd::Grave`, never by a mint, a move or
-a stack transfer). Limits are in `types::limits`.
+a stack transfer), CHEST 10 (account, 48: her house's strongbox, safe from a fall like the bank). Limits are in
+`types::limits`.
 
 **Stack kinds** (`StackKind(u32)`): coin 1; potion 100+p; material 1000+m; rune 2000+stat*10+grade (grade 1..3);
 vault key 3000+field; old page 4000+card (the deck is gone: only sold); monster card 5000+card. In a bag, potions, runes, keys, old pages and monster cards

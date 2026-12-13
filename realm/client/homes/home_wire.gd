@@ -34,6 +34,13 @@ const Q_STAND := 20
 const Q_STATUS := 21
 const Q_STALLS := 22
 const Q_WHERE := 23
+const Q_CHEST := 24
+const Q_STOW := 25
+const Q_TAKE := 26
+const Q_STOW_STACK := 27
+const Q_TAKE_STACK := 28
+const Q_SHOP := 29
+const Q_BUY_PIECE := 30
 
 # reply kinds
 const K_OK := 0
@@ -51,6 +58,8 @@ const K_WHERE := 11
 const K_CATALOGUE := 12
 const K_BOOK := 13
 const K_NOTICE := 14
+const K_CHEST := 15
+const K_SHOP := 16
 
 
 static func _head(sub: int, hero: int) -> StreamPeerBuffer:
@@ -139,6 +148,27 @@ static func craft(hero: int, kind: int) -> Array:
 	return [T_HOME, b.data_array]
 
 
+## An item into her strongbox (Q_STOW) or back to her bag (Q_TAKE).
+static func chest_item(sub: int, hero: int, item: int) -> Array:
+	var b := _head(sub, hero)
+	b.put_u64(item)
+	return [T_HOME, b.data_array]
+
+
+## A stack into her strongbox (Q_STOW_STACK) or back (Q_TAKE_STACK).
+static func chest_stack(sub: int, hero: int, kind: int, count: int) -> Array:
+	var b := _head(sub, hero)
+	b.put_u32(kind)
+	b.put_u64(count)
+	return [T_HOME, b.data_array]
+
+
+static func buy_piece(hero: int, kind: int) -> Array:
+	var b := _head(Q_BUY_PIECE, hero)
+	b.put_u16(kind)
+	return [T_HOME, b.data_array]
+
+
 static func _entries(b: StreamPeerBuffer) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for i in b.get_u16():
@@ -221,6 +251,7 @@ static func decode_body(b: StreamPeerBuffer, d: Dictionary) -> void:
 			d["secs"] = b.get_u32()
 			d["rested_ms"] = b.get_u32()
 			d["pct"] = b.get_u8()
+			d["bed"] = b.get_u8() != 0
 		K_STALLS:
 			var stalls: Array[Dictionary] = []
 			for i in b.get_u16():
@@ -249,3 +280,21 @@ static func decode_body(b: StreamPeerBuffer, d: Dictionary) -> void:
 			d["nkind"] = b.get_u8()
 			d["a"] = b.get_64()
 			d["text"] = GwWire.get_str(b)
+		K_CHEST:
+			var things: Array[Dictionary] = []
+			for i in b.get_u16():
+				things.append(GwWire._item(b))
+			d["items"] = things
+			var stacks: Array[Array] = []
+			for i in b.get_u16():
+				var k: int = b.get_u32()
+				stacks.append([k, b.get_u64()])
+			d["stacks"] = stacks
+		K_SHOP:
+			var pieces: Array[Dictionary] = []
+			for i in b.get_u16():
+				var pc := {}
+				pc["kind"] = b.get_u16()
+				pc["coin"] = b.get_u64()
+				pieces.append(pc)
+			d["pieces"] = pieces

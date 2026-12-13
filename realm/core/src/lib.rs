@@ -42,6 +42,7 @@ mod terrain_gen;
 mod quiet;
 mod rare;
 mod rite;
+mod tale;
 mod tide;
 mod transfer;
 mod util;
@@ -60,6 +61,7 @@ pub use vale::{LESSON_FIGHT, LESSON_GATHER, LESSON_GRAVE, LESSON_MOVE};
 pub use grave::Grave;
 pub use rare::{RARE_UP, rare_name};
 pub use rite::Rite;
+pub use tale::Tale;
 pub use geo::{in_beam, near_segment};
 pub use events::Event;
 pub use flow::{NEIGHBOURS, STEP as FLOW_STEP, UNREACHED};
@@ -497,6 +499,7 @@ impl Field {
         self.rite_step();
         self.camps_step();
         self.nodes_step();
+        self.tales_step();
         if self.pvp.yard {
             self.duel_end_check();
         }

@@ -3,7 +3,7 @@
 
 use rusqlite::{Connection, OptionalExtension};
 
-pub const LATEST: i64 = 12;
+pub const LATEST: i64 = 13;
 
 pub const V1: &str = r#"
 CREATE TABLE schema_version (version INTEGER NOT NULL);
@@ -328,7 +328,47 @@ UPDATE heroes SET look = 0 WHERE look < 2147483648;
 UPDATE schema_version SET version = 12;
 "#;
 
-pub const STEPS: [&str; 12] = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12];
+/// Version 13 (houses, 13 Dec 2026; docs/realm/homes.md "The strongbox"): a tenth place, CHEST (10), a house's
+/// strongbox owned by the account. `place_kind` is a check on `items`, so the table is built again as in version 10
+/// and every row copied as it is; the id counter is carried over.
+pub const V13: &str = r#"
+CREATE TABLE items_v13 (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	base INTEGER NOT NULL,
+	gear_slot INTEGER NOT NULL CHECK (gear_slot BETWEEN 0 AND 5),
+	item_level INTEGER NOT NULL,
+	rarity INTEGER NOT NULL CHECK (rarity BETWEEN 0 AND 5),
+	lines TEXT NOT NULL,
+	sockets INTEGER NOT NULL CHECK (sockets BETWEEN 0 AND 4),
+	sock0 INTEGER,
+	sock1 INTEGER,
+	sock2 INTEGER,
+	sock3 INTEGER,
+	plus INTEGER NOT NULL DEFAULT 0,
+	bound INTEGER NOT NULL DEFAULT 0,
+	place_kind INTEGER NOT NULL CHECK (place_kind BETWEEN 1 AND 10),
+	place_owner INTEGER NOT NULL,
+	place_tab INTEGER NOT NULL,
+	place_slot INTEGER NOT NULL,
+	minted INTEGER NOT NULL,
+	origin_account INTEGER NOT NULL DEFAULT 0,
+	origin_hero INTEGER,
+	mint_seq INTEGER NOT NULL DEFAULT 0,
+	UNIQUE (place_kind, place_owner, place_tab, place_slot)
+);
+INSERT INTO items_v13 (id, base, gear_slot, item_level, rarity, lines, sockets, sock0, sock1, sock2, sock3, plus, bound, place_kind,
+	place_owner, place_tab, place_slot, minted, origin_account, origin_hero, mint_seq)
+	SELECT id, base, gear_slot, item_level, rarity, lines, sockets, sock0, sock1, sock2, sock3, plus, bound, place_kind,
+	place_owner, place_tab, place_slot, minted, origin_account, origin_hero, mint_seq FROM items;
+DELETE FROM sqlite_sequence WHERE name = 'items_v13';
+INSERT INTO sqlite_sequence (name, seq) SELECT 'items_v13', seq FROM sqlite_sequence WHERE name = 'items';
+DROP TABLE items;
+ALTER TABLE items_v13 RENAME TO items;
+CREATE INDEX items_origin ON items (origin_account);
+UPDATE schema_version SET version = 13;
+"#;
+
+pub const STEPS: [&str; 13] = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13];
 
 pub fn version(c: &Connection) -> rusqlite::Result<i64> {
 	let has: Option<String> = c

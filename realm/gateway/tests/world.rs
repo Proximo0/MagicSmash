@@ -418,7 +418,7 @@ fn a_chests_coin_is_in_the_coin_her_outing_push_reports() {
     assert!(wait_until(STALL_SECS, || r.gw.world_members().iter().any(|m| m.4.contains(&(h as u64)))), "she never entered the field");
     let cr = Credited { hero: h as u64, ticket, slot: 0, luck: 0 };
     let batch = |kind: u8, index: u32| RewardBatch { host: 1, field_seed: 5, tick: 900, index, kind, source: 0, level: 10, seals: 3, boss: 0, vault: 0, heroes: vec![(cr, 5_000)] };
-    for (i, kind) in [realm_core::tables::R_TIDE_CACHE, R_BOSS_CHEST, realm_core::tables::R_WORLD_EPIC, R_VAULT_CHEST].into_iter().enumerate() {
+    for (i, kind) in [realm_core::tables::R_TIDE_CACHE, R_BOSS_CHEST, realm_core::tables::R_WORLD_EPIC, R_VAULT_CHEST, realm_core::tables::R_TALE].into_iter().enumerate() {
         let before = coin(&r, h);
         r.gw.on_reward(batch(kind, 10 + i as u32));
         let got = coin(&r, h) - before;
@@ -430,7 +430,7 @@ fn a_chests_coin_is_in_the_coin_her_outing_push_reports() {
         });
         assert!(told.unwrap().is_some_and(|t| t >= got), "reward kind {kind}: {got} coin and no push telling it");
     }
-    assert_eq!(r.gw.world.stats().chests, 4);
+    assert_eq!(r.gw.world.stats().chests, 5, "a story encounter's chest is rolled like a tide cache");
     let _ = c.call(Req::World(WReq::Recall { hero: h })).unwrap();
     let end = Instant::now() + Duration::from_secs(STALL_SECS);
     let mut last = None;

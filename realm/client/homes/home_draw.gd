@@ -28,7 +28,12 @@ static func floor_tint(place: Array, wp: Vector2) -> Variant:
 			return Color(0.17, 0.155, 0.15) if absf(wp.y - 2048.0) < 330.0 else Color(0.07, 0.065, 0.06)
 		HomeMap.HOUSE:
 			var inside: bool = wp.x >= HomeMap.GRID_ORIGIN and wp.x < HomeMap.GRID_ORIGIN + HomeMap.GRID * HomeMap.CELL_PX and wp.y >= HomeMap.GRID_ORIGIN and wp.y < HomeMap.GRID_ORIGIN + HomeMap.GRID * HomeMap.CELL_PX
-			return Color(0.2, 0.14, 0.09) if inside else Color(0.05, 0.045, 0.05)
+			if not inside:
+				return Color(0.05, 0.045, 0.05)
+			# Planks in rows a tile high, each row a shade of its own.
+			var row: int = int(wp.y / 64.0)
+			var sh: float = 0.025 * float((row * 7) % 4)
+			return Color(0.18 + sh, 0.125 + sh * 0.7, 0.075 + sh * 0.4)
 	return null
 
 
@@ -97,11 +102,31 @@ static func flame_life(t: CanvasItem, top: Vector2, wide: float, seed: float, k:
 static func _house(t: TownScreen) -> void:
 	var size: float = HomeMap.GRID * HomeMap.CELL_PX * TownScreen.ZOOM
 	var o: Vector2 = t.w2s(Vector2(HomeMap.GRID_ORIGIN, HomeMap.GRID_ORIGIN))
-	t.draw_rect(Rect2(o, Vector2(size, size)), UiKit.GOLD_DIM, false, 3.0)
 	var cell: float = HomeMap.CELL_PX * TownScreen.ZOOM
-	for i in range(1, HomeMap.GRID):
-		t.draw_line(o + Vector2(i * cell, 0), o + Vector2(i * cell, size), Color(0, 0, 0, 0.18), 1.0)
-		t.draw_line(o + Vector2(0, i * cell), o + Vector2(size, i * cell), Color(0, 0, 0, 0.18), 1.0)
+	# The walls: dark stone round the floor, a timber post every third cell, the north wall taller (it faces her).
+	var wall: float = 28.0 * TownScreen.ZOOM
+	var north: float = 64.0 * TownScreen.ZOOM
+	var stone := Color(0.1, 0.085, 0.085)
+	t.draw_rect(Rect2(o + Vector2(-wall, -north), Vector2(size + 2 * wall, north)), stone)
+	t.draw_rect(Rect2(o + Vector2(-wall, size), Vector2(size + 2 * wall, wall)), stone)
+	t.draw_rect(Rect2(o + Vector2(-wall, 0), Vector2(wall, size)), stone)
+	t.draw_rect(Rect2(o + Vector2(size, 0), Vector2(wall, size)), stone)
+	for i in range(0, HomeMap.GRID + 1, 3):
+		t.draw_rect(Rect2(o + Vector2(i * cell - 5.0 * TownScreen.ZOOM, -north), Vector2(10.0 * TownScreen.ZOOM, north)), Color(0.22, 0.14, 0.08))
+	# Two narrow windows in the north wall, a cold light through each.
+	for wx in [2.5, 7.5]:
+		var wr := Rect2(o + Vector2(wx * cell - 10.0 * TownScreen.ZOOM, -north + 12.0 * TownScreen.ZOOM), Vector2(20, 34) * TownScreen.ZOOM)
+		t.draw_rect(wr, Color(0.2, 0.26, 0.32))
+		t.draw_rect(wr, Color(0.04, 0.03, 0.03), false, 2.0)
+		t.draw_colored_polygon(PackedVector2Array([Vector2(wr.position.x, o.y), Vector2(wr.end.x, o.y), Vector2(wr.end.x + 30 * TownScreen.ZOOM, o.y + 90 * TownScreen.ZOOM), Vector2(wr.position.x + 30 * TownScreen.ZOOM, o.y + 90 * TownScreen.ZOOM)]), Color(0.5, 0.6, 0.7, 0.05))
+	t.draw_rect(Rect2(o + Vector2(-wall, -north), Vector2(size + 2 * wall, size + north + wall)), UiKit.GOLD_DIM, false, 2.0)
+	t.draw_rect(Rect2(o, Vector2(size, size)), Color(0, 0, 0, 0.5), false, 2.0)
+	# Plank seams: the end of a plank every few cells, staggered by row.
+	for row in HomeMap.GRID * 2:
+		var y: float = o.y + row * cell / 2.0
+		t.draw_line(Vector2(o.x, y), Vector2(o.x + size, y), Color(0, 0, 0, 0.3), 1.0)
+		for k in range((row * 3) % 5, HomeMap.GRID, 4):
+			t.draw_line(Vector2(o.x + k * cell, y), Vector2(o.x + k * cell, y + cell / 2.0), Color(0, 0, 0, 0.25), 1.0)
 	var floor_no: int = t.floor_no
 	for it in t.shell.house.get("items", []):
 		var slot: int = int(it["slot"])

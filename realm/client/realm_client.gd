@@ -8,7 +8,7 @@ extends Node2D
 ## a slow tick never stalls a frame. The field's pieces are in field/: FieldArt (pictures by file name, with
 ## stand-ins), FieldHud, FieldFx (skills and effects), FieldWorld, FieldSound.
 ## godot --path realm/client -- [--server=127.0.0.1:7777] [--class=0..4] [--race=0..3] [--zoom=N] [--bot]
-##   [--window=1440x810] [--shots=DIR --secs=N [--zooms=1,2,4] [--emote=wave]] [--debug=0|1] [--mute] [--air=0] [--mini=0] [--fake=tide,boss,rite,camp,gather,enter,fall,grave,menu,map,gate,bounty,levelup,splats,casts,arms,night]
+##   [--window=1440x810] [--shots=DIR --secs=N [--zooms=1,2,4] [--emote=wave]] [--debug=0|1] [--mute] [--air=0] [--mini=0] [--fake=tide,boss,rite,camp,gather,enter,fall,grave,menu,map,gate,bounty,levelup,splats,casts,arms,night,tale]
 ##   [--bars=1|0|all] (monster health bars: the hurt and the ranked near her, none, or every drawn monster (bench))
 ## A scripted run (--shots) plays as the bot, records each zoom (--zooms, by default 1, 2, 4 and --zoom) for
 ## --secs seconds, saves DIR/zoom<N>.png and DIR/stats.json, prints one CLIENT_FRAMES line and quits (exit 1
@@ -164,6 +164,8 @@ var _hero: RealmLayer = RealmLayer.new()
 var _monsters: RealmBatch
 var _players: HeroBatch
 var _hud: FieldHud = FieldHud.new()
+## The story encounters' card (rules 6, things to find).
+var _tale: FieldTale = FieldTale.new()
 ## The settings panel (the shell's own SettingsPanel, on a layer at half size so its 960 x 540 fits the field's
 ## 480 x 270 canvas), or null while it is shut. Esc opens it; the field goes on under it.
 var _settings: SettingsPanel = null
@@ -377,6 +379,7 @@ func _build_hud() -> void:
 	_hud.fake_tide = _fake.has("tide")
 	_hud.fake_boss = _fake.has("boss")
 	layer.add_child(_hud)
+	layer.add_child(_tale)
 	_mini.map = _map
 	layer.add_child(_mini)
 	layer.add_child(_map)
@@ -546,7 +549,8 @@ func _quit(code: int) -> void:
 	get_tree().quit(code)
 
 
-## Her own rite's outcome, in words on the HUD; her own fall, on its screen; her gravestone taken back or lost.
+## Her own rite's outcome, in words on the HUD; her own fall, on its screen; her gravestone taken back or lost; her
+## story encounter's turns (FieldTale's card).
 func _mark_events(ev: PackedInt32Array) -> void:
 	var me: int = link.hero_id()
 	for i in range(0, ev.size() - 7, 8):
@@ -559,6 +563,10 @@ func _mark_events(ev: PackedInt32Array) -> void:
 			_hud.fallen_coin = ev[i + 2]
 			_hud.fallen_xp = ev[i + 3]
 			_hud.fallen_banked = int(_info.get("waystone", 7)) if bool(_info.get("banked", false)) else 7
+		elif ev[i] == FieldTale.EV_TALE and ev[i + 1] == me:
+			var snd: String = _tale.on_event(ev, i)
+			if not snd.is_empty():
+				_sound.hook(snd)
 		elif ev[i] == EV_GRAVE and ev[i + 1] == me:
 			warn(grave_said(ev[i + 2], ev[i + 3], ev[i + 4]))
 			_sound.hook("bank" if ev[i + 2] == GRAVE_TAKEN else "down")
@@ -742,6 +750,13 @@ func _on_frame() -> void:
 		if _fake_rite_at == Vector2.INF:
 			_fake_rite_at = _hero_at(_now()) + Vector2(60, -90)
 		_world_info["rite"] = PackedFloat32Array([_fake_rite_at.x, _fake_rite_at.y, 2, 41, 103, 150])
+	if _fake.has("tale") and not _world_info.is_empty() and _hero_ready:
+		# Screenshots: her own story encounter met where she stands (THE DYING PILGRIM, read), and another's farther off.
+		if _fake_rite_at == Vector2.INF:
+			_fake_rite_at = _hero_at(_now()) + Vector2(36, -34)
+		var tp: Vector2 = _fake_rite_at
+		_world_info["tales"] = PackedFloat32Array([tp.x, tp.y, 0, FieldTale.MET, link.hero_id(), 40, tp.x - 170, tp.y + 90, 2, FieldTale.WAITS, 9999, 60])
+		_tale.fake_read()
 	if _fake.has("camp") and not _world_info.is_empty() and _hero_ready:
 		# Screenshots: an awake camp beside the hero, its captain at two thirds.
 		if _fake_rite_at == Vector2.INF:
@@ -1084,6 +1099,15 @@ func _place(hero: Vector2) -> void:
 	_sites.grave = grave
 	_sites.graves = _world_info.get("graves", PackedFloat32Array())
 	_sites.hero_name = hero_name.to_upper()
+	_sites.tales = _world_info.get("tales", PackedFloat32Array())
+	_sites.hero_id = link.hero_id()
+	_tale.world = _world_info
+	_tale.me = link.hero_id()
+	_tale.hero_at = hero
+	_tale.key_name = OS.get_keycode_string(ShellSettings.key("interact"))
+	_tale.queue_redraw()
+	_map.hero_id = link.hero_id()
+	_mini.hero_id = link.hero_id()
 	var mh: int = int(_world_info.get("terrain_hash", 0))
 	# The corner map waits for the terrain's hash; the big map asks as it always did.
 	if (_map.visible or (_mini_on and mh != 0)) and _map.needs_terrain(mh):

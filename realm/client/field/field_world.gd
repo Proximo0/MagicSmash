@@ -62,6 +62,9 @@ var banked_at: int = -1
 var grave: Dictionary = {}
 var graves: PackedFloat32Array = PackedFloat32Array()
 var hero_name: String = ""
+## The story encounters (FieldTale: six floats a tale) and her hero id.
+var tales: PackedFloat32Array = PackedFloat32Array()
+var hero_id: int = -1
 ## Pictures from art/field_<name>.png (tools/char3d field_models.py), bottom centre on the site; "" until looked up,
 ## null when the file is missing (the stand-in drawing is used then).
 var _tex: Dictionary = {}
@@ -102,6 +105,7 @@ func _draw() -> void:
 			draw_arc(heart, r, a0 - span, a0 + span, 64, RING_COL, 3.0 * w, true)
 	_draw_quiet(w, wall)
 	_draw_rite(w, wall)
+	FieldTale.draw_world(self, tales, hero_id, view, w, wall)
 	_draw_camps(w, wall)
 	FieldNodes.draw(self, nodes, field, view, w, wall)
 	_draw_chests(w, wall)

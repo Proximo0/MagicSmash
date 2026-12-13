@@ -556,6 +556,29 @@ stands within 70 px of a stone the HUD shows its lesson with her own keys.
 
 Fishing, cooking, smelting, smithing and runecraft: docs/realm/life.md.
 
+### 6.7 Story encounters
+
+Rare, short, written events that find one hero (13 Dec 2026, Curtis's playtest: "random story encounters"). Every
+10 s each hero up out in a field (not on quiet ground, never in a vault or the yard, with births on) is found by a
+tale one time in 60 (about one every ten minutes), if the field has a free one of its 4: it stands on open, not
+quiet ground 260 to 480 px from her, 220 px from every chest, node, camp and other tale, and is marked for her on
+the corner map and the big map (a flame). Unmet in 90 s it fades. She walks within 72 px and reads its three lines;
+after 2 s, interact is the first choice; walking 300 px away (or 45 s passing, or falling) is the second. Each choice
+ends its plain way, or one time in 3 its twist: a chest (`R_TALE`: coin 350 at level 1, grown like the tide's
+cache, and a tide-cache roll at the tale's level), coin alone, a pack of 7 (an ELITE first, a level over the ground)
+loosed round her, health made whole, a curse that takes a quarter of her unbanked coin, a lead to a second place
+420 to 700 px on (found there: a chest, a pack or a trial, within 120 s), a trial (a pack loosed; still up within
+700 px 25 s later, she is paid a chest), or blood (half her health for a chest). Walking away never looses a pack:
+a hero who only wanders past is never punished by a fight. Nine tales (`core/src/tables/tales.rs`, the words the
+client shows come from there): THE DYING PILGRIM, THE CURSED KNIGHT, THE LOST CHILD'S LANTERN, THE MERCHANT'S CART,
+THE WELL OF WHISPERS, THE HANGED MAN, THE GRAVEDIGGER, THE SHRINE OF ASH, THE DESERTER. A tale draws from its own
+stream (the field's seed, the tick, the hero; its roll is kept in the tale), never the field's, and its packs are
+born after the spawn phase's target like a gathering node's. The chest is the gateway's to roll, as every chest:
+the client only shows. Events: `TALE {hero, kind, state, outcome, x, y}` (found or led on, spoke, took, left,
+reached, stood, faded). State: `Realm::tales` (`STATE_VERSION` 18, after the looks' 17). The client draws a candle on a stone (hers ringed,
+others' dim), a card at the foot of the screen with the tale's name, lines and the two choices (the interact key's
+name, and a bar that fills as she walks away), a STAND count in a trial, and what came of it for 7 s.
+
 ## 7. The haul, falling and rising
 
 - **The haul** is what a hero carries and has not banked: coin and class XP (in the simulation) and common and

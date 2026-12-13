@@ -5,7 +5,7 @@ extends Node
 ## on top, so ten thousand monsters dying are a few thumps. Kills sound only near the listener (the hero).
 ## Hooks: hit (own health fell), kill, bigkill, skill, ult, melee, bless (a shrine's blessing), down, ally_down,
 ## raise, potion, bank, tide, boss, boss_down, portal, bad, chest_wake, chest_open, rite_post, rite_begin, rite_won,
-## rite_failed, rare_spot (a named rare first comes into sight),
+## rite_failed, rare_spot (a named rare first comes into sight), tale_found, tale_met, tale_end (a story encounter),
 ## camp_wake, camp_broken, gather_strike, gather_rustle (her own work on a node), gather_done, gather_woke (a node woke a pack),
 ## mon_shot (monster shots loosed near her), mon_splat (a lobbed or bursting circle landing near her),
 ## and the casters' spells near her: acid_spit, acid_land, bolt_charge, bolt_fire, rune_hum, rune_blast.
@@ -38,6 +38,9 @@ const HOOKS: Dictionary = {
 	"rite_begin": ["rite_chant", 1.0],
 	"rite_won": ["rite_won", 1.0],
 	"rare_spot": ["rare_spot", 2.0],
+	"tale_found": ["bell", 2.0],
+	"tale_met": ["rite_toll", 2.0],
+	"tale_end": ["item", 0.5],
 	"camp_wake": ["camp_alarm", 1.0],
 	"camp_broken": ["rare", 1.0],
 	"gather_strike": ["pick_strike", 0.4],

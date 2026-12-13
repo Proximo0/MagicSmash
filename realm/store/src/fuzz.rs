@@ -73,7 +73,7 @@ impl<'c> World<'c> {
 	}
 	fn kept(&self, h: HeroId, a: AccountId) -> Vec<Item> {
 		let mut v = self.items("place_kind IN (1, 2, 4) AND place_owner = ?1", h);
-		v.extend(self.items("place_kind IN (3, 7) AND place_owner = ?1", a));
+		v.extend(self.items("place_kind IN (3, 7, 10) AND place_owner = ?1", a));
 		v
 	}
 	fn stack(&self, o: Owner, k: StackKind) -> u64 {
@@ -443,14 +443,14 @@ fn actor_for(seed: u64, idx: u64, cmd: &Cmd, w: &World) -> (AccountId, bool) {
 		Cmd::MoveItem { to, .. } => {
 			if to.kind.hero_owned() {
 				hero_acct(to.owner)
-			} else if matches!(to.kind, PlaceKind::Bank | PlaceKind::House) {
+			} else if matches!(to.kind, PlaceKind::Bank | PlaceKind::House | PlaceKind::Chest) {
 				Some(to.owner)
 			} else {
 				None
 			}
 		}
 		Cmd::StackTransfer { from, .. } => match from.kind {
-			PlaceKind::Bank | PlaceKind::House => Some(from.id),
+			PlaceKind::Bank | PlaceKind::House | PlaceKind::Chest => Some(from.id),
 			k if k.hero_owned() => hero_acct(from.id),
 			_ => None,
 		},

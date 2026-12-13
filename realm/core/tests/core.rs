@@ -47,7 +47,7 @@ fn every_field_same_hash_on_1_2_3_4_threads_and_through_save_and_load() {
     for field in 0..6u8 {
         let mut fs: Vec<Field> = (1..=4).map(|t| scripted(field, t)).collect();
         let mut loaded: Option<Field> = None;
-        let mut seen = [0usize; 12];
+        let mut seen = [0usize; 32];
         for t in 1..=360u32 {
             let inp = script(&fs[0]);
             for f in fs.iter_mut() {

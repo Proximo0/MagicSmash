@@ -114,6 +114,8 @@ pub const R_RITE: u8 = 8;
 pub const R_CAMP: u8 = 9;
 /// A node gathered (rules 6, gathering): `seals` is its kind; the gateway rolls embers, the field's material or nightshade.
 pub const R_GATHER: u8 = 10;
+/// A story encounter's chest (rules 6, things to find; `tale.rs`): rolled as a tide cache of its field at its level.
+pub const R_TALE: u8 = 16;
 /// Coin at power level 1 (it grows `POWER_PCT_PER_LEVEL` a level of the field's top level).
 pub const COIN_TIDE_CACHE: u32 = 150;
 pub const COIN_BOSS_CHEST: u32 = 800;

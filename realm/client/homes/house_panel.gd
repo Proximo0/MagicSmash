@@ -1,11 +1,21 @@
 class_name HousePanel
 extends PanelBase
-## A house: its two 10 x 10 rooms as a placement grid, the furniture in her bag, the carpenter, the visiting rule
-## and the guestbook. Placing moves the item from her bag into the house (the store keeps one copy: nothing is
-## made by placing), picking up moves it back. Visitors see the rooms and may sign the book.
+## A house: its two 10 x 10 rooms drawn as a floor of planks to place things on, and beside it three pages for the
+## owner: FURNISH (the furniture in her bag, the carpenter's pieces made from field materials and the plain ones he
+## sells for coin), STRONGBOX (48 slots safe from a fall, like the bank: a click on a thing in her bag stows it, a
+## click on a thing in the box takes it back) and DOOR (who may come in, the guestbook). Placing moves the item from
+## her bag into the house (the store keeps one copy: nothing is made by placing), picking up moves it back. Visitors
+## see the rooms and may sign the book.
 
 const CELL: float = 34.0
-const RECIPE_TABS: Array[String] = ["F1", "F2", "F3", "F4", "F5", "F6", "PLAQUES"]
+const RECIPE_TABS: Array[String] = ["F1", "F2", "F3", "F4", "F5", "F6", "PLAQUES", "FOR COIN"]
+const COIN_TAB: int = 7
+const SECTIONS: Array[String] = ["FURNISH", "STRONGBOX", "DOOR"]
+const BOX_COLS: int = 12
+const BAG_COLS: int = 10
+const BOX_CELL: float = 34.0
+## Stacks shown on the strongbox page (coin stays in the bag and the bank).
+const BOX_STACKS: int = 6
 
 var room: int = 0
 ## The chosen item: from her bag (in_house false) or from the house.
@@ -13,6 +23,10 @@ var selected: int = 0
 var in_house: bool = false
 var tab: int = 0
 var recipes: Array[Dictionary] = []
+## The carpenter's coin pieces (kind, coin) and her strongbox as the gateway last said.
+var pieces: Array[Dictionary] = []
+var chest: Dictionary = {}
+var section: int = 0
 var typing: bool = false
 var text: String = ""
 var last_result: String = ""
@@ -23,8 +37,24 @@ func opened() -> void:
 	var r: Dictionary = await shell.link.call_req(HomeWire.hero_only(HomeWire.Q_CATALOGUE, shell.hero_id()))
 	if int(r["t"]) == HomeWire.R_HOME and int(r.get("k", -1)) == HomeWire.K_CATALOGUE:
 		recipes = r["recipes"]
+	var sp: Dictionary = await shell.link.call_req(HomeWire.hero_only(HomeWire.Q_SHOP, shell.hero_id()))
+	if int(sp["t"]) == HomeWire.R_HOME and int(sp.get("k", -1)) == HomeWire.K_SHOP:
+		pieces = sp["pieces"]
 	await shell.refresh_all()
 	await shell.refresh_house()
+	if _mine():
+		await refresh_chest()
+
+
+## Reads her strongbox again (it answers only in her own house, or anywhere when she holds none).
+func refresh_chest() -> void:
+	var r: Dictionary = await shell.link.call_req(HomeWire.hero_only(HomeWire.Q_CHEST, shell.hero_id()))
+	_got_chest(r)
+
+
+func _got_chest(r: Dictionary) -> void:
+	if int(r.get("t", 0)) == HomeWire.R_HOME and int(r.get("k", -1)) == HomeWire.K_CHEST:
+		chest = r
 
 
 func _mine() -> bool:
@@ -64,27 +94,80 @@ func paint_body(inner: Rect2) -> void:
 	for i in 2:
 		button("room:%d" % i, Rect2(x + i * 112.0, y + 24, 108, 26), rooms[i], true, i == room, 12)
 	var go := Vector2(x, y + 58)
+	_room_floor(go)
 	for cy in HomeMap.GRID:
 		for cx in HomeMap.GRID:
 			var cell: int = HomeMap.cell_of(room, cx, cy)
-			var r := Rect2(go + Vector2(cx, cy) * CELL, Vector2(CELL - 2, CELL - 2))
+			var r := Rect2(go + Vector2(cx, cy) * CELL, Vector2(CELL, CELL))
 			hit("cell:%d:%d:%d" % [room, cx, cy], r, _mine())
-			draw_rect(r, Color(0.07, 0.055, 0.045))
 			var it: Dictionary = _item_at(cell)
 			if not it.is_empty():
+				if int(it["base"]) == HomeMap.FURNITURE_BASE + HomeMap.HEARTH:
+					var fl: float = 0.85 + 0.15 * sin(time * 7.0 + float(cell))
+					draw_circle(r.get_center(), CELL * 1.3 * fl, Color(1.0, 0.55, 0.15, 0.09))
 				HomeDraw.draw_thing(self, int(it["base"]), int(it["rarity"]), r.get_center(), CELL - 6.0)
 			var sel: bool = not it.is_empty() and in_house and int(it["id"]) == selected
-			draw_rect(r, UiKit.GOLD if sel else Color(UiKit.GOLD_DIM, 0.35), false, 2.0 if sel else 1.0)
+			if sel:
+				draw_rect(r.grow(-1), UiKit.GOLD, false, 2.0)
 			if hover_id == "cell:%d:%d:%d" % [room, cx, cy] and _mine():
-				draw_rect(r, Color(1, 1, 1, 0.12))
-	UiKit.text(self, Vector2(x, y + 58 + 10 * CELL + 2), last_result, 12, UiKit.GOLD)
+				draw_rect(r.grow(-1), Color(1, 1, 1, 0.12))
+				draw_rect(r.grow(-1), Color(UiKit.GOLD, 0.6), false, 1.0)
+	UiKit.text(self, Vector2(x + 232, y + 30), last_result, 12, UiKit.GOLD)
+	UiKit.text(self, Vector2(x, y + 58 + 10 * CELL + 10), _rest_hint(), 11, UiKit.BONE_DIM)
 	var rx: float = x + 372.0
 	var rw: float = inner.end.x - rx
-	if _mine():
-		_mine_side(rx, y, rw)
-	else:
+	if not _mine():
 		UiKit.text(self, Vector2(rx, y), "You are a visitor here.", 13, UiKit.BONE_DIM)
-	_book(rx, y + (0.0 if not _mine() else 262.0), rw)
+		_book(rx, y + 30.0, rw)
+		return
+	for i in SECTIONS.size():
+		button("sec:%d" % i, Rect2(rx + i * (rw / 3.0), y, rw / 3.0 - 4, 26), SECTIONS[i], true, i == section, 12)
+	var top: float = y + 36.0
+	match section:
+		0:
+			_mine_side(rx, top, rw)
+		1:
+			_box_side(rx, top, rw)
+		2:
+			_door_side(rx, top, rw)
+
+
+## The room's floor: dark walls round it, planks in rows (each a shade of its own), seams between the cells.
+func _room_floor(go: Vector2) -> void:
+	var size: float = HomeMap.GRID * CELL
+	var wall: float = 8.0
+	draw_rect(Rect2(go - Vector2(wall, wall), Vector2(size + 2 * wall, size + 2 * wall)), Color(0.09, 0.07, 0.065))
+	# timbers along the wall, every other cell
+	for i in HomeMap.GRID + 1:
+		if i % 3 == 0:
+			draw_rect(Rect2(go + Vector2(i * CELL - 3.0, -wall), Vector2(6, wall)), Color(0.2, 0.13, 0.08))
+	for cy in HomeMap.GRID:
+		var shade: float = 0.03 * float((cy * 7 + room * 3) % 4)
+		draw_rect(Rect2(go + Vector2(0, cy * CELL), Vector2(size, CELL)), Color(0.17 + shade, 0.115 + shade * 0.7, 0.07 + shade * 0.4))
+		draw_line(go + Vector2(0, cy * CELL), go + Vector2(size, cy * CELL), Color(0, 0, 0, 0.45), 1.0)
+		# plank ends, staggered by row
+		var off: int = (cy * 3) % 5
+		for k in range(off, HomeMap.GRID, 4):
+			draw_line(go + Vector2(k * CELL, cy * CELL), go + Vector2(k * CELL, (cy + 1) * CELL), Color(0, 0, 0, 0.35), 1.0)
+	for i in range(1, HomeMap.GRID):
+		draw_line(go + Vector2(i * CELL, 0), go + Vector2(i * CELL, size), Color(UiKit.GOLD_DIM, 0.1), 1.0)
+	draw_rect(Rect2(go - Vector2(wall, wall), Vector2(size + 2 * wall, size + 2 * wall)), UiKit.GOLD_DIM, false, 1.0)
+	draw_rect(Rect2(go, Vector2(size, size)), Color(0, 0, 0, 0.6), false, 1.0)
+
+
+## What rest the house gives: a bed to sleep in, a hearth to sit at.
+func _rest_hint() -> String:
+	var bed: bool = false
+	var hearth: bool = false
+	for it in _house_items():
+		var k: int = int(it["base"]) - HomeMap.FURNITURE_BASE
+		bed = bed or k in HomeMap.BEDS
+		hearth = hearth or k == HomeMap.HEARTH
+	if bed:
+		return "Walk to your bed and press SLEEP: a minute asleep is an hour RESTED."
+	if hearth:
+		return "Sit by the hearth to rest. A bed rests you faster."
+	return "A bed or a hearth would let you rest here."
 
 
 func _mine_side(rx: float, y: float, rw: float) -> void:
@@ -105,8 +188,18 @@ func _mine_side(rx: float, y: float, rw: float) -> void:
 	button("pickup", Rect2(rx + rw - 150, y + 70, 150, 24), "PICK UP", in_house and selected != 0 and not busy, false, 12)
 	# The carpenter.
 	UiKit.text(self, Vector2(rx, y + 74), "THE CARPENTER", 12, UiKit.GOLD)
+	var tx: float = rx
 	for i in RECIPE_TABS.size():
-		button("tab:%d" % i, Rect2(rx + i * 44.0, y + 98, 40 if i < 6 else 74, 22), RECIPE_TABS[i], true, i == tab, 11)
+		var tw: float = 40.0 if i < 6 else 76.0
+		button("tab:%d" % i, Rect2(tx, y + 98, tw, 22), RECIPE_TABS[i], true, i == tab, 11)
+		tx += tw + 4.0
+	if tab == COIN_TAB:
+		for i in mini(pieces.size(), 8):
+			var pc: Dictionary = pieces[i]
+			var r3 := Rect2(rx + (i % 2) * (rw / 2.0), y + 126 + (i / 2) * 26.0, rw / 2.0 - 4, 24)
+			button("buy:%d" % int(pc["kind"]), r3, "%s  %dc" % [HomeMap.FURNITURE[int(pc["kind"])], int(pc["coin"])], shell.coin() >= int(pc["coin"]) and not busy, false, 10)
+		UiKit.text(self, Vector2(rx, y + 236), "Plain pieces, no materials. Made from the fields' cloth and wood they cost far less.", 10, UiKit.BONE_DIM)
+		return
 	var shown: Array[Dictionary] = _tab_recipes()
 	for i in mini(shown.size(), 8):
 		var rc: Dictionary = shown[i]
@@ -114,10 +207,44 @@ func _mine_side(rx: float, y: float, rw: float) -> void:
 		var afford: bool = shell.stack_count(GameNames.PLACE_BAG, int(rc["material"])) >= int(rc["count"]) and shell.coin() >= int(rc["coin"])
 		var label: String = "%s  %d %s %dc" % [_recipe_name(int(rc["kind"])), int(rc["count"]), GameNames.stack_name(int(rc["material"])).split(" ")[-1], int(rc["coin"])]
 		button("craft:%d" % int(rc["kind"]), r2, label, afford and not busy, false, 10)
-	# The door.
-	UiKit.text(self, Vector2(rx, y + 232), "WHO MAY COME IN", 12, UiKit.GOLD)
+
+
+## The door's rule and the guestbook.
+func _door_side(rx: float, y: float, rw: float) -> void:
+	UiKit.text(self, Vector2(rx, y + 4), "WHO MAY COME IN", 12, UiKit.GOLD)
 	for i in 4:
-		button("rule:%d" % i, Rect2(rx + i * 78.0 + 150, y + 228, 74, 22), HomeMap.RULE_NAMES[i], not busy, i == int(shell.house.get("rule", 0)), 11)
+		button("rule:%d" % i, Rect2(rx + i * (rw / 4.0), y + 24, rw / 4.0 - 4, 24), HomeMap.RULE_NAMES[i], not busy, i == int(shell.house.get("rule", 0)), 11)
+	var until: int = int(shell.house.get("until", 0))
+	UiKit.text(self, Vector2(rx, y + 56), "OWNED: the house is yours for good." if until == 0 else "RENTED: the street board says until when.", 11, UiKit.BONE_DIM)
+	_book(rx, y + 84, rw)
+
+
+## The strongbox: its 48 slots over her bag's 40; a click moves a thing across. Stacks (not coin) below.
+func _box_side(rx: float, y: float, rw: float) -> void:
+	var box: Array[Dictionary] = []
+	for it in chest.get("items", []):
+		box.append(it)
+	UiKit.text(self, Vector2(rx, y), "THE STRONGBOX  %d/%d  ·  SAFE IF YOU FALL" % [box.size(), HomeMap.CHEST_SLOTS], 12, UiKit.GOLD)
+	item_grid("take:", box, Vector2(rx, y + 18), BOX_COLS, HomeMap.CHEST_SLOTS / BOX_COLS, BOX_CELL)
+	var by: float = y + 18 + 4 * BOX_CELL + 8
+	UiKit.text(self, Vector2(rx, by), "YOUR BAG  (CLICK A THING TO STOW IT)", 12, UiKit.GOLD)
+	item_grid("stow:", shell.items_at(GameNames.PLACE_BAG), Vector2(rx, by + 18), BAG_COLS, 4, BOX_CELL)
+	var sy: float = by + 18 + 4 * BOX_CELL + 6
+	var bw: float = rw / 3.0 - 4.0
+	var shown: int = 0
+	for s in chest.get("stacks", []):
+		if shown >= BOX_STACKS / 2:
+			break
+		button("takes:%d" % int(s[0]), Rect2(rx + shown * (bw + 4), sy, bw, 20), "TAKE %d %s" % [int(s[1]), GameNames.stack_name(int(s[0])).split(" ")[-1]], not busy, false, 9)
+		shown += 1
+	var bag_shown: int = 0
+	for s in shell.stacks_at(GameNames.PLACE_BAG):
+		if bag_shown >= BOX_STACKS / 2:
+			break
+		if int(s[1]) == GameNames.KIND_COIN or int(s[2]) <= 0:
+			continue
+		button("stows:%d" % int(s[1]), Rect2(rx + bag_shown * (bw + 4), sy + 22, bw, 20), "STOW %d %s" % [int(s[2]), GameNames.stack_name(int(s[1])).split(" ")[-1]], not busy, false, 9)
+		bag_shown += 1
 
 
 func _tab_recipes() -> Array[Dictionary]:
@@ -158,7 +285,11 @@ func _book(rx: float, y: float, rw: float) -> void:
 
 func press_body(id: String) -> void:
 	var hero: int = shell.hero_id()
-	if id.begins_with("room:"):
+	if id.begins_with("sec:"):
+		section = int(id.trim_prefix("sec:"))
+		if section == 1:
+			await refresh_chest()
+	elif id.begins_with("room:"):
 		room = int(id.trim_prefix("room:"))
 	elif id.begins_with("tab:"):
 		tab = int(id.trim_prefix("tab:"))
@@ -177,6 +308,22 @@ func press_body(id: String) -> void:
 		var k: int = int(id.trim_prefix("craft:"))
 		var r2: Dictionary = await do(HomeWire.craft(hero, k))
 		_done(r2, "MADE " + _recipe_name(k))
+	elif id.begins_with("buy:"):
+		var kb: int = int(id.trim_prefix("buy:"))
+		var rb: Dictionary = await do(HomeWire.buy_piece(hero, kb))
+		_done(rb, "BOUGHT " + HomeMap.FURNITURE[kb])
+	elif id.begins_with("stow:") or id.begins_with("take:"):
+		var stow: bool = id.begins_with("stow:")
+		var rs: Dictionary = await do(HomeWire.chest_item(HomeWire.Q_STOW if stow else HomeWire.Q_TAKE, hero, int(id.split(":")[1])))
+		_got_chest(rs)
+		_done(rs, "STOWED" if stow else "TAKEN")
+	elif id.begins_with("stows:") or id.begins_with("takes:"):
+		var stow2: bool = id.begins_with("stows:")
+		var k2: int = int(id.split(":")[1])
+		var n: int = shell.stack_count(GameNames.PLACE_BAG, k2) if stow2 else _box_count(k2)
+		var rk: Dictionary = await do(HomeWire.chest_stack(HomeWire.Q_STOW_STACK if stow2 else HomeWire.Q_TAKE_STACK, hero, k2, n))
+		_got_chest(rk)
+		_done(rk, "STOWED" if stow2 else "TAKEN")
 	elif id.begins_with("rule:"):
 		var r3: Dictionary = await do(HomeWire.with_u8(HomeWire.Q_RULE, hero, int(id.trim_prefix("rule:"))))
 		_done(r3, "DOOR SET")
@@ -193,6 +340,13 @@ func press_body(id: String) -> void:
 			text = ""
 			typing = false
 		await shell.refresh_house()
+
+
+func _box_count(kind: int) -> int:
+	for s in chest.get("stacks", []):
+		if int(s[0]) == kind:
+			return int(s[1])
+	return 0
 
 
 ## Marks a reply: the message on success, false when the gateway refused.

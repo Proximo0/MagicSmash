@@ -133,7 +133,7 @@ pub fn party_of(c: &Connection, kind: PlaceKind, owner: i64) -> Result<Party> {
 				c.prepare_cached("SELECT account FROM heroes WHERE id = ?1")?.query_row([owner], |r| r.get(0)).optional()?;
 			Party::Account(acct.ok_or_else(|| Error::Missing(format!("hero {owner}")))?)
 		}
-		PlaceKind::Bank | PlaceKind::House => Party::Account(owner),
+		PlaceKind::Bank | PlaceKind::House | PlaceKind::Chest => Party::Account(owner),
 		PlaceKind::Guild => Party::Guild(owner),
 		PlaceKind::Market => Party::Market(owner),
 		PlaceKind::Trade => Party::Trade(owner),
@@ -347,7 +347,7 @@ impl<'c> Tx<'c> {
 			PlaceKind::Bag | PlaceKind::Worn | PlaceKind::Mail | PlaceKind::Grave => {
 				self.live_hero(owner)?;
 			}
-			PlaceKind::Bank | PlaceKind::House => {
+			PlaceKind::Bank | PlaceKind::House | PlaceKind::Chest => {
 				self.account_row(owner)?;
 			}
 			PlaceKind::Guild => {

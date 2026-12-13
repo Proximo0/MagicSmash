@@ -67,6 +67,13 @@ fn examples() -> (Vec<Req>, Vec<Resp>) {
         HReq::Status { hero: 1 },
         HReq::Stalls { hero: 1, offset: 40 },
         HReq::Where { hero: 1 },
+        HReq::Chest { hero: 1 },
+        HReq::Stow { hero: 1, item: 9 },
+        HReq::Take { hero: 1, item: 9 },
+        HReq::StowStack { hero: 1, kind: 1001, count: 8 },
+        HReq::TakeStack { hero: 1, kind: 1, count: 300 },
+        HReq::Shop { hero: 1 },
+        HReq::BuyPiece { hero: 1, kind: 8 },
     ];
     let e = EntryInfo { id: 3, at: 99, name: "Bob".into(), text: "nice".into() };
     let resps = vec![
@@ -80,12 +87,14 @@ fn examples() -> (Vec<Req>, Vec<Resp>) {
         HResp::Paid { plot: 1, until: 5, coin: 6 },
         HResp::Strike { damage: 10, total: 100, dps: 55, count: 10, best: 60 },
         HResp::Board(vec![("Ann".into(), 2, 300)]),
-        HResp::Rest { sitting: true, secs: 4, rested_ms: 5, pct: 10 },
+        HResp::Rest { sitting: true, secs: 4, rested_ms: 5, pct: 10, bed: true },
         HResp::Stalls(vec![Stall { seller: "Zed".into(), listings: 3, cheapest: 40 }]),
         HResp::Where { kind: 6, arg: 9 },
         HResp::Catalogue(vec![(0, 1001, 4, 60)]),
         HResp::Book(vec![e]),
         HResp::Notice { kind: 0, a: 1, text: "Bob".into() },
+        HResp::Chest { items: vec![item(3)], stacks: vec![(1001, 8), (1, 300)] },
+        HResp::Shop(vec![(0, 300), (8, 1500)]),
     ];
     let mut out: Vec<Resp> = resps.iter().cloned().map(Resp::Home).collect();
     out.extend(resps.into_iter().map(Resp::HomePush));
