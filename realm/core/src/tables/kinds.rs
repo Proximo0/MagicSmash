@@ -1,4 +1,5 @@
-//! The 42 monster kinds (rules section 4), the numbers of the 14 behaviours and of the three spells.
+//! The monster kinds (rules section 4: the 42 of the six fields, then the night kinds), the numbers of the 14
+//! behaviours and of the three spells.
 
 use super::secs;
 
@@ -97,7 +98,7 @@ pub const DROWNED: u8 = 13;
 pub const CINDERLING: u8 = 28;
 pub const ASH_LEGIONARY: u8 = 35;
 
-pub const KINDS: [Kind; 42] = [
+pub const KINDS: [Kind; 45] = [
     // 0 THE FOOL'S ROAD
     k("plague rat", 0, SWARM, 55, 18, 3, 1),
     k("carrion crow", 0, RUNNER, 70, 22, 4, 1),
@@ -146,7 +147,30 @@ pub const KINDS: [Kind; 42] = [
     casts(k("blood priest", 5, HOWLER | MENDER, 40, 70, 6, 5), CAST_RUNE),
     elites_cast(k("flesh choir", 5, WAILER | DRAINER, 35, 110, 8, 5), CAST_ACID),
     split(k("the unmade", 5, BRUTE | SPLITTER, 22, 260, 14, 8), ASH_LEGIONARY),
+    // 42 the night kinds: after every field's own run, so no kind's number moves (a kind's card is its number)
+    twice(k("werewolf", 1, RUNNER, 80, 120, 7, 7)),
+    k("ghost", 2, WAILER, 55, 40, 5, 3),
+    casts(k("vampire", 4, DRAINER, 50, 150, 11, 9), CAST_BOLT),
 ];
+
+// ---- the night kinds (rules 4, the night kinds)
+/// `KINDS[NIGHT_FIRST..]`: no part of a field's horde. `night.rs` sends a pack of `pack` for each hero of the
+/// kind's field every `every` ticks.
+pub const NIGHT_FIRST: u8 = 42;
+#[derive(Clone, Copy, Debug)]
+pub struct NightRow {
+    pub kind: u8,
+    pub pack: u8,
+    pub every: u32,
+}
+pub const NIGHTS: [NightRow; 3] =
+    [NightRow { kind: 42, pack: 2, every: secs(150) }, NightRow { kind: 43, pack: 3, every: secs(120) }, NightRow { kind: 44, pack: 1, every: secs(150) }];
+/// Heroes in neighbouring slots are hunted this far apart, so a party's packs do not all come at once; no pack is
+/// born while this many packs of its kind for every living hero are still about; a place for one is tried this
+/// many times.
+pub const NIGHT_STAGGER: u32 = secs(31);
+pub const NIGHT_CAP_PACKS: u32 = 2;
+pub const NIGHT_TRIES: u64 = 40;
 
 // ---- monster levels, ranks and contact
 /// Health x (100 + 18 x (level - 1))%; damage, XP and coin x (100 + 12 x (level - 1))%.

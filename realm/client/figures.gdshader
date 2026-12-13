@@ -52,6 +52,14 @@ const float FLASH = 0.55;
 const float FLASH_TICKS = 1.5;
 const vec3 FLASH_COL = vec3(1.0, 0.96, 0.88);
 varying float flash;
+// Kinds that are seen through (a ghost): up to VEILS of (entry, how solid). Such a figure is drawn at that alpha,
+// shimmers, and now and then nearly goes out for a moment, each in its own time. An unset row (alpha 0) is none.
+const int VEILS = 4;
+uniform vec4 veils[VEILS];
+const float VEIL_RATE = 9.0;
+const float VEIL_OUT_PART = 0.13;
+const float VEIL_OUT = 0.3;
+varying float veil;
 // The frame being drawn, in atlas UV: its top left and size (a neighbour outside it counts as empty).
 varying vec4 frame_uv;
 // The vertex colour (the fragment's COLOR comes already multiplied by the texture).
@@ -64,6 +72,14 @@ void vertex() {
 	float bob = mod(INSTANCE_CUSTOM.w + 0.5, BOB_STEP) - 0.5;
 	float age = floor((INSTANCE_CUSTOM.w + 0.5) / BOB_STEP);
 	flash = (state > 1.5 && state < 2.5) ? FLASH * flash_on * clamp(1.0 - (age + blend) / FLASH_TICKS, 0.0, 1.0) : 0.0;
+	veil = 1.0;
+	for (int k = 0; k < VEILS; k++) {
+		if (veils[k].y > 0.0 && int(veils[k].x + 0.5) == e) {
+			float mine = float(INSTANCE_ID % 53) * 1.7 + bob;
+			float roll = fract(sin(floor(TIME * VEIL_RATE + mine * 0.37) * 12.9898 + mine * 78.233) * 43758.5453);
+			veil = veils[k].y * (roll < VEIL_OUT_PART ? VEIL_OUT : 0.86 + 0.14 * sin(TIME * 4.0 + mine));
+		}
+	}
 	int s = e;
 	if (state > 0.5 && extra_base > 0) {
 		s = clamp(extra_base + 3 * e + int(state + 0.5) - 1, 0, MAX_FRAMES - 1);
@@ -143,4 +159,5 @@ void fragment() {
 	}
 	COLOR = c * vcol;
 	COLOR.rgb = mix(COLOR.rgb, FLASH_COL, flash);
+	COLOR.a *= veil;
 }

@@ -12,6 +12,11 @@ const STRIDE: int = 16
 const PAD: int = 1
 ## The shader's entry table size (figures.gdshader MAX_FRAMES).
 const MAX_FRAMES: int = 256
+## How many kinds may be seen through (figures.gdshader VEILS).
+const VEILS: int = 4
+## The instance floats' packing (draw.rs, figures.gdshader): entry + STATE_STEP x state, bob seed + BOB_STEP x age.
+const STATE_STEP: int = 64
+const BOB_STEP: int = 32
 ## No side of the atlas may pass this. Mesa's drivers (AMD and so the Steam Deck, Intel, the software one) take a
 ## texture of at most 16,384 px a side, and older or smaller graphics 8,192: past the driver's limit the upload fails
 ## (GL_INVALID_VALUE in glTexImage2D, printed only with --verbose) and every figure is drawn as a black box.
@@ -113,10 +118,36 @@ static func atlas_sizes(all: Array[Dictionary]) -> Array[Vector2i]:
 	return sizes
 
 
+## One figure's sixteen floats as RealmLink writes them (draw.rs `put_state`): standing at `at`, atlas entry
+## `entry`, walking in place when `bob` is over 0 (its phase). For a test card; the game's figures come from the link.
+static func figure(at: Vector2, entry: int, faces_left: bool, bob: int, state: int = 0, age: int = 0) -> PackedFloat32Array:
+	var sx: float = -1.0 if faces_left else 1.0
+	return PackedFloat32Array([sx, 0.0, 0.0, at.x, 0.0, 1.0, 0.0, at.y, 1.0, 1.0, 1.0, 1.0,
+		0.0, 0.0, float(entry + STATE_STEP * state), float(bob + BOB_STEP * age)])
+
+
+## The entries that are seen through (`veil` under 1: a ghost), for figures.gdshader `veils`: (entry, how solid) each,
+## at most VEILS of them (more is an error said aloud: the rest are drawn solid).
+static func veils_of(entries: Array[Dictionary]) -> PackedVector4Array:
+	var out := PackedVector4Array()
+	out.resize(VEILS)
+	var n: int = 0
+	for i in entries.size():
+		var v: float = float(entries[i].get("veil", 1.0))
+		if entries[i].is_empty() or v >= 1.0:
+			continue
+		if n >= VEILS:
+			push_error("RealmBatch: more than %d kinds are seen through; entry %d is drawn solid" % [VEILS, i])
+			continue
+		out[n] = Vector4(float(i), v, 0.0, 0.0)
+		n += 1
+	return out
+
+
 ## `entries` are the pictures in atlas order (the numbers RealmLink writes), each a Dictionary: `tex` (a
 ## picture, or a strip of `anim` frames side by side), `anim` (frames in the strip, 1 for a still picture) and
-## `scale` (the size it is drawn at: 0.5 for a strip with 2 texture px per world px), `fps` (frames a second, 8), `hover` (px a floating kind is drawn above its spot, 0). `z` is the draw layer.
-## The atlas is one texture of shelves (see `layout`), no side over ATLAS_SIDE_MAX: the 42 monster kinds and the 12 bosses
+## `scale` (the size it is drawn at: 0.5 for a strip with 2 texture px per world px), `fps` (frames a second, 8), `hover` (px a floating kind is drawn above its spot, 0), `veil` (how solid, 1). `z` is the draw layer.
+## The atlas is one texture of shelves (see `layout`), no side over ATLAS_SIDE_MAX: the 45 monster kinds and the 12 bosses
 ## with their strips fit (tests/field_test.gd packs the real list and fails when it no longer does). `bob_stills`: a
 ## moving figure with a still picture bobs (the players' batch); the monsters' does not.
 ## `strips`: also pack each entry's `atk`, `hit` and `die` strips (`atk_n` etc. frames) as extra entries after the
@@ -180,6 +211,7 @@ func _init(parent: Node, entries: Array[Dictionary], z: int, bob_stills: bool = 
 	for i in MAX_FRAMES:
 		info[i] = Vector4(anims[i], scales[i], rates[i], float(all[i].get("hover", 0.0)) if i < all.size() else 0.0)
 	material.set_shader_parameter("info", info)
+	material.set_shader_parameter("veils", veils_of(entries))
 	var tex := ImageTexture.create_from_image(img)
 	# Every batch has the blob layer now: contact shadows under grounded figures, rank rings under elites and champions.
 	var floats: bool = true

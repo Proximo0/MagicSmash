@@ -9,6 +9,7 @@ extends Node
 ## camp_wake, camp_broken, gather_strike, gather_rustle (her own work on a node), gather_done, gather_woke (a node woke a pack),
 ## mon_shot (monster shots loosed near her), mon_splat (a lobbed or bursting circle landing near her),
 ## and the casters' spells near her: acid_spit, acid_land, bolt_charge, bolt_fire, rune_hum, rune_blast.
+## The night kinds call as they come into view: night_howl, night_moan, night_hiss.
 
 ## Each hook: the Sfx group it plays, least gap s.
 const HOOKS: Dictionary = {
@@ -51,6 +52,9 @@ const HOOKS: Dictionary = {
 	"bolt_fire": ["bolt_fire", 0.1],
 	"rune_hum": ["rune_hum", 0.4],
 	"rune_blast": ["rune_blast", 0.2],
+	"night_howl": ["wolf_howl", 12.0],
+	"night_moan": ["ghost_moan", 10.0],
+	"night_hiss": ["vampire_hiss", 8.0],
 	"rite_failed": ["ui_error", 1.0],
 }
 ## Chests and rites sound only this near the listener (px).
@@ -59,6 +63,8 @@ const SITE_PX: float = 2000.0
 const ATTACK_PX: float = 420.0
 ## The hook a spell's stage plays as it begins (FieldCasts' stages: glob, pool, aim, bolt, rune, blast, spark).
 const SPELL_HOOKS: Array[String] = ["", "acid_spit", "acid_land", "bolt_charge", "bolt_fire", "rune_hum", "rune_blast", ""]
+## The call of each night kind as it comes into view (RealmLink.night_seen's order: werewolf, ghost, vampire).
+const NIGHT_HOOKS: Array[String] = ["night_howl", "night_moan", "night_hiss"]
 ## Kills farther than this from the listener are silent (px).
 const NEAR_PX: float = 900.0
 
@@ -71,13 +77,16 @@ var _last: Dictionary = {}
 ## The core's tick and the shots near the listener at the last rows read (`from_rows`).
 var _rows_tick: int = -1
 var _near_shots: int = 0
+## The night kinds in view at the last read (`from_night`).
+var _night_seen: PackedInt32Array = PackedInt32Array()
 
 
 func hook(name: String) -> void:
 	if not HOOKS.has(name):
 		return
 	var now: float = Time.get_ticks_usec() / 1000000.0
-	if now - float(_last.get(name, -10.0)) < float(HOOKS[name][1]):
+	# Never played yet: long ago (a hook may rest longer than the game has run).
+	if now - float(_last.get(name, -1000000.0)) < float(HOOKS[name][1]):
 		return
 	_last[name] = now
 	played[name] = int(played.get(name, 0)) + 1
@@ -150,6 +159,15 @@ func from_events(ev: PackedInt32Array, me: int) -> void:
 		hook("bigkill")
 	elif kills > 0:
 		hook("kill")
+
+
+## The night kinds in view (RealmLink.night_seen, a count each): a kind that was out of view and now is in it
+## sounds its call, a howl for werewolves, a moan for ghosts, a hiss for a vampire (each hook has its own rest).
+func from_night(seen: PackedInt32Array) -> void:
+	for k in mini(seen.size(), NIGHT_HOOKS.size()):
+		if seen[k] > 0 and (k >= _night_seen.size() or _night_seen[k] == 0):
+			hook(NIGHT_HOOKS[k])
+	_night_seen = seen
 
 
 ## True when the stage of the spell row at `o` began after tick `last` (the rows before these): a row says how

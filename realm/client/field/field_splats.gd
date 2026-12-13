@@ -59,7 +59,7 @@ const RUNE_MARK: float = 0.45
 const ICHOR_KINDS: PackedStringArray = ["bloated pilgrim", "noose spider", "leech", "toadstone", "drowned", "corpse barge", "bog hag", "bloat",
 	"void eye", "flesh choir", "marsh light"]
 const ASH_KINDS: PackedStringArray = ["scarecrow", "hanged man", "wisp", "bark wight", "frost revenant", "stone anchorite", "bone piper", "shard",
-	"cinderling", "censor", "guard", "swords", "coffin", "ash legionary", "hollow angel", "the unmade"]
+	"cinderling", "censor", "guard", "swords", "coffin", "ash legionary", "hollow angel", "the unmade", "ghost", "vampire"]
 
 
 ## A node inside the viewport that draws what it was handed, once.

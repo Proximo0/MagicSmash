@@ -253,6 +253,37 @@ made; every other kind has a flat stand-in until its picture arrives.
 | World's Edge | flesh choir | wailer, drainer, elites cast acid | 35 | 110 | 8 | 5 |
 | World's Edge | the unmade | brute, splitter into ash legionaries | 22 | 260 | 14 | 8 |
 
+**The night kinds** are no part of a field's horde. Every so often a pack of them comes for each hero of their
+field: werewolves hunt THE HANGED WOOD in pairs, ghosts haunt THE MOON MARSH three at a time, and one vampire at a
+time stalks THE TOWER. THE FOOL'S ROAD, THE HERMIT'S PEAKS and THE WORLD'S EDGE have none.
+
+| Field | Night kind | Behaviour | Speed | Health | Damage | XP | Pack | Every (s) |
+|---|---|---|---|---|---|---|---|---|
+| Hanged Wood | werewolf | runner, hits twice as often | 80 | 120 | 7 | 7 | 2 | 150 |
+| Moon Marsh | ghost | wailer | 55 | 40 | 5 | 3 | 3 | 120 |
+| The Tower | vampire | drainer, casts bolt | 50 | 150 | 11 | 9 | 1 | 150 |
+
+- **Her beat.** Hero slot `q` is hunted on the ticks where `tick + 31 s x q` is a multiple of the kind's "every",
+  so each hero is hunted once in that time and a party's packs do not all come at once. A hero who has stood idle
+  a minute is not hunted, nor is one under half her health: the night hunts the strong. No pack is born while 2
+  packs of its kind for every living hero are still alive.
+- **Where.** As the horde is born: 400 to 700 px from the hero it comes for (250 to 450 px when she stands in the
+  dark), out of every hero's screen, off walls; the pack stands as a clutch does. At most 40 places are tried (any
+  way round her, any distance of that ring); with none found, no pack comes on that beat.
+- **What they are.** Monsters like any other from then on: the level of the ground they were born on, their
+  behaviours and the vampire's bolt as the table says, the flow to walk, recycled when left far behind, XP, coin
+  and drops when they die. Never ELITE or CHAMPION, never a named rare, never called by a boss, never in a camp,
+  a vault or a yard.
+- **Over the horde.** They stand over the horde's target, as a camp's folk do: the horde is as large with them
+  about. On a field already at its monster cap, as many of the horde standing out of every hero's sight give up
+  their slots to the pack (as one left far behind does), so the night comes on a crowded field too and the field
+  never holds more than its cap.
+- **Their own draws.** Where a pack is born is a stateless draw from the field's seed, the tick and the hero's
+  slot, never the field's stream, so a field with no night kind runs exactly as it did before them.
+- **Their numbers.** They follow the 42 kinds of the table above (42 werewolf, 43 ghost, 44 vampire), so no kind's
+  number has moved. A kind's monster card is its number for the 42; the night kinds' cards come after the eight
+  bosses' (50, 51, 52), so no card has moved either (`economy.md`).
+
 ## 5. The deck and its draws
 
 The deck is the survivor element of an outing: picked cards last until she leaves. A hero is granted one **draw**
@@ -506,8 +537,8 @@ the gateway puts the three levels on the field sheet (`Sheet::gather`, `STATE_VE
   points x (rarity step 100%, 120%, 150%, 190%, 240%); RARE and better have one socket, RELIC two. A hero wears
   gear up to her class level. The smith raises an item from +1 to +10 for EMBERS and coin, +3% to its lines a
   step; a failed step above +5 costs the materials, never the item.
-- **Monster cards**: one per kind (42) and one per boss, socketed in gear, each a small rule of its own (a table
-  in `economy.md`). A card drops 1 in 20,000 kills of its kind, 1 in 200 from a CHAMPION and one roll in 100 from
+- **Monster cards**: one per kind (42, and the 3 night kinds) and one per boss, socketed in gear, each a small
+  rule of its own (a table in `economy.md`). A card drops 1 in 20,000 kills of its kind, 1 in 200 from a CHAMPION and one roll in 100 from
   its boss: about one card in a hundred outings, as Curtis asked.
 - **Runes**: six kinds, one per stat, grades I to III (2, 4 and 7 points); a socket holds a card or a rune; three
   of a kind and grade fuse into the next. Dropped by ELITES 1 in 30 (grade I) and bosses (grade II).

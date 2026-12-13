@@ -20,7 +20,10 @@ const FIELD_NAMES: [&str; 6] = ["Fool's Road", "Hanged Wood", "Moon Marsh", "Her
 
 #[test]
 fn every_monster_row_matches_the_contract() {
-    let rows = table(&contract(), "| Field | Kind | Behaviour");
+    // The 42 kinds of the six fields, then the night kinds from their own table (the same seven columns first).
+    let mut rows = table(&contract(), "| Field | Kind | Behaviour");
+    assert_eq!(rows.len(), NIGHT_FIRST as usize);
+    rows.extend(table(&contract(), "| Field | Night kind | Behaviour"));
     assert_eq!(rows.len(), KINDS.len());
     let words = [
         ("walker", WALKER),
@@ -78,11 +81,12 @@ fn every_monster_row_matches_the_contract() {
             assert_eq!(k.split, NO_KIND, "{}", k.name);
         }
     }
-    // Each field's kinds are a contiguous run.
+    // Each field's kinds are a contiguous run (the night kinds come after them all and are in no run).
     for (f, row) in FIELDS.iter().enumerate() {
         let run = &KINDS[row.first_kind as usize..(row.first_kind + row.kind_count) as usize];
         assert!(run.iter().all(|k| k.field == f as u8));
-        assert_eq!(KINDS.iter().filter(|k| k.field == f as u8).count(), row.kind_count as usize);
+        assert_eq!(KINDS[..NIGHT_FIRST as usize].iter().filter(|k| k.field == f as u8).count(), row.kind_count as usize);
+        assert!(row.first_kind + row.kind_count <= NIGHT_FIRST);
     }
 }
 

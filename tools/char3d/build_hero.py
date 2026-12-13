@@ -561,6 +561,33 @@ KITS = {
         armout={"upperarm_l": [("Y", -35), ("X", 80)], "upperarm_r": [("Y", 35), ("X", 80)], "lowerarm_l": [], "lowerarm_r": [], "hand_l": [], "hand_r": []},
         weapons={},
     ),
+    # ---- night creatures (their parts are in night_extras.py) ----
+    "werewolf": dict(
+        skin={"*": (0.11, 0.095, 0.085), "belly": (0.2, 0.17, 0.14), "hand": (0.05, 0.045, 0.045), "foot": (0.05, 0.045, 0.045)},
+        bulk={"spine_02": 1.3},
+        shells=[(["hips", "thigh"], 0.025, (0.1, 0.07, 0.05), 0.0, "kilt")],
+        extras=["wolfhead", "mane", "wolftail", "tufts", "claws"], fur=(0.11, 0.095, 0.085), fur_dark=(0.05, 0.045, 0.045), fur_pale=(0.2, 0.17, 0.14),
+        eye=(1.0, 0.75, 0.1),
+        weapons={},
+    ),
+    "vampire": dict(
+        skin={"*": (0.03, 0.03, 0.045), "head": (0.62, 0.62, 0.6), "neck": (0.62, 0.62, 0.6), "hand": (0.62, 0.62, 0.6)},
+        shells=[
+            (["chest", "belly", "hips", "upperarm", "lowerarm"], 0.025, (0.035, 0.03, 0.05), 0.0, None),
+            (["chest", "belly"], 0.04, (0.34, 0.02, 0.04), 0.0, "tabard"),
+            (["thigh", "calf"], 0.018, (0.03, 0.03, 0.04), 0.0, None),
+        ],
+        extras=["hair", "vampface", "boots", "cloak", "collar", "claws"], hair=(0.015, 0.015, 0.02), eye=(1.0, 0.08, 0.06),
+        boot=(0.02, 0.02, 0.025), cloak=((0.03, 0.025, 0.04), (0.42, 0.02, 0.04)), collar=((0.03, 0.025, 0.04), (0.42, 0.02, 0.04)), claw=(0.75, 0.73, 0.68),
+        weapons={},
+    ),
+    "ghost": dict(
+        skin={"*": (0.27, 0.39, 0.47), "head": (0.02, 0.035, 0.05), "neck": (0.02, 0.035, 0.05)},
+        shells=[(["chest", "belly", "hips", "upperarm", "lowerarm"], 0.03, (0.3, 0.43, 0.51), 0.0, None)],
+        extras=["ghosthood", "shroud", "sleeves", "ghosttail"], lantern=(0.75, 1.0, 1.0), shroud=(0.3, 0.43, 0.51),
+        nolegs=True, glow=0.1,
+        weapons={},
+    ),
     "orc": dict(
         skin={"*": (0.1, 0.2, 0.06), "head": (0.13, 0.25, 0.07)},
         bulk={"spine_02": 1.3, "head": 1.0},
@@ -1398,6 +1425,8 @@ if kit.get("nolegs"):                            # a robed, floating boss: no le
 EXTRA_MESHES = {}                                # held-weapon meshes of boss_extras.py
 if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), "boss_extras.py")):
     exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "boss_extras.py")).read(), "boss_extras.py", "exec"), globals())
+if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), "night_extras.py")):
+    exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "night_extras.py")).read(), "night_extras.py", "exec"), globals())
 
 # ---- poses from the pack's rig; weapons re-hung on the body's hands
 ret = rt.Retarget(src, dst, rt.KAYKIT_TO_GAME)
@@ -1732,8 +1761,9 @@ ad = src.animation_data
 meta = {}
 for spec in acts.split(","):
     name, n = spec.split(":")
+    name, _, clip = name.partition("=")          # "Walking_R=Running_A": the clip Running_A, written out as Walking_R (a walk strip from another clip)
     n = int(n)
-    a = bpy.data.actions[name]
+    a = bpy.data.actions[clip or name]
     ad.action = a
     if getattr(a, "slots", None):
         ad.action_slot = a.slots[0]

@@ -378,3 +378,48 @@ What is built (rules 4 "Routing", 6 "Terrain", 6.1):
   added on top (one extra draw). Six sounds (`tools/sfx/sfx.py`). Pools and blasts leave stains on the floor.
 - **Open**: bots do not dodge aimed bolts; players have not played against it yet, so every number in the spell
   table is a first guess; bosses do not cast.
+
+## The night kinds (13 Dec 2026, Curtis: "werewolves, vampires, ghosts and more")
+
+- **What**: three kinds that are no part of a field's horde (rules 4, "The night kinds"; core `night.rs`, table
+  `tables/kinds.rs` `NIGHTS`). Werewolves come in pairs in the Hanged Wood, ghosts three at a time in the Moon
+  Marsh, one vampire at a time in the Tower. A pack comes for each hero on her own beat (every 150, 120 and 150 s,
+  the slots of a party 31 s apart), born as the horde is born and out of every hero's screen. From then on they
+  are monsters like any other: flow, level of the ground, XP, coin, drops, recycled when left far behind.
+- **Their numbers**: kinds 42, 43 and 44, after the six fields' 42 and outside every field's own run of kinds.
+  Camps, named rares, gathering, vault bursts and boss calls all pick from a field's run, so none of them can pick
+  a night kind and no kind's number moved. Their cards are 50, 51 and 52, after the bosses' 42 to 49
+  (`loot/src/cards.rs` `kind_card` and `card_kind`; the client reads a card the same way in `ui/game_names.gd`),
+  so no card a player holds moved either. `STATE_VERSION` stays 13, the number this change already took for the
+  spells: the night adds no field to the state, a monster's kind is the byte it always was.
+- **No dice**: where a pack is born is `mix(seed ^ STREAM_NIGHT, tick, hero slot, try)`, a stateless draw, so
+  nothing is saved for it and nothing draws from `Field::rng`. The Fool's Road, the Hermit's Peaks and the
+  World's Edge have no row and run tick for tick as before: the lone novice's ten seeds are bit for bit the same
+  (6 of 10 never downed, 8 of 10 never fallen, 98 kills a run, first downs at 555, 596, 168, 542 s), and the
+  Peaks and the Edge give the same kills a run before and after (8,829 and 15,436).
+- **Over the horde** (`spawn.rs`): the horde's target grows by the night kinds alive, as it does by a camp's
+  folk, so a pack is extra and never eats the horde. On a field at its cap (a server run with a small
+  `--monsters`) there is no free slot, so `night_room` takes as many of the horde standing out of every hero's
+  sight (never a boss, a named rare, a camp's folk or a night kind) and counts them as recycled. Without it the
+  night never came on a full field: the first screenshots, taken on a server at its cap, had no night kind in them.
+- **Who is not hunted**: a hero who has stood idle a minute (`IDLE_PAY_TICKS`), a hero under half her health, and
+  nobody while 2 packs of the kind for every living hero are still alive. The half-health rule came from the
+  measurements below: a pack that arrives on a hero already losing is a death the player could not have helped.
+- **Measured** (`realm-loadtest bots party`, 5 min a run, before the night kinds to after, never fallen /
+  never downed): Hanged Wood 6 / 0 to 6 / 1 of 30, Moon Marsh 22 / 13 to 24 / 12 of 30, Tower 30 / 30 to
+  30 / 30 of 30 with 2,062 kills a run falling to 1,970. Both early fields were already hard for the bots before
+  this change (the section above), and stand within a seed or two of where they were.
+- **A first cut was too hard**: three werewolves of 130 health and 8 damage every 120 s, and five ghosts that
+  wailed and drained for 7 every 100 s, gave the Hanged Wood 1 of 10 never fallen (3 of 10 before) and the Moon
+  Marsh 3 of 10 (7 of 10 before). Pairs of werewolves and three ghosts that only wail, at 5 damage, still gave
+  the Hanged Wood 2 of 30. The table as built (120 health and 7 damage for the werewolf, 40 health for the ghost,
+  the longer beats and the half-health rule) is the first that left both fields where they were.
+- **Bots**: nothing new to learn. A werewolf is a runner that hits twice as often, a ghost a wailer, a vampire a
+  drainer that casts the bolt of the section above (which the bots still do not sidestep).
+- **Client**: sprites from the 3D-to-sprite route (`tools/char3d/build_monsters.sh`), the ghost seen through and
+  flickering (`figures.gdshader` `veils`), a howl, a moan and a hiss when a kind comes into view (`client.md`,
+  "The night kinds").
+- **Open**: every number in the night table is a first guess no player has met yet. The vampire only walks, bites
+  and bolts (no bat form, no charm); the ghost does not pass through walls; the night kinds come at any hour, as
+  the core keeps no day and night. The Fool's Road has none because the lone novice's gate stands at exactly 8 of
+  10, and the Peaks and the Edge have none because nothing was drawn for them.

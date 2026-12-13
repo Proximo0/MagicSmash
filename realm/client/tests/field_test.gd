@@ -63,17 +63,17 @@ func _props() -> void:
 
 
 func _art() -> void:
-	_check(RealmLink.kind_count() == 42, "the core has 42 kinds, got %d" % RealmLink.kind_count())
+	_check(RealmLink.kind_count() == 45, "the core has 45 kinds (42 and the three of the night), got %d" % RealmLink.kind_count())
 	_check(FieldArt.kind_key("plague rat") == "enemy_plague_rat", "kind key of a two-word name")
 	_check(FieldArt.boss_key("THE GOAT PROPHET") == "boss_goat_prophet" and FieldArt.boss_key("MOTHER OF LEECHES") == "boss_mother_of_leeches", "a boss's art key is its slug")
 	var kinds: Array[Dictionary] = FieldArt.monster_entries()
 	var bosses: Array[Dictionary] = FieldArt.boss_entries(kinds)
 	_check(bosses.size() == FieldArt.BOSS_ART and int(bosses[0]["anim"]) == 8 and bosses[0]["art"] == "walk", "each of the first bosses has art: its own or its carrier's")
-	_check(kinds.size() == 42, "42 monster entries, got %d" % kinds.size())
+	_check(kinds.size() == 45, "45 monster entries, got %d" % kinds.size())
 	var sum: Dictionary = FieldArt.art_summary(kinds)
 	# The Tower's eight are drawn; every other kind has a stand-in until its picture arrives.
 	_check(int(sum["still"]) + int(sum["walk"]) >= 8, "the Tower's eight pictures are found by name: %s" % sum)
-	_check(int(sum["stand-in"]) + int(sum["still"]) + int(sum["walk"]) == 42, "every kind has a picture")
+	_check(int(sum["stand-in"]) + int(sum["still"]) + int(sum["walk"]) == 45, "every kind has a picture")
 	for e in kinds:
 		var t: Texture2D = e["tex"]
 		_check(t != null and t.get_width() > 4 and t.get_height() > 4, "a picture or a stand-in with a size")
@@ -101,10 +101,51 @@ func _art() -> void:
 	for m in ["bloated pilgrim", "penitent", "gravedigger", "hanged man", "wood witch", "bark wight", "lumberer", "drowned", "goat cultist"]:
 		var me: Dictionary = FieldArt.entry_for(FieldArt.kind_key(m))
 		_check(me.get("art", "") == "walk" and int(me.get("anim", 0)) == 8, "%s is an 8-frame walk strip" % m)
+	# The night kinds (13 Dec 2026): each a full set of strips; the ghost floats and is seen through, alone of all kinds.
+	var veiled: Array[int] = []
+	for k in kinds.size():
+		if float(kinds[k].get("veil", 1.0)) < 1.0:
+			veiled.append(k)
+	var ghost_at: int = -1
+	for k in RealmLink.kind_count():
+		var kind_name: String = String(RealmLink.kind_info(k).get("name", ""))
+		if kind_name == "ghost":
+			ghost_at = k
+		if ["werewolf", "ghost", "vampire"].has(kind_name):
+			var ne: Dictionary = kinds[k]
+			_check(ne.get("art", "") == "walk" and int(ne.get("anim", 0)) == 8 and is_equal_approx(float(ne.get("scale", 0.0)), 0.4667), "the %s is an 8-frame walk strip at the heroes' scale" % kind_name)
+			_check(int(ne.get("atk_n", 0)) == 8 and int(ne.get("hit_n", 0)) == 4 and int(ne.get("die_n", 0)) == 8, "with its attack, hit and death strips")
+			_check((float(ne.get("hover", 0.0)) > 0.0) == (kind_name == "ghost"), "only the ghost floats")
+	_check(ghost_at >= 42 and veiled == [ghost_at], "the ghost is seen through and no other kind is: %s" % str(veiled))
+	var veils: PackedVector4Array = RealmBatch.veils_of(kinds)
+	_check(veils.size() == RealmBatch.VEILS and int(veils[0].x) == ghost_at and veils[0].y > 0.3 and veils[0].y < 0.9 and veils[1].y == 0.0, "the shader is told which entry and how solid: %s" % str(veils))
+	var many: Array[Dictionary] = []
+	for k in 3:
+		many.append({"veil": 0.5})
+	many.append({})
+	many.append({"veil": 1.0})
+	many.append({"veil": 0.25})
+	var packed: PackedVector4Array = RealmBatch.veils_of(many)
+	_check(packed[2] == Vector4(2, 0.5, 0, 0) and packed[3] == Vector4(5, 0.25, 0, 0), "veiled entries are listed by their place, the solid and the missing skipped")
+	# A figure's floats as the link writes them, and the card that stands the night kinds by the hero (--fake=night).
+	var fig: PackedFloat32Array = RealmBatch.figure(Vector2(300, 200), 7, true, 5, 1, 2)
+	_check(fig.size() == RealmBatch.STRIDE and fig[0] == -1.0 and fig[3] == 300.0 and fig[7] == 200.0 and fig[11] == 1.0, "a figure is sixteen floats: where, which way, solid")
+	_check(int(fig[14]) == 7 + RealmBatch.STATE_STEP and int(fig[15]) == 5 + 2 * RealmBatch.BOB_STEP, "its entry with its state, its bob seed with its age")
+	var card: PackedFloat32Array = FieldArt.night_card(Vector2(8000, 8000))
+	var on_card: Dictionary = {}
+	var deepest_first: bool = true
+	for i in card.size() / RealmBatch.STRIDE:
+		var o: int = i * RealmBatch.STRIDE
+		on_card[int(card[o + 14])] = int(on_card.get(int(card[o + 14]), 0)) + 1
+		deepest_first = deepest_first and (i == 0 or card[o + 7] >= card[o - RealmBatch.STRIDE + 7])
+		_check(card[o + 15] > 0.0 and Vector2(card[o + 3], card[o + 7]).distance_to(Vector2(8000, 8000)) < 130.0, "a walking figure near the hero")
+	_check(on_card == {ghost_at - 1: 2, ghost_at: 3, ghost_at + 1: 1} and deepest_first, "the card is a pair of werewolves, three ghosts and a vampire, drawn back to front: %s" % str(on_card))
 	# The batch builds an atlas from these.
 	var holder := Node.new()
 	var batch := RealmBatch.new(holder, kinds, 1)
 	_check(batch.count == 0, "a batch starts empty")
+	var told: PackedVector4Array = batch.material.get_shader_parameter("veils")
+	_check(told.size() == RealmBatch.VEILS and int(told[0].x) == ghost_at, "and tells its shader the veils")
 	holder.free()
 	# The ground: a tile for each of the six fields, shown by FieldGround.
 	var soil := FieldGround.new()
@@ -248,8 +289,8 @@ func _atlas() -> void:
 	var b := RealmBatch.new(holder, entries, 1, false)
 	var anims: PackedVector4Array = b.material.get_shader_parameter("info")
 	var rects: PackedVector4Array = b.material.get_shader_parameter("rects")
-	# Two vec4 arrays of MAX_FRAMES and a few scalars: a uniform block is promised only 16 KB.
-	_check(RealmBatch.MAX_FRAMES * 16 * 2 + 256 <= 16384, "the figures' uniforms fit a 16 KB block")
+	# Two vec4 arrays of MAX_FRAMES, the veils and a few scalars: a uniform block is promised only 16 KB.
+	_check(RealmBatch.MAX_FRAMES * 16 * 2 + RealmBatch.VEILS * 16 + 256 <= 16384, "the figures' uniforms fit a 16 KB block")
 	_check(anims[41].x == 8.0 and rects[41].z == 150.0 and rects[41].w == 93.0, "the last of 42 strips keeps 8 frames of 150 x 93")
 	_check(float(b.material.get_shader_parameter("bob_stills")) == 0.0, "the monsters' batch does not bob stills")
 	holder.free()
@@ -316,6 +357,20 @@ func _sound() -> void:
 	_check(int(s.played.get("mon_shot", 0)) == 1, "the same tick is read once")
 	s.from_rows(PackedFloat32Array([FieldFx.FX_SHOT, 120, 110, 40, 1, 0, 0, 0]), 3)
 	_check(int(s.played.get("mon_splat", 0)) == 1, "a circle landing near her splats")
+	# The night kinds call as they come into view (RealmLink.night_seen: werewolves, ghosts, vampires drawn alive).
+	_check(RealmLink.kind_info(RealmLink.kind_count() - 3).get("name", "") == "werewolf" and RealmLink.kind_info(RealmLink.kind_count() - 1).get("name", "") == "vampire",
+		"the night kinds are the core's last three, in the order of the hooks")
+	s.from_night(PackedInt32Array([0, 0, 0]))
+	_check(not s.played.has("night_howl") and not s.played.has("night_moan") and not s.played.has("night_hiss"), "none in view, no call")
+	s.from_night(PackedInt32Array([2, 0, 0]))
+	_check(int(s.played.get("night_howl", 0)) == 1 and not s.played.has("night_moan"), "werewolves come into view: a howl")
+	s.from_night(PackedInt32Array([1, 3, 0]))
+	_check(int(s.played.get("night_howl", 0)) == 1 and int(s.played.get("night_moan", 0)) == 1, "still in view they do not call again; the ghosts that came do")
+	s.from_night(PackedInt32Array([0, 3, 1]))
+	s.from_night(PackedInt32Array([2, 3, 1]))
+	_check(int(s.played.get("night_howl", 0)) == 1 and int(s.played.get("night_hiss", 0)) == 1, "a second pack soon after the first is not announced again; the vampire hisses")
+	for h in FieldSound.NIGHT_HOOKS:
+		_check(FieldSound.HOOKS.has(h) and Sfx.GROUPS.has(String(FieldSound.HOOKS[h][0])) and float(FieldSound.HOOKS[h][1]) >= 5.0, "%s is a sound with a long rest" % h)
 	s.free()
 
 
@@ -355,6 +410,8 @@ func _sfx() -> void:
 			missing.append(f)
 	_check(missing.is_empty(), "every listed sound loads, missing: %s" % ", ".join(missing))
 	_check(Sfx.files().size() >= 27, "the sound list has the whole pass")
+	for night_sound in ["wolf_howl_1", "wolf_howl_2", "ghost_moan_1", "ghost_moan_2", "vampire_hiss_1", "vampire_hiss_2"]:
+		_check(Sfx.files().has(night_sound), "%s is listed" % night_sound)
 	var ok: int = 0
 	for i in 1000:
 		var group: String = Sfx.GROUPS.keys()[i % Sfx.GROUPS.size()]

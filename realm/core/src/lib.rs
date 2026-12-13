@@ -22,6 +22,7 @@ mod geo;
 mod hero;
 mod mods;
 mod monster;
+mod night;
 pub mod pvp;
 #[cfg(test)]
 mod probe;
@@ -493,6 +494,7 @@ impl Field {
         mark(Phase::Fight);
         if self.births {
             self.phase_spawn();
+            self.phase_night();
         }
         self.events.sort_by_key(|e| e.rank());
         mark(Phase::Spawn);

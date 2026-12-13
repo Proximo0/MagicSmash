@@ -37,7 +37,7 @@ pub const PLY_DEAD: i32 = 8;
 #[cfg(test)]
 pub const PLY_ME: i32 = 16;
 
-/// The atlas frames: one per monster kind (the core's 42), and one per class (NOVICE and the five classes)
+/// The atlas frames: one per monster kind (the core's 45), and one per class (NOVICE and the five classes)
 /// by race. The field client builds the atlases from art files by name, with stand-ins for missing ones.
 pub const MONSTER_FRAMES: usize = realm_core::KINDS.len();
 pub const HERO_CLASSES: usize = 6;
@@ -259,6 +259,20 @@ fn put(out: &mut Vec<f32>, x: i32, y: i32, sx: f32, sy: f32, tint: [f32; 4], bac
     put_state(out, x, y, sx, sy, tint, back, frame, ST_WALK, bob, 0);
 }
 
+/// How many of each night kind (`KINDS[NIGHT_FIRST..]`, in that order) a monster buffer draws alive (not on its
+/// death strip): the client sounds a pack as it comes into view.
+pub fn night_seen(buf: &[f32]) -> Vec<i32> {
+    let first = usize::from(realm_core::tables::NIGHT_FIRST);
+    let mut out = vec![0; MONSTER_FRAMES - first];
+    for c in buf.chunks_exact(STRIDE) {
+        let (state, entry) = (c[14] as usize / STATE_STEP, c[14] as usize % STATE_STEP);
+        if state != ST_DIE && (first..MONSTER_FRAMES).contains(&entry) {
+            out[entry - first] += 1;
+        }
+    }
+    out
+}
+
 #[allow(clippy::too_many_arguments)]
 fn put_state(out: &mut Vec<f32>, x: i32, y: i32, sx: f32, sy: f32, tint: [f32; 4], back: (f32, f32), frame: usize, state: usize, bob: usize, age: u32) {
     let (fx, fy) = (x as f32 / SUB as f32, y as f32 / SUB as f32);
@@ -448,13 +462,30 @@ mod tests {
     }
 
     #[test]
+    fn the_night_kinds_in_a_buffer_are_counted_alive_only() {
+        let first = usize::from(realm_core::tables::NIGHT_FIRST);
+        let mut buf = Vec::new();
+        let white = [1.0; 4];
+        put(&mut buf, 0, 0, 1.0, 1.0, white, (0.0, 0.0), 3, 0);
+        put(&mut buf, 0, 0, 1.0, 1.0, white, (0.0, 0.0), first, 4);
+        put_state(&mut buf, 0, 0, 1.0, 1.0, white, (0.0, 0.0), first, ST_ATK, 2, 5);
+        put_state(&mut buf, 0, 0, 1.0, 1.0, white, (0.0, 0.0), first + 1, ST_DIE, 0, 3);
+        put_state(&mut buf, 0, 0, 1.0, 1.0, white, (0.0, 0.0), first + 2, ST_HIT, 0, 1);
+        // A boss's frame comes after the kinds' and is none of them.
+        put(&mut buf, 0, 0, 1.0, 1.0, white, (0.0, 0.0), MONSTER_FRAMES, 0);
+        assert_eq!(night_seen(&buf), vec![2, 0, 1], "two werewolves, a dying ghost that no longer counts, a vampire");
+        assert_eq!(night_seen(&[]), vec![0; MONSTER_FRAMES - first]);
+        assert_eq!(realm_core::KINDS[first].name, "werewolf");
+    }
+
+    #[test]
     fn the_reads_are_sorted_by_id_and_inside_the_rect() {
         let f = busy_field();
         let half = SubRect { x0: FIELD / 2 - 600 * SUB, y0: FIELD / 2 - 600 * SUB, x1: FIELD / 2, y1: FIELD / 2 + 600 * SUB };
         let ms = monsters_in(&f, half);
         assert!(ms.len() > 5 * 50, "only {} monsters in view", ms.len() / 5);
         assert!(ms.chunks(5).zip(ms.chunks(5).skip(1)).all(|(a, b)| a[0] < b[0]));
-        assert!(ms.chunks(5).all(|m| half.contains(m[1], m[2]) && (0..42).contains(&m[3])));
+        assert!(ms.chunks(5).all(|m| half.contains(m[1], m[2]) && (0..MONSTER_FRAMES as i32).contains(&m[3])));
         // No cap: every live monster comes back for the whole field.
         assert_eq!(monsters_in(&f, ALL).len() / 5, f.monster_count() as usize);
         let ps = players_in(&f, ALL, Some(2));
