@@ -11,9 +11,6 @@ const DIR: String = "res://ground"
 const FULL_DETAIL_SCALE: float = 1.0
 const MIN_DETAIL: float = 0.3
 
-## `field` while the town plaza's tiles (ground_towna.png, ground_townb.png) are shown.
-const TOWN: int = -2
-
 ## The field whose tile is shown, -1 for none.
 var field: int = -1
 ## The terrain drawn over the ground (`RealmLink.terrain_textures`): rock, deep water, mire, road and the dark, as two
@@ -33,12 +30,6 @@ func _init() -> void:
 ## Show `f`'s ground over a field `side` px square. A field with no tiles keeps what was shown.
 func set_field(f: int, side: float) -> void:
 	_set_tiles(str(f), f, side)
-
-
-## Show the town plaza's cobbles over a square `side` px. Without the files it keeps what was shown (`field` stays).
-func set_town(side: float) -> void:
-	_set_tiles("town", TOWN, side)
-	set_cells([], 0)
 
 
 ## The terrain for the shader (`RealmLink.terrain_textures`: `[rgba, rg]`, 4 and 2 bytes a cell); nothing is

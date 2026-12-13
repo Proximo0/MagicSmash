@@ -52,9 +52,9 @@ const GRAVE_LOST: int = 2
 const MARK_WORDS: Array[String] = ["", "YOU TAKE THE BLOOD MARK: HEROES WHO CARRY IT CAN STRIKE YOU", "YOU PUT THE BLOOD MARK DOWN",
 	"THE BLOOD MARK IS FROM CLASS LEVEL 20", "YOU STRUCK A HERO: THE MARK STAYS FOR TEN MINUTES AFTER", "THIS REALM MARKS YOU FOR GOOD", "THE REALM MARKS YOU"]
 const KEY_ZOOMS: Array[int] = [1, 2, 4]
-## The gate's guard (the double load of 12 Dec 2026: the town's gates stand on the plaza's south rim, so she came
-## into the field still holding "down", and the core ends an outing on one step south within 48 px of the gate, about
-## a second's walk from where she appears). A step south inside this ring is not sent until she has said she
+## The gate's guard (the double load of 12 Dec 2026: the town's gates stood on the plaza's south rim then, so she
+## came into the field still holding "down", and the core ends an outing on one step south within 48 px of the gate,
+## about a second's walk from where she appears; the village's gatehouse is in its north wall, the guard stays). A step south inside this ring is not sent until she has said she
 ## leaves: the core's 48 px and as much again, for the up to four inputs one long frame sends.
 const GATE_GUARD_PX: float = 96.0
 ## The ring cannot be answered this soon after she appears, and a yes lasts this long.

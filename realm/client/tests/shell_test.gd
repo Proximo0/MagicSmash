@@ -75,6 +75,14 @@ func _frames(n: int) -> void:
 ## server on four cores) has taken more than 10 s for a bank deposit, a guild founding, a house rent (24-25 Nov).
 ## Moves the real mouse (window coordinates, as the OS sends them) over a button of the top screen: true when the
 ## screen's own input saw it there.
+## A point on the great hall's roof (world px): 40 px north of the foot of its front wall.
+func hall_roof() -> Vector2:
+	for th in Village.data()["things"]:
+		if String(th[0]) == "hearth":
+			return Vector2(float(th[1]), float(th[2]) - 40.0)
+	return Vector2.ZERO
+
+
 func _mouse_reaches(id: String) -> bool:
 	var t: UiScreen = _shell.top()
 	for h in t._hits:
@@ -175,18 +183,46 @@ func _unit() -> void:
 	_check(Shell.bounty_said(bm) == "BOUNTY DONE: BREAK A CAMP  +450 COIN  +1,200 XP", "a bounty done is told with its pay")
 	_check(WorldWire.BOUNTY_JOBS.size() == 8, "eight bounty jobs, as the gateway's")
 	_check(PlacesPanel.words_kind("go:4:0", 0) == HomeMap.YARD and PlacesPanel.words_kind("", HomeMap.TAVERN) == HomeMap.TAVERN and PlacesPanel.WORDS.size() == 7, "the places list tells what each place holds")
-	var clear: bool = true
-	for i in TownFolk.FOLK.size():
-		var route: Array = TownFolk.FOLK[i][3]
-		for k in route.size():
-			var leg_a: Vector2 = TownFolk.stop_at(String(route[k]))
-			var leg_b: Vector2 = TownFolk.stop_at(String(route[(k + 1) % route.size()]))
-			if Geometry2D.get_closest_point_to_segment(TownMap.CENTRE, leg_a, leg_b).distance_to(TownMap.CENTRE) < 200.0:
+	# The first town's village (tools/town/plan.py, baked): its stations and doors stand on open ground joined to
+	# the green where she arrives, the houses and the river are walls, and every stretch the townsfolk walk is open.
+	var plaza: Array[Dictionary] = HomeMap.stations_for([HomeMap.PLAZA, 0])
+	_check(Village.built() and plaza.size() == 16 and TownMap.station("to_tavern", plaza)["go"] == [HomeMap.TAVERN, 0] and not TownMap.station("bank", plaza).has("go"), "the village is baked: eleven stations and five doors that lead on")
+	var joined: bool = Village.open_at(Village.arrive())
+	for s in plaza:
+		var way: PackedVector2Array = Village.route(Village.arrive(), s["at"])
+		if not Village.open_at(s["at"]) or way.is_empty() or way[way.size() - 1].distance_to(s["at"]) > 8.0:
+			joined = false
+	_check(joined, "she can walk from where she arrives to every station and door of the village")
+	var hall: Vector2 = TownMap.station("gate", plaza)["at"]
+	for th in Village.data()["things"]:
+		if String(th[0]) == "hearth":
+			hall = Vector2(float(th[1]), float(th[2]))
+	_check(not Village.open_at(hall + Vector2(0, -20)) and Village.steer(hall + Vector2(0, 14), 7) == 0 and Village.steer(hall + Vector2(0, 14), 8) == 1 and Village.steer(Village.arrive(), 3) == 3, "the hall is a wall: north into it stops her, north-east slides her east along it, the green is free")
+	var dry: int = 0
+	for rp in Village.data()["river"]:
+		if Village.open_at(Village.pt(rp)):
+			dry += 1
+	var bridge: Array = Village.data()["decks"][0]
+	_check(dry == 1 and Village.open_at(Vector2((float(bridge[0]) + float(bridge[2])) / 2.0, (float(bridge[1]) + float(bridge[3])) / 2.0)), "the river is a wall along its run but where the bridge crosses it (%d open)" % dry)
+	_check(Village.steer(Vector2(-50, -50), 5) == 5, "a hero somehow inside a wall may always walk out")
+	var fires: Array = Village.data()["sit_fires"]
+	_check(fires.size() == HomeMap.fires_of(HomeMap.PLAZA).size() and Village.pt(fires[0]) == HomeMap.fires_of(HomeMap.PLAZA)[0] and Village.pt(fires[1]) == HomeMap.fires_of(HomeMap.PLAZA)[1], "the fires she may sit at are the plan's: the hall's hearth and the fire by the water")
+	var clear: bool = TownFolk.count() >= 4
+	for i in TownFolk.count():
+		for leg in TownFolk.legs(i):
+			if not Village.sees(leg[0], leg[1]):
 				clear = false
-	_check(TownFolk.pose(0, 0.0)[0] == TownFolk.stop_at("trainer") and not bool(TownFolk.pose(0, 0.0)[2]) and bool(TownFolk.pose(0, TownFolk.STOP_S + 1.0)[2]), "the townsfolk stop at a station, then walk on")
-	_check(clear, "no townsfolk path crosses the hearth")
+	_check(clear, "every stretch the townsfolk walk runs over open ground: none goes through a house, the hall or the river")
+	# They cross the green, but none stops where a hero arrives and first looks: before the hall's fire.
+	var crowded: Array[String] = []
+	for i in TownFolk.count():
+		for node in TownFolk.round_of(i):
+			if TownFolk.stop_at(String(node)).distance_to(Village.arrive()) < float(Village.data()["folk_clear"]):
+				crowded.append("%s at %s" % [TownFolk.name_of(i), node])
+	_check(float(Village.data()["folk_clear"]) >= TownScreen.HERO_BOX and crowded.is_empty(), "no townsperson stops on the spot where a hero arrives: %s" % str(crowded))
+	var first: Array = TownFolk.pose(0, 0.0)
+	_check(first[0] == TownFolk.stop_at(String(TownFolk.round_of(0)[0])) and not bool(first[2]) and bool(TownFolk.pose(0, TownFolk.stop_s(0) + 1.0)[2]), "the townsfolk stop at a place, then walk on")
 	_check(OS.get_user_data_dir().ends_with("horde-and-hearth"), "saves and settings go to the game's own folder: " + OS.get_user_data_dir())
-	_check(TownPaths.counts() == Vector2i(16, TownMap.STATIONS.size()), "the plaza has its rune ring and a path to every station")
 	_check(GameNames.commas(1234567) == "1,234,567" and GameNames.commas(12) == "12", "thousands are grouped")
 	_check(GameNames.gather_level(0) == 1 and GameNames.gather_level(99) == 1 and GameNames.gather_level(100) == 2 and GameNames.gather_level(260) == 3 and GameNames.gather_level(1 << 40) == 99 and GameNames.skill_line(0, 5).begins_with("MINING LEVEL 5"), "gathering levels follow core's curve")
 	var it := {"level": 30, "rarity": 0, "plus": 0}
@@ -227,6 +263,19 @@ func _run() -> void:
 	await _frames(3)
 	await _shot("01_title")
 	_check(_shell.base_name == "title", "starts at the title")
+	# The title is the first town at night from across its river: the painted scene is there, the horde walks the
+	# hills, the view drifts and the fires flicker (a still picture would fail the last two).
+	var title: TitleScreen = _shell.top() as TitleScreen
+	_check(title != null and title.has_scene() and title.horde_count() >= 40, "the title shows the town at night and the horde on its hills (%d walk them)" % (title.horde_count() if title != null else 0))
+	if title != null:
+		var view0: float = title.view_x
+		var fire_lo: float = title.fire_k
+		var fire_hi: float = title.fire_k
+		for _i in 40:
+			await _frames(1)
+			fire_lo = minf(fire_lo, title.fire_k)
+			fire_hi = maxf(fire_hi, title.fire_k)
+		_check(title.view_x != view0 and fire_hi - fire_lo > 0.02 and fire_lo > 0.6 and fire_hi < 1.1, "the title's view drifts and its fires flicker (view %.2f to %.2f, fire %.2f to %.2f)" % [view0, title.view_x, fire_lo, fire_hi])
 	# A real mouse, through the window: every title button lights under the pointer (25 Nov: the screens were
 	# 480 x 270 Controls drawing 960 x 540, so only the top-left quarter took clicks).
 	for id in ["enter", "settings", "quit"]:
@@ -346,6 +395,20 @@ func _run() -> void:
 	await _until(func() -> bool: return town.shown(town.me).x > p0.x + 20.0, 5.0)
 	_shell.link.send_only(GwWire.town_input(0))
 	_check(town.shown(town.me).x > p0.x + 20.0, "walking east moves her on the snapshots: %s -> %s" % [p0, town.shown(town.me)])
+	# The baked light can be read back (a name's plate darkens by it where a fire would drown the name).
+	var hall_fire := Vector2(float(Village.data()["sit_fires"][0][0]), float(Village.data()["sit_fires"][0][1]))
+	_check(town._village.light_at(hall_fire) > 0.85 and is_zero_approx(town._village.light_at(Vector2.ZERO)), "the light is strong at the hall's fire and none outside the village: %.2f, %.2f" % [town._village.light_at(hall_fire), town._village.light_at(Vector2.ZERO)])
+	# A click on the village's open ground walks her there by itself (the click's place on the screen is turned back
+	# into the world's), and she stops when she is there.
+	var green: Vector2 = Village.arrive() + Vector2(-40.0, 24.0)
+	town.on_click_empty(town.w2s(green))
+	_check(town.walking_by_click(), "a click on open ground starts her walking")
+	var there: bool = await _until(func() -> bool: return town.shown(town.me).distance_to(green) < 16.0 and not town.walking_by_click(), 12.0)
+	_check(there, "the click walks her to that spot on the green and she stops there (she is at %s, the spot is %s)" % [town.shown(town.me), green])
+	# A click on a roof is a click on the nearest ground she can stand on: never a walk into the wall.
+	town.on_click_empty(town.w2s(hall_roof()))
+	_check(town.walking_by_click() and Village.open_at(town._walk_pt), "a click on the hall's roof sends her to open ground beside it")
+	town._stop_walk()
 	await town.send_chat("hello town")
 	_check(await _until(func() -> bool: return town.chat_log.size() > 0), "her chat line comes back from the room")
 	_check(town.chat_log.size() > 0 and String(town.chat_log[0]["text"]) == "hello town", "the chat line is what she said")
@@ -390,7 +453,7 @@ func _run() -> void:
 	_check(not _shell.guild.is_empty(), "and the gateway still has her guild")
 	# Stand her at the bank: the room is the server's, so the stations are about where she is; walk west-north-west.
 	await _shot("07_town")
-	for spot in [["plaza", TownMap.CENTRE + Vector2(0, 60)], ["bank", TownMap.station("bank")["at"] + Vector2(0, 30)], ["trainer", TownMap.station("trainer")["at"] + Vector2(0, 30)], ["smith", TownMap.station("smith")["at"] + Vector2(0, 40)], ["gates", TownMap.station("gate")["at"] + Vector2(0, -30)]]:
+	for spot in [["plaza", Village.arrive() + Vector2(0, -60)], ["bank", TownMap.station("bank")["at"] + Vector2(-40, -30)], ["trainer", TownMap.station("trainer")["at"] + Vector2(40, -20)], ["smith", TownMap.station("smith")["at"] + Vector2(-60, -20)], ["gates", TownMap.station("gate")["at"] + Vector2(0, 20)], ["river", Village.arrive() + Vector2(-40, 250)], ["meadow", Village.arrive() + Vector2(40, 360)]]:
 		town.look_at = spot[1]
 		await _frames(3)
 		await _shot("07_town_" + String(spot[0]))

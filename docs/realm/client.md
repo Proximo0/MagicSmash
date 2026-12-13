@@ -157,7 +157,8 @@ wheel and + - zoom it 1 2 4 8 (toward the pointer), a drag or Shift and the move
 the whole field again. The gate asks: a step south within 96 px of the gate (`GATE_GUARD_PX`; the core ends the
 outing at 48) is not sent until she answers the HUD's "LEAVE THE FIELD BY THE GATE?" with the interact key, which is
 taken only after she has stood outside that ring and 2 s have passed since she appeared (`RealmClient._gate_guard`:
-the town's gates are on the plaza's south rim, so "down" was often still held on the way in). The gate keeps all she
+the town's gates were on the plaza's south rim then, so "down" was often still held on the way in; the village's
+gatehouse is in its north wall, so she now comes in holding "up", away from the field's gate, and the guard stays). The gate keeps all she
 carries ("PRESS F  LEAVE, THE WHOLE HAUL KEPT"), but a gravestone of hers in the field stays behind on its clock: a
 third line says so ("YOUR GRAVESTONE STAYS HERE: 14:05 LEFT", `FieldHud.gate_lines`), and within reach of her own
 stone the gate neither asks nor takes a yes, because there the interact key takes back what she left
