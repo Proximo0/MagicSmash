@@ -180,6 +180,32 @@ tuning gate that keeps 60 levels honest: a hero of the monster's level, in gear 
   straight out from its centre (at least 6 px a tick); hero pushes and pulls and splitters' children never put one
   in.
 
+**Spells** (13 Dec 2026). Some kinds cast, on top of their behaviour; the kinds table names the spell, and "elites
+cast" means only that kind's elites, champions and named rares do. Every spell warns before it strikes, so a
+hero who looks can step out of it.
+
+| Spell | Cast every | At a hero within | Warning | Strikes | Damage |
+|---|---|---|---|---|---|
+| acid | 5 s | 40 to 190 px | 24 ticks | within 26 px | 100% |
+| bolt | 4 s | 50 to 210 px | 16 ticks | within 10 px | 160% |
+| rune | 6 s | 260 px | 30 ticks | within 44 px | 220% |
+
+Damage is a share of the caster's contact damage, fixed when it casts. **Acid** is spat in an arc at where the
+hero stands; where it lands it splashes, then lies 4 s as a pool that bites every 10 ticks for 35% of the splash.
+**Bolt**: the caster stands still and aims a line through the hero for the warning, then looses a bolt along it
+(220 px/s, 260 px far; it hits the first hero it meets and stops at a wall unless the field has high ground). No
+wall may stand between them when it aims. The aim breaks if the caster dies, is stunned, or is pushed or pulled
+more than 12 px off its spot: a blow can stop the cast. **Rune**: a circle is laid under the hero and erupts when
+it has filled. A caster casts on its beat (when the tick plus its slot is a multiple of the spell's "every")
+at the hero it is coming for, never from the field's random stream. No spell is begun at a hero within 20 ticks
+of the last one cast at her, so at most one a second is thrown at her however large the horde; a field holds
+2,048 spells at most; a caster with no room walks on. Nothing below level 4 casts (the outer ring
+of THE FOOL'S ROAD, where a new hero learns to walk and strike), nor a boss, a monster held still (a sleeping
+camp, a dormant rare) or one in a quiet zone. The class bots step out of a glob's landing spot, a pool and a
+charging rune as they do out of a lobbed circle. The spells on their way are field state (`STATE_VERSION` 14):
+the client draws every stage from it, and after a rune erupts or a bolt ends the spell stays a few ticks more
+(8 and 5, no damage) so its end can be shown.
+
 **The kinds** (speed px/s, health, damage, XP at level 1). THE TOWER's eight are drawn with the pictures Curtis has
 made; every other kind has a flat stand-in until its picture arrives.
 
@@ -188,45 +214,76 @@ made; every other kind has a flat stand-in until its picture arrives.
 | Fool's Road | plague rat | swarm | 55 | 18 | 3 | 1 |
 | Fool's Road | carrion crow | runner | 70 | 22 | 4 | 1 |
 | Fool's Road | scarecrow | walker | 40 | 45 | 6 | 2 |
-| Fool's Road | bloated pilgrim | burster | 30 | 60 | 6 | 3 |
-| Fool's Road | penitent | spitter | 40 | 35 | 5 | 2 |
+| Fool's Road | bloated pilgrim | burster, casts acid | 30 | 60 | 6 | 3 |
+| Fool's Road | penitent | spitter, elites cast bolt | 40 | 35 | 5 | 2 |
 | Fool's Road | gravedigger | brute | 25 | 140 | 10 | 5 |
 | Hanged Wood | hanged man | walker | 40 | 50 | 7 | 2 |
 | Hanged Wood | noose spider | leaper | 60 | 30 | 6 | 2 |
 | Hanged Wood | wood wolf | runner, clutches of 4 | 75 | 30 | 6 | 2 |
 | Hanged Wood | wisp | burster | 65 | 15 | 8 | 1 |
-| Hanged Wood | wood witch | lobber | 35 | 40 | 9 | 3 |
-| Hanged Wood | bark wight | shielded | 35 | 90 | 8 | 4 |
+| Hanged Wood | wood witch | lobber, elites cast rune | 35 | 40 | 9 | 3 |
+| Hanged Wood | bark wight | shielded, casts acid | 35 | 90 | 8 | 4 |
 | Hanged Wood | lumberer | brute, splitter into hanged men | 22 | 180 | 12 | 6 |
 | Moon Marsh | drowned | walker | 45 | 55 | 7 | 2 |
 | Moon Marsh | leech | swarm, drainer | 60 | 16 | 3 | 1 |
 | Moon Marsh | eel knight | runner | 80 | 45 | 8 | 3 |
-| Moon Marsh | marsh light | wailer | 50 | 30 | 4 | 2 |
+| Moon Marsh | marsh light | wailer, elites cast bolt | 50 | 30 | 4 | 2 |
 | Moon Marsh | toadstone | lobber | 30 | 60 | 10 | 3 |
-| Moon Marsh | bog hag | mender | 35 | 70 | 6 | 4 |
-| Moon Marsh | corpse barge | brute, splitter into drowned | 20 | 220 | 12 | 7 |
+| Moon Marsh | bog hag | mender, elites cast rune | 35 | 70 | 6 | 4 |
+| Moon Marsh | corpse barge | brute, splitter into drowned, casts acid | 20 | 220 | 12 | 7 |
 | Hermit's Peaks | goat cultist | walker | 45 | 55 | 8 | 2 |
 | Hermit's Peaks | flagellant | runner | 85 | 25 | 11 | 2 |
-| Hermit's Peaks | rune carver | spitter | 40 | 45 | 8 | 3 |
+| Hermit's Peaks | rune carver | spitter, casts rune | 40 | 45 | 8 | 3 |
 | Hermit's Peaks | cliff harpy | leaper | 70 | 35 | 8 | 3 |
 | Hermit's Peaks | bone piper | howler | 40 | 60 | 5 | 4 |
-| Hermit's Peaks | frost revenant | wailer | 40 | 80 | 8 | 4 |
+| Hermit's Peaks | frost revenant | wailer, elites cast bolt | 40 | 80 | 8 | 4 |
 | Hermit's Peaks | stone anchorite | brute, shielded | 20 | 240 | 13 | 7 |
 | The Tower | shard | walker | 50 | 25 | 4 | 1 |
 | The Tower | cinderling | swarm | 55 | 20 | 4 | 1 |
 | The Tower | hound | runner | 70 | 30 | 6 | 2 |
-| The Tower | bloat | burster | 30 | 60 | 6 | 3 |
-| The Tower | censor | spitter | 40 | 40 | 5 | 2 |
+| The Tower | bloat | burster, casts acid | 30 | 60 | 6 | 3 |
+| The Tower | censor | spitter, casts bolt | 40 | 40 | 5 | 2 |
 | The Tower | guard | shielded | 35 | 80 | 8 | 4 |
 | The Tower | swords | walker, hits twice as often | 45 | 50 | 7 | 3 |
 | The Tower | coffin | brute, splitter into cinderlings | 20 | 120 | 10 | 5 |
 | World's Edge | ash legionary | shielded | 45 | 90 | 9 | 4 |
 | World's Edge | pit hound | runner, clutches of 4 | 90 | 35 | 8 | 2 |
 | World's Edge | hollow angel | leaper | 70 | 50 | 10 | 4 |
-| World's Edge | void eye | spitter | 40 | 45 | 10 | 3 |
-| World's Edge | blood priest | howler, mender | 40 | 70 | 6 | 5 |
-| World's Edge | flesh choir | wailer, drainer | 35 | 110 | 8 | 5 |
+| World's Edge | void eye | spitter, casts bolt | 40 | 45 | 10 | 3 |
+| World's Edge | blood priest | howler, mender, casts rune | 40 | 70 | 6 | 5 |
+| World's Edge | flesh choir | wailer, drainer, elites cast acid | 35 | 110 | 8 | 5 |
 | World's Edge | the unmade | brute, splitter into ash legionaries | 22 | 260 | 14 | 8 |
+
+**The night kinds** are no part of a field's horde. Every so often a pack of them comes for each hero of their
+field: werewolves hunt THE HANGED WOOD in pairs, ghosts haunt THE MOON MARSH three at a time, and one vampire at a
+time stalks THE TOWER. THE FOOL'S ROAD, THE HERMIT'S PEAKS and THE WORLD'S EDGE have none.
+
+| Field | Night kind | Behaviour | Speed | Health | Damage | XP | Pack | Every (s) |
+|---|---|---|---|---|---|---|---|---|
+| Hanged Wood | werewolf | runner, hits twice as often | 80 | 120 | 7 | 7 | 2 | 150 |
+| Moon Marsh | ghost | wailer | 55 | 40 | 5 | 3 | 3 | 120 |
+| The Tower | vampire | drainer, casts bolt | 50 | 150 | 11 | 9 | 1 | 150 |
+
+- **Her beat.** Hero slot `q` is hunted on the ticks where `tick + 31 s x q` is a multiple of the kind's "every",
+  so each hero is hunted once in that time and a party's packs do not all come at once. A hero who has stood idle
+  a minute is not hunted, nor is one under half her health: the night hunts the strong. No pack is born while 2
+  packs of its kind for every living hero are still alive.
+- **Where.** As the horde is born: 400 to 700 px from the hero it comes for (250 to 450 px when she stands in the
+  dark), out of every hero's screen, off walls; the pack stands as a clutch does. At most 40 places are tried (any
+  way round her, any distance of that ring); with none found, no pack comes on that beat.
+- **What they are.** Monsters like any other from then on: the level of the ground they were born on, their
+  behaviours and the vampire's bolt as the table says, the flow to walk, recycled when left far behind, XP, coin
+  and drops when they die. Never ELITE or CHAMPION, never a named rare, never called by a boss, never in a camp,
+  a vault or a yard.
+- **Over the horde.** They stand over the horde's target, as a camp's folk do: the horde is as large with them
+  about. On a field already at its monster cap, as many of the horde standing out of every hero's sight give up
+  their slots to the pack (as one left far behind does), so the night comes on a crowded field too and the field
+  never holds more than its cap.
+- **Their own draws.** Where a pack is born is a stateless draw from the field's seed, the tick and the hero's
+  slot, never the field's stream, so a field with no night kind runs exactly as it did before them.
+- **Their numbers.** They follow the 42 kinds of the table above (42 werewolf, 43 ghost, 44 vampire), so no kind's
+  number has moved. A kind's monster card is its number for the 42; the night kinds' cards come after the eight
+  bosses' (50, 51, 52), so no card has moved either (`economy.md`).
 
 ## 5. The deck and its draws
 
@@ -497,8 +554,8 @@ the gateway puts the three levels on the field sheet (`Sheet::gather`, `STATE_VE
   points x (rarity step 100%, 120%, 150%, 190%, 240%); RARE and better have one socket, RELIC two. A hero wears
   gear up to her class level. The smith raises an item from +1 to +10 for EMBERS and coin, +3% to its lines a
   step; a failed step above +5 costs the materials, never the item.
-- **Monster cards**: one per kind (42) and one per boss, socketed in gear, each a small rule of its own (a table
-  in `economy.md`). A card drops 1 in 20,000 kills of its kind, 1 in 200 from a CHAMPION and one roll in 100 from
+- **Monster cards**: one per kind (42, and the 3 night kinds) and one per boss, socketed in gear, each a small
+  rule of its own (a table in `economy.md`). A card drops 1 in 20,000 kills of its kind, 1 in 200 from a CHAMPION and one roll in 100 from
   its boss: about one card in a hundred outings, as Curtis asked.
 - **Runes**: six kinds, one per stat, grades I to III (2, 4 and 7 points); a socket holds a card or a rune; three
   of a kind and grade fuse into the next. Dropped by ELITES 1 in 30 (grade I) and bosses (grade II).

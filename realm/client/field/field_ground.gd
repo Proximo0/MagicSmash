@@ -20,6 +20,10 @@ var _cells: ImageTexture = null
 var _cells2: ImageTexture = null
 ## The terrain's side in cells.
 const CELLS_W: int = 512
+## The stains the dead leave (FieldSplats): its texture, or null for none, and the square of the field it holds.
+var _splats: Texture2D = null
+var _splat_centre: Vector2 = Vector2.ZERO
+var _splat_span: float = 4096.0
 
 
 func _init() -> void:
@@ -57,6 +61,33 @@ func _apply_cells() -> void:
 	m.set_shader_parameter("cells2", _cells2)
 
 
+## The stains' texture (null: none drawn) and the square of the field it holds: `centre` its middle, `span` its side
+## in field px. Called every frame; only what changed is sent to the shader.
+func set_splats(tex: Texture2D, centre: Vector2, span: float) -> void:
+	var changed: bool = tex != _splats or span != _splat_span
+	if not changed and centre == _splat_centre:
+		return
+	_splats = tex
+	_splat_centre = centre
+	_splat_span = span
+	if material == null:
+		return
+	if changed:
+		_apply_splats()
+	else:
+		(material as ShaderMaterial).set_shader_parameter("splat_centre", centre)
+
+
+func _apply_splats() -> void:
+	if material == null:
+		return
+	var m := material as ShaderMaterial
+	m.set_shader_parameter("has_splats", _splats != null)
+	m.set_shader_parameter("splats", _splats)
+	m.set_shader_parameter("splat_centre", _splat_centre)
+	m.set_shader_parameter("splat_span", _splat_span)
+
+
 func _set_tiles(tag: String, id: int, side: float) -> void:
 	if id == field:
 		return
@@ -82,6 +113,7 @@ func _set_tiles(tag: String, id: int, side: float) -> void:
 			m.set_shader_parameter(String(key).replace("tile_", "mean_"), Vector3(mean.r, mean.g, mean.b))
 	material = m
 	_apply_cells()
+	_apply_splats()
 	color = Color.WHITE
 	size = Vector2(side, side)
 	field = id

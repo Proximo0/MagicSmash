@@ -20,7 +20,10 @@ const FIELD_NAMES: [&str; 6] = ["Fool's Road", "Hanged Wood", "Moon Marsh", "Her
 
 #[test]
 fn every_monster_row_matches_the_contract() {
-    let rows = table(&contract(), "| Field | Kind | Behaviour");
+    // The 42 kinds of the six fields, then the night kinds from their own table (the same seven columns first).
+    let mut rows = table(&contract(), "| Field | Kind | Behaviour");
+    assert_eq!(rows.len(), NIGHT_FIRST as usize);
+    rows.extend(table(&contract(), "| Field | Night kind | Behaviour"));
     assert_eq!(rows.len(), KINDS.len());
     let words = [
         ("walker", WALKER),
@@ -60,6 +63,16 @@ fn every_monster_row_matches_the_contract() {
         };
         assert_eq!(k.clutch, clutch, "{}", k.name);
         assert_eq!(k.hits, if r[2].contains("twice as often") { 2 } else { 1 }, "{}", k.name);
+        // Its spell: "casts acid", or "elites cast bolt" when only its elites, champions and rares do.
+        let mut cast = (CAST_NONE, false);
+        for part in r[2].split(',').map(str::trim) {
+            for (lead, elites) in [("casts ", false), ("elites cast ", true)] {
+                if let Some(name) = part.strip_prefix(lead) {
+                    cast = (SPELLS.iter().position(|s| s.name == name).unwrap_or_else(|| panic!("{}: no spell {name}", k.name)) as u8, elites);
+                }
+            }
+        }
+        assert_eq!((k.cast, k.cast_elites), cast, "{}: {}", k.name, r[2]);
         if let Some(into) = r[2].split("splitter into ").nth(1) {
             let child = KINDS[k.split as usize].name;
             // Plurals in the contract: men, legionaries.
@@ -68,12 +81,43 @@ fn every_monster_row_matches_the_contract() {
             assert_eq!(k.split, NO_KIND, "{}", k.name);
         }
     }
-    // Each field's kinds are a contiguous run.
+    // Each field's kinds are a contiguous run (the night kinds come after them all and are in no run).
     for (f, row) in FIELDS.iter().enumerate() {
         let run = &KINDS[row.first_kind as usize..(row.first_kind + row.kind_count) as usize];
         assert!(run.iter().all(|k| k.field == f as u8));
-        assert_eq!(KINDS.iter().filter(|k| k.field == f as u8).count(), row.kind_count as usize);
+        assert_eq!(KINDS[..NIGHT_FIRST as usize].iter().filter(|k| k.field == f as u8).count(), row.kind_count as usize);
+        assert!(row.first_kind + row.kind_count <= NIGHT_FIRST);
     }
+}
+
+#[test]
+fn every_spell_row_matches_the_contract() {
+    let rows = table(&contract(), "| Spell | Cast every");
+    assert_eq!(rows.len(), SPELLS.len() - 1);
+    let num = |cell: &str| -> Vec<u32> { cell.split(|c: char| !c.is_ascii_digit()).filter(|w| !w.is_empty()).map(|w| w.parse().unwrap()).collect() };
+    for (r, s) in rows.iter().zip(SPELLS.iter().skip(1)) {
+        assert_eq!(r[0], s.name);
+        assert_eq!(num(&r[1]), vec![s.every / TICK_HZ], "{}: every", s.name);
+        let reach = if s.min_px > 0 { vec![s.min_px as u32, s.near_px as u32] } else { vec![s.near_px as u32] };
+        assert_eq!(num(&r[2]), reach, "{}: reach", s.name);
+        assert_eq!(num(&r[3]), vec![s.warn as u32], "{}: warning", s.name);
+        assert_eq!(num(&r[4]), vec![s.px as u32], "{}: radius", s.name);
+        assert_eq!(num(&r[5]), vec![s.dmg_pct], "{}: damage", s.name);
+    }
+    // The numbers the contract gives in words.
+    let doc = contract();
+    for words in [
+        format!("lies {} s as a pool that bites every {} ticks for {}% of the splash", ACID_POOL_TICKS as u32 / TICK_HZ, ACID_BITE_EVERY, ACID_POOL_PCT),
+        format!("({BOLT_SPEED_PX_S} px/s, {BOLT_REACH_PX} px far;"),
+        format!("more than {AIM_SLIP_PX} px off its spot"),
+        format!("within {CAST_GAP} ticks of the last one cast at her"),
+        format!("Nothing below level {CAST_LEVEL_MIN} casts"),
+    ] {
+        // The contract wraps its lines: compare with its line breaks and indents folded to single spaces.
+        let flat: String = doc.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(flat.contains(&words), "the contract does not say: {words}");
+    }
+    assert_eq!(SPELL_POOL, 2_048);
 }
 
 #[test]

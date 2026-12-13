@@ -8,7 +8,7 @@ extends Node2D
 ## a slow tick never stalls a frame. The field's pieces are in field/: FieldArt (pictures by file name, with
 ## stand-ins), FieldHud, FieldFx (skills and effects), FieldWorld, FieldSound.
 ## godot --path realm/client -- [--server=127.0.0.1:7777] [--class=0..4] [--race=0..3] [--zoom=N] [--bot]
-##   [--window=1440x810] [--shots=DIR --secs=N [--zooms=1,2,4]] [--debug=0|1] [--mute] [--air=0] [--mini=0] [--fake=tide,boss,rite,camp,gather,enter,fall,grave,menu,map,gate,bounty,levelup]
+##   [--window=1440x810] [--shots=DIR --secs=N [--zooms=1,2,4]] [--debug=0|1] [--mute] [--air=0] [--mini=0] [--fake=tide,boss,rite,camp,gather,enter,fall,grave,menu,map,gate,bounty,levelup,splats,casts,arms,night]
 ##   [--bars=1|0|all] (monster health bars: the hurt and the ranked near her, none, or every drawn monster (bench))
 ## A scripted run (--shots) plays as the bot, records each zoom (--zooms, by default 1, 2, 4 and --zoom) for
 ## --secs seconds, saves DIR/zoom<N>.png and DIR/stats.json, prints one CLIENT_FRAMES line and quits (exit 1
@@ -125,6 +125,10 @@ var _camera: Camera2D = Camera2D.new()
 ## times SHAKE_PX (field px) times ShellSettings.shake, on screen only (the simulation never shakes).
 var _trauma: float = 0.0
 var _soil: FieldGround = FieldGround.new()
+## The stains the dead leave on the ground (--splats=0 and the settings' STAINS switch turn them off).
+var _splats: FieldSplats = FieldSplats.new()
+var _splats_flag: bool = true
+var _fake_splats: int = 0
 var _ground: RealmLayer = RealmLayer.new()
 var _sites: FieldWorld = FieldWorld.new()
 ## The figures' 1-texel edge (`--outline=0` turns it off).
@@ -188,6 +192,8 @@ var _was_boss: bool = false
 ## The named rares she has seen while they are up (by name), and how near one must come to be "seen" (px).
 var _rares_seen: Dictionary = {}
 const RARE_SPOT_PX: float = 520.0
+## --fake=splats stamps this many deaths round her.
+const FAKE_SPLATS: int = 240
 var _boss_low: bool = false
 var _told_portal: bool = false
 var _hero_key: int = -1
@@ -219,6 +225,7 @@ func _ready() -> void:
 		get_window().size = _window
 	RenderingServer.set_default_clear_color(BG)
 	_t0_us = Time.get_ticks_usec()
+	add_child(_splats)
 	add_child(_world)
 	_world.add_child(_soil)
 	_ground.is_ground = true
@@ -267,7 +274,7 @@ func _ready() -> void:
 ## The bare client's flags. Embedded, the command line is the shell's (shell_test.gd runs with --shots for its own
 ## screenshots): only the view flags count, or --shots would make the shell's field the scripted bot, wandering
 ## south through the gate (24 Nov, a busy station: the outing ended by the gate while the test idled).
-const EMBEDDED_FLAGS: PackedStringArray = ["zoom", "debug", "mute", "bars", "air", "mini"]
+const EMBEDDED_FLAGS: PackedStringArray = ["zoom", "debug", "mute", "bars", "air", "mini", "splats"]
 
 
 func _parse_args() -> void:
@@ -316,6 +323,8 @@ func _parse_args() -> void:
 				_air.visible = _air_flag
 			"mini":
 				_mini_on = v != "0"
+			"splats":
+				_splats_flag = v != "0"
 			"fake":
 				_fake = v.split(",")
 			"map":
@@ -629,23 +638,36 @@ func _on_frame() -> void:
 	if th != _soil.cells_hash:
 		_soil.set_cells(link.terrain_textures(), th)
 	var mons: PackedFloat32Array = link.monster_buffer()
+	if _fake.has("night") and _hero_ready:
+		# Screenshots: the night kinds by her, walking in place (a pair of werewolves, three ghosts, a vampire).
+		mons.append_array(FieldArt.night_card(_hero_at(_now())))
 	# The bars: the barred monsters near her (the game), or every drawn monster (--bars=all, the bench's worst case).
 	var barred: PackedFloat32Array = mons.duplicate() if _bars == "all" else link.bar_buffer()
 	_monsters.fill(mons)
 	_monsters.fill_bars(barred)
 	_players.fill(link.player_buffer())
 	var rows: PackedFloat32Array = link.fx_rows()
+	if _fake.has("casts") and _hero_ready:
+		# Screenshots: every monster attack round her at once.
+		rows.append_array(FieldCasts.card(_hero_at(_now())))
+	if _fake.has("arms") and _hero_ready:
+		# And every hero attack, each beginning again in its turn.
+		rows.append_array(FieldArms.card(_hero_at(_now()), int(_world_info.get("tick", 0))))
 	var ev: PackedInt32Array = link.event_rows()
 	_fx_under.ingest(rows)
 	_fx_over.my_id = link.hero_id()
 	_fx_over.field = int(_world_info.get("field", 0))
 	_fx_over.ingest(rows)
 	_fx_over.events(ev)
+	_splats.kills(ev)
 	if ShellSettings.numbers:
 		_fx_over.damage(link.damage_rows())
 	_shake_from(ev)
 	_sound.from_events(ev, link.hero_id())
 	_sound.from_rows(rows, int(_world_info.get("tick", 0)))
+	_sound.from_night(link.night_seen())
+	if not _fake.has("casts"):
+		_splats.spells(rows, int(_world_info.get("tick", 0)))
 	_world_sounds()
 	_mark_events(ev)
 	if not _info.is_empty():
@@ -969,6 +991,7 @@ func _place(hero: Vector2) -> void:
 	_ground.view = view
 	_ground.px_scale = s
 	_soil.set_scale_px(s)
+	_place_splats(hero)
 	_ground.queue_redraw()
 	_props.view = view
 	_props.field = int(_world_info.get("field", 0))
@@ -1026,6 +1049,28 @@ func _place(hero: Vector2) -> void:
 	_hero.queue_redraw()
 
 
+## The stains' square follows the camera and the ground reads its texture; off, the ground shows none and the old
+## ones are gone when it comes back on.
+func _place_splats(hero: Vector2) -> void:
+	var on: bool = _splats_flag and ShellSettings.stains
+	if on != _splats.enabled:
+		_splats.enabled = on
+		_splats.wipe_all()
+	if not _hero_ready:
+		return
+	_splats.follow(_camera.position)
+	_soil.set_splats(_splats.get_texture() if on else null, _splats.centre, FieldSplats.SPAN_PX)
+	if on and _fake.has("splats") and _fake_splats < FAKE_SPLATS:
+		# Screenshots: a fight's worth of deaths round her, a few a frame, with an elite and a champion among them.
+		for k in 6:
+			_fake_splats += 1
+			var h: int = hash(_fake_splats)
+			var far: float = 30.0 + 250.0 * sqrt(float(h & 1023) / 1023.0)
+			var a: float = float((h >> 10) & 1023) / 1023.0 * TAU
+			var flags: int = FieldSplats.CHAMPION if _fake_splats == 40 else (FieldSplats.ELITE if _fake_splats % 37 == 0 else 0)
+			_splats.kill(hero + Vector2(cos(a), sin(a) * 0.6) * far, (h >> 20) % maxi(RealmLink.kind_count(), 1), flags)
+
+
 func _debug_lines() -> String:
 	var c: Dictionary = link.counters()
 	var l: Array[String] = []
@@ -1039,7 +1084,7 @@ func _debug_lines() -> String:
 	l.append("HASH CHECKS OK %d  FAILED %d" % [int(c.get("hash_checks_passed", 0)), int(c.get("hash_checks_failed", 0))])
 	l.append("SIM (WORKER) %.2f MS/TICK  BUILD %.2f" % [float(c.get("sim_ms_per_tick", 0.0)), float(c.get("frame_build_ms", 0.0))])
 	l.append("TAKE %.2f  READ %.2f  SCRIPT %.2f MS" % [_poll_ms, _read_ms, _script_ms])
-	l.append("FPS %d  ZOOM %d" % [roundi(_fps), _zoom])
+	l.append("FPS %d  ZOOM %d  STAINS %d" % [roundi(_fps), _zoom, _splats.stamped])
 	return "\n".join(l)
 
 

@@ -9,6 +9,7 @@ mod act;
 mod attack;
 mod boss;
 mod camp;
+mod cast;
 mod chest;
 pub mod bots;
 mod combat;
@@ -22,6 +23,7 @@ mod grave;
 mod hero;
 mod mods;
 mod monster;
+mod night;
 pub mod pvp;
 #[cfg(test)]
 mod probe;
@@ -47,6 +49,7 @@ pub use act::walk_step;
 pub use attack::Hit;
 pub use boss::{Boss, Cast, Mire};
 pub use camp::Camp;
+pub use cast::{S_AIM, S_BLAST, S_BOLT, S_GLOB, S_POOL, S_RUNE, S_SPARK, Spell};
 pub use chest::Chest;
 pub use gather::Node;
 pub use grave::Grave;
@@ -186,6 +189,7 @@ pub struct Field {
     pub(crate) zones: Vec<Zone>,
     pub(crate) drops: Vec<Drop>,
     pub(crate) shots: Vec<Shot>,
+    pub(crate) spells: Vec<Spell>,
     /// A tide is running (rules 8; JUDGEMENT reads it).
     pub(crate) tide: bool,
     /// The clock, the tide's altars, the boss and the vault run: state.
@@ -262,6 +266,7 @@ impl Field {
             zones: Vec::new(),
             drops: Vec::new(),
             shots: Vec::new(),
+            spells: Vec::new(),
             tide: false,
             realm: tide::Realm::new(),
             pvp: pvp::Pvp::default(),
@@ -485,6 +490,7 @@ impl Field {
         self.build_hero_grid();
         mark(Phase::Grid);
         self.phase_move();
+        self.spells_hold();
         mark(Phase::Move);
         self.phase_fight();
         self.chests_step();
@@ -498,6 +504,7 @@ impl Field {
         mark(Phase::Fight);
         if self.births {
             self.phase_spawn();
+            self.phase_night();
         }
         self.events.sort_by_key(|e| e.rank());
         mark(Phase::Spawn);

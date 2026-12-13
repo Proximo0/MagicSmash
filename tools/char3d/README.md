@@ -25,6 +25,25 @@ body centre, bottom edge 1 px under the feet, no resampling) and writes `<key>_w
 `enemy_<name>_<action>.png` (walk = any `walking_*`, death = any `death_*`, attack = the remaining action). Keys in
 `art/locked.txt` are skipped. Godot makes the `.import` files the first time the editor opens the folder.
 
+## Monsters (monsters.txt)
+
+`build_monsters.sh <human body glb> <KayKit Characters/gltf dir> <out dir> <name> [name ...]` renders the named rows
+of `monsters.txt` (name, KayKit pack, actions, env) at the heroes' size and shrinks them (`post.py`, flipped to face
+right), then `python3 tools/char3d/import_sprites.py monsters <out dir>/strips realm/client/art`. `PY=<python>`
+names the interpreter that has bpy. About a minute a monster on two cloud CPU cores.
+- An action `Walking_R=Running_A:8` renders the pack's clip `Running_A` and writes it out as `Walking_R` (the importer
+  takes any `walking_*` as the walk and any `death_*` as the death), so a kit can run, or float on an idle.
+- env `DISSOLVE=<action>`: `dissolve.py` rewrites that strip so each frame loses more of its pixels in small clumps
+  and drifts up, the last frame empty (a ghost has no body to fall).
+- The night kinds (13 Dec 2026) are kits of `build_hero.py` with the parts of `night_extras.py` (exec'd inside it as
+  `boss_extras.py` is): `werewolf` (fur skin, `wolfhead`, `mane`, `wolftail`, `tufts`, `claws`; runs on `Running_A`),
+  `vampire` (pale skin, `hair`, `vampface`, a high `collar` and a `cloak` lined red, `claws`), `ghost` (`ghosthood`,
+  `shroud`, `sleeves`, `ghosttail`, no legs, its cloth a little lit from within (`glow`); floats on `Unarmed_Idle`
+  and dissolves). The importer's `HOVER` lifts the ghost off the ground and `VEIL` has the client draw it seen
+  through and flickering (`figures.gdshader` `veils`).
+- The human body is `work/<id>/art/<machine>-human.glb` on the `station-results` branch; the pack is the KayKit
+  Adventurers `Characters/gltf` folder (CC0).
+
 ## Field and act bosses (bosses.txt)
 
 `build_bosses.sh <human body glb> <KayKit adventurers gltf dir> <out dir> [name ...]` renders every line of `bosses.txt`

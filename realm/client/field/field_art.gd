@@ -5,6 +5,7 @@ extends RefCounted
 ##   hero_<race>_<class>.png   a hero: race human elf dwarf orc, class novice knight mage archer priest paladin
 ##   <name>_walk.png       four frames side by side for that picture (a strip: 2 texture px per world px)
 ##   <name>_walk.json      optional, next to the strip: {"frames": 8, "fps": 16, "scale": 0.25, "hover": 10}; defaults 4, 8, 0.5, 0 (hover: px a floating kind is drawn above its spot)
+##                         and "veil": 0.62 for a kind that is seen through and flickers (a ghost; 1 is solid)
 ##   <name>_atk.png, <name>_hit.png, <name>_die.png: optional, same scale as the walk strip; the entry gets `atk`,
 ##   `hit`, `die` textures when they exist (FieldAnim plays them, else draws code fallbacks). Their frame counts
 ##   default to 3, 1, 3 and come from the walk sidecar's "atk_frames", "hit_frames", "die_frames" (the entry's
@@ -95,6 +96,8 @@ static func entry_for(key: String, dir: String = "res://art") -> Dictionary:
 		if d is Dictionary:
 			side = d
 	e["hover"] = maxf(float(side.get("hover", 0.0)), 0.0)
+	# How solid it is drawn (1, or less for a kind seen through: a ghost; RealmBatch `veils`).
+	e["veil"] = clampf(float(side.get("veil", 1.0)), 0.05, 1.0)
 	for suffix in ["atk", "hit", "die"]:
 		if _exists(key + "_" + suffix, dir):
 			var t: Texture2D = _load(key + "_" + suffix, dir)
@@ -132,7 +135,7 @@ static func boss_entries(kinds: Array[Dictionary]) -> Array[Dictionary]:
 	return out
 
 
-## The 42 monster kinds in the core's order.
+## The 45 monster kinds in the core's order (the six fields' 42, then the night kinds).
 static func monster_entries() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for i in RealmLink.kind_count():
@@ -228,3 +231,20 @@ static func _blob(img: Image, cx: int, cy: int, r: int, c: Color) -> void:
 		for x in range(cx - r, cx + r + 1):
 			if x >= 0 and y >= 0 and x < img.get_width() and y < img.get_height() and (x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r:
 				img.set_pixel(x, y, c)
+
+
+## The night kinds as figures round `mid` (RealmBatch.figure rows, deepest first): a pair of werewolves on her left,
+## three ghosts on her right, a vampire above, each walking in place, for `--fake=night` screenshots.
+const NIGHT_CARD: Array = [
+	["vampire", Vector2(-8, -64), true, 5], ["ghost", Vector2(66, -34), true, 3], ["werewolf", Vector2(-92, -18), false, 7],
+	["ghost", Vector2(104, -6), true, 11], ["werewolf", Vector2(-64, 12), false, 2], ["ghost", Vector2(72, 22), true, 19],
+]
+
+
+static func night_card(mid: Vector2) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	for row: Array in NIGHT_CARD:
+		for k in RealmLink.kind_count():
+			if String(RealmLink.kind_info(k).get("name", "")) == String(row[0]):
+				out.append_array(RealmBatch.figure(mid + (row[1] as Vector2), k, bool(row[2]), int(row[3])))
+	return out

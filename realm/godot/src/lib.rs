@@ -242,6 +242,13 @@ impl RealmLink {
         PackedFloat32Array::from(self.frame.monster_buf.as_slice())
     }
 
+    /// How many of each night kind (the werewolf, the ghost, the vampire: the core's `KINDS[NIGHT_FIRST..]`, in
+    /// that order) this frame draws alive. The client sounds a pack as it comes into view.
+    #[func]
+    fn night_seen(&self) -> PackedInt32Array {
+        PackedInt32Array::from(draw::night_seen(&self.frame.monster_buf).as_slice())
+    }
+
     /// The monsters whose health bars are drawn: hurt, or an elite, a champion or a boss, within
     /// `draw::BAR_RADIUS_PX` of the view's centre; the same 16 floats a figure as `monster_buffer`.
     #[func]
@@ -417,13 +424,13 @@ impl RealmLink {
         FIELD_PX
     }
 
-    /// Monster kinds the core has (42).
     /// The core's two-byte input word `send_input` sends for these arguments (for the client's checks).
     #[func]
     fn input_word(direction: i32, buttons: i32, pick: i32) -> i32 {
         i32::from(core_input(direction, buttons, pick))
     }
 
+    /// Monster kinds the core has (45: the six fields' 42, then the three night kinds).
     #[func]
     fn kind_count() -> i32 {
         KINDS.len() as i32
@@ -439,6 +446,25 @@ impl RealmLink {
             d.set("beh", i32::from(k.beh));
             d.set("health", k.health as i32);
             d.set("speed", k.speed as i32);
+            d.set("cast", i32::from(k.cast));
+            d.set("cast_elites", k.cast_elites);
+        }
+        d
+    }
+
+    /// A spell row's numbers (1 acid, 2 bolt, 3 rune): `name`, `px` (the strike's radius), `warn` (ticks of
+    /// warning), `near_px`, and the shared `pool_ticks`, `reach_px` (a bolt's) and `bolt_px_s`.
+    #[func]
+    fn spell_info(spell: i32) -> VarDictionary {
+        let mut d = VarDictionary::new();
+        if let Some(r) = realm_core::tables::SPELLS.get(spell.max(0) as usize) {
+            d.set("name", &(GString::from(r.name)).to_variant());
+            d.set("px", r.px);
+            d.set("warn", i32::from(r.warn));
+            d.set("near_px", r.near_px);
+            d.set("pool_ticks", i32::from(realm_core::tables::ACID_POOL_TICKS));
+            d.set("reach_px", realm_core::tables::BOLT_REACH_PX);
+            d.set("bolt_px_s", realm_core::tables::BOLT_SPEED_PX_S);
         }
         d
     }

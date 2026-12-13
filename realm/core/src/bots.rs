@@ -19,7 +19,7 @@ use crate::util::{at_angle, d2, grid_box, isqrt, rng_next};
 use crate::{CELL_SHIFT, CELLS_W, FIELD, Field, PCELL_SHIFT, PCELLS_W, SUB};
 
 mod delve;
-mod nav;
+pub mod nav;
 
 /// How a class fights.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
