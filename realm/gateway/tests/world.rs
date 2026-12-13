@@ -789,8 +789,13 @@ fn a_hero_who_flees_leaves_all_she_carries_at_a_gravestone_and_takes_it_back_by_
     assert!(embers > 0, "embers paid into her bag");
     assert!(w.play(STALL_SECS, |_| north, |me| me.is_some_and(|p| px_apart((p.x, p.y), spawn) >= 200)), "she walks north from {spawn:?}: {:?}", w.at());
     // Standing still (the host may still run a step she sent that her client has not seen yet).
-    let mut last = (0, 0);
-    assert!(w.play(STALL_SECS, |_| 0, |me| me.is_some_and(|p| std::mem::replace(&mut last, (p.x, p.y)) == (p.x, p.y))));
+    // Still means unchanged over many snapshots in a row: one repeat can come while steps she sent are still queued
+    // on the host (CI saw the stone 24 px past the spot one repeat had reported).
+    let (mut last, mut same) = ((0, 0), 0);
+    assert!(w.play(STALL_SECS, |_| 0, |me| me.is_some_and(|p| {
+        same = if std::mem::replace(&mut last, (p.x, p.y)) == (p.x, p.y) { same + 1 } else { 0 };
+        same >= 20
+    })));
     let fled_at = w.at();
     let t_flee = realm_gateway::gateway::now_ms();
     let _ = w.sock.send(&w.c.bye());

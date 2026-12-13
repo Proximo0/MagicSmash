@@ -443,20 +443,29 @@ mod tests {
         // The world thread has stepped (and swept) before she falls: the sweep that ends her stone is a later one,
         // not the first (a sweep that only ever ran once passed here on a fast box and failed on a slow one).
         let t = yard("lost-in-town");
-        std::thread::sleep(Duration::from_millis(3 * crate::world::WORLD_STEP_MS));
-        assert!(t.gw.world.graves_swept.load(Ordering::Relaxed) > 0, "the world thread sweeps from its first step");
+        let wait = |ok: &dyn Fn() -> bool| {
+            let end = Instant::now() + Duration::from_secs(30);
+            while !ok() && Instant::now() < end {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            ok()
+        };
+        assert!(wait(&|| t.gw.world.graves_swept.load(Ordering::Relaxed) > 0), "the world thread sweeps from its first step");
         t.gw.apply(Flush { left: Some(Leave::Disconnect), ..t.fall(1, stone(1)) });
         let (tx, town) = channel();
         t.gw.world.sessions.lock().unwrap().insert(7, tx);
         t.gw.locs.lock().unwrap().insert(t.hero, Loc::Town { conn: 7 });
-        let end = Instant::now() + Duration::from_secs(30);
-        while t.store.grave(t.hero).unwrap().is_some() && Instant::now() < end {
-            std::thread::sleep(Duration::from_millis(20));
-        }
+        wait(&|| t.store.grave(t.hero).unwrap().is_none());
         assert!(t.store.grave(t.hero).unwrap().is_none(), "the world thread ends a stone that is due");
         assert!(t.ids(PlaceKind::Grave, t.hero).is_empty() && t.held(t.pit()).is_empty() && t.ids(PlaceKind::Bag, t.hero).is_empty());
         assert_eq!(t.store.graves_ended(StackKind::COIN).unwrap(), vec![(t.hero, 75)]);
-        let told = pushed(&town);
+        // The world thread tells her after the store has it: wait for its word.
+        let mut told = pushed(&town);
+        let end = Instant::now() + Duration::from_secs(30);
+        while news(&told, GRAVE_LOST).is_none() && Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(20));
+            told.extend(pushed(&town));
+        }
         assert!(matches!(news(&told, GRAVE_LOST), Some(WResp::Grave { left: 0, coin: 30, xp: 12, bag_coin: 75, items: 1, stacks: 1, .. })), "{told:?}");
         assert_eq!(t.gw.grave_outing(t.hero), realm_core::Grave::default(), "her next outing carries no stone");
         assert!(t.safe() && t.store.verify().unwrap().ok());
