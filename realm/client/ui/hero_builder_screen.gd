@@ -15,8 +15,14 @@ const ROWS: Array = [
 	[HeroLooks.FIRST, "CLOTH"], [HeroLooks.SECOND, "TRIM"]]
 const ROW_X: float = 452.0
 const ROW_W: float = 246.0
-const ROW_Y: float = 46.0
-const ROW_STEP: float = 23.0
+const ROW_Y: float = 62.0
+const ROW_STEP: float = 21.0
+## A colour's swatch in its row: right of the longest label.
+const SWATCH_X: float = 128.0
+## The race and class buttons: the first one's top, a button's height and the step to the next.
+const PICK_Y: float = 62.0
+const PICK_H: float = 30.0
+const PICK_STEP: float = 35.0
 
 var board: OuijaBoard = OuijaBoard.new()
 var race: int = 0
@@ -103,43 +109,44 @@ func roll() -> void:
 func paint() -> void:
 	UiKit.backdrop(self, time)
 	UiKit.title(self, Vector2(UiKit.W / 2.0, 14), "A NEW HERO", 26)
-	for r in 4:
-		var rr := Rect2(30, 64 + r * 44, 220, 38)
+	var races: int = FieldArt.RACES.size()
+	for r in races:
+		var rr := Rect2(30, PICK_Y + r * PICK_STEP, 220, PICK_H)
 		button("race:%d" % r, rr, GameNames.RACES[r], true, race == r, 16)
-	UiKit.paragraph(self, Vector2(30, 244), GameNames.RACE_NOTES[race], 220.0, 12, UiKit.BONE_DIM)
-	for c in 5:
-		var cr := Rect2(710, 64 + c * 44, 220, 38)
-		button("class:%d" % (c + 1), cr, GameNames.CLASSES[c + 1], true, cls == c + 1, 16)
+	UiKit.paragraph(self, Vector2(30, PICK_Y + races * PICK_STEP + 4), GameNames.RACE_NOTES[race], 220.0, 12, UiKit.BONE_DIM)
+	# Every class but the novice's (class 0: what a hero is before her first skill).
+	for c in range(1, FieldArt.CLASSES.size()):
+		var cr := Rect2(710, PICK_Y + (c - 1) * PICK_STEP, 220, PICK_H)
+		button("class:%d" % c, cr, GameNames.CLASSES[c], true, cls == c, 16)
 
 	# The hero, on a plinth of rings.
-	var c0 := Vector2(352, 124)
+	var c0 := Vector2(352, 128)
 	draw_arc(c0 + Vector2(0, 50), 70.0, 0.0, TAU, 48, Color(UiKit.GOLD_DIM, 0.7), 1.0)
 	draw_arc(c0 + Vector2(0, 50), 54.0, 0.0, TAU, 48, Color(UiKit.GOLD_DIM, 0.4), 1.0)
 	# Her feet on the plinth's middle line, whatever her class and race.
 	UiArt.draw_hero(self, cls, race, c0 + Vector2(0, -18), 136.0, look_value())
-	UiKit.text(self, Vector2(c0.x, 200), "%s %s" % [GameNames.RACES[race], GameNames.CLASSES[cls]], 16, UiKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-	button("roll", Rect2(c0.x - 52, 226, 104, 24), "RANDOM", true, false, 13)
+	UiKit.text(self, Vector2(c0.x, 204), "%s %s" % [GameNames.RACES[race], GameNames.CLASSES[cls]], 16, UiKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	button("roll", Rect2(c0.x - 52, 228, 104, 24), "RANDOM", true, false, 13)
 	# Her look, a row a choice.
 	for k in ROWS.size():
 		var which: int = int(ROWS[k][0])
 		var y: float = ROW_Y + k * ROW_STEP
 		var on: bool = applies(which)
-		button("look:%d:-1" % which, Rect2(ROW_X, y, 22, 20), "<", on, false, 13)
-		button("look:%d:1" % which, Rect2(ROW_X + ROW_W - 22, y, 22, 20), ">", on, false, 13)
+		button("look:%d:-1" % which, Rect2(ROW_X, y, 22, 19), "<", on, false, 13)
+		button("look:%d:1" % which, Rect2(ROW_X + ROW_W - 22, y, 22, 19), ">", on, false, 13)
 		var names: Array[String] = HeroLooks.names(which, race)
 		var v: int = look[which]
 		var value: String = names[v] if v < names.size() else str(v)
 		if not on:
 			value = "NONE" if which == HeroLooks.BARE_HEAD or which == HeroLooks.CLOAK_COLOUR else "HIDDEN"
-		var mid: float = ROW_X + ROW_W / 2.0
 		UiKit.text(self, Vector2(ROW_X + 30, y + 3), String(ROWS[k][1]), 12, UiKit.BONE_DIM if on else Color(UiKit.BONE_DIM, 0.5))
 		UiKit.text(self, Vector2(ROW_X + ROW_W - 30, y + 3), value, 12, UiKit.BONE if on else Color(UiKit.BONE_DIM, 0.5), HORIZONTAL_ALIGNMENT_RIGHT)
 		if on and which in [HeroLooks.HAIR_COLOUR, HeroLooks.SKIN, HeroLooks.CLOAK_COLOUR, HeroLooks.FIRST, HeroLooks.SECOND]:
 			# The colour itself, between the label and its name.
-			var sw := Rect2(mid - 4, y + 4, 12, 12)
+			var sw := Rect2(ROW_X + SWATCH_X, y + 4, 12, 12)
 			draw_rect(sw, HeroLooks.swatch(which, race, v))
 			draw_rect(sw, Color(0, 0, 0, 0.7), false, 1.0)
-	UiKit.text(self, Vector2(UiKit.W / 2.0, 268), "%s, %s. %s" % [GameNames.CLASS_WEAPONS[cls], GameNames.CLASS_ROLES[cls], GameNames.CLASS_NOTES[cls]], 12, UiKit.BONE_DIM, HORIZONTAL_ALIGNMENT_CENTER)
+	UiKit.text(self, Vector2(UiKit.W / 2.0, 272), "%s, %s. %s" % [GameNames.CLASS_WEAPONS[cls], GameNames.CLASS_ROLES[cls], GameNames.CLASS_NOTES[cls]], 12, UiKit.BONE_DIM, HORIZONTAL_ALIGNMENT_CENTER)
 	board.paint(self, Rect2(130, 296, 700, 215))
 	button("back", Rect2(20, UiKit.H - 52, 100, 34), "BACK")
 	var ok: bool = _name_ok() and not busy

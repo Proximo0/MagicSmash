@@ -14,7 +14,9 @@ const ZOOM: float = 2.0
 const SNAP_S: float = 0.1
 ## A hero's height for names and speech above her (world px): the field's walk strips at their own scale.
 const HERO_BOX: float = 40.0
-## A walker's picture stands with its bottom edge (her feet) this far under her spot, in art px: her spot is where
+## A name's top edge this far over the top of its walker's head (screen px).
+const NAME_UP: float = 22.0
+## A walker's picture stands with its bottom edge (her feet) this far under her spot, in world px: her spot is where
 ## her body meets the ground, not her toes. One number for every hero and strip, so she does not hop between them.
 const FOOT_DROP: float = 7.5
 ## World px per px of a station's picture: the heroes' walk-strip scale in the field, so every pixel in the town is
@@ -529,7 +531,12 @@ func _folk_labels() -> void:
 		var p: Vector2 = w2s(TownFolk.pose(i, _clock)[0])
 		if p.x < -60 or p.x > UiKit.W + 60 or p.y < -60 or p.y > UiKit.H + 100:
 			continue
-		_name(p + Vector2(0, -HERO_BOX * ZOOM * 0.95 - 14), TownFolk.name_of(i), 11, UiKit.BONE_DIM, 0.4)
+		_name(Vector2(p.x, _head_y(p, FieldArt.hero_entry(TownFolk.class_of(i), TownFolk.race_of(i), TownFolk.look_of(i))) - NAME_UP), TownFolk.name_of(i), 11, UiKit.BONE_DIM, 0.4)
+
+
+## The screen y of the top of a walker's head, standing at screen point `p`, from her pictures (`e`, HeroLooks.entry).
+func _head_y(p: Vector2, e: Dictionary) -> float:
+	return p.y + (FOOT_DROP - float(e.get("tall", HERO_BOX))) * ZOOM
 
 
 ## A name over a walker's head. In the village it stands on a dark plate, and the plate is darker where a fire's
@@ -554,17 +561,19 @@ func _hero_labels() -> void:
 			continue
 		var mine: bool = id == me
 		var label: String = "%s  %d" % [String(m["name"]), int(m["level"])]
-		_name(p + Vector2(0, -HERO_BOX * ZOOM * 0.95 - 16), label, 12, UiKit.GOLD if mine else UiKit.BONE, 0.55)
+		# Her name sits just over her own head (a dwarf's lower than an orc's), what she says or does over that.
+		var top: float = _head_y(p, FieldArt.hero_entry(int(m["class"]), int(m["race"]), int(m["look"]))) - NAME_UP
+		_name(Vector2(p.x, top), label, 12, UiKit.GOLD if mine else UiKit.BONE, 0.55)
 		var emote: String = emote_of(id)
 		if not emote.is_empty():
 			var es: String = "* %s *" % String(TownEmotes.EMOTES[emote][0])
 			var ew: float = UiKit.text_width(es, 12) + 14.0
-			_name(Vector2(p.x, p.y - HERO_BOX * ZOOM - 48), es, 12, UiKit.GOLD, 0.55)
-			draw_line(Vector2(p.x - ew / 2.0, p.y - HERO_BOX * ZOOM - 30), Vector2(p.x + ew / 2.0, p.y - HERO_BOX * ZOOM - 30), Color(UiKit.GOLD_DIM, 0.5), 1.0)
+			_name(Vector2(p.x, top - 22.0), es, 12, UiKit.GOLD, 0.55)
+			draw_line(Vector2(p.x - ew / 2.0, top - 4.0), Vector2(p.x + ew / 2.0, top - 4.0), Color(UiKit.GOLD_DIM, 0.5), 1.0)
 		elif float(m["say_until"]) > _clock:
 			var s: String = String(m["say"])
 			var w: float = minf(UiKit.text_width(s, 12), 260.0) + 14.0
-			var br := Rect2(p.x - w / 2.0, p.y - HERO_BOX * ZOOM - 52, w, 20)
+			var br := Rect2(p.x - w / 2.0, top - 26.0, w, 20)
 			UiKit.frame(self, br, UiKit.GOLD_DIM, Color(0.05, 0.04, 0.05, 0.92))
 			UiKit.text(self, br.position + Vector2(7, 3), s.left(40), 12, UiKit.BONE)
 

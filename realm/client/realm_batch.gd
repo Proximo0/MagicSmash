@@ -213,7 +213,7 @@ func _init(parent: Node, entries: Array[Dictionary], z: int, bob_stills: bool = 
 	material.set_shader_parameter("info", info)
 	material.set_shader_parameter("veils", veils_of(entries))
 	var tex := ImageTexture.create_from_image(img)
-	# Every batch has the blob layer now: contact shadows under grounded figures, rank rings under elites and champions.
+	# Every batch has the blob layer now: contact shadows under grounded figures, full ones under the floating.
 	var floats: bool = true
 	if floats:
 		# The same MultiMesh buffers drawn again one layer lower by a shader that squashes the quad to a blob at the feet.

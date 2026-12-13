@@ -7,7 +7,7 @@ Entry: `realm/client/main.gd` (`main.tscn`). Check: `realm/check_client.sh` runs
 ## How a player goes through it
 
 title (ENTER) -> login (a name spelled on a ouija board) -> hero list (tarot cards; a card back makes a new hero)
--> hero builder (race, class, skin, mark, name on the board) -> hero list -> ENTER TOWN -> the town (walk, talk,
+-> hero builder (race, class, her look, name on the board) -> hero list -> ENTER TOWN -> the town (walk, talk,
 stations) -> a field gate -> the field client -> out of the gate (south) -> the town again with her outing shown.
 No screen needs a help text: every button says what it does, the town names a station when you stand at it
 ("[F] THE BANK") and shows what it is for.
@@ -52,7 +52,8 @@ untouched (`Main` decides).
 - **Pictures** (`UiArt`): every picture is loaded by file name from `realm/client/art/` and has a flat stand-in drawn
   in code: `ui_card_<class>.png`, `ui_town_board.png` and `ui_town_brazier.png` (the street's board, a fire to sit at),
   `ui_item_<slot>.png`, `ui_stack_<coin|embers|potion|rune|page|card|key|material>.png`. Heroes in town and on the
-  cards use the field's hero pictures (`FieldArt.hero_entry`) tinted by her look. Stand-ins: a rune on a plate, its
+  cards use the field's hero pictures composed in her look (`FieldArt.hero_entry(class, race, look)`, `HeroLooks`;
+  `client.md`, "Heroes in their looks"). Stand-ins: a rune on a plate, its
   colour from the name (items: by rarity). Lesson kept in `UiArt.hero_picture`: a texture loaded and dropped inside
   one frame draws white, so the shell holds the entries. The first town's pictures are `ui_village_<id>.png` with a
   `.json` beside each (size, the pixel of its ground point, its lights): see **The first town** below.
@@ -154,8 +155,14 @@ untouched (`Main` decides).
   buttons while the pointer or the keys are on them and ask twice (`asks_twice`, `cost_of`; the button says PRESS
   AGAIN, and moving off it or pressing anything else takes the question back).
 - **Portraits** (`UiArt.draw_hero`, `hero_rect`, `hero_span`): every hero is drawn at one scale (the box over the
-  longest side of any hero's figure), centred across her box, her feet on its bottom edge; her mark (scar, sigil,
-  crown) sits on her head (`figure_head`).
+  longest side of any hero's figure), centred across her box, her feet on its bottom edge, in her look (a cloak or
+  a crest may reach past the box; there are no marks).
+- **The builder's look** (`HeroBuilderScreen`): nine rows between the hero and the classes, an arrow each way:
+  HAIR, HAIR COLOUR, SKIN, FACE, HEADGEAR (worn or off, for a class that has some), CLOAK, CLOAK COLOUR, CLOTH and
+  TRIM, each with its value's name and a swatch of its colour; a row that means nothing now is grey (hair under a
+  hood, a cloak's colour with no cloak). A choice she has not touched follows her race and class as she changes
+  those; RANDOM rolls a whole look. BEGIN sends the packed look (`RealmLooks.pack`); the gateway answers "that look
+  is not one a hero can wear" to anything outside the tables.
 - **F12 and F11** (`Shell._input`, in town and in the field): F12 saves the screen to `user://screenshots/hh_<date>_<time>.png`
   and says where (the field shows the file's name only); F11 toggles fullscreen and saves it.
 - **Credits and licences** (`CreditsPanel`, the title's bottom-right button): who made the game, Godot's licence and

@@ -469,3 +469,23 @@ built.
   and bolts (no bat form, no charm); the ghost does not pass through walls; the night kinds come at any hour, as
   the core keeps no day and night. The Fool's Road has none because the lone novice's gate stands at exactly 8 of
   10, and the Peaks and the Edge have none because nothing was drawn for them.
+
+## Looks (13 Dec 2026, Curtis: "no marks, you differentiate between classes/races of the same type with cosmetics")
+
+- **The look** (`core/src/looks.rs`): `Sheet.look` is one u32 with bit 31 set (`SET`): hair 3 bits (8, 0
+  shaven), hair colour 4 (12), skin 3 (6 a race), face 3 (7, 0 bare), bare head 1 (her class's headgear left
+  off), cloak 2 (4, 0 none), cloak colour 4 (16 dyes), first colour 4, second colour 4 (`Look::pack`,
+  `unpack`, `valid`). It changes nothing in a fight: no rule reads it, and it was already part of the sheet on
+  the wire and in the save, so `STATE_VERSION` did not move.
+- **A value without `SET`** (0, a hero made before looks, a bot's old palette number) is drawn as her race and
+  class's own look (`default_look`: `RACE_LOOKS` gives hair, hair colour and face, `CLASS_LOOKS` the two
+  colours and the cloak), which is the figure the sprites showed before. `shown(race, class, look)` is the look
+  every client draws.
+- **Server-side**: the gateway keeps a new hero's look only as `checked(race, class, look)` returns it (every
+  field inside its table; anything else is refused with "that look is not one a hero can wear"). The field host
+  never reads it. Bots are dressed by `varied(race, class, seed)` so a crowd of them is not 24 figures repeated.
+- **Store** (schema 9): `heroes.look` keeps the u32; the step from schema 8 sets every older value (a palette and
+  mark number under 2^31) to 0, the race and class's own look. `Cmd::CreateHero` takes any race under 8 and any
+  class under 16 (the gateway decides which exist).
+- **No marks**: the rings under elites, champions and your own hero are gone (`client.md`, "Heroes in their
+  looks"); nothing in the core changed for that, they were drawn from the tint.
