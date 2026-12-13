@@ -8,7 +8,8 @@ extends SceneTree
 ## (realm/check_client.sh runs it). Needs a display (xvfb-run).
 ## godot --path realm/client -s res://tests/looks_check.gd [-- --out=<folder for looks_check.png> --list]
 
-const CELL: Vector2i = Vector2i(200, 128)
+## Room for the tallest frame (an emote with a staff raised) and the widest (a fall): a figure never reaches into the next cell.
+const CELL: Vector2i = Vector2i(220, 160)
 const COLS: int = 12
 ## A colour may be one step off: the shader darkens a seam in floats, the composer in whole numbers.
 const NEAR: int = 2
