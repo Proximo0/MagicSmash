@@ -610,6 +610,7 @@ func _on_world(m: Dictionary) -> void:
 		return
 	if int(m.get("k", -1)) == WorldWire.K_SKILL:
 		var sline: String = GameNames.skill_line(int(m["skill"]), int(m["level"]))
+		Sfx.play("skill_up")
 		if in_field and field_client != null and field_client.has_method("warn"):
 			field_client.warn(sline)
 		elif t != null:

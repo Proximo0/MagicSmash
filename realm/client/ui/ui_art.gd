@@ -115,6 +115,10 @@ static func _icon(name: String, size: int, frame: Color, pips: int) -> Texture2D
 ## An icon for a stack kind: by kind where there is a picture (potion, field material, trophy, rune stat; a rune
 ## carries its grade as pips), else the group's, else the flat stand-in.
 static func stack_icon(kind: int, size: int = 32) -> Texture2D:
+	# What the life skills make wears its own picture (LifeNames says which).
+	var life: String = LifeNames.icon_name(kind)
+	if not life.is_empty() and has_file("stack_" + life):
+		return _icon("stack_" + life, size, Color(0, 0, 0, 0), 0)
 	var n: String = "coin"
 	var specific: String = ""
 	var pips: int = 0

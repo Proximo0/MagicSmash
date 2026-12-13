@@ -27,6 +27,7 @@ THINGS = [
     # the green
     ("board", 1930, 2092), ("well", 2166, 2100, {"solid": "foot", "foot": (40, 16)}),
     ("signpost", 2086, 2132, {"solid": "foot", "foot": (6, 4)}),
+    ("forge", 2272, 2116, {"solid": "foot", "foot": (64, 10)}),
     # the trades' row
     ("cottage_c", 1700, 2150), ("trade", 1795, ROW_3), ("merchants", 1938, ROW_3), ("smith", 2153, ROW_3),
     ("trainer", 2310, ROW_3), ("to_yard", 2434, ROW_3, {"solid": "foot", "foot": (88, 8)}),
@@ -41,16 +42,17 @@ THINGS = [
     ("cart", 2376, 2076, {"solid": "foot", "foot": (60, 12)}), ("woodpile", 1840, 2248, {"solid": "foot", "foot": (60, 8), "flip": True}),
     ("barrels", 2110, 2248, {"solid": "foot", "foot": (60, 8), "flip": True}), ("haystack", 2470, 2132, {"solid": "foot", "foot": (30, 12)}),
     # the jetty and the west bank
-    ("mooring", 1760, 2266, {"solid": "none"}), ("mooring", 1790, 2292, {"solid": "none"}), ("mooring", 1760, 2292, {"solid": "none"}),
-    ("boat", 1826, 2290, {"solid": "none"}),
+    ("mooring", 1760, 2266, {"solid": "none"}), ("mooring", 1790, 2292, {"solid": "none"}), ("jetty", 1761, 2295, {"solid": "none"}),
+    ("boat", 1826, 2290, {"solid": "none"}), ("heron", 1722, 2272, {"solid": "none"}),
     ("tree_willow", 1668, 2256, {"solid": "foot", "foot": (12, 6)}), ("reeds", 1706, 2262, {"solid": "none"}),
     ("reeds", 1900, 2262, {"solid": "none", "flip": True}), ("reeds", 2180, 2264, {"solid": "none"}),
     ("reeds", 2330, 2262, {"solid": "none", "flip": True}), ("reeds", 2452, 2264, {"solid": "none"}),
     # the far bank: the meadow, the fire by the water, the fold, the old tower
-    ("reeds", 1760, 2352, {"solid": "none"}), ("reeds", 1968, 2350, {"solid": "none", "flip": True}),
+    ("reeds", 1760, 2352, {"solid": "none"}), ("reeds", 1880, 2350, {"solid": "none", "flip": True}),
     ("reeds", 2120, 2352, {"solid": "none"}), ("reeds", 2290, 2350, {"solid": "none", "flip": True}),
-    ("rock", 1936, 2354, {"solid": "foot", "foot": (30, 8)}), ("rock_b", 2244, 2356, {"solid": "foot", "foot": (26, 8)}),
+    ("rock", 1982, 2356, {"solid": "foot", "foot": (30, 8)}), ("rock_b", 2244, 2356, {"solid": "foot", "foot": (26, 8)}),
     ("tree_willow", 1846, 2380, {"flip": True, "solid": "foot", "foot": (12, 6)}),
+    ("altar", 1922, 2376, {"solid": "foot", "foot": (22, 8)}),
     ("campfire", 1978, 2412, {"solid": "foot", "foot": (26, 10)}),
     ("log_seat", 1940, 2428, {"solid": "foot", "foot": (28, 5)}), ("log_seat", 2018, 2430, {"solid": "foot", "foot": (28, 5), "flip": True}),
     ("stump", 1990, 2446, {"solid": "foot", "foot": (10, 5)}),
@@ -114,6 +116,11 @@ STATIONS = [
     ("board", "THE WORLD BOARD", "Tides, bosses, the queue", (1930, 2102), 36),
     ("trial", "THE CLASS TRIAL", "The trial alone, for a job at 40", (2400, 2490), 44),
     ("gate", "THE FIELD GATES", "The six fields", (2048, 1828), 50),
+    # the life skills (docs/realm/life.md): the river's fish, the hall's fire, the bloomery, the old stone
+    ("jetty", "THE JETTY", "Fish the river", (1776, 2284), 24),
+    ("hearth", "THE HEARTH", "Cook what you caught", (2048, 2022), 38),
+    ("forge", "THE FURNACE", "Smelt ore into bars, forge bars into gear", (2272, 2128), 36),
+    ("altar", "THE BINDING STONE", "Bind essence of the dead into runes", (1922, 2388), 32),
     # the doors to the other places (HomeMap names them and says where each leads)
     ("to_tavern", "THE TAVERN", "drink, sit by the fire, talk", (1754, 1826), 42),
     ("to_market", "MARKET SQUARE", "the stalls of other heroes", (2193, 1826), 40),
@@ -135,6 +142,8 @@ LANES = [
     ("dirt", 9, [(1856, 2060), (1856, 2214)]), ("dirt", 12, [(1716, 2152), (1716, 2230)]),
     ("dirt", 12, [(2048, 2350), (2048, 2384), (2010, 2394), (1916, 2398), (1852, 2474), (1790, 2478)]),   # past the fire by the water to the cottage
     ("dirt", 17, [(1962, 2420), (1996, 2420)]),                       # trodden earth round that fire
+    ("dirt", 9, [(1922, 2398), (1922, 2386)]),                        # and before the binding stone
+    ("dirt", 10, [(2272, 2064), (2272, 2126)]),                       # from the high lane down to the furnace
     ("dirt", 10, [(2048, 2386), (2284, 2392), (2322, 2486), (2400, 2492)]),   # round the fold to the old tower
 ]
 # The river: its middle line and half width; it flows from the west round the village's corner and away east.

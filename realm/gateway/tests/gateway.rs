@@ -387,7 +387,7 @@ fn the_shells_calls_cards_merchants_and_the_dev_kit() {
 fn a_release_server_refuses_every_cheat_and_a_test_server_serves_them() {
     use realm_gateway::debug::wire::*;
     let cheat = |hero: i64, kind: u8, arg: u32| Req::Debug(DReq::Cheat { hero, kind, arg });
-    let kinds = [LEVELS, COIN, GEAR, PAGES, KIT, HEAL, GOD, SPAWN, TELEPORT, TIDE, BOTS, 200];
+    let kinds = [LEVELS, COIN, GEAR, PAGES, KIT, LIFE_KIT, LIFE_LEVELS, HEAL, GOD, SPAWN, TELEPORT, TIDE, BOTS, 200];
     // Dev login alone (a closed test with no grant) is not a test server for cheats, nor is the dev grant alone.
     for (name, dev_login, dev_grant) in [("cheat-login", true, false), ("cheat-grant", false, true), ("cheat-none", false, false)] {
         let w = world_with(name, Config { dev_login, dev_grant, secret: 77, ..Config::default() });
@@ -434,6 +434,18 @@ fn a_release_server_refuses_every_cheat_and_a_test_server_serves_them() {
     // Every page: the deck may hold all thirty cards.
     assert!(done(ann.call(cheat(h, PAGES, 0)).unwrap()).starts_with("18 pages"));
     assert_eq!(ann.call(Req::Cards { hero: h }).unwrap(), Resp::Cards((0..30).collect()));
+    // The life kit: what the jetty, the hearth, the furnace and the stone work on; and levels in their four skills.
+    done(ann.call(cheat(h, LIFE_KIT, 0)).unwrap());
+    let inv = ann.inventory(h).unwrap();
+    for (m, n) in realm_gateway::debug::LIFE_KIT_GOODS {
+        assert!(inv.stack(1, 1000 + m) >= n, "material {m}");
+    }
+    assert!(done(ann.call(cheat(h, LIFE_LEVELS, 10)).unwrap()).contains("10 levels"));
+    let p = w.store.hero(h).unwrap().unwrap().progress;
+    assert_eq!(p.life.map(realm_core::tables::gather_level), [11; 4]);
+    done(ann.call(cheat(h, LIFE_LEVELS, 500)).unwrap());
+    let p = w.store.hero(h).unwrap().unwrap().progress;
+    assert_eq!(p.life.map(realm_core::tables::gather_level), [99; 4], "the top is 99");
     // Field cheats are refused until they are built; a kind nobody knows is a bad request.
     assert_eq!(code_of(ann.call(cheat(h, HEAL, 0)).unwrap()), code::REFUSED);
     assert_eq!(code_of(ann.call(cheat(h, 200, 0)).unwrap()), code::BAD_REQUEST);

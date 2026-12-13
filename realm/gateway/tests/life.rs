@@ -123,8 +123,8 @@ fn cooking_smelting_and_binding_ask_their_level_take_their_goods_and_teach() {
     // Cooking: a level, raw fish in, cooked fish (a belt good) and XP out; some burn at the gate.
     w.give(h, mat(MAT_FISH), 40);
     w.give(h, mat(MAT_FISH + 1), 5);
-    assert_eq!(w.code(a, LReq::Cook { hero: h, fish: 1, count: 5 }), code::REFUSED, "RIVER PERCH asks COOKING 5");
-    assert_eq!(w.code(a, LReq::Cook { hero: h, fish: 99, count: 1 }), code::REFUSED);
+    assert_eq!(w.code(a, LReq::Cook { hero: h, fish: 1, count: 5 }), code::INVALID, "RIVER PERCH asks COOKING 5");
+    assert_eq!(w.code(a, LReq::Cook { hero: h, fish: 99, count: 1 }), code::INVALID);
     assert_eq!(w.code(a, LReq::Cook { hero: h, fish: 2, count: 1 }), code::INSUFFICIENT, "no DITCH CARP in her bag");
     let cooked = StackKind::potion(FOOD_BASE as u32);
     let (made, lost) = match w.ask(a, LReq::Cook { hero: h, fish: 0, count: 30 }) {
@@ -151,8 +151,8 @@ fn cooking_smelting_and_binding_ask_their_level_take_their_goods_and_teach() {
     w.give(h, mat(MAT_ORE), 11);
     w.give(h, mat(MAT_ORE + 1), 4);
     w.give(h, mat(0), 3);
-    assert_eq!(w.code(a, LReq::Smelt { hero: h, tier: 1, count: 1 }), code::REFUSED, "HANGMAN'S TIN asks SMITHING 10");
-    assert_eq!(w.code(a, LReq::Smelt { hero: h, tier: 6, count: 1 }), code::REFUSED);
+    assert_eq!(w.code(a, LReq::Smelt { hero: h, tier: 1, count: 1 }), code::INVALID, "HANGMAN'S TIN asks SMITHING 10");
+    assert_eq!(w.code(a, LReq::Smelt { hero: h, tier: 6, count: 1 }), code::INVALID);
     assert_eq!(w.ask(a, LReq::Smelt { hero: h, tier: 0, count: 5 }), LResp::Made { craft: K_SMELT, row: 0, made: 3, lost: 0, xp: 3 * SMELT_XP[0] as u32, skill: 6, total: 3 * SMELT_XP[0] as u64 });
     assert_eq!((w.has(h, mat(MAT_ORE)), w.has(h, mat(0)), w.has(h, mat(MAT_BAR))), (5, 0, 3));
     assert_eq!(w.code(a, LReq::Smelt { hero: h, tier: 0, count: 1 }), code::INSUFFICIENT, "no embers left");
@@ -160,7 +160,7 @@ fn cooking_smelting_and_binding_ask_their_level_take_their_goods_and_teach() {
     // Binding: essence and embers a rune, a belt good too.
     w.give(h, mat(MAT_ESSENCE), 9);
     w.give(h, mat(0), 10);
-    assert_eq!(w.code(a, LReq::Bind { hero: h, rune: 1, count: 1 }), code::REFUSED, "RUNE OF STONE asks RUNECRAFT 20");
+    assert_eq!(w.code(a, LReq::Bind { hero: h, rune: 1, count: 1 }), code::INVALID, "RUNE OF STONE asks RUNECRAFT 20");
     assert_eq!(w.ask(a, LReq::Bind { hero: h, rune: 0, count: 5 }), LResp::Made { craft: K_BIND, row: 0, made: 2, lost: 0, xp: 2 * BOUND[0].xp as u32, skill: 4, total: 2 * BOUND[0].xp as u64 });
     let rune = StackKind::potion(BOUND_BASE as u32);
     assert_eq!((w.has(h, rune), w.has(h, mat(MAT_ESSENCE)), w.has(h, mat(0))), (2, 1, 6));
@@ -178,9 +178,9 @@ fn the_anvil_makes_a_piece_of_her_level_for_bars_and_coin() {
     w.give(h, mat(MAT_BAR), 9);
     assert_eq!(w.code(a, LReq::Forge { hero: h, tier: 0, slot: 0 }), code::INSUFFICIENT, "no coin");
     w.give(h, StackKind::COIN, 1_000);
-    assert_eq!(w.code(a, LReq::Forge { hero: h, tier: 0, slot: 2 }), code::REFUSED, "a body piece asks SMITHING 9");
-    assert_eq!(w.code(a, LReq::Forge { hero: h, tier: 1, slot: 0 }), code::REFUSED, "the next metal asks SMITHING 10");
-    assert_eq!(w.code(a, LReq::Forge { hero: h, tier: 0, slot: 6 }), code::REFUSED);
+    assert_eq!(w.code(a, LReq::Forge { hero: h, tier: 0, slot: 2 }), code::INVALID, "a body piece asks SMITHING 9");
+    assert_eq!(w.code(a, LReq::Forge { hero: h, tier: 1, slot: 0 }), code::INVALID, "the next metal asks SMITHING 10");
+    assert_eq!(w.code(a, LReq::Forge { hero: h, tier: 0, slot: 6 }), code::INVALID);
     // A level 14 hero's DULL COPPER piece is the tier's top level, 10.
     let cost = forge_coin(10);
     let item = match w.ask(a, LReq::Forge { hero: h, tier: 0, slot: 0 }) {
@@ -195,7 +195,7 @@ fn the_anvil_makes_a_piece_of_her_level_for_bars_and_coin() {
     assert_eq!((it.place.kind, it.spec.gear_slot, it.spec.item_level, it.origin_hero), (PlaceKind::Bag, 0, 10, Some(h)));
     assert_eq!((w.has(h, mat(MAT_BAR)), w.has(h, StackKind::COIN), w.life(h)[3]), (5, 1_000 - cost, 100));
     // 100 XP is SMITHING 2: a head piece asks 3.
-    assert_eq!(w.code(a, LReq::Forge { hero: h, tier: 0, slot: 1 }), code::REFUSED);
+    assert_eq!(w.code(a, LReq::Forge { hero: h, tier: 0, slot: 1 }), code::INVALID);
     assert!(matches!(w.ask(a, LReq::Forge { hero: h, tier: 0, slot: 0 }), LResp::Forged { .. }));
     w.teach(h, SK_SMITHING, gather_xp_to_reach(3) - w.life(h)[3]);
     assert_eq!(gather_level(w.life(h)[3]), 3);

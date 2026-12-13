@@ -356,6 +356,9 @@ static func gather_level(xp: int) -> int:
 
 ## The line told when a gathering skill reaches a new level.
 static func skill_line(skill: int, level: int) -> String:
+	if skill >= GATHER_SKILLS.size():
+		# FISHING, RUNECRAFT and the rest (LifeNames): a level opens new waters and runes.
+		return "%s LEVEL %d" % [LifeNames.skill_name(skill), level]
 	var sname: String = GATHER_SKILLS[skill] if skill >= 0 and skill < GATHER_SKILLS.size() else "GATHERING"
 	return "%s LEVEL %d: MORE FROM EVERY NODE" % [sname, level]
 

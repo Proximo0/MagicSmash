@@ -673,7 +673,7 @@ fn a_fishing_spot_and_a_cairn_pay_their_own_skills_and_a_hero_in_a_field_makes_n
     assert!(r.store.stack(bag, StackKind::material(0)).unwrap() > 0, "and its embers");
     // Out in a field she makes nothing; her skills can still be read.
     match c.call(Req::Life(LReq::Cook { hero: h, fish: 2, count: 1 })).unwrap() {
-        Resp::Err { code, .. } => assert_eq!(code, code::REFUSED),
+        Resp::Err { code, .. } => assert_eq!(code, code::INVALID),
         r => panic!("{r:?}"),
     }
     assert!(matches!(c.call(Req::Life(LReq::Skills { hero: h })).unwrap(), Resp::Life(LResp::Skills { xp, .. }) if xp[3] == p.life[0] && xp[0] > 0));

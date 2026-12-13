@@ -67,7 +67,7 @@ pub fn life_xp(skill: usize, xp: u64) -> [u64; 4] {
 }
 
 fn refused(msg: String) -> Result<Resp> {
-    Ok(Resp::Err { code: code::REFUSED, msg })
+    Ok(Resp::Err { code: code::INVALID, msg })
 }
 
 fn short(what: &str) -> Result<Resp> {

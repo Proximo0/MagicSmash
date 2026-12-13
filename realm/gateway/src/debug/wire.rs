@@ -15,6 +15,10 @@ pub const COIN: u8 = 1;
 pub const GEAR: u8 = 2;
 pub const PAGES: u8 = 3;
 pub const KIT: u8 = 4;
+/// What the life stations work on: raw fish, ore, essence and embers in the bag.
+pub const LIFE_KIT: u8 = 5;
+/// `arg` levels more in FISHING, RUNECRAFT, COOKING and SMITHING.
+pub const LIFE_LEVELS: u8 = 6;
 /// Kinds from here on are the field's (heal, cannot die, spawn, teleport, the tide, bots): not built yet.
 pub const FIELD_FIRST: u8 = 32;
 pub const HEAL: u8 = 32;

@@ -11,6 +11,7 @@ const ROWS: Array = [
 	["GEAR (4 AT HER LEVEL)", [["g0", "COMMON", GwWire.CHEAT_GEAR, 4], ["g1", "UNCOMMON", GwWire.CHEAT_GEAR, (1 << 8) | 4], ["g2", "RARE", GwWire.CHEAT_GEAR, (2 << 8) | 4], ["g3", "EPIC", GwWire.CHEAT_GEAR, (3 << 8) | 4], ["g4", "LEGEND", GwWire.CHEAT_GEAR, (4 << 8) | 4]]],
 	["CARDS", [["pages", "LEARN EVERY PAGE", GwWire.CHEAT_PAGES, 0]]],
 	["SUPPLIES", [["kit", "TEST KIT", GwWire.CHEAT_KIT, 0]]],
+	["LIFE SKILLS", [["lifekit", "FISH, ORE, ESSENCE", GwWire.CHEAT_LIFE_KIT, 0], ["life10", "+10 LEVELS", GwWire.CHEAT_LIFE_LEVELS, 10]]],
 ]
 
 var last: String = ""
@@ -18,7 +19,7 @@ var last: String = ""
 
 func opened() -> void:
 	title = "DEBUG"
-	frame_rect = Rect2(150, 60, 660, 330)
+	frame_rect = Rect2(150, 60, 660, 370)
 
 
 func paint_body(inner: Rect2) -> void:

@@ -132,6 +132,36 @@ static func stack_name(kind: int) -> String:
 	return ""
 
 
+## The picture a life stack wears: "fish_3", "cooked_3", "ore_0", "bar_0", "essence", "bound_1" (the files are
+## art/ui_stack_<name>.png, drawn by tools/char3d/life_icons.py), or "" when `kind` is none of theirs.
+static func icon_name(kind: int) -> String:
+	var t: Dictionary = tables()
+	if kind >= 100 and kind < 200:
+		var p: int = kind - 100
+		var fb: int = int(t.get("food_base", 8))
+		var bb: int = int(t.get("bound_base", 24))
+		if p >= fb and p < fb + fish_rows().size():
+			return "cooked_%d" % (p - fb)
+		if p >= bb and p < bb + bound_rows().size():
+			return "bound_%d" % (p - bb)
+		return ""
+	if kind < 1000 or kind >= 2000:
+		return ""
+	var m: int = kind - 1000
+	var mf: int = int(t.get("mat_fish", 100))
+	if m >= mf and m < mf + fish_rows().size():
+		return "fish_%d" % (m - mf)
+	var mo: int = int(t.get("mat_ore", 120))
+	if m >= mo and m < mo + metals().size():
+		return "ore_%d" % (m - mo)
+	var mb: int = int(t.get("mat_bar", 130))
+	if m >= mb and m < mb + metals().size():
+		return "bar_%d" % (m - mb)
+	if m == int(t.get("mat_essence", 140)):
+		return "essence"
+	return ""
+
+
 ## What a belt good does (a potion, a cooked fish, a bound rune), from the core's own row.
 static func belt_note(potion: int) -> String:
 	return String(RealmLink.potion_info(potion).get("note", ""))

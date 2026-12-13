@@ -23,6 +23,12 @@ pub const COIN_MAX: u32 = 100_000_000;
 pub const GEAR_MAX: u32 = 12;
 /// Gear rarities 0 common .. 4 (the loot crate's top).
 pub const RARITY_MAX: u32 = 4;
+/// The LIFE_KIT cheat's goods, (material, count): embers, two fish of the river and one of the first glades,
+/// the first two ores, essence of the dead.
+pub const LIFE_KIT_GOODS: [(u32, u64); 7] = {
+    use realm_core::tables::{MAT_ESSENCE, MAT_FISH, MAT_ORE};
+    [(0, 60), (MAT_FISH, 8), (MAT_FISH + 1, 3), (MAT_FISH + 2, 5), (MAT_ORE, 24), (MAT_ORE + 1, 8), (MAT_ESSENCE, 16)]
+};
 
 fn refused(msg: &str) -> Resp {
     Resp::Err { code: code::REFUSED, msg: msg.into() }
@@ -79,6 +85,22 @@ pub fn cheat(gw: &Gateway, account: AccountId, q: &DReq) -> Result<Resp> {
         KIT => {
             gw.dev_kit(hero);
             done("the test kit is in the bag".into())
+        }
+        LIFE_KIT => {
+            let gives = LIFE_KIT_GOODS.iter().map(|&(m, n)| (StackKind::material(m), n)).collect();
+            gw.server(Cmd::Craft { hero, takes: vec![], gives, item: None, life: [0; 4], reason: "grant".into() })?;
+            done("raw fish, ore, essence and embers are in the bag".into())
+        }
+        LIFE_LEVELS => {
+            use realm_core::tables::{gather_level, gather_xp_to_reach, GATHER_LEVEL_MAX};
+            let n = arg.clamp(1, GATHER_LEVEL_MAX as u32) as u8;
+            let up = |xp: u64| gather_xp_to_reach(gather_level(xp).saturating_add(n).min(GATHER_LEVEL_MAX)).max(xp);
+            // The four skills of the stations (the three gathering skills are the outing's to teach).
+            let more = h.progress.life.map(|xp| up(xp) - xp);
+            if more.iter().any(|&x| x > 0) {
+                gw.server(Cmd::Craft { hero, takes: vec![], gives: vec![], item: None, life: more, reason: "grant".into() })?;
+            }
+            done(format!("her FISHING, RUNECRAFT, COOKING and SMITHING are {n} levels higher"))
         }
         FIELD_FIRST..=BOTS => Ok(refused("field cheats are not built yet")),
         _ => Ok(Resp::Err { code: code::BAD_REQUEST, msg: format!("no cheat {kind}") }),

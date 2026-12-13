@@ -60,6 +60,8 @@ const CHEAT_COIN := 1
 const CHEAT_GEAR := 2
 const CHEAT_PAGES := 3
 const CHEAT_KIT := 4
+const CHEAT_LIFE_KIT := 5
+const CHEAT_LIFE_LEVELS := 6
 # the social calls (job T1, docs/realm/social.md): tags 0x40.., one reply tag and one push tag
 const T_SOC_TALK := 0x40
 const T_SOC_PARTY_INVITE := 0x41
