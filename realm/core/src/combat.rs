@@ -73,7 +73,7 @@ impl Field {
             }
             k = end;
         }
-        for (hero, raw) in shots {
+        for (hero, raw) in shots.into_iter().chain(self.spells_step()) {
             self.hurt_hero(hero as usize, raw);
         }
         // LIFE STEAL: a share of the damage dealt, at most a share of health a second.

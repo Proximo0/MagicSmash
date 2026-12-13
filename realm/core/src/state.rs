@@ -3,7 +3,7 @@
 //! Saved (and hashed, since the hash is taken over the saved bytes): field id, seed, tick, RNG, the tide
 //! flag, the counters, the terrain's hash (the map itself is rebuilt from field id and seed), every
 //! monster, the free slots in order, every hero (sheet and outing, timers, effects, the reserved section
-//! 14 state), zones, drops, monster shots, and the flow field's sources and progress. Not state: the
+//! 14 state), zones, drops, monster shots and spells, and the flow field's sources and progress. Not state: the
 //! grids, the aura map, the mods, events, the monsters' hurt flags (a hero's is state: the next tick's banking
 //! reads it).
 
@@ -17,7 +17,7 @@ use crate::vault::VaultRun;
 use crate::{Config, Drop, Field, Shot, Zone, terrain};
 
 /// Format version of `to_bytes`.
-pub const STATE_VERSION: u32 = 14;
+pub const STATE_VERSION: u32 = 15;
 /// The vault byte of a field (not a vault).
 const NO_VAULT: u8 = u8::MAX;
 
@@ -114,6 +114,7 @@ impl Field {
             w.u32(s.dmg);
             w.i32(s.px);
         }
+        crate::cast::put_spells(&self.spells, &mut w);
         for s in [&self.flow.active_sources, &self.flow.build_sources] {
             w.u32(s.len() as u32);
             for &(c, h, d) in s {
@@ -217,6 +218,7 @@ impl Field {
         for _ in 0..r.u32()? {
             f.shots.push(Shot { x: r.i32()?, y: r.i32()?, vx: r.i32()?, vy: r.i32()?, left: r.u16()?, dmg: r.u32()?, px: r.i32()? });
         }
+        f.spells = crate::cast::get_spells(&mut r, f.m.len())?;
         let mut lists = [Vec::new(), Vec::new()];
         for l in &mut lists {
             for _ in 0..r.u32()? {
@@ -266,13 +268,13 @@ impl W {
     pub(crate) fn u8(&mut self, v: u8) {
         self.0.push(v);
     }
-    fn u16(&mut self, v: u16) {
+    pub(crate) fn u16(&mut self, v: u16) {
         self.0.extend_from_slice(&v.to_le_bytes());
     }
     pub(crate) fn u32(&mut self, v: u32) {
         self.0.extend_from_slice(&v.to_le_bytes());
     }
-    fn i32(&mut self, v: i32) {
+    pub(crate) fn i32(&mut self, v: i32) {
         self.0.extend_from_slice(&v.to_le_bytes());
     }
     fn u64(&mut self, v: u64) {
@@ -437,13 +439,13 @@ impl R<'_> {
     pub(crate) fn u8(&mut self) -> Option<u8> {
         Some(self.take::<1>()?[0])
     }
-    fn u16(&mut self) -> Option<u16> {
+    pub(crate) fn u16(&mut self) -> Option<u16> {
         Some(u16::from_le_bytes(self.take()?))
     }
     pub(crate) fn u32(&mut self) -> Option<u32> {
         Some(u32::from_le_bytes(self.take()?))
     }
-    fn i32(&mut self) -> Option<i32> {
+    pub(crate) fn i32(&mut self) -> Option<i32> {
         Some(i32::from_le_bytes(self.take()?))
     }
     fn u64(&mut self) -> Option<u64> {

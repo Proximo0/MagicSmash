@@ -215,18 +215,44 @@ fn every_kind_drops_its_own_card_one_in_twenty_thousand() {
 	let mut rng = Rng::new(3);
 	let per = 300_000u64;
 	let mut total = 0;
-	for kind in 0..42u8 {
+	for kind in 0..KINDS.len() as u8 {
 		let f = &FIELDS[KINDS[kind as usize].field as usize];
 		let mut hits = 0;
 		for i in 0..per {
 			let level = f.bottom + rng.below((f.top - f.bottom + 1) as u64) as u8;
 			let d = roll(SECRET, &key(i + kind as u64 * per), &Credit::plain(), &Source::Kill { kind, level, flags: 0 }, &mut RollGate::new());
-			hits += d.iter().filter(|x| matches!(x.what, What::Stack(k, _) if k == StackKind::card(kind as u32))).count() as u64;
+			hits += d.iter().filter(|x| matches!(x.what, What::Stack(k, _) if k == StackKind::card(kind_card(kind)))).count() as u64;
+			// Never another card: a night kind's number is a boss's card's, and its own card comes after them.
+			assert!(d.iter().all(|x| !matches!(x.what, What::Stack(k, _) if k.class() == Some(realm_store::StackClass::Card) && k != StackKind::card(kind_card(kind)))));
 		}
 		near(&format!("card of kind {kind}"), hits, per, 1.0 / 20_000.0);
 		total += hits;
 	}
-	near("all kind cards", total, 42 * per, 1.0 / 20_000.0);
+	near("all kind cards", total, KINDS.len() as u64 * per, 1.0 / 20_000.0);
+}
+
+/// Card numbers never move: the six fields' 42 kinds, the 8 bosses, then the kinds added since.
+#[test]
+fn a_night_kinds_card_comes_after_the_bosses_cards() {
+	assert_eq!((KIND_CARDS, LATER_CARDS, CARD_COUNT), (42, 50, 50 + KINDS.len() as u32 - 42));
+	for kind in 0..KINDS.len() as u8 {
+		let card = kind_card(kind);
+		assert_eq!(card_kind(card), Some(kind as usize));
+		assert_eq!(card < KIND_CARDS, kind < 42, "{}", KINDS[kind as usize].name);
+		assert_eq!(card_name(card), format!("CARD OF {}", KINDS[kind as usize].name.to_uppercase().trim_start_matches("THE ")));
+		let rule = card_rule(card).unwrap();
+		assert_eq!((rule.points, rule.own_pct), (KIND_CARD_BASE_POINTS + KIND_CARD_POINTS_PER_FIELD * KINDS[kind as usize].field as u16, KIND_CARD_OWN_PCT));
+	}
+	assert_eq!((kind_card(41), kind_card(42), kind_card(44)), (41, 50, 52));
+	for boss in 0..BOSS_COUNT as u32 {
+		assert_eq!(card_kind(KIND_CARDS + boss), None);
+		assert_eq!(card_name(KIND_CARDS + boss), format!("CARD OF {}", BOSSES[boss as usize].name));
+		assert_eq!(card_rule(KIND_CARDS + boss).unwrap().own_pct, BOSS_CARD_OWN_PCT);
+	}
+	assert!(card_rule(CARD_COUNT).is_none() && card_kind(CARD_COUNT).is_none());
+	// The werewolf's is swift (a runner), the ghost's ward (a wailer), the vampire's vigor (a drainer).
+	let stat = |name: &str| card_rule(kind_card(KINDS.iter().position(|k| k.name == name).unwrap() as u8)).unwrap().stat;
+	assert_eq!((stat("werewolf"), stat("ghost"), stat("vampire")), (2, 4, 3));
 }
 
 #[test]

@@ -1,4 +1,4 @@
-//! Monster cards (42 kinds and 8 bosses) and boss tiers (rules sections 8 and 9).
+//! Monster cards (42 kinds, 8 bosses, then the night kinds) and boss tiers (rules sections 8 and 9).
 //!
 //! R2 builds the bosses in `realm/core`; until its table exists this crate holds the tier list. A boss is
 //! `0..8` in the order of the contract's table; 7 is the world boss.
@@ -7,9 +7,28 @@ use realm_core::tables::*;
 
 pub const BOSS_COUNT: usize = 8;
 pub const WORLD_BOSS: u8 = 7;
-/// Monster card ids: kinds 0..42, then the bosses.
+/// Monster card ids: the six fields' kinds 0..42, then the bosses, then the kinds added since (the night kinds), so
+/// no card a hero holds ever changes its number.
 pub const KIND_CARDS: u32 = 42;
-pub const CARD_COUNT: u32 = KIND_CARDS + BOSS_COUNT as u32;
+pub const LATER_CARDS: u32 = KIND_CARDS + BOSS_COUNT as u32;
+pub const CARD_COUNT: u32 = LATER_CARDS + (KINDS.len() as u32 - KIND_CARDS);
+
+/// The card of a monster kind.
+pub fn kind_card(kind: u8) -> u32 {
+	let k = kind as u32;
+	if k < KIND_CARDS { k } else { LATER_CARDS + (k - KIND_CARDS) }
+}
+
+/// The kind a card is of (none for a boss's card, or no card).
+pub fn card_kind(card: u32) -> Option<usize> {
+	if card < KIND_CARDS {
+		Some(card as usize)
+	} else if (LATER_CARDS..CARD_COUNT).contains(&card) {
+		Some((card - LATER_CARDS + KIND_CARDS) as usize)
+	} else {
+		None
+	}
+}
 
 #[derive(Clone, Copy, Debug)]
 pub struct BossRow {
@@ -65,15 +84,15 @@ pub const STAT_BY_BEHAVIOUR: [(Beh, u8); 13] = [
 ];
 
 pub fn card_rule(card: u32) -> Option<CardRule> {
-	if card < KIND_CARDS {
-		let k = &KINDS[card as usize];
+	if let Some(kind) = card_kind(card) {
+		let k = &KINDS[kind];
 		let stat = STAT_BY_BEHAVIOUR.iter().find(|(b, _)| k.beh & b != 0).map(|(_, s)| *s).unwrap_or(0);
 		Some(CardRule {
 			stat,
 			points: KIND_CARD_BASE_POINTS + KIND_CARD_POINTS_PER_FIELD * k.field as u16,
 			own_pct: KIND_CARD_OWN_PCT,
 		})
-	} else if card < CARD_COUNT {
+	} else if card < LATER_CARDS {
 		let b = (card - KIND_CARDS) as usize;
 		Some(CardRule {
 			stat: BOSS_CARD_STAT[b],
@@ -86,9 +105,9 @@ pub fn card_rule(card: u32) -> Option<CardRule> {
 }
 
 pub fn card_name(card: u32) -> String {
-	if card < KIND_CARDS {
-		format!("CARD OF {}", KINDS[card as usize].name.to_uppercase().trim_start_matches("THE "))
-	} else if card < CARD_COUNT {
+	if let Some(kind) = card_kind(card) {
+		format!("CARD OF {}", KINDS[kind].name.to_uppercase().trim_start_matches("THE "))
+	} else if card < LATER_CARDS {
 		format!("CARD OF {}", BOSSES[(card - KIND_CARDS) as usize].name)
 	} else {
 		format!("CARD {card}")

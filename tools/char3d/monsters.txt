@@ -27,3 +27,6 @@ censor Mage Idle:4,Walking_B:8,Spellcast_Shoot:8,Hit_A:4,Death_A:8
 guard Knight Idle:4,Walking_B:8,1H_Melee_Attack_Chop:8,Hit_A:4,Death_A:8
 swords Knight Idle:4,Walking_C:8,1H_Melee_Attack_Slice_Diagonal:8,Hit_A:4,Death_B:8 ORTHO=5.2 RES=648
 coffin Barbarian Idle:4,Walking_C:8,Unarmed_Melee_Attack_Punch_B:8,Hit_A:4,Death_B:8 ORTHO=5.2 RES=648
+werewolf Barbarian Idle:4,Walking_R=Running_A:8,Dualwield_Melee_Attack_Chop:8,Hit_A:4,Death_A:8 ORTHO=4.1
+vampire Mage Idle:4,Walking_C:8,Spellcast_Shoot:8,Hit_A:4,Death_A:8
+ghost Mage Idle:4,Walking_G=Unarmed_Idle:8,Spellcast_Long:8,Hit_A:4,Death_D=Unarmed_Idle:8 ORTHO=3.7 DISSOLVE=death_d

@@ -25,20 +25,25 @@ pub mod fx {
     pub const SWING: f32 = 1.0;
     /// A circle on the hero: radius `a`, skill id `b` (-1 the weapon), class `c`.
     pub const RING: f32 = 2.0;
-    /// A line to (`a`, `b`), class `c`, burst radius `d`.
+    /// A line to (`a`, `b`), class `c`, burst radius `d`, and `e` 0 for the weapon, 1 + the skill for a volley's.
     pub const BOLT: f32 = 3.0;
-    /// A drop's circle: radius `a`, ticks left `b`.
+    /// A drop's circle: radius `a`, ticks left `b`, the class of the hero whose it is `c`.
     pub const DROP: f32 = 4.0;
     /// A zone: radius `a`, row `b`, ticks left `c`, age `d`.
     pub const ZONE: f32 = 5.0;
     /// A dash from here to (`a`, `b`), skill `c`.
     pub const DASH: f32 = 6.0;
-    /// A monster bolt (radius 0) or lob: radius `a`, ticks left `b`, velocity px/tick (`c`, `d`).
+    /// A monster bolt (radius 0) or a circle about to strike: radius `a`, ticks left `b`, velocity px/tick
+    /// (`c`, `d`), and `e` 1 for a lobber's throw (it falls from above), 0 for a burster's death.
     pub const SHOT: f32 = 7.0;
     /// A hero with effects running: bit mask over the 16 effect rows in `a`.
     pub const STATUS: f32 = 8.0;
     /// A downed hero: raise progress 0..1 in `a`, seconds left `b`.
     pub const RAISE: f32 = 9.0;
+    /// A monster's spell (the core's `Spell`): its stage plus 8 times the caster's kind in `a`, the ticks left of
+    /// the stage `b` and the ticks it began with `c`, and in (`d`, `e`) a glob's landing point, an aim's far end,
+    /// a bolt's step a tick, else the caster's spot. (x, y) is a glob's start, a bolt's place, else where it lies.
+    pub const SPELL: f32 = 10.0;
 }
 
 /// The own hero, for the HUD. Everything an int or a bool; ticks are 20 a second.
@@ -327,7 +332,7 @@ fn hero_fx(f: &Field, h: &Hero, aimed: bool, rows: &mut Rows) {
                 for k in 0..n {
                     let t = if n > 1 { k as f32 / (n - 1) as f32 - 0.5 } else { 0.0 };
                     let a = angle + t * (deg as f32).to_radians();
-                    rows.push([fx::BOLT, hx, hy, hx + a.cos() * reach as f32, hy + a.sin() * reach as f32, class, 0.0, 0.0]);
+                    rows.push([fx::BOLT, hx, hy, hx + a.cos() * reach as f32, hy + a.sin() * reach as f32, class, 0.0, f32::from(id) + 1.0]);
                 }
             }
             // A dash is drawn from `dash_from`; zones and drops are state, drawn while they last.
@@ -335,6 +340,18 @@ fn hero_fx(f: &Field, h: &Hero, aimed: bool, rows: &mut Rows) {
             ref act => rows.push([fx::RING, hx, hy, pulse_px(act) as f32, f32::from(id), class, 0.0, 0.0]),
         }
     }
+}
+
+/// A drop as an effect row (`fx::DROP`), with the class of the hero whose it is (a meteor and a smite look apart).
+fn drop_row(f: &Field, d: &realm_core::Drop) -> [f32; FX_STRIDE] {
+    let class = f.heroes().get(d.hero as usize).map_or(0.0, |h| f32::from(h.class));
+    [fx::DROP, px(d.x), px(d.y), d.px as f32, f32::from(d.left), class, 0.0, 0.0]
+}
+
+/// A spell as an effect row (`fx::SPELL`).
+fn spell_row(s: &realm_core::Spell) -> [f32; FX_STRIDE] {
+    let what = f32::from(u16::from(s.what) + 8 * u16::from(s.kind));
+    [fx::SPELL, px(s.x), px(s.y), what, f32::from(s.left), f32::from(s.total), px(s.tx), px(s.ty)]
 }
 
 /// An event as a row: `[rank, hero (-1 none), a, b, c, x, y, 0]`.
@@ -486,11 +503,19 @@ pub fn build(c: &LockstepClient, view: SubRect, draw: &mut DrawState) -> Frame {
         }
     }
     for d in f.drops() {
-        rows.push([fx::DROP, px(d.x), px(d.y), d.px as f32, f32::from(d.left), 0.0, 0.0, 0.0]);
+        rows.push(drop_row(f, d));
     }
     for s in f.shots() {
         if view.contains(s.x, s.y) {
-            rows.push([fx::SHOT, px(s.x), px(s.y), s.px as f32, f32::from(s.left), px(s.vx), px(s.vy), 0.0]);
+            let lob = if s.px == realm_core::tables::LOB_PX { 1.0 } else { 0.0 };
+            rows.push([fx::SHOT, px(s.x), px(s.y), s.px as f32, f32::from(s.left), px(s.vx), px(s.vy), lob]);
+        }
+    }
+    for s in f.spells() {
+        // A glob and an aim are in view when either end is.
+        let two_ends = matches!(s.what, realm_core::S_GLOB | realm_core::S_AIM);
+        if view.contains(s.x, s.y) || (two_ends && view.contains(s.tx, s.ty)) {
+            rows.push(spell_row(s));
         }
     }
     let mut aimed = 0;
@@ -548,6 +573,34 @@ mod tests {
     }
 
     #[test]
+    fn a_volleys_bolts_name_their_skill_and_a_drop_its_heros_class() {
+        use realm_core::tables::{ARCHER, PALADIN, S_VOLLEY};
+        let mut f = hero_field();
+        let (mut volley, mut weapon) = (0, 0);
+        for t in 0..600u32 {
+            let inputs: Vec<u16> = (0..5).map(|k| realm_core::input(1 + ((t / 40 + k) % 8) as u8 | 0x10 | 0x20, 0)).collect();
+            f.step(&inputs);
+            let mut rows = Rows { out: Vec::new() };
+            for h in f.players() {
+                hero_fx(&f, h, true, &mut rows);
+            }
+            for r in rows.out.chunks(FX_STRIDE).filter(|r| r[0] == fx::BOLT) {
+                if r[7] > 0.0 {
+                    assert_eq!((r[7], r[5]), (f32::from(S_VOLLEY) + 1.0, f32::from(ARCHER)), "only the archer's volley is a skill of bolts here");
+                    volley += 1;
+                } else {
+                    weapon += 1;
+                }
+            }
+        }
+        assert!(volley >= 12 && weapon > 0, "{volley} volley bolts, {weapon} weapon bolts");
+        let paladin = f.heroes().iter().position(|h| h.present && h.class == PALADIN).expect("a paladin");
+        let d = realm_core::Drop { x: FIELD / 2, y: FIELD / 2, px: 60, left: 3, dmg: 1, hero: paladin as u16, stun: 0 };
+        let r = drop_row(&f, &d);
+        assert_eq!((r[0], r[3], r[4], r[5]), (fx::DROP, 60.0, 3.0, f32::from(PALADIN)));
+    }
+
+    #[test]
     fn a_downed_hero_is_a_raise_row_and_the_view_reads_the_hud_numbers() {
         let mut f = hero_field();
         f.hero_mut(0).health = 0;
@@ -577,6 +630,14 @@ mod tests {
         let got = nearest(&f, h.x, h.y, 100).expect("one in reach");
         assert!((got.0 - m.x[near as usize]).abs() < 8 * SUB && (got.1 - m.y[near as usize]).abs() < 8 * SUB);
         assert!(nearest(&f, h.x, h.y, 10).is_none());
+    }
+
+    #[test]
+    fn a_spell_is_a_row_with_its_stage_its_casters_kind_and_both_ends() {
+        let s = realm_core::Spell { what: realm_core::S_GLOB, kind: 3, x: 10 * SUB, y: 20 * SUB, tx: 30 * SUB, ty: 40 * SUB, left: 7, total: 24, dmg: 5, who: 9, hero: 0 };
+        let r = spell_row(&s);
+        assert_eq!(r, [fx::SPELL, 10.0, 20.0, f32::from(realm_core::S_GLOB) + 24.0, 7.0, 24.0, 30.0, 40.0]);
+        assert_eq!((r[3] as i32 & 7, r[3] as i32 >> 3), (i32::from(realm_core::S_GLOB), 3), "as the client reads it");
     }
 
     #[test]

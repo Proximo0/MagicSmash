@@ -1,13 +1,13 @@
 class_name PlacesPanel
 extends PanelBase
-## The places list: the plaza, the tavern, the market square, the training yard, her guild's hall, the streets of
+## The places list: the village (the place the code calls the plaza), the tavern, the market square, the training yard, her guild's hall, the streets of
 ## houses and her own house. A click walks her there (the gateway moves her to that place's room).
 
 ## What each place holds, by place kind, shown beside the list for the row under the pointer (else where she is).
 const WORDS: Dictionary = {
-	HomeMap.PLAZA: ["THE PLAZA", "Where heroes arrive. The bank, the smith, the merchants, the jeweller, the trainer, the market, the post, the trade table, the world board and the class trial stand round the hearth; the field gates are on the south rim. Two fires to sit at."],
+	HomeMap.PLAZA: ["THE VILLAGE", "Where heroes arrive: the green before the great hall and its fire. The bank, the smith, the merchants, the jeweller, the trainer, the market, the post, the trade table and the world board stand along the lanes, the class trial across the river; the field gates are the gatehouse in the north wall. Two fires to sit at."],
 	HomeMap.TAVERN: ["THE TAVERN", "A warm room and a hearth. Sit by the fire for a minute to be RESTED: more class XP from your next outings. Talk to whoever is in."],
-	HomeMap.MARKET: ["THE MARKET SQUARE", "The stalls of every hero with something listed: how many, and the cheapest. Buy here; list your own at the market by the plaza."],
+	HomeMap.MARKET: ["THE MARKET SQUARE", "The stalls of every hero with something listed: how many, and the cheapest. Buy here; list your own at the market in the village."],
 	HomeMap.YARD: ["THE TRAINING YARD", "The dummy: strike it to read your damage a second. The best rounds of five seconds or more go on the board. A fire to sit at."],
 	HomeMap.GUILD_HALL: ["THE GUILD HALL", "Your guild's own hall: members only, the guild board and a fire."],
 	HomeMap.STREET: ["THE STREETS", "Twenty-four doors a street. Buy a plot to own a house, furnish it, and hang plaques for what you have done."],
@@ -31,7 +31,7 @@ func paint_body(inner: Rect2) -> void:
 	var here: Array = shell.place
 	var mine: int = int(streets.get("mine", -1))
 	var rows: Array = [
-		[HomeMap.PLAZA, 0, "THE PLAZA", true],
+		[HomeMap.PLAZA, 0, "THE VILLAGE", true],
 		[HomeMap.TAVERN, 0, "THE TAVERN", true],
 		[HomeMap.MARKET, 0, "THE MARKET SQUARE", true],
 		[HomeMap.YARD, 0, "THE TRAINING YARD", true],

@@ -23,6 +23,24 @@ pub const CHAT_BURST: u32 = 5;
 pub const CHAT_REFILL_STEPS: u32 = STEP_HZ;
 /// Who stands in the middle of the square when they arrive: a scatter of this many px each way.
 pub const ARRIVE_SCATTER_PX: i32 = 200;
+/// The plaza is the first town's village, and its arrivals stand on the green before the great hall: (x, y, the
+/// scatter each way along x, along y), in px. The village's plan is the client's (tools/town/plan.py `ARRIVE`):
+/// change both together. The two spans (141 and 69 px) share no period under 3,243 ids, so a full room's
+/// arrivals all stand on spots of their own.
+pub const PLAZA_ARRIVE: (i32, i32, i32, i32) = (2048, 2068, 70, 34);
+
+/// Where member `id` of a room of `place` arrives, in px: scattered by her id round the place's arrival point.
+/// In the plaza the first into a room (id 0: a lone new player) stands in the middle of the patch, before the
+/// great hall's fire; the other places scatter as they always did.
+pub fn arrival(place: u64, id: u16) -> (i32, i32) {
+    let i = id as i32;
+    if place == 0 {
+        let (cx, cy, sx, sy) = PLAZA_ARRIVE;
+        return (cx + (i * 7919 + sx) % (2 * sx + 1) - sx, cy + (i * 104729 + sy) % (2 * sy + 1) - sy);
+    }
+    let (mid, sc) = (TOWN_PX as i32 / 2, ARRIVE_SCATTER_PX);
+    (mid + i * 7919 % (2 * sc + 1) - sc, mid + i * 104729 % (2 * sc + 1) - sc)
+}
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum ChatError {
@@ -91,10 +109,8 @@ impl Towns {
         let id = (0..=u16::MAX).find(|i| !room.members.contains_key(i)).unwrap_or(0);
         room.next = room.next.max(id + 1);
         info.id = id;
-        let c = (TOWN_PX as i32 / 2) * SUB;
-        let sc = ARRIVE_SCATTER_PX * SUB;
-        let (x, y) = (c + (id as i32 * 7919 % (2 * ARRIVE_SCATTER_PX + 1) - ARRIVE_SCATTER_PX) * SUB, c + (id as i32 * 104729 % (2 * ARRIVE_SCATTER_PX + 1) - ARRIVE_SCATTER_PX) * SUB);
-        debug_assert!(x >= c - sc && y >= c - sc);
+        let (ax, ay) = arrival(place, id);
+        let (x, y) = (ax * SUB, ay * SUB);
         let arrive = resp_frame(0, &Resp::Arrive(info.clone()));
         for m in room.members.values() {
             let _ = m.out.send(arrive.clone());
@@ -290,6 +306,32 @@ mod tests {
         assert_eq!(x2, TOWN_PX - 1);
         towns.leave(room, me);
         assert_eq!(towns.population(), 0);
+    }
+
+    #[test]
+    fn arrivals_stand_on_the_plazas_green_and_in_the_middle_of_other_places() {
+        let mid = TOWN_PX as i32 / 2;
+        let mut spots = std::collections::HashSet::new();
+        for id in 0..ROOM_MAX as u16 {
+            let (x, y) = arrival(0, id);
+            assert!((x - PLAZA_ARRIVE.0).abs() <= PLAZA_ARRIVE.2 && (y - PLAZA_ARRIVE.1).abs() <= PLAZA_ARRIVE.3, "the plaza: {x},{y}");
+            assert!(spots.insert((x, y)), "two of a full room arrive on one spot: {x},{y}");
+            let (x, y) = arrival(1 << 32, id);
+            assert!((x - mid).abs() <= ARRIVE_SCATTER_PX && (y - mid).abs() <= ARRIVE_SCATTER_PX, "the tavern: {x},{y}");
+        }
+        assert_eq!(arrival(1 << 32, 0), (mid - ARRIVE_SCATTER_PX, mid - ARRIVE_SCATTER_PX), "other places are as they were");
+        assert_eq!(arrival(0, 0), (PLAZA_ARRIVE.0, PLAZA_ARRIVE.1), "the first into the village stands before the hall's fire");
+    }
+
+    /// The village's plan is baked into the client (realm/client/town/village.json, by tools/town/bake.py): where
+    /// the gateway stands arrivals and the fires it lets a hero sit at must be that plan's, or she arrives in a wall.
+    #[test]
+    fn the_plaza_is_the_villages_plan() {
+        let plan = include_str!("../../client/town/village.json");
+        let (x, y, sx, sy) = PLAZA_ARRIVE;
+        assert!(plan.contains(&format!("\"arrive\":[{x},{y},{sx},{sy}]")), "PLAZA_ARRIVE is not the plan's ARRIVE");
+        let fires: Vec<String> = crate::homes::place::fires(crate::homes::place::PLAZA).iter().map(|(fx, fy)| format!("[{fx},{fy}]")).collect();
+        assert!(plan.contains(&format!("\"sit_fires\":[{}]", fires.join(","))), "PLAZA_FIRES are not the plan's SIT_FIRES");
     }
 
     #[test]

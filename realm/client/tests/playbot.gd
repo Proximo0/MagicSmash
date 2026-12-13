@@ -631,7 +631,14 @@ func _visit_station(town: TownScreen, sid: String) -> void:
 	var st: Dictionary = TownMap.station(sid, town.stations)
 	if st.is_empty():
 		return
+	# The plaza is the village: its houses are walls, so she keeps to the lanes (Village.route) to the station's
+	# door; a click on a building she can see walks her there by itself. The flat places are open floors.
+	var village: bool = int(_shell.place[0]) == HomeMap.PLAZA and Village.built()
 	var goal: Vector2 = st["at"] + Vector2(_rng.randf_range(-40, 40), (-1.0 if sid == "gate" else 1.0) * _rng.randf_range(50, 90))
+	if village:
+		goal = st["at"]
+	var way: PackedVector2Array = PackedVector2Array()
+	var way_at: float = -10.0
 	var t0: float = _elapsed()
 	var last: Vector2 = town.shown(town.me)
 	var last_t: float = t0
@@ -662,14 +669,21 @@ func _visit_station(town: TownScreen, sid: String) -> void:
 				else:
 					await _click("st:" + sid)
 				var tid: int = town.get_instance_id()
-				await _until(func() -> bool: return _top_id() != tid, 3.0)
+				# In the village the click walks her to the door first (60 px a second, round the houses).
+				await _until(func() -> bool: return _top_id() != tid, 25.0 if village else 3.0)
 				return
-		if d.length() < 30.0:
+		if d.length() < (float(st.get("reach", 30.0)) * 0.7 if village else 30.0):
 			_steer(0, 0)
 			await _tap_action("interact")
 			return
 		if _elapsed() < detour_until:
 			_steer_to(detour, 0.5)
+		elif village:
+			if _elapsed() - way_at > 0.5:
+				way = Village.route(at, goal)
+				way_at = _elapsed()
+			var step: Vector2i = Village.DIRS[Village.follow(at, way, 4.0)]
+			_steer(step.x, step.y)
 		else:
 			_steer_to(d, 24.0)
 		if at.distance_to(last) > 10.0:

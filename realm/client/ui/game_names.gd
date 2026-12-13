@@ -34,6 +34,8 @@ const FIELDS: Array[String] = ["THE FOOL'S ROAD", "THE HANGED WOOD", "THE MOON M
 ## Each field's level range (rules section 6).
 const FIELD_LEVELS: Array[Vector2i] = [Vector2i(1, 10), Vector2i(10, 20), Vector2i(20, 30), Vector2i(30, 40), Vector2i(40, 50), Vector2i(50, 60)]
 const FIELD_BOSSES: Array[String] = ["THE HARVESTER", "THE HANGING TREE", "MOTHER OF LEECHES", "THE GOAT PROPHET", "THE CHANDELIER AND THE GHOSTWRITER", "THE UNMADE KING"]
+## The six fields' kinds have monster cards 0 to 41; the bosses' follow, then the later kinds'.
+const FIELD_KIND_CARDS: int = 42
 const BOSSES: Array[String] = ["THE HARVESTER", "THE HANGING TREE", "MOTHER OF LEECHES", "THE GOAT PROPHET", "THE CHANDELIER", "THE GHOSTWRITER", "THE UNMADE KING", "DEATH, THE PALE RIDER"]
 const FIELD_MATERIALS: Array[String] = ["PLAGUE LINEN", "GALLOWS OAK", "BOG IRON", "RUNE SLATE", "STAINED GLASS", "ASH GLASS"]
 const GEAR_VARIANTS: Array = [
@@ -144,12 +146,24 @@ static func base_name(base: int) -> String:
 	return "BASE %d" % base
 
 
+## A monster card's name. Card numbers never move (loot `cards.rs`): the six fields' 42 kinds, the 8 bosses, then
+## the kinds added since (the night kinds: card 50 is kind 42).
 static func monster_card_name(n: int) -> String:
-	if n < RealmLink.kind_count():
-		var nm: String = String(RealmLink.kind_info(n).get("name", "?")).to_upper()
-		return "CARD OF " + nm.trim_prefix("THE ")
-	var b: int = n - RealmLink.kind_count()
-	return "CARD OF " + (BOSSES[b] if b >= 0 and b < BOSSES.size() else str(n))
+	var b: int = n - FIELD_KIND_CARDS
+	if b >= 0 and b < BOSSES.size():
+		return "CARD OF " + BOSSES[b]
+	var kind: int = card_kind(n)
+	if kind >= 0:
+		return "CARD OF " + String(RealmLink.kind_info(kind).get("name", "?")).to_upper().trim_prefix("THE ")
+	return "CARD OF " + str(n)
+
+
+## The monster kind whose card is number `n` (loot `card_kind`), or -1 for a boss's card or no card.
+static func card_kind(n: int) -> int:
+	if n < 0 or (n >= FIELD_KIND_CARDS and n < FIELD_KIND_CARDS + BOSSES.size()):
+		return -1
+	var kind: int = n if n < FIELD_KIND_CARDS else n - BOSSES.size()
+	return kind if kind < RealmLink.kind_count() else -1
 
 
 ## What a stack kind is called (store.md: coin 1, potion 100+p, material 1000+m, gem 2000+kind*10+quality,
@@ -255,11 +269,11 @@ static func card_points(kind: int) -> Array:
 	if kind >= 5000 and kind < 10000:
 		# Monster cards (loot cards.rs): a kind's card 3 + 2 x field points, a boss's 16 + 4 x field.
 		var n: int = kind - 5000
-		var kinds: int = RealmLink.kind_count()
-		if n < kinds:
-			var info: Dictionary = RealmLink.kind_info(n)
+		var of_kind: int = card_kind(n)
+		if of_kind >= 0:
+			var info: Dictionary = RealmLink.kind_info(of_kind)
 			return [_card_stat(int(info.get("beh", 0))), 3 + 2 * int(info.get("field", 0))]
-		var b: int = n - kinds
+		var b: int = n - FIELD_KIND_CARDS
 		const BOSS_STAT: Array[int] = [0, 3, 3, 4, 1, 2, 0, 5]
 		const BOSS_FIELD: Array[int] = [0, 1, 2, 3, 4, 4, 5, 5]
 		if b >= 0 and b < 8:

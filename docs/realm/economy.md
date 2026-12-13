@@ -60,8 +60,8 @@ because half the fields' levels are 30 and over. The prismatic roll alone, over 
 95,147), and the longest wait between two was 503,433 kills.
 
 Other tests: 4,000,000 rarity draws (each share within 5 sigma, and from UNCOMMON up for a champion); every one of
-the 42 kinds gets its own card at 1 in 20,000 over 300,000 kills each, and the 12.6 million together are within 5
-sigma; a champion's card 1 in 200 and a boss's 1 in 100 over 400,000 rolls each; luck 25, luck 100 and a 40%
+the 45 kinds gets its own card at 1 in 20,000 over 300,000 kills each and never another's, and the 13.5 million
+together are within 5 sigma; a champion's card 1 in 200 and a boss's 1 in 100 over 400,000 rolls each; luck 25, luck 100 and a 40%
 account all scale an item roll as specified; the cap gives 24 items in two minutes of a champion a tick; a replay
 gives equal drops and another secret does not; gems of every kind at each tier's rate and of the quality their
 level gives; sockets within each slot's, level's and rarity's bounds; the prismatic roll over 30 million kills
@@ -154,10 +154,12 @@ kind do not run away: four PERFECT EMERALDS in a weapon are 24% CRIT CHANCE of a
 - The first six kinds were the six runes (store schema 10 turns a rune of grade I, II or III into its attribute's
   gem, CHIPPED, FLAWED or plain; a rune in a weapon gave the attribute the gem gives there).
 
-## Monster cards (42 kinds and 8 bosses)
+## Monster cards (42 kinds, 8 bosses and the 3 night kinds)
 
 One card per kind and per boss; stack kind `card(id)` with id 0 to 41 for the kinds in the order of the monster
-table and 42 to 49 for the bosses. A socketed card gives points of one stat, like one more line, and has a percent
+table, 42 to 49 for the bosses, and 50 to 52 for the night kinds (werewolf, ghost, vampire: `kind_card` in loot
+`cards.rs`). A card's number never moves: the night kinds follow the 42 in the kinds table (kinds 42 to 44), and
+their cards follow the bosses', so no card a hero holds changed when they came. A socketed card gives points of one stat, like one more line, and has a percent
 against its own kind that the core does not read yet (R2/B1: damage to it, damage from it).
 - Kind: the stat is the kind's first behaviour in this order: HOWLER fortune; MENDER, DRAINER, BRUTE vigor; SHIELDED,
   WAILER ward; SPITTER, LOBBER focus; LEAPER, RUNNER, SWARM swift; BURSTER, WALKER might. Points `3 + 2 x field`
@@ -173,6 +175,9 @@ against its own kind that the core does not read yet (R2/B1: damage to it, damag
 | 20 to 26 | HERMIT'S PEAKS kinds | might, swift, focus, swift, fortune, ward, vigor | 9 |
 | 27 to 34 | TOWER kinds | might, swift, swift, might, focus, ward, might, vigor | 11 |
 | 35 to 41 | WORLD'S EDGE kinds | ward, swift, swift, focus, fortune, vigor, vigor | 13 |
+| 50 | WEREWOLF (Hanged Wood) | swift | 5 |
+| 51 | GHOST (Moon Marsh) | ward | 7 |
+| 52 | VAMPIRE (Tower) | vigor | 11 |
 | 42 THE HARVESTER | might | | 16 |
 | 43 THE HANGING TREE | vigor | | 20 |
 | 44 MOTHER OF LEECHES | vigor | | 24 |

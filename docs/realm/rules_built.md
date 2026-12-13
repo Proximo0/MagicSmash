@@ -392,12 +392,90 @@ built.
   the bots never walk back to a stone, and the balance sims (`balance.md`: XP an hour, coin an hour) were fitted
   before this rule and are not measured again here.
 
+## Monsters that cast (13 Dec 2026, Curtis: "monsters that cast, spells, spit acid")
+
+- **What**: three spells (rules 4, "Spells"; core `cast.rs`, table `tables/kinds.rs` `SPELLS`), each with a warning
+  a player can walk out of. Acid: a glob lobbed in an arc for 24 ticks to where the hero stood, then a pool of 26 px
+  for 4 s that bites every half second. Bolt: the caster stands and aims for 16 ticks along a line, then a bolt
+  flies it at 220 px/s; a caster that dies, is stunned or is pushed off its spot loses the bolt. Rune: a circle of
+  44 px under the hero that fills for 30 ticks and erupts. Fourteen kinds cast, some only as elites (the Behaviour
+  column of the kinds table says which).
+- **No dice**: a monster casts on its own beat (`tick + slot` against the spell's `every`) at the hero the flow
+  leads it to; nothing draws from `Field::rng`, so a field with no caster in reach runs tick for tick as before.
+- **Who never casts**: nothing below level 4, no boss, nothing in or at a quiet zone, and no hero is cast at twice
+  within 20 ticks (`CAST_GAP`) however many casters stand round her. The level floor is there for the lone novice:
+  her gate (`gates.rs`, 8 of 10 seeds never fallen) stands at exactly 8 of 10 on main while 40 seeds give 23 of 40,
+  so any change to her first ten minutes re-rolls it. The outer ring of the Fool's Road is levels 1 to 3; with the
+  floor her ten seeds run bit for bit as before (6 of 10 never downed, 8 of 10 never fallen, 98 kills a run, first
+  downs at 555, 596, 168, 542 s, before and after).
+- **Measured** (`realm-loadtest bots party`, 5 min a run, main to this change, never fallen / never downed):
+  Fool's Road 24 / 22 to 22 / 21 of 30, Hanged Wood 8 / 0 to 6 / 0 of 30, Moon Marsh 24 / 17 to 22 / 13 of 30;
+  Hermit's Peaks, Tower and World's Edge 10 / 10 of 10 after (30 of 30 never fallen on main). A first table with
+  every bog hag casting runes and no gap gave the Moon Marsh 4 / 0 of 10: about 335 runes a run, and the bots
+  walked out of 97 in 100 of them but stopped fighting to do it. Hence the gap and the elites-only rows.
+- **Bots** (`bots/nav.rs` `dodge`): a spell's circle (a glob's landing, a pool, a rune) pushes a bot out as a
+  lobbed circle does. They do not sidestep an aimed bolt.
+- **Wire**: the spell list is state (`STATE_VERSION` 14: the gravestone took 13 the day before) and hashed. The
+  bridge sends each spell as an effect row (`fx::SPELL`: place, stage, the caster's kind, ticks left and at start,
+  the far end) and a caster's attack pose while it aims.
+- **Client** (`field/field_casts.gd`, `field/field_glow.gd`): a glob with a shadow and a ring that closes on where
+  it lands, a pool with bubbles, an aiming line that tightens and a charge that gathers on the caster, a bolt with a tail, a
+  rune of marks that light one by one and spikes when it erupts; each caster kind has its own colour; light is
+  added on top (one extra draw). Six sounds (`tools/sfx/sfx.py`). Pools and blasts leave stains on the floor.
+- **Open**: bots do not dodge aimed bolts; players have not played against it yet, so every number in the spell
+  table is a first guess; bosses do not cast.
+
+## The night kinds (13 Dec 2026, Curtis: "werewolves, vampires, ghosts and more")
+
+- **What**: three kinds that are no part of a field's horde (rules 4, "The night kinds"; core `night.rs`, table
+  `tables/kinds.rs` `NIGHTS`). Werewolves come in pairs in the Hanged Wood, ghosts three at a time in the Moon
+  Marsh, one vampire at a time in the Tower. A pack comes for each hero on her own beat (every 150, 120 and 150 s,
+  the slots of a party 31 s apart), born as the horde is born and out of every hero's screen. From then on they
+  are monsters like any other: flow, level of the ground, XP, coin, drops, recycled when left far behind.
+- **Their numbers**: kinds 42, 43 and 44, after the six fields' 42 and outside every field's own run of kinds.
+  Camps, named rares, gathering, vault bursts and boss calls all pick from a field's run, so none of them can pick
+  a night kind and no kind's number moved. Their cards are 50, 51 and 52, after the bosses' 42 to 49
+  (`loot/src/cards.rs` `kind_card` and `card_kind`; the client reads a card the same way in `ui/game_names.gd`),
+  so no card a player holds moved either. `STATE_VERSION` stays 14, the number this change already took for the
+  spells: the night adds no field to the state, a monster's kind is the byte it always was.
+- **No dice**: where a pack is born is `mix(seed ^ STREAM_NIGHT, tick, hero slot, try)`, a stateless draw, so
+  nothing is saved for it and nothing draws from `Field::rng`. The Fool's Road, the Hermit's Peaks and the
+  World's Edge have no row and run tick for tick as before: the lone novice's ten seeds are bit for bit the same
+  (6 of 10 never downed, 8 of 10 never fallen, 98 kills a run, first downs at 555, 596, 168, 542 s), and the
+  Peaks and the Edge give the same kills a run before and after (8,829 and 15,436).
+- **Over the horde** (`spawn.rs`): the horde's target grows by the night kinds alive, as it does by a camp's
+  folk, so a pack is extra and never eats the horde. On a field at its cap (a server run with a small
+  `--monsters`) there is no free slot, so `night_room` takes as many of the horde standing out of every hero's
+  sight (never a boss, a named rare, a camp's folk or a night kind) and counts them as recycled. Without it the
+  night never came on a full field: the first screenshots, taken on a server at its cap, had no night kind in them.
+- **Who is not hunted**: a hero who has stood idle a minute (`IDLE_PAY_TICKS`), a hero under half her health, and
+  nobody while 2 packs of the kind for every living hero are still alive. The half-health rule came from the
+  measurements below: a pack that arrives on a hero already losing is a death the player could not have helped.
+- **Measured** (`realm-loadtest bots party`, 5 min a run, before the night kinds to after, never fallen /
+  never downed): Hanged Wood 6 / 0 to 6 / 1 of 30, Moon Marsh 22 / 13 to 24 / 12 of 30, Tower 30 / 30 to
+  30 / 30 of 30 with 2,062 kills a run falling to 1,970. Both early fields were already hard for the bots before
+  this change (the section above), and stand within a seed or two of where they were.
+- **A first cut was too hard**: three werewolves of 130 health and 8 damage every 120 s, and five ghosts that
+  wailed and drained for 7 every 100 s, gave the Hanged Wood 1 of 10 never fallen (3 of 10 before) and the Moon
+  Marsh 3 of 10 (7 of 10 before). Pairs of werewolves and three ghosts that only wail, at 5 damage, still gave
+  the Hanged Wood 2 of 30. The table as built (120 health and 7 damage for the werewolf, 40 health for the ghost,
+  the longer beats and the half-health rule) is the first that left both fields where they were.
+- **Bots**: nothing new to learn. A werewolf is a runner that hits twice as often, a ghost a wailer, a vampire a
+  drainer that casts the bolt of the section above (which the bots still do not sidestep).
+- **Client**: sprites from the 3D-to-sprite route (`tools/char3d/build_monsters.sh`), the ghost seen through and
+  flickering (`figures.gdshader` `veils`), a howl, a moan and a hiss when a kind comes into view (`client.md`,
+  "The night kinds").
+- **Open**: every number in the night table is a first guess no player has met yet. The vampire only walks, bites
+  and bolts (no bat form, no charm); the ghost does not pass through walls; the night kinds come at any hour, as
+  the core keeps no day and night. The Fool's Road has none because the lone novice's gate stands at exactly 8 of
+  10, and the Peaks and the Edge have none because nothing was drawn for them.
+
 ## The per-field deck is removed (13 Dec 2026, Curtis)
 
 Curtis, 12 Dec 2026: "i think we should remove the per field card system as we are gravitating toward more full on
 mmo with some survival aspects." The sections above that speak of draws, picks, pages and the deck are history.
 
-- **Core** (`STATE_VERSION` 14): `deck.rs` and `tests/cards.rs` are gone, with the thirty cards (`tables/cards.rs`
+- **Core** (`STATE_VERSION` 15; the casting monsters took 14 the same day): `deck.rs` and `tests/cards.rs` are gone, with the thirty cards (`tables/cards.rs`
   is now `tables/potions.rs`), `Sheet::deck`, the outing's copies, offers, owed draws and touched shrines, the
   pick bits of input byte 1 and the events GRANT, DRAW and PICK (ranks 1 and 2 are not used again; rank 0 is
   `SHRINE(hero, which)`). `Mods` is built from the class, the job, the attributes and `Sheet::bonus`, eleven

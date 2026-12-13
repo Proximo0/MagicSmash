@@ -13,6 +13,16 @@ pub fn quiet(field: u8) -> Field {
 
 /// The centre of an open square of `cells` cells nearest the heart (sub units).
 pub fn spot(f: &Field, cells: i32) -> (i32, i32) {
+    spot_free_of(f, cells, WALL | MIRE | ROAD).unwrap_or_else(|| panic!("no open square of {cells} cells"))
+}
+
+/// `spot` with no quiet zone in it either, or None when the field has no such square that large (the wood's
+/// paths, the tower's rooms).
+pub fn try_spot(f: &Field, cells: i32) -> Option<(i32, i32)> {
+    spot_free_of(f, cells, WALL | MIRE | ROAD | QUIET)
+}
+
+fn spot_free_of(f: &Field, cells: i32, shut: u8) -> Option<(i32, i32)> {
     let t = f.terrain();
     let c = CELLS_W as i32 / 2;
     for r in 0..c {
@@ -28,7 +38,7 @@ pub fn spot(f: &Field, cells: i32) -> (i32, i32) {
                 let mut ok = true;
                 'scan: for y in cy - cells / 2..=cy + cells / 2 {
                     for x in cx - cells / 2..=cx + cells / 2 {
-                        if t.map[(y * CELLS_W as i32 + x) as usize] & (WALL | MIRE | ROAD) != 0 {
+                        if t.map[(y * CELLS_W as i32 + x) as usize] & shut != 0 {
                             ok = false;
                             break 'scan;
                         }
@@ -36,12 +46,12 @@ pub fn spot(f: &Field, cells: i32) -> (i32, i32) {
                 }
                 if ok {
                     let half = 1 << (CELL_SHIFT - 1);
-                    return ((cx << CELL_SHIFT) + half, (cy << CELL_SHIFT) + half);
+                    return Some(((cx << CELL_SHIFT) + half, (cy << CELL_SHIFT) + half));
                 }
             }
         }
     }
-    panic!("no open square of {cells} cells");
+    None
 }
 
 /// A sheet with no points, no gear and no gems (race stats only), the belt empty.

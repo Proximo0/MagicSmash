@@ -25,6 +25,25 @@ body centre, bottom edge 1 px under the feet, no resampling) and writes `<key>_w
 `enemy_<name>_<action>.png` (walk = any `walking_*`, death = any `death_*`, attack = the remaining action). Keys in
 `art/locked.txt` are skipped. Godot makes the `.import` files the first time the editor opens the folder.
 
+## Monsters (monsters.txt)
+
+`build_monsters.sh <human body glb> <KayKit Characters/gltf dir> <out dir> <name> [name ...]` renders the named rows
+of `monsters.txt` (name, KayKit pack, actions, env) at the heroes' size and shrinks them (`post.py`, flipped to face
+right), then `python3 tools/char3d/import_sprites.py monsters <out dir>/strips realm/client/art`. `PY=<python>`
+names the interpreter that has bpy. About a minute a monster on two cloud CPU cores.
+- An action `Walking_R=Running_A:8` renders the pack's clip `Running_A` and writes it out as `Walking_R` (the importer
+  takes any `walking_*` as the walk and any `death_*` as the death), so a kit can run, or float on an idle.
+- env `DISSOLVE=<action>`: `dissolve.py` rewrites that strip so each frame loses more of its pixels in small clumps
+  and drifts up, the last frame empty (a ghost has no body to fall).
+- The night kinds (13 Dec 2026) are kits of `build_hero.py` with the parts of `night_extras.py` (exec'd inside it as
+  `boss_extras.py` is): `werewolf` (fur skin, `wolfhead`, `mane`, `wolftail`, `tufts`, `claws`; runs on `Running_A`),
+  `vampire` (pale skin, `hair`, `vampface`, a high `collar` and a `cloak` lined red, `claws`), `ghost` (`ghosthood`,
+  `shroud`, `sleeves`, `ghosttail`, no legs, its cloth a little lit from within (`glow`); floats on `Unarmed_Idle`
+  and dissolves). The importer's `HOVER` lifts the ghost off the ground and `VEIL` has the client draw it seen
+  through and flickering (`figures.gdshader` `veils`).
+- The human body is `work/<id>/art/<machine>-human.glb` on the `station-results` branch; the pack is the KayKit
+  Adventurers `Characters/gltf` folder (CC0).
+
 ## Field and act bosses (bosses.txt)
 
 `build_bosses.sh <human body glb> <KayKit adventurers gltf dir> <out dir> [name ...]` renders every line of `bosses.txt`
@@ -58,3 +77,19 @@ Twelve dead-gothic ground props (3 dead trees, 2 rocks, gravestone, grave cross,
 stump) in the field sites' style and pixel scale: ids `field_prop_<kind>`, written as `art/field_prop_<kind>.png`. Render on a
 station with `script=render set=props` (or `PROPS=1 python3 -I build_town.py -- <scratch> <art dir> [id ...]`). The client
 (`field/field_props.gd`) scatters them by a field-and-cell hash, off the sites and rings, and draws nothing for a kind without a file.
+
+## The first town's village (`village_models.py`) and the title screen
+Fifty-seven pictures of a tight medieval village (the great hall with its open front and hearth, gatehouse, palisade,
+bank, post, market, smithy, merchants' wagon, trade table, trainer's shed, jeweller's cottage, old tower, the doors
+to the other places as roofed arches, cottages, a stable, a well, lamps, carts, barrels, a boat, trees, sheep, hens, a
+duck, a cat): one model each, face-on (turn 0), standing on the game's own ground (no slab), fieldstone, dark oak,
+plaster, thatch and shingle, nothing occult. Files: `realm/client/art/ui_village_<id>.png` and, beside each,
+`ui_village_<id>.json` (the picture's size, the pixel its ground point falls on, and its anchors: lit windows, lanterns,
+fires, chimney tops, the door), which `tools/town/bake.py` reads to place the picture and to light the night.
+Rebuild: `VILLAGE=1 python3 -I build_town.py -- <scratch dir> realm/client/art [id ...]` (bpy as a python module; env
+`SAMPLES` 48, `THREADS`), then bake the town again: `python3 -I tools/town/bake.py realm/client/art realm/client/town`.
+`board` is two pictures: without `VILLAGE` it is the street's board (`town_models.py`, `ui_town_board.png`).
+The title screen's village is the same models built smaller into scratch folders (`SCALE=0.7` and `SCALE=0.55`; every
+line is still one px wide) and composed into layers by `tools/town/title.py` (its first lines give the two commands).
+`tools/town/plan.py` is the village's plan (the one place a building, lane, light or creature is moved); the bake's
+optional third argument is a picture of the whole village as the client lights it at night.

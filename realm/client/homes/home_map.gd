@@ -13,7 +13,7 @@ const YARD := 4
 const STREET := 5
 const HOUSE := 6
 
-const PLACE_NAMES: Array[String] = ["THE PLAZA", "THE TAVERN", "THE MARKET SQUARE", "THE GUILD HALL", "THE TRAINING YARD", "THE STREET", "A HOUSE"]
+const PLACE_NAMES: Array[String] = ["THE VILLAGE", "THE TAVERN", "THE MARKET SQUARE", "THE GUILD HALL", "THE TRAINING YARD", "THE STREET", "A HOUSE"]
 const RULE_NAMES: Array[String] = ["OPEN", "FRIENDS", "GUILD", "LOCKED"]
 const STATUS_NAMES: Array[String] = ["FREE", "OWNED", "RENTED", "LAPSED"]
 
@@ -38,8 +38,13 @@ const FURNITURE: Array[String] = [
 const TROPHY_CRAFT := 100
 const HEARTH := 8
 
+## The plaza's doors (the village's pictures of the same ids; tools/town/plan.py places them): where each leads.
+const PLAZA_DOORS: Dictionary = {"to_tavern": [TAVERN, 0], "to_market": [MARKET, 0], "to_yard": [YARD, 0], "to_hall": [GUILD_HALL, 0], "to_street": [STREET, 1]}
+
+## The fires a hero may sit at. The plaza's are the great hall's hearth and the fire by the water (the gateway's
+## PLAZA_FIRES and the plan's SIT_FIRES: change all three together).
 const FIRES: Dictionary = {
-	PLAZA: [Vector2(1850, 2048), Vector2(2250, 2048)],
+	PLAZA: [Vector2(2048, 2000), Vector2(1978, 2408)],
 	TAVERN: [Vector2(2048, 2048)],
 	YARD: [Vector2(2300, 2200)],
 	GUILD_HALL: [Vector2(2048, 1800)]}
@@ -107,7 +112,7 @@ static func place_name(kind: int, arg: int) -> String:
 	return PLACE_NAMES[clampi(kind, 0, PLACE_NAMES.size() - 1)]
 
 
-## The stations (doors, boards, fires) of a place, in the shape of TownMap.STATIONS: "go" [kind, arg] walks
+## The stations (doors, boards, fires) of a place, in the shape of TownMap.stations(): "go" [kind, arg] walks
 ## through a door, "open" names a panel.
 static func stations_for(place: Array, street_plots: Array = []) -> Array[Dictionary]:
 	var kind: int = int(place[0])
@@ -115,27 +120,27 @@ static func stations_for(place: Array, street_plots: Array = []) -> Array[Dictio
 	var out: Array[Dictionary] = []
 	match kind:
 		PLAZA:
-			for s in TownMap.STATIONS:
-				out.append(s)
-			out.append(_door("to_tavern", "THE TAVERN", Vector2(1300, 1250), [TAVERN, 0], "drink, sit by the fire, talk", Color(0.4, 0.26, 0.14)))
-			out.append(_door("to_market", "MARKET SQUARE", Vector2(2796, 1250), [MARKET, 0], "the stalls of other heroes", Color(0.2, 0.36, 0.3)))
-			out.append(_door("to_yard", "TRAINING YARD", Vector2(1100, 2048), [YARD, 0], "strike the dummy, see your damage", Color(0.36, 0.2, 0.2)))
-			out.append(_door("to_hall", "GUILD HALL", Vector2(2996, 2048), [GUILD_HALL, 0], "your guild's own hall", Color(0.3, 0.22, 0.4)))
-			out.append(_door("to_street", "THE HOUSES", Vector2(2048, 1100), [STREET, 1], "streets of houses to rent or buy", Color(0.26, 0.26, 0.2)))
+			for s in TownMap.stations():
+				if PLAZA_DOORS.has(s["id"]):
+					var door: Dictionary = s.duplicate()
+					door["go"] = PLAZA_DOORS[s["id"]]
+					out.append(door)
+				else:
+					out.append(s)
 		TAVERN:
-			out.append(_door("to_plaza", "OUT TO THE PLAZA", Vector2(2048, 3000), [PLAZA, 0], "", Color(0.2, 0.2, 0.26)))
+			out.append(_door("to_plaza", "OUT TO THE VILLAGE", Vector2(2048, 3000), [PLAZA, 0], "", Color(0.2, 0.2, 0.26)))
 		MARKET:
-			out.append(_door("to_plaza", "OUT TO THE PLAZA", Vector2(2048, 3000), [PLAZA, 0], "", Color(0.2, 0.2, 0.26)))
+			out.append(_door("to_plaza", "OUT TO THE VILLAGE", Vector2(2048, 3000), [PLAZA, 0], "", Color(0.2, 0.2, 0.26)))
 			out.append(_panel("stalls", "THE STALLS", Vector2(2048, 1700), "StallsPanel", "who sells what", Color(0.2, 0.36, 0.3)))
 		YARD:
-			out.append(_door("to_plaza", "OUT TO THE PLAZA", Vector2(2048, 3000), [PLAZA, 0], "", Color(0.2, 0.2, 0.26)))
+			out.append(_door("to_plaza", "OUT TO THE VILLAGE", Vector2(2048, 3000), [PLAZA, 0], "", Color(0.2, 0.2, 0.26)))
 			out.append(_panel("dummy", "THE DUMMY", Vector2(2048, 1600), "YardPanel", "strike it, read your damage a second", Color(0.4, 0.3, 0.16)))
 			out.append(_panel("duel", "THE DUEL RING", Vector2(2448, 2200), "DuelPanel", "challenge a hero, answer a challenge", Color(0.42, 0.12, 0.12)))
 		GUILD_HALL:
-			out.append(_door("to_plaza", "OUT TO THE PLAZA", Vector2(2048, 3000), [PLAZA, 0], "", Color(0.2, 0.2, 0.26)))
+			out.append(_door("to_plaza", "OUT TO THE VILLAGE", Vector2(2048, 3000), [PLAZA, 0], "", Color(0.2, 0.2, 0.26)))
 			out.append(_panel("guild", "THE GUILD BOARD", Vector2(2048, 1500), "GuildPanel", "members, board, bank", Color(0.3, 0.22, 0.4)))
 		STREET:
-			out.append(_door("to_plaza", "BACK TO THE PLAZA", Vector2(200, 2048), [PLAZA, 0], "", Color(0.2, 0.2, 0.26)))
+			out.append(_door("to_plaza", "BACK TO THE VILLAGE", Vector2(200, 2048), [PLAZA, 0], "", Color(0.2, 0.2, 0.26)))
 			out.append(_panel("board", "THE STREET BOARD", Vector2(2048, 2048), "StreetPanel", "who lives where, rent or buy a plot", Color(0.26, 0.26, 0.2)))
 			for i in PLOTS_PER_STREET:
 				var info: Dictionary = {}

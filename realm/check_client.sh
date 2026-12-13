@@ -193,7 +193,14 @@ if [ -n "${DISPLAY:-}" ] || [ ${#runner[@]} -gt 0 ]; then
 		grep -E -B4 "SHADER ERROR|SCRIPT ERROR" "$work/shots.log" | head -12
 		fail "the scripted client logged a shader or script error"
 	fi
-	shots="zoom 1/2/4 $(grep -m1 -Eo 'monsters_drawn=[0-9]+' "$work/shots.log") gl_errors=0"
+	# The floor stains' texture on this renderer (tests/splat_bench.gd --check, read back): a stamp is kept, the next
+	# adds to it, a fade turn takes a step off, a strip that comes into the square is wiped and nothing else is.
+	splat=$(timeout 120 "${runner[@]}" "$GODOT" --path client --rendering-driver opengl3 -s res://tests/splat_bench.gd -- --check 2>&1 | grep -m1 "^SPLAT_CHECK")
+	if [[ "$splat" != "SPLAT_CHECK ok"* ]]; then
+		echo "${splat:-SPLAT_CHECK printed nothing}"
+		fail "floor stains"
+	fi
+	shots="zoom 1/2/4 $(grep -m1 -Eo 'monsters_drawn=[0-9]+' "$work/shots.log") gl_errors=0 stains=ok"
 fi
 
 # The relay reports every 10 s: its last line covers the whole test (to the server / to the clients).

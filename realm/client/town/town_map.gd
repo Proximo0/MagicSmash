@@ -1,45 +1,49 @@
 class_name TownMap
 extends RefCounted
-## The town's plan, in world px of the gateway's 4096 px square (the server has no collision and no stations: a
-## room is a flat square, so where things stand is this file's). The plaza is a disc round the middle, where
-## heroes arrive; the stations ring it, the field gates stand on the south rim.
+## The plaza's stations, in world px of the gateway's 4096 px square (the server has no collision and no stations:
+## a room is a flat square, so where things stand is the client's). The plaza is the first town's village: its
+## plan is tools/town/plan.py, baked into res://town/village.json (Village reads it), and the rows here are that
+## plan's stations and doors. A row's "at" is where a hero stands to use it (before its door), "reach" how near
+## she must be.
 
+## The middle of a room: where a flat place's heroes stand until the first snapshot.
 const CENTRE: Vector2 = Vector2(2048, 2048)
-const PLAZA_R: float = 1000.0
-## A hero this close to a station can use it (F, or a click on it).
+## A hero this close to a station can use it (F, or a click on it), where the row has no reach of its own.
 const USE_PX: float = 130.0
-## Where a station can be clicked from.
+## Where a flat place's station can be clicked from.
 const CLICK_PX: float = 240.0
+## The stand-in a flat place draws for a station with no picture: its size (px) and colour.
+const STAND_IN: Vector2 = Vector2(150, 96)
+const STAND_IN_COL: Color = Color(0.2, 0.2, 0.26)
 
-## id, name, position, panel, the building's size (px), colour of the stand-in.
-const STATIONS: Array[Dictionary] = [
-	{"id": "trainer", "name": "THE TRAINER", "at": Vector2(2048, 1420), "size": Vector2(150, 96), "col": Color(0.42, 0.2, 0.2), "what": "Skills and points"},
-	{"id": "bank", "name": "THE BANK", "at": Vector2(1460, 1760), "size": Vector2(150, 96), "col": Color(0.4, 0.34, 0.16), "what": "Deposit and withdraw"},
-	{"id": "smith", "name": "THE SMITH", "at": Vector2(2636, 1760), "size": Vector2(150, 96), "col": Color(0.46, 0.22, 0.1), "what": "Salvage, upgrade, reroll"},
-	{"id": "merchants", "name": "THE MERCHANTS", "at": Vector2(1460, 2336), "size": Vector2(150, 96), "col": Color(0.2, 0.34, 0.3), "what": "Potions, embers, gear, selling, the belt"},
-	{"id": "jeweller", "name": "THE JEWELLER", "at": Vector2(2636, 2336), "size": Vector2(150, 96), "col": Color(0.32, 0.2, 0.42), "what": "Sockets: set in, take out, fuse"},
-	{"id": "market", "name": "THE MARKET", "at": Vector2(1700, 1560), "size": Vector2(150, 96), "col": Color(0.3, 0.3, 0.14), "what": "Buy and sell with other heroes"},
-	{"id": "post", "name": "THE POST", "at": Vector2(2396, 1560), "size": Vector2(150, 96), "col": Color(0.22, 0.24, 0.36), "what": "Letters and what came back"},
-	{"id": "trade", "name": "THE TRADE TABLE", "at": Vector2(1700, 2536), "size": Vector2(150, 96), "col": Color(0.34, 0.24, 0.2), "what": "Trade hand to hand"},
-	{"id": "board", "name": "THE WORLD BOARD", "at": Vector2(2396, 2536), "size": Vector2(150, 96), "col": Color(0.26, 0.2, 0.3), "what": "Tides, bosses, the queue"},
-	{"id": "trial", "name": "THE CLASS TRIAL", "at": Vector2(2340, 1290), "size": Vector2(150, 96), "col": Color(0.36, 0.14, 0.14), "what": "The trial alone, for a job at 40"},
-	{"id": "gate", "name": "THE FIELD GATES", "at": Vector2(2048, 2780), "size": Vector2(240, 80), "col": Color(0.2, 0.2, 0.26), "what": "The six fields"}]
+static var _rows: Array[Dictionary] = []
+static var _read: bool = false
 
 
-static func station(id: String, list: Array = STATIONS) -> Dictionary:
+## The plaza's stations and doors (HomeMap says where each door leads): id, name, what, at, reach, size, col.
+static func stations() -> Array[Dictionary]:
+	if not _read:
+		_read = true
+		for s in Village.station_rows():
+			_rows.append({"id": String(s["id"]), "name": String(s["name"]), "what": String(s["what"]), "at": Village.pt(s["at"]),
+				"reach": float(s["reach"]), "size": STAND_IN, "col": STAND_IN_COL})
+	return _rows
+
+
+static func station(id: String, list: Array = stations()) -> Dictionary:
 	for s in list:
 		if s["id"] == id:
 			return s
 	return {}
 
 
-## The station within `px` of a point, nearest first, or {}.
-static func near(p: Vector2, px: float, list: Array = STATIONS) -> Dictionary:
+## The station a hero at `p` can use: the nearest one she is within reach of (its own "reach", or `px`), or {}.
+static func near(p: Vector2, px: float, list: Array = stations()) -> Dictionary:
 	var best: Dictionary = {}
-	var bd: float = px
+	var bd: float = INF
 	for s in list:
 		var d: float = p.distance_to(s["at"])
-		if d <= bd:
+		if d <= float(s.get("reach", px)) and d < bd:
 			bd = d
 			best = s
 	return best

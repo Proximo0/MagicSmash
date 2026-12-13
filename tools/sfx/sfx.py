@@ -493,6 +493,78 @@ def splat(ctx, v):
     return finish(drive(thud * 0.9 + spat + hiss, 1.8), 0.65, 0.03)
 
 
+def acid_spit(ctx, v):
+    """A caster hawks and spits acid: a throaty retch, then a wet glob let go."""
+    n = 0.42
+    t = tt(n)
+    retch = osc(sweep([190, 230][v], [95, 110][v], n, 0.5) * (1 + 0.12 * np.sin(2 * np.pi * 41 * t)), "saw")
+    retch = biquad(retch, "bp", [520, 640][v], 2.5) * np.minimum(1, t / 0.03) * np.exp(-7.0 * t)
+    glob = biquad(ctx.noise(0.2), "bp", [1100, 1350][v], 2.2) * env(int(0.2 * SR), 0.003, 0.06)
+    bub = osc(sweep(300, 900, 0.09), "sine") * env(int(0.09 * SR), 0.002, 0.03) * 0.5
+    out = retch * 0.9 + at(glob, 0.14, len(retch)) + at(bub, 0.16, len(retch))
+    return finish(drive(out, 1.8), 0.6, 0.03)
+
+
+def acid_land(ctx, v):
+    """Acid lands and eats the ground: a wet slap, then a hiss that sizzles away over a few bubbles."""
+    n = 1.1
+    t = tt(n)
+    slap = mix(thump([150, 130][v], 50, 0.25, 0.05) * 0.8, biquad(ctx.noise(0.12), "bp", 700, 0.9) * env(int(0.12 * SR), 0.001, 0.04))
+    hiss = biquad(ctx.noise(n), "bp", [3200, 3800][v], 0.6) * np.minimum(1, t / 0.04) * np.exp(-3.4 * t)
+    hiss *= 0.7 + 0.3 * np.sin(2 * np.pi * (23 + 5 * v) * t) ** 2
+    out = at(slap, 0, len(t)) + hiss * 0.4
+    for k in range(5):
+        f0 = 380 + 240 * ctx.rng.uniform()
+        pop = osc(sweep(f0, f0 * 2.2, 0.05), "sine") * env(int(0.05 * SR), 0.003, 0.02) * 0.28 * (1 - 0.12 * k)
+        out += at(pop, 0.15 + 0.16 * k + 0.05 * ctx.rng.uniform(), len(t))
+    return finish(drive(out, 1.5), 0.62, 0.05)
+
+
+def bolt_charge(ctx, v):
+    """A caster gathers a bolt: a thin whine that climbs and tightens, grit crackling in it."""
+    n = 0.8
+    t = tt(n)
+    f = sweep([260, 310][v], [980, 1170][v], n, 1.6)
+    whine = (osc(f, "saw") * 0.5 + osc(f * 1.505) * 0.5) * (t / n) ** 1.5
+    whine = lp_sweep(whine, 900, 4200, 2.0, 12)
+    crackle = biquad(ctx.noise(n), "hp", 5000) * (ctx.rng.uniform(0, 1, len(t)) > 0.985) * (t / n) * 1.5
+    trem = 0.75 + 0.25 * np.sin(2 * np.pi * sweep(14, 38, n) * t)
+    return finish(reverb(whine * trem + crackle, 0.2, 0.8, 0.2), 0.5, 0.02)
+
+
+def bolt_fire(ctx, v):
+    """The bolt is loosed: a crack, and a note that falls away fast as it flies."""
+    n = 0.38
+    t = tt(n)
+    crack = biquad(ctx.noise(0.03), "hp", 3000, 0.8) * env(int(0.03 * SR), 0.0004, 0.01) * 1.2
+    zap = osc(sweep([1900, 2300][v], [240, 300][v], n, 0.4), "saw") * env(len(t), 0.001, 0.09)
+    zap = lp_sweep(drive(zap, 2.5), 5200, 900, 2.2, 10)
+    air = biquad(ctx.noise(n), "bp", 2400, 0.7) * env(len(t), 0.01, 0.12) * 0.3
+    out = at(crack, 0, len(t)) + zap * 0.8 + at(thump(220, 70, 0.18, 0.05) * 0.7, 0, len(t)) + air
+    return finish(reverb(out, 0.18, 0.9, 0.25), 0.7, 0.03)
+
+
+def rune_hum(ctx, v):
+    """A rune is laid and fills: a low drone that swells, a glassy ring climbing over it, quickening."""
+    n = 1.5
+    t = tt(n)
+    drone = lp_sweep(choir([65.4, 73.4][v], n, 4, 0.03, ctx) * np.minimum(1, t / 0.5), 220, 1500, 1.8, 14)
+    ring = metal(ctx, [523, 587][v], n, 0.9, (1.0, 2.0, 3.01)) * (t / n) ** 2 * 0.35
+    pulse = 0.6 + 0.4 * np.sin(2 * np.pi * sweep(3, 11, n, 2.0) * t) ** 2
+    return finish(reverb((drone * 0.9 + ring) * pulse * (t / n) ** 0.7, 0.3, 1.2, 0.2), 0.55, 0.04)
+
+
+def rune_blast(ctx, v):
+    """The rune erupts: a deep blow, stone splitting, and a ring of glass that hangs after."""
+    n = 1.2
+    out = np.zeros(int(n * SR))
+    out += at(thump([120, 105][v], 32, 0.7, 0.16) * 1.3, 0, len(out))
+    out += at(biquad(ctx.noise(0.5), "bp", 900, 0.7) * env(int(0.5 * SR), 0.001, 0.12) * 0.9, 0, len(out))
+    out += at(biquad(ctx.noise(0.25), "hp", 3800) * env(int(0.25 * SR), 0.001, 0.05) * 0.5, 0.01, len(out))
+    out += at(metal(ctx, [392, 440][v], 1.0, 0.45, (1.0, 2.7, 4.2, 6.1)) * 0.3, 0.02, len(out))
+    return finish(reverb(drive(out, 1.7), 0.3, 1.4, 0.5), 0.85, 0.08)
+
+
 def anvil(ctx, v):
     """The smith's hammer on the anvil (an upgrade, a socket, a fusing): a hard strike, a long iron ring, a bounce."""
     n = 1.0
@@ -529,6 +601,45 @@ def card(ctx, v):
     return finish(reverb(out, 0.25, 1.1, 0.35), 0.6, 0.04)
 
 
+def wolf_howl(ctx, v):
+    """Werewolves are near: one long howl that climbs, holds and slides away, a second voice joining under it."""
+    n = 2.0
+    t = tt(n)
+    base = [330.0, 292.0][v]
+    f = base * (0.62 + 0.38 * np.minimum(1, t / 0.35) ** 0.7) * (1 - 0.22 * np.maximum(0, (t - 1.3) / 0.7) ** 1.5)
+    f = f * (1 + 0.012 * np.sin(2 * np.pi * 5.5 * t) * np.minimum(1, t / 0.8))
+    voice = osc(f, "saw") * 0.6 + osc(f * 2.0) * 0.25 + osc(f * 3.0) * 0.1
+    voice = biquad(voice, "bp", [850, 760][v], 1.6) + biquad(voice, "bp", [1500, 1350][v], 2.5) * 0.5
+    amp = np.minimum(1, t / 0.25) * np.minimum(1, (n - t) / 0.6)
+    second = osc(f * 0.75 * (1 + 0.01 * np.sin(2 * np.pi * 4.3 * t)), "saw")
+    second = biquad(second, "bp", 620, 1.4) * np.clip((t - 0.5) / 0.4, 0, 1) * np.minimum(1, (n - t) / 0.5) * 0.45
+    breath = biquad(ctx.noise(n), "bp", 1800, 0.7) * amp * 0.06
+    return finish(reverb(voice * amp + second + breath, 0.45, 1.6, 0.4), 0.6, 0.05)
+
+
+def ghost_moan(ctx, v):
+    """Ghosts are near: a hollow moan that wavers and sinks, cold air moving round it."""
+    n = 1.7
+    t = tt(n)
+    f = sweep([240, 205][v], [170, 150][v], n, 1.4) * (1 + 0.035 * np.sin(2 * np.pi * 3.1 * t) + 0.015 * np.sin(2 * np.pi * 7.3 * t))
+    tone = osc(f) * 0.7 + osc(f * 2.01) * 0.2 + osc(f * 1.5) * 0.15
+    air = biquad(ctx.noise(n), "bp", [900, 780][v], 3.0) * 0.5 + biquad(ctx.noise(n), "bp", 2600, 1.2) * 0.12
+    amp = np.minimum(1, t / 0.5) ** 1.5 * np.minimum(1, (n - t) / 0.7)
+    trem = 0.8 + 0.2 * np.sin(2 * np.pi * 2.2 * t) ** 2
+    return finish(reverb((tone * 0.55 + air) * amp * trem, 0.5, 1.8, 0.6), 0.5, 0.06)
+
+
+def vampire_hiss(ctx, v):
+    """A vampire is near: a sharp hiss through bared teeth, a low breath under it."""
+    n = 0.9
+    t = tt(n)
+    hiss = biquad(ctx.noise(n), "hp", [4200, 4800][v], 0.9) * 0.9 + biquad(ctx.noise(n), "bp", [2600, 3000][v], 2.5) * 0.6
+    hiss = biquad(hiss, "lp", 8500) * np.minimum(1, t / 0.04) * np.exp(-2.6 * t) * (0.75 + 0.25 * np.sin(2 * np.pi * 31 * t) ** 2)
+    growl = osc(sweep([110, 95][v], [70, 62][v], n, 0.6) * (1 + 0.1 * np.sin(2 * np.pi * 27 * t)), "saw")
+    growl = biquad(growl, "lp", 420) * np.minimum(1, t / 0.08) * np.exp(-3.5 * t) * 0.5
+    return finish(reverb(drive(hiss + growl, 1.6), 0.22, 1.0, 0.3), 0.55, 0.03)
+
+
 def seal(ctx, v):
     """A letter sealed and sent (the post): paper folded, a soft press into wax, a low knock."""
     n = 0.55
@@ -551,6 +662,9 @@ SOUNDS = [
     ("curse_wake", curse_wake, 1), ("rare_spot", rare_spot, 1), ("camp_alarm", camp_alarm, 1),
     ("pick_strike", pick_strike, 2), ("rustle", rustle, 2), ("spit", spit, 2), ("splat", splat, 2),
     ("anvil", anvil, 2), ("coins", coins, 2), ("card", card, 2), ("seal", seal, 1),
+    ("acid_spit", acid_spit, 2), ("acid_land", acid_land, 2), ("bolt_charge", bolt_charge, 2),
+    ("bolt_fire", bolt_fire, 2), ("rune_hum", rune_hum, 2), ("rune_blast", rune_blast, 2),
+    ("wolf_howl", wolf_howl, 2), ("ghost_moan", ghost_moan, 2), ("vampire_hiss", vampire_hiss, 2),
 ]
 
 

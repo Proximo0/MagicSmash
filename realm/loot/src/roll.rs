@@ -324,7 +324,7 @@ fn kill(r: &mut Roller, key: &RollKey, gate: &mut RollGate, kind: u8, level: u8,
 	}
 	// the monster card of its kind
 	if r.one_in(if champion { CARD_CHAMPION_ONE_IN } else { CARD_KIND_ONE_IN }) {
-		r.stack(StackKind::card(kind as u32), 1, true, Reason::Drop);
+		r.stack(StackKind::card(kind_card(kind)), 1, true, Reason::Drop);
 	}
 	// a gem: now and then from anything, more often from an ELITE and a CHAMPION
 	if r.one_in(if champion { GEM_CHAMPION_ONE_IN } else if elite { GEM_ELITE_ONE_IN } else { GEM_MONSTER_ONE_IN }) {

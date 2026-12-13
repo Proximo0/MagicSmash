@@ -1,7 +1,6 @@
-"""The town's buildings, modelled from primitives and rendered as ONE still each, like the sprites.
+"""The town's buildings and things, modelled from primitives and rendered as ONE still each, like the sprites.
 
-    python3 -I build_town.py -- <outdir> <art dir> [id ...]      (ids: hearth trainer bank smith merchants jeweller market
-                                                               post trade board trial gate; none = all)
+    python3 -I build_town.py -- <outdir> <art dir> [id ...]      (ids: board brazier; none = both)
 
 Same camera as build_hero.py / build_beast.py (orthographic, ELEV 20, 125.5 px per metre at render, 4x shrink by post.py
 = 31.4 px per metre, the heroes' density), same material-ID pass and post.py. Each building is turned toward the camera
@@ -11,7 +10,10 @@ Home furniture and plaques (home_models.py) take their ids too (home_chair ... h
 them) and are written as <art dir>/ui_<id>.png, same camera and density.
 The field's fixed features (field_models.py: field_gate field_heart field_waystone[_lit] field_altar[_lit]; env FIELD=1 = all)
 are written as <art dir>/<id>.png (prop_models.py: field_prop_* ground props, env PROPS=1 = all), no ui_ prefix (the field loads them as art/field_<name>.png).
-Writes <art dir>/ui_town_<id>.png.  env: SAMPLES (48), KEY, AMB
+Writes <art dir>/ui_town_<id>.png.  env: SAMPLES (48), KEY, AMB, THREADS (all cores), SCALE (1)
+The first town's village set (village_models.py; env VILLAGE=1 = all of it) is built face-on as ui_village_<id>.png and writes, beside each
+picture, ui_village_<id>.json: the picture's size, the pixel its ground point (the middle of the front wall's foot) falls
+on, and its anchors (lit windows, lanterns, fires, chimney tops, the door) in picture px.
 """
 import math
 import os
@@ -30,20 +32,32 @@ import town_models as M  # noqa: E402
 import home_models as H  # noqa: E402
 import field_models as F  # noqa: E402
 import prop_models as PM  # noqa: E402
+import village_models as V  # noqa: E402
 
 E = os.environ.get
 HERE = os.path.dirname(os.path.abspath(__file__))
-PX_PER_M = 576 / 4.59       # the heroes' render density
+# env SCALE (1): a picture at another size (0.7 = seven tenths the heroes' density, every line still one px wide):
+# the title screen's village is built from such (tools/town/title.py), into a folder of its own.
+SCALE = float(E("SCALE", "1"))
+PX_PER_M = 576 / 4.59 * SCALE       # the heroes' render density
+
+
+def res_of(spec):
+    """The render's size in px, a multiple of 8 each way (post.py shrinks it 4x in blocks)."""
+    return [(int(round(v * SCALE)) + 7) // 8 * 8 for v in spec["res"]]
 
 
 def render(spec, raw):
     sc = L.STATE["sc"]
     root = L.STATE["root"]
-    rx, ry = [(v + 7) // 8 * 8 for v in spec["res"]]
+    rx, ry = res_of(spec)
     root.rotation_euler = (0, 0, math.radians(70 - spec.get("turn", 35)))
     sc.render.engine = "CYCLES"
     sc.cycles.samples = int(E("SAMPLES", "48"))
     sc.cycles.use_denoising = False
+    if E("THREADS"):
+        sc.render.threads_mode = "FIXED"
+        sc.render.threads = int(E("THREADS"))
     sc.render.film_transparent = True
     sc.render.resolution_x, sc.render.resolution_y = rx, ry
     sc.render.image_settings.file_format = "PNG"
@@ -112,34 +126,55 @@ def render(spec, raw):
 
 def finish(spec, bid, outdir, art):
     raw = os.path.join(outdir, "raw_" + bid)
-    name = bid if bid.startswith(("home_", "field_")) else "town_" + bid
+    name = bid if bid.startswith(("home_", "field_")) else ("village_" if is_village(bid) else "town_") + bid
     subprocess.run([sys.executable, os.path.join(HERE, "post.py"), raw, os.path.join(outdir, name), name], check=True,
                    stdout=subprocess.DEVNULL, env=dict(os.environ, NOSHEET="1"))
     a = np.asarray(Image.open(os.path.join(outdir, name, name + "_still.png")).convert("RGBA"))
     ys, xs = np.nonzero(a[..., 3] > 0)
-    cx = ((spec["res"][0] + 7) // 8 * 8) // 8
+    cx = res_of(spec)[0] // 8
     half = max(cx - xs.min(), xs.max() + 1 - cx)
     box = (cx - half - 2, ys.min() - 2, cx + half + 2, ys.max() + 3)
     pad = np.zeros((a.shape[0] + 8, a.shape[1] + 8, 4), np.uint8)
     pad[4:-4, 4:-4] = a
     im = Image.fromarray(pad).crop((box[0] + 4, box[1] + 4, box[2] + 4, box[3] + 4))
     im.save(os.path.join(art, ("%s.png" if name.startswith("field_") else "ui_%s.png") % name))
+    if "anchors" in spec:
+        # Where the model's points fall in the cropped picture: the camera looks at (0, 0, cz) from ELEV degrees up,
+        # PX_PER_M px a metre at render, a quarter of that after post.py.
+        k = PX_PER_M / 4.0
+        el = math.radians(20)
+        ry = res_of(spec)[1]
+        ox = float(cx - box[0])
+        oy = float(ry / 8.0 + spec.get("cz", 3.0) * math.cos(el) * k - box[1])
+        rows = [[a[0], round(ox + a[1] * k, 1), round(oy - (a[2] * math.sin(el) + a[3] * math.cos(el)) * k, 1), round(a[4] * k, 1)]
+                for a in spec["anchors"]]
+        import json
+        json.dump({"size": list(im.size), "origin": [round(ox, 1), round(oy, 1)], "anchors": rows},
+                  open(os.path.join(art, "ui_%s.json" % name), "w"))
     print(bid, im.size)
+
+
+def is_village(bid):
+    """True when an id is the village's picture. `board` is two pictures: the street's board (town_models, written as
+    ui_town_board.png) and, with env VILLAGE, the village's (ui_village_board.png)."""
+    return bid in V.BUILDERS and (bool(E("VILLAGE")) or bid not in M.BUILDERS)
 
 
 def main():
     argv = sys.argv[sys.argv.index("--") + 1:]
     outdir, art, ids = argv[0], argv[1], argv[2:] or list(M.BUILDERS)
-    builders = dict(M.BUILDERS, **H.BUILDERS, **F.BUILDERS, **PM.BUILDERS)
+    builders = dict(V.BUILDERS, **M.BUILDERS, **H.BUILDERS, **F.BUILDERS, **PM.BUILDERS)
     if not argv[2:] and E("HOME") == "1":   # HOME is also the home directory: only the literal 1 means furniture
         ids = list(H.BUILDERS)
     if not argv[2:] and E("FIELD"):
         ids = list(F.BUILDERS)
     if not argv[2:] and E("PROPS"):
         ids = list(PM.BUILDERS)
+    if not argv[2:] and E("VILLAGE"):
+        ids = list(V.BUILDERS)
     for bid in ids:
         L.reset()
-        spec = builders[bid]()
+        spec = (V.BUILDERS[bid] if is_village(bid) else builders[bid])()
         raw = os.path.join(outdir, "raw_" + bid)
         render(spec, raw)
         finish(spec, bid, outdir, art)

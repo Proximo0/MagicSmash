@@ -11,9 +11,6 @@ const DIR: String = "res://ground"
 const FULL_DETAIL_SCALE: float = 1.0
 const MIN_DETAIL: float = 0.3
 
-## `field` while the town plaza's tiles (ground_towna.png, ground_townb.png) are shown.
-const TOWN: int = -2
-
 ## The field whose tile is shown, -1 for none.
 var field: int = -1
 ## The terrain drawn over the ground (`RealmLink.terrain_textures`): rock, deep water, mire, road and the dark, as two
@@ -23,6 +20,10 @@ var _cells: ImageTexture = null
 var _cells2: ImageTexture = null
 ## The terrain's side in cells.
 const CELLS_W: int = 512
+## The stains the dead leave (FieldSplats): its texture, or null for none, and the square of the field it holds.
+var _splats: Texture2D = null
+var _splat_centre: Vector2 = Vector2.ZERO
+var _splat_span: float = 4096.0
 
 
 func _init() -> void:
@@ -33,12 +34,6 @@ func _init() -> void:
 ## Show `f`'s ground over a field `side` px square. A field with no tiles keeps what was shown.
 func set_field(f: int, side: float) -> void:
 	_set_tiles(str(f), f, side)
-
-
-## Show the town plaza's cobbles over a square `side` px. Without the files it keeps what was shown (`field` stays).
-func set_town(side: float) -> void:
-	_set_tiles("town", TOWN, side)
-	set_cells([], 0)
 
 
 ## The terrain for the shader (`RealmLink.terrain_textures`: `[rgba, rg]`, 4 and 2 bytes a cell); nothing is
@@ -66,6 +61,33 @@ func _apply_cells() -> void:
 	m.set_shader_parameter("cells2", _cells2)
 
 
+## The stains' texture (null: none drawn) and the square of the field it holds: `centre` its middle, `span` its side
+## in field px. Called every frame; only what changed is sent to the shader.
+func set_splats(tex: Texture2D, centre: Vector2, span: float) -> void:
+	var changed: bool = tex != _splats or span != _splat_span
+	if not changed and centre == _splat_centre:
+		return
+	_splats = tex
+	_splat_centre = centre
+	_splat_span = span
+	if material == null:
+		return
+	if changed:
+		_apply_splats()
+	else:
+		(material as ShaderMaterial).set_shader_parameter("splat_centre", centre)
+
+
+func _apply_splats() -> void:
+	if material == null:
+		return
+	var m := material as ShaderMaterial
+	m.set_shader_parameter("has_splats", _splats != null)
+	m.set_shader_parameter("splats", _splats)
+	m.set_shader_parameter("splat_centre", _splat_centre)
+	m.set_shader_parameter("splat_span", _splat_span)
+
+
 func _set_tiles(tag: String, id: int, side: float) -> void:
 	if id == field:
 		return
@@ -91,6 +113,7 @@ func _set_tiles(tag: String, id: int, side: float) -> void:
 			m.set_shader_parameter(String(key).replace("tile_", "mean_"), Vector3(mean.r, mean.g, mean.b))
 	material = m
 	_apply_cells()
+	_apply_splats()
 	color = Color.WHITE
 	size = Vector2(side, side)
 	field = id
