@@ -17,6 +17,7 @@ func _initialize() -> void:
 	_music()
 	_fx()
 	_casts()
+	_arms()
 	_splats()
 	_hud()
 	_input()
@@ -498,6 +499,108 @@ func _casts() -> void:
 	sp.spells(FieldCasts.row(FieldCasts.BLAST, pilgrim, Vector2(8600, 8300), Vector2.ZERO, 8.0, 8.0), 24)
 	_check(sp.stamped == 1 + 4 + 1 + 6, "switched off, none")
 	sp.free()
+
+
+## The heroes' own attacks (FieldArms): the skills with a look of their own are the core's by name, each row is
+## shown for its own time, a drop bursts once where it lands and a tick after its last row, and the test card
+## shows every look.
+func _arms() -> void:
+	var bolts: Array[int] = [FieldArms.S_VOLLEY, FieldArms.S_PIN]
+	for id in FieldArms.SKILL_NAMES:
+		var info: Dictionary = RealmLink.skill_info(int(id))
+		_check(String(info.get("name", "")) == String(FieldArms.SKILL_NAMES[id]), "skill %d is %s in the core" % [int(id), String(FieldArms.SKILL_NAMES[id])])
+		# The bridge sends a volley as bolts and a pulse or a strike as a ring; a look is made for the row it comes as.
+		var act: String = String(info.get("act", ""))
+		_check((act == "volley") == bolts.has(int(id)), "%s comes as %s" % [String(FieldArms.SKILL_NAMES[id]), "bolts" if bolts.has(int(id)) else "a ring"])
+		_check(bolts.has(int(id)) != FieldArms.RING_SKILLS.has(int(id)), "and has the one look")
+		_check(not ["dash", "zone", "drop"].has(act), "it is no skill the bridge sends no ring or bolt for")
+	_check(FieldArms.RING_SKILLS.size() + bolts.size() == FieldArms.SKILL_NAMES.size(), "every skill with a look is a ring or bolts")
+	var names: Array[String] = ["NOVICE", "KNIGHT", "MAGE", "ARCHER", "PRIEST", "PALADIN"]
+	var ids: Array[int] = [FieldArms.NOVICE, FieldArms.KNIGHT, FieldArms.MAGE, FieldArms.ARCHER, FieldArms.PRIEST, FieldArms.PALADIN]
+	for k in names.size():
+		_check(String(RealmLink.class_name(ids[k])).to_upper() == names[k], "class %d is the %s in the core" % [ids[k], names[k]])
+	# Each row its own time on screen: a fireball outlasts an arrow, a cleave a dirk, a skill's ring the plain one.
+	var fire := PackedFloat32Array([FieldFx.FX_BOLT, 0, 0, 90, 0, FieldArms.MAGE, 40, 0])
+	var arrow := PackedFloat32Array([FieldFx.FX_BOLT, 0, 0, 90, 0, FieldArms.ARCHER, 0, 0])
+	var volley := PackedFloat32Array([FieldFx.FX_BOLT, 0, 0, 90, 0, FieldArms.ARCHER, 0, FieldArms.S_VOLLEY + 1])
+	var pin := PackedFloat32Array([FieldFx.FX_BOLT, 0, 0, 90, 0, FieldArms.ARCHER, 0, FieldArms.S_PIN + 1])
+	_check(FieldFx.life_of(fire, 0) == FieldArms.FIREBALL_LIFE_S and FieldFx.life_of(arrow, 0) == FieldArms.ARROW_LIFE_S, "a fireball and an arrow each last their own time")
+	_check(FieldFx.life_of(volley, 0) == FieldArms.VOLLEY_LIFE_S and FieldFx.life_of(pin, 0) == FieldArms.PIN_LIFE_S, "and a volley's arrow and a pin's bolt theirs")
+	_check(FieldArms.FIREBALL_LIFE_S > FieldArms.ARROW_LIFE_S and FieldArms.CLEAVE_LIFE_S > FieldArms.DIRK_LIFE_S, "the heavy blows are the slow ones")
+	var dirk := PackedFloat32Array([FieldFx.FX_SWING, 0, 0, 0, 90, 48, FieldArms.NOVICE, 0])
+	var cleave := PackedFloat32Array([FieldFx.FX_SWING, 0, 0, 0, 110, 72, FieldArms.KNIGHT, 0])
+	_check(FieldFx.life_of(dirk, 0) == FieldArms.DIRK_LIFE_S and FieldFx.life_of(cleave, 0) == FieldArms.CLEAVE_LIFE_S, "a dirk's slash and a cleave too")
+	var holy := PackedFloat32Array([FieldFx.FX_RING, 0, 0, 50, -1, FieldArms.PRIEST, 0, 0])
+	var nova := PackedFloat32Array([FieldFx.FX_RING, 0, 0, 50, FieldArms.S_NOVA, FieldArms.MAGE, 0, 0])
+	var plain := PackedFloat32Array([FieldFx.FX_RING, 0, 0, 50, 1, FieldArms.KNIGHT, 0, 0])
+	var pickup := PackedFloat32Array([FieldFx.FX_RING, 0, 0, 20, -2, 0, 0, 0])
+	_check(FieldFx.life_of(holy, 0) == FieldArms.HOLY_LIFE_S and FieldFx.life_of(nova, 0) == FieldArms.SKILL_RING_LIFE_S, "the holy ring and a skill's ring last their own time")
+	_check(FieldFx.life_of(plain, 0) == FieldFx.LIFE_S and FieldFx.life_of(pickup, 0) == FieldFx.LIFE_S, "a ring with no look of its own keeps the plain time")
+	_check(FieldFx.life_of(PackedFloat32Array([FieldFx.FX_DASH, 0, 0, 9, 9, 0, 0, 0]), 0) == FieldFx.LIFE_S, "and so does a dash")
+	# Which rings FieldArms draws itself (the rest fall to FieldFx's plain ring).
+	for sk in [-1] + FieldArms.RING_SKILLS:
+		_check(FieldArms.ring_life(int(sk)) > 0.0, "ring %d has a look of its own" % int(sk))
+	for sk in [-2, -3, -4, 0, 1, 2, FieldArms.S_VOLLEY, FieldArms.S_PIN]:
+		_check(FieldArms.ring_life(int(sk)) == 0.0, "ring %d has none" % int(sk))
+	_check(FieldArms.drop_tint(FieldArms.MAGE) == FieldArms.FIRE and FieldArms.drop_tint(FieldArms.PALADIN) == FieldArms.GOLD, "a meteor's circle is fire and a smite's gold")
+	# A drop bursts once, a tick after the row that says one tick is left.
+	var fx := FieldFx.new()
+	var far := PackedFloat32Array([FieldFx.FX_DROP, 300, 300, 60, 9, FieldArms.MAGE, 0, 0])
+	fx.ingest(far)
+	_check(fx._items.is_empty(), "a drop still falling is state, no burst yet")
+	var last := PackedFloat32Array([FieldFx.FX_DROP, 300, 300, 60, 1, FieldArms.MAGE, 0, 0])
+	var before: float = Time.get_ticks_usec() / 1000000.0
+	fx.ingest(last)
+	_check(fx._items.size() == 1 and int(fx._items[0]["k"]) == FieldFx.IT_IMPACT, "on its last tick its burst is added")
+	if fx._items.size() == 1:
+		var it: Dictionary = fx._items[0]
+		_check(float(it["t"]) >= before + FieldFx.TICK_S and float(it["life"]) == FieldArms.IMPACT_LIFE_S, "it begins a tick on, when the strike lands")
+		_check(float(it["a"]) == 60.0 and int(float(it["c"])) == FieldArms.MAGE, "with the drop's radius and its hero's class")
+	fx.ingest(PackedFloat32Array())
+	_check(fx._items.size() == 1, "and only once")
+	fx.ingest(volley)
+	_check(fx._items.size() == 2 and int(float(fx._items[1].get("e", 0.0))) == FieldArms.S_VOLLEY + 1, "a bolt keeps the skill it came of")
+	fx.free()
+	# The card: over one round every look is shown, each tick both drops, and every number is finite.
+	var mid := Vector2(8192, 8192)
+	var seen: Dictionary = {}
+	var drops: int = 0
+	var impacts: int = 0
+	var finite: bool = true
+	for tick in range(100, 100 + FieldArms.CARD_EVERY * FieldArms.CARD_DROP_TICKS):
+		var rows: PackedFloat32Array = FieldArms.card(mid, tick)
+		if rows.size() % FieldFx.STRIDE != 0:
+			finite = false
+			break
+		for i in rows.size() / FieldFx.STRIDE:
+			var o: int = i * FieldFx.STRIDE
+			for c in FieldFx.STRIDE:
+				finite = finite and is_finite(rows[o + c])
+			match int(rows[o]):
+				FieldFx.FX_SWING:
+					seen["swing %d" % int(rows[o + 6])] = true
+				FieldFx.FX_RING:
+					seen["ring %d" % int(rows[o + 4])] = true
+				FieldFx.FX_BOLT:
+					seen["bolt %d %d" % [int(rows[o + 5]), int(rows[o + 7]) - 1]] = true
+				FieldFx.FX_DROP:
+					drops += 1
+					seen["drop %d" % int(rows[o + 5])] = true
+					if rows[o + 4] <= 1.0:
+						impacts += 1
+					finite = finite and rows[o + 4] >= 1.0 and rows[o + 4] <= float(FieldArms.CARD_DROP_TICKS)
+	_check(finite, "the card's rows are whole and finite")
+	_check(drops == 2 * FieldArms.CARD_EVERY * FieldArms.CARD_DROP_TICKS and impacts == 2 * FieldArms.CARD_EVERY,
+		"both drops every tick, each landing once a count: %d %d" % [drops, impacts])
+	var want: Array[String] = ["swing %d" % FieldArms.NOVICE, "swing %d" % FieldArms.KNIGHT,
+		"bolt %d -1" % FieldArms.MAGE, "bolt %d -1" % FieldArms.ARCHER,
+		"bolt %d %d" % [FieldArms.ARCHER, FieldArms.S_VOLLEY], "bolt %d %d" % [FieldArms.ARCHER, FieldArms.S_PIN],
+		"ring -1", "drop %d" % FieldArms.MAGE, "drop %d" % FieldArms.PALADIN]
+	for sk in FieldArms.RING_SKILLS:
+		want.append("ring %d" % int(sk))
+	for key in want:
+		_check(seen.has(key), "the card shows %s" % key)
+	_check(seen.size() == want.size(), "and nothing the test does not know: %d of %d" % [seen.size(), want.size()])
 
 
 ## The floor stains (FieldSplats) without a renderer: what each kind leaves, where a stamp goes in the texture that

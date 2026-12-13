@@ -136,6 +136,25 @@ server (UDP) -> worker thread (realm/godot/src/worker.rs)          main thread (
   `FieldFx` draws and painted by a child with an additive blend, at most 600 a frame. A caster in its wind-up shows
   its attack strip (`draw.rs` `cast_pose`). A pool leaves an acid mark and an eruption a scorch on the floor
   (`FieldSplats.spells`). `--fake=casts` shows every attack at fixed moments round the hero (`FieldCasts.card`).
+- **Hero attacks** (13 Dec 2026; `FieldArms`, `field/field_arms.gd`, called by `FieldFx`): each weapon and skill has
+  its own look, so a glance says whose blow it was. In the core a hero's strike lands the tick it is made, so a
+  flight is short and only for show: it never says when a blow lands. **Mage**: a fireball with a pale core and a
+  tail of flame that cools to red, then a burst of fire the size of its blast (a flash, a ring that opens, embers).
+  **Archer**: a slim shaft with a pale streak and green feathers that goes on a little through what it hits, with a
+  small white star there. **VOLLEY**: its twelve arrows leave in a ripple, not as one. **PIN**: five heavy violet
+  bolts, each ending in a ring that closes. **Knight**: a wide steel crescent sweeps the arc, over a faint fan that
+  shows its reach. **Novice**: a quick thin slash, gone in under a fifth of a second. **Priest**: holy light opens as a
+  ring with rays across its rim and motes rising in it (HOLY BURST the same, whiter and with more rays). The skills
+  that are rings: NOVA a ragged ring of flame with a hotter one inside it, WHIRL two blades going round and SWEEP
+  three, HAMMERFALL a heavy gold ring with cracks running out through the ground, FROST RING a ring set with spikes
+  of ice. What falls from the sky (a drop): a mage's is a burning rock that comes down on a slant over its last twelve ticks onto a fire-coloured
+  circle, any other a shaft of gold with a white blade sliding down it onto a gold circle; each bursts where it
+  lands, a tick after its last row (the tick the core's strike lands). The bridge says which is which: a volley's
+  bolt rows end in 1 + the skill's number (0 for a weapon's) and a drop's row carries the class of the hero whose it
+  is. Each look lasts its own time (`FieldFx.life_of`: an arrow 0.3 s, a fireball 0.46 s, a dirk 0.17 s, a cleave
+  0.3 s); a ring with no look of its own keeps the plain ring. Thin shapes are drawn with `draw_primitive`, never
+  as a polygon (Godot's triangulation fails on a thin triangle far from the origin and prints an error).
+  `--fake=arms` shows every look in turn round the hero (`FieldArms.card`).
 - **Cursed chests** (`FieldWorld`, `world().chests`): shut, waking (its 420 px reach ring), spent; the HUD says how to
   wake one and counts the curse down.
 - **The field map** (`FieldMap`, M, rebindable): the terrain a cell a pixel (`RealmLink.terrain_map`), the heart's
@@ -175,7 +194,7 @@ outing at 48) is not sent until she answers the HUD's "LEAVE THE FIELD BY THE GA
 taken only after she has stood outside that ring and 2 s have passed since she appeared (`RealmClient._gate_guard`:
 the town's gates are on the plaza's south rim, so "down" was often still held on the way in). Flags: `--server`,
 `--class=0..4`, `--race=0..3`, `--zoom=N` (to 32), `--bot`, `--window=WxH`, `--debug=0|1`, `--mute`, `--fake=tide,boss`,
-`--splats=0` (no floor stains), `--fake=...,splats,casts`, `--shots=DIR --secs=N [--zooms=1,2,4]`. The bot wanders, holds all three skills, picks the first card and drinks
+`--splats=0` (no floor stains), `--fake=...,splats,casts,arms`, `--shots=DIR --secs=N [--zooms=1,2,4]`. The bot wanders, holds all three skills, picks the first card and drinks
 HEALING DRAUGHT under half health. A corner map under the coin box (`FieldMini`, `--mini=0` hides it) shows the
 terrain 4,800 px round her with the big map's marks near her; it hides while the big map (M) is open. Today's bounties
 show under it (`FieldHud._draw_bounties`, short names in `BOUNTY_SHORT`; the shell asks for them at the gate and passes
