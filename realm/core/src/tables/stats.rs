@@ -55,6 +55,10 @@ pub const NBONUS: usize = 11;
 
 /// A second of LIFE STEAL heals at most this percent of her health.
 pub const LEECH_CAP_PCT: u32 = 2;
+/// Every hero regains this of her health a second, in tenths of a percent, whatever she wears; HEALTH REGEN adds to
+/// it. With the per-field deck gone (13 Dec 2026) this is where its TEMPERANCE went: without it a party of a
+/// field's bottom level no longer held the Moon Marsh's middle ring (rules_built.md).
+pub const HERO_REGEN_TENTHS: u32 = 10;
 
 pub const BONUSES: [StatRow; NBONUS] = [
     StatRow { name: "CRIT CHANCE", note: "That share of her hits strike for double damage. At most 50%.", tenths: false, cap: 50 },
@@ -63,7 +67,7 @@ pub const BONUSES: [StatRow; NBONUS] = [
     StatRow { name: "COOLDOWN", note: "Her skills are ready that much sooner. At most 50%.", tenths: false, cap: 50 },
     StatRow { name: "ELITE DAMAGE", note: "She deals that much more to ELITES, CHAMPIONS and bosses. At most 200%.", tenths: false, cap: 200 },
     StatRow { name: "THORNS", note: "A monster that strikes her takes that share of its blow back. At most 300%.", tenths: false, cap: 300 },
-    StatRow { name: "HEALTH REGEN", note: "She regains that share of her health every second. At most 3%.", tenths: true, cap: 30 },
+    StatRow { name: "HEALTH REGEN", note: "She regains that share of her health every second, on top of the 1% every hero regains. At most 3%.", tenths: true, cap: 30 },
     StatRow { name: "XP GAIN", note: "Kills pay her that much more class XP. At most 50%.", tenths: false, cap: 50 },
     StatRow { name: "GATHER SPEED", note: "She works a vein, a seam or a herb patch that much faster. At most 75%.", tenths: false, cap: 75 },
     StatRow { name: "GATHER YIELD", note: "A node gives her that much more embers or material. At most 200%.", tenths: false, cap: 200 },

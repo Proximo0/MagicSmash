@@ -354,6 +354,14 @@ impl Field {
                     h.coin = h.coin.saturating_add(pct(xp, m.coin_pct as i64));
                 }
             }
+            // An ELITE's or a CHAMPION's death heals those who share in it (it does not make her active: `heal`
+            // would, and a hero who only stands by must not be kept in the share by her friends' kills).
+            if flags & (crate::monster::ELITE | crate::monster::CHAMPION) != 0 && flags & BOSS == 0 {
+                for &q in &credited {
+                    let h = &mut self.heroes[q as usize];
+                    h.health = h.health.saturating_add(pct(h.max_health, ELITE_HEAL_PCT as i64).max(1)).min(h.max_health);
+                }
+            }
             if let Some(h) = self.heroes.get_mut(killer as usize) {
                 if h.alive() {
                     if h.has_fx(FX_BLOOD_RAGE) {

@@ -92,6 +92,18 @@ pub fn mon(f: &mut Field, kind: u8, level: u8, x: i32, y: i32) -> u32 {
     f.place_monster(kind, level, 0, x, y).expect("room")
 }
 
+/// What a hero's own regen (rules section 2: every hero's 1% a second and her HEALTH REGEN) adds to her health over
+/// the next `n` steps if nothing else touches it: nothing at full health, never past it. A test that counts a blow
+/// or a heal to the point counts this back in.
+pub fn regen_over(f: &Field, id: u16, n: u32) -> u32 {
+    let h = &f.heroes()[id as usize];
+    if h.downed > 0 || h.health >= h.max_health {
+        return 0;
+    }
+    let per_tick = h.max_health as u64 * f.mods(id).unwrap().regen_tenths as u64;
+    ((h.regen as u64 + n as u64 * per_tick) / REGEN_DEN as u64).min((h.max_health - h.health) as u64) as u32
+}
+
 /// Keeps a hero unhurt (AEGIS) so a test can watch her.
 pub fn guard(f: &mut Field, id: u16) {
     f.hero_mut(id).fx[FX_AEGIS as usize] = 1_000;

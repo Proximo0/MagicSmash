@@ -456,6 +456,74 @@ fn an_elite_champion_or_boss_kill_changes_no_hero_but_her_haul() {
     }
 }
 
+/// Staying alive with no deck (rules section 5): every hero regains 1% of her health a second by herself, to the
+/// point over ten seconds, never past full health, and not while she is downed.
+#[test]
+fn every_hero_regains_1_percent_of_her_health_a_second() {
+    assert_eq!(HERO_REGEN_TENTHS, 10, "1%, in tenths of a percent");
+    for class in 0..CLASSES.len() as u8 {
+        let (mut f, id) = one(class, 30);
+        assert_eq!(f.mods(id).unwrap().regen_tenths, HERO_REGEN_TENTHS, "{}", CLASSES[class as usize].name);
+        let max = f.heroes()[id as usize].max_health;
+        f.hero_mut(id).health = max / 2;
+        f.hero_mut(id).regen = 0;
+        idle(&mut f, secs(10));
+        assert_eq!(f.heroes()[id as usize].health, max / 2 + max * 10 * HERO_REGEN_TENTHS / 1000, "{}", CLASSES[class as usize].name);
+        f.hero_mut(id).health = max - 1;
+        idle(&mut f, secs(10));
+        assert_eq!(f.heroes()[id as usize].health, max, "never past full health");
+        down(&mut f, id);
+        idle(&mut f, secs(5));
+        assert_eq!(f.heroes()[id as usize].health, 0, "a downed hero regains nothing");
+    }
+}
+
+/// The death of an ELITE or a CHAMPION heals every hero who shares in the kill for 10% of her health (rules
+/// section 4): a plain monster's and a boss's heal no one, a hero out of the share is not healed, it never goes
+/// past full health, and the heal does not make a hero active (her friends' kills must not keep her in the share).
+#[test]
+fn the_death_of_an_elite_or_a_champion_heals_those_who_share_in_it() {
+    assert_eq!(ELITE_HEAL_PCT, 10);
+    for (flags, heals) in [(0u8, false), (ELITE, true), (CHAMPION, true), (ELITE | CHAMPION, true), (BOSS, false)] {
+        let mut f = quiet(2);
+        let (x, y) = spot(&f, 30);
+        let a = add(&mut f, &bare(KNIGHT, 10), x, y);
+        let b = add(&mut f, &bare(MAGE, 10), x + px(150), y);
+        let full = add(&mut f, &bare(PRIEST, 10), x + px(100), y);
+        let far = add(&mut f, &bare(MAGE, 10), x + px(260), y);
+        let away = add(&mut f, &bare(MAGE, 10), x - px(100), y);
+        idle(&mut f, 1);
+        let t = f.tick();
+        for i in [a, b, full, far] {
+            f.hero_mut(i).active = t;
+        }
+        f.hero_mut(away).active = 0;
+        let all = [a, b, full, far, away];
+        for i in all {
+            let h = f.hero_mut(i);
+            h.health = if i == full { h.max_health - 1 } else { h.max_health / 2 };
+            h.regen = 0;
+        }
+        // Her own regen of the tick is counted apart.
+        let own = all.map(|i| regen_over(&f, i, 1));
+        let k = f.place_monster(DROWNED_K, 5, flags, x + px(30), y).expect("room");
+        f.monsters_mut().hp[k as usize] = 1;
+        f.hero_mut(a).charge = 1_000_000;
+        f.step::<u16>(&[]);
+        let Some(&Event::Kill { first, count: n, .. }) = f.events().iter().find(|e| e.rank() == KILL) else { panic!("flags {flags}: no kill") };
+        assert_eq!(f.credited(first, n), &[a, b, full], "flags {flags}");
+        for (n, i) in all.into_iter().enumerate() {
+            let h = &f.heroes()[i as usize];
+            let shares = [a, b, full].contains(&i);
+            let healed = if heals && shares { h.max_health * ELITE_HEAL_PCT / 100 } else { 0 };
+            let before = if i == full { h.max_health - 1 } else { h.max_health / 2 };
+            assert_eq!(h.health, (before + own[n] + healed).min(h.max_health), "flags {flags}, hero {i}");
+        }
+        assert_eq!(f.heroes()[b as usize].active, t, "flags {flags}: a heal is not a deed");
+        assert_eq!(f.heroes()[away as usize].active, 0, "flags {flags}");
+    }
+}
+
 #[test]
 fn a_skill_event_fires_once() {
     let (mut f, _id) = one(KNIGHT, 10);

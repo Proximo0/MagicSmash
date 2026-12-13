@@ -76,11 +76,11 @@ fn acid_is_spat_in_an_arc_lands_where_she_stood_and_lies_as_a_pool() {
     assert_eq!(health(&f, id), before - splash, "the splash, {} px round where she stood", ACID.px);
     let pool = f.spells()[0];
     assert_eq!((pool.what, pool.x, pool.y, pool.left), (S_POOL, x, y, ACID_POOL_TICKS));
-    // She stands in it: a bite every ten ticks until it is gone.
+    // She stands in it: a bite every ten ticks until it is gone (her own regen of each tick counted apart).
     let bite = taken(&f, id, (raw as i64 * ACID_POOL_PCT / 100) as u32);
     let mut bites = 0;
     for _ in 0..ACID_POOL_TICKS {
-        let h = health(&f, id);
+        let h = health(&f, id) + regen_over(&f, id, 1);
         tick(&mut f, id, 0);
         if health(&f, id) < h {
             assert_eq!(h - health(&f, id), bite);
@@ -216,11 +216,12 @@ fn a_rune_is_laid_under_her_and_erupts_after_its_delay() {
     assert_eq!(health(&f, id), before - taken(&f, id, raw), "everyone within {} px", RUNE.px);
     assert_eq!(health(&f, other), before2, "and no one outside");
     assert_eq!((f.spells()[0].what, f.spells()[0].left), (S_BLAST, BLAST_TICKS));
+    let own = regen_over(&f, id, BLAST_TICKS as u32);
     for _ in 0..BLAST_TICKS {
         tick(&mut f, id, 0);
     }
     assert!(f.spells().is_empty());
-    assert_eq!(health(&f, id), before - taken(&f, id, raw), "the eruption strikes once");
+    assert_eq!(health(&f, id), before - taken(&f, id, raw) + own, "the eruption strikes once (and she regains a little by herself)");
 }
 
 #[test]

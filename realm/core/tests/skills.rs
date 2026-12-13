@@ -400,11 +400,12 @@ fn blood_rage_attacks_60_percent_faster_and_heals_on_kills() {
     let max = f.heroes()[id as usize].max_health;
     f.hero_mut(id).health = max / 2;
     stunned(&mut f, CULTIST, 1, x + px(30), y);
-    let h0 = f.heroes()[id as usize].health;
     for _ in 0..20 {
+        // Her own regen of the tick is counted apart.
+        let (h0, own) = (f.heroes()[id as usize].health, regen_over(&f, id, 1));
         f.step::<u16>(&[]);
         if f.events().iter().any(|e| matches!(e, Event::Kill { .. })) {
-            assert_eq!(f.heroes()[id as usize].health, h0 + max / 100);
+            assert_eq!(f.heroes()[id as usize].health, h0 + own + max / 100);
             return;
         }
     }
@@ -515,11 +516,18 @@ fn martyr_keeps_allies_above_1_health() {
     hold(&mut f, &[IN_ULT]);
     f.hero_mut(a).health = 5;
     let g = mon(&mut f, kind("stone anchorite"), 60, x + px(150) + px(10), y);
+    // Every blow that would down her leaves her at 1 (between blows she regains a little by herself).
+    let mut blows = 0;
     for _ in 0..20 {
         hold(&mut f, &[]);
+        let h = &f.heroes()[a as usize];
+        if h.hurt {
+            blows += 1;
+            assert_eq!(h.health, 1);
+        }
+        assert_eq!(h.downed, 0);
     }
-    assert_eq!(f.heroes()[a as usize].health, 1);
-    assert_eq!(f.heroes()[a as usize].downed, 0);
+    assert!(blows >= 1, "the anchorite struck her");
     let _ = g;
 }
 
@@ -598,9 +606,10 @@ fn oracle_heals_shield_the_low_and_inquisitor_doubles_holy_light() {
     let max = f.heroes()[a as usize].max_health;
     f.hero_mut(a).health = max / 5;
     stunned(&mut f, CULTIST, 60, x + px(50), y);
+    let own = regen_over(&f, a, 1);
     fire(&mut f, &[]);
     let h = &f.heroes()[a as usize];
-    assert_eq!(h.health, max / 5 + max * 3 / 100);
+    assert_eq!(h.health, max / 5 + own + max * 3 / 100);
     assert!(h.has_fx(FX_SHIELD));
     let (mut g, i, x, y) = arena(3, PRIEST | 8, 40);
     let m = stunned(&mut g, CULTIST, 60, x + px(50), y);

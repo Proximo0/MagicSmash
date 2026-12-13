@@ -526,3 +526,48 @@ rest between draughts and the stronger SECOND WIND each move that moment by a fe
 end. The gate passes at 8 of 10 as it did with the deck, and it says more about the bot's path than about a
 novice's strength. Open: teach the lone bot to walk out of a corner (`bots.rs`, the direction choice next to walls),
 then read the gate again.
+
+## Staying alive with no deck (13 Dec 2026)
+
+The deck's removal and the casting monsters met in one build, and `the_party_gate_short` (loadtest: a party of a
+field's bottom level in the middle ring of the first three fields, 2 seeds, 2 minutes; at least 2 of the 6 never
+fallen) read 1 of 6. Each change alone had passed it: with the deck and the casters 3 of 6, without either 2 of
+6. The bots' first picks had been the cards that kept a hero on her feet (THE EMPRESS, TEMPERANCE, JUSTICE), and
+a bench hero wears no gems, so nothing stood in for them. The gate's bound is unchanged; three rules were added
+(rules sections 3, 4 and 5), chosen by measuring each alone and together on THE MOON MARSH (never fallen, of 10
+seeds, 5 minutes; 0 with none of them):
+
+| tried alone | never fallen | tried together | never fallen |
+|---|---|---|---|
+| 1% of her health a second | 1 | 1% a second, health +15% | 4 |
+| 2.5% a second | 3 | 1% a second, ELITE heal 10% | 4 |
+| health +30% / +60% | 0 / 1 | 1% a second, ELITE heal 15% | 4 |
+| damage +30% / +50% | 0 / 3 | 0.5% a second, health +20%, ELITE heal 10% | 5 |
+| ELITE or CHAMPION death heals 10% / 20% | 2 / 1 | 1% a second, health +20%, ELITE heal 10% | 6 |
+| two or six gems in bench gear | 1 | | |
+
+- **Every class has a fifth more health** (`tables/classes.rs`; NOVICE 240 +24 a level, KNIGHT 432 +43, MAGE 216
+  +22, ARCHER 240 +24, PRIEST 264 +26, PALADIN 360 +36).
+- **Every hero regains 1% of her health a second**, whatever she wears (`HERO_REGEN_TENTHS`; HEALTH REGEN's gems
+  add to it, 3% at most, so 4% in all). Not while downed, never past full health.
+- **The death of an ELITE or a CHAMPION heals every hero who shares in the kill for 10% of her health**
+  (`ELITE_HEAL_PCT`). A boss's does not. The heal is not a deed: it does not make a hero active, so a hero who
+  only stands by is not kept in the share by her friends' kills.
+
+**Measured on the build as merged** (never fallen, and in brackets never downed, of 10 seeds, 5 minutes;
+`realm-loadtest bots party 10 6000 FIELD`, `bots alone 10 10 1`):
+
+| | lone NOVICE | FOOL'S ROAD | HANGED WOOD | MOON MARSH | HERMIT'S PEAKS | THE TOWER | WORLD'S EDGE |
+|---|---|---|---|---|---|---|---|
+| main (deck, casters) | 8 (6) | 6 (6) | 3 (1) | 6 (2) | 10 (10) | 10 (10) | 10 (10) |
+| no deck, casters, none of the three | 8, read before the merge (nothing she meets casts) | 8 | 0 | 0 | 10 (5) | 10 | 9 (7) |
+| no deck, casters, the three rules | 8 (8) | 9 (8) | 0 (0) | 5 (1) | 10 (10) | 10 (10) | 9 (9) |
+
+The short gate reads 4 of 6 (FOOL'S ROAD 1 of 2, HANGED WOOD 1 of 2, MOON MARSH 2 of 2); the core's gates
+(`tests/gates.rs`: the lone novice at 8 of 10 and the last three fields) pass as they did.
+
+**Open.** THE HANGED WOOD's party is down inside the first minute in all 10 seeds (first downs at 7 to 62 s), with
+or without the three rules and at +60% health too; with the deck 3 of 10 came through. No test holds that field's
+party and none was changed, but it is the one place a bottom-level party does worse than on main, and it wants
+its own look (what meets a party in the wood's middle ring in its first minute) rather than more health. The
+XP-an-hour fits of the sections above were measured with the deck and have not been run again.

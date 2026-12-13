@@ -62,14 +62,16 @@ fn life_steal_heals_a_share_of_damage_dealt_at_most_2_percent_of_health_a_second
     let max = f.heroes()[id as usize].max_health;
     guard(&mut f, id);
     // One blow: the share of what it dealt, to the point (the fraction is carried, not lost).
+    // (Her own 1% a second is counted apart in both halves: `regen_over`.)
     f.hero_mut(id).health = 1;
     pin(&mut f, k, x + px(30), y);
     f.hero_mut(id).charge = 1_000_000;
+    let own = regen_over(&f, id, 1);
     f.step::<u16>(&[]);
     let dealt = 1_000_000 - f.monsters().hp[k as usize];
     let h = &f.heroes()[id as usize];
     assert!(dealt > 0);
-    assert_eq!((h.health - 1, h.leech_carry), (dealt * 15 / 1000, dealt * 15 % 1000));
+    assert_eq!((h.health - 1 - own, h.leech_carry), (dealt * 15 / 1000, dealt * 15 % 1000));
     // A second of blows as fast as she can strike: never more than the cap.
     f.hero_mut(id).health = 1;
     f.hero_mut(id).sheet.bonus[B_LEECH] = 50;
@@ -80,12 +82,14 @@ fn life_steal_heals_a_share_of_damage_dealt_at_most_2_percent_of_health_a_second
     }
     f.hero_mut(id).health = 1;
     let h0 = f.heroes()[id as usize].health;
+    let own = regen_over(&f, id, TICK_HZ);
+    assert_eq!(own, max * HERO_REGEN_TENTHS / 1000);
     for _ in 0..TICK_HZ {
         pin(&mut f, k, x + px(30), y);
         f.hero_mut(id).charge = 1_000_000;
         f.step::<u16>(&[]);
     }
-    let healed = f.heroes()[id as usize].health - h0;
+    let healed = f.heroes()[id as usize].health - h0 - own;
     assert_eq!(healed, max * LEECH_CAP_PCT / 100, "the cap of a second, of {max}");
 }
 
@@ -167,12 +171,12 @@ fn thorns_return_a_share_of_a_contact_blow() {
 fn health_regen_regains_tenths_of_a_percent_a_second() {
     let (mut f, id, b, m) = with(10, B_REGEN, 5);
     assert_eq!(m.regen_tenths - b.regen_tenths, 5);
-    assert_eq!(b.regen_tenths, 0, "a hero regains nothing by herself: it comes from her gear");
+    assert_eq!(b.regen_tenths, HERO_REGEN_TENTHS, "what every hero regains by herself; her gear adds to it");
     let max = f.heroes()[id as usize].max_health;
     f.hero_mut(id).health = max / 2;
     f.hero_mut(id).regen = 0;
     idle(&mut f, TICK_HZ);
-    assert_eq!(f.heroes()[id as usize].health, max / 2 + max * m.regen_tenths / 1000);
+    assert_eq!(f.heroes()[id as usize].health, max / 2 + max * (HERO_REGEN_TENTHS + 5) / 1000);
     // Never past full health.
     f.hero_mut(id).health = max;
     idle(&mut f, TICK_HZ);
@@ -236,7 +240,7 @@ fn every_bonus_stops_at_its_cap_and_scales_down_with_gear_above_the_ceiling() {
     idle(&mut f, 1);
     let m = f.mods(id).unwrap();
     assert_eq!((m.crit_chance, m.leech_tenths, m.size_pct, m.reflect_pct), (50, 50, 200, 300));
-    assert_eq!(m.regen_tenths, 30);
+    assert_eq!(m.regen_tenths, HERO_REGEN_TENTHS + 30, "her gems' 3% on top of every hero's own");
     assert_eq!(m.cdr_pct, 50u32.min(MAX_CDR_PCT));
     // A level-60 hero in level-60 gear on THE FOOL'S ROAD (ceiling 12): her gems count as her gear's lines do,
     // `1 + 12 / 4` of `1 + 60 / 4`.

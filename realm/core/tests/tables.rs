@@ -118,6 +118,7 @@ fn every_stat_note_quotes_its_number() {
     assert!(quoted(ATTRIBUTES[WARD].note, WARD_PCT as u32) && quoted(ATTRIBUTES[WARD].note, WARD_CAP_PCT as u32));
     assert!(quoted(ATTRIBUTES[FORTUNE].note, FORTUNE_COIN_PCT) && quoted(ATTRIBUTES[FORTUNE].note, FORTUNE_LUCK as u32));
     assert!(quoted(BONUSES[B_LEECH].note, LEECH_CAP_PCT));
+    assert!(quoted(BONUSES[B_REGEN].note, HERO_REGEN_TENTHS / 10) && HERO_REGEN_TENTHS % 10 == 0);
     for b in BONUSES.iter() {
         // The cap is written as the player reads it: tenths as a whole percent.
         let cap = if b.tenths { b.cap as u32 / 10 } else { b.cap as u32 };
@@ -196,6 +197,21 @@ fn every_job_row_matches_the_contract() {
         assert!(r[3].starts_with(SKILLS[j.ultimate as usize].name), "{}", r[3]);
         let cd: u32 = r[3].rsplit('(').next().unwrap().trim_end_matches(" s)").parse().unwrap();
         assert_eq!(SKILLS[j.ultimate as usize].cooldown, secs(cd), "{}", j.name);
+    }
+}
+
+/// What stands in for the deck's healing cards (rules sections 4 and 5): the contract says each number the core
+/// holds (the classes' health is held to its table above).
+#[test]
+fn staying_alive_matches_the_contract() {
+    let flat: String = contract().split_whitespace().collect::<Vec<_>>().join(" ");
+    assert_eq!(HERO_REGEN_TENTHS % 10, 0, "said as a whole percent");
+    for words in [
+        format!("The death of an ELITE or a CHAMPION heals every hero who shares in the kill (section 2) for {ELITE_HEAL_PCT}% of her health."),
+        format!("every hero regains {}% of her health a second whatever she wears (HEALTH REGEN adds to it)", HERO_REGEN_TENTHS / 10),
+        format!("the death of an ELITE or a CHAMPION heals every hero who shares in the kill for {ELITE_HEAL_PCT}% of her health (section 4)"),
+    ] {
+        assert!(flat.contains(&words), "the contract does not say: {words}");
     }
 }
 

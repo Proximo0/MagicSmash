@@ -35,7 +35,7 @@ pub struct Mods {
     /// LIFE STEAL, tenths of a percent of the damage dealt.
     pub leech_tenths: u32,
     pub raise_pct: u32,
-    /// HEALTH REGEN, tenths of a percent of her health a second.
+    /// Health regained, tenths of a percent of her health a second: every hero's own and her HEALTH REGEN.
     pub regen_tenths: u32,
 }
 
@@ -152,7 +152,7 @@ pub fn mods_of(f: &Field, id: usize) -> Mods {
     m.reflect_pct = bonus[B_THORNS] as u32;
     m.leech_tenths = bonus[B_LEECH] as u32;
     m.raise_pct = if pc.raise_pct > 0 { pc.raise_pct } else { 100 };
-    m.regen_tenths = bonus[B_REGEN] as u32;
+    m.regen_tenths = HERO_REGEN_TENTHS + bonus[B_REGEN] as u32;
     m
 }
 

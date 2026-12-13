@@ -76,7 +76,7 @@ of a percent. In a field below her gear's level they count as her gear's lines d
 | COOLDOWN | Her skills are ready that much sooner. At most 50%. |
 | ELITE DAMAGE | She deals that much more to ELITES, CHAMPIONS and bosses. At most 200%. |
 | THORNS | A monster that strikes her takes that share of its blow back. At most 300%. |
-| HEALTH REGEN | She regains that share of her health every second. At most 3%. |
+| HEALTH REGEN | She regains that share of her health every second, on top of the 1% every hero regains. At most 3%. |
 | XP GAIN | Kills pay her that much more class XP. At most 50%. |
 | GATHER SPEED | She works a vein, a seam or a herb patch that much faster. At most 75%. |
 | GATHER YIELD | A node gives her that much more embers or material. At most 200%. |
@@ -130,12 +130,12 @@ damage taken in percent, unhurt, cannot fall. Monster effects are three small ti
 
 | Class | Role | Health (level 1, +per level) | Weapon | Threat | Passive |
 |---|---|---|---|---|---|
-| NOVICE | none | 200, +20 | DIRK: arc 90 deg, 48 px, 14 damage, 12 ticks | 1.0 | none |
-| KNIGHT | tank | 360, +36 | CLEAVE: arc 110 deg, 72 px, 30 damage, 10 ticks, pushes back 12 px | 2.0 | pushed half as far |
-| MAGE | damage | 180, +18 | FIREBALL: bolt, reach 320 px, bursts 60 px for 40 damage, 16 ticks | 0.8 | skills ready 15% sooner |
-| ARCHER | ranged | 200, +20 | LONGBOW: bolt, reach 400 px, 40 damage, pierces 4, 10 ticks | 0.8 | walks 8% faster |
-| PRIEST | healer | 220, +22 | HOLY LIGHT: ring 96 px, 15 damage, 12 ticks; each attack also heals the most hurt ally within 160 px for 3% of her health | 0.7 | raises in half the time |
-| PALADIN | tank and support | 300, +30 | SMITE: drop, reach 200 px, 60 px circle, 36 damage, 12 ticks, lands after 6 ticks | 1.6 | allies within 100 px take 8% less |
+| NOVICE | none | 240, +24 | DIRK: arc 90 deg, 48 px, 14 damage, 12 ticks | 1.0 | none |
+| KNIGHT | tank | 432, +43 | CLEAVE: arc 110 deg, 72 px, 30 damage, 10 ticks, pushes back 12 px | 2.0 | pushed half as far |
+| MAGE | damage | 216, +22 | FIREBALL: bolt, reach 320 px, bursts 60 px for 40 damage, 16 ticks | 0.8 | skills ready 15% sooner |
+| ARCHER | ranged | 240, +24 | LONGBOW: bolt, reach 400 px, 40 damage, pierces 4, 10 ticks | 0.8 | walks 8% faster |
+| PRIEST | healer | 264, +26 | HOLY LIGHT: ring 96 px, 15 damage, 12 ticks; each attack also heals the most hurt ally within 160 px for 3% of her health | 0.7 | raises in half the time |
+| PALADIN | tank and support | 360, +36 | SMITE: drop, reach 200 px, 60 px circle, 36 damage, 12 ticks, lands after 6 ticks | 1.6 | allies within 100 px take 8% less |
 
 Every class's first button does damage (job K1, 11 Dec 2026): the novice's WHIRL and SECOND WIND both at level 1; a
 class's damage skill comes with it at 10 and its second skill at 15 (was 25, and a knight, priest or paladin had no
@@ -212,7 +212,8 @@ tuning gate that keeps 60 levels honest: a hero of the monster's level, in gear 
 - Contact: a monster within 20 px of its hero hits every 10 ticks. Monster bolts and lobbed circles live in one
   pool of 4,096; when it is full a spitter or lobber walks instead.
 - ELITE, 1 in 50: health x4, XP and coin x3, drawn larger. CHAMPION, 1 in 2,000 (heart ring 1 in 800): health x25,
-  damage x2, XP x20, always an item roll for every credited hero, announced to heroes within 600 px.
+  damage x2, XP x20, always an item roll for every credited hero, announced to heroes within 600 px. The death of an
+  ELITE or a CHAMPION heals every hero who shares in the kill (section 2) for 10% of her health.
 - Density. A field's target count = `min(cap, 400 + sum over heroes of ring weight)`, ring weight 12 at the edge,
   20 in the middle, 32 at the heart; cap 20,000 (50,000 proven). Monsters are born 400 to 700 px from a hero
   (250 to 450 in the dark), never on a wall or in a QUIET zone (6.1), and one that has had no hero within 64 cells
@@ -347,6 +348,11 @@ learn, no input bits, no events, nothing on the HUD. What she is in a field is w
   (double hits, life steal, larger attacks, shorter cooldowns, damage to ELITES, thorns, health regained, class XP)
   is now a gem's bonus (section 2), each with a cap.
 - **A shrine's blessing** (section 6.1) for the two minutes after she touches one.
+- **Staying alive.** The cards the bots took first were the ones that kept a hero on her feet (THE EMPRESS,
+  TEMPERANCE, JUSTICE), and without them a party of a field's bottom level no longer held the Moon Marsh's middle
+  ring (`rules_built.md`). Three plain rules stand in for them: every class has a fifth more health than it had
+  (section 3), every hero regains 1% of her health a second whatever she wears (HEALTH REGEN adds to it), and the
+  death of an ELITE or a CHAMPION heals every hero who shares in the kill for 10% of her health (section 4).
 
 Stack kinds 4000 to 4099 were the deck's pages. Any still in a bag or a bank are OLD PAGES: they teach nothing and a
 merchant buys them for 40 coin each.

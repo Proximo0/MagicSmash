@@ -118,8 +118,8 @@ pub const NONE: u8 = u8::MAX;
 pub const CLASSES: [ClassRow; 6] = [
     ClassRow {
         name: "NOVICE",
-        health: 200,
-        health_per_level: 20,
+        health: 240,
+        health_per_level: 24,
         weapon: Weapon { name: "DIRK", shape: Shape::Arc { deg: 90, px: 48 }, damage: 14, every: 12, push_px: 0 },
         threat: 10,
         skill1: S_WHIRL,
@@ -131,8 +131,8 @@ pub const CLASSES: [ClassRow; 6] = [
     },
     ClassRow {
         name: "KNIGHT",
-        health: 360,
-        health_per_level: 36,
+        health: 432,
+        health_per_level: 43,
         weapon: Weapon { name: "CLEAVE", shape: Shape::Arc { deg: 110, px: 72 }, damage: 30, every: 10, push_px: 12 },
         threat: 20,
         skill1: S_CHARGE,
@@ -144,8 +144,8 @@ pub const CLASSES: [ClassRow; 6] = [
     },
     ClassRow {
         name: "MAGE",
-        health: 180,
-        health_per_level: 18,
+        health: 216,
+        health_per_level: 22,
         weapon: Weapon { name: "FIREBALL", shape: Shape::Bolt { reach: 320, pierce: 0, burst: 60 }, damage: 40, every: 16, push_px: 0 },
         threat: 8,
         skill1: S_NOVA,
@@ -157,8 +157,8 @@ pub const CLASSES: [ClassRow; 6] = [
     },
     ClassRow {
         name: "ARCHER",
-        health: 200,
-        health_per_level: 20,
+        health: 240,
+        health_per_level: 24,
         weapon: Weapon { name: "LONGBOW", shape: Shape::Bolt { reach: 400, pierce: 4, burst: 0 }, damage: 40, every: 10, push_px: 0 },
         threat: 8,
         skill1: S_VOLLEY,
@@ -170,8 +170,8 @@ pub const CLASSES: [ClassRow; 6] = [
     },
     ClassRow {
         name: "PRIEST",
-        health: 220,
-        health_per_level: 22,
+        health: 264,
+        health_per_level: 26,
         weapon: Weapon { name: "HOLY LIGHT", shape: Shape::Ring { px: 96 }, damage: 28, every: 12, push_px: 0 },
         threat: 7,
         skill1: S_CONSECRATE,
@@ -183,8 +183,8 @@ pub const CLASSES: [ClassRow; 6] = [
     },
     ClassRow {
         name: "PALADIN",
-        health: 300,
-        health_per_level: 30,
+        health: 360,
+        health_per_level: 36,
         weapon: Weapon { name: "SMITE", shape: Shape::Drop { reach: 200, px: 60, delay: 6 }, damage: 36, every: 12, push_px: 0 },
         threat: 16,
         skill1: S_HAMMERFALL,
