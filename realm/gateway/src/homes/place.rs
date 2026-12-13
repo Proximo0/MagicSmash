@@ -86,7 +86,9 @@ pub fn cell_px(cell: u32) -> (u16, u16) {
 
 // ---- campfires: where a hero may sit. A hero is "at" a fire when she is within `FIRE_REACH_PX` of it.
 pub const FIRE_REACH_PX: i32 = 160;
-const PLAZA_FIRES: [(u16, u16); 2] = [(1850, 2048), (2250, 2048)];
+/// The plaza's two fires are the village's: the great hall's hearth and the fire by the water on the far bank
+/// (tools/town/plan.py `SIT_FIRES` and the client's HomeMap.FIRES: change all three together).
+const PLAZA_FIRES: [(u16, u16); 2] = [(2048, 2000), (1978, 2408)];
 const TAVERN_FIRES: [(u16, u16); 1] = [(2048, 2048)];
 const YARD_FIRES: [(u16, u16); 1] = [(2300, 2200)];
 const HALL_FIRES: [(u16, u16); 1] = [(2048, 1800)];

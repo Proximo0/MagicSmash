@@ -2,8 +2,9 @@ class_name UiArt
 extends RefCounted
 ## The shell's pictures, loaded by file name from realm/client/art/ like the field's (field_art.gd): drop
 ## `ui_<name>.png` in and it replaces the flat stand-in drawn here. Names in use:
-##   ui_title.png          the title's emblem               ui_card_<class>.png   a hero's tarot card face
-##   ui_town_<station>.png a station's building in town (bank smith merchants reader trainer gate)
+##   ui_card_<class>.png   a hero's tarot card face
+##   ui_town_board.png, ui_town_brazier.png   the street's board and a fire to sit at, in the flat places
+##   ui_village_<id>.png   the first town's buildings and things (VillageView draws them where Village says)
 ##   ui_item_<slot>_<variant>.png  an item's icon by gear slot and kind (item_weapon_mace, item_head_helm ...), 32 px;
 ##                         ui_item_<slot>.png is the fallback. Rebuild: tools/char3d/icons.txt
 ##   ui_stack_<kind>.png   a stack's icon: coin, embers, potion[_0..5], rune[_<stat>], material[_1..6], trophy, page, card, key
