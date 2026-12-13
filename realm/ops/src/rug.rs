@@ -203,7 +203,7 @@ impl Rug<'_> {
     fn account_at(&self, p: &Place) -> Option<AccountId> {
         match p.kind {
             PlaceKind::Bag | PlaceKind::Worn | PlaceKind::Mail => self.store.hero(p.owner).ok().flatten().map(|h| h.account),
-            PlaceKind::Bank | PlaceKind::House => Some(p.owner),
+            PlaceKind::Bank | PlaceKind::House | PlaceKind::Chest => Some(p.owner),
             _ => None,
         }
     }
@@ -230,7 +230,7 @@ impl Rug<'_> {
                 v.extend(Self::e(self.store.items_at(k, h.id))?);
             }
         }
-        for k in [PlaceKind::Bank, PlaceKind::House] {
+        for k in [PlaceKind::Bank, PlaceKind::House, PlaceKind::Chest] {
             v.extend(Self::e(self.store.items_at(k, account))?);
         }
         v.retain(|i| i.origin_account != account);

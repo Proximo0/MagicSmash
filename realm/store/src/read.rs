@@ -347,7 +347,7 @@ fn verify_inner(c: &Connection) -> Result<VerifyReport> {
 			add(p, format!("foreign key broken in {}", r.get::<_, String>(0)?));
 		}
 	}
-	let checks: [(&str, &str); 14] = [
+	let checks: [(&str, &str); 15] = [
 		(
 			"two items in one place",
 			"SELECT count(*) FROM (SELECT 1 FROM items GROUP BY place_kind, place_owner, place_tab, place_slot HAVING count(*) > 1)",
@@ -371,11 +371,12 @@ fn verify_inner(c: &Connection) -> Result<VerifyReport> {
 		),
 		(
 			"an item of an account that does not exist",
-			"SELECT count(*) FROM items WHERE place_kind IN (3, 7) AND place_owner NOT IN (SELECT id FROM accounts)",
+			"SELECT count(*) FROM items WHERE place_kind IN (3, 7, 10) AND place_owner NOT IN (SELECT id FROM accounts)",
 		),
 		("a stack below zero", "SELECT count(*) FROM stacks WHERE count < 0"),
 		("a stack held by worn gear", "SELECT count(*) FROM stacks WHERE owner_kind = 2"),
 		("a house slot out of range", "SELECT count(*) FROM items WHERE place_kind = 7 AND place_slot >= 200"),
+		("a strongbox slot out of range", "SELECT count(*) FROM items WHERE place_kind = 10 AND (place_slot >= 48 OR place_tab <> 0)"),
 		("a guild slot out of range", "SELECT count(*) FROM items WHERE place_kind = 8 AND (place_slot >= 100 OR place_tab >= 8)"),
 		(
 			"a bag over 40 slots",
@@ -540,7 +541,7 @@ fn party_cols(acct: Option<i64>, kind: Option<i64>, owner: Option<i64>) -> Optio
 pub fn party_owners(c: &Connection, p: Party) -> Result<Vec<Owner>> {
 	Ok(match p {
 		Party::Account(a) => {
-			let mut v = vec![Owner::bank(a), Owner { kind: PlaceKind::House, id: a }];
+			let mut v = vec![Owner::bank(a), Owner { kind: PlaceKind::House, id: a }, Owner { kind: PlaceKind::Chest, id: a }];
 			for h in heroes(c, a, true)? {
 				v.push(Owner::bag(h.id));
 				v.push(Owner { kind: PlaceKind::Mail, id: h.id });

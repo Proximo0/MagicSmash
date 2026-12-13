@@ -289,3 +289,57 @@ fn migrating_a_version_9_store_keeps_sockets_and_opens_four() {
 	assert_eq!(StackKind::gem(6, 5).gem_parts(), Some((6, 5)));
 	assert_eq!(StackKind::COIN.gem_parts(), None);
 }
+
+/// Schema 11: a house's strongbox (place 10, CHEST). An item of a version 10 store keeps its four sockets, ids are
+/// never given again, and the store then takes an item into the strongbox, 48 slots, never a 49th.
+#[test]
+fn migrating_a_version_10_store_keeps_items_and_opens_the_strongbox() {
+	let path = fresh("v10");
+	{
+		let c = Connection::open(&path).unwrap();
+		c.execute_batch("PRAGMA journal_mode = WAL").unwrap();
+		assert_eq!(schema::migrate_to(&c, 10).unwrap(), (1..=10).collect::<Vec<i64>>());
+		let req = 7u128.to_be_bytes();
+		let four = ItemSpec { base: 7, gear_slot: 0, item_level: 1, rarity: 5, lines: vec![(0, 3), (3, 2)], sockets: 4, plus: 0, bound: false };
+		let sp = ops::spec_data(&four);
+		c.execute_batch("BEGIN").unwrap();
+		c.execute("INSERT INTO accounts (id, steam_id, created) VALUES (1, 55, 0)", []).unwrap();
+		c.execute(
+			"INSERT INTO heroes (id, account, name, name_key, race, class, look, class_level, class_xp, stats, unspent, belt, \
+			waystones, created, picks, gather, bounty) VALUES (1, 1, 'Old', 'old', 2, 3, 9, 7, 1234, '1,2,0,0,3,0', 0, \
+			'101,0,103', '2,-1,-1,-1,-1,-1', 0, 3, '10,20,30', '4,1,2,3')",
+			[],
+		)
+		.unwrap();
+		c.execute(
+			"INSERT INTO items (id, base, gear_slot, item_level, rarity, lines, sockets, place_kind, place_owner, place_tab, \
+			place_slot, minted, origin_account, origin_hero, mint_seq) VALUES (4, 7, 0, 1, 5, '0:3,3:2', 4, 1, 1, 0, 0, 0, 1, 1, 1)",
+			[],
+		)
+		.unwrap();
+		c.execute(
+			"INSERT INTO ledger (seq, time, request, actor, op, item, to_kind, to_owner, to_tab, to_slot, count, reason, data, to_acct, minted) \
+			VALUES (1, 0, ?1, 0, 'MINT', 4, 1, 1, 0, 0, 1, 'drop', ?2, 1, 1)",
+			params![&req[..], sp],
+		)
+		.unwrap();
+		c.execute("INSERT INTO requests VALUES (?1, 0, 'x', 'ok done', 1, 1, 0)", params![&req[..]]).unwrap();
+		c.execute("INSERT INTO sqlite_sequence (name, seq) VALUES ('items', 4)", []).ok();
+		c.execute("UPDATE sqlite_sequence SET seq = 4 WHERE name = 'items'", []).unwrap();
+		c.execute_batch("COMMIT").unwrap();
+		assert!(c.execute("UPDATE items SET place_kind = 10 WHERE id = 4", []).is_err(), "version 10 has no strongbox");
+	}
+	let s = SqliteStore::open(&path).unwrap();
+	assert_eq!(s.stats().unwrap().schema_version, schema::LATEST);
+	let it = s.item(4).unwrap().unwrap();
+	assert_eq!((it.spec.sockets, it.spec.rarity), (4, 5));
+	assert_eq!(it.socketed, vec![None; 4], "four open sockets");
+	let p = s.move_item(Meta::system(20, 5), 4, Dest::any(PlaceKind::Chest, 1)).unwrap();
+	assert_eq!((p.kind, p.owner, p.slot), (PlaceKind::Chest, 1, 0));
+	assert!(s.move_item(Meta::system(21, 5), 4, Dest::at(PlaceKind::Chest, 1, 0, limits::CHEST_SLOTS)).is_err(), "no 49th slot");
+	let (id, _) = s.mint(Meta::system(22, 5), Dest::any(PlaceKind::Chest, 1), spec(2), "drop").unwrap();
+	assert_eq!(id, 5, "the id counter is carried over");
+	let r = s.verify().unwrap();
+	assert!(r.ok(), "{:?}", r.problems);
+	assert_eq!(s.items_at(PlaceKind::Chest, 1).unwrap().len(), 2);
+}
