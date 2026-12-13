@@ -767,6 +767,7 @@ func _hud() -> void:
 	_check(FieldScreens.tip(0.0, "F", "M").contains("HOLD F") and FieldScreens.tip(24.0, "F", "M") == "PRESS M FOR THE FIELD MAP.", "tips name her keys")
 	_check(FieldScreens.fall_alpha(1.0) == 1.0 and FieldScreens.fall_alpha(7.5) == 0.5 and FieldScreens.fall_alpha(9.0) == 0.0 and FieldScreens.fall_alpha(-1.0) == 0.0, "the fall shows, then fades")
 	_grave()
+	_tales()
 	# Gathering nodes: the prompt within reach, her work, a spent node's words, nothing out of reach.
 	var nodes := PackedFloat32Array([100, 100, 0, 0, 0.5, 3, 300, 100, 1, 0, 0, -1, 500, 100, 2, 1, 0, -1])
 	var p: Dictionary = FieldNodes.prompt(nodes, 2, Vector2(110, 100), "F", 3)
@@ -1001,7 +1002,7 @@ func _input() -> void:
 	rc._info["grave_field"] = 3
 	_check(not rc.by_grave(), "a stone in another field is never beside her")
 	# Never in the tree, so its own nodes are not its children yet: freed by hand.
-	for n: Node in [rc._world, rc._camera, rc._soil, rc._ground, rc._sites, rc._map, rc._mini, rc._props, rc._fx_under, rc._fx_over, rc._hero, rc._hud, rc._air, rc._sound, rc._settings_layer, rc._splats]:
+	for n: Node in [rc._world, rc._camera, rc._soil, rc._ground, rc._sites, rc._map, rc._mini, rc._props, rc._fx_under, rc._fx_over, rc._hero, rc._hud, rc._tale, rc._air, rc._sound, rc._settings_layer, rc._splats]:
 		n.free()
 	rc.free()
 	# The portraits (12 Dec 2026, "the characters seem unaligned"): one scale, centred in the box, feet on its bottom edge.
@@ -1035,3 +1036,26 @@ func _input() -> void:
 	hud.hero = {"marked": true}
 	_check(hud.marked(), "the HUD reads the mark from the hero view")
 	hud.free()
+
+
+## Story encounters: the core's words for every tale, her own picked from the world's floats, and the line told for
+## each turn (the twist's line when only the twist has that outcome).
+func _tales() -> void:
+	var n: int = RealmLink.tale_count()
+	_check(n >= 8, "at least eight tales (%d)" % n)
+	for k in n:
+		var w: Dictionary = FieldTale.words(k)
+		_check(not String(w["name"]).is_empty() and (w["lines"] as PackedStringArray).size() == 3 and not String(w["take"]).is_empty(), "tale %d is written whole" % k)
+	_check(FieldTale.words(n).is_empty(), "no tale past the last")
+	var tales := PackedFloat32Array([100, 200, 0, FieldTale.MET, 3, 40, 900, 900, 2, FieldTale.WAITS, 7, 60])
+	var t: Dictionary = FieldTale.mine(tales, 3)
+	_check(int(t["kind"]) == 0 and int(t["state"]) == FieldTale.MET and t["at"] == Vector2(100, 200), "her own tale: %s" % t)
+	_check(FieldTale.mine(tales, 5).is_empty() and int(FieldTale.mine(tales, 7)["kind"]) == 2, "another's tale is not hers")
+	var pilgrim: Dictionary = FieldTale.words(0)
+	_check(FieldTale.told_line(0, FieldTale.TOOK, FieldTale.OUT_CHEST) == String((pilgrim["took"] as PackedStringArray)[0]), "the plain end's line")
+	_check(FieldTale.told_line(0, FieldTale.TOOK, FieldTale.OUT_AMBUSH) == String((pilgrim["took"] as PackedStringArray)[1]), "the twist's line")
+	_check(FieldTale.told_line(0, FieldTale.FADED, 0).contains("gone") and FieldTale.told_line(0, FieldTale.STOOD, FieldTale.OUT_CHEST).contains("paid"), "a fade and a trial are told")
+	var card := FieldTale.new()
+	var ev := PackedInt32Array([FieldTale.EV_TALE, 3, 0, FieldTale.TOOK, FieldTale.OUT_CHEST, 100, 200, 0])
+	_check(card.on_event(ev, 0) == "chest_open", "a chest sounds like a chest")
+	card.free()

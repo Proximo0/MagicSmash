@@ -293,6 +293,7 @@ impl RealmLink {
     /// posted 2 running, seconds left, kills, goal; empty while none is posted), `camps` (8 floats a camp: x, y px,
     /// state 0 waiting 1 asleep 2 awake, the captain's x, y px, health, max health and level), `nodes` (6 floats a
     /// gathering node: x, y px, kind 0 vein 1 seam 2 nightshade, state 0 ready 1 spent, work done 0..1, hero or -1),
+    /// `tales` (6 floats a story encounter: x, y px, row, state 1 waits 2 met 3 leads on 4 a trial, hero, seconds left),
     /// `graves` (3 floats a gravestone of another hero standing here: x, y px, seconds left), `graves_here`
     /// (gravestones are raised here: a field, not a vault or a duel yard),
     /// `zones`, `drops`, `shots`; the realm clock's `clock`, `tide_in` and
@@ -317,6 +318,7 @@ impl RealmLink {
         d.set("nodes", &(PackedFloat32Array::from(w.nodes.as_slice())).to_variant());
         d.set("graves", &(PackedFloat32Array::from(w.graves.as_slice())).to_variant());
         d.set("graves_here", w.graves_here);
+        d.set("tales", &(PackedFloat32Array::from(w.tales.as_slice())).to_variant());
         d.set("zones", w.zones);
         d.set("drops", w.drops);
         d.set("shots", w.shots);
@@ -504,6 +506,33 @@ impl RealmLink {
     #[func]
     fn class_name(id: i32) -> GString {
         GString::from(CLASSES.get(id.max(0) as usize).map_or("", |c| c.name))
+    }
+
+    // ---- the story encounters: the core's own words (rules 6, things to find), so the client writes none
+
+    /// Tale `kind`'s words: `name`, `lines` (three), `take` (interact), `leave` (walking away), and the line of each
+    /// end: `took`, `left`, `found` (two each: the plain end and the twist), with `took_out`, `left_out`, `found_out` (the
+    /// `OUT_*` of each). Empty for no such tale.
+    #[func]
+    fn tale_words(kind: i32) -> VarDictionary {
+        let mut d = VarDictionary::new();
+        let Some(t) = realm_core::tables::TALE_ROWS.get(kind.max(0) as usize) else { return d };
+        let strs = |v: &[&str]| PackedStringArray::from(v.iter().map(|s| GString::from(*s)).collect::<Vec<_>>().as_slice()).to_variant();
+        d.set("name", &GString::from(t.name).to_variant());
+        d.set("lines", &strs(&t.lines));
+        d.set("take", &GString::from(t.take).to_variant());
+        d.set("leave", &GString::from(t.leave).to_variant());
+        for (key, out, ends) in [("took", "took_out", &t.took), ("left", "left_out", &t.left), ("found", "found_out", &t.found)] {
+            d.set(key, &strs(&[ends[0].line, ends[1].line]));
+            d.set(out, &PackedInt32Array::from([i32::from(ends[0].out), i32::from(ends[1].out)].as_slice()).to_variant());
+        }
+        d
+    }
+
+    /// How many tales there are.
+    #[func]
+    fn tale_count() -> i32 {
+        realm_core::tables::TALE_ROWS.len() as i32
     }
 
     // ---- the stat sheet: the core's own rows and sentences (rules section 2), so the client writes none

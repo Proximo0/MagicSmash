@@ -134,6 +134,9 @@ pub struct World {
     /// The gathering nodes (rules 6, gathering): `x px, y px, kind, state, work done 0..1, the hero working it or -1`,
     /// six a node.
     pub nodes: Vec<f32>,
+    /// The story encounters standing (rules 6, things to find): `x px, y px, kind, state (1 waits, 2 met, 3 leads on,
+    /// 4 a trial), hero, seconds left`, six a tale.
+    pub tales: Vec<f32>,
     /// Zones, drops and shots in the field (all of them, not just in view).
     pub zones: i32,
     pub drops: i32,
@@ -401,6 +404,9 @@ fn event_row(f: &Field, e: &Event) -> [i32; EV_STRIDE] {
             let (x, y, k) = f.terrain().nodes.get(usize::from(index)).copied().unwrap_or((0, 0, 0));
             (if hero == u16::MAX { -1 } else { i32::from(hero) }, i32::from(index), i32::from(state), i32::from(k), (x / SUB, y / SUB))
         }
+        // A story encounter: `a` its row, `b` the state (`TALE_FOUND` .. `TALE_FADED`), `c` what came of it (`OUT_*`),
+        // at the tale (for a lead, the place it leads to).
+        Event::Tale { hero, kind, state, outcome, x, y } => (i32::from(hero), i32::from(kind), i32::from(state), i32::from(outcome), (x / SUB, y / SUB)),
         // Events the tide and boss jobs add: the rank alone, for the client to learn about.
         #[allow(unreachable_patterns)]
         _ => (-1, 0, 0, 0, (0, 0)),
@@ -490,6 +496,10 @@ pub fn build(c: &LockstepClient, view: SubRect, draw: &mut DrawState) -> Frame {
                 let need = f.node_need(kind, n.by) as f32;
                 [px(x), px(y), f32::from(kind), f32::from(n.state), n.work as f32 / need, if n.by == u16::MAX { -1.0 } else { f32::from(n.by) }]
             })
+            .collect(),
+        tales: f
+            .tales()
+            .flat_map(|t| [px(t.x), px(t.y), f32::from(t.kind), f32::from(t.state), f32::from(t.hero), (t.left / realm_core::TICK_HZ) as f32])
             .collect(),
         zones: f.zones().len() as i32,
         drops: f.drops().len() as i32,
