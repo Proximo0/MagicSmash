@@ -297,7 +297,7 @@ pub fn roll(secret: u64, key: &RollKey, credit: &Credit, src: &Source, gate: &mu
 			1 => r.stack(StackKind::material(FIELD_MATERIAL_BASE + field as u32), gathered(scaled(SEAM_FIELD_MATERIAL, level), skill, yield_pct), true, Reason::Cache),
 			_ => {
 				// A second draught one in four, and about half the rest at level 99.
-				let extra = (r.luckier(HERB_SECOND_ONE_IN, luck_pct as u32) || r.rng.below(200) < skill.saturating_sub(1) as u64) as u64;
+				let extra = (r.luckier(HERB_SECOND_ONE_IN, luck_pct as u32) || r.rng.below(HERB_SKILL_IN as u64) < skill.saturating_sub(1) as u64) as u64;
 				r.stack(StackKind::potion(HERB_POTION), 1 + extra, true, Reason::Cache);
 			}
 		},

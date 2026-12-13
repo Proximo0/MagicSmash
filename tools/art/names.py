@@ -17,7 +17,7 @@ if os.path.exists(KINDS_RS):
     KINDS = re.findall(r'\bk\("([^"]+)"', open(KINDS_RS).read()) or KINDS
 RACES = ["human", "elf", "dwarf", "orc"]; CLASSES = ["novice", "knight", "mage", "archer", "priest", "paladin"]
 STATIONS = ["bank", "smith", "merchants", "jeweller", "trainer", "gate"]; SLOTS = ["weapon", "head", "body", "hands", "feet", "charm"]
-STACKS = ["coin", "embers", "potion", "rune", "page", "card", "key", "material"]
+STACKS = ["coin", "embers", "potion", "gem", "page", "card", "key", "material"]
 CLIENT = (["enemy_" + k.replace(" ", "_") for k in KINDS] + ["hero_%s_%s" % (r, c) for c in CLASSES for r in RACES] + ["ui_title", "ui_ground"]
           + ["ui_card_" + c for c in CLASSES] + ["ui_town_" + s for s in STATIONS] + ["ui_item_" + s for s in SLOTS] + ["ui_stack_" + s for s in STACKS])
 # queue name -> client key, where the rule enemy_/hero_ same-name does not hold. One queue picture per client slot.
@@ -25,7 +25,7 @@ MAP = {"enemy_unmade": "enemy_the_unmade",
        "town_bank": "ui_town_bank", "town_smithy": "ui_town_smith", "town_merchant": "ui_town_merchants",
        "town_card_table": "ui_town_jeweller", "town_trainer": "ui_town_trainer", "town_gate": "ui_town_gate",
        "town_ground": "ui_ground",
-       "misc_coin": "ui_stack_coin", "mat_embers": "ui_stack_embers", "potion_draught": "ui_stack_potion", "rune_might": "ui_stack_rune",
+       "misc_coin": "ui_stack_coin", "mat_embers": "ui_stack_embers", "potion_draught": "ui_stack_potion",
        "misc_page": "ui_stack_page", "misc_vault_key": "ui_stack_key", "mat_ash": "ui_stack_material"}
 for s in SLOTS: MAP["gear_%s_1" % s] = "ui_item_" + s      # the client has one icon per slot (no tiers): tier 1
 

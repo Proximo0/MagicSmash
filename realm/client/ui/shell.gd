@@ -35,8 +35,9 @@ var account: int = 0
 var dev_name: String = ""
 var heroes: Array[Dictionary] = []
 var hero: Dictionary = {}
-## The hero's things: {"items": [...], "stacks": [[place, kind, count], ...]}.
-var inv: Dictionary = {"items": [], "stacks": []}
+## The hero's things: {"items": [...], "stacks": [[place, kind, count], ...]}, and what her worn gear adds as her
+## sheet counts it: "gear" (points of the six attributes) and "bonus" (each bonus in its own unit).
+var inv: Dictionary = {"items": [], "stacks": [], "gear": [], "bonus": []}
 var town: Dictionary = {}
 ## Homes and the shared places (job H1): where she is as [kind, arg] (HomeMap: [0, 0] the plaza), the plots of the
 ## street she stands in, and her campfire rest ({} until asked).
@@ -333,7 +334,7 @@ func refresh_inventory() -> void:
 		return
 	var r: Dictionary = await link.call_req(GwWire.hero_only(GwWire.T_INVENTORY, int(hero["id"])))
 	if int(r["t"]) == GwWire.R_INVENTORY:
-		inv = {"items": r["items"], "stacks": r["stacks"]}
+		inv = {"items": r["items"], "stacks": r["stacks"], "gear": r["gear"], "bonus": r["bonus"]}
 	data_changed.emit()
 
 
@@ -391,6 +392,18 @@ func item_by_id(id: int) -> Dictionary:
 		if int(it["id"]) == id:
 			return it
 	return {}
+
+
+## Points of an attribute (0 POWER to 5 LUCK) her worn gear adds: its lines, the smith's plus, gems and cards.
+func gear_points(attribute: int) -> int:
+	var g: Array = inv.get("gear", [])
+	return int(g[attribute]) if attribute >= 0 and attribute < g.size() else 0
+
+
+## A bonus (0 CRIT CHANCE to 10 GATHER LUCK) her worn gear adds, in the bonus's own unit and before its cap.
+func gear_bonus(bonus: int) -> int:
+	var g: Array = inv.get("bonus", [])
+	return int(g[bonus]) if bonus >= 0 and bonus < g.size() else 0
 
 
 # ---- the town
@@ -586,10 +599,14 @@ func _on_world(m: Dictionary) -> void:
 		return
 	if int(m.get("k", -1)) == WorldWire.K_FEAT:
 		var line: String = feat_line(m)
+		# A PRISMATIC find is told in its own colours, wherever she is.
+		var prismatic: bool = int(m["fkind"]) == WorldWire.FEAT_PRISMATIC
 		if in_field and field_client != null and field_client.has_method("warn"):
-			field_client.warn(line)
+			field_client.warn(line, prismatic)
 		elif t != null:
-			t.say(line)
+			t.say(line, false, prismatic)
+		if prismatic:
+			Sfx.play("rare")
 		return
 	if int(m.get("k", -1)) == WorldWire.K_BOUNTIES:
 		bounties = m
@@ -637,6 +654,8 @@ static func feat_line(m: Dictionary) -> String:
 	var f: int = int(m["field"])
 	var where: String = GameNames.FIELDS[f] if f < GameNames.FIELDS.size() else "THE FIELDS"
 	var who: String = String(m["name"]).to_upper()
+	if int(m["fkind"]) == WorldWire.FEAT_PRISMATIC:
+		return "%s FOUND A PRISMATIC %s IN %s" % [who, GameNames.base_name(int(m["heroes"])), where]
 	var others: int = int(m["heroes"]) - 1
 	if others == 1:
 		who += " AND ONE OTHER"

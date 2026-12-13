@@ -189,6 +189,12 @@ func fill_stacks(list: ItemList, stacks: Array, icon: int = 22) -> void:
 		var n: int = int(s[2]) if s.size() > 2 else int(s[1])
 		var i: int = list.add_item("%s  %s" % [GameNames.stack_name(kind), GameNames.commas(n)], UiArt.stack_icon(kind, icon))
 		list.set_item_metadata(i, kind)
+		# A gem says what it adds in a weapon, in armour and in a charm; a card and a potion what they do.
+		var says: PackedStringArray = []
+		for l in GameNames.stack_lines(kind):
+			says.append(String(l[0]))
+		if not says.is_empty():
+			list.set_item_tooltip(i, "\n".join(says))
 
 
 static func item_label(it: Dictionary) -> String:
@@ -196,14 +202,7 @@ static func item_label(it: Dictionary) -> String:
 
 
 static func item_tip_text(it: Dictionary) -> String:
-	var plus: int = int(it.get("plus", 0))
-	var out: PackedStringArray = [GameNames.item_name(it), "ITEM LEVEL %d  %s  %s" % [int(it["level"]), GameNames.RARITIES[int(it["rarity"])], GameNames.SLOTS[int(it["gear_slot"])]]]
-	for l in it["lines"]:
-		out.append("+%d %s" % [int(l[1]) * (100 + 3 * plus) / 100, GameNames.STATS[int(l[0])]])
-	var socketed: Array = it.get("socketed", [])
-	for i in int(it["sockets"]):
-		var k: int = int(socketed[i]) if i < socketed.size() else 0
-		out.append("( empty socket )" if k == 0 else "[%s]" % GameNames.stack_name(k))
+	var out: PackedStringArray = GameNames.item_text(it)
 	if bool(it.get("bound", false)):
 		out.append("BOUND: IT CANNOT BE GIVEN AWAY")
 	return "\n".join(out)

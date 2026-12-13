@@ -1,7 +1,8 @@
 extends SceneTree
 ## The shell against a real realm-gateway: title -> dev login -> new hero (the builder) -> town (walk, chat) -> bank
-## deposit -> smith salvage (and upgrade, reroll) -> merchants -> jeweller (socket, fuse) -> trainer -> sheet and
-## bag -> settings -> a field gate (ticket) -> the field client -> out of the gate -> back in town. Every click is a
+## deposit -> smith salvage (and upgrade, reroll) -> merchants -> jeweller (socket, combine) -> trainer -> sheet and
+## bag -> settings -> a field gate (ticket) -> the field client -> out of the gate -> back in town -> gems, four
+## sockets, a PRISMATIC weapon and the stat sheet's four pages (on the test server's cheats). Every click is a
 ## press of a registered button, as a mouse makes it. Needs a gateway started with --dev-login --dev-grant:
 ##   godot --path realm/client -s res://tests/shell_test.gd -- --gateway=127.0.0.1:PORT [--shots=DIR]
 ## With a display (xvfb-run is enough) every screen is saved as a PNG in DIR. Prints one SHELL_TEST line.
@@ -27,6 +28,7 @@ func _initialize() -> void:
 	_check(Shell.feat_line({"fkind": WorldWire.FEAT_RITE, "field": 2, "heroes": 3, "name": "Vesper"}) == "VESPER AND 2 OTHERS WON A RITE IN THE MOON MARSH", "a rite's feat line")
 	_check(Shell.feat_line({"fkind": WorldWire.FEAT_CAMP, "field": 0, "heroes": 1, "name": "Ash"}) == "ASH BROKE A CAMP IN THE FOOL'S ROAD", "a camp's feat line")
 	_check(Shell.feat_line({"fkind": WorldWire.FEAT_RARE, "field": 5, "heroes": 2, "name": "Ro"}) == "RO AND ONE OTHER SLEW A NAMED RARE IN THE WORLD'S EDGE", "a rare's feat line")
+	_check(Shell.feat_line({"fkind": WorldWire.FEAT_PRISMATIC, "field": 4, "heroes": 42, "name": "Vesper"}) == "VESPER FOUND A PRISMATIC GILDED STAFF IN THE TOWER", "a prismatic find's line names the item: " + Shell.feat_line({"fkind": WorldWire.FEAT_PRISMATIC, "field": 4, "heroes": 42, "name": "Vesper"}))
 	_run()
 
 
@@ -168,7 +170,32 @@ func _unit() -> void:
 
 	# Names and prices.
 	_check(GameNames.base_name(0) == "PILGRIM'S DIRK" and GameNames.base_name(521) == "BOG RING" and GameNames.base_name(999) == "BASE 999", "a base has a name")
-	_check(GameNames.stack_name(2001) == "RUNE OF MIGHT I" and GameNames.stack_name(1000) == "EMBERS" and GameNames.stack_name(1) == "COIN", "stack names")
+	_check(GameNames.stack_name(2001) == "CHIPPED RUBY" and GameNames.stack_name(2063) == "SKULL" and GameNames.stack_name(1000) == "EMBERS" and GameNames.stack_name(1) == "COIN", "stack names")
+	# The stat sheet's names are the core's, and every row says what it does.
+	var sheet_rows: Array = RealmLink.stat_rows()
+	var named: bool = sheet_rows.size() == 6 + GameNames.BONUSES
+	for i in sheet_rows.size():
+		var srow: Dictionary = sheet_rows[i]
+		named = named and String(srow["note"]).length() > 20 and (i >= 6 or String(srow["name"]) == GameNames.STATS[i])
+	_check(named and GameNames.bonus_name(GameNames.B_COOLDOWN) == "COOLDOWN" and GameNames.bonus_name(GameNames.B_GATHER_LUCK) == "GATHER LUCK", "the six attributes and the eleven bonuses are named as the core names them")
+	_check(GameNames.stat_note(0) == "Each point adds 2% to all damage she deals." and String(RealmLink.attribute_now(4, 75)) == "takes 60% less damage", "an attribute says what a point does and what hers comes to")
+	_check(String(RealmLink.gather_note(0, 2)).contains("%d%% more from each" % GameNames.GATHER_YIELD_PCT) and GameNames.gather_more(51, 50) == 200, "a gathering level's yield is the core's, and GATHER YIELD grows it")
+	# Gems: the names and what each adds are the core's; a gem adds by the piece it sits in.
+	var gems_ok: bool = true
+	for g in GameNames.GEMS.size():
+		for q in range(1, GameNames.GEM_QUALITIES.size() + 1):
+			var gk: int = GameNames.gem_kind(g, q)
+			var gi: Dictionary = RealmLink.gem_info(gk)
+			gems_ok = gems_ok and String(gi.get("name", "")) == GameNames.stack_name(gk) and (gi["lines"] as PackedStringArray).size() == 3 and UiArt.has_file("stack_gem_%s_%d" % [GameNames.GEMS[g].to_lower(), q])
+	_check(gems_ok, "every gem of the seven kinds and five qualities has the core's name, three lines and its own picture")
+	_check(GameNames.socket_text(GameNames.gem_kind(0, 3), 0) == "+7 POWER" and GameNames.socket_text(GameNames.gem_kind(0, 3), 2) == "+15% THORNS" and GameNames.socket_text(GameNames.gem_kind(0, 3), 5) == "+10% ELITE DAMAGE", "a ruby adds POWER in a weapon, THORNS in armour and ELITE DAMAGE in a charm")
+	_check(GameNames.socket_adds(GameNames.gem_kind(1, 3), 5) == [1, GameNames.B_GATHER_SPEED, 10] and GameNames.socket_level(GameNames.gem_kind(1, 5)) == 40 and GameNames.socket_level(5003) == 1, "a gem's numbers and the item level its quality asks for")
+	_check(GameNames.socket_cap(0, 60) == 4 and GameNames.socket_cap(0, 9) == 1 and GameNames.socket_cap(5, 60) == 2 and GameNames.socket_cap(2, 25) == 3, "a weapon and a body piece open up to four sockets by item level, the rest two")
+	var prism_item := {"base": 42, "plus": 0, "rarity": GameNames.PRISMATIC, "gear_slot": 0, "level": 60, "lines": [[0, 48], [1, 48]], "sockets": 2, "socketed": [GameNames.gem_kind(0, 5), 0]}
+	var prism_lines: Array[Array] = GameNames.item_lines(prism_item)
+	_check(prism_lines.size() == 6 and int(prism_lines[0][3]) == GameNames.LINE_PRISMATIC and String(prism_lines[1][0]) == "ITEM LEVEL 60  PRISMATIC  WEAPON" and String(prism_lines[4][0]) == "PERFECT RUBY  +14 POWER" and int(prism_lines[5][3]) == GameNames.LINE_EMPTY, "an item's tooltip names its rarity and what each gem adds in it: %s" % str(prism_lines))
+	_check(GameNames.rarity_colour(GameNames.PRISMATIC, 0.0) != GameNames.rarity_colour(GameNames.PRISMATIC, 1.0) and GameNames.rarity_colour(4, 0.0) == GameNames.rarity_colour(4, 1.0), "only the prismatic colour turns with time")
+	_check(MerchantPanel.pays_for_stack(GameNames.gem_kind(3, 1)) == 20 and MerchantPanel.pays_for_stack(GameNames.gem_kind(3, 5)) == 5000 and MerchantPanel.pays_for({"level": 60, "rarity": 5, "plus": 0}) == 46250, "the merchant's prices for gems and for a prismatic item")
 	var bm: Dictionary = {"rows": [[4, 2, 4], [0, 1, 1], [7, 0, 8]], "coin": 450, "xp": 1200, "changed": 0}
 	_check(Shell.bounty_said(bm) == "BOUNTY: MINE FOUR EMBER VEINS  2/4", "a bounty's progress is told: %s" % Shell.bounty_said(bm))
 	bm["changed"] = 1
@@ -564,7 +591,7 @@ func _run() -> void:
 	await _press("close")
 	await _frames(2)
 
-	# The jeweller (where the card reader's tent stood): a rune set in a socket, three fused into one.
+	# The jeweller (where the card reader's tent stood): a gem set in a socket, three combined into one.
 	await town.open_station("jeweller")
 	await _frames(3)
 	var jeweller: JewellerPanel = _shell.panel_of("JewellerPanel") as JewellerPanel
@@ -574,15 +601,16 @@ func _run() -> void:
 		if int(it["rarity"]) == 2:
 			rare = it
 	await _press("it:%d" % int(rare["id"]))
-	await _press("rune:%d" % GameNames.rune_kind(0, 1))
+	await _press("gem:%d" % GameNames.gem_kind(0, 1))
 	await _press("fill:0")
-	_check(await _until(func() -> bool: return int(_shell.item_by_id(jeweller.sel_item)["socketed"][0]) == GameNames.rune_kind(0, 1)), "a rune is set in the socket: " + _shell.top().toast_text)
+	_check(await _until(func() -> bool: return int(_shell.item_by_id(jeweller.sel_item)["socketed"][0]) == GameNames.gem_kind(0, 1)), "a gem is set in the socket: " + _shell.top().toast_text)
+	_check(jeweller.last_result.begins_with("SET IN: CHIPPED RUBY, %s" % GameNames.socket_text(GameNames.gem_kind(0, 1), int(rare["gear_slot"]))), "the jeweller says what the gem adds in this piece: " + jeweller.last_result)
 	await _shot("11_jeweller_socket")
 	await _press("tab:1")
 	await _frames(2)
-	await _shot("15_jeweller_fuse")
-	await _press("fuse:0:1")
-	_check(await _until(func() -> bool: return _shell.stack_count(GameNames.PLACE_BAG, GameNames.rune_kind(0, 2)) == 1), "three runes fused into one of grade II")
+	await _shot("15_jeweller_combine")
+	await _press("combine:0:1")
+	_check(await _until(func() -> bool: return _shell.stack_count(GameNames.PLACE_BAG, GameNames.gem_kind(0, 2)) == 1), "three chipped rubies combine into one flawed ruby")
 	_check(Sfx.inst != null and int(Sfx.inst.started.get("card", 0)) > 0, "the jeweller's work has its own sound")
 	await _press("close")
 	await _frames(2)
@@ -614,6 +642,8 @@ func _run() -> void:
 	town.open_sheet()
 	await _frames(3)
 	await _shot("17_sheet")
+	var sheet: SheetPanel = _shell.panel_of("SheetPanel") as SheetPanel
+	_check(sheet != null and sheet.has_hit("tab:%d" % SheetPanel.T_GATHERING), "the sheet opens on its attributes, with a page each for bonuses, skills and gathering")
 	await _press("close")
 	town.open_bag()
 	await _frames(3)
@@ -768,10 +798,144 @@ func _run() -> void:
 	if not await _flee():
 		_finish()
 		return
+	await _gems()
 	await _press("leave")
 	_check(await _until(func() -> bool: return _shell.base_name == "hero_list"), "she can go back to the hero list")
 	_finish()
 
+
+
+## Gems, sockets and a PRISMATIC item (rules section 9) and the stat sheet's pages (section 2), on the test server's
+## cheats: she is raised to level 60 and given gems of every kind and a PRISMATIC weapon, which the whole realm is
+## told of in its own colours; the jeweller sets four gems in it; she wears it; and the sheet's totals are the
+## gateway's own, equal to what the tooltips say her gear adds.
+func _gems() -> void:
+	var hero: int = _shell.hero_id()
+	var town: TownScreen = _shell.base as TownScreen
+	_check(town != null and _shell.top() == town, "she stands in town with no screen open")
+	for c in [[GwWire.CHEAT_LEVELS, 60], [GwWire.CHEAT_COIN, 1000000], [GwWire.CHEAT_GEMS, (1 << 8) | 3], [GwWire.CHEAT_GEMS, (3 << 8) | 3], [GwWire.CHEAT_GEMS, (5 << 8) | 3]]:
+		var r: Dictionary = await _shell.act(GwWire.cheat(hero, int(c[0]), int(c[1])))
+		_check(int(r["t"]) == GwWire.R_CHEAT, "the test server serves cheat %d: %s" % [int(c[0]), Shell.error_text(r)])
+	# The debug menu's own button gives the weapon; the realm's line comes back to her too, in the turning colours.
+	await _shell.refresh_all()
+	_shell.open_panel(DebugPanel.new())
+	await _frames(3)
+	await _press("prismw")
+	_check(await _until(func() -> bool: return not _bag_of(_shell, GameNames.PRISMATIC).is_empty()), "the PRISMATIC weapon is in her bag")
+	var prism: Dictionary = _bag_of(_shell, GameNames.PRISMATIC)
+	var said: String = "%s FOUND A PRISMATIC %s IN THE WORLD'S EDGE" % [String(_shell.hero["name"]).to_upper(), GameNames.base_name(int(prism["base"]))]
+	_check(await _until(func() -> bool: return _shell.top().toast_prismatic and _shell.top().toast_text == said, 10.0), "the realm is told who found what, in the prismatic colours: '%s'" % _shell.top().toast_text)
+	await _shot("41_prismatic_found")
+	await _press("close")
+	_check(int(_shell.hero["level"]) == 60 and (prism["lines"] as Array).size() == 6 and int(prism["sockets"]) == 4 and int(prism["gear_slot"]) == 0 and int(prism["level"]) == 60, "a PRISMATIC weapon of level 60 holds all six attributes and four sockets: %s" % str(prism))
+	# The bag: its cell turns through the colours and the tooltip says PRISMATIC.
+	town.open_bag()
+	await _frames(3)
+	_check(await _mouse_reaches("it:%d" % int(prism["id"])), "the mouse rests on it in the bag")
+	await _shot("42_bag_prismatic")
+	await _press("close")
+	await _frames(2)
+	# The smith will not draw a PRISMATIC item's lines again.
+	await town.open_station("smith")
+	await _press("it:%d" % int(prism["id"]))
+	await _press("tab:2")
+	await _frames(3)
+	_check(not _shell.top().has_hit("do"), "the smith offers no reroll of a PRISMATIC item")
+	var no_reroll: Dictionary = await _shell.act(GwWire.hero_item(GwWire.T_REROLL, hero, int(prism["id"])))
+	_check(int(no_reroll["t"]) == GwWire.R_ERR, "and the gateway refuses one")
+	await _press("close")
+	await _frames(2)
+	# The jeweller: four gems of four kinds in its four sockets, each saying what it adds in a weapon.
+	await town.open_station("jeweller")
+	await _frames(3)
+	var jeweller: JewellerPanel = _shell.panel_of("JewellerPanel") as JewellerPanel
+	await _press("it:%d" % int(prism["id"]))
+	var set_in: Array[int] = [GameNames.gem_kind(0, 5), GameNames.gem_kind(2, 5), GameNames.gem_kind(6, 5), GameNames.gem_kind(1, 3)]
+	for i in set_in.size():
+		await _press("gem:%d" % set_in[i])
+		await _press("fill:%d" % i)
+		_check(await _until(func() -> bool: return int(_shell.item_by_id(int(prism["id"]))["socketed"][i]) == set_in[i]), "socket %d takes %s: %s" % [i + 1, GameNames.stack_name(set_in[i]), jeweller.toast_text])
+	_check(await _mouse_reaches("gem:%d" % GameNames.gem_kind(4, 5)), "the mouse rests on a gem she carries")
+	await _shot("43_jeweller_four_sockets")
+	await _press("tab:1")
+	await _frames(3)
+	await _shot("44_jeweller_combine")
+	await _press("close")
+	await _frames(2)
+	# A gem's quality asks for an item level: a PERFECT gem is refused in a piece of level 1, in words.
+	var low: Dictionary = await _shell.act(GwWire.cheat(hero, GwWire.CHEAT_KIT, 0))
+	_check(int(low["t"]) == GwWire.R_CHEAT, "the test kit gives a rare of level 1")
+	await _shell.refresh_all()
+	var rare: Dictionary = _bag_of(_shell, 2)
+	var too_fine: Dictionary = await _shell.act(GwWire.socket(hero, int(rare["id"]), 0, GameNames.gem_kind(3, 5)))
+	_check(int(too_fine["t"]) == GwWire.R_ERR and int(_shell.item_by_id(int(rare["id"]))["socketed"][0]) == 0, "a PERFECT gem does not fit gear of item level 1: " + Shell.error_text(too_fine))
+	# The merchant buys gems by quality.
+	await town.open_station("merchants")
+	var merch: MerchantPanel = _shell.panel_of("MerchantPanel") as MerchantPanel
+	_check(await _until(func() -> bool: return not merch.offers.is_empty()), "the merchant sets out his wares")
+	await _press("tab:1")
+	var coin0: int = _shell.coin()
+	var chipped: int = GameNames.gem_kind(5, 1)
+	_check(await _wheel_to(merch, "stk:%d" % chipped), "the wheel turns his list of what he buys to her chipped amber")
+	await _press("stk:%d" % chipped)
+	await _press("sellstk:1")
+	_check(await _until(func() -> bool: return _shell.coin() == coin0 + MerchantPanel.pays_for_stack(chipped)), "the merchant pays %d coin for a chipped amber: %s" % [MerchantPanel.pays_for_stack(chipped), merch.last_result])
+	await _press("close")
+	await _frames(2)
+	# She wears it: the sheet's totals are the gateway's, and they are what the tooltip's lines add up to.
+	town.open_bag()
+	await _frames(3)
+	var bag: BagPanel = _shell.panel_of("BagPanel") as BagPanel
+	await bag.equip(int(prism["id"]))
+	_check(await _until(func() -> bool: return int(_shell.item_by_id(int(prism["id"])).get("place", 0)) == GameNames.PLACE_WORN), "she wears the PRISMATIC weapon")
+	await _frames(3)
+	_check(await _mouse_reaches("wornit:%d" % int(prism["id"])), "the mouse rests on it where it is worn")
+	await _shot("45_bag_worn_prismatic")
+	await _press("close")
+	await _frames(2)
+	# Everything she wears counts: the weapon and the level 1 piece (with its chipped ruby) she put on before.
+	var points: Array[int] = [0, 0, 0, 0, 0, 0]
+	var bonus: Array[int] = []
+	bonus.resize(GameNames.BONUSES)
+	bonus.fill(0)
+	for worn in _shell.items_at(GameNames.PLACE_WORN):
+		for l in worn["lines"]:
+			points[int(l[0])] += int(l[1]) * (100 + 3 * int(worn.get("plus", 0))) / 100
+		for k in worn["socketed"]:
+			if int(k) == 0:
+				continue
+			var adds: Array = GameNames.socket_adds(int(k), int(worn["gear_slot"]))
+			if int(adds[0]) == 0:
+				points[int(adds[1])] += int(adds[2])
+			else:
+				bonus[int(adds[1])] += int(adds[2])
+	var same: bool = _shell.items_at(GameNames.PLACE_WORN).size() == 2
+	for i in 6:
+		same = same and _shell.gear_points(i) == points[i]
+	for b in GameNames.BONUSES:
+		same = same and _shell.gear_bonus(b) == bonus[b]
+	_check(same and points[0] > points[2] and bonus[0] == 6 and bonus[1] == 10, "the sheet's gear totals are the gateway's and equal what the tooltip says (points %s gateway %s; bonus %s gateway %s)" % [str(points), str(_shell.inv["gear"]), str(bonus), str(_shell.inv["bonus"])])
+	town.open_sheet()
+	await _frames(3)
+	var sheet: SheetPanel = _shell.panel_of("SheetPanel") as SheetPanel
+	_check(sheet.attribute_total(_shell.hero, 0) == int(_shell.hero["stats"][0]) + int((GameNames.RACE_BONUS[int(_shell.hero["race"])] as Array)[0]) + points[0], "POWER's total is her points, her race's gift and her gear")
+	_check(await _mouse_reaches("wornit:%d" % int(prism["id"])), "the mouse rests on her weapon on the sheet")
+	await _shot("46_sheet_attributes")
+	for page in [[SheetPanel.T_BONUSES, "47_sheet_bonuses"], [SheetPanel.T_SKILLS, "48_sheet_skills"], [SheetPanel.T_GATHERING, "49_sheet_gathering"]]:
+		await _press("tab:%d" % int(page[0]))
+		await _mouse_reaches("tab:%d" % int(page[0]))
+		await _shot(String(page[1]))
+	await _press("close")
+	await _frames(2)
+	# The trainer says what a point and a skill do when the mouse rests on them.
+	await town.open_station("trainer")
+	await _frames(3)
+	_check(await _mouse_reaches("stat:0"), "the mouse rests on POWER at the trainer")
+	await _shot("50_trainer_stat_tip")
+	_check(await _mouse_reaches("skill:0"), "and on her first skill")
+	await _shot("51_trainer_skill_tip")
+	await _press("close")
+	await _frames(2)
 
 
 ## A second outing that ends with FLEE (rules 7): the settings' FLEE says what it costs and asks twice, she dies
@@ -793,6 +957,13 @@ func _flee() -> bool:
 	var joined: bool = await _until(func() -> bool: return not is_instance_valid(client) or int(client.link.counters().get("ticks_applied", 0)) > 40, 20.0)
 	_check(joined and is_instance_valid(client), "she is in the field again")
 	if not _field_alive(client, "before fleeing"):
+		return false
+	# A PRISMATIC find is told in the field too, in the turning colours (the test server's cheat finds her a charm).
+	var found: Dictionary = await _shell.act(GwWire.cheat(_shell.hero_id(), GwWire.CHEAT_PRISMATIC, 6))
+	_check(int(found["t"]) == GwWire.R_CHEAT, "the test server finds her a PRISMATIC charm in the field")
+	_check(await _until(func() -> bool: return client._hud.notice_prismatic and client._hud.notice.contains("FOUND A PRISMATIC"), 10.0), "the field tells of a PRISMATIC find in its own colours: '%s'" % client._hud.notice)
+	await _shot("22a_field_prismatic_found")
+	if not _field_alive(client, "after the prismatic line"):
 		return false
 	_tap_key(KEY_ESCAPE)
 	await _frames(3)
@@ -1192,6 +1363,16 @@ func _duels(mate: Shell, pname: String, mname: String) -> void:
 	await _frames(3)
 	await _shot("40_duel_result")
 	await _press("close")
+
+
+## Turns a panel's list (as the wheel does) until a row shows; false when it never does.
+func _wheel_to(panel: PanelBase, id: String) -> bool:
+	for i in 60:
+		await _frames(2)
+		if panel.has_hit(id):
+			return true
+		panel.wheel_body(1)
+	return false
 
 
 ## One key pressed and let go, through the input queue.

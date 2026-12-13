@@ -33,18 +33,13 @@ func paint_body(inner: Rect2) -> void:
 		UiKit.text(self, Vector2(x + 340, y + 100), last_result, 13, UiKit.GOLD)
 		return
 	var dx: float = x + 340
-	UiKit.text(self, Vector2(dx, y + 40), GameNames.item_name(it), 18, GameNames.rarity_colour(int(it["rarity"])))
-	UiKit.text(self, Vector2(dx, y + 64), "ITEM LEVEL %d  %s  %s" % [int(it["level"]), GameNames.RARITIES[int(it["rarity"])], GameNames.SLOTS[int(it["gear_slot"])]], 12, UiKit.BONE_DIM)
-	var ly: float = y + 86
-	for l in it["lines"]:
-		UiKit.text(self, Vector2(dx, ly), "+%d %s" % [int(l[1]) * (100 + 3 * int(it["plus"])) / 100, GameNames.STATS[int(l[0])]], 13, UiKit.BONE)
-		ly += 18
+	item_head(it, Vector2(dx, y + 40))
 	var embers: int = shell.stack_count(GameNames.PLACE_BAG, GameNames.KIND_EMBERS)
 	var coin: int = shell.coin()
 	var uy: float = y + 190
 	match tab:
 		T_SALVAGE:
-			UiKit.text(self, Vector2(dx, uy), "Breaks it into %d EMBERS (runes and cards in it come out first)." % GameNames.salvage_embers(it), 13, UiKit.BONE)
+			UiKit.text(self, Vector2(dx, uy), "Breaks it into %d EMBERS (gems and cards in it come out first)." % GameNames.salvage_embers(it), 13, UiKit.BONE)
 			button("do", Rect2(dx, uy + 34, 180, 36), "SALVAGE", not busy, false, 16)
 		T_UPGRADE:
 			var c: Array = GameNames.upgrade_cost(it)
@@ -57,10 +52,15 @@ func paint_body(inner: Rect2) -> void:
 				UiKit.text(self, Vector2(dx, uy + 44), "CHANCE %d%%%s" % [GameNames.upgrade_chance(it), "" if GameNames.upgrade_chance(it) == 100 else "  (A failure costs the embers, not the item.)"], 12, UiKit.BONE_DIM)
 				button("do", Rect2(dx, uy + 70, 180, 36), "UPGRADE", not busy and embers >= int(c[0]) and coin >= int(c[1]), false, 16)
 		T_REROLL:
-			var c2: Array = GameNames.reroll_cost(it)
-			UiKit.text(self, Vector2(dx, uy), "New lines, the same kind of item.", 13, UiKit.BONE)
-			UiKit.text(self, Vector2(dx, uy + 24), "COSTS %d EMBERS AND %s COIN" % [int(c2[0]), GameNames.commas(int(c2[1]))], 13, UiKit.BONE if (embers >= int(c2[0]) and coin >= int(c2[1])) else UiKit.BAD)
-			button("do", Rect2(dx, uy + 54, 180, 36), "REROLL", not busy and embers >= int(c2[0]) and coin >= int(c2[1]), false, 16)
+			if int(it["rarity"]) >= GameNames.PRISMATIC:
+				# The server refuses it too (loot smith.rs): there is nothing to draw again.
+				UiKit.text(self, Vector2(dx, uy), "A PRISMATIC item already holds all six attributes.", 13, UiKit.BONE)
+				UiKit.text(self, Vector2(dx, uy + 24), "The smith has no lines to draw again.", 13, UiKit.BONE_DIM)
+			else:
+				var c2: Array = GameNames.reroll_cost(it)
+				UiKit.text(self, Vector2(dx, uy), "New lines, the same kind of item.", 13, UiKit.BONE)
+				UiKit.text(self, Vector2(dx, uy + 24), "COSTS %d EMBERS AND %s COIN" % [int(c2[0]), GameNames.commas(int(c2[1]))], 13, UiKit.BONE if (embers >= int(c2[0]) and coin >= int(c2[1])) else UiKit.BAD)
+				button("do", Rect2(dx, uy + 54, 180, 36), "REROLL", not busy and embers >= int(c2[0]) and coin >= int(c2[1]), false, 16)
 	UiKit.text(self, Vector2(dx, inner.end.y - 20), last_result, 13, UiKit.GOLD)
 
 

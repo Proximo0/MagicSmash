@@ -132,7 +132,9 @@ pub const EMBER_VEIN: (u64, u64) = (4, 8);
 pub const GEM_VEIN_ONE_IN: u32 = 25;
 pub const SEAM_FIELD_MATERIAL: u64 = 2;
 pub const HERB_POTION: u32 = 0;
-pub const HERB_SECOND_ONE_IN: u32 = 4;
+pub const HERB_SECOND_ONE_IN: u32 = realm_core::tables::HERB_SECOND_ONE_IN;
+/// Each herblore level past the first gives a second draught in one more of this many of the rest.
+pub const HERB_SKILL_IN: u32 = realm_core::tables::HERB_SKILL_IN;
 /// A gathering skill grows its yield by this percent a level (level 99: three times). The stat sheet quotes it.
 pub const GATHER_SKILL_PCT: u32 = realm_core::tables::GATHER_YIELD_PCT;
 /// Embers and field materials grow with the monster's level by this percent a level.

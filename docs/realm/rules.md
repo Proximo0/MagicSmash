@@ -43,7 +43,7 @@ in CAPITALS are on-screen names. The town, the bank, trade, the market, guilds a
 
 The server keeps a hero's sheet and turns it into the numbers the field needs when she enters (`Sheet`, passed to
 `Field::join`; built by the gateway's `sheet_of` for every field, vault, duel and home, its gear the loot crate's
-`gear_stats`: item lines raised 3% a smith step, plus the runes and monster cards in their sockets): class, job, race, class level, the six attributes after race, points and gear, the
+`gear_stats`: item lines raised 3% a smith step, plus the gems and monster cards in their sockets): class, job, race, class level, the six attributes after race, points and gear, the
 bonuses of the gems in her gear (below), the belt (three potion ids with counts), the look, her three gathering
 levels, and her class XP in all (for the HUD's bar). The
 field keeps what lasts one outing: health, the haul's coin and the class XP she has not
@@ -81,6 +81,21 @@ of a percent. In a field below her gear's level they count as her gear's lines d
 | GATHER SPEED | She works a vein, a seam or a herb patch that much faster. At most 75%. |
 | GATHER YIELD | A node gives her that much more embers or material. At most 200%. |
 | GATHER LUCK | A node's rare find (a vein's gem, a second draught) is that much likelier. At most 100%. |
+
+**The stat sheet** (12 Dec 2026). One sheet says what every number does, in numbers, and the client writes none
+of it: the sentences are the core's (`tables/stats.rs` the rows above, `tables/notes.rs` the rest), read through
+the bridge (`RealmLink.stat_rows`, `attribute_now`, `bonus_now`, `skill_note`, `weapon_note`, `class_note`,
+`job_note`, `gather_note`), and `tests/sheet_words.rs` holds each to the row it describes. The sheet has four
+pages. ATTRIBUTES: each of the six with the points she spent, her race's gift, what her gear adds, the total and
+what it comes to ("+68% damage", "takes 45% less damage"). BONUSES: the eleven, each with its value under its cap.
+SKILLS: her weapon ("CLEAVE: an arc of 110 degrees, 72 px long, 30 damage every 0.5 s, pushing back 12 px."), her
+class's and her job's passives, and each skill at her class level with its rank and its cooldown as her COOLDOWN
+leaves it ("Strikes every monster within 90 px for 104 damage. Ready every 6.8 s."). GATHERING: the three skills
+(section 6, gathering) with what a node takes and gives at her level and with her gear. The trainer shows the same
+sentence when the mouse rests on an attribute, a skill, the other choice of a slot or a job; an item's tooltip says
+what each gem adds in that piece; a gem's says what it adds in a weapon, in armour and in a charm. The gear and
+bonus totals on the sheet are the gateway's own (`Inventory.gear`, `Inventory.bonus`: what `sheet_of` gives a
+field), not a sum made by the client.
 
 **Races.** HUMAN +1 to all six, +5% class XP. ELF AGILITY +4, HASTE +3. DWARF VITALITY +4, ARMOUR +3, pushed half
 as far. ORC POWER +5, VITALITY +2, +10% damage under 30% health.
@@ -390,8 +405,9 @@ the field's numbers. An up hero holding interact within 40 px of a ready node wo
 for nightshade. One hero a node; the first to start keeps it. Letting go, walking off or falling loses the work. When
 the work is done she alone is paid (`R_GATHER`, `seals` = the node's kind) and the node is spent: a vein grows back in
 2.5 minutes, a seam in 3, nightshade in 2. The gateway rolls it (`Source::Gather`): a vein gives 4 to 8 embers grown by
-level like the tide's (and 1 in 25, with luck, a grade I rune); a seam gives 2 of the field's material grown by level;
-nightshade gives a HEALING DRAUGHT (and 1 in 4, with luck, a second). All are kept at once. Embers feed the smith,
+level like the tide's (and 1 in 25, with luck and GATHER LUCK, a gem of the quality its level drops, section 9); a
+seam gives 2 of the field's material grown by level; nightshade gives a HEALING DRAUGHT (and 1 in 4, with luck and
+GATHER LUCK, a second). All are kept at once. Embers feed the smith,
 field materials the home's crafts. One gather in 5 (a field with births, not a vault or the yard) wakes a pack round
 the node: 8 of the field's kinds, the first an elite, a level over the ground, born 110 to 220 px away, from the
 node's own stream of numbers. Events: `GATHER {index, state, hero}` (begun, dropped, done, grown back, woke). State:
@@ -404,10 +420,17 @@ Gathering skills (12 Dec 2026): MINING (veins), HARVESTING (seams) and HERBLORE 
 the hero (store schema 6, `heroes.gather`), never per outing. Each node gathered gives its skill 20 XP plus the
 node's level; level L needs 30 (L-1)^2 + 70 (L-1) XP (level 2 at 100, 10 at 3,060, 50 at 75,460, 99 at 294,980).
 Each level past 1 adds 2% to the embers or material a node gives (level 99: three times as much), and herblore adds
-a 1 in 200 a level chance of the second draught. The gateway rolls with the level she held before the work and
+a 1 in 200 a level chance of the second draught (of the times the 1 in 4 did not give one). The gateway rolls with the level she held before the work and
 pushes `WResp::Skill{skill, level}` when one rises; the shell tells it in the field or in town and the sheet shows the
 three levels. Each level past 1 also works a node 1% faster (`node_work`: a vein at level 50 in 2 s, at 99 in 1.5 s);
 the gateway puts the three levels on the field sheet (`Sheet::gather`, `STATE_VERSION` 12). Still to come: tools.
+
+Gathering stats (12 Dec 2026, "more non-combat skills with stats that support them"): three bonuses of section 2
+are gathering's own, and gems in a charm give them (TOPAZ, EMERALD and AMBER, section 9). GATHER SPEED shortens the
+work on any node (on top of her level's 1% a level; the core's `node_work_at`, the bonus on `Sheet::bonus`); GATHER
+YIELD grows the embers or material after her level has grown them (level 51 with +50% yield: three times a node's
+base); GATHER LUCK makes a vein's gem and nightshade's second draught likelier (+100% doubles the chance). Each has
+its cap on the stat sheet, and the sheet's GATHERING page says what a node takes and gives with her gear on.
 
 ## 7. The haul, falling and rising
 
@@ -491,19 +514,63 @@ the gateway puts the three levels on the field sheet (`Sheet::gather`, `STATE_VE
 - **Chance of an item roll** per credited kill: monster 1 in 400, ELITE 1 in 20, CHAMPION and bosses always; each
   point of luck adds 1%, relative. A hero gets at most 12 non-boss item rolls a minute.
 - **Rarity** of a roll: COMMON 60%, UNCOMMON 30%, RARE 8.5%, EPIC 1.4%, RELIC 0.1%; a CHAMPION starts at UNCOMMON,
-  a boss at RARE.
+  a boss at RARE. PRISMATIC, the sixth, is never rolled here (below).
 - **Gear**: six slots (WEAPON, HEAD, BODY, HANDS, FEET, CHARM). An item is a base, an item level (the monster's),
-  a rarity and 1 to 4 lines (COMMON 1 ... EPIC and RELIC 4) drawn from the six stats, each `1 + item level / 4`
-  points x (rarity step 100%, 120%, 150%, 190%, 240%); RARE and better have one socket, RELIC two. A hero wears
+  a rarity and 1 to 4 lines (COMMON 1 ... EPIC and RELIC 4) drawn from the six attributes, each `1 + item level / 4`
+  points x (rarity step 100%, 120%, 150%, 190%, 240%; PRISMATIC 300%). A hero wears
   gear up to her class level. The smith raises an item from +1 to +10 for EMBERS and coin, +3% to its lines a
   step; a failed step above +5 costs the materials, never the item.
+- **Sockets** (12 Dec 2026, Curtis: "socket and gem system"; as Diablo 2 has them): an item drops with 0 to 4,
+  rolled once and kept for good, by its slot, its item level and its rarity. A weapon and a body piece can have up
+  to four, a helm, gloves, boots and a charm two; under item level 10 at most one, from 10 two, from 25 three, from
+  40 four. Each socket the piece can have is open with a chance by rarity (COMMON 10%, UNCOMMON 20%, RARE 35%, EPIC
+  50%, RELIC 65%), and a RARE or EPIC item has at least one, a RELIC at least two (where the piece can have that
+  many). A socket holds a gem or a monster card. The jeweller sets one in for `10 x item level` coin and takes it
+  out for `25 x item level` (it goes back to the bag; the store never destroys it).
+- **Gems**: seven kinds in five qualities (CHIPPED, FLAWED, the plain gem, FLAWLESS, PERFECT). A gem adds by the
+  piece it sits in, and a weapon, armour (helm, body, gloves, boots) and a charm each take something different
+  from it (`core/src/tables/gems.rs`; the stat sheet of section 2 says what each number does):
+
+  | Gem | In a weapon | In armour | In a charm |
+  |---|---|---|---|
+  | RUBY | POWER | THORNS | ELITE DAMAGE |
+  | TOPAZ | HASTE | COOLDOWN | GATHER SPEED |
+  | EMERALD | CRIT CHANCE | AGILITY | GATHER YIELD |
+  | AMETHYST | AREA | VITALITY | XP GAIN |
+  | SAPPHIRE | COOLDOWN | ARMOUR | HEALTH REGEN |
+  | AMBER | ELITE DAMAGE | LUCK | GATHER LUCK |
+  | SKULL | LIFE STEAL | HEALTH REGEN | THORNS |
+
+  By quality, CHIPPED to PERFECT: an attribute 2, 4, 7, 10, 14 points; CRIT CHANCE and COOLDOWN 1, 2, 3, 4, 6%;
+  LIFE STEAL 0.2, 0.3, 0.5, 0.7, 1.0%; AREA 2, 4, 6, 9, 12%; ELITE DAMAGE 3, 6, 10, 15, 20%; THORNS, GATHER YIELD
+  and GATHER LUCK 5, 10, 15, 25, 40%; HEALTH REGEN 0.1, 0.2, 0.3, 0.4, 0.6%; XP GAIN 2, 3, 5, 7, 10%; GATHER
+  SPEED 3, 6, 10, 15, 25%. A gem's quality asks for an item level: CHIPPED fits any piece, FLAWED item level 5,
+  a plain gem 10, FLAWLESS 20, PERFECT 40 (a gem always fits gear of the level it dropped at). Gems drop from an
+  ELITE 1 in 30, a CHAMPION 1 in 4, any other monster 1 in 2,500 and an ember vein 1 in 25, of a random kind:
+  CHIPPED under level 15, FLAWED from 15, a plain gem from 30. A boss's chest holds one a quality better (a plain
+  gem at most) and a hero's first kill of a boss adds one two qualities better (FLAWLESS at most). Nothing drops a
+  PERFECT gem. Three gems of a kind and quality **combine** at the jeweller into one of the next, for 100, 400,
+  1,500 and 6,000 coin: a PERFECT gem is 81 CHIPPED ones and 16,800 coin. The first six kinds are the old runes of
+  the six attributes (store schema 10 keeps every rune a hero held as the gem of its attribute, grade for
+  quality).
 - **Monster cards**: one per kind (42) and one per boss, socketed in gear, each a small rule of its own (a table
   in `economy.md`). A card drops 1 in 20,000 kills of its kind, 1 in 200 from a CHAMPION and one roll in 100 from
-  its boss: about one card in a hundred outings, as Curtis asked.
-- **Runes**: six kinds, one per stat, grades I to III (2, 4 and 7 points); a socket holds a card or a rune; three
-  of a kind and grade fuse into the next. Dropped by ELITES 1 in 30 (grade I) and bosses (grade II).
+  its boss: about one card in a hundred outings, as Curtis asked. A card adds the same in any piece.
+- **Prismatic items** (12 Dec 2026, Curtis: ".001 percent prismatic drops with no guarantee of collection"): a
+  rarity above RELIC. Every kill rolls one chance in 100,000 for each hero it credits, from a stream of its own
+  (the kill's key and a salt; no other roll moves). Luck does not raise it, the 12-rolls-a-minute cap does not hold
+  it back, and **nothing counts toward one**: no pity timer, no rising chance, no guarantee; a hero may play for
+  years and never see hers (`loot/tests/drops.rs` rolls 30 million kills: one in 100,000, the same kills with 500
+  luck and with the cap full, about a third of the waits between two longer than 100,000 kills and some over
+  300,000). Only an account on reduced drops (a flagged account's share) sees fewer. Chests, caches,
+  vaults and nodes never hold one. A PRISMATIC item is of the monster's level, of a random slot, has all six
+  attributes at 300% of a COMMON line and every socket its slot and level allow (a weapon of item level 40: four).
+  It is kept at once; the smith upgrades it like any item but will not reroll it (there is nothing to draw again).
+  The hero gets the feat PRISMATIC for good (`feats`), and the whole realm is told in every town and field, in the
+  prismatic colours: "VESPER FOUND A PRISMATIC GILDED STAFF IN THE TOWER". The client draws its name and its
+  cell's edge turning through the whole colour wheel.
 - **Old pages** (stack kinds 4000 to 4099) no longer drop: the per-field deck is gone (section 5). A boss's first
-  kill now adds a grade III rune to her chest.
+  kill now adds a gem to her chest instead.
 - **Materials**: EMBERS from every field (the smith), a field's own material from its ELITES (furniture and
   trophies for houses), VAULT KEYS 1 in 150 from an ELITE of a field whose top level is 20 or more.
 - **Coin**: a kill pays its XP in coin to each credited hero, x LUCK (3% a point).

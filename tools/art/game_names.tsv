@@ -216,7 +216,7 @@ IC10.2	job_oracle	job_oracle	no
 IC10.3	job_inquisitor	job_inquisitor	no
 IC10.4	job_templar	job_templar	no
 IC10.5	job_crusader	job_crusader	no
-IC12.1	rune_might	ui_stack_rune	yes
+IC12.1	rune_might	rune_might	no
 IC12.2	rune_focus	rune_focus	no
 IC12.3	rune_swift	rune_swift	no
 IC12.4	rune_vigor	rune_vigor	no

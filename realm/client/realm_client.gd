@@ -97,6 +97,7 @@ var script_move: int = -1
 var script_buttons: int = -1
 var _warn_text: String = ""
 var _warn_until: float = 0.0
+var _warn_prismatic: bool = false
 
 var _host: String = "127.0.0.1"
 var _port: int = 7777
@@ -530,9 +531,11 @@ static func grave_said(state: int, coin: int, xp: int) -> String:
 
 
 ## A line on the HUD for a few seconds (the shell's warning before leaving by Esc).
-func warn(text: String) -> void:
+## A line across the top of the field for four seconds; a PRISMATIC find's stays eight, in its own colours.
+func warn(text: String, prismatic: bool = false) -> void:
 	_warn_text = text
-	_warn_until = _now() + 4.0
+	_warn_prismatic = prismatic
+	_warn_until = _now() + (8.0 if prismatic else 4.0)
 
 
 func _process(delta: float) -> void:
@@ -566,6 +569,7 @@ func _process(delta: float) -> void:
 		_hud_t = now
 		_debug_text = _debug_lines()
 	_hud.notice = _warn_text if _now() < _warn_until else ""
+	_hud.notice_prismatic = _warn_prismatic
 	_hud.bounties = bounties if not _fake.has("bounty") else {"rows": [[0, 1, 1], [4, 2, 4], [3, 0, 2]]}
 	_hud.hero_at = hero
 	_hud.me = link.hero_id()

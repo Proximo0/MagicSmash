@@ -60,6 +60,8 @@ var world: Dictionary = {}
 var debug_text: String = ""
 ## A line over the field (the shell's warning before leaving by Esc); empty draws nothing.
 var notice: String = ""
+## The notice tells of a PRISMATIC find: drawn in the turning colours instead of the warning red.
+var notice_prismatic: bool = false
 ## The numbers panel, a developer's view: only with F3 or --debug=1.
 var show_debug: bool = false
 ## Screenshots and tests: show a tide or a boss the core has not made yet.
@@ -182,9 +184,22 @@ func _draw() -> void:
 			nw = maxf(nw, _width(l))
 		nw = minf(nw + 16.0, W - 20.0)
 		_notice_box = Rect2(roundf(W / 2.0 - nw / 2.0), 58, roundf(nw), 4 + lines.size() * LINE)
-		_box(_notice_box, Color(0.2, 0.04, 0.04, 0.88), EDGE)
+		var nt: float = Time.get_ticks_msec() / 1000.0
+		if notice_prismatic:
+			_box(_notice_box, Color(0.05, 0.04, 0.08, 0.92), GameNames.prismatic_colour(nt))
+		else:
+			_box(_notice_box, Color(0.2, 0.04, 0.04, 0.88), EDGE)
 		for i in lines.size():
-			_ctxt(W / 2.0, 62 + i * LINE, lines[i], TEXT)
+			if notice_prismatic:
+				# Each letter a step further round the colour wheel, all of it turning.
+				var lx: float = roundf(W / 2.0 - _width(lines[i]) / 2.0)
+				for c in lines[i].length():
+					var ch: String = lines[i][c]
+					if ch != " ":
+						_txt(Vector2(lx, 62 + i * LINE), ch, GameNames.prismatic_colour(nt + i, c * 0.04))
+					lx += _width(ch)
+			else:
+				_ctxt(W / 2.0, 62 + i * LINE, lines[i], TEXT)
 	if hero.is_empty():
 		_draw_entering()
 		return

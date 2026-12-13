@@ -17,7 +17,8 @@ pub const GEAR: u8 = 2;
 pub const KIT: u8 = 4;
 /// `arg` = quality << 8 | how many of each of the seven kinds (quality 1 CHIPPED to 5 PERFECT).
 pub const GEMS: u8 = 5;
-/// One PRISMATIC item of her level, as if it had dropped: the feat and the line to the realm with it.
+/// One PRISMATIC item of her level, as if it had dropped: the feat and the line to the realm with it. `arg` 1 to 6
+/// asks for a gear slot (1 the weapon, 6 the charm); anything else takes the piece the roll gives.
 pub const PRISMATIC: u8 = 6;
 /// Kinds from here on are the field's (heal, cannot die, spawn, teleport, the tide, bots): not built yet.
 pub const FIELD_FIRST: u8 = 32;

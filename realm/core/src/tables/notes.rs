@@ -149,7 +149,7 @@ pub fn weapon_note(class: u8) -> String {
         Shape::Bolt { reach, pierce, burst } => {
             let mut s = format!("a bolt that flies {reach} px");
             if pierce > 0 {
-                s += &format!(" through {} monsters", pierce as u32 + 1);
+                s += &format!(" and strikes up to {} monsters in its line", pierce as u32 + 1);
             }
             if burst > 0 {
                 s += &format!(" and bursts {burst} px");
@@ -196,7 +196,7 @@ pub fn passive_note(p: &Passive) -> String {
         parts.push(format!("Her bolt bursts a second time for {}% of its damage.", p.second_burst_pct));
     }
     if p.pierce > 0 {
-        parts.push(format!("Her arrows pass through {} monsters.", p.pierce as u32 + 1));
+        parts.push(format!("Her arrows strike up to {} monsters in their line.", p.pierce as u32 + 1));
     }
     if p.reach_pct > 0 {
         parts.push(format!("Her weapon reaches {}% farther.", p.reach_pct));
@@ -237,16 +237,25 @@ pub fn job_note(job: u8) -> String {
 pub const GATHER_WORKS: [&str; 3] = ["ember veins, for EMBERS and now and then a gem", "seams, for the field's own material", "nightshade, for HEALING DRAUGHTS"];
 /// Each gathering skill level past the first grows what a node gives by this percent (the loot crate's roll).
 pub const GATHER_YIELD_PCT: u32 = 2;
+/// Nightshade gives a second draught one time in this (the loot crate's roll; LUCK and GATHER LUCK raise it), and
+/// each herblore level past the first gives one in a further one in `HERB_SKILL_IN` of the rest.
+pub const HERB_SECOND_ONE_IN: u32 = 4;
+pub const HERB_SKILL_IN: u32 = 200;
 
-/// A gathering skill at a level, in numbers: what it works, how much faster and how much more.
+/// A gathering skill at a level, in numbers: what it works, how long a node takes and how much more it gives.
 pub fn gather_note(skill: usize, level: u8) -> String {
     let k = skill % 3;
     let l = level.clamp(1, GATHER_LEVEL_MAX) as u32 - 1;
-    let work = node_work(k as u8, level.max(1));
+    let work = secs_text(node_work(k as u8, level.max(1)));
     let more = if k == NODE_HERB as usize {
-        format!("a second draught {}% more often", l / 2)
+        match l * 100 / HERB_SKILL_IN {
+            0 => format!("a second draught 1 time in {HERB_SECOND_ONE_IN}"),
+            rest => format!("a second draught 1 time in {HERB_SECOND_ONE_IN} and, by her level, in {rest}% of the rest"),
+        }
+    } else if l == 0 {
+        format!("and each level adds {GATHER_YIELD_PCT}% to what a node gives")
     } else {
         format!("{}% more from each", GATHER_YIELD_PCT * l)
     };
-    format!("Works {}. At level {}: {} a node, {more}.", GATHER_WORKS[k], l + 1, secs_text(work))
+    format!("Works {}. At level {}: {work} a node, {more}.", GATHER_WORKS[k], l + 1)
 }

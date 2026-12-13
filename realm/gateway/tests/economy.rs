@@ -310,7 +310,7 @@ fn requests_are_rate_limited_per_hero() {
 
 #[test]
 fn the_wire_round_trips() {
-    let it = EItem { info: ItemInfo { id: 5, base: 7, gear_slot: 1, level: 12, rarity: 2, lines: vec![(0, 3), (2, 4)], sockets: 1, kind: 1, tab: 0, slot: 3, plus: 3, socketed: vec![2001] }, plus: 3, bound: false, socketed: [2001, 0] };
+    let it = EItem { info: ItemInfo { id: 5, base: 7, gear_slot: 1, level: 12, rarity: 2, lines: vec![(0, 3), (2, 4)], sockets: 1, kind: 1, tab: 0, slot: 3, plus: 3, socketed: vec![2001] }, plus: 3, bound: false };
     let reqs = vec![
         EReq::MerchantList { hero: 3 },
         EReq::MerchantBuy { hero: 3, offer: 7, count: 2 },

@@ -36,7 +36,8 @@ fn every_skill_has_a_note_with_its_own_numbers() {
 fn weapons_passives_and_gathering_read_from_their_rows() {
     assert_eq!(weapon_note(NOVICE), "DIRK: an arc of 90 degrees, 48 px long, 14 damage every 0.6 s.");
     assert_eq!(weapon_note(KNIGHT), "CLEAVE: an arc of 110 degrees, 72 px long, 30 damage every 0.5 s, pushing back 12 px.");
-    assert!(weapon_note(ARCHER).contains("a bolt that flies 400 px through 5 monsters"));
+    assert!(weapon_note(ARCHER).contains("a bolt that flies 400 px and strikes up to 5 monsters in its line"));
+    assert!(job_note(J_RANGER).contains("Her arrows strike up to 9 monsters in their line."));
     assert!(weapon_note(MAGE).contains("bursts 60 px"));
     assert_eq!(class_note(NOVICE), "");
     assert_eq!(class_note(MAGE), "Her skills are ready 15% sooner.");
@@ -45,9 +46,10 @@ fn weapons_passives_and_gathering_read_from_their_rows() {
         assert!(job_note(j).ends_with('.'), "{}", JOBS[j as usize].name);
     }
     assert!(job_note(J_HEXER).contains("15% more damage"));
-    assert_eq!(gather_note(0, 1), "Works ember veins, for EMBERS and now and then a gem. At level 1: 3 s a node, 0% more from each.");
+    assert_eq!(gather_note(0, 1), "Works ember veins, for EMBERS and now and then a gem. At level 1: 3 s a node, and each level adds 2% to what a node gives.");
     assert_eq!(gather_note(1, 51), "Works seams, for the field's own material. At level 51: 2 s a node, 100% more from each.");
-    assert!(gather_note(2, 99).contains("a second draught 49% more often"));
+    assert!(gather_note(2, 1).ends_with("a second draught 1 time in 4."));
+    assert!(gather_note(2, 99).ends_with("a second draught 1 time in 4 and, by her level, in 49% of the rest."));
     assert_eq!(attribute_now(MIGHT, 34), "+68% damage");
     assert_eq!(attribute_now(SWIFT, 90), "walks 40% faster", "the cap shows");
     assert_eq!(attribute_now(WARD, 75), "takes 60% less damage");

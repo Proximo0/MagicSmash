@@ -113,11 +113,12 @@ def arc(cx, cy, rx, ry, a0, a1, w):
 
 # ---------------------------------------------------------------- shrink
 def finish(cv):
+    pal = getattr(cv, "pal", PAL)
     a = np.asarray(cv.im).astype(np.float32).reshape(N, S, N, S, 4)
     cov = a[..., 3].mean((1, 3)) / 255.0
     rgb = (a[..., :3] * a[..., 3:4]).sum((1, 3)) / np.maximum(a[..., 3].sum((1, 3))[..., None], 1)
-    d = ((rgb[:, :, None, :] - PAL[None, None, :, :].astype(np.float32)) ** 2).sum(-1)
-    snap = PAL[d.argmin(-1)]
+    d = ((rgb[:, :, None, :] - pal[None, None, :, :].astype(np.float32)) ** 2).sum(-1)
+    snap = pal[d.argmin(-1)]
     solid = cov >= 0.5
     img = np.zeros((N, N, 4), np.uint8)
     img[solid, :3] = snap[solid]
@@ -602,26 +603,116 @@ def _():
     return c
 
 
-RUNE_STATS = [("might", "red", [[(16, 5), (16, 27)], [(16, 8), (23, 14)], [(16, 14), (23, 20)]]),
-              ("focus", "slate", [[(11, 5), (11, 27)], [(11, 5), (22, 11)], [(22, 11), (11, 17)]]),
-              ("swift", "moss", [[(9, 7), (23, 25)], [(23, 7), (9, 25)], [(16, 4), (16, 28)]]),
-              ("vigor", "ember", [[(16, 5), (8, 16)], [(8, 16), (16, 27)], [(16, 27), (24, 16)], [(24, 16), (16, 5)]]),
-              ("ward", "violet", [[(10, 5), (10, 27)], [(22, 5), (22, 27)], [(10, 16), (22, 16)]]),
-              ("fortune", "gold", [[(16, 4), (16, 28)], [(16, 9), (8, 5)], [(16, 9), (24, 5)], [(9, 20), (23, 20)]])]
+# ---- gems: seven kinds in five qualities (rules section 9). A kind has its own cut and colour; a quality its size:
+# CHIPPED a small rough shard, FLAWED a cut stone with a crack, the plain gem, FLAWLESS with a glint, PERFECT the
+# full stone with a star of light. Each gem is snapped to its own ramp alone (and white, and the skull's eyes), so
+# no gem borrows another's colour and no other icon's colours move.
+GEM_R = {
+    "ruby": ((84, 8, 26), (178, 24, 46), (244, 96, 96)),
+    "topaz": ((110, 76, 8), (222, 172, 36), (255, 232, 130)),
+    "emerald": ((8, 66, 40), (28, 150, 82), (120, 226, 150)),
+    "amethyst": ((54, 22, 92), (128, 64, 184), (198, 142, 240)),
+    "sapphire": ((14, 36, 110), (40, 92, 206), (124, 176, 250)),
+    "amber": ((104, 50, 6), (214, 118, 22), (252, 186, 84)),
+    "skull": R["bone"],
+}
+GLINT = (255, 255, 255)
+GEM_CUTS = {   # the outline of each cut round its middle, clockwise from the top left
+    "ruby": [(-5, -11), (5, -11), (11, -5), (11, 5), (5, 11), (-5, 11), (-11, 5), (-11, -5)],
+    "topaz": [(0, -12), (8, -6), (8, 6), (0, 12), (-8, 6), (-8, -6)],
+    "emerald": [(-5, -12), (5, -12), (9, -8), (9, 8), (5, 12), (-5, 12), (-9, 8), (-9, -8)],
+    "amethyst": [(-11, -9), (11, -9), (12, -5), (2, 11), (-2, 11), (-12, -5)],
+    "sapphire": [(-7, -10), (7, -10), (12, -3), (0, 12), (-12, -3)],
+}
+GEM_SHARD = [(-3, -11), (6, -7), (10, 2), (3, 11), (-8, 7), (-10, -3)]
+GEM_SCALE = [0.5, 0.68, 0.8, 0.92, 1.0]
+GEM_NAMES = ["ruby", "topaz", "emerald", "amethyst", "sapphire", "amber", "skull"]
+GEM_QUALITIES = ["chipped", "flawed", "plain", "flawless", "perfect"]
+GEM_MID = (16, 16.5)
 
 
-def rune_stone(stat):
-    _, ramp, glyph = RUNE_STATS[stat]
+def _at(pts, s, mid=GEM_MID):
+    return [(mid[0] + x * s, mid[1] + y * s) for x, y in pts]
+
+
+def _flat(c, pts, col):
+    c.shape(poly(pts), (col, col, col), flat=True)
+
+
+def _star(c, x, y, r):
+    """A four-point star of light."""
+    _flat(c, [(x, y - r), (x + r * 0.28, y - r * 0.28), (x + r, y), (x + r * 0.28, y + r * 0.28),
+              (x, y + r), (x - r * 0.28, y + r * 0.28), (x - r, y), (x - r * 0.28, y - r * 0.28)], GLINT)
+
+
+def _cut(c, cut, ramp, s):
+    """A cut stone: each facet between the outline and the table takes the light by the way it faces (from the top left)."""
+    out, inn = _at(cut, s), _at(cut, s * 0.5, (GEM_MID[0] - 0.8 * s, GEM_MID[1] - 1.2 * s))
+    n = len(cut)
+    for i in range(n):
+        a, b = cut[i], cut[(i + 1) % n]
+        nx, ny = (a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0
+        lit = (-nx - ny) / (math.hypot(nx, ny) or 1.0)
+        tone = ramp[2] if lit > 0.5 else (ramp[0] if lit < -0.5 else ramp[1])
+        _flat(c, [out[i], out[(i + 1) % n], inn[(i + 1) % n], inn[i]], tone)
+    _flat(c, inn, ramp[1])
+    xs, ys = [p[0] for p in inn], [p[1] for p in inn]
+    x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+    c.line([(x0 + (x1 - x0) * 0.2, y0 + (y1 - y0) * 0.62), (x0 + (x1 - x0) * 0.62, y0 + (y1 - y0) * 0.2)], ramp[2], 0.9 * s + 0.3)
+
+
+def gem(kind, quality):
+    """`kind` 0 ruby to 6 skull, `quality` 0 chipped to 4 perfect."""
+    name = GEM_NAMES[kind]
+    ramp = GEM_R[name]
+    s = GEM_SCALE[quality]
     c = Canvas()
-    c.shape(poly([(8, 28), (5, 12), (11, 4), (22, 4), (27, 12), (24, 28)]), "iron")
-    for seg in glyph:
-        c.line(seg, R[ramp][2], 1.5)
+    c.pal = np.array(list(ramp) + [GLINT, OUT] + ([R["ink"][0], R["ember"][2]] if name == "skull" else []), np.uint8)
+    mx, my = GEM_MID
+    if name == "skull":
+        k = s * 1.12
+        c.shape(many(ell(mx, my - 2.5 * k, 8.5 * k, 8.0 * k), rect(mx - 5 * k, my + 1.5 * k, mx + 5 * k, my + 8.5 * k)), ramp)
+        eye = R["ember"][2] if quality >= 3 else R["ink"][0]
+        for ex in (-3.6, 3.6):
+            c.shape(ell(mx + ex * k, my - 2.2 * k, 2.4 * k, 2.8 * k), (R["ink"][0],) * 3, flat=True)
+            if quality >= 3:
+                c.shape(ell(mx + ex * k, my - 2.0 * k, 1.2 * k, 1.5 * k), (eye,) * 3, flat=True)
+        _flat(c, [(mx, my + 0.6 * k), (mx + 1.5 * k, my + 3.4 * k), (mx - 1.5 * k, my + 3.4 * k)], R["ink"][0])
+        for tx in (-3, 0, 3):
+            c.line([(mx + tx * k, my + 6.0 * k), (mx + tx * k, my + 8.5 * k)], ramp[0], 0.6)
+        if quality == 0:   # a piece broken from the crown
+            c.im.paste((0, 0, 0, 0), (0, 0), c._mask(poly([(mx + 1 * k, my - 12 * k), (mx + 10 * k, my - 12 * k), (mx + 10 * k, my - 3 * k), (mx + 5 * k, my - 6 * k)])))
+        if quality == 1:
+            c.line([(mx - 1 * k, my - 10 * k), (mx + 1.5 * k, my - 7 * k), (mx - 0.5 * k, my - 5 * k)], ramp[0], 0.7)
+    elif name == "amber":   # polished, never cut: a drop with a fleck caught inside
+        drop = [(0, -12), (4, -7), (8, 0), (8.5, 5), (6, 10), (0, 12), (-6, 10), (-8.5, 5), (-8, 0), (-4, -7)]
+        if quality == 0:
+            c.shape(poly(_at(GEM_SHARD, s)), ramp, bevel=1.6)
+        else:
+            c.shape(poly(_at(drop, s)), ramp, bevel=2.0)
+            c.shape(arc(mx - 1.5 * s, my + 2 * s, 4.2 * s, 5.5 * s, 175, 265, 1.3 * s), (ramp[2],) * 3, flat=True)
+            c.shape(ell(mx + 2.2 * s, my + 4.5 * s, 1.3 * s, 0.9 * s), (ramp[0],) * 3, flat=True)
+            if quality == 1:
+                c.line(_at([(3, -6), (0, -1), (3, 3)], s), ramp[0], 0.7)
+    elif quality == 0:
+        c.shape(poly(_at(GEM_SHARD, s)), ramp, bevel=1.6)
+        c.line(_at([(-3, -11), (1, -1), (-8, 7)], s), ramp[0], 0.6)
+    else:
+        _cut(c, GEM_CUTS[name], ramp, s)
+        if quality == 1:   # the flaw: a crack across the table
+            c.line(_at([(4, -8), (0, -1), (4, 2), (1, 8)], s), ramp[0], 0.7)
+    if quality >= 3 and name != "skull":
+        c.dots([(mx - 3.2 * s, my - 4.6 * s)], GLINT, 1.0 if quality == 3 else 1.2)
+    if quality == 4:
+        _star(c, 25.5, 6.5, 4.6)
+        _star(c, 6.5, 26.0, 2.6)
     return c
 
 
-for _i, (_n, _r, _g) in enumerate(RUNE_STATS):
-    icon("stack_rune_" + _n, "draw: dark stone, %s glyph in %s" % (_n, _r))((lambda i: lambda: rune_stone(i))(_i))
-icon("stack_rune", "draw: alias of stack_rune_might (fallback)")(lambda: rune_stone(0))
+for _k, _n in enumerate(GEM_NAMES):
+    for _q, _w in enumerate(GEM_QUALITIES):
+        icon("stack_gem_%s_%d" % (_n, _q + 1), "draw: %s %s%s" % (_w, _n, "" if _q else " (a rough shard)" if _n != "skull" else " (a piece broken off)"))((lambda k, q: lambda: gem(k, q))(_k, _q))
+icon("stack_gem", "draw: alias of stack_gem_ruby_3 (any other gem)")(lambda: gem(0, 2))
 
 
 @icon("stack_key", "draw: iron vault key, ring bow, toothed bit")

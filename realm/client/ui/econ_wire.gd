@@ -175,11 +175,9 @@ static func trade_confirm(hero: int, session: int, version: int) -> Array:
 
 static func _eitem(b: StreamPeerBuffer) -> Dictionary:
 	var it: Dictionary = GwWire._item(b)
-	# The economy's extra: the plus again, bound, and the rune of each of two sockets.
+	# The economy's extra: the plus again, and bound (the item's own list says what each socket holds).
 	it["plus"] = b.get_u8()
 	it["bound"] = b.get_u8() != 0
-	b.get_u32()
-	b.get_u32()
 	return it
 
 

@@ -24,6 +24,8 @@ pub const GEAR_MAX: u32 = 12;
 pub const RARITY_MAX: u32 = 4;
 /// The most gems of each kind one GEMS cheat gives.
 pub const GEMS_MAX: u32 = 9;
+/// How many rolls the PRISMATIC cheat makes for the gear slot it was asked for before it takes what it has.
+const PRISMATIC_TRIES: u32 = 400;
 
 fn refused(msg: &str) -> Resp {
     Resp::Err { code: code::REFUSED, msg: msg.into() }
@@ -82,7 +84,15 @@ pub fn cheat(gw: &Gateway, account: AccountId, q: &DReq) -> Result<Resp> {
             let level = h.progress.class_level.clamp(1, u8::MAX as u16) as u8;
             let field = ((level as usize) / 10).min(FIELDS.len() - 1) as u8;
             let mut rng = realm_loot::rng::Rng::new(hero as u64 ^ crate::gateway::now_ms() as u64 ^ 0xD3F_0006);
-            let spec = realm_loot::gear::make_item(&mut rng, field, level, realm_loot::tables::PRISMATIC);
+            // `arg` 1 to 6 asks for a gear slot (1 the weapon, 6 the charm); anything else takes what the roll gives.
+            let want = (1..=6).contains(&arg).then(|| arg as u8 - 1);
+            let mut spec = realm_loot::gear::make_item(&mut rng, field, level, realm_loot::tables::PRISMATIC);
+            for _ in 0..PRISMATIC_TRIES {
+                if want.is_none_or(|slot| slot == spec.gear_slot) {
+                    break;
+                }
+                spec = realm_loot::gear::make_item(&mut rng, field, level, realm_loot::tables::PRISMATIC);
+            }
             gw.server(Cmd::Mint { to: Dest::bag(hero), spec: spec.clone(), reason: "grant".into() })?;
             gw.prismatic_found(hero, &spec);
             done(format!("a PRISMATIC {} of level {level} in the bag", realm_loot::gear::base_name(spec.base)))

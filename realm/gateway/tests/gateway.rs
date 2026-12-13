@@ -479,6 +479,14 @@ fn a_release_server_refuses_every_cheat_and_a_test_server_serves_them() {
         })
         .unwrap();
     assert_eq!(told, Some((5, p.base, "Annie".to_string())));
+    // Asked for a gear slot (1 the weapon to 6 the charm), the cheat gives that piece: a weapon of level 60 has
+    // four sockets, a charm two.
+    for (arg, slot, sockets) in [(1u32, 0u8, 4u8), (6, 5, 2)] {
+        ann.call(cheat(h, PRISMATIC, arg)).unwrap();
+        let inv = ann.inventory(h).unwrap();
+        let got = inv.items.iter().filter(|i| i.rarity == 5).max_by_key(|i| i.id).unwrap();
+        assert_eq!((got.gear_slot, got.sockets), (slot, sockets), "arg {arg}");
+    }
     // Kind 3 gave every page of the deck until the deck left: it is no cheat now.
     assert_eq!(code_of(ann.call(cheat(h, 3, 0)).unwrap()), code::BAD_REQUEST);
     // Field cheats are refused until they are built; a kind nobody knows is a bad request.

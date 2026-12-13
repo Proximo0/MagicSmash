@@ -44,7 +44,7 @@ const T_RENAME_HERO := 0x1B
 const T_SALVAGE := 0x1C
 const T_UPGRADE := 0x1D
 const T_REROLL := 0x1E
-const T_FUSE := 0x1F
+const T_COMBINE := 0x1F
 const T_CHOOSE_SKILL := 0x20
 # 0x12, 0x14 and 0x30 (and reply 0x8A) were the per-field deck's: retired, never used again.
 const T_BUY := 0x31
@@ -56,6 +56,8 @@ const CHEAT_LEVELS := 0
 const CHEAT_COIN := 1
 const CHEAT_GEAR := 2
 const CHEAT_KIT := 4
+const CHEAT_GEMS := 5
+const CHEAT_PRISMATIC := 6
 # the social calls (job T1, docs/realm/social.md): tags 0x40.., one reply tag and one push tag
 const T_SOC_TALK := 0x40
 const T_SOC_PARTY_INVITE := 0x41
@@ -199,7 +201,8 @@ static func hero_only(t: int, hero: int) -> Array:
 	return [t, b.data_array]
 
 
-## A cheat (`CHEAT_*`) for her hero; GEAR's `arg` is rarity << 8 | how many.
+## A cheat (`CHEAT_*`) for her hero; GEAR's `arg` is rarity << 8 | how many, GEMS' quality << 8 | how many of each
+## kind, PRISMATIC's a gear slot + 1 (1 the weapon to 6 the charm; 0 takes the piece the roll gives).
 static func cheat(hero: int, kind: int, arg: int) -> Array:
 	var b := _buf()
 	b.put_u64(hero)
@@ -309,12 +312,13 @@ static func choose_skill(hero: int, slot: int, second: bool) -> Array:
 	return [T_CHOOSE_SKILL, b.data_array]
 
 
-static func fuse(hero: int, stat: int, grade: int) -> Array:
+## Combines three gems of a kind (0 RUBY to 6 SKULL) and quality (1 CHIPPED to 4 FLAWLESS) into one of the next.
+static func combine(hero: int, gem: int, quality: int) -> Array:
 	var b := _buf()
 	b.put_u64(hero)
-	b.put_u8(stat)
-	b.put_u8(grade)
-	return [T_FUSE, b.data_array]
+	b.put_u8(gem)
+	b.put_u8(quality)
+	return [T_COMBINE, b.data_array]
 
 
 ## Takes an item (item != 0) or a count of a stack from her mail shelf into her bag.
@@ -682,6 +686,16 @@ static func decode(t: int, body: PackedByteArray) -> Dictionary:
 				stacks.append([place, kind, b.get_64()])
 			d["items"] = items
 			d["stacks"] = stacks
+			# What her worn gear adds as the sheet counts it (lines, the smith's plus, gems and cards): points of
+			# each of the six attributes, then each bonus (GameNames.bonus_name) in its own unit.
+			var gear: Array[int] = []
+			for i in 6:
+				gear.append(b.get_u16())
+			var bonus: Array[int] = []
+			for i in b.get_u8():
+				bonus.append(b.get_u16())
+			d["gear"] = gear
+			d["bonus"] = bonus
 		R_SMITH:
 			d["item"] = b.get_64()
 			d["plus"] = b.get_u8()
