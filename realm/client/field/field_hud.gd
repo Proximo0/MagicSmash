@@ -653,7 +653,7 @@ func _draw_rite() -> void:
 	_ctxt(W / 2.0, 56, line, Color(1.0, 0.72, 0.28))
 
 
-## The vale's lesson while she stands by its stone: a title and three lines, under the notice's place.
+## The vale's lesson while she stands by its stone: a title and three lines, under the world clock (clear of her).
 func _draw_vale() -> void:
 	if vale_lesson < 0 or not bool(hero["alive"]):
 		return
@@ -662,7 +662,7 @@ func _draw_vale() -> void:
 	var bw: float = _width(title) + 16.0
 	for l in lines:
 		bw = maxf(bw, _width(l) + 16.0)
-	var r := Rect2(roundf(W / 2.0 - bw / 2.0), 84, roundf(bw), 6 + (lines.size() + 1) * LINE)
+	var r := Rect2(roundf(W / 2.0 - bw / 2.0), 26, roundf(bw), 6 + (lines.size() + 1) * LINE)
 	_box(r, PANEL, Color(0.62, 0.8, 0.5))
 	_ctxt(W / 2.0, r.position.y + 3, title, Color(0.8, 0.95, 0.6))
 	for i in lines.size():

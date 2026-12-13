@@ -15,10 +15,10 @@ const CARVE: Color = Color(0.95, 0.84, 0.5)
 ## `lines` from LINE_KEYS (the ShellSettings actions of each line, in order).
 const TITLES: Array[String] = ["MOVING", "FIGHTING", "THE GRAVESTONE", "GATHERING"]
 const TEXTS: Array[Array] = [
-	["Walk with %s %s %s %s (or the arrow keys).", "The shrine here keeps you safe: nothing hunts on it.", "The beasts of the vale are slow. Walk north."],
-	["Your attacks strike the nearest foe on their own.", "Keep moving and let them come to you.", "%s casts your skill; more skills come as you rise."],
-	["If you fall, a GRAVESTONE stands where you fell.", "It keeps your coin and the XP you had not banked.", "Come back within 15 minutes, hold %s at it: yours again."],
-	["Hold %s at a vein, a seam or nightshade to gather.", "At the pond, hold %s to fish; at a cairn, draw essence.", "THE JETTY, THE HEARTH and THE FORGE wait in town."],
+	["Walk with %s %s %s %s or the arrows.", "Nothing hunts on the shrine here.", "The vale's beasts are slow. Walk north."],
+	["You strike the nearest foe by yourself.", "Keep moving; let them come to you.", "%s casts your skill. More come later."],
+	["Fall, and a GRAVESTONE stands there.", "It keeps your coin and unbanked XP.", "Hold %s at it within 15 minutes."],
+	["Hold %s at a vein, seam or nightshade.", "Hold %s at the pond's edge to fish.", "Cook, smelt and bind runes in town."],
 ]
 const LINE_KEYS: Array[Array] = [
 	[["up", "left", "down", "right"], [], []],
