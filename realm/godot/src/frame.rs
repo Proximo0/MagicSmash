@@ -98,6 +98,8 @@ pub struct HeroView {
     pub grave_coin: i32,
     pub grave_xp: i32,
     pub grave_hold: i32,
+    /// Her look as drawn (`realm_core::looks::shown`): her own choices, or her race and class's when she has none.
+    pub look: i64,
 }
 
 /// The field's own state that is not a figure.
@@ -204,6 +206,7 @@ fn hero_view(h: &Hero, id: u16) -> HeroView {
         grave_coin: h.grave.coin.min(i32::MAX as u32) as i32,
         grave_xp: h.grave.xp.min(i32::MAX as u32) as i32,
         grave_hold: i32::from(h.grave.hold),
+        look: i64::from(realm_core::looks::shown(h.race, h.class, h.sheet.look)),
         ..HeroView::default()
     };
     for slot in 0..3 {

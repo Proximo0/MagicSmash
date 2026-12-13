@@ -86,19 +86,23 @@ if PARTS == "heads":
         VARIANTS["hair_topknot"] = [
             _hair("hair_topknot", "sphere", c + Vector((0, half.y * 0.22, half.z * 0.34)), (-18, 0, 0), (half.x * 1.06, half.y * 0.96, half.z * 0.7)),
             _hair("hair_topknot_b", "sphere", c + Vector((0, half.y * 0.5, half.z * 1.2)), (0, 0, 0), (half.x * 0.42, half.y * 0.4, half.z * 0.36))]
-        # A crest: a fin from the brow over the crown to the nape, the sides shaven.
-        VARIANTS["hair_crest"] = [_hair("hair_crest%d" % k_, "cone", c + Vector((0, half.y * (-0.55 + 0.42 * k_), half.z * (1.02 - 0.05 * (k_ - 1.5) ** 2 * 1.6))), (-30 + 22 * k_, 0, 0), (half.x * 0.2, half.y * 0.3, half.z * 0.42)) for k_ in range(4)]
-        VARIANTS["hair_braid"] = [cap("hair_braid"), seg("hair_braid_b", "head", Vector((0, hi.y - half.y * 0.05, c.z - half.z * 0.2)), Vector((0, hi.y + half.y * 0.35, c.z - half.z * 3.0)), half.x * 0.36, half.x * 0.12, HAIR_GREY),
-                                  _hair("hair_braid_c", "sphere", Vector((0, hi.y + half.y * 0.36, c.z - half.z * 3.05)), (0, 0, 0), (half.x * 0.2, half.x * 0.2, half.z * 0.22))]
+        # A crest: one tall fin from the brow over the crown to the nape, the sides shaven.
+        VARIANTS["hair_crest"] = [_hair("hair_crest", "sphere", c + Vector((0, half.y * 0.12, half.z * 0.72)), (-12, 0, 0), (half.x * 0.26, half.y * 1.12, half.z * 0.92))]
+        # A braid: thick, down between the shoulder blades, a knot at its end.
+        VARIANTS["hair_braid"] = [cap("hair_braid"), seg("hair_braid_b", "head", Vector((0, hi.y - half.y * 0.1, c.z - half.z * 0.1)), Vector((0, hi.y + half.y * 0.5, c.z - half.z * 2.1)), half.x * 0.44, half.x * 0.28, HAIR_GREY),
+                                  _hair("hair_braid_c", "sphere", Vector((0, hi.y + half.y * 0.52, c.z - half.z * 2.2)), (0, 0, 0), (half.x * 0.34, half.x * 0.34, half.z * 0.3))]
         VARIANTS["hair_wild"] = [_hair("hair_wild", "sphere", c + Vector((0, half.y * 0.28, half.z * 0.28)), (-14, 0, 0), (half.x * 1.42, half.y * 1.32, half.z * 1.08))] + [
             _hair("hair_wild%d" % k_, "sphere", c + Vector((sx_ * half.x * 0.9, half.y * (0.75 + 0.2 * abs(sx_)), half.z * dz_)), (0, 0, 0), (half.x * 0.5, half.y * 0.5, half.z * 0.5))
             for k_, (sx_, dz_) in enumerate(((1, -0.45), (-1, -0.45), (0, -0.7), (0.6, 0.95), (-0.6, 0.95)))]
-        # A tonsure: a ring of hair at the ears, the crown bare.
-        VARIANTS["hair_tonsure"] = [_hair("hair_tonsure", "cone", c + Vector((0, half.y * 0.2, half.z * 0.22)), (-14, 0, 0), (half.x * 1.14, half.y * 1.06, half.z * 0.26), r2=0.92)]
-        VARIANTS["face_moustache"] = [_hair("beard_m", "cube", Vector((0, lo.y + half.y * 0.02, c.z - half.z * 0.36)), (0, 0, 0), (half.x * 0.62, half.y * 0.2, half.z * 0.1))]
+        # A tonsure: hair round the ears and the nape, the crown bare (a cap of her own skin over the hair).
+        VARIANTS["hair_tonsure"] = [cap("hair_tonsure"), _hair("crown", "sphere", c + Vector((0, half.y * 0.12, half.z * 0.7)), (-18, 0, 0), (half.x * 0.86, half.y * 0.8, half.z * 0.48), tuple(SKIN[:3]))]
+        # A moustache: a bar under the nose, drooping at both ends.
+        VARIANTS["face_moustache"] = [_hair("beard_m", "cube", Vector((0, lo.y + half.y * 0.02, c.z - half.z * 0.38)), (0, 0, 0), (half.x * 0.72, half.y * 0.26, half.z * 0.19))] + [
+            _hair("beard_m%d" % k_, "cube", Vector((sx_ * half.x * 0.6, lo.y + half.y * 0.06, c.z - half.z * 0.62)), (0, 0, 0), (half.x * 0.16, half.y * 0.22, half.z * 0.3)) for k_, sx_ in enumerate((1, -1))]
         VARIANTS["face_beard"] = [_hair("beard_s", "sphere", Vector((0, lo.y + half.y * 0.42, c.z - half.z * 0.66)), (0, 0, 0), (half.x * 0.9, half.y * 0.62, half.z * 0.46))]
-        VARIANTS["face_longbeard"] = [_hair("beard_l", "cone", Vector((0, lo.y + half.y * 0.2, c.z - half.z * 1.0)), (180 - 12, 0, 0), (half.x * 0.85, half.y * 0.5, half.z * 0.75)),
-                                      _hair("beard_l2", "sphere", Vector((0, lo.y + half.y * 0.42, c.z - half.z * 0.6)), (0, 0, 0), (half.x * 0.88, half.y * 0.6, half.z * 0.4))]
+        # A long beard: full at the chin, down to the chest.
+        VARIANTS["face_longbeard"] = [_hair("beard_l", "cone", Vector((0, lo.y + half.y * 0.25, c.z - half.z * 1.3)), (180 - 6, 0, 0), (half.x * 0.9, half.y * 0.6, half.z * 0.95), r2=0.32),
+                                      _hair("beard_l2", "sphere", Vector((0, lo.y + half.y * 0.42, c.z - half.z * 0.6)), (0, 0, 0), (half.x * 0.9, half.y * 0.62, half.z * 0.42))]
         # War paint: a band across the eyes, in her second colour.
         VARIANTS["face_paint"] = [_hair("paint", "cube", Vector((0, lo.y + half.y * 0.5, eye_z + half.z * 0.02)), (0, 0, 0), (half.x * 1.03, half.y * 0.56, half.z * 0.15), (0.3, 0.05, 0.05))]
         VARIANTS["face_patch"] = [_hair("patch", "cube", Vector((half.x * 0.62, lo.y + half.y * 0.2, eye_z)), (0, 0, 0), (half.x * 0.42, half.y * 0.26, half.z * 0.2), (0.03, 0.025, 0.02)),
@@ -115,12 +119,15 @@ if PARTS == "cloaks":
     full = top - marks["knee"]
     for nm_, ln_, wide_, rag_ in (("cape", 0.55, 1.0, 0.0), ("cloak", 1.12, 1.08, 0.0), ("ragged", 1.02, 0.94, 1.0)):
         o_ = prim("grid", "cloak_" + nm_, CLOAK_GREY)
-        for v in o_.data.vertices:                # a hanging sheet: wider and further from the body towards the hem
+        for v in o_.data.vertices:                # a hanging slab: wider and further from the body towards the hem
             t = (1 - v.co.y) / 2                  # 0 at the collar, 1 at the hem
+            d = t * ln_                           # how far down, against collar to knee
             cut = rag_ * (0.16 if int(round((v.co.x + 1) * 2)) % 2 else 0.0) * (1 if t > 0.99 else 0)   # a ragged hem: every other point of it hangs lower
-            v.co = Vector((v.co.x * (0.17 + 0.12 * t) * wide_ * S, 0.02 * S + 0.16 * S * t * t, -(t + cut) * full * ln_))
+            v.co = Vector((v.co.x * (0.17 + 0.12 * t) * wide_ * S, S * (0.035 + 0.10 * d + 0.06 * d * d), -(t + cut) * full * ln_))
+        # Thick: the game draws a cloak behind the body, so only what stands out past her back is ever seen.
         so_ = o_.modifiers.new("thick", "SOLIDIFY")
-        so_.thickness = 0.02
+        so_.thickness = 0.06 * S
+        so_.offset = 0.0
         hang(o_, "spine_03", trs(Vector((0, back_y + 0.03 * S, top))))
         VARIANTS["cloak_" + nm_] = [o_]
     for o_ in bpy.data.objects:
@@ -192,6 +199,9 @@ def parts_tiles():
     bone = "head" if PARTS == "heads" else "spine_03"
     buckets = json.load(open(E("BUCKETS")))["head" if PARTS == "heads" else "back"]
     half_px = int(E("TILE", "80" if PARTS == "heads" else "176"))      # raw px each side of the joint (a multiple of 4)
+    if not VARIANTS:                             # ONLY=gear and a class with a bare head: nothing to render
+        json.dump({"tile": half_px // 2, "variants": [], "buckets": len(buckets), "part": PARTS}, open(os.path.join(out, "meta.json"), "w"))
+        return
     for _ob, cp, *_rest in held:
         cp.hide_render = True
     for pb in dst.pose.bones:
@@ -220,8 +230,8 @@ def parts_tiles():
             for o in every:
                 o.hide_render = o not in shown
             helm = any(o.name.split(".")[0] == "helm" for o in shown)
-            for o in race_objs:                   # long ears do not stick out through a steel helm
-                o.hide_render = helm and o.name.startswith(("elfear", "horn"))
+            for o in race_objs:                   # nothing of the face sticks out through a great helm: ears, horns, tusks
+                o.hide_render = helm
             sc.render.filepath = os.path.join(out, "%s_b%02d.png" % (vn or "bare", b))
             bpy.ops.render.render(write_still=True)
             id_mode(True)

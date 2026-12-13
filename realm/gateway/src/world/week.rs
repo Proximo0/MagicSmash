@@ -332,8 +332,8 @@ fn session(addr: &str, tls: Option<&std::sync::Arc<crate::tls::rustls::ClientCon
     }
     let mut heroes = gw.heroes().map_err(io)?;
     if heroes.is_empty() {
-        let class = 1 + (b % 5) as u8;
-        match gw.call(Req::CreateHero { name: format!("Week{b}"), race: (b % 4) as u8, class, look: b as u32, self_found: false }).map_err(io)? {
+        let (race, class) = ((b % 4) as u8, 1 + (b % 5) as u8);
+        match gw.call(Req::CreateHero { name: format!("Week{b}"), race, class, look: realm_core::looks::varied(race, class, b as u32), self_found: false }).map_err(io)? {
             Resp::HeroCreated(_) => {}
             r => return Err(format!("create hero: {r:?}")),
         }

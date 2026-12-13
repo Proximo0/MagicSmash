@@ -469,6 +469,11 @@ impl Gateway {
                 if !(1..CLASSES.len() as u8).contains(&class) || race as usize >= RACES.len() {
                     return Ok(bad("class 1..5, race 0..3"));
                 }
+                // Her look is kept only as the core packs it (rules 2, looks): a hero can never be sent to a client
+                // in a look it cannot draw. A value from before looks becomes her race and class's own.
+                let Some(look) = realm_core::looks::checked(race, class, look) else {
+                    return Ok(bad("that look is not one a hero can wear"));
+                };
                 let id = match self.player(account, Cmd::HeroCreate { account, name, race, class, look, self_found })? {
                     Reply::Hero(h) => h,
                     r => return Err(Error::Db(format!("unexpected reply {r:?}"))),

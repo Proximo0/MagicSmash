@@ -2,7 +2,8 @@
 # Heroes by look (README "Looks"): every race x class of looks_classes.txt as a body without head or cloak, then the
 # head and cloak tiles of each race, then the game's files.
 #   tools/char3d/build_looks.sh bodies <bodies dir> <KayKit gltf dir> <raw root> [race ...]   (each race x class; a folder with meta.json is kept)
-#   tools/char3d/build_looks.sh tiles  <bodies dir> <KayKit gltf dir> <raw root> [race ...]   (buckets, then heads and cloaks)
+#   tools/char3d/build_looks.sh tiles  <bodies dir> <KayKit gltf dir> <raw root> [race ...]   (buckets, then heads and cloaks; a folder with meta.json is kept:
+#                                           when buckets.json grew, remove the heads_* and cloaks_* folders first)
 #   tools/char3d/build_looks.sh import <raw root> <realm/client/art>
 # env: PY (a python with bpy), THREADS (render threads a job, 2), JOBS (jobs at once, 2), ONLY_CLASS (one class of the list)
 # Needs python3 with pillow and numpy for the import. Bodies come from the station job `script=charbody race=<race>`.
@@ -47,11 +48,13 @@ elif [ "$mode" = tiles ]; then
       raw="$root/heads_${r}_$kit"
       only=gear; [ $first = 1 ] && only=all
       first=0
-      # A class with nothing on its head has no tiles of its own (the first class carries the bare head, hair and faces).
-      if [ $only = gear ] && ! grep -A12 "^    \"$kit\": dict(" "$here/build_hero.py" | grep -q -E '"(helm|hood|kettle)"'; then continue; fi
+      # A class with nothing on its head renders nothing and says so in its meta.json (the first class carries the
+      # bare head, the hair and the faces).
+      [ -f "$raw/meta.json" ] && continue
       wait_slot
       run "$root/log_heads_${r}_$kit.txt" PARTS=heads RACE=$r ONLY=$only BUCKETS="$root/buckets.json" -- "$bodies/$r.glb" "$packs/$pack.glb" "$raw" "$kit" "Idle:1" &
     done < "$here/looks_classes.txt"
+    [ -f "$root/cloaks_$r/meta.json" ] && continue
     wait_slot
     run "$root/log_cloaks_$r.txt" PARTS=cloaks RACE=$r BUCKETS="$root/buckets.json" -- "$bodies/$r.glb" "$packs/Rogue.glb" "$root/cloaks_$r" novice "Idle:1" &
   done

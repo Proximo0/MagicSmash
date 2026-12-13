@@ -110,7 +110,6 @@ const CURSED: [f32; 4] = [0.65, 0.45, 0.85, 1.0];
 const STUNNED: [f32; 4] = [0.6, 0.75, 1.0, 1.0];
 const SLOWED: [f32; 4] = [0.55, 0.85, 0.95, 1.0];
 pub const CHAMP_SCALE: f32 = 1.6;
-const DEAD: [f32; 4] = [0.55, 0.55, 0.6, 0.45];
 /// Bob seeds run 1..=BOB_SEEDS so neighbours bob out of step.
 const BOB_SEEDS: usize = 31;
 /// Instance float 14 is `kind + STATE_STEP * state` and float 15 is `bob + BOB_STEP * age` (age in ticks since
@@ -253,6 +252,18 @@ fn rank_of(m: &realm_core::Monsters, i: usize) -> i32 {
     } else {
         0
     }
+}
+
+/// A hero's colour in the players' buffer: not a tint but her look for figures_hero.gdshader. The renderer keeps
+/// a colour as half floats, which hold eleven bits exactly, so the look's 28 bits go ten, ten and eight to red,
+/// green and blue as n / 1024, and blue's bits 8 and 9 say she is hurt or dead.
+pub const LOOK_HURT: u32 = 1 << 8;
+pub const LOOK_DEAD: u32 = 1 << 9;
+
+pub fn look_tint(look: u32, hurt: bool, dead: bool) -> [f32; 4] {
+    let l = look & ((1 << realm_core::looks::BITS) - 1);
+    let flags = if dead { LOOK_DEAD } else if hurt { LOOK_HURT } else { 0 };
+    [(l & 1023) as f32 / 1024.0, (l >> 10 & 1023) as f32 / 1024.0, (l >> 20 | flags) as f32 / 1024.0, 1.0]
 }
 
 fn put(out: &mut Vec<f32>, x: i32, y: i32, sx: f32, sy: f32, tint: [f32; 4], back: (f32, f32), frame: usize, bob: usize) {
@@ -410,8 +421,9 @@ impl DrawState {
         out
     }
 
-    /// Every present player in `r` but `me`, deepest first: frame = class * 4 + race, flipped when facing
-    /// left, red when hurt, faded while dead.
+    /// Every present player in `r` but `me`, deepest first: frame = class * `HERO_RACES` + race, flipped when
+    /// facing left; the colour is her look with the hurt and dead flags (`look_tint`), which the hero shader
+    /// draws her by (red when hurt, faded while dead).
     pub fn players(&mut self, f: &Field, r: SubRect, me: Option<u16>) -> Vec<f32> {
         let ps = f.players();
         self.players.begin(ps.len());
@@ -426,7 +438,7 @@ impl DrawState {
         for &(_, id) in &self.order {
             let i = id as usize;
             let p = &ps[i];
-            let tint = if !p.alive() { DEAD } else if p.hurt { HURT } else { WHITE };
+            let tint = look_tint(realm_core::looks::shown(p.race, p.class, p.sheet.look), p.hurt, !p.alive());
             let back = self.players.back(i, p.x, p.y);
             let sx = if p.facing_left { -1.0 } else { 1.0 };
             let bob = if p.moving && p.alive() { 1 + i % BOB_SEEDS } else { 0 };
@@ -687,6 +699,42 @@ mod tests {
         let b = d.players(&f, ALL, Some(0));
         assert_eq!(b.len(), 5 * STRIDE);
         assert!(b.chunks(STRIDE).all(|c| (c[14] as usize) < HERO_FRAMES));
+    }
+
+    /// The look a figure's colour carries, read back as the hero shader reads it.
+    fn look_in(c: &[f32]) -> (u32, u32) {
+        let (r, g, b) = ((c[8] * 1024.0 + 0.5) as u32, (c[9] * 1024.0 + 0.5) as u32, (c[10] * 1024.0 + 0.5) as u32);
+        (r | g << 10 | (b & 255) << 20, b >> 8)
+    }
+
+    #[test]
+    fn a_heros_colour_is_her_look_for_the_hero_shader() {
+        use realm_core::looks::{default_look, varied, BITS, SET};
+        // Every look survives the half floats a colour is kept in: each part is n / 1024 with n under 1024.
+        for seed in 0..300 {
+            let look = varied((seed % 4) as u8, (seed % 6) as u8, seed);
+            for (hurt, dead, flags) in [(false, false, 0), (true, false, 1), (false, true, 2), (true, true, 2)] {
+                let t = look_tint(look, hurt, dead);
+                assert!(t[..3].iter().all(|&v| (0.0..1.0).contains(&v) && (v * 1024.0).fract() == 0.0), "{t:?}");
+                assert_eq!(look_in(&[[0.0; 8].as_slice(), t.as_slice()].concat()), (look & ((1 << BITS) - 1), flags));
+            }
+        }
+        // In the buffer: a hero who joined with a look of her own is drawn in it, one from before looks in her
+        // race and class's own.
+        let mut f = Field::new(9, Config { monsters: 0, threads: 1 });
+        join(&mut f, 0, 0, FIELD / 2, FIELD / 2);
+        let mine = varied(1, 2, 77);
+        let mut sheet = Sheet::bench(2, 1, 30);
+        sheet.look = mine;
+        f.join(&sheet, &Outing::new(), FIELD / 2 + 60 * SUB, FIELD / 2);
+        let mut old = Sheet::bench(3, 2, 30);
+        old.look = 0x0203;
+        f.join(&old, &Outing::new(), FIELD / 2 + 120 * SUB, FIELD / 2 + SUB);
+        let mut d = DrawState::default();
+        let b = d.players(&f, ALL, Some(0));
+        assert_eq!(b.len(), 2 * STRIDE);
+        assert_eq!(look_in(&b[..STRIDE]), (mine & !SET, 0));
+        assert_eq!(look_in(&b[STRIDE..]), (default_look(2, 3).pack() & !SET, 0));
     }
 
     /// The entry the shader draws an instance from: its frame without the state (draw.rs `put_state`).

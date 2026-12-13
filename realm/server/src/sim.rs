@@ -118,7 +118,10 @@ impl Sim {
                 let rally = (k as u64 * 1000 / self.opts.bots.max(1) as u64) < self.opts.rally_permille as u64;
                 let (class, race, x, y) = join_spot(&mut self.rng, rally);
                 let level = self.bench_level();
-                all.push(JoinReq { sheet: Sheet::bench(class, race, level), outing: Outing::new(), x, y, guild: 0 });
+                // Each bot in a look of her own (rules 2, looks), so a field of bots shows what a field of players will.
+                let mut sheet = Sheet::bench(class, race, level);
+                sheet.look = realm_core::looks::varied(sheet.race, sheet.class, k);
+                all.push(JoinReq { sheet, outing: Outing::new(), x, y, guild: 0 });
                 new_bots += 1;
             }
         }

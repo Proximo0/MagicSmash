@@ -7,7 +7,8 @@
 //! no cloak); her head is a tile of her race's parts picture, by the way the head is turned in that frame: the bare
 //! head, then what her face, her hair and her class's headgear change on it; her cloak a tile behind the body.
 
-use realm_core::looks::{palette_row, Look, BIT_FRONT, BIT_SEAM, ERASE, GEAR_HIDES, HIDES_FACE, HIDES_HAIR, PALETTE_TONES, SEAM_PCT, TILE_FACE, TILE_GEAR, TILE_HAIR};
+use godot::prelude::*;
+use realm_core::looks::{self, palette_row, Look, BIT_FRONT, BIT_SEAM, ERASE, GEAR_HIDES, HIDES_FACE, HIDES_HAIR, PALETTE_TONES, SEAM_PCT, TILE_FACE, TILE_GEAR, TILE_HAIR};
 
 /// Ints a frame in a strip's marks: where the head tile's top left goes and which turn it is, the same for the cloak.
 pub const MARKS: usize = 6;
@@ -115,6 +116,113 @@ pub fn compose(strip: &[u8], w: usize, h: usize, frames: usize, marks: &[i32], h
     out
 }
 
+/// A look's choices in the order GDScript holds them: hair, hair colour, skin, face, bare head, cloak, cloak colour,
+/// first colour, second colour.
+pub const FIELDS: usize = 9;
+
+fn fields_of(l: &Look) -> [i32; FIELDS] {
+    [l.hair, l.hair_colour, l.skin, l.face, u8::from(l.bare_head), l.cloak, l.cloak_colour, l.first, l.second].map(i32::from)
+}
+
+fn look_of(f: &[i32]) -> Option<Look> {
+    let v = |i: usize| f.get(i).and_then(|&x| u8::try_from(x).ok());
+    Some(Look { hair: v(0)?, hair_colour: v(1)?, skin: v(2)?, face: v(3)?, bare_head: v(4)? != 0, cloak: v(5)?, cloak_colour: v(6)?, first: v(7)?, second: v(8)? })
+}
+
+/// A look as GDScript carries it (a u32 in an int) to the core's word; anything else is 0 (a hero's own look).
+fn word(look: i64) -> u32 {
+    u32::try_from(look).unwrap_or(0)
+}
+
+/// The looks of heroes, for GDScript: the core's tables and checks (`realm_core::looks`), and `bake`.
+#[derive(GodotClass)]
+#[class(base = RefCounted, init)]
+pub struct RealmLooks {}
+
+#[godot_api]
+impl RealmLooks {
+    /// How many of each choice there are: hairs, hair colours, skins, faces, cloaks, dyes.
+    #[func]
+    fn counts() -> PackedInt32Array {
+        PackedInt32Array::from([looks::HAIRS, looks::HAIR_COLOURS, looks::SKINS, looks::FACES, looks::CLOAKS, looks::DYES].map(|v| v as i32).as_slice())
+    }
+
+    /// The numbers the pictures and the hero shader share with the core: the palette's rows of skin, hair and dye,
+    /// its tones a row, the first placeholder row, the erase row, the bits of seam and front, the seam's per cent,
+    /// the head tile rows of hair, face and headgear, then what each class's headgear hides.
+    #[func]
+    fn layout() -> PackedInt32Array {
+        let mut v: Vec<i32> = vec![
+            looks::ROW_SKIN as i32,
+            looks::ROW_HAIR as i32,
+            looks::ROW_DYE as i32,
+            PALETTE_TONES as i32,
+            i32::from(looks::MARK_SKIN),
+            i32::from(ERASE),
+            i32::from(BIT_SEAM),
+            i32::from(BIT_FRONT),
+            SEAM_PCT as i32,
+            TILE_HAIR as i32,
+            TILE_FACE as i32,
+            TILE_GEAR as i32,
+        ];
+        v.extend(GEAR_HIDES.iter().map(|&h| i32::from(h)));
+        PackedInt32Array::from(v.as_slice())
+    }
+
+    /// The look a race and class come in.
+    #[func]
+    fn own(race: i32, class: i32) -> i64 {
+        i64::from(looks::default_look(race.clamp(0, 255) as u8, class.clamp(0, 255) as u8).pack())
+    }
+
+    /// The look drawn for a stored value: itself when a hero can wear it, else her race and class's own.
+    #[func]
+    fn shown(race: i32, class: i32, look: i64) -> i64 {
+        i64::from(looks::shown(race.clamp(0, 255) as u8, class.clamp(0, 255) as u8, word(look)))
+    }
+
+    /// A look from a seed (townsfolk, the bots of a test): the same for the same seed everywhere.
+    #[func]
+    fn varied(race: i32, class: i32, seed: i64) -> i64 {
+        i64::from(looks::varied(race.clamp(0, 255) as u8, class.clamp(0, 255) as u8, seed as u32))
+    }
+
+    /// The nine choices of the look drawn for a stored value (`FIELDS` order).
+    #[func]
+    fn fields(race: i32, class: i32, look: i64) -> PackedInt32Array {
+        let l = Look::unpack(looks::shown(race.clamp(0, 255) as u8, class.clamp(0, 255) as u8, word(look)));
+        PackedInt32Array::from(fields_of(&l).as_slice())
+    }
+
+    /// The look of nine choices, or -1 when one of them is not in the tables.
+    #[func]
+    fn pack(fields: PackedInt32Array) -> i64 {
+        match look_of(fields.as_slice()) {
+            Some(l) if l.valid() => i64::from(l.pack()),
+            _ => -1,
+        }
+    }
+
+    /// A strip in a hero's look, as RGBA8 bytes of the strip's size. `strip`, `heads`, `cloaks` and `palette` are
+    /// RGBA8 bytes of the index pictures; `marks` the strip's six ints a frame (its sidecar's `look`); `spec` is
+    /// strip width, height, frames, the heads picture's width, a head tile's width and height, the cloaks
+    /// picture's width, a cloak tile's width and height, her race, her class, 1 when her race has her class's
+    /// headgear drawn. Empty when the sizes do not fit the bytes.
+    #[func]
+    fn bake(strip: PackedByteArray, marks: PackedInt32Array, heads: PackedByteArray, cloaks: PackedByteArray, palette: PackedByteArray, spec: PackedInt32Array, look: i64) -> PackedByteArray {
+        let s: Vec<usize> = spec.as_slice().iter().map(|&v| v.max(0) as usize).collect();
+        if s.len() < 12 || s[2] == 0 || strip.len() < s[0] * s[1] * 4 || s[4] == 0 || s[5] == 0 || s[7] == 0 || s[8] == 0 {
+            return PackedByteArray::new();
+        }
+        let (race, class) = (s[9].min(255) as u8, s[10].min(255) as u8);
+        let who = Who { race, class, has_gear: s[11] != 0, look: Look::unpack(looks::shown(race, class, word(look))) };
+        let heads = Tiles { px: heads.as_slice(), w: s[3], tile: (s[4], s[5]) };
+        let cloaks = Tiles { px: cloaks.as_slice(), w: s[6], tile: (s[7], s[8]) };
+        PackedByteArray::from(compose(strip.as_slice(), s[0], s[1], s[2], marks.as_slice(), &heads, &cloaks, palette.as_slice(), &who).as_slice())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -207,5 +315,18 @@ mod tests {
         let out = compose(&strip, w, h, 1, &[], &heads, &cloaks, &pal, &who);
         assert_eq!((at(&out, 5, 2), at(&out, 5, 1)), ([7, 100, 200, 255], [0; 4]));
         assert!(compose(&strip[..8], w, h, 1, &marks, &heads, &cloaks, &pal, &who).iter().all(|&b| b == 0));
+    }
+
+    #[test]
+    fn a_look_goes_to_gdscript_as_nine_choices_and_back() {
+        for class in 0..6u8 {
+            let l = default_look(2, class);
+            assert_eq!(look_of(&fields_of(&l)), Some(l));
+        }
+        assert_eq!(look_of(&[1, 2, 3]), None, "too few choices");
+        assert_eq!(look_of(&[1, 2, 3, 4, 0, 1, 2, 3, 300]), None, "a choice no byte holds");
+        assert_eq!(word(-1), 0);
+        assert_eq!(word(i64::from(u32::MAX) + 1), 0);
+        assert_eq!(word(i64::from(default_look(0, 1).pack())), default_look(0, 1).pack());
     }
 }

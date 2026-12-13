@@ -19,7 +19,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-import looks_palette as P
+sys.path.insert(0, str(Path(__file__).resolve().parent))   # run with -I: this folder is not on the path by itself
+import looks_palette as P  # noqa: E402
 
 RES, BLOCK = 576, 4
 CLASSES = ["novice", "knight", "mage", "archer", "priest", "paladin", "halberdier"]
@@ -227,9 +228,11 @@ def tiles_of(root, pal, race, buckets):
         d = root / ("heads_%s_%s" % (race, cls))
         if not d.exists():
             continue
-        st = RawSet(d, pal)
         meta = json.loads((d / "meta.json").read_text())
         names = meta["variants"]
+        if not names:                            # a class with a bare head
+            continue
+        st = RawSet(d, pal)
         st.learn(["%s_b%02d" % (n, b) for n in ["bare"] + names for b in range(nb)])
         for b in range(nb):
             bare = st.finish("bare_b%02d" % b)

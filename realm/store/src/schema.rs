@@ -3,7 +3,7 @@
 
 use rusqlite::{Connection, OptionalExtension};
 
-pub const LATEST: i64 = 8;
+pub const LATEST: i64 = 9;
 
 pub const V1: &str = r#"
 CREATE TABLE schema_version (version INTEGER NOT NULL);
@@ -265,7 +265,16 @@ CREATE INDEX graves_expires ON graves (expires);
 UPDATE schema_version SET version = 8;
 "#;
 
-pub const STEPS: [&str; 8] = [V1, V2, V3, V4, V5, V6, V7, V8];
+/// Version 9 (looks, rules section 2): `heroes.look` holds what she chose at creation (hair and its colour, skin, face,
+/// headgear on or off, cloak and its colour, her two colours), packed by the core (`realm_core::looks`) with bit 31
+/// set. Before, it held a palette and a mark; those are gone from the game, so such a value becomes 0 and she wears
+/// her race and class's own look.
+pub const V9: &str = r#"
+UPDATE heroes SET look = 0 WHERE look < 2147483648;
+UPDATE schema_version SET version = 9;
+"#;
+
+pub const STEPS: [&str; 9] = [V1, V2, V3, V4, V5, V6, V7, V8, V9];
 
 pub fn version(c: &Connection) -> rusqlite::Result<i64> {
 	let has: Option<String> = c

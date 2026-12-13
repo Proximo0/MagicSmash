@@ -15,6 +15,9 @@ const EMOTES: Dictionary = {
 	"salute": ["SALUTES", 2.5],
 	"weep": ["WEEPS", 5.0],
 }
+## The emotes in the core's order (its emote numbers 1 to 8, `realm_core::EMOTES`), which is also the order of a
+## hero's emote strips in the hero shader.
+const NAMES: Array[String] = ["wave", "bow", "cheer", "dance", "laugh", "kneel", "salute", "weep"]
 ## The hint under the say box.
 const HINT: String = "/wave /bow /cheer /dance /kneel ..."
 

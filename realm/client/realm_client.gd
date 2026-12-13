@@ -142,7 +142,7 @@ var _fx_under: FieldFx = FieldFx.new()
 var _fx_over: FieldFx = FieldFx.new()
 var _hero: RealmLayer = RealmLayer.new()
 var _monsters: RealmBatch
-var _players: RealmBatch
+var _players: HeroBatch
 var _hud: FieldHud = FieldHud.new()
 ## The settings panel (the shell's own SettingsPanel, on a layer at half size so its 960 x 540 fits the field's
 ## 480 x 270 canvas), or null while it is shut. Esc opens it; the field goes on under it.
@@ -196,7 +196,7 @@ const RARE_SPOT_PX: float = 520.0
 const FAKE_SPLATS: int = 240
 var _boss_low: bool = false
 var _told_portal: bool = false
-var _hero_key: int = -1
+var _hero_key: String = ""
 var _debug_text: String = ""
 
 # Per-frame measurements: poll (taking the newest frame), the drawing reads (the buffers, on frames after a
@@ -241,11 +241,12 @@ func _ready() -> void:
 	_monsters = RealmBatch.new(_world, atlas, 1, false, true, true)
 	_monsters.set_bars(_bars != "0", _bars == "all")
 	var heroes: Array[Dictionary] = FieldArt.hero_entries()
-	_players = RealmBatch.new(_world, heroes, 2)
+	_players = HeroBatch.new(_world, 2)
 	_art = {"monsters": FieldArt.art_summary(kinds), "heroes": FieldArt.art_summary(heroes)}
 	_hero.is_ground = false
 	_hero.z_index = 3
 	_hero.hero_entry = FieldArt.hero_entry(_hero_class + 1, _race)
+	_hero.hero_name = hero_name
 	_world.add_child(_hero)
 	_fx_over.z_index = 4
 	_world.add_child(_fx_over)
@@ -373,9 +374,7 @@ func _apply_zoom(z: int) -> void:
 	_camera.zoom = Vector2.ONE / float(z)
 	var smooth: bool = _screen_px_per_field_px() < 1.0
 	_monsters.set_smooth(smooth)
-	_players.set_smooth(smooth)
 	_monsters.set_outline(_outline)
-	_players.set_outline(_outline)
 
 
 func _screen_px_per_field_px() -> float:
@@ -1041,10 +1040,12 @@ func _place(hero: Vector2) -> void:
 	_hero.hero_alive = bool(_info.get("alive", true))
 	_hero.hero_moving = _move != 0
 	if not _info.is_empty():
-		var key: int = int(_info["class"]) * RACE_COUNT + int(_info["race"])
+		# Her pictures, composed in her look once (and again when her class changes).
+		var key: String = "%d:%d:%d" % [int(_info["class"]), int(_info["race"]), int(_info.get("look", 0))]
 		if key != _hero_key:
 			_hero_key = key
-			_hero.hero_entry = FieldArt.hero_entry(int(_info["class"]), int(_info["race"]))
+			_hero.hero_entry = FieldArt.hero_entry(int(_info["class"]), int(_info["race"]), int(_info.get("look", 0)))
+	_hero.hero_name = hero_name
 	_hero.visible = _hero_ready
 	_hero.queue_redraw()
 

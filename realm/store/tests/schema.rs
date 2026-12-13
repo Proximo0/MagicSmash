@@ -68,6 +68,31 @@ fn migrate_v1_with_data() {
 	assert_eq!(schema::migrate(&c).unwrap(), Vec::<i64>::new());
 }
 
+/// Version 9: a look from before looks (a palette and a mark) is cleared; one already packed by the core is kept.
+#[test]
+fn migrate_v8_clears_the_old_looks() {
+	let path = fresh("v8looks");
+	{
+		let c = Connection::open(&path).unwrap();
+		c.execute_batch("PRAGMA journal_mode = WAL").unwrap();
+		assert_eq!(schema::migrate_to(&c, 8).unwrap(), (1..=8).collect::<Vec<i64>>());
+		c.execute("INSERT INTO accounts (id, steam_id, created) VALUES (1, 55, 0)", []).unwrap();
+		for (id, look) in [(1i64, 0x0203i64), (2, (1 << 31) | 0x0123_4567), (3, 0)] {
+			c.execute(
+				"INSERT INTO heroes (id, account, name, name_key, race, class, look, stats, deck, belt, waystones, created) \
+				VALUES (?1, 1, ?2, ?3, 0, 1, ?4, '0,0,0,0,0,0', '0,1,2', '0,0,0', '-1,-1,-1,-1,-1,-1', 0)",
+				params![id, format!("Old{id}"), format!("old{id}"), look],
+			)
+			.unwrap();
+		}
+	}
+	let s = SqliteStore::open(&path).unwrap();
+	assert_eq!(s.stats().unwrap().schema_version, schema::LATEST);
+	let looks: Vec<u32> = (1..=3).map(|id| s.hero(id).unwrap().unwrap().look).collect();
+	assert_eq!(looks, vec![0, (1 << 31) | 0x0123_4567, 0]);
+	assert!(s.verify().unwrap().ok());
+}
+
 #[test]
 fn fresh_database_is_latest() {
 	let path = fresh("v0");

@@ -17,6 +17,7 @@ use std::net::{ToSocketAddrs, UdpSocket};
 
 mod draw;
 mod frame;
+mod looks;
 mod worker;
 
 use frame::{Frame, HeroView};
@@ -263,7 +264,8 @@ impl RealmLink {
         PackedInt32Array::from(self.frame.damage.as_slice())
     }
 
-    /// As `monster_buffer` for players other than this one (frame `class * 4 + race`, class 0 the NOVICE).
+    /// As `monster_buffer` for players other than this one (frame `class * 4 + race`, class 0 the NOVICE), for
+    /// HeroBatch: a figure's colour is not a tint but her look and the hurt and dead flags (`draw::look_tint`).
     #[func]
     fn player_buffer(&self) -> PackedFloat32Array {
         PackedFloat32Array::from(self.frame.player_buf.as_slice())
@@ -560,6 +562,7 @@ fn hero_dict(h: &HeroView) -> VarDictionary {
     }
     d.set("x", h.x);
     d.set("y", h.y);
+    d.set("look", h.look);
     d.set("grave_x", h.grave_x);
     d.set("grave_y", h.grave_y);
     let skills: Vec<i32> = h.skills.iter().flatten().copied().collect();
