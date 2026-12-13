@@ -170,9 +170,9 @@ func _draw() -> void:
 			_txt(Vector2(6, 63 + i * LINE), lines[i], Color(0.85, 0.95, 0.8))
 	_draw_world_clock()
 	if not notice.is_empty():
-		# One line, or two split at the space nearest the middle when it is wider than the screen allows.
+		# One line, or two split at the space nearest the middle when one would run under the corner map.
 		var lines: PackedStringArray = [notice]
-		if _width(notice) > W - 40.0 and notice.contains(" "):
+		if _width(notice) > (FieldMini.RECT.position.x - 2.0 - W / 2.0) * 2.0 - 16.0 and notice.contains(" "):
 			var mid: int = notice.length() / 2
 			var cut: int = notice.rfind(" ", mid)
 			var cut2: int = notice.find(" ", mid)

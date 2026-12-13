@@ -159,7 +159,7 @@ func _combine_table(inner: Rect2) -> void:
 		var word: String = GameNames.GEM_QUALITIES[q]
 		UiKit.text(self, Vector2(cx, y + 22), "PLAIN" if word.is_empty() else word, 13, UiKit.GOLD)
 		if q < GameNames.COMBINE_COIN.size():
-			UiKit.text(self, Vector2(cx, y + 38), "3 make 1 for %s COIN" % GameNames.commas(GameNames.COMBINE_COIN[q]), 10, UiKit.BONE_DIM)
+			UiKit.text(self, Vector2(cx, y + 38), "3 make 1: %s COIN" % GameNames.commas(GameNames.COMBINE_COIN[q]), 10, UiKit.BONE_DIM)
 		else:
 			UiKit.text(self, Vector2(cx, y + 38), "the best there is", 10, UiKit.BONE_DIM)
 	for g in GameNames.GEMS.size():

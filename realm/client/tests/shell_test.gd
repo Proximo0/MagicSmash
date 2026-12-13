@@ -828,10 +828,18 @@ func _gems() -> void:
 	await _shot("41_prismatic_found")
 	await _press("close")
 	_check(int(_shell.hero["level"]) == 60 and (prism["lines"] as Array).size() == 6 and int(prism["sockets"]) == 4 and int(prism["gear_slot"]) == 0 and int(prism["level"]) == 60, "a PRISMATIC weapon of level 60 holds all six attributes and four sockets: %s" % str(prism))
-	# The bag: its cell turns through the colours and the tooltip says PRISMATIC.
+	# The bag: its cell turns through the colours and the tooltip says PRISMATIC. A second find, of a body piece,
+	# comes while the bag is open: the realm's line is said over whatever screen she is in.
+	await _hush()
 	town.open_bag()
 	await _frames(3)
-	_check(await _mouse_reaches("it:%d" % int(prism["id"])), "the mouse rests on it in the bag")
+	var second: Dictionary = await _shell.act(GwWire.cheat(hero, GwWire.CHEAT_PRISMATIC, 3))
+	_check(int(second["t"]) == GwWire.R_CHEAT, "the test server gives a PRISMATIC body piece: %s" % Shell.error_text(second))
+	await _shell.refresh_all()
+	_check(await _until(func() -> bool: return _shell.top().toast_prismatic and _shell.top().toast_text.contains("FOUND A PRISMATIC"), 10.0), "the realm's line is said over the open bag: '%s'" % _shell.top().toast_text)
+	var body_found: Array = _shell.items_at(GameNames.PLACE_BAG).filter(func(it: Dictionary) -> bool: return int(it["rarity"]) == GameNames.PRISMATIC and int(it["gear_slot"]) == 2)
+	_check(body_found.size() == 1 and int(body_found[0]["sockets"]) == 4 and (body_found[0]["lines"] as Array).size() == 6, "a PRISMATIC body piece of level 60 has six attributes and four sockets")
+	_check(await _mouse_reaches("it:%d" % int(prism["id"])), "the mouse rests on the weapon in the bag")
 	await _shot("42_bag_prismatic")
 	await _press("close")
 	await _frames(2)
@@ -890,6 +898,7 @@ func _gems() -> void:
 	_check(await _until(func() -> bool: return int(_shell.item_by_id(int(prism["id"])).get("place", 0)) == GameNames.PLACE_WORN), "she wears the PRISMATIC weapon")
 	await _frames(3)
 	_check(await _mouse_reaches("wornit:%d" % int(prism["id"])), "the mouse rests on it where it is worn")
+	await _hush()
 	await _shot("45_bag_worn_prismatic")
 	await _press("close")
 	await _frames(2)
@@ -919,17 +928,22 @@ func _gems() -> void:
 	await _frames(3)
 	var sheet: SheetPanel = _shell.panel_of("SheetPanel") as SheetPanel
 	_check(sheet.attribute_total(_shell.hero, 0) == int(_shell.hero["stats"][0]) + int((GameNames.RACE_BONUS[int(_shell.hero["race"])] as Array)[0]) + points[0], "POWER's total is her points, her race's gift and her gear")
-	_check(await _mouse_reaches("wornit:%d" % int(prism["id"])), "the mouse rests on her weapon on the sheet")
+	await _mouse_reaches("tab:%d" % SheetPanel.T_ATTRIBUTES)
+	await _hush()
 	await _shot("46_sheet_attributes")
+	_check(await _mouse_reaches("wornit:%d" % int(prism["id"])), "the mouse rests on her weapon on the sheet")
+	await _shot("46b_sheet_worn_tip")
 	for page in [[SheetPanel.T_BONUSES, "47_sheet_bonuses"], [SheetPanel.T_SKILLS, "48_sheet_skills"], [SheetPanel.T_GATHERING, "49_sheet_gathering"]]:
 		await _press("tab:%d" % int(page[0]))
 		await _mouse_reaches("tab:%d" % int(page[0]))
+		await _hush()
 		await _shot(String(page[1]))
 	await _press("close")
 	await _frames(2)
 	# The trainer says what a point and a skill do when the mouse rests on them.
 	await town.open_station("trainer")
 	await _frames(3)
+	await _hush()
 	_check(await _mouse_reaches("stat:0"), "the mouse rests on POWER at the trainer")
 	await _shot("50_trainer_stat_tip")
 	_check(await _mouse_reaches("skill:0"), "and on her first skill")
@@ -1366,6 +1380,12 @@ func _duels(mate: Shell, pname: String, mname: String) -> void:
 
 
 ## Turns a panel's list (as the wheel does) until a row shows; false when it never does.
+## Ends the town's own toast under an open panel, so a picture of the panel shows the panel's words alone.
+func _hush() -> void:
+	(_shell.base as UiScreen).toast_until = 0.0
+	await _frames(2)
+
+
 func _wheel_to(panel: PanelBase, id: String) -> bool:
 	for i in 60:
 		await _frames(2)
