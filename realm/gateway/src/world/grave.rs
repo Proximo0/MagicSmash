@@ -112,10 +112,13 @@ impl Gateway {
 
     /// The world thread's part: the stones that are due, of heroes who are in no field (a field ends its own).
     pub(crate) fn grave_sweep(&self) {
+        // The time of the last sweep, not of the last call: the world thread calls four times a second, and a clock
+        // that every call wound back let only the first sweep through.
         let now = now_ms();
-        if now - self.world.graves_swept.swap(now, Ordering::Relaxed) < SWEEP_MS {
+        if now - self.world.graves_swept.load(Ordering::Relaxed) < SWEEP_MS {
             return;
         }
+        self.world.graves_swept.store(now, Ordering::Relaxed);
         let Ok(due) = self.store.graves_due(now, SWEEP_MOST) else { return };
         for hero in due {
             let out = matches!(self.locs.lock().unwrap().get(&hero), Some(Loc::Field { .. }));
@@ -437,7 +440,11 @@ mod tests {
         assert!(y.safe() && y.store.verify().unwrap().ok(), "{:?}", y.store.verify().unwrap().problems);
 
         // She flees with a tick left on her stone and waits in town: nobody has to enter a field for it to end.
+        // The world thread has stepped (and swept) before she falls: the sweep that ends her stone is a later one,
+        // not the first (a sweep that only ever ran once passed here on a fast box and failed on a slow one).
         let t = yard("lost-in-town");
+        std::thread::sleep(Duration::from_millis(3 * crate::world::WORLD_STEP_MS));
+        assert!(t.gw.world.graves_swept.load(Ordering::Relaxed) > 0, "the world thread sweeps from its first step");
         t.gw.apply(Flush { left: Some(Leave::Disconnect), ..t.fall(1, stone(1)) });
         let (tx, town) = channel();
         t.gw.world.sessions.lock().unwrap().insert(7, tx);
