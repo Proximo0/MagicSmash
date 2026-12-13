@@ -467,7 +467,7 @@ impl Gateway {
             Req::ListHeroes => Ok(Resp::Heroes(self.store.heroes(account, true)?.iter().map(hero_info).collect())),
             Req::CreateHero { name, race, class, look, self_found } => {
                 if !(1..CLASSES.len() as u8).contains(&class) || race as usize >= RACES.len() {
-                    return Ok(bad("class 1..5, race 0..3"));
+                    return Ok(bad(&format!("class 1..{}, race 0..{}", CLASSES.len() - 1, RACES.len() - 1)));
                 }
                 // Her look is kept only as the core packs it (rules 2, looks): a hero can never be sent to a client
                 // in a look it cannot draw. A value from before looks becomes her race and class's own.

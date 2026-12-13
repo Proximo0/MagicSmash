@@ -54,7 +54,7 @@ pub const TILE_HAIR: usize = 1;
 pub const TILE_FACE: usize = TILE_HAIR + HAIRS as usize - 1;
 pub const TILE_GEAR: usize = TILE_FACE + FACES as usize - 1;
 /// What a class's headgear covers (by class): 1 her hair, 2 her face too (a great helm); 0 a class with a bare head.
-pub const GEAR_HIDES: [u8; 6] = [0, 3, 1, 1, 0, 3];
+pub const GEAR_HIDES: [u8; 7] = [0, 3, 1, 1, 0, 3, 1];
 pub const HIDES_HAIR: u8 = 1;
 pub const HIDES_FACE: u8 = 2;
 
@@ -118,8 +118,8 @@ impl Look {
 }
 
 // Hair, hair colour, face of each race as she comes; first and second colour, cloak and its colour of each class.
-const RACE_LOOKS: [(u8, u8, u8); 4] = [(1, 1, 0), (2, 6, 0), (1, 3, 3), (0, 0, 0)];
-const CLASS_LOOKS: [(u8, u8, u8, u8); 6] = [(15, 14, 0, 15), (0, 0, 2, 0), (9, 10, 0, 9), (4, 15, 1, 4), (12, 0, 0, 12), (12, 3, 2, 12)];
+const RACE_LOOKS: [(u8, u8, u8); 5] = [(1, 1, 0), (2, 6, 0), (1, 3, 3), (0, 0, 0), (6, 2, 0)];
+const CLASS_LOOKS: [(u8, u8, u8, u8); 7] = [(15, 14, 0, 15), (0, 0, 2, 0), (9, 10, 0, 9), (4, 15, 1, 4), (12, 0, 0, 12), (12, 3, 2, 12), (7, 3, 0, 7)];
 pub const ELF: u8 = 1;
 
 /// The look a race and class come in: what every hero of them wore before looks, as near as the choices go.

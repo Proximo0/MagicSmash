@@ -37,11 +37,12 @@ pub const PLY_DEAD: i32 = 8;
 #[cfg(test)]
 pub const PLY_ME: i32 = 16;
 
-/// The atlas frames: one per monster kind (the core's 45), and one per class (NOVICE and the five classes)
-/// by race. The field client builds the atlases from art files by name, with stand-ins for missing ones.
+/// The atlas frames: one per monster kind (the core's 45), and one per class (NOVICE and the classes a hero takes)
+/// by race, as many as the core's tables hold. The field client builds the atlases from art files by name, with
+/// stand-ins for missing ones.
 pub const MONSTER_FRAMES: usize = realm_core::KINDS.len();
-pub const HERO_CLASSES: usize = 6;
-pub const HERO_RACES: usize = 4;
+pub const HERO_CLASSES: usize = realm_core::CLASSES.len();
+pub const HERO_RACES: usize = realm_core::tables::RACES.len();
 
 fn monster_frame(kind: u8) -> usize {
     usize::from(kind).min(MONSTER_FRAMES - 1)

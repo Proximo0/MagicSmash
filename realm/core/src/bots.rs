@@ -24,7 +24,7 @@ pub mod nav;
 /// How a class fights.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {
-    /// Stands in the thick of it (KNIGHT, PALADIN).
+    /// Stands in the thick of it (KNIGHT, PALADIN, HALBERDIER).
     Melee,
     /// Keeps away (MAGE, ARCHER, NOVICE).
     Ranged,
@@ -34,7 +34,7 @@ pub enum Role {
 
 pub fn role_of(class: u8) -> Role {
     match class {
-        KNIGHT | PALADIN => Role::Melee,
+        KNIGHT | PALADIN | HALBERDIER => Role::Melee,
         PRIEST => Role::Healer,
         _ => Role::Ranged,
     }

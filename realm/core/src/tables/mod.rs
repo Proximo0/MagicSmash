@@ -53,11 +53,13 @@ pub const HUMAN: u8 = 0;
 pub const ELF: u8 = 1;
 pub const DWARF: u8 = 2;
 pub const ORC: u8 = 3;
-pub const RACES: [Race; 4] = [
+pub const HALFLING: u8 = 4;
+pub const RACES: [Race; 5] = [
     Race { name: "HUMAN", stats: [1, 1, 1, 1, 1, 1], class_xp_pct: 105, pushed_pct: 100, low_dmg_pct: 0, low_under: 0 },
     Race { name: "ELF", stats: [0, 3, 4, 0, 0, 0], class_xp_pct: 100, pushed_pct: 100, low_dmg_pct: 0, low_under: 0 },
     Race { name: "DWARF", stats: [0, 0, 0, 4, 3, 0], class_xp_pct: 100, pushed_pct: 50, low_dmg_pct: 0, low_under: 0 },
     Race { name: "ORC", stats: [5, 0, 0, 2, 0, 0], class_xp_pct: 100, pushed_pct: 100, low_dmg_pct: 10, low_under: 30 },
+    Race { name: "HALFLING", stats: [0, 0, 3, 0, 0, 4], class_xp_pct: 100, pushed_pct: 100, low_dmg_pct: 0, low_under: 0 },
 ];
 
 // ---- class levels

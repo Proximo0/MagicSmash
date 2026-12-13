@@ -2,11 +2,12 @@
 # Heroes by look (README "Looks"): every race x class of looks_classes.txt as a body without head or cloak, then the
 # head and cloak tiles of each race, then the game's files.
 #   tools/char3d/build_looks.sh bodies <bodies dir> <KayKit gltf dir> <raw root> [race ...]   (each race x class; a folder with meta.json is kept)
-#   tools/char3d/build_looks.sh tiles  <bodies dir> <KayKit gltf dir> <raw root> [race ...]   (buckets, then heads and cloaks; a folder with meta.json is kept:
-#                                           when buckets.json grew, remove the heads_* and cloaks_* folders first)
+#   tools/char3d/build_looks.sh tiles  <bodies dir> <KayKit gltf dir> <raw root> [race ...]   (buckets, then heads and cloaks; a folder with meta.json is kept,
+#                                           and when buckets.json grew only its new turns are rendered into it)
 #   tools/char3d/build_looks.sh import <raw root> <realm/client/art>
 # env: PY (a python with bpy), THREADS (render threads a job, 2), JOBS (jobs at once, 2), ONLY_CLASS (one class of the list)
-# Needs python3 with pillow and numpy for the import. Bodies come from the station job `script=charbody race=<race>`.
+# Needs python3 with pillow and numpy for the import. Bodies come from the station job `script=charbody race=<race>`;
+# the halfling's is the human's reshaped (reshape_body.py).
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 py=${PY:-python3}
@@ -25,7 +26,7 @@ if [ "$mode" = import ]; then
   exit
 fi
 bodies=$1 packs=$2 root=$3; shift 3
-races=${*:-human elf dwarf orc}
+races=${*:-human elf dwarf orc halfling}
 mkdir -p "$root"
 if [ "$mode" = bodies ]; then
   for r in $races; do
@@ -41,6 +42,9 @@ if [ "$mode" = bodies ]; then
   wait
 elif [ "$mode" = tiles ]; then
   python3 -I "$here/looks_post.py" buckets "$root" "$root/buckets.json"
+  count() { python3 -I -c 'import json, sys; print(len(json.load(open(sys.argv[1]))[sys.argv[2]]))' "$root/buckets.json" "$1"; }
+  done_to() { python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["buckets"])' "$1/meta.json" 2>/dev/null || echo 0; }
+  heads=$(count head) backs=$(count back)
   for r in $races; do
     first=1
     while read -r kit pack acts; do
@@ -49,14 +53,17 @@ elif [ "$mode" = tiles ]; then
       only=gear; [ $first = 1 ] && only=all
       first=0
       # A class with nothing on its head renders nothing and says so in its meta.json (the first class carries the
-      # bare head, the hair and the faces).
-      [ -f "$raw/meta.json" ] && continue
+      # bare head, the hair and the faces). A folder that has every turn is kept; one from before the list grew
+      # gets the new turns only.
+      from=$(done_to "$raw")
+      [ "$from" -ge "$heads" ] && continue
       wait_slot
-      run "$root/log_heads_${r}_$kit.txt" PARTS=heads RACE=$r ONLY=$only BUCKETS="$root/buckets.json" -- "$bodies/$r.glb" "$packs/$pack.glb" "$raw" "$kit" "Idle:1" &
+      run "$root/log_heads_${r}_$kit.txt" PARTS=heads RACE=$r ONLY=$only BUCKETS="$root/buckets.json" BUCKET_FROM=$from -- "$bodies/$r.glb" "$packs/$pack.glb" "$raw" "$kit" "Idle:1" &
     done < "$here/looks_classes.txt"
-    [ -f "$root/cloaks_$r/meta.json" ] && continue
+    from=$(done_to "$root/cloaks_$r")
+    [ "$from" -ge "$backs" ] && continue
     wait_slot
-    run "$root/log_cloaks_$r.txt" PARTS=cloaks RACE=$r BUCKETS="$root/buckets.json" -- "$bodies/$r.glb" "$packs/Rogue.glb" "$root/cloaks_$r" novice "Idle:1" &
+    run "$root/log_cloaks_$r.txt" PARTS=cloaks RACE=$r BUCKETS="$root/buckets.json" BUCKET_FROM=$from -- "$bodies/$r.glb" "$packs/Rogue.glb" "$root/cloaks_$r" novice "Idle:1" &
   done
   wait
 fi

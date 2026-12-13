@@ -293,7 +293,7 @@ impl Ctx<'_> {
                     let Some((dx, dy)) = self.aim(r) else {
                         break;
                     };
-                    self.arc(out, x, y, dx, dy, deg, r, base, push);
+                    self.arc(out, x, y, dx, dy, deg, r, base, push, w.slow);
                     struck = true;
                 }
                 Shape::Ring { px } => {
@@ -303,7 +303,7 @@ impl Ctx<'_> {
                     v.sort_unstable();
                     struck |= !v.is_empty();
                     for i in v {
-                        self.hit(out, i, base, 0, 0, push, x, y);
+                        self.hit(out, i, base, 0, w.slow, push, x, y);
                     }
                     for q in self.foes_in(x, y, r) {
                         self.phit(out, q, base);
@@ -387,7 +387,7 @@ impl Ctx<'_> {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn arc(&mut self, out: &mut Strikes, x: i32, y: i32, dx: i32, dy: i32, deg: i32, r: i32, dmg: u64, push: i32) {
+    fn arc(&mut self, out: &mut Strikes, x: i32, y: i32, dx: i32, dy: i32, deg: i32, r: i32, dmg: u64, push: i32, slow: u8) {
         let cos_half = cos_q14(deg / 2);
         let dl = isqrt(dx as i64 * dx as i64 + dy as i64 * dy as i64).max(1);
         let mut v = Vec::new();
@@ -401,7 +401,7 @@ impl Ctx<'_> {
         });
         v.sort_unstable();
         for i in v {
-            self.hit(out, i, dmg, 0, 0, push, x, y);
+            self.hit(out, i, dmg, 0, slow, push, x, y);
         }
         for q in self.foes_in(x, y, r) {
             let fh = &self.f.heroes[q as usize];
@@ -477,6 +477,27 @@ impl Ctx<'_> {
                     self.hit(out, i, d, stun, 0, 0, x, y);
                 }
                 for q in self.foes_in(x, y, px * size / 100 * SUB) {
+                    self.phit(out, q, d);
+                }
+            }
+            Act::Pull { px, pull, dmg, stun } => {
+                // The hook: struck where they stand, then dragged toward her (a brute or a boss is only struck).
+                let d = self.power(dmg) * rank / 100;
+                let r = px * size / 100 * SUB;
+                let mut v = Vec::new();
+                self.f.in_circle(x, y, r, |i| v.push(i));
+                v.sort_unstable();
+                let go = (pull * SUB) as i64;
+                for i in v {
+                    self.hit(out, i, d, stun, 0, 0, x, y);
+                    let (mx, my) = (self.f.m.x[i], self.f.m.y[i]);
+                    let dl = isqrt(d2(mx, my, x, y)).max(1);
+                    // Never onto her own spot: they stop a step short of her.
+                    let go = go.min((dl - (PULL_STOP_PX * SUB) as i64).max(0));
+                    let (tx, ty) = self.f.terrain.drag_end(mx, my, mx + ((x - mx) as i64 * go / dl) as i32, my + ((y - my) as i64 * go / dl) as i32);
+                    out.pulls.push((i as u32, tx, ty));
+                }
+                for q in self.foes_in(x, y, r) {
                     self.phit(out, q, d);
                 }
             }

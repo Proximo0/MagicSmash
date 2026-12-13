@@ -36,7 +36,7 @@ PALLID, SACK, STRAW = (0.36, 0.4, 0.33), (0.42, 0.33, 0.2), (0.6, 0.48, 0.16)
 GOLD, BONE = (0.72, 0.52, 0.16), (0.78, 0.74, 0.62)
 OXBLOOD, TGOLD, IVORY = (0.2, 0.025, 0.03), (0.55, 0.4, 0.13), (0.66, 0.63, 0.54)   # hero gear: oxblood, tarnished gold, bone-white plate
 RACE = E("RACE", "human")                        # race = body + skin colour + a head feature that reads at 56 px
-SKIN = {"orc": (0.13, 0.25, 0.07), "elf": (0.56, 0.42, 0.35), "dwarf": (0.5, 0.3, 0.22)}.get(RACE, (0.55, 0.36, 0.27))
+SKIN = {"orc": (0.13, 0.25, 0.07), "elf": (0.56, 0.42, 0.35), "dwarf": (0.5, 0.3, 0.22), "halfling": (0.6, 0.38, 0.27)}.get(RACE, (0.55, 0.36, 0.27))
 PARTS = E("PARTS", "")                           # the looks route for heroes (look_parts.py): "body", "heads" or "cloaks"; "" the whole figure in one picture, as ever
 
 # kit: skin colours by region (default first), shells (regions, thickness m, colour, metallic, optional filter),
@@ -58,8 +58,8 @@ KITS = {
         extras=["pauldrons", "helm", "cape", "knees", "gauntlets", "boots", "skirt", "buckle", "gear_knight"],
         boot=STEEL_D, gauntlet=STEEL_D, skirt=OXBLOOD, crest=OXBLOOD,
         cape=OXBLOOD, pauldron=(STEEL_L, 0.115, False),
-        dye=dict(a=["shell3", "sigil_bar"], b=["crest", "plume", "skirt"]),      # looks: her first colour is the surcoat, her second its skirt and the plume
-        weapons={"1H_Sword": ("hand_r", (0.42, 0.6, 0.74)), "Rectangle_Shield": ("hand_l", (0.52, 0.52, 0.56))},
+        dye=dict(a=["shell3", "sigil_bar", "shield_face"], b=["crest", "plume", "skirt", "shield_charge"]),   # looks: her first colour is the surcoat and the shield's field, her second the skirt, the plume and the shield's bar
+        weapons={"1H_Sword": ("hand_r", (0.42, 0.6, 0.74)), "Rectangle_Shield": ("hand_l", (0.52, 0.52, 0.56), "heater")},
     ),
     "novice": dict(
         skin={"*": (0.2, 0.2, 0.16), "head": SKIN, "neck": SKIN, "hand": SKIN, "lowerarm": SKIN},
@@ -124,8 +124,24 @@ KITS = {
         ],
         extras=["pauldrons", "helm", "cape", "knees", "gauntlets", "boots", "skirt", "cross", "gear_paladin"],
         cape=(0.6, 0.57, 0.47), pauldron=(GOLD, 0.115, False), boot=TGOLD, gauntlet=TGOLD, skirt=(0.7, 0.67, 0.58), crest=GOLD,
-        dye=dict(a=["shell3", "skirt"], b=["crest", "cross_*"]),                 # the surcoat; its cross and the helm's crest
-        weapons={"1H_Sword": ("hand_r", (0.65, 0.65, 0.8), "mace"), "Round_Shield": ("hand_l", (0.5, 0.5, 0.5))},
+        dye=dict(a=["shell3", "skirt", "shield_face"], b=["crest", "cross_*", "shield_charge"]),   # the surcoat and the shield's field; the cross on both and the helm's crest
+        weapons={"1H_Sword": ("hand_r", (0.65, 0.65, 0.8), "mace"), "Round_Shield": ("hand_l", (0.5, 0.5, 0.5), "roundel")},
+    ),
+    "halberdier": dict(                          # a town's man-at-arms: kettle hat, mail collar, a padded jack in her colours, a halberd taller than she is
+        skin={"*": (0.13, 0.12, 0.11), "head": SKIN, "neck": SKIN, "hand": LEATHER_D},
+        shells=[
+            (["chest", "belly", "hips", "upperarm"], 0.028, (0.2, 0.025, 0.03), 0.0, None),   # the jack
+            (["belly"], 0.046, LEATHER_D, 0.0, "belt"),
+            (["lowerarm"], 0.022, STEEL_D, 1.0, None),
+            (["thigh"], 0.018, (0.5, 0.42, 0.2), 0.0, None),                                  # the hose
+            (["calf"], 0.026, LEATHER_D, 0.0, None),
+        ],
+        extras=["kettle", "boots", "buckle", "skirt", "gear_halberdier"], boot=LEATHER_D, skirt=(0.2, 0.025, 0.03), skirt_w=0.92, skirt_r2=0.8,
+        dye=dict(a=["shell0", "skirt", "jack*"], b=["shell3", "sash"]),          # the jack and its skirt; the hose and the sash
+        # Walking and standing she carries it upright in her right hand, the blade over her head (a pole held level is a line across the screen).
+        aim={"Walking": [("upperarm_r", (-0.22, -0.3, -0.93)), ("lowerarm_r", (-0.05, -0.92, 0.38))], "Idle": [("upperarm_r", (-0.22, -0.3, -0.93)), ("lowerarm_r", (-0.05, -0.92, 0.38))]},
+        carry={"Walking": ((0.0, -0.14, 1.0), (0.0, -1.0, 0.0)), "Idle": ((0.0, -0.08, 1.0), (0.0, -1.0, 0.0))},
+        weapons={"2H_Axe": ("hand_r", (0.62, 0.62, 0.54), "halberd")},
     ),
     # ---- monsters on the same bodies (road field) ----
     "scarecrow": dict(
@@ -815,10 +831,23 @@ if "helm" in ex:                                 # a great helm: a barrel over t
     hang(o, "head", trs(Vector((0, lo.y - half.y * 0.1, c.z + half.z * 0.12)), (0, 0, 0), (half.x * 0.95, half.y * 0.2, 0.011 * S)))
     o = prim("cube", "crest", kit.get("crest", CRIMSON))
     hang(o, "head", trs(Vector((0, c.y + 0.02 * S, hi.z + 0.04 * S)), (-10, 0, 0), (0.014 * S, half.y * 0.95, 0.05 * S)))
+if "kettle" in ex:                               # a kettle hat: a shallow steel bowl with a wide brim, the face open under it
+    lo, hi = bbox(["head"])
+    c, half = (lo + hi) / 2, (hi - lo) / 2
+    o = prim("sphere", "kettle_bowl", STEEL, 1.0)
+    hang(o, "head", trs(Vector((c.x, c.y + half.y * 0.05, hi.z - half.z * 0.42)), (-6, 0, 0), (half.x * 1.2, half.y * 1.14, half.z * 0.72)))
+    o = prim("cone", "kettle_brim", STEEL_L, 1.0, r2=0.82)
+    hang(o, "head", trs(Vector((c.x, c.y + half.y * 0.05, hi.z - half.z * 0.5)), (-6, 0, 0), (half.x * 2.05, half.y * 1.85, half.z * 0.09)))
 if "gauntlets" in ex:
     for s_ in "lr":
         blob("sphere", "gauntlet_" + s_, "hand_" + s_, ["hand"], s_, kit["gauntlet"], 1.0, grow=1.0)
-if "boots" in ex:
+if "boots" in ex and RACE == "halfling":           # a halfling goes barefoot: her big feet in her skin, a tuft of hair on each
+    for s_ in "lr":
+        blob("sphere", "foot_bare_" + s_, "foot_" + s_, ["foot"], s_, SKIN, 0.0, grow=1.16)
+        flo, fhi = bbox(["foot"], s_)
+        o = prim("sphere", "hair_foot_" + s_, (0.12, 0.07, 0.04))
+        hang(o, "foot_" + s_, trs(Vector(((flo.x + fhi.x) / 2, flo.y + (fhi.y - flo.y) * 0.42, fhi.z + 0.004 * S)), (0, 0, 0), ((fhi.x - flo.x) * 0.42, (fhi.y - flo.y) * 0.3, (fhi.z - flo.z) * 0.3)))
+elif "boots" in ex:
     for s_ in "lr":
         blob("sphere", "boot_" + s_, "foot_" + s_, ["foot"], s_, kit["boot"], 1.0 if kit_name == "knight" else 0.0, grow=1.22)
 if "skirt" in ex:                                # the surcoat's skirt: a flared tube from the waist to above the knee
@@ -1123,6 +1152,14 @@ if "gear_archer" in ex:                          # a cross-body bandolier, an ar
         hang(o, "spine_03", trs(base, (0, 28 + rz, 0), (0.01 * S, 0.01 * S, 0.13 * S)))
         o = prim("sphere", "fletch%d" % k, OXBLOOD)
         hang(o, "spine_03", trs(base + Vector((-0.045 * S - rz * 0.0015 * S, 0, 0.06 * S)), (0, 28 + rz, 0), (0.018 * S, 0.012 * S, 0.035 * S)))
+if "gear_halberdier" in ex:                      # a mail collar over the shoulders, quilting on the jack, a sash across the chest in her second colour
+    o = prim("cone", "mailcollar", MAIL, 0.2, r2=0.5)
+    hang(o, "spine_03", trs(Vector((0, cmid.y, chi.z - 0.03 * S)), (0, 0, 0), ((chi.x - clo.x) * 0.6, (chi.y - clo.y) * 0.8, 0.05 * S)))
+    for k, dz in enumerate((0.07, -0.05)):       # quilting ridges round the torso
+        o = prim("cone", "jack%d" % k, (0.14, 0.02, 0.025), 0.0, r2=1.0)
+        hang(o, "spine_03", trs(Vector((cmid.x, cmid.y, marks["chest"] + dz * S)), (0, 0, 0), ((chi.x - clo.x) * 0.57, (chi.y - clo.y) * 0.6, 0.012 * S)))
+    o = prim("cube", "sash", (0.5, 0.42, 0.2))
+    hang(o, "spine_03", trs(Vector((0, cfy + 0.004 * S, marks["chest"] - 0.02 * S)), (0, 38, 0), (0.034 * S, 0.014 * S, 0.2 * S)))
 if "gear_novice" in ex:                          # patched, quilted gambeson: rope belt, oxblood and bone patches, one leather pauldron, a bedroll
     for k, dz in enumerate((0.1, 0.0, -0.1)):    # quilting ridges round the torso
         o = prim("cone", "quilt%d" % k, (0.2, 0.17, 0.1), 0.0, r2=1.0)
@@ -1652,7 +1689,65 @@ def _tower():
     return me
 
 
-MESHES = dict(EXTRA_MESHES, **{"hammer": _hammer, "shovel": _shovel, "scythe": _scythe, "crook": _crook, "spade": _spade, "mace": _mace, "tower": _tower, "crystalstaff": _crystalstaff, "censerstaff": _censerstaff})
+def _halberd():
+    """a halberd along +Z, grip at the origin: a pole taller than its bearer, an axe blade, a spike over it, a hook behind."""
+    me = bpy.data.meshes.new("halberd")
+    bm = bmesh.new()
+    bmesh.ops.create_cone(bm, cap_ends=True, segments=8, radius1=0.045, radius2=0.04, depth=3.3, matrix=Matrix.Translation((0, 0, 0.35)))
+    bmesh.ops.create_cone(bm, cap_ends=True, segments=6, radius1=0.06, radius2=0.0, depth=0.62, matrix=Matrix.Translation((0, 0, 2.3)))                       # the spike
+    bmesh.ops.create_cone(bm, cap_ends=True, segments=8, radius1=0.33, radius2=0.33, depth=0.05,
+                          matrix=Matrix.Translation((0.2, 0, 1.72)) @ Matrix.Rotation(math.radians(90), 4, "X") @ Matrix.Diagonal((0.72, 1.0, 1, 1)))       # the blade: a disc on edge
+    bmesh.ops.create_cone(bm, cap_ends=True, segments=6, radius1=0.09, radius2=0.0, depth=0.42,
+                          matrix=Matrix.Translation((-0.24, 0, 1.68)) @ Matrix.Rotation(math.radians(115), 4, "Y"))                                        # the hook
+    bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Translation((0, 0, 1.72)) @ Matrix.Diagonal((0.16, 0.11, 0.5, 1)))                                    # the socket
+    bm.to_mesh(me)
+    bm.free()
+    me.materials.append(material("halberd_shaft", LEATHER))
+    me.materials.append(material("halberd_head", STEEL_L, 1.0))
+    for p_ in me.polygons:
+        p_.material_index = 1 if p_.center.z > 1.4 else 0
+    return me
+
+
+def _prism(bm, outline, y0, y1):
+    """a flat piece standing in the x-z plane: `outline` [(x, z)] round its face, from y0 (toward the viewer of a shield) to y1."""
+    front = [bm.verts.new((x_, y0, z_)) for x_, z_ in outline]
+    back = [bm.verts.new((x_, y1, z_)) for x_, z_ in outline]
+    bm.faces.new(front)
+    bm.faces.new(back[::-1])
+    for k_ in range(len(outline)):
+        bm.faces.new((front[k_], back[k_], back[(k_ + 1) % len(outline)], front[(k_ + 1) % len(outline)]))
+
+
+def _shield(name, w, h, round_=False):
+    """a shield in the pack shield's frame as it is held (its face toward -y): a rim, a field in her first colour and a
+    charge in her second (a knight's heater with a bar across it, a paladin's round shield with a cross)."""
+    me = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    if round_:
+        ring = lambda r_: [(r_ * math.cos(2 * math.pi * k_ / 14), r_ * math.sin(2 * math.pi * k_ / 14)) for k_ in range(14)]  # noqa: E731
+        _prism(bm, ring(w), -0.05, 0.05)
+        _prism(bm, ring(w * 0.82), -0.08, -0.05)
+        _prism(bm, [(-w * 0.14, -w * 0.66), (w * 0.14, -w * 0.66), (w * 0.14, w * 0.66), (-w * 0.14, w * 0.66)], -0.1, -0.08)
+        _prism(bm, [(-w * 0.5, w * 0.06), (w * 0.5, w * 0.06), (w * 0.5, w * 0.34), (-w * 0.5, w * 0.34)], -0.1, -0.08)
+    else:
+        heater = lambda k_: [(-w / 2 * k_, h / 2 * k_), (w / 2 * k_, h / 2 * k_), (w / 2 * k_, -h * 0.08 * k_), (0.0, -h * 0.56 * k_), (-w / 2 * k_, -h * 0.08 * k_)]  # noqa: E731
+        _prism(bm, heater(1.0), -0.05, 0.05)
+        _prism(bm, heater(0.82), -0.08, -0.05)
+        _prism(bm, [(-w * 0.41, h * 0.06), (w * 0.41, h * 0.06), (w * 0.41, h * 0.26), (-w * 0.41, h * 0.26)], -0.1, -0.08)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me)
+    bm.free()
+    me.transform(Matrix.Rotation(math.radians(float(E("SHIELD_TURN", "90"))), 4, "Y"))    # as it is held the shield's up is the frame's x
+    me.materials.append(material("shield_rim", GOLD if round_ else STEEL_L, 1.0))
+    me.materials.append(material("shield_face", (0.7, 0.67, 0.58) if round_ else OXBLOOD, 0.0))
+    me.materials.append(material("shield_charge", GOLD if round_ else BONE, 0.0))
+    for p_ in me.polygons:
+        p_.material_index = 2 if p_.center.y < -0.081 else (1 if p_.center.y < -0.051 else 0)
+    return me
+
+
+MESHES = dict(EXTRA_MESHES, **{"halberd": _halberd, "heater": lambda: _shield("heater", 0.82, 1.0), "roundel": lambda: _shield("roundel", 0.46, 0.46, True), "hammer": _hammer, "shovel": _shovel, "scythe": _scythe, "crook": _crook, "spade": _spade, "mace": _mace, "tower": _tower, "crystalstaff": _crystalstaff, "censerstaff": _censerstaff})
 held = []                                        # (the pack's weapon on its own rig, our copy, hand bone, palm point, scale)
 for name, ob in weap.items():
     bone, scale = kit["weapons"][name][:2]
@@ -1668,6 +1763,7 @@ for name, ob in weap.items():
     held.append((ob, cp, bone, palm, tuple(k * S for k in scale)))
 
 
+CARRY = None                                      # a weapon carried a set way in this clip (kit `carry`): its turn in the world, not the pack animator's
 WROT = Matrix.Identity(4)                         # a turn about the world z axis, round the hand (a dropped scythe laid beside the body)
 WFIX = Matrix.Identity(4)                         # turns a weapon in its own frame (the scythe's baked hold turn, undone for a fall)
 
@@ -1676,7 +1772,7 @@ def place_weapons():
     """each weapon turns exactly as the pack's animator turned it, and sits in our hand."""
     vl.update()
     for ob, cp, bone, palm, scale in held:
-        m = ob.matrix_world.to_3x3().normalized().to_4x4() @ Matrix.Diagonal((*scale, 1)) @ WFIX
+        m = (CARRY if CARRY is not None else ob.matrix_world.to_3x3().normalized().to_4x4()) @ Matrix.Diagonal((*scale, 1)) @ WFIX
         m = WROT @ m
         m.translation = dst.matrix_world @ dst.pose.bones[bone].matrix @ palm
         cp.matrix_world = m
@@ -1790,6 +1886,12 @@ for spec in acts.split(","):
     pivot.rotation_euler = (0, 0, -math.radians(kit.get("yaw", {}).get(name, float(E("YAW", "-70")))))    # a clip seen from another side (a fall along the screen, not into it)
     WFIX = Matrix.Rotation(math.radians(float(E("UNBAKE_TURN", "0"))), 4, "Z") @ Matrix.Rotation(-math.radians(float(E("SC_DEG", "-90"))), 4, E("SC_AX", "X")) if kit.get("unbake") and name.startswith("Death") else Matrix.Identity(4)
     WROT = Matrix.Rotation(math.radians(float(E("DEATH_YAW", "-150"))), 4, "Z") if kit.get("unbake") and name.startswith("Death") else Matrix.Identity(4)
+    CARRY = None
+    for pre_, (dz_, dx_) in kit.get("carry", {}).items():    # the weapon's long axis and its blade's side, as world directions (x her left, y behind her, z up)
+        if name.startswith(pre_):
+            az_ = Vector(dz_).normalized()
+            ax_ = (Vector(dx_) - az_ * Vector(dx_).dot(az_)).normalized()
+            CARRY = Matrix((ax_, az_.cross(ax_), az_)).transposed().to_4x4()
     loop = name.startswith(("Walking", "Running", "Idle"))
     for i in range(n):
         t = f0 + (f1 - f0) * (i / n if loop else i / (n - 1))
@@ -1823,6 +1925,15 @@ for spec in acts.split(","):
                     pb_ = dst.pose.bones[bn_]
                     h_ = dst.matrix_world @ pb_.head
                     R_ = Matrix.Translation(h_) @ Matrix.Rotation(math.radians(deg_), 4, ax_) @ Matrix.Translation(-h_)
+                    pb_.matrix = dst.matrix_world.inverted() @ R_ @ dst.matrix_world @ pb_.matrix
+        for pre_, aims_ in kit.get("aim", {}).items():     # a limb held a set way in these clips: each bone turned about its joint to point along a world direction
+            if name.startswith(pre_):
+                for bn_, d_ in aims_:
+                    vl.update()
+                    pb_ = dst.pose.bones[bn_]
+                    h_ = dst.matrix_world @ pb_.head
+                    q_ = ((dst.matrix_world @ pb_.tail) - h_).rotation_difference(Vector(d_))
+                    R_ = Matrix.Translation(h_) @ q_.to_matrix().to_4x4() @ Matrix.Translation(-h_)
                     pb_.matrix = dst.matrix_world.inverted() @ R_ @ dst.matrix_world @ pb_.matrix
         for bn, k in dict(kit.get("bulk", {}), **({"spine_02": 1.2} if RACE == "dwarf" else {})).items():
             dst.pose.bones[bn].scale = tuple(k) if isinstance(k, (tuple, list)) else (k, k, k)

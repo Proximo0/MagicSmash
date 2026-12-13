@@ -270,7 +270,7 @@ fn weapon_reach(h: &Hero) -> i32 {
 /// The skill's radius for a ring or pulse drawn on the caster.
 fn pulse_px(act: &Act) -> i32 {
     match *act {
-        Act::Ring { px, .. } | Act::GroupEffect { px, .. } | Act::GroupHeal { px, .. } | Act::Curse { px, .. } => px,
+        Act::Ring { px, .. } | Act::GroupEffect { px, .. } | Act::GroupHeal { px, .. } | Act::Curse { px, .. } | Act::Pull { px, .. } => px,
         _ => 40,
     }
 }

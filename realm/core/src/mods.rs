@@ -176,7 +176,7 @@ pub fn mods_of(f: &Field, id: usize) -> Mods {
     m.pierce_add = cards.fool;
     m.targets_add = cards.fool;
     m.push_add = cards.push_px;
-    m.elite_pct = cards.elite_pct + pj.elite_pct;
+    m.elite_pct = cards.elite_pct + pc.elite_pct + pj.elite_pct;
     m.execute_pct = cards.execute_pct;
     m.execute_under = cards.execute_under;
     m.crit_chance = cards.crit;

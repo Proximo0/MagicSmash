@@ -505,7 +505,7 @@ impl RealmLink {
         GString::from(POTIONS.get(id.max(0) as usize).map_or("", |p| p.name))
     }
 
-    /// A class's name (0 NOVICE, 1 KNIGHT, 2 MAGE, 3 ARCHER, 4 PRIEST, 5 PALADIN).
+    /// A class's name (0 NOVICE, 1 KNIGHT, 2 MAGE, 3 ARCHER, 4 PRIEST, 5 PALADIN, 6 HALBERDIER).
     #[func]
     fn class_name(id: i32) -> GString {
         GString::from(CLASSES.get(id.max(0) as usize).map_or("", |c| c.name))
@@ -524,6 +524,7 @@ fn act_name(a: &Act) -> &'static str {
         Act::Dash { .. } => "dash",
         Act::Zone { .. } => "zone",
         Act::Curse { .. } => "curse",
+        Act::Pull { .. } => "pull",
     }
 }
 
