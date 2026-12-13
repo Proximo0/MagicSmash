@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HORDE & HEARTH ambience beds: one seamless loop for each field and the town. Python 3 + numpy (+ ffmpeg).
+"""HORDE & HEARTH ambience beds: one seamless loop for each field, the town and a glade. Python 3 + numpy (+ ffmpeg).
 
 REGENERATE
     python3 tools/sfx/ambience.py            # writes realm/client/audio/ambience/amb_<name>.ogg
@@ -194,7 +194,46 @@ def town(rng, n):
     return bed
 
 
-BEDS = {"road": road, "wood": wood, "marsh": marsh, "peaks": peaks, "tower": tower, "edge": edge, "town": town}
+def chirp(rng):
+    """A small bird: two to five quick notes that fall or rise."""
+    out = np.zeros(int(1.2 * SR))
+    f0 = rng.uniform(2600, 4200)
+    gap = rng.uniform(0.09, 0.16)
+    for k in range(rng.integers(2, 6)):
+        n = rng.uniform(0.05, 0.09)
+        f = sweep(f0 * rng.uniform(0.95, 1.08), f0 * rng.uniform(0.75, 1.2), n)
+        out += at(osc(f) * np.sin(np.pi * tt(n) / n) ** 2, k * gap, len(out))
+    return out
+
+
+def cuckoo(rng):
+    """A far bird's two soft notes, the second a third lower."""
+    out = np.zeros(int(1.2 * SR))
+    for k, f in enumerate((660.0, 550.0)):
+        n = 0.22
+        v = osc(f + np.zeros(int(n * SR))) * np.sin(np.pi * tt(n) / n) ** 2
+        out += at(biquad(v, "lp", 1200, 0.7), k * 0.34, len(out))
+    return out
+
+
+def plop(rng):
+    """A fish rises."""
+    n = 0.22
+    return osc(sweep(rng.uniform(500, 700), rng.uniform(180, 240), n, 0.5)) * env(int(n * SR), 0.002, 0.06)
+
+
+def glade(rng, n):
+    # A sheltered place: leaves in a light wind, water lapping at a bank, small birds near and far, a fish rising.
+    bed = shaped(rng, n, 400, 5000, -0.8) * wander(rng, n, 0.08, 0.75) * 0.22
+    bed += shaped(rng, n, 150, 900, -1.5) * lfo(n, 1 / 3.1, 0.0, 0.7) * wander(rng, n, 0.11, 0.5) * 0.12
+    lay(bed, rng, n, 1.6, chirp, 0.07, 0.3, 1.0)
+    lay(bed, rng, n, 11.0, cuckoo, 0.05, 0.5, 0.9)
+    lay(bed, rng, n, 6.0, plop, 0.08, 0.4, 1.0)
+    lay(bed, rng, n, 7.0, croak, 0.05, 0.3, 0.7)
+    return bed
+
+
+BEDS = {"road": road, "wood": wood, "marsh": marsh, "peaks": peaks, "tower": tower, "edge": edge, "town": town, "glade": glade}
 
 
 def render(name, seed=SEED):

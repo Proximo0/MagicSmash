@@ -257,7 +257,7 @@ mod tests {
 
         /// A flush of her ticket that says nothing yet.
         fn flush(&self, seq: u32) -> Flush {
-            Flush { hero: self.hero as u64, ticket: T1, seq, coin: 0, lost_coin: 0, xp: 0, potions: [0; 6], waystone: None, fell: 0, banked: false, left: None, mark: None, plunders: Vec::new(), plunder_coin: Vec::new(), grave: GraveNews::default() }
+            Flush { hero: self.hero as u64, ticket: T1, seq, coin: 0, lost_coin: 0, xp: 0, potions: [0; realm_core::tables::POTION_IDS], waystone: None, fell: 0, banked: false, left: None, mark: None, plunders: Vec::new(), plunder_coin: Vec::new(), grave: GraveNews::default() }
         }
 
         /// The flush of a fall that left `stone` standing.

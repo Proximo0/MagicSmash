@@ -5,6 +5,7 @@
 use crate::tables::*;
 use crate::util::{at_angle, rng_next};
 use crate::{CELL_SHIFT, CELLS, CELLS_W, FIELD, SUB, terrain_gen};
+pub use crate::glade::Glade;
 pub use crate::quiet::*;
 
 pub(crate) const W: i32 = CELLS_W as i32;
@@ -25,8 +26,11 @@ pub struct Terrain {
     pub waystones: [(i32, i32); 7],
     pub altars: [(i32, i32); 6],
     pub heart: (i32, i32),
-    /// QUIET zones (rules 6, quiet zones): the entrance's first, then the intermissions, then the waystones' wards.
+    /// QUIET zones (rules 6, quiet zones): the entrance's first, then the intermissions, then the waystones' wards,
+    /// then the glades' ground.
     pub quiet: Vec<QuietZone>,
+    /// Glades (rules 6, peaceful places): sheltered ground round a pond; each is one of the quiet zones too.
+    pub glades: Vec<Glade>,
     /// Cursed chests (rules 6, things to find): centres in sub units, placed on the finished map (not in `hash`).
     pub chests: Vec<(i32, i32)>,
     /// Camps (rules 6, things to find): centres in sub units, placed after the chests (not in `hash`).
@@ -291,6 +295,26 @@ impl Gen {
     }
 }
 
+/// Joins every cell of `must` to its first (the gate): narrow gaps are filled, then each cut-off site is carved a
+/// straight corridor to the nearest reached one, for `REPAIR_ROUNDS` rounds or until nothing is cut off.
+fn repair(g: &mut Gen, must: &[(i32, i32)]) {
+    let gate_c = must[0];
+    for round in 0..REPAIR_ROUNDS {
+        fill_narrow(&mut g.map);
+        let reach = flood(&g.map, gate_c);
+        let cut: Vec<(i32, i32)> = must.iter().copied().filter(|&(x, y)| !reach[idx(x, y)]).collect();
+        if cut.is_empty() && narrow_count(&g.map) == 0 {
+            break;
+        }
+        for &c in &cut {
+            let to =
+                must.iter().copied().filter(|&(x, y)| reach[idx(x, y)]).min_by_key(|&(x, y)| ((x - c.0).pow(2) + (y - c.1).pow(2), x, y)).unwrap_or(gate_c);
+            g.disc(c.0, c.1, SITE_CLEAR, 0, WALL);
+            g.line(c, to, REPAIR_R + round as i32 / 2, 0, WALL);
+        }
+    }
+}
+
 /// Builds and repairs the map of `field` from `seed`.
 pub fn build(field: u8, seed: u64) -> Terrain {
     let row = &FIELDS[field as usize];
@@ -314,7 +338,7 @@ pub fn build(field: u8, seed: u64) -> Terrain {
     }
     // The quiet zones (rules 6, quiet zones), from the field's own stream after its generator: placed, then cleared with a ring
     // round each so monsters walk round them, and joined to the gate like the sites.
-    let quiet = place_quiet(&mut g, gate, &waystones, &cells);
+    let mut quiet = place_quiet(&mut g, gate, &waystones, &cells);
     for z in &quiet {
         let (x, y) = cell_xy((z.x, z.y));
         g.disc(x, y, z.r + QUIET_RING, 0, WALL);
@@ -323,28 +347,32 @@ pub fn build(field: u8, seed: u64) -> Terrain {
     let mut must: Vec<(i32, i32)> = cells.clone();
     must.extend(quiet.iter().map(|z| cell_xy((z.x, z.y))));
     let gate_c = must[0];
-    for round in 0..REPAIR_ROUNDS {
-        fill_narrow(&mut g.map);
-        let reach = flood(&g.map, gate_c);
-        let cut: Vec<(i32, i32)> = must.iter().copied().filter(|&(x, y)| !reach[idx(x, y)]).collect();
-        if cut.is_empty() && narrow_count(&g.map) == 0 {
-            break;
+    repair(&mut g, &must);
+    // The glades (rules 6, peaceful places), from a stream of their own: quiet zones like the others, with a pond.
+    // They are laid on the joined map, where a hero can walk already when there is room, and joined in a round of
+    // their own: as sites of the first round they drew its corridors to themselves and cut whole valleys off.
+    let glades = crate::glade::place_glades(&g, &flood(&g.map, gate_c), field, seed, gate, &cells, &quiet);
+    if !glades.is_empty() {
+        for gl in &glades {
+            let (x, y) = cell_xy((gl.x, gl.y));
+            g.disc(x, y, gl.r + QUIET_RING, 0, WALL);
+            must.push((x, y));
         }
-        // Carve each cut-off site a straight corridor to the nearest reached site.
-        for &c in &cut {
-            let to =
-                must.iter().copied().filter(|&(x, y)| reach[idx(x, y)]).min_by_key(|&(x, y)| ((x - c.0).pow(2) + (y - c.1).pow(2), x, y)).unwrap_or(gate_c);
-            g.disc(c.0, c.1, SITE_CLEAR, 0, WALL);
-            g.line(c, to, REPAIR_R + round as i32 / 2, 0, WALL);
-        }
+        quiet.extend(glades.iter().map(|gl| gl.zone()));
+        repair(&mut g, &must);
     }
     fill_narrow(&mut g.map);
-    // Ground nobody can reach from the gate becomes wall, so nothing is born or stranded there.
+    // Ground nobody can reach from the gate becomes wall, so nothing is born or stranded there. Deep water stays
+    // water (it is a wall already): the client draws it apart from rock.
     let reach = flood(&g.map, gate_c);
     for c in 0..CELLS {
         if !reach[c] {
-            g.map[c] = WALL;
+            g.map[c] = if g.map[c] & WATER == WATER { WATER } else { WALL };
         }
+    }
+    // The glades' ponds, dug on the finished ground: inside a glade's cleared ring a pond cuts nothing off.
+    for gl in &glades {
+        crate::glade::dig_pond(&mut g, gl);
     }
     // The quiet bit on the open cells of each zone's disc.
     for z in &quiet {
@@ -358,9 +386,13 @@ pub fn build(field: u8, seed: u64) -> Terrain {
             }
         }
     }
+    for gl in &glades {
+        crate::glade::tame_glade(&mut g.map, gl);
+    }
+    crate::vale::lay_vale(&mut g.map, field, gate);
     let hash = map_hash(&g.map);
     let edges = edges_of(&g.map);
-    let mut t = Terrain { field, map: g.map, gate, waystones, altars, heart, quiet, chests: Vec::new(), camps: Vec::new(), nodes: Vec::new(), hash, edges };
+    let mut t = Terrain { field, map: g.map, gate, waystones, altars, heart, quiet, glades, chests: Vec::new(), camps: Vec::new(), nodes: Vec::new(), hash, edges };
     t.chests = crate::chest::place_chests(&t, seed);
     t.camps = crate::camp::place_camps(&t, seed);
     t.nodes = crate::gather::place_nodes(&t, seed);
@@ -391,7 +423,7 @@ pub fn build_vault(field: u8, seed: u64) -> Terrain {
     let hash = map_hash(&g.map);
     let heart = (FIELD / 2, FIELD / 2);
     let edges = edges_of(&g.map);
-    Terrain { field, map: g.map, gate: (0, 0), waystones: [(0, 0); 7], altars: [(0, 0); 6], heart, quiet: Vec::new(), chests: Vec::new(), camps: Vec::new(), nodes: Vec::new(), hash, edges }
+    Terrain { field, map: g.map, gate: (0, 0), waystones: [(0, 0); 7], altars: [(0, 0); 6], heart, quiet: Vec::new(), glades: Vec::new(), chests: Vec::new(), camps: Vec::new(), nodes: Vec::new(), hash, edges }
 }
 
 /// The town's training yard (job R3): an open square of `YARD_PX` walled round, no sites (no gate, no waystones,
@@ -409,7 +441,7 @@ pub fn build_yard(seed: u64) -> Terrain {
     let hash = map_hash(&map);
     let heart = (FIELD / 2, FIELD / 2);
     let edges = edges_of(&map);
-    Terrain { field: 0, map, gate: (0, 0), waystones: [(0, 0); 7], altars: [(0, 0); 6], heart, quiet: Vec::new(), chests: Vec::new(), camps: Vec::new(), nodes: Vec::new(), hash, edges }
+    Terrain { field: 0, map, gate: (0, 0), waystones: [(0, 0); 7], altars: [(0, 0); 6], heart, quiet: Vec::new(), glades: Vec::new(), chests: Vec::new(), camps: Vec::new(), nodes: Vec::new(), hash, edges }
 }
 
 /// Pillars in a vault, their radius, the cells they keep from the walls and from the centre.

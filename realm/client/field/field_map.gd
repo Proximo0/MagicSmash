@@ -20,8 +20,8 @@ const ALTAR_COL: Color = Color(0.9, 0.55, 0.25)
 const SHRINE_COL: Color = Color(0.95, 0.85, 0.5)
 const RITE_COL: Color = Color(0.95, 0.15, 0.2)
 const CAMP_COL: Color = Color(1.0, 0.55, 0.18)
-## Ready gathering nodes: ember vein, seam, nightshade.
-const NODE_COLS: Array[Color] = [Color(1.0, 0.42, 0.12), Color(0.78, 0.7, 0.55), Color(0.62, 0.32, 0.85)]
+## Ready gathering nodes: ember vein, seam, nightshade, fishing spot, cairn.
+const NODE_COLS: Array[Color] = [Color(1.0, 0.42, 0.12), Color(0.78, 0.7, 0.55), Color(0.62, 0.32, 0.85), Color(0.55, 0.85, 0.95), Color(0.8, 0.78, 0.9)]
 const CHEST_COLS: Array[Color] = [Color(0.75, 0.3, 0.95), Color(0.95, 0.2, 0.25), Color(0.45, 0.42, 0.48)]
 const HERO_COL: Color = Color(1.0, 0.92, 0.35)
 const RARE_COL: Color = Color(1.0, 0.45, 0.15)
@@ -222,7 +222,7 @@ func _draw_view() -> void:
 	for k in range(0, nodes.size() - 5, 6):
 		if int(nodes[k + 3]) == 0:
 			var np: Vector2 = at(Vector2(nodes[k], nodes[k + 1])).round()
-			v.draw_rect(Rect2(np - Vector2(1, 1), Vector2(3, 3)), NODE_COLS[clampi(int(nodes[k + 2]), 0, 2)])
+			v.draw_rect(Rect2(np - Vector2(1, 1), Vector2(3, 3)), NODE_COLS[clampi(int(nodes[k + 2]), 0, NODE_COLS.size() - 1)])
 	var rite: PackedFloat32Array = world.get("rite", PackedFloat32Array())
 	if rite.size() >= 6:
 		var tp: Vector2 = at(Vector2(rite[0], rite[1]))

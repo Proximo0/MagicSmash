@@ -21,7 +21,7 @@ pub mod limits {
 	/// Mail is where a haul overflows when the bag is full, so it has no slot limit.
 	pub const MAIL_SLOTS: u32 = u32::MAX;
 	pub const HOUSE_SLOTS: u32 = 200;
-	/// A house's strongbox (schema 11): 48 things kept apart from the furniture, safe from a fall like the bank.
+	/// A house's strongbox (schema 12): 48 things kept apart from the furniture, safe from a fall like the bank.
 	pub const CHEST_SLOTS: u32 = 48;
 	pub const GUILD_SLOTS: u32 = 100;
 	pub const GUILD_TABS: u32 = 8;
@@ -83,7 +83,7 @@ pub enum PlaceKind {
 	Guild = 8,
 	/// owner = hero: what she carried when she fell, at her gravestone (`Cmd::Grave`; hers alone, for a set time)
 	Grave = 9,
-	/// owner = account: her house's strongbox, slot 0..48 (schema 11). Any item; safe from a fall like the bank.
+	/// owner = account: her house's strongbox, slot 0..48 (schema 12). Any item; safe from a fall like the bank.
 	Chest = 10,
 }
 
@@ -389,6 +389,9 @@ pub struct Progress {
 	/// The bounty board: the day (days since 1970, UTC) and how far each of that day's three bounties has gone.
 	/// Set only by outings (`OutingDelta::bounty`).
 	pub bounty: [u32; 4],
+	/// Life skill XP in FISHING, RUNECRAFT, COOKING and SMITHING (rules 6, life skills). Raised only by `Cmd::Craft`;
+	/// `HeroSave` leaves it as it is.
+	pub life: [u64; 4],
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -513,6 +516,12 @@ pub enum Cmd {
 	/// A hero takes a job (the server only, after its checks): `price` coin is debited from her bag and destroyed
 	/// (a DEBIT row, reason "job") and her job set, in one transaction. `price` 0 debits nothing.
 	TakeJob { hero: HeroId, job: u8, price: u64 },
+	/// A hero makes something with a life skill (rules 6, life skills; the server only, after its checks): `takes`
+	/// leave her bag and are destroyed (DEBIT rows), `gives` are new value credited to her bag (her mail when a kind
+	/// that takes a slot finds the bag full), `item` is minted into her bag (her mail when full), and `life` XP is
+	/// added to FISHING, RUNECRAFT, COOKING and SMITHING; one transaction, a CRAFT row. Something must change. The
+	/// reply holds the minted item.
+	Craft { hero: HeroId, takes: Vec<(StackKind, u64)>, gives: Vec<(StackKind, u64)>, item: Option<ItemSpec>, life: [u64; 4], reason: String },
 	/// Moves things from a hero's bag into escrow as a parcel (the server only; the gateway checks consent). A
 	/// listing is one item or one stack for `price` coin; a letter is up to eight entries for the hero `to`, with
 	/// `price` the cash on delivery (0 for a gift). `fee` coin is taken from the sender's bag and destroyed.
@@ -604,6 +613,7 @@ impl Cmd {
 			Cmd::BuyEntitlement { .. } => "buy_entitlement",
 			Cmd::HeroFeat { .. } => "hero_feat",
 			Cmd::TakeJob { .. } => "take_job",
+			Cmd::Craft { .. } => "craft",
 			Cmd::ParcelPut { .. } => "parcel_put",
 			Cmd::ParcelTake { .. } => "parcel_take",
 			Cmd::ParcelReturn { .. } => "parcel_return",

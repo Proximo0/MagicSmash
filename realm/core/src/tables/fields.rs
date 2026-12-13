@@ -278,23 +278,29 @@ pub const CAMP_WOKE: u8 = 1;
 pub const CAMP_BROKEN: u8 = 2;
 
 // ---- gathering (rules 6, gathering)
-/// Nodes a field: four ember veins (embers, for the smith), four seams of the field's own material (for the home's
-/// crafts) and four patches of nightshade (potions), spread over the rings.
-pub const NODES: usize = 12;
+/// Nodes a field. `NODE_RING` of them are spread over the rings: four ember veins (embers, for the smith, and the
+/// field's ore), four seams of the field's own material (for the home's crafts), four patches of nightshade
+/// (potions) and three cairns of the dead (essence, `tables::life`). After them come the fishing spots: two on
+/// the shores of every glade's pond. `NODES` is the most a field holds.
+pub const NODES: usize = NODE_RING + 2 * super::life::GLADES;
+pub const NODE_RING: usize = 15;
 pub const NODE_VEIN: u8 = 0;
 pub const NODE_SEAM: u8 = 1;
 pub const NODE_HERB: u8 = 2;
-pub const NODE_KINDS: [u8; NODES] = [0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2];
-pub const NODE_RINGS: [u8; NODES] =
-    [RING_EDGE, RING_EDGE, RING_EDGE, RING_EDGE, RING_MIDDLE, RING_MIDDLE, RING_MIDDLE, RING_MIDDLE, RING_HEART, RING_HEART, RING_MIDDLE, RING_EDGE];
+pub const NODE_KINDS: [u8; NODE_RING] = [0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 4, 4, 4];
+pub const NODE_RINGS: [u8; NODE_RING] = [
+    RING_EDGE, RING_EDGE, RING_EDGE, RING_EDGE, RING_MIDDLE, RING_MIDDLE, RING_MIDDLE, RING_MIDDLE, RING_HEART, RING_HEART, RING_MIDDLE, RING_EDGE,
+    RING_EDGE, RING_MIDDLE, RING_HEART,
+];
 /// A node lies this far (px) from every site, quiet zone, chest, camp and other node, on open ground.
 pub const NODE_APART_PX: i32 = 450;
 pub const NODE_TRIES: u32 = 300;
 /// A hero works a node from this near (px), holding interact.
 pub const GATHER_PX: i32 = 40;
-/// Ticks of work a node of each kind asks, and ticks it takes to grow back once gathered.
-pub const NODE_WORK: [u32; 3] = [super::secs(3), super::secs(3), super::secs(2)];
-pub const NODE_REGROW: [u32; 3] = [super::secs(150), super::secs(180), super::secs(120)];
+/// Ticks of work a node of each kind asks, and ticks it takes to grow back once gathered (vein, seam, nightshade,
+/// fishing spot, cairn): the fish are back in a moment, so a hero may fish on and on.
+pub const NODE_WORK: [u32; 5] = [super::secs(3), super::secs(3), super::secs(2), super::secs(4), super::secs(4)];
+pub const NODE_REGROW: [u32; 5] = [super::secs(150), super::secs(180), super::secs(120), super::secs(8), super::secs(150)];
 /// Each gathering skill level past 1 works a node this much faster (%): level 99 in about half the time.
 pub const GATHER_SPEED_PCT: u32 = 1;
 
@@ -305,7 +311,7 @@ pub const fn node_work(kind: u8, level: u8) -> u32 {
 /// The same for a hero whose gems add `speed_pct` of GATHER SPEED: her skill's percent and the gems' add up.
 pub const fn node_work_at(kind: u8, level: u8, speed_pct: u32) -> u32 {
     let l = if level == 0 { 0 } else { level as u32 - 1 };
-    let t = NODE_WORK[kind as usize % 3] * 100 / (100 + GATHER_SPEED_PCT * l + speed_pct);
+    let t = NODE_WORK[kind as usize % NODE_WORK.len()] * 100 / (100 + GATHER_SPEED_PCT * l + speed_pct);
     if t == 0 { 1 } else { t }
 }
 /// `Node::state`.
@@ -318,8 +324,9 @@ pub const GATHER_DROPPED: u8 = 1;
 pub const GATHER_DONE: u8 = 2;
 pub const GATHER_GROWN: u8 = 3;
 /// Gathering skills (saved on the hero by the gateway): MINING works ember veins, HARVESTING seams, HERBLORE
-/// nightshade (the node's kind is the skill). Levels 1 to `GATHER_LEVEL_MAX`; a gather pays
-/// `GATHER_XP_BASE` + the node's ground level of XP in its skill.
+/// nightshade (the node's kind is the skill; FISHING and RUNECRAFT, kinds 3 and 4, are in `tables::life`). Levels 1
+/// to `GATHER_LEVEL_MAX`; a gather pays `GATHER_XP_BASE` + the node's ground level of XP in its skill (a fish its
+/// own XP).
 pub const GATHER_SKILLS: [&str; 3] = ["MINING", "HARVESTING", "HERBLORE"];
 pub const GATHER_LEVEL_MAX: u8 = 99;
 pub const GATHER_XP_BASE: u64 = 20;

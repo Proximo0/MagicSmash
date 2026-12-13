@@ -129,6 +129,8 @@ const HORIZON_TICKS: i64 = 40;
 const GOAL_W: i64 = 90;
 /// The pull of a patrol against fleeing: a hundredth of a monster's push at 1 px, like a slow orbit.
 const PATROL_W: i64 = 8;
+/// In a crowd, the weight of each 32 px of open ground ahead (to 192 px) in the choice of a way.
+const OPEN_W: i64 = 12;
 
 impl Bot {
     pub fn new(id: u16, seed: u64, plan: Plan) -> Bot {
@@ -560,6 +562,8 @@ impl Bot {
                 }
                 let s = (ox as i64 * vx + oy as i64 * vy) * len / 256 - risk * RISK_W * flee_w / 3 / 10;
                 let s = s + if k as u16 == self.input & 15 { vmag / 5 } else { 0 };
+                // In a crowd, open ground: a way with room to run beats one that ends at a wall.
+                let s = if n150 >= 3 && !vault { s + OPEN_W * (2..=6).take_while(|&q| !ahead(q * 32)).count() as i64 } else { s };
                 if s > best.0 {
                     best = (s, k as u16);
                 }

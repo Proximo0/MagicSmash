@@ -631,6 +631,56 @@ fn gathering_keeps_its_xp_on_the_hero_and_tells_her_a_new_level() {
 }
 
 #[test]
+fn a_fishing_spot_and_a_cairn_pay_their_own_skills_and_a_hero_in_a_field_makes_nothing() {
+    // Rules 6, life skills: a fishing spot's R_GATHER (seals 3) pays the pond's fish and each fish's XP in FISHING, a
+    // cairn's (seals 4) essence and the node's XP in RUNECRAFT; both are the store's `life`. A vein gives ore too.
+    use realm_core::tables::{gather_level, FISH, GATHER_XP_BASE, MAT_ESSENCE, MAT_FISH, MAT_ORE, NODE_CAIRN, NODE_FISH, R_GATHER};
+    use realm_gateway::life::wire::{LReq, LResp};
+    let r = realm("life-nodes", quick(CopyRules::default()), 1);
+    let mut c = login(&r, "angler");
+    let h = hero(&mut c, "Angler", 3);
+    let ticket = match c.call(Req::World(WReq::BotTicket { hero: h, field: 0, ticks: 1_000_000 })).unwrap() {
+        Resp::Ticket { ticket, .. } => ticket,
+        r => panic!("{r:?}"),
+    };
+    assert!(wait_until(STALL_SECS, || r.gw.world_members().iter().any(|m| m.4.contains(&(h as u64)))), "she never entered the field");
+    let cr = Credited { hero: h as u64, ticket, slot: 0, luck: 0 };
+    let reward = |i: u32, seals: u8, level: u8| r.gw.on_reward(RewardBatch { host: 1, field_seed: 5, tick: 900 + i, index: i, kind: R_GATHER, source: 0, level, seals, boss: 0, vault: 0, heroes: vec![(cr, 1)] });
+    for i in 0..8u32 {
+        reward(i, NODE_FISH, 3);
+    }
+    // THE FOOL'S ROAD's ponds: DITCH CARP for a beginner (PILGRIM TROUT asks FISHING 10).
+    let bag = Owner::bag(h);
+    let carp = r.store.stack(bag, StackKind::material(MAT_FISH + 2)).unwrap();
+    assert!((8..=16).contains(&carp), "{carp} carp from 8 casts");
+    assert_eq!(r.store.stack(bag, StackKind::material(MAT_FISH + 3)).unwrap(), 0);
+    let p = r.store.hero(h).unwrap().unwrap().progress;
+    assert_eq!((p.life, p.gather), ([carp * FISH[2].xp as u64, 0, 0, 0], [0, 0, 0]), "each fish pays its XP in FISHING");
+    let told = c.wait_push(Duration::from_secs(5), |p| match p {
+        Resp::WorldPush(WResp::Skill { skill: 3, level }) => Some(*level),
+        _ => None,
+    });
+    let told = told.unwrap();
+    assert!(told.is_some_and(|l| l >= 2 && l <= gather_level(p.life[0])), "a FISHING level is told: {told:?}");
+    for i in 0..3u32 {
+        reward(20 + i, NODE_CAIRN, 7);
+    }
+    assert!(r.store.stack(bag, StackKind::material(MAT_ESSENCE)).unwrap() >= 6, "essence from three cairns");
+    assert_eq!(r.store.hero(h).unwrap().unwrap().progress.life[1], 3 * (GATHER_XP_BASE + 7), "RUNECRAFT XP");
+    // A vein: embers as ever, and the field's ore (DULL COPPER asks MINING 1).
+    reward(40, 0, 5);
+    assert!(r.store.stack(bag, StackKind::material(MAT_ORE)).unwrap() >= 1, "ore from the vein");
+    assert!(r.store.stack(bag, StackKind::material(0)).unwrap() > 0, "and its embers");
+    // Out in a field she makes nothing; her skills can still be read.
+    match c.call(Req::Life(LReq::Cook { hero: h, fish: 2, count: 1 })).unwrap() {
+        Resp::Err { code, .. } => assert_eq!(code, code::INVALID),
+        r => panic!("{r:?}"),
+    }
+    assert!(matches!(c.call(Req::Life(LReq::Skills { hero: h })).unwrap(), Resp::Life(LResp::Skills { xp, .. }) if xp[3] == p.life[0] && xp[0] > 0));
+    assert_eq!(r.store.stack(bag, StackKind::material(MAT_FISH + 2)).unwrap(), carp, "the refused cook took nothing");
+}
+
+#[test]
 fn a_bounty_counts_the_rewards_that_fit_it_and_pays_once_when_done() {
     // The bounty board (world.md, bounties): today's first job, done by rewards of its kind, pays coin and XP once.
     use realm_gateway::world::bounty::{ANY, JOBS, day_of, jobs_of, pay_of};

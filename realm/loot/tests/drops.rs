@@ -596,6 +596,8 @@ fn gather_yield_and_gather_luck_do_what_the_sheet_says() {
 			for x in &d {
 				match &x.what {
 					What::Stack(k, c) if k.gem_parts().is_some() => rare += c,
+					// the field's ore (rules 6, life skills) is counted on its own below
+					What::Stack(k, _) if *k == StackKind::material(realm_core::tables::MAT_ORE + 2) => {}
 					What::Stack(k, c) if *k == StackKind::potion(HERB_POTION) => rare += c - 1,
 					What::Stack(_, c) => pieces += c,
 					What::Item(_) => panic!("a node gave an item"),
@@ -608,6 +610,15 @@ fn gather_yield_and_gather_luck_do_what_the_sheet_says() {
 		let (plain, with) = (run(node, 0, 0).0, run(node, 50, 0).0);
 		assert!(with * 100 >= plain * 145 && with * 100 <= plain * 150, "node {node}: {plain} then {with} with 50% yield");
 	}
+	// the ore a vein gives a miner at its gate grows with GATHER YIELD too
+	let ore = |yield_pct: u16| -> u64 {
+		(0..n).map(|i| roll(SECRET, &key(i), &Credit::plain(), &Source::Gather { field: 2, level: 24, node: 0, skill: 30, yield_pct, luck_pct: 0 }, &mut RollGate::new()))
+			.flat_map(|d| d.into_iter())
+			.map(|x| match x.what { What::Stack(k, c) if k == StackKind::material(realm_core::tables::MAT_ORE + 2) => c, _ => 0 })
+			.sum()
+	};
+	let (ore0, ore50) = (ore(0), ore(50));
+	assert!(ore0 > 0 && ore50 * 100 >= ore0 * 140 && ore50 * 100 <= ore0 * 150, "ore: {ore0} then {ore50} with 50% yield");
 	// a vein's gem: 1 in 25, and half again as often with 50% GATHER LUCK
 	near("vein gem", run(0, 0, 0).1, n, 1.0 / GEM_VEIN_ONE_IN as f64);
 	near("vein gem with luck", run(0, 0, 50).1, n, 1.5 / GEM_VEIN_ONE_IN as f64);

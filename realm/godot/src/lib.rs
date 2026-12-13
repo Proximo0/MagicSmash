@@ -10,7 +10,7 @@
 use godot::prelude::*;
 use realm_core::tables::{
     attribute_now, bonus_now, capped, class_note, gather_note, gem_effect, gem_lines, gem_name, job_note, skill_note, skill_rank, stat_amount, weapon_note, Act, GemStat, ATTRIBUTES, BONUSES,
-    BOSSES, B_COOLDOWN, B_GATHER_SPEED, DARK, GEM_ITEM_LEVEL, GEM_KINDS, GEM_TIERS, JOBS, KINDS, MIRE, NBONUS, POTIONS, QUIET, ROAD, SKILLS, WALL,
+    BOSSES, B_COOLDOWN, B_GATHER_SPEED, DARK, GEM_ITEM_LEVEL, GEM_KINDS, GEM_TIERS, JOBS, KINDS, MIRE, NBONUS, QUIET, ROAD, SKILLS, TAME, WALL,
 };
 use realm_core::{input, CLASSES, FIELD_PX, SUB};
 use realm_server::client::LockstepClient;
@@ -20,6 +20,7 @@ use std::net::{ToSocketAddrs, UdpSocket};
 
 mod draw;
 mod frame;
+mod life;
 mod worker;
 
 use frame::{Frame, HeroView};
@@ -288,7 +289,9 @@ impl RealmLink {
     }
 
     /// The field's own state: `field`, `tick`, `tide` (a tide is running), `sites` (px pairs: the gate, the
-    /// heart, seven waystones, six altars), `quiet` (4 floats a quiet zone: x, y, radius px, shrine or -1), `chests`
+    /// heart, seven waystones, six altars), `quiet` (4 floats a quiet zone: x, y, radius px, shrine or -1), `glades`
+    /// (9 floats a glade: x, y, radius px, its pond: x, y, radius px, the pond's bay: x, y, radius px), `vale` (the
+    /// first field's: its gate x, y and radius px, then 3 floats a teaching stone: x, y px, lesson), `chests`
     /// (4 floats a cursed chest: x, y px, state 0 shut 1 waking 2 spent, seconds left), `rite` (x, y px, state 1
     /// posted 2 running, seconds left, kills, goal; empty while none is posted), `camps` (8 floats a camp: x, y px,
     /// state 0 waiting 1 asleep 2 awake, the captain's x, y px, health, max health and level), `nodes` (6 floats a
@@ -308,6 +311,8 @@ impl RealmLink {
         d.set("tide", w.tide);
         d.set("sites", &(PackedFloat32Array::from(w.sites.as_slice())).to_variant());
         d.set("quiet", &(PackedFloat32Array::from(w.quiet.as_slice())).to_variant());
+        d.set("glades", &(PackedFloat32Array::from(w.glades.as_slice())).to_variant());
+        d.set("vale", &(PackedFloat32Array::from(w.vale.as_slice())).to_variant());
         d.set("terrain_hash", w.terrain_hash as i64);
         d.set("rares", &(PackedFloat32Array::from(w.rares.as_slice())).to_variant());
         let names: Vec<GString> = w.rare_names.iter().map(GString::from).collect();
@@ -350,7 +355,8 @@ impl RealmLink {
     }
 
     /// The field's terrain for the ground shader, 512 x 512 cells row by row: `[rgba, rg]`, `rgba` 4 bytes a cell
-    /// (rock, deep water, mire, 255) and `rg` 2 (road, the dark), each 0 or 255; both empty before a field. Read
+    /// (rock, deep water, mire, and 255 less the sheltered ground of a glade: 0 there) and `rg` 2 (road, the dark),
+    /// each 0 or 255; both empty before a field. Read
     /// them again when `world().terrain_hash` changes.
     #[func]
     fn terrain_textures(&self) -> VarArray {
@@ -360,7 +366,7 @@ impl RealmLink {
         let on = |b: bool| if b { 255u8 } else { 0 };
         for &c in cells.iter() {
             let (wall, mire) = (c & WALL != 0, c & MIRE != 0);
-            rgba.extend_from_slice(&[on(wall && !mire), on(wall && mire), on(mire && !wall), 255]);
+            rgba.extend_from_slice(&[on(wall && !mire), on(wall && mire), on(mire && !wall), on(c & TAME == 0)]);
             rg.extend_from_slice(&[on(c & ROAD != 0), on(c & DARK != 0)]);
         }
         let mut out = VarArray::new();
@@ -379,6 +385,8 @@ impl RealmLink {
                 [22, 40, 62]
             } else if c & WALL != 0 {
                 [26, 24, 30]
+            } else if c & TAME != 0 {
+                [74, 118, 80]
             } else if c & QUIET != 0 {
                 [120, 140, 118]
             } else if c & MIRE != 0 {
@@ -497,9 +505,33 @@ impl RealmLink {
         d
     }
 
+    /// A belt good's name: a potion (0 to 5), a cooked fish or a bound rune (`tables::life::potion_row`).
     #[func]
     fn potion_name(id: i32) -> GString {
-        GString::from(POTIONS.get(id.max(0) as usize).map_or("", |p| p.name))
+        GString::from(u8::try_from(id).ok().and_then(realm_core::tables::potion_row).map_or("", |p| p.name))
+    }
+
+    /// A belt good's `name`, `note` (what it does), `carried` and `rest_s`; empty for no such id.
+    #[func]
+    fn potion_info(id: i32) -> VarDictionary {
+        life::potion_info(id)
+    }
+
+    /// The life skills' tables (`life::life_tables`): fish, metals, the forge, bound runes and their numbers.
+    #[func]
+    fn life_tables() -> VarDictionary {
+        life::life_tables()
+    }
+
+    /// XP a life skill needs to reach `level`, and the level `xp` is worth (1 to 99): the core's own curve.
+    #[func]
+    fn life_xp_to_reach(level: i32) -> i64 {
+        realm_core::tables::gather_xp_to_reach(level.clamp(1, 99) as u8) as i64
+    }
+
+    #[func]
+    fn life_level(xp: i64) -> i32 {
+        i32::from(realm_core::tables::gather_level(xp.max(0) as u64))
     }
 
     /// A class's name (0 NOVICE, 1 KNIGHT, 2 MAGE, 3 ARCHER, 4 PRIEST, 5 PALADIN).
@@ -728,6 +760,7 @@ fn hero_dict(h: &HeroView) -> VarDictionary {
     let belt: Vec<i32> = h.belt.iter().flatten().copied().collect();
     d.set("skills", &(PackedInt32Array::from(skills.as_slice())).to_variant());
     d.set("belt", &(PackedInt32Array::from(belt.as_slice())).to_variant());
+    d.set("gather", &(PackedInt32Array::from(&h.gather[..])).to_variant());
     d
 }
 

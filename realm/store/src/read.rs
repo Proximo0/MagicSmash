@@ -8,7 +8,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 pub const HERO_COLS: &str = "id, account, name, race, class, look, job, class_level, class_xp, stats, unspent, \
-	belt, waystones, self_found, created, deleted_at, picks, gather, bounty";
+	belt, waystones, self_found, created, deleted_at, picks, gather, bounty, life";
 
 pub fn hero_from_row(r: &rusqlite::Row) -> rusqlite::Result<Hero> {
 	let stats: Vec<u16> = split_nums(&r.get::<_, String>(9)?);
@@ -25,7 +25,11 @@ pub fn hero_from_row(r: &rusqlite::Row) -> rusqlite::Result<Hero> {
 		picks: r.get(16)?,
 		gather: [0; 3],
 		bounty: [0; 4],
+		life: [0; 4],
 	};
+	for (i, x) in split_nums::<u64>(&r.get::<_, String>(19)?).iter().take(4).enumerate() {
+		p.life[i] = *x;
+	}
 	for (i, g) in split_nums::<u64>(&r.get::<_, String>(17)?).iter().take(3).enumerate() {
 		p.gather[i] = *g;
 	}

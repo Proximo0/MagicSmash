@@ -61,7 +61,7 @@ a crowd; 40 in the yard keeps the dummy readable; 16 in a house (owner included)
   10 BRAZIER, 11 IRON BED | 12 SIGIL RUG, 13 ALTAR, 14 SCRYING BOWL, 15 RUNE LAMP | 16 WINDOW, 17 MIRROR, 18 LANTERN, 19 SAINT'S SCREEN |
   20 URN, 21 SKULL SHELF, 22 BLACK MIRROR, 23 ASH THRONE. A HEARTH placed in a house is a campfire in its cell.
 
-## The strongbox (schema 11)
+## The strongbox (schema 12)
 
 Every account has a **strongbox**: the store's tenth place, `CHEST` (10), owned by the account, **48 slots** (`CHEST_SLOTS`),
 any item and any stack. A fall buries her bag; what is in the strongbox stays, as with the bank (`store/tests/graves.rs`).

@@ -3,7 +3,7 @@
 //! whatever the client sends. The client's panel is `realm/client/ui/debug_panel.gd`.
 //!
 //! What the gateway does itself (stored heroes, out of a field): class levels, coin, gear, the dev
-//! kit, gems, a PRISMATIC item. The field cheats (heal, cannot die, spawn, teleport, the tide's clock, bots) are kinds 32 and up and go to
+//! kit, gems, a PRISMATIC item, the life stations' goods and levels. The field cheats (heal, cannot die, spawn, teleport, the tide's clock, bots) are kinds 32 and up and go to
 //! the field's host with the next tick's record, as a guild war does; until that change they are refused as not
 //! built, so the wire and the panel do not change when they come.
 
@@ -22,6 +22,12 @@ pub const COIN_MAX: u32 = 100_000_000;
 pub const GEAR_MAX: u32 = 12;
 /// Gear rarities 0 common .. 4 (RELIC, the top a roll gives; a PRISMATIC item has its own cheat).
 pub const RARITY_MAX: u32 = 4;
+/// The LIFE_KIT cheat's goods, (material, count): embers, two fish of the river and one of the first glades,
+/// the first two ores, essence of the dead.
+pub const LIFE_KIT_GOODS: [(u32, u64); 7] = {
+    use realm_core::tables::{MAT_ESSENCE, MAT_FISH, MAT_ORE};
+    [(0, 60), (MAT_FISH, 8), (MAT_FISH + 1, 3), (MAT_FISH + 2, 5), (MAT_ORE, 24), (MAT_ORE + 1, 8), (MAT_ESSENCE, 16)]
+};
 /// The most gems of each kind one GEMS cheat gives.
 pub const GEMS_MAX: u32 = 9;
 /// How many rolls the PRISMATIC cheat makes for the gear slot it was asked for before it takes what it has.
@@ -96,6 +102,22 @@ pub fn cheat(gw: &Gateway, account: AccountId, q: &DReq) -> Result<Resp> {
             gw.server(Cmd::Mint { to: Dest::bag(hero), spec: spec.clone(), reason: "grant".into() })?;
             gw.prismatic_found(hero, &spec);
             done(format!("a PRISMATIC {} of level {level} in the bag", realm_loot::gear::base_name(spec.base)))
+        }
+        LIFE_KIT => {
+            let gives = LIFE_KIT_GOODS.iter().map(|&(m, n)| (StackKind::material(m), n)).collect();
+            gw.server(Cmd::Craft { hero, takes: vec![], gives, item: None, life: [0; 4], reason: "grant".into() })?;
+            done("raw fish, ore, essence and embers are in the bag".into())
+        }
+        LIFE_LEVELS => {
+            use realm_core::tables::{gather_level, gather_xp_to_reach, GATHER_LEVEL_MAX};
+            let n = arg.clamp(1, GATHER_LEVEL_MAX as u32) as u8;
+            let up = |xp: u64| gather_xp_to_reach(gather_level(xp).saturating_add(n).min(GATHER_LEVEL_MAX)).max(xp);
+            // The four skills of the stations (the three gathering skills are the outing's to teach).
+            let more = h.progress.life.map(|xp| up(xp) - xp);
+            if more.iter().any(|&x| x > 0) {
+                gw.server(Cmd::Craft { hero, takes: vec![], gives: vec![], item: None, life: more, reason: "grant".into() })?;
+            }
+            done(format!("her FISHING, RUNECRAFT, COOKING and SMITHING are {n} levels higher"))
         }
         FIELD_FIRST..=BOTS => Ok(refused("field cheats are not built yet")),
         _ => Ok(Resp::Err { code: code::BAD_REQUEST, msg: format!("no cheat {kind}") }),

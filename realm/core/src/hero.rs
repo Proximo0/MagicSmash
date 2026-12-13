@@ -244,7 +244,7 @@ impl Hero {
             h.job = NONE;
         }
         h.belt = outing.belt.unwrap_or_else(|| {
-            sheet.belt.map(|(p, n)| match POTIONS.get(p as usize) {
+            sheet.belt.map(|(p, n)| match potion_row(p) {
                 Some(row) if n > 0 => (p, n.min(row.carried)),
                 _ => (P_NONE, 0),
             })

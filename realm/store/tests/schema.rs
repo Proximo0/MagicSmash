@@ -290,7 +290,7 @@ fn migrating_a_version_9_store_keeps_sockets_and_opens_four() {
 	assert_eq!(StackKind::COIN.gem_parts(), None);
 }
 
-/// Schema 11: a house's strongbox (place 10, CHEST). An item of a version 10 store keeps its four sockets, ids are
+/// Schema 12: a house's strongbox (place 10, CHEST). An item of a version 10 store keeps its four sockets, ids are
 /// never given again, and the store then takes an item into the strongbox, 48 slots, never a 49th.
 #[test]
 fn migrating_a_version_10_store_keeps_items_and_opens_the_strongbox() {
