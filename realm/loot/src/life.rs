@@ -2,10 +2,10 @@
 //! what a cast brings up, the ore in a vein, the essence in a cairn, whether a fish burns on the fire, and the piece
 //! a hero makes at the anvil. Every number of these rolls is here.
 
-use crate::gear::{base_id, line_value, roll_lines};
+use crate::gear::{base_id, line_value, roll_lines, roll_sockets};
 use crate::rng::Rng;
 use crate::roll::{scaled, skilled};
-use crate::tables::{BASE_VARIANTS, EPIC, MAX_ITEM_LEVEL, RARE, RARITY_LINES, RARITY_SOCKETS, UNCOMMON};
+use crate::tables::{BASE_VARIANTS, EPIC, MAX_ITEM_LEVEL, RARE, RARITY_LINES, UNCOMMON};
 use realm_core::tables::{cook_ok_pct, fish_bite, forge_chances, forge_level, FISH, MAT_ESSENCE, MAT_FISH, MAT_ORE, ORE_GATE};
 use realm_store::{ItemSpec, StackKind};
 
@@ -49,7 +49,8 @@ pub fn cook(rng: &mut Rng, count: u64, skill: u8, gate: u8) -> u64 {
 
 /// The piece a hero of `class_level` makes at the anvil: `slot` and `tier` as she chose, `variant` of the slot's
 /// bases, her own level kept inside the tier, UNCOMMON or (by the SMITHING levels she is `over` the gate) RARE or
-/// EPIC, with the lines and sockets a drop of that rarity has.
+/// EPIC, with the lines a drop of that rarity has and its sockets rolled as a drop's are (`gear::roll_sockets`:
+/// her slot's and level's most, each open by the rarity's chance, never under its floor).
 pub fn forge(rng: &mut Rng, tier: u8, slot: u8, variant: u8, class_level: u8, over: u8) -> ItemSpec {
 	let slot = slot % 6;
 	let tier = tier % 6;
@@ -58,13 +59,15 @@ pub fn forge(rng: &mut Rng, tier: u8, slot: u8, variant: u8, class_level: u8, ov
 	let roll = rng.below(100) as u32;
 	let rarity = if roll < epic { EPIC } else if roll < epic + rare { RARE } else { UNCOMMON };
 	let variant = variant % BASE_VARIANTS[slot as usize].len() as u8;
+	let lines = roll_lines(rng, RARITY_LINES[rarity as usize], line_value(level, rarity));
+	let sockets = roll_sockets(rng, slot, level, rarity);
 	ItemSpec {
 		base: base_id(slot, tier, variant),
 		gear_slot: slot,
 		item_level: level,
 		rarity,
-		lines: roll_lines(rng, RARITY_LINES[rarity as usize], line_value(level, rarity)),
-		sockets: RARITY_SOCKETS[rarity as usize],
+		lines,
+		sockets,
 		plus: 0,
 		bound: false,
 	}
@@ -73,6 +76,8 @@ pub fn forge(rng: &mut Rng, tier: u8, slot: u8, variant: u8, class_level: u8, ov
 #[cfg(test)]
 mod tests {
 	use super::*;
+	use crate::gear::socket_cap;
+	use crate::tables::SOCKET_FLOOR;
 	use realm_core::tables::{fish_gate, FORGE_EPIC_MAX, FORGE_RARE_MAX, FORGE_RARE_PCT};
 
 	#[test]
@@ -130,7 +135,8 @@ mod tests {
 			assert_eq!(it.item_level as u8, forge_level(tier, 25));
 			assert!(it.rarity == UNCOMMON || it.rarity == RARE, "no EPIC at the gate");
 			assert_eq!(it.lines.len(), RARITY_LINES[it.rarity as usize]);
-			assert_eq!(it.sockets, RARITY_SOCKETS[it.rarity as usize]);
+			let cap = socket_cap(slot, it.item_level);
+			assert!(it.sockets <= cap && it.sockets >= SOCKET_FLOOR[it.rarity as usize].min(cap), "sockets as a drop's: {} of {cap}", it.sockets);
 			assert!((it.base % 10) < BASE_VARIANTS[slot as usize].len() as u32);
 			rare0 += (it.rarity == RARE) as u32;
 			let top = forge(&mut rng, tier, slot, 0, 60, 98);

@@ -80,7 +80,7 @@ station with `script=render set=props` (or `PROPS=1 python3 -I build_town.py -- 
 
 ## The first town's village (`village_models.py`) and the title screen
 Fifty-seven pictures of a tight medieval village (the great hall with its open front and hearth, gatehouse, palisade,
-bank, post, market, smithy, merchants' wagon, trade table, trainer's shed, card reader's cottage, old tower, the doors
+bank, post, market, smithy, merchants' wagon, trade table, trainer's shed, jeweller's cottage, old tower, the doors
 to the other places as roofed arches, cottages, a stable, a well, lamps, carts, barrels, a boat, trees, sheep, hens, a
 duck, a cat): one model each, face-on (turn 0), standing on the game's own ground (no slab), fieldstone, dark oak,
 plaster, thatch and shingle, nothing occult. Files: `realm/client/art/ui_village_<id>.png` and, beside each,

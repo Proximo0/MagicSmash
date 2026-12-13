@@ -7,7 +7,7 @@ extends RefCounted
 
 # Who owns which type byte: the server's one table, realm/gateway/src/proto/ranges.rs (mirror it here when it changes).
 #   module   job  requests      replies     pushes
-#   core     W1   0x01..0x32    0x80..0x8A  0xA0..0xA7   (this file)
+#   core     W1   0x01..0x32    0x80..0x8A  0xA0..0xA7   (this file; 0x12, 0x14, 0x30 and 0x8A retired)
 #   economy  E1   0x33..0x3F    0x8B        0xA8         (econ_wire.gd)
 #   social   T1   0x40..0x5F    0x90        0xB0         (this file, T_SOC_*)
 #   world    W2   0x60..0x6F    0x91        0xB1         (world_wire.gd)
@@ -34,9 +34,7 @@ const T_BANK_DEPOSIT := 0x0D
 const T_BANK_WITHDRAW := 0x0E
 const T_MAIL_TAKE := 0x10
 const T_SPEND_POINT := 0x11
-const T_SET_DECK := 0x12
 const T_SET_BELT := 0x13
-const T_LEARN_PAGE := 0x14
 const T_EQUIP := 0x15
 const T_UNEQUIP := 0x16
 const T_SOCKET := 0x17
@@ -47,9 +45,9 @@ const T_RENAME_HERO := 0x1B
 const T_SALVAGE := 0x1C
 const T_UPGRADE := 0x1D
 const T_REROLL := 0x1E
-const T_FUSE := 0x1F
+const T_COMBINE := 0x1F
 const T_CHOOSE_SKILL := 0x20
-const T_CARDS := 0x30
+# 0x12, 0x14 and 0x30 (and reply 0x8A) were the per-field deck's: retired, never used again.
 const T_BUY := 0x31
 const T_SELL := 0x32
 # the debug menu's cheats (job D1, realm/gateway/src/debug/): one tag, a kind byte; any server but a test server refuses
@@ -58,10 +56,11 @@ const R_CHEAT := 0x8F
 const CHEAT_LEVELS := 0
 const CHEAT_COIN := 1
 const CHEAT_GEAR := 2
-const CHEAT_PAGES := 3
 const CHEAT_KIT := 4
-const CHEAT_LIFE_KIT := 5
-const CHEAT_LIFE_LEVELS := 6
+const CHEAT_GEMS := 5
+const CHEAT_PRISMATIC := 6
+const CHEAT_LIFE_KIT := 7
+const CHEAT_LIFE_LEVELS := 8
 # the social calls (job T1, docs/realm/social.md): tags 0x40.., one reply tag and one push tag
 const T_SOC_TALK := 0x40
 const T_SOC_PARTY_INVITE := 0x41
@@ -102,7 +101,6 @@ const R_TICKET := 0x86
 const R_INVENTORY := 0x87
 const R_PONG := 0x88
 const R_SMITH := 0x89
-const R_CARDS := 0x8A
 const R_SOCIAL := 0x90
 # pushes
 const P_TOWN_SNAPSHOT := 0xA0
@@ -206,7 +204,8 @@ static func hero_only(t: int, hero: int) -> Array:
 	return [t, b.data_array]
 
 
-## A cheat (`CHEAT_*`) for her hero; GEAR's `arg` is rarity << 8 | how many.
+## A cheat (`CHEAT_*`) for her hero; GEAR's `arg` is rarity << 8 | how many, GEMS' quality << 8 | how many of each
+## kind, PRISMATIC's a gear slot + 1 (1 the weapon to 6 the charm; 0 takes the piece the roll gives).
 static func cheat(hero: int, kind: int, arg: int) -> Array:
 	var b := _buf()
 	b.put_u64(hero)
@@ -268,28 +267,12 @@ static func spend_point(hero: int, stat: int, n: int) -> Array:
 	return [T_SPEND_POINT, b.data_array]
 
 
-static func set_deck(hero: int, cards: Array) -> Array:
-	var b := _buf()
-	b.put_u64(hero)
-	b.put_u8(cards.size())
-	for c in cards:
-		b.put_u16(int(c))
-	return [T_SET_DECK, b.data_array]
-
-
 static func set_belt(hero: int, kinds: Array) -> Array:
 	var b := _buf()
 	b.put_u64(hero)
 	for i in 3:
 		b.put_u32(int(kinds[i]) if i < kinds.size() else 0)
 	return [T_SET_BELT, b.data_array]
-
-
-static func learn_page(hero: int, card: int) -> Array:
-	var b := _buf()
-	b.put_u64(hero)
-	b.put_u16(card)
-	return [T_LEARN_PAGE, b.data_array]
 
 
 static func hero_item(t: int, hero: int, item: int) -> Array:
@@ -332,12 +315,13 @@ static func choose_skill(hero: int, slot: int, second: bool) -> Array:
 	return [T_CHOOSE_SKILL, b.data_array]
 
 
-static func fuse(hero: int, stat: int, grade: int) -> Array:
+## Combines three gems of a kind (0 RUBY to 6 SKULL) and quality (1 CHIPPED to 4 FLAWLESS) into one of the next.
+static func combine(hero: int, gem: int, quality: int) -> Array:
 	var b := _buf()
 	b.put_u64(hero)
-	b.put_u8(stat)
-	b.put_u8(grade)
-	return [T_FUSE, b.data_array]
+	b.put_u8(gem)
+	b.put_u8(quality)
+	return [T_COMBINE, b.data_array]
 
 
 ## Takes an item (item != 0) or a count of a stack from her mail shelf into her bag.
@@ -617,11 +601,6 @@ static func _hero(b: StreamPeerBuffer) -> Dictionary:
 	for i in 6:
 		stats.append(b.get_u16())
 	h["stats"] = stats
-	var deck: Array[int] = []
-	var n: int = b.get_u8()
-	for i in n:
-		deck.append(b.get_u16())
-	h["deck"] = deck
 	var belt: Array[int] = []
 	for i in 3:
 		belt.append(b.get_u32())
@@ -710,16 +689,21 @@ static func decode(t: int, body: PackedByteArray) -> Dictionary:
 				stacks.append([place, kind, b.get_64()])
 			d["items"] = items
 			d["stacks"] = stacks
+			# What her worn gear adds as the sheet counts it (lines, the smith's plus, gems and cards): points of
+			# each of the six attributes, then each bonus (GameNames.bonus_name) in its own unit.
+			var gear: Array[int] = []
+			for i in 6:
+				gear.append(b.get_u16())
+			var bonus: Array[int] = []
+			for i in b.get_u8():
+				bonus.append(b.get_u16())
+			d["gear"] = gear
+			d["bonus"] = bonus
 		R_SMITH:
 			d["item"] = b.get_64()
 			d["plus"] = b.get_u8()
 			d["success"] = b.get_u8() != 0
 			d["amount"] = b.get_64()
-		R_CARDS:
-			var cards: Array[int] = []
-			for i in b.get_u16():
-				cards.append(b.get_u16())
-			d["cards"] = cards
 		R_SOCIAL:
 			_social_reply(b, d)
 		R_CHEAT:

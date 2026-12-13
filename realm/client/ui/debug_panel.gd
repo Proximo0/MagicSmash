@@ -8,9 +8,9 @@ extends PanelBase
 const ROWS: Array = [
 	["CLASS LEVEL", [["lv1", "+1", GwWire.CHEAT_LEVELS, 1], ["lv10", "+10", GwWire.CHEAT_LEVELS, 10], ["lv60", "TO 60", GwWire.CHEAT_LEVELS, 60]]],
 	["COIN", [["c10k", "+10,000", GwWire.CHEAT_COIN, 10000], ["c1m", "+1,000,000", GwWire.CHEAT_COIN, 1000000]]],
-	["GEAR (4 AT HER LEVEL)", [["g0", "COMMON", GwWire.CHEAT_GEAR, 4], ["g1", "UNCOMMON", GwWire.CHEAT_GEAR, (1 << 8) | 4], ["g2", "RARE", GwWire.CHEAT_GEAR, (2 << 8) | 4], ["g3", "EPIC", GwWire.CHEAT_GEAR, (3 << 8) | 4], ["g4", "LEGEND", GwWire.CHEAT_GEAR, (4 << 8) | 4]]],
-	["CARDS", [["pages", "LEARN EVERY PAGE", GwWire.CHEAT_PAGES, 0]]],
-	["SUPPLIES", [["kit", "TEST KIT", GwWire.CHEAT_KIT, 0]]],
+	["GEAR (4 AT HER LEVEL)", [["g0", "COMMON", GwWire.CHEAT_GEAR, 4], ["g1", "UNCOMMON", GwWire.CHEAT_GEAR, (1 << 8) | 4], ["g2", "RARE", GwWire.CHEAT_GEAR, (2 << 8) | 4], ["g3", "EPIC", GwWire.CHEAT_GEAR, (3 << 8) | 4], ["g4", "RELIC", GwWire.CHEAT_GEAR, (4 << 8) | 4]]],
+	["GEMS (3 OF EVERY KIND)", [["gm1", "CHIPPED", GwWire.CHEAT_GEMS, (1 << 8) | 3], ["gm2", "FLAWED", GwWire.CHEAT_GEMS, (2 << 8) | 3], ["gm3", "PLAIN", GwWire.CHEAT_GEMS, (3 << 8) | 3], ["gm4", "FLAWLESS", GwWire.CHEAT_GEMS, (4 << 8) | 3], ["gm5", "PERFECT", GwWire.CHEAT_GEMS, (5 << 8) | 3]]],
+	["SUPPLIES", [["kit", "TEST KIT", GwWire.CHEAT_KIT, 0], ["prism", "A PRISMATIC ITEM", GwWire.CHEAT_PRISMATIC, 0], ["prismw", "A PRISMATIC WEAPON", GwWire.CHEAT_PRISMATIC, 1]]],
 	["LIFE SKILLS", [["lifekit", "FISH, ORE, ESSENCE", GwWire.CHEAT_LIFE_KIT, 0], ["life10", "+10 LEVELS", GwWire.CHEAT_LIFE_LEVELS, 10]]],
 ]
 

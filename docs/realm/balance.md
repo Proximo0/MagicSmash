@@ -21,7 +21,7 @@ of a round run in field copies on threads and are applied in career order, so a 
 seed (tested: same seed, same careers, on 2 threads).
 
 In the field a hero is a core class bot (`realm_core::bots`): she flees what is close, kites, patrols her ring,
-uses skills, ultimate and potions, picks cards, raises allies, banks at a waystone when her haul is worth
+uses skills, ultimate and potions, raises allies, banks at a waystone when her haul is worth
 `BANK_KILLS` = 150 kills of her level, is downed and sometimes falls. Loot is rolled per credited kill with
 `realm_loot::roll`. In town she books her coin, wears what is better (a weapon level is worth `WEAPON_LEVEL_WORTH`
 = 6 line points), sells COMMON and UNCOMMON to the merchant and salvages RARE and better, buys a piece on the

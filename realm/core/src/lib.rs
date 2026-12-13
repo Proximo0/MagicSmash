@@ -13,7 +13,6 @@ mod cast;
 mod chest;
 pub mod bots;
 mod combat;
-mod deck;
 mod events;
 mod gather;
 mod glade;
@@ -60,14 +59,13 @@ pub use grave::Grave;
 pub use rare::{RARE_UP, rare_name};
 pub use rite::Rite;
 pub use geo::{in_beam, near_segment};
-pub use deck::{CardMods, card_mods, roll as roll_offer};
 pub use events::Event;
 pub use flow::{NEIGHBOURS, STEP as FLOW_STEP, UNREACHED};
 pub use hero::*;
 pub use mods::*;
 pub use pvp::{Duel, IN_MARK, PHit, Pvp, War};
 pub use monster::{BOSS, CHAMPION, CLUTCH_PX, ELITE, Monsters, RARE, level_scale, max_hp};
-pub use sheet::{Outing, Sheet, class_progress, class_xp_to_reach, line_points, owned_cards};
+pub use sheet::{Outing, Sheet, class_progress, class_xp_to_reach, line_points};
 pub use tables::{CLASSES, KINDS, Kind, TICK_HZ};
 pub use terrain::{NO_SHRINE, QuietZone, Terrain, check as check_terrain, flood, level_at, narrow_count, ring_of};
 pub use tide::{
@@ -125,7 +123,7 @@ pub struct Config {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
-    /// Heroes: auras, timers, potions, picks, skills without monsters, movement, banking, falls.
+    /// Heroes: auras, timers, potions, skills without monsters, movement, banking, falls.
     Input,
     Flow,
     /// Recycling, the monster and hero grids, the aura map.
@@ -451,11 +449,6 @@ impl Field {
             (h.grave.x, h.grave.y) = self.terrain.nearest_open(h.grave.x, h.grave.y);
         }
         self.heroes[id] = h;
-        // Her opening draw (rules 5), once an outing: a hero moved between copies (section 11) brings her draws.
-        // Joining is not a tick, so its GRANT and DRAW events are cleared by the next step; the offer is state.
-        if outing.draws == 0 && outing.owed == 0 && outing.offers.is_empty() {
-            self.grant_draw(id, GRANT_ENTER);
-        }
         self.pvp_join(id as u16);
         id as u16
     }

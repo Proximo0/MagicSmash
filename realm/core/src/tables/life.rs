@@ -1,7 +1,7 @@
 //! Peaceful places and the life skills (rules 6, peaceful places and life skills): glades, their ponds and what a
 //! hero does there besides fighting. Every number of them is here.
 
-use super::cards::{POTIONS, Potion, PotionFx};
+use super::potions::{POTIONS, Potion, PotionFx};
 use super::classes::{FX_FLIGHT, FX_STONE};
 use super::fields::{RING_EDGE, RING_MIDDLE};
 

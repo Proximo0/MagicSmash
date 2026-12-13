@@ -67,8 +67,6 @@ pub trait Store: Send + Sync {
 	fn entitlements(&self, account: AccountId) -> Result<Vec<(EntitlementKind, u32)>>;
 	/// The feats a hero has earned (`types::feats`: 1 THE CLASS TRIAL), ascending.
 	fn feats(&self, hero: HeroId) -> Result<Vec<u8>>;
-	/// The cards the account has learned from pages (the shell lists a hero's deck cards with it).
-	fn owned_cards(&self, account: AccountId) -> Result<Vec<u16>>;
 	/// Everything the account minted and where it is, and per stack kind minted, spent, sent, received, held.
 	fn trace(&self, account: AccountId) -> Result<Trace>;
 	/// What the account sent, and what its receivers sent onward of it, to `depth` hops.
@@ -137,13 +135,9 @@ pub trait Store: Send + Sync {
 	fn hero_undelete(&self, m: Meta, hero: HeroId) -> Result<()> {
 		self.run(m, Cmd::HeroUndelete { hero }).map(|_| ())
 	}
-	/// Class level and xp (never down), stat points, job, deck, belt, waystones.
+	/// Class level and xp (never down), stat points, job, belt, waystones.
 	fn hero_save(&self, m: Meta, hero: HeroId, progress: Progress) -> Result<()> {
 		self.run(m, Cmd::HeroSave { hero, progress }).map(|_| ())
-	}
-	/// Turns a page in the bag into an owned deck card for the account.
-	fn learn_page(&self, m: Meta, hero: HeroId, card: u16) -> Result<()> {
-		self.run(m, Cmd::LearnPage { hero, card }).map(|_| ())
 	}
 	/// A new item at a place (or the first free slot); reason drop, cache, chest, merchant, grant or haul.
 	fn mint(&self, m: Meta, to: Dest, spec: ItemSpec, reason: &str) -> Result<(ItemId, Place)> {

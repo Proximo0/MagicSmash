@@ -1,82 +1,213 @@
 class_name SheetPanel
 extends PanelBase
-## The hero sheet: who she is, her six stats (points spent, her race's gift, what her gear and its sockets add),
-## her skills and her deck and belt at a glance. Points are spent at the trainer.
+## The hero sheet: who she is and what she wears on the left (each piece with its sockets), and four pages on the
+## right that say what every number does, in the core's own sentences (RealmLink.stat_rows and the notes):
+## ATTRIBUTES (the six: points spent, her race's gift, what her gear adds, the total and what it comes to), BONUSES
+## (the eleven her gems add, each under its cap), SKILLS (her weapon, her class's and job's passives and each skill
+## at her level) and GATHERING (the three skills, a node's time and yield with her gear). Points are spent at the
+## trainer; nothing is changed here.
+
+const TAB_NAMES: Array[String] = ["ATTRIBUTES", "BONUSES", "SKILLS", "GATHERING"]
+const T_ATTRIBUTES: int = 0
+const T_BONUSES: int = 1
+const T_SKILLS: int = 2
+const T_GATHERING: int = 3
+## The left column's width and the pages' (canvas px).
+const SIDE_W: float = 196.0
+const PAGE_W: float = 622.0
+const DIM: Color = Color(0.45, 0.4, 0.38)
+
+var tab: int = T_ATTRIBUTES
+
 
 func opened() -> void:
 	title = "THE HERO SHEET"
-
-
-## Points her gear gives per stat: each line raised 3% a plus, and what sits in the sockets.
-static func gear_points(items: Array[Dictionary]) -> Array[int]:
-	var out: Array[int] = [0, 0, 0, 0, 0, 0]
-	for it in items:
-		var plus: int = int(it.get("plus", 0))
-		for l in it["lines"]:
-			out[int(l[0])] += int(l[1]) * (100 + 3 * plus) / 100
-		for k in it.get("socketed", []):
-			if int(k) != 0:
-				var sp: Array = GameNames.socket_points(int(k))
-				out[int(sp[0])] += int(sp[1])
-	return out
+	shell.refresh_inventory()
 
 
 func paint_body(inner: Rect2) -> void:
 	var h: Dictionary = shell.hero
 	var x: float = inner.position.x
 	var y: float = inner.position.y - 6
-	var cls: int = int(h.get("class", 1))
-	var race: int = int(h.get("race", 0))
-	var c0 := Vector2(x + 90, y + 90)
-	draw_arc(c0 + Vector2(0, 40), 60.0, 0.0, TAU, 40, Color(UiKit.GOLD_DIM, 0.6), 1.0)
-	UiArt.draw_hero(self, cls, race, c0, 110.0, int(h.get("look", 0)))
-	UiKit.text(self, Vector2(x + 90, y + 160), String(h.get("name", "")), 20, UiKit.BONE, HORIZONTAL_ALIGNMENT_CENTER)
-	UiKit.text(self, Vector2(x + 90, y + 188), "LEVEL %d %s" % [int(h.get("level", 1)), GameNames.class_name_of(cls)], 14, UiKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-	var job: String = GameNames.job_name_of(int(h.get("job", GameNames.NO_JOB)))
-	UiKit.text(self, Vector2(x + 90, y + 208), GameNames.race_name_of(race) + ("  " + job if job != "NONE" else ""), 12, UiKit.BONE_DIM, HORIZONTAL_ALIGNMENT_CENTER)
-	UiKit.text(self, Vector2(x + 90, y + 228), "%s XP" % GameNames.commas(int(h.get("xp", 0))), 12, UiKit.BONE_DIM, HORIZONTAL_ALIGNMENT_CENTER)
-	UiKit.text(self, Vector2(x + 90, y + 252), "%d POINTS TO SPEND" % int(h.get("unspent", 0)), 12, UiKit.GOOD if int(h.get("unspent", 0)) > 0 else UiKit.BONE_DIM, HORIZONTAL_ALIGNMENT_CENTER)
-	# Stats.
-	var sx: float = x + 210
-	UiKit.text(self, Vector2(sx, y), "STAT", 11, UiKit.BONE_DIM)
-	for col in [["SPENT", 150], ["RACE", 210], ["GEAR", 270], ["TOTAL", 340]]:
-		UiKit.text(self, Vector2(sx + int(col[1]) + 40, y), String(col[0]), 11, UiKit.BONE_DIM, HORIZONTAL_ALIGNMENT_RIGHT)
-	var gear: Array[int] = gear_points(shell.items_at(GameNames.PLACE_WORN))
-	var stats: Array = h.get("stats", [0, 0, 0, 0, 0, 0])
-	for i in 6:
-		var ry: float = y + 22 + i * 34.0
-		var spent: int = int(stats[i])
-		var bonus: int = int((GameNames.RACE_BONUS[race] as Array)[i])
-		UiKit.text(self, Vector2(sx, ry), GameNames.STATS[i], 15, UiKit.BONE)
-		UiKit.text(self, Vector2(sx, ry + 17), GameNames.STAT_NOTES[i], 10, UiKit.BONE_DIM)
-		for col in [[spent, 150], [bonus, 210], [gear[i], 270]]:
-			UiKit.text(self, Vector2(sx + int(col[1]) + 40, ry + 2), str(int(col[0])), 14, UiKit.BONE, HORIZONTAL_ALIGNMENT_RIGHT)
-		UiKit.text(self, Vector2(sx + 380, ry), str(spent + bonus + gear[i]), 18, UiKit.GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
-	# Skills, deck and belt.
-	var kx: float = x + 620
-	UiKit.text(self, Vector2(kx, y), "SKILLS", 12, UiKit.GOLD)
-	var skills: Array = GameNames.class_skills(cls, int(h.get("job", GameNames.NO_JOB)), int(h.get("level", 1)), int(h.get("picks", 0)))
-	for i in skills.size():
-		var s: Array = skills[i]
-		UiKit.text(self, Vector2(kx, y + 20 + i * 20.0), "%s  %s" % [String(s[0]), ("RANK %d" % int(s[2])) if int(s[2]) > 0 else "LEVEL %d" % int(s[1])], 12, UiKit.BONE if int(s[2]) > 0 else Color(0.45, 0.4, 0.38))
-	var dy: float = y + 20 + skills.size() * 20.0 + 16
-	UiKit.text(self, Vector2(kx, dy), "DECK  %d CARDS" % (h.get("deck", []) as Array).size(), 12, UiKit.GOLD)
-	UiKit.text(self, Vector2(kx, dy + 26), "BELT", 12, UiKit.GOLD)
-	var belt: Array = h.get("belt", [0, 0, 0])
-	for i in 3:
-		UiKit.text(self, Vector2(kx, dy + 46 + i * 18.0), GameNames.stack_name(int(belt[i])) if int(belt[i]) != 0 else "EMPTY", 12, UiKit.BONE if int(belt[i]) != 0 else Color(0.45, 0.4, 0.38))
-	var gy: float = dy + 112
-	UiKit.text(self, Vector2(kx, gy), "GATHERING", 12, UiKit.GOLD)
-	var gather: Array = h.get("gather", [0, 0, 0])
-	for i in 3:
-		var lv: int = GameNames.gather_level(int(gather[i]))
-		UiKit.text(self, Vector2(kx, gy + 20 + i * 18.0), "%s  LEVEL %d" % [GameNames.GATHER_SKILLS[i], lv], 12, UiKit.BONE if lv > 1 else Color(0.45, 0.4, 0.38))
-	UiKit.text(self, Vector2(x, inner.end.y - 14), "Points are spent at the trainer; gear is worn from the bag.", 11, UiKit.BONE_DIM)
+	_side(h, x, y)
+	var px: float = x + SIDE_W + 14.0
+	tabs(TAB_NAMES, tab, Vector2(px, y), 118.0)
+	match tab:
+		T_ATTRIBUTES:
+			_attributes(h, px, y + 40)
+		T_BONUSES:
+			_bonuses(px, y + 40)
+		T_SKILLS:
+			_skills(h, px, y + 40)
+		T_GATHERING:
+			_gathering(h, px, y + 40)
+	UiKit.text(self, Vector2(x, inner.end.y - 14), "Points are spent at the trainer; gear is worn from the bag; gems are set at the jeweller.", 11, UiKit.BONE_DIM)
 	button("bag", Rect2(inner.end.x - 110, inner.end.y - 34, 100, 30), "THE BAG", true, false, 12)
 
 
+## Who she is, what she wears (six pieces, each with its sockets) and her belt.
+func _side(h: Dictionary, x: float, y: float) -> void:
+	var cls: int = int(h.get("class", 1))
+	var race: int = int(h.get("race", 0))
+	var mid: float = x + SIDE_W / 2.0
+	var c0 := Vector2(mid, y + 62)
+	draw_arc(c0 + Vector2(0, 30), 46.0, 0.0, TAU, 40, Color(UiKit.GOLD_DIM, 0.6), 1.0)
+	UiArt.draw_hero(self, cls, race, c0, 88.0, int(h.get("look", 0)))
+	UiKit.text(self, Vector2(mid, y + 116), String(h.get("name", "")), 18, UiKit.BONE, HORIZONTAL_ALIGNMENT_CENTER)
+	UiKit.text(self, Vector2(mid, y + 140), "LEVEL %d %s" % [int(h.get("level", 1)), GameNames.class_name_of(cls)], 13, UiKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	var job: String = GameNames.job_name_of(int(h.get("job", GameNames.NO_JOB)))
+	UiKit.text(self, Vector2(mid, y + 157), GameNames.race_name_of(race) + ("  " + job if job != "NONE" else ""), 11, UiKit.BONE_DIM, HORIZONTAL_ALIGNMENT_CENTER)
+	UiKit.text(self, Vector2(mid, y + 172), "%s XP" % GameNames.commas(int(h.get("xp", 0))), 11, UiKit.BONE_DIM, HORIZONTAL_ALIGNMENT_CENTER)
+	var unspent: int = int(h.get("unspent", 0))
+	UiKit.text(self, Vector2(mid, y + 187), "%d POINTS TO SPEND" % unspent, 11, UiKit.GOOD if unspent > 0 else UiKit.BONE_DIM, HORIZONTAL_ALIGNMENT_CENTER)
+	# What she wears: three by two, in the slots' order.
+	UiKit.text(self, Vector2(x + 4, y + 210), "WORN", 12, UiKit.GOLD)
+	var worn: Dictionary = {}
+	for it in shell.items_at(GameNames.PLACE_WORN):
+		worn[int(it["slot"])] = it
+	for s in 6:
+		var r := Rect2(mid - 66.0 + (s % 3) * 44.0, y + 228 + (s / 3) * 44.0, 42, 42)
+		draw_rect(r, Color(0.06, 0.05, 0.06))
+		if worn.has(s):
+			var it: Dictionary = worn[s]
+			hit("wornit:%d" % int(it["id"]), r)
+			item_cell(it, r)
+		else:
+			draw_rect(r, Color(UiKit.GOLD_DIM, 0.35), false, 1.0)
+			UiKit.text(self, r.get_center() - Vector2(0, 7), GameNames.SLOTS[s], 10, DIM, HORIZONTAL_ALIGNMENT_CENTER)
+	# Her belt.
+	UiKit.text(self, Vector2(x + 4, y + 324), "BELT", 12, UiKit.GOLD)
+	var belt: Array = h.get("belt", [0, 0, 0])
+	for i in 3:
+		var r := Rect2(mid - 66.0 + i * 44.0, y + 342, 42, 30)
+		draw_rect(r, Color(0.06, 0.05, 0.06))
+		draw_rect(r, Color(UiKit.GOLD_DIM, 0.35), false, 1.0)
+		var k: int = int(belt[i]) if i < belt.size() else 0
+		if k != 0:
+			hit("belt:%d" % i, r)
+			tip_stack("belt:%d" % i, k)
+			draw_texture_rect(UiArt.stack_icon(k, 24), Rect2(r.position + Vector2(9, 3), Vector2(24, 24)), false)
+		else:
+			UiKit.text(self, r.get_center() - Vector2(0, 7), "EMPTY", 10, DIM, HORIZONTAL_ALIGNMENT_CENTER)
+
+
+## An attribute's total: the points she spent, her race's gift and what her worn gear adds.
+func attribute_total(h: Dictionary, attribute: int) -> int:
+	var stats: Array = h.get("stats", [0, 0, 0, 0, 0, 0])
+	return int(stats[attribute]) + int((GameNames.RACE_BONUS[clampi(int(h.get("race", 0)), 0, 3)] as Array)[attribute]) + shell.gear_points(attribute)
+
+
+func _attributes(h: Dictionary, px: float, y: float) -> void:
+	for col in [["SPENT", 250], ["RACE", 300], ["GEAR", 350], ["TOTAL", 412]]:
+		UiKit.text(self, Vector2(px + int(col[1]), y), String(col[0]), 11, UiKit.BONE_DIM, HORIZONTAL_ALIGNMENT_RIGHT)
+	UiKit.text(self, Vector2(px + 430, y), "WHAT IT COMES TO", 11, UiKit.BONE_DIM)
+	var stats: Array = h.get("stats", [0, 0, 0, 0, 0, 0])
+	var race: int = clampi(int(h.get("race", 0)), 0, 3)
+	for i in 6:
+		var ry: float = y + 18 + i * 56.0
+		draw_rect(Rect2(px - 6, ry - 3, PAGE_W + 6, 52), Color(0.065, 0.055, 0.065) if i % 2 == 0 else Color(0.05, 0.043, 0.05))
+		var total: int = attribute_total(h, i)
+		UiKit.text(self, Vector2(px, ry), GameNames.STATS[i], 16, UiKit.BONE)
+		for col in [[int(stats[i]), 250], [int((GameNames.RACE_BONUS[race] as Array)[i]), 300], [shell.gear_points(i), 350]]:
+			UiKit.text(self, Vector2(px + int(col[1]), ry + 2), str(int(col[0])), 14, UiKit.BONE if int(col[0]) > 0 else DIM, HORIZONTAL_ALIGNMENT_RIGHT)
+		UiKit.text(self, Vector2(px + 412, ry - 1), str(total), 18, UiKit.GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
+		UiKit.text(self, Vector2(px + 430, ry + 2), String(RealmLink.attribute_now(i, total)), 13, UiKit.GOOD if total > 0 else DIM)
+		UiKit.paragraph(self, Vector2(px, ry + 24), GameNames.stat_note(i), PAGE_W - 12.0, 11, UiKit.BONE_DIM)
+
+
+func _bonuses(px: float, y: float) -> void:
+	UiKit.text(self, Vector2(px, y), "What the gems in her worn gear add. Each counts up to its cap, and no further.", 11, UiKit.BONE_DIM)
+	for b in GameNames.BONUSES:
+		var ry: float = y + 20 + b * 30.0
+		draw_rect(Rect2(px - 6, ry - 2, PAGE_W + 6, 28), Color(0.065, 0.055, 0.065) if b % 2 == 0 else Color(0.05, 0.043, 0.05))
+		_bonus_row(b, px, ry)
+
+
+## One bonus on a row: its name, what she has of it over the most that counts, and what it does.
+func _bonus_row(b: int, px: float, ry: float) -> void:
+	var row: Dictionary = RealmLink.stat_rows()[6 + b]
+	var v: int = shell.gear_bonus(b)
+	var cap: int = int(row["cap"])
+	UiKit.text(self, Vector2(px, ry + 4), String(row["name"]), 14, UiKit.BONE if v > 0 else UiKit.BONE_DIM)
+	UiKit.text(self, Vector2(px + 150, ry - 1), String(RealmLink.bonus_now(b, v)), 15, UiKit.GOLD if v > 0 else DIM, HORIZONTAL_ALIGNMENT_RIGHT)
+	UiKit.text(self, Vector2(px + 150, ry + 14), "of %s" % String(RealmLink.bonus_now(b, cap)), 9, UiKit.BAD if v >= cap else UiKit.BONE_DIM, HORIZONTAL_ALIGNMENT_RIGHT)
+	# The core's sentence ends with its cap, which stands under the value here.
+	var note: String = String(row["note"])
+	var at_most: int = note.rfind(" At most ")
+	if at_most > 0:
+		note = note.left(at_most)
+	var lines: PackedStringArray = UiKit.fit_lines(note, 11, PAGE_W - 170.0)
+	for i in lines.size():
+		UiKit.text(self, Vector2(px + 164, ry + (6 if lines.size() == 1 else 0) + i * 12.0), lines[i], 11, UiKit.BONE_DIM)
+
+
+## A heading and what it says, wrapped; returns the y under it.
+func _said(px: float, y: float, head: String, words: String, col: Color = UiKit.BONE_DIM) -> float:
+	UiKit.text(self, Vector2(px, y), head, 12, UiKit.GOLD)
+	return y + 16.0 + UiKit.paragraph(self, Vector2(px, y + 16), words, PAGE_W - 12.0, 12, col) + 6.0
+
+
+func _skills(h: Dictionary, px: float, y: float) -> void:
+	var cls: int = int(h.get("class", 1))
+	var job: int = int(h.get("job", GameNames.NO_JOB))
+	var level: int = int(h.get("level", 1))
+	var cooldown: int = shell.gear_bonus(GameNames.B_COOLDOWN)
+	y = _said(px, y, "WEAPON", String(RealmLink.weapon_note(cls)), UiKit.BONE)
+	var own: String = String(RealmLink.class_note(cls))
+	y = _said(px, y, "THE %s" % GameNames.class_name_of(cls), own if not own.is_empty() else "No passive of her own: the trainer's classes each have one.", UiKit.BONE if not own.is_empty() else UiKit.BONE_DIM)
+	if cls != 0:
+		var jn: String = GameNames.job_note(job)
+		y = _said(px, y, "THE %s" % GameNames.job_name_of(job) if not jn.is_empty() else "JOB", jn if not jn.is_empty() else "None yet: the trainer gives one at level %d, after THE CLASS TRIAL." % GameNames.JOB_LEVEL, UiKit.BONE if not jn.is_empty() else UiKit.BONE_DIM)
+	for s in GameNames.class_skills(cls, job, level, int(h.get("picks", 0))):
+		var row: Array = s
+		var rank: int = int(row[2])
+		UiKit.text(self, Vector2(px, y), String(row[0]), 14, UiKit.BONE if rank > 0 else UiKit.BONE_DIM)
+		var state: String = "RANK %d OF 5" % rank if rank > 0 else "AT LEVEL %d" % int(row[1])
+		UiKit.text(self, Vector2(px + UiKit.text_width(String(row[0]), 14) + 12.0, y + 2), state, 11, UiKit.GOLD if rank > 0 else Color(0.6, 0.4, 0.4))
+		var words: String = GameNames.skill_words(int(row[6]), cls, level, cooldown)
+		if words.is_empty():
+			words = String(row[3]) + "."
+		y += 18.0 + UiKit.paragraph(self, Vector2(px, y + 18), words, PAGE_W - 12.0, 12, UiKit.BONE if rank > 0 else UiKit.BONE_DIM) + 6.0
+	var cut: int = RealmLink.cooldown_cut(cls, cooldown)
+	if cut > 0:
+		UiKit.text(self, Vector2(px, y + 2), "Her skills are ready %d%% sooner (her class and her COOLDOWN bonus): the times above count it." % cut, 11, UiKit.GOOD)
+
+
+func _gathering(h: Dictionary, px: float, y: float) -> void:
+	var gather: Array = h.get("gather", [0, 0, 0])
+	var speed: int = shell.gear_bonus(GameNames.B_GATHER_SPEED)
+	var yield_pct: int = mini(shell.gear_bonus(GameNames.B_GATHER_YIELD), int((RealmLink.stat_rows()[6 + GameNames.B_GATHER_YIELD] as Dictionary)["cap"]))
+	for i in 3:
+		var ry: float = y + i * 76.0
+		draw_rect(Rect2(px - 6, ry - 3, PAGE_W + 6, 72), Color(0.065, 0.055, 0.065) if i % 2 == 0 else Color(0.05, 0.043, 0.05))
+		var xp: int = int(gather[i]) if i < gather.size() else 0
+		var lv: int = GameNames.gather_level(xp)
+		UiKit.text(self, Vector2(px, ry), GameNames.GATHER_SKILLS[i], 16, UiKit.BONE)
+		UiKit.text(self, Vector2(px + 130, ry + 2), "LEVEL %d" % lv, 14, UiKit.GOLD)
+		if lv < GameNames.GATHER_LEVEL_MAX:
+			var from: int = GameNames.gather_xp_to_reach(lv)
+			var to: int = GameNames.gather_xp_to_reach(lv + 1)
+			UiKit.bar(self, Rect2(px + 220, ry + 6, 200, 8), float(xp - from) / float(maxi(to - from, 1)), UiKit.GOLD_DIM)
+			UiKit.text(self, Vector2(px + 430, ry + 2), "%s / %s XP TO LEVEL %d" % [GameNames.commas(xp - from), GameNames.commas(to - from), lv + 1], 11, UiKit.BONE_DIM)
+		UiKit.paragraph(self, Vector2(px, ry + 22), String(RealmLink.gather_note(i, lv)), PAGE_W - 12.0, 11, UiKit.BONE_DIM)
+		# With what she wears, when her gems add to it: the time her GATHER SPEED leaves a node, and what her
+		# GATHER YIELD makes of her level's share.
+		if speed > 0 or (yield_pct > 0 and i < 2):
+			var tenths: int = RealmLink.gather_tenths(i, lv, speed)
+			var with: String = "WITH HER GEAR: %s s a node" % (str(tenths / 10) if tenths % 10 == 0 else "%d.%d" % [tenths / 10, tenths % 10])
+			if i < 2:
+				with += ", %d%% more from each" % GameNames.gather_more(lv, yield_pct)
+			UiKit.text(self, Vector2(px, ry + 52), with, 11, UiKit.GOOD)
+	var by: float = y + 3 * 76.0 + 8.0
+	UiKit.text(self, Vector2(px, by), "WHAT HER GEMS ADD TO GATHERING (A TOPAZ, AN EMERALD OR AN AMBER IN A CHARM)", 12, UiKit.GOLD)
+	for j in 3:
+		_bonus_row(GameNames.B_GATHER_SPEED + j, px, by + 20 + j * 30.0)
+
+
 func press_body(id: String) -> void:
-	if id == "bag":
+	if id.begins_with("tab:"):
+		tab = int(id.trim_prefix("tab:"))
+	elif id == "bag":
 		close()
 		var t: Node = shell.base
 		if t is TownScreen:

@@ -254,7 +254,6 @@ fn hero_info(h: &Hero) -> HeroInfo {
         class_xp: p.class_xp,
         unspent: p.unspent,
         stats: p.stats,
-        deck: p.deck.clone(),
         belt: p.belt,
         waystones: p.waystones,
         picks: p.picks,
@@ -402,11 +401,6 @@ impl Gateway {
         self.cfg.dev_login && self.cfg.dev_grant
     }
 
-    /// A player's own command, for the modules (`debug`).
-    pub(crate) fn player_cmd(&self, account: AccountId, cmd: Cmd) -> Result<Reply> {
-        self.player(account, cmd)
-    }
-
     fn player(&self, account: AccountId, cmd: Cmd) -> Result<Reply> {
         if who_may(&cmd) != Who::Owner {
             return Err(Error::Invalid(format!("{} is not a player's to run", cmd.name())));
@@ -534,12 +528,6 @@ impl Gateway {
                 p.unspent -= n;
                 self.player(account, Cmd::HeroSave { hero, progress: p }).map(|_| Resp::Ok)
             }
-            Req::SetDeck { hero, cards } => {
-                let h = self.own_hero(account, hero)?;
-                let mut p = h.progress;
-                p.deck = cards;
-                self.player(account, Cmd::HeroSave { hero, progress: p }).map(|_| Resp::Ok)
-            }
             Req::SetBelt { hero, kinds } => {
                 let h = self.own_hero(account, hero)?;
                 let mut p = h.progress;
@@ -548,10 +536,6 @@ impl Gateway {
             }
             Req::ChooseJob { hero, job } => self.choose_job(account, hero, job),
             Req::ChooseSkill { hero, slot, second } => self.choose_skill(account, hero, slot, second),
-            Req::LearnPage { hero, card } => {
-                self.own_hero(account, hero)?;
-                self.player(account, Cmd::LearnPage { hero, card }).map(|_| Resp::Ok)
-            }
             Req::Equip { hero, item } => {
                 self.own_hero(account, hero)?;
                 let it = self.store.item(item)?.ok_or_else(|| Error::Missing(format!("item {item}")))?;
@@ -565,7 +549,8 @@ impl Gateway {
                 self.own_hero(account, hero)?;
                 self.player(account, Cmd::MoveItem { item, to: Dest::bag(hero) }).map(|_| Resp::Ok)
             }
-            // The smith charges coin for sockets, so they go through it (the server acts, for her own hero and item).
+            // The jeweller charges coin for sockets, so they go through the smith's book (the server acts, for her own
+            // hero and item). A gem of a quality fits only gear of at least its item level (`smith::socket_level`).
             Req::Socket { hero, item, socket, kind } => {
                 self.own_hero(account, hero)?;
                 let coin = self.smith().socket(self.meta(0), hero, item, socket, StackKind(kind))?;
@@ -591,12 +576,11 @@ impl Gateway {
                 let new = self.smith().reroll(self.meta(0), hero, item)?;
                 Ok(Resp::Smith { item: new, plus: 0, success: true, amount: 0 })
             }
-            Req::Fuse { hero, stat, grade } => {
+            Req::Combine { hero, gem, quality } => {
                 self.own_hero(account, hero)?;
-                let k = self.smith().fuse(self.meta(0), hero, stat as u32, grade as u32)?;
+                let k = self.smith().combine(self.meta(0), hero, gem as u32, quality as u32)?;
                 Ok(Resp::Smith { item: 0, plus: 0, success: true, amount: k.0 as u64 })
             }
-            Req::Cards { hero } => self.cards(account, hero),
             Req::Buy { hero, kind, n } => self.buy(account, hero, kind, n),
             Req::Sell { hero, item } => self.sell(account, hero, item),
             // Ping and the logins were answered above; every module's requests by the module.
@@ -809,21 +793,6 @@ impl Gateway {
         self.player(account, Cmd::HeroSave { hero, progress: p }).map(|_| Resp::Ok)
     }
 
-    /// The deck cards the hero may use: the novice twelve, one more at each even class level to 24 (the store's
-    /// `card_owned`), and the pages the account has learned.
-    fn cards(&self, account: i64, hero: i64) -> Result<Resp> {
-        let h = self.own_hero(account, hero)?;
-        let level = h.progress.class_level;
-        let mut v: Vec<u16> = (0..limits::DECK_CARDS).filter(|&c| c < limits::NOVICE_CARDS || (c < limits::NOVICE_CARDS + 12 && level >= 2 * (c - limits::NOVICE_CARDS + 1))).collect();
-        for c in self.store.owned_cards(account)? {
-            if !v.contains(&c) {
-                v.push(c);
-            }
-        }
-        v.sort_unstable();
-        Ok(Resp::Cards(v))
-    }
-
     /// A merchant sells potions: coin first, then the potion, the coin given back if the bag cannot take it.
     fn buy(&self, account: i64, hero: i64, kind: u32, n: u32) -> Result<Resp> {
         self.own_hero(account, hero)?;
@@ -854,14 +823,15 @@ impl Gateway {
         Ok(Resp::Smith { item: 0, plus: 0, success: true, amount: price })
     }
 
-    /// The `--dev-grant` kit: 6,500 coin (500, 3,000 for the second bank tab and 3,000 for the homes), 30 embers, four runes of MIGHT I, two healing draughts, and a rare, an
-    /// uncommon and a common item of level 1 from The Fool's Road.
+    /// The `--dev-grant` kit: 6,500 coin (500, 3,000 for the second bank tab and 3,000 for the homes), 30 embers, four
+    /// CHIPPED RUBIES, two healing draughts, and a rare (with one socket, so the jeweller can be tried), an uncommon
+    /// and a common item of level 1 from The Fool's Road.
     pub(crate) fn dev_kit(&self, hero: i64) {
         let mut rng = realm_loot::rng::Rng::new(hero as u64 ^ 0xD3F_0001);
         let bag = Owner::bag(hero);
         // 500 coin, and the price of the second bank tab, so the bank's BUY can be tried.
         let tab = realm_loot::sinks::BANK_TAB_PRICE[0];
-        for (kind, count) in [(StackKind::COIN, 500u64 + tab), (StackKind::material(0), 30), (StackKind::rune(0, 1), 4), (StackKind::potion(0), 2)] {
+        for (kind, count) in [(StackKind::COIN, 500u64 + tab), (StackKind::material(0), 30), (StackKind::gem(0, 1), 4), (StackKind::potion(0), 2)] {
             let _ = self.server(Cmd::StackCredit { to: bag, kind, count, minted: true, reason: "grant".into() });
         }
         for (kind, count) in crate::homes::DEV_KIT {
@@ -873,12 +843,30 @@ impl Gateway {
         }
     }
 
+    /// A PRISMATIC item dropped for her (rules section 9): the feat is hers for good, and the whole realm is told
+    /// who found what, and where (the base's tier is its field).
+    pub(crate) fn prismatic_found(&self, hero: i64, spec: &ItemSpec) {
+        if let Err(e) = self.server(Cmd::HeroFeat { hero, feat: realm_store::feats::PRISMATIC }) {
+            eprintln!("realm-gateway: the prismatic feat of hero {hero} was not kept: {e}");
+        }
+        if let Ok(Some(h)) = self.store.hero(hero) {
+            let field = ((spec.base / 10) % 10).min(realm_core::tables::FIELDS.len() as u32 - 1) as u8;
+            self.tell_realm(crate::world::wire::WResp::Feat { kind: crate::world::wire::FEAT_PRISMATIC, field, heroes: spec.base.min(u16::MAX as u32) as u16, name: h.name });
+        }
+    }
+
     fn inventory(&self, account: i64, hero: i64) -> Result<Resp> {
         self.own_hero(account, hero)?;
         let mut inv = Inventory::default();
         // Her gravestone's things are hers too, but out of reach until she takes it back (place 9).
         for (kind, owner) in [(PlaceKind::Bag, hero), (PlaceKind::Worn, hero), (PlaceKind::Mail, hero), (PlaceKind::Bank, account), (PlaceKind::Grave, hero)] {
-            inv.items.extend(self.store.items_at(kind, owner)?.iter().map(item_info));
+            let items = self.store.items_at(kind, owner)?;
+            if kind == PlaceKind::Worn {
+                // The stat sheet's own numbers: what a field would count of what she wears.
+                inv.gear = crate::sheet::gear_stats_of(&items);
+                inv.bonus = crate::sheet::gear_bonus_of(&items).to_vec();
+            }
+            inv.items.extend(items.iter().map(item_info));
         }
         for o in [Owner::bag(hero), Owner { kind: PlaceKind::Mail, id: hero }, Owner::bank(account), Owner { kind: PlaceKind::Grave, id: hero }] {
             for (k, n) in self.store.stacks(o)? {
@@ -1183,6 +1171,7 @@ impl Gateway {
         };
         let mut loot = self.loot.lock().unwrap();
         let mut kept: HashMap<u64, Vec<realm_loot::Found>> = HashMap::new();
+        let mut prismatic: Vec<(i64, ItemSpec)> = Vec::new();
         for k in &b.kills {
             let src = Source::Kill { kind: k.kind, level: k.level, flags: k.flags };
             for c in &k.credited {
@@ -1209,6 +1198,18 @@ impl Gateway {
             for (i, e) in &d.failed {
                 eprintln!("realm-gateway: drop {i} of hero {hero} not kept: {e}");
             }
+            for (i, f) in list.iter().enumerate() {
+                if let realm_loot::What::Item(spec) = &f.what
+                    && spec.rarity >= realm_loot::tables::PRISMATIC
+                    && !d.failed.iter().any(|(j, _)| *j == i)
+                {
+                    prismatic.push((hero, spec.clone()));
+                }
+            }
+        }
+        drop(loot);
+        for (hero, spec) in prismatic {
+            self.prismatic_found(hero, &spec);
         }
     }
 
@@ -1225,8 +1226,12 @@ impl Gateway {
             RewardKind::Tide { field, level } => Source::TideCache { field, level },
             RewardKind::Boss { boss, level } => Source::BossChest { boss, level, first_kill: self.first_kills.lock().unwrap().first(hero, boss) },
             RewardKind::World { level, top } => Source::WorldChest { level, top },
-            // Her level in the node's gathering skill grows the yield (rules 6, gathering).
-            RewardKind::Gather { field, level, node } => Source::Gather { field, level, node, skill: realm_core::tables::gather_level(self.gather_xp(hero, node)) },
+            // Her level in the node's gathering skill grows the yield (rules 6, gathering), and so do the GATHER YIELD
+            // and GATHER LUCK of the gems she wears (rules section 2).
+            RewardKind::Gather { field, level, node } => {
+                let bonus = self.store.items_at(PlaceKind::Worn, hero).map(|w| crate::sheet::gear_bonus_of(&w)).unwrap_or([0; realm_core::tables::NBONUS]);
+                Source::gather(field, level, node, realm_core::tables::gather_level(self.gather_xp(hero, node)), &bonus)
+            }
             // A vault chest is the Archlich's chest (rolls from RARE, its card and trophy rolls), once for every two
             // of the chest's rolls (`chest_rolls`: two and one more per seal).
             RewardKind::Vault { level, .. } => Source::BossChest { boss: realm_core::tables::B_ARCHLICH, level, first_kill: self.first_kills.lock().unwrap().first(hero, realm_core::tables::B_ARCHLICH) },
@@ -1442,8 +1447,8 @@ pub fn potion_price(kind: u32) -> Option<u64> {
 /// What a merchant pays for an item: `2 x (1 + level / 4)` coin times 1, 2, 5, 12 or 40 by rarity. Far under what the
 /// smith would pay in embers and coin to make it, so selling is a way to be rid of an item, not a faucet.
 pub fn sell_price(spec: &ItemSpec) -> u64 {
-    const BY_RARITY: [u64; 5] = [1, 2, 5, 12, 40];
-    2 * (1 + spec.item_level as u64 / 4) * BY_RARITY[(spec.rarity as usize).min(4)]
+    const BY_RARITY: [u64; 6] = [1, 2, 5, 12, 40, 800];
+    2 * (1 + spec.item_level as u64 / 4) * BY_RARITY[(spec.rarity as usize).min(5)]
 }
 
 pub fn belt_potion(kind: u32) -> u8 {
@@ -1545,5 +1550,61 @@ mod plunder_tests {
         }
         assert_ne!(plunder_id(t, 1, 0, 0), plunder_id(t, 1, 1, 0));
         assert_ne!(plunder_id(t, 1, 0, 0), plunder_id(t, 2, 0, 0));
+    }
+}
+
+#[cfg(test)]
+mod prismatic_tests {
+    use super::*;
+    use realm_server::host::{Credited, KillRoll};
+
+    /// Rules section 9, the prismatic roll: a kill whose roll hits is kept in her bag at once (never in the haul),
+    /// earns her the feat for good, and is told to every session in the realm; the kills around it tell nothing.
+    #[test]
+    fn a_prismatic_kill_is_kept_and_the_realm_is_told() {
+        let db = std::env::temp_dir().join(format!("realm-prismatic-{}.db", std::process::id()));
+        for s in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{s}", db.display()));
+        }
+        let store = Arc::new(SqliteStore::open(&db).unwrap());
+        let secret = 5;
+        let gw = Gateway::start(store.clone(), Config { dev_login: true, secret, ..Config::default() });
+        let account = store.account_by_dev_name(Meta::system(gw.ids.next(), 1), "lucky").unwrap();
+        let hero = store.hero_create(Meta::system(gw.ids.next(), 1), account, "Lucky", 0, 1, 0, false).unwrap();
+        let ticket = 0x7777u64;
+        let (tx, _rx) = channel();
+        gw.tickets.lock().unwrap().insert(ticket, Ticket { hero, account, field: 3, coin: 0, xp: 0, levels: 0, potions: 0, found: 0, gathered: 0, host: 1, conn: 0, driven: false, moved: None, key: Default::default(), kicked: false, stone_seq: 0 });
+        gw.locs.lock().unwrap().insert(hero, Loc::Field { ticket, out: tx });
+        // Someone else in town hears the realm's news.
+        let (news, heard) = channel();
+        gw.world.sessions.lock().unwrap().insert(99, news);
+        // The first tick of this field copy whose kill hits the roll, found as the roll itself would find it.
+        let (field_seed, host, kind, level) = (9u64, 1u32, 30u8, 38u8);
+        let key = |tick: u32| RollKey { field_seed: crate::world::roll_seed(field_seed, host), tick, index: 0, slot: 4 };
+        let hit = (0..u32::MAX).find(|t| realm_loot::prismatic(secret, &key(*t), &Credit::plain(), kind, level).is_some()).unwrap();
+        let spec = realm_loot::prismatic(secret, &key(hit), &Credit::plain(), kind, level).unwrap();
+        let batch = |tick: u32| KillBatch { host, field_seed, tick, kills: vec![KillRoll { index: 0, kind, level, flags: 0, credited: vec![Credited { hero: hero as u64, ticket, slot: 4, luck: 0 }] }] };
+        // A kill that misses: nothing of the kind, and no word.
+        gw.roll_kills(batch(hit + 1));
+        assert!(store.feats(hero).unwrap().is_empty());
+        assert!(heard.try_recv().is_err());
+        gw.roll_kills(batch(hit));
+        let bag = store.items_at(PlaceKind::Bag, hero).unwrap();
+        let found: Vec<&Item> = bag.iter().filter(|i| i.spec.rarity == realm_loot::tables::PRISMATIC).collect();
+        assert_eq!(found.len(), 1, "{bag:?}");
+        assert_eq!(found[0].spec, spec);
+        assert_eq!((found[0].spec.lines.len(), found[0].spec.item_level, found[0].origin_hero), (6, level as u16, Some(hero)));
+        assert!(gw.loot.lock().unwrap()[&ticket].haul.items.iter().all(|i| i.rarity != realm_loot::tables::PRISMATIC), "kept at once, never in the haul");
+        assert_eq!(store.feats(hero).unwrap(), vec![realm_store::feats::PRISMATIC]);
+        let frame = heard.try_recv().expect("the realm is told");
+        let (t, _, body) = read_frame(&mut &frame[..]).unwrap().unwrap();
+        let field = realm_core::tables::KINDS[kind as usize].field;
+        assert_eq!(Resp::decode(t, &body), Some(Resp::WorldPush(crate::world::wire::WResp::Feat { kind: crate::world::wire::FEAT_PRISMATIC, field, heroes: spec.base as u16, name: "Lucky".into() })));
+        assert!(heard.try_recv().is_err(), "told once");
+        assert!(store.verify().unwrap().ok());
+        gw.shutdown();
+        for s in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{s}", db.display()));
+        }
     }
 }

@@ -462,7 +462,7 @@ impl Field {
 
     /// The tick's hero-on-hero blows, in the order gathered (hero order): checked again (an earlier blow may have
     /// downed the target), then dealt as damage through the target's reductions.
-    pub(crate) fn apply_phits(&mut self, phits: Vec<PHit>, killed: &mut Vec<(u32, u16)>) {
+    pub(crate) fn apply_phits(&mut self, phits: Vec<PHit>) {
         let tick = self.tick;
         for p in phits {
             let (to, by) = (p.to as usize, p.by as usize);
@@ -472,7 +472,7 @@ impl Field {
             let a = &mut self.heroes[by];
             a.last_struck = tick;
             a.active = tick;
-            let taken = self.hurt_hero(to, p.dmg, killed);
+            let taken = self.hurt_hero(to, p.dmg);
             self.events.push(Event::Struck { hero: p.to, by: p.by, raw: p.dmg, amount: taken });
             if self.heroes[to].downed > 0 {
                 self.pvp.set_downer(to, p.by);

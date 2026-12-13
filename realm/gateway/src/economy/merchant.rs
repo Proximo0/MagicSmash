@@ -1,6 +1,6 @@
 //! NPC merchants. One merchant per field's town, and a hero meets the one of her own field (`prices::field_of`
 //! her class level): he sells the six potions, embers and six pieces of COMMON gear at her level, all at prices
-//! that rise with the field; he buys items at a quarter of their value and embers and materials by the piece. A
+//! that rise with the field; he buys items at a quarter of their value and embers, materials and gems by the piece. A
 //! sold item can be bought back for a while. The merchant creates and destroys value through the store as the
 //! server: coin from a sale is new coin (`minted`), coin paid for stock is destroyed.
 
@@ -163,10 +163,14 @@ impl Economy {
                     1000 => EMBER_SELL,
                     1001..=1006 => FIELD_MATERIAL_SELL,
                     1010..=1017 => TROPHY_SELL,
-                    // Fish raw and cooked, ore, bars and essence (rules 6, life skills).
+                    4000..=4099 => PAGE_SELL,
+                    // Fish raw and cooked, ore, bars and essence (rules 6, life skills); then gems by quality.
                     _ => match super::prices::life_sell_of(kind) {
                         Some(each) => each,
-                        None => return bad("the merchant does not buy that"),
+                        None => match k.gem_parts() {
+                            Some((_, quality)) => GEM_SELL[(quality as usize).clamp(1, GEM_SELL.len()) - 1],
+                            None => return bad("the merchant does not buy that"),
+                        },
                     },
                 };
                 if count == 0 {

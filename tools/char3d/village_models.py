@@ -918,8 +918,9 @@ def merchants():
     return spec(8.2, 5.4, cz=2.3)
 
 
-def reader():
-    """THE CARD READER: a narrow house with a boarded gable and a card on its sign."""
+def jeweller():
+    """THE JEWELLER (the card reader's house until the per-field deck left): a narrow house with a boarded gable and
+    a card on its sign."""
     P = begin()
     house(w=4.8, d=4.4, floors=2, ridge="y", roof="sh", ground="pd", upper="pd", door_x=0.95, wins=[(-1.1, True)],
           up_wins=[(-1.1, False), (1.1, True)], chim=(1.3, 3.0), lamp=-0.2, sign_kind="card", sign_x=-1.6, boards=True)
@@ -1927,7 +1928,7 @@ def altar():
 
 BUILDERS = {
     "hearth": hearth, "gate": gate, "bank": bank, "smith": smith, "market": market, "merchants": merchants,
-    "reader": reader, "post": post, "trade": trade, "board": board, "trainer": trainer, "trial": trial,
+    "jeweller": jeweller, "post": post, "trade": trade, "board": board, "trainer": trainer, "trial": trial,
     "to_tavern": to_tavern, "to_hall": to_hall, "to_street": to_street, "to_market": to_market, "to_yard": to_yard,
     "cottage_a": cottage_a, "cottage_b": cottage_b, "cottage_c": cottage_c, "stable": stable,
     "well": well, "cart": cart, "woodpile": woodpile, "barrels": barrels, "crates": crates, "lamp": lamp,

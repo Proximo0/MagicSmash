@@ -1,9 +1,9 @@
 class_name FieldHud
 extends Control
 ## The hero's HUD, drawn in the 480 x 270 canvas: health and XP bars, the three skills with cooldowns, the
-## three potions, the haul and class level, the draw on offer (the deck's picks), the tide's clock, a boss's
+## three potions, the haul and class level, a shrine's blessing while it lasts, the tide's clock, a boss's
 ## bar, and the downed and raising screens. It reads the dictionary `RealmLink.hero_view()` and `world()`.
-## Cards offered are picked with Z X C V or a click; skills Space (1), E (2), R (the ultimate); F holds
+## Skills Space (1), E (2), R (the ultimate); F holds
 ## interact (banking), G the BLOOD MARK's rite at a waystone (both rebindable); potions 4 5 6. A hero who carries
 ## the mark sees it by her health; standing at a waystone shows what holding does there.
 
@@ -36,7 +36,6 @@ const MARK_HOLD_TICKS: float = 100.0
 const MARK_RED: Color = Color(0.85, 0.08, 0.1)
 const SKILL_KEYS: Array[String] = ["SPACE", "E", "R"]
 const POTION_KEYS: Array[String] = ["4", "5", "6"]
-const PICK_KEYS: Array[String] = ["Z", "X", "C", "V"]
 ## The class levels the three buttons unseal at (skill 2 moved from 25 to 15 with skills from level 1).
 const SKILL_LEVELS: Array[int] = [GameNames.SKILL1_LEVEL, GameNames.SKILL2_LEVEL, GameNames.JOB_LEVEL]
 const PANEL: Color = Color(0.04, 0.03, 0.06, 0.72)
@@ -44,6 +43,9 @@ const EDGE: Color = Color(0.55, 0.45, 0.3, 0.9)
 const TEXT: Color = Color(0.92, 0.92, 0.85)
 const DIM: Color = Color(0.6, 0.6, 0.62)
 const GOOD: Color = Color(0.55, 0.85, 0.5)
+## A shrine's blessing: its gold, and when its clock turns to warn (ticks: the last 15 s).
+const BLESS_COL: Color = Color(0.95, 0.85, 0.5)
+const BLESS_LATE_TICKS: int = 300
 ## The bounty list's top (canvas px): under the coin box and the corner map.
 const BOUNTY_TOP: float = 110.0
 ## The jobs' short names for the field (WorldWire.BOUNTY_JOBS, the board's words, in the same order).
@@ -58,6 +60,8 @@ var world: Dictionary = {}
 var debug_text: String = ""
 ## A line over the field (the shell's warning before leaving by Esc); empty draws nothing.
 var notice: String = ""
+## The notice tells of a PRISMATIC find: drawn in the turning colours instead of the warning red.
+var notice_prismatic: bool = false
 ## The numbers panel, a developer's view: only with F3 or --debug=1.
 var show_debug: bool = false
 ## Screenshots and tests: show a tide or a boss the core has not made yet.
@@ -86,8 +90,6 @@ var fallen_banked: int = 7
 var me: int = -1
 ## Today's bounties as the shell last heard them (WorldWire.K_BOUNTIES: rows of [job, count, need]); empty draws none.
 var bounties: Dictionary = {}
-## Where the offered cards were drawn this frame (Rect2 each), for clicks.
-var card_rects: Array[Rect2] = []
 ## Where this frame's notice and the gate's question are drawn (no size: none), so the gravestone's box gives way
 ## to their words.
 var _notice_box: Rect2 = Rect2()
@@ -104,14 +106,6 @@ func set_state(h: Dictionary, w: Dictionary, dbg: String) -> void:
 	world = w
 	debug_text = dbg
 	queue_redraw()
-
-
-## The card (0..3) under a point in the canvas, or -1.
-func card_at(p: Vector2) -> int:
-	for i in card_rects.size():
-		if card_rects[i].has_point(p):
-			return i
-	return -1
 
 
 func _txt(p: Vector2, s: String, col: Color = TEXT, style: int = BODY) -> void:
@@ -166,7 +160,6 @@ static func clock(ticks: int) -> String:
 
 
 func _draw() -> void:
-	card_rects.clear()
 	_notice_box = Rect2()
 	_gate_box = Rect2()
 	if show_debug and not debug_text.is_empty():
@@ -179,9 +172,9 @@ func _draw() -> void:
 			_txt(Vector2(6, 63 + i * LINE), lines[i], Color(0.85, 0.95, 0.8))
 	_draw_world_clock()
 	if not notice.is_empty():
-		# One line, or two split at the space nearest the middle when it is wider than the screen allows.
+		# One line, or two split at the space nearest the middle when one would run under the corner map.
 		var lines: PackedStringArray = [notice]
-		if _width(notice) > W - 40.0 and notice.contains(" "):
+		if _width(notice) > (FieldMini.RECT.position.x - 2.0 - W / 2.0) * 2.0 - 16.0 and notice.contains(" "):
 			var mid: int = notice.length() / 2
 			var cut: int = notice.rfind(" ", mid)
 			var cut2: int = notice.find(" ", mid)
@@ -193,9 +186,22 @@ func _draw() -> void:
 			nw = maxf(nw, _width(l))
 		nw = minf(nw + 16.0, W - 20.0)
 		_notice_box = Rect2(roundf(W / 2.0 - nw / 2.0), 58, roundf(nw), 4 + lines.size() * LINE)
-		_box(_notice_box, Color(0.2, 0.04, 0.04, 0.88), EDGE)
+		var nt: float = Time.get_ticks_msec() / 1000.0
+		if notice_prismatic:
+			_box(_notice_box, Color(0.05, 0.04, 0.08, 0.92), GameNames.prismatic_colour(nt))
+		else:
+			_box(_notice_box, Color(0.2, 0.04, 0.04, 0.88), EDGE)
 		for i in lines.size():
-			_ctxt(W / 2.0, 62 + i * LINE, lines[i], TEXT)
+			if notice_prismatic:
+				# Each letter a step further round the colour wheel, all of it turning.
+				var lx: float = roundf(W / 2.0 - _width(lines[i]) / 2.0)
+				for c in lines[i].length():
+					var ch: String = lines[i][c]
+					if ch != " ":
+						_txt(Vector2(lx, 62 + i * LINE), ch, GameNames.prismatic_colour(nt + i, c * 0.04))
+					lx += _width(ch)
+			else:
+				_ctxt(W / 2.0, 62 + i * LINE, lines[i], TEXT)
 	if hero.is_empty():
 		_draw_entering()
 		return
@@ -207,7 +213,7 @@ func _draw() -> void:
 	_draw_potions()
 	_draw_haul()
 	_draw_bounties()
-	_draw_offer()
+	_draw_blessing()
 	_draw_banking()
 	_draw_gate()
 	_draw_chest()
@@ -295,77 +301,16 @@ func _draw_haul() -> void:
 	_txt(Vector2(W - 117, 20), banked, GOOD if bool(hero["banked"]) else DIM)
 
 
-func _draw_offer() -> void:
-	var offer: PackedInt32Array = hero["offer"]
-	var n: int = 0
-	for c in offer:
-		if c > 0:
-			n += 1
-	var owed: int = int(hero["owed"])
-	if n == 0:
-		if owed > 0:
-			_ctxt(W / 2.0, H - 72, "A DRAW AWAITS (%d)" % owed, DIM)
+## A shrine's blessing (rules 6, quiet zones), over her vitals while it lasts: its name, what it gives and the time
+## left. `blessed` is the ticks left.
+func _draw_blessing() -> void:
+	var left: int = int(hero.get("blessed", 0))
+	if left <= 0:
 		return
-	var copies: PackedInt32Array = hero["copies"]
-	# As wide as the offer allows (fewer cards, wider), as tall as its longest card's words.
-	var w: float = minf(132.0, floorf((W - 16.0) / n) - 4.0)
-	var words: Array = []
-	var tall: float = 0.0
-	for i in 4:
-		if offer[i] <= 0:
-			continue
-		var card: int = offer[i] - 1
-		var what: String = GameNames.CARD_TEXT[card].to_upper() if card >= 0 and card < GameNames.CARD_TEXT.size() else ""
-		var pair: Array = [_wrap_px(String(RealmLink.card_name(offer[i])), w - 8.0, 2), _wrap_px(what, w - 8.0, 3)]
-		words.append(pair)
-		tall = maxf(tall, (pair[0] as PackedStringArray).size() * 13.0 + (pair[1] as PackedStringArray).size() * 12.0)
-	var h: float = tall + 30.0
-	var x0: float = roundf(W / 2.0 - (n * (w + 4.0) - 4.0) / 2.0)
-	var y: float = roundf(H - 60.0 - h)
-	_ctxt(W / 2.0, y - 15, "CHOOSE A CARD" if owed <= 1 else "CHOOSE A CARD  (%d MORE)" % (owed - 1), Color(1.0, 0.9, 0.5))
-	for i in 4:
-		if offer[i] <= 0:
-			continue
-		var r := Rect2(x0 + card_rects.size() * (w + 4.0), y, w, h)
-		var names: PackedStringArray = words[card_rects.size()][0]
-		var lines: PackedStringArray = words[card_rects.size()][1]
-		card_rects.append(r)
-		_box(r, Color(0.1, 0.07, 0.14, 0.92), Color(0.9, 0.75, 0.35))
-		draw_rect(r.grow(-2.0), Color(0.9, 0.75, 0.35, 0.25), false, 1.0)
-		var cx: float = r.position.x + w / 2.0
-		# The card's name (two lines when it is too wide), what a copy does, then copies owned and the key.
-		for k in names.size():
-			_ctxt(cx, r.position.y + 5 + k * 13, names[k], Color(1.0, 0.88, 0.55))
-		var ty: float = r.position.y + 9 + names.size() * 13
-		for k in lines.size():
-			_ctxt(cx, ty + k * 12, lines[k], GOOD)
-		var owned: int = copies[offer[i]]
-		for k in GameNames.MAX_COPIES:
-			var pip := Rect2(r.position.x + 6 + k * 7, r.end.y - 9, 4, 4)
-			draw_rect(pip, Color(1.0, 0.85, 0.4) if k < owned else Color(0.3, 0.27, 0.3))
-		_rtxt(r.end.x - 5, r.end.y - 15, PICK_KEYS[i], Color(1, 0.9, 0.5), MID)
-
-
-## `s` in at most `most` lines no wider than `w` (split at spaces; the last line cut short if it must be).
-func _wrap_px(s: String, w: float, most: int) -> PackedStringArray:
-	var out := PackedStringArray()
-	var line: String = ""
-	for word in s.split(" ", false):
-		var t: String = word if line.is_empty() else line + " " + word
-		if _width(t) <= w or line.is_empty():
-			line = t
-		else:
-			out.append(line)
-			line = word
-	if not line.is_empty():
-		out.append(line)
-	if out.size() > most:
-		var rest: PackedStringArray = out.slice(most - 1)
-		out = out.slice(0, most - 1)
-		out.append(_fit(" ".join(rest), w))
-	for k in out.size():
-		out[k] = _fit(out[k], w)
-	return out
+	var r := Rect2(3, H - 72, 130, 15)
+	_box(r, Color(0.1, 0.08, 0.03, 0.8), BLESS_COL)
+	_txt(Vector2(7, H - 70), "BLESSED", BLESS_COL)
+	_rtxt(129, H - 70, clock(left), TEXT if left > BLESS_LATE_TICKS else Color(0.95, 0.5, 0.3))
 
 
 func _draw_banking() -> void:
@@ -397,11 +342,8 @@ func _draw_gate() -> void:
 	if FieldGrave.near(g, hero_at):
 		return
 	var lines: PackedStringArray = gate_lines(gate_yes, gate_ready, g, _key("interact"))
-	# Under her, where the banking prompt stands; over her while cards are on offer there (a third line a row higher).
+	# Under her, where the banking prompt stands.
 	var y: float = H / 2.0 + 16.0
-	for o in hero.get("offer", PackedInt32Array()):
-		if o > 0:
-			y = 92.0 - (lines.size() - 2) * LINE
 	var bw: float = 14.0
 	for l in lines:
 		bw = maxf(bw, _width(l) + 14.0)
@@ -505,10 +447,8 @@ func _draw_grave() -> void:
 		return
 	var line: String = p["line"]
 	var bw: float = _width(line) + 14.0
-	# Over her head when a waystone's own lines are under her feet, and clear of the cards of a draw.
+	# Over her head when a waystone's own lines are under her feet.
 	var y: float = H / 2.0 - 52.0 if near_stone >= 0 else H / 2.0 + 12.0
-	if not card_rects.is_empty():
-		y = minf(y, card_rects[0].position.y - 40.0)
 	var pb := Rect2(roundf(W / 2.0 - bw / 2.0), y, roundf(bw), 18)
 	_box(pb, PANEL, FieldGrave.PALE)
 	_ctxt(W / 2.0, y + 4, line, TEXT if float(p["work"]) < 0.0 else FieldGrave.GOLD)

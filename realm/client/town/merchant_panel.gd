@@ -13,11 +13,16 @@ const T_SELL: int = 1
 const T_BACK: int = 2
 const T_BELT: int = 3
 ## What the merchant pays for one of these stacks (realm/gateway economy prices.rs: EMBER_SELL, FIELD_MATERIAL_SELL,
-## TROPHY_SELL), and the share of an item's value (NPC_BUY_PCT); the reply says what was paid.
+## TROPHY_SELL, PAGE_SELL, GEM_SELL by quality), and the share of an item's value (NPC_BUY_PCT); the reply says what
+## was paid.
 const EMBER_SELL: int = 2
 const MATERIAL_SELL: int = 3
 const TROPHY_SELL: int = 150
+const PAGE_SELL: int = 40
+const GEM_SELL: Array[int] = [20, 80, 300, 1200, 5000]
 const NPC_BUY_PCT: int = 25
+## Rows of what he buys by the piece, shown at once (the wheel turns the rest).
+const SELL_ROWS: int = 8
 
 var tab: int = T_BUY
 var sel_item: int = 0
@@ -48,8 +53,8 @@ func read_offers() -> void:
 
 ## What the merchant pays for an item (a quarter of its value, at least 1): the gateway's `npc_pays`.
 static func pays_for(it: Dictionary) -> int:
-	const RARITY_VALUE_MUL: Array[int] = [1, 2, 5, 14, 50]
-	var value: int = (5 + 3 * int(it["level"])) * RARITY_VALUE_MUL[clampi(int(it["rarity"]), 0, 4)] * (100 + 25 * int(it.get("plus", 0))) / 100
+	const RARITY_VALUE_MUL: Array[int] = [1, 2, 5, 14, 50, 1000]
+	var value: int = (5 + 3 * int(it["level"])) * RARITY_VALUE_MUL[clampi(int(it["rarity"]), 0, 5)] * (100 + 25 * int(it.get("plus", 0))) / 100
 	return maxi(maxi(value, 1) * NPC_BUY_PCT / 100, 1)
 
 
@@ -61,6 +66,13 @@ static func pays_for_stack(kind: int) -> int:
 		return MATERIAL_SELL
 	if kind >= 1010 and kind <= 1017:
 		return TROPHY_SELL
+	if kind >= 4000 and kind <= 4099:
+		return PAGE_SELL
+	if GameNames.is_gem(kind):
+		var quality: int = (kind - 2000) % 10
+		if (kind - 2000) / 10 < GameNames.GEMS.size() and quality >= 1 and quality <= GEM_SELL.size():
+			return GEM_SELL[quality - 1]
+		return 0
 	# Fish raw and cooked, ore, bars and essence (the core's prices; 0 for anything else).
 	return LifeNames.sell_price(kind)
 
@@ -133,21 +145,18 @@ func _sell(inner: Rect2) -> void:
 	var it: Dictionary = shell.item_by_id(sel_item)
 	if it.is_empty() or int(it["place"]) != GameNames.PLACE_BAG:
 		sel_item = 0
-	var rows: Array[Array] = []
-	for s in shell.stacks_at(GameNames.PLACE_BAG):
-		if pays_for_stack(int(s[1])) > 0:
-			rows.append(s)
+	var rows: Array[Array] = _sellable()
 	if sel_item != 0:
-		UiKit.text(self, Vector2(dx, y + 10), GameNames.item_name(it), 18, GameNames.rarity_colour(int(it["rarity"])))
-		UiKit.text(self, Vector2(dx, y + 36), "ITEM LEVEL %d  %s" % [int(it["level"]), GameNames.RARITIES[int(it["rarity"])]], 12, UiKit.BONE_DIM)
+		UiKit.item_title(self, Vector2(dx, y + 10), it, 18, time)
+		UiKit.text(self, Vector2(dx, y + 36), "ITEM LEVEL %d  %s" % [int(it["level"]), GameNames.RARITIES[clampi(int(it["rarity"]), 0, GameNames.RARITIES.size() - 1)]], 12, UiKit.BONE_DIM)
 		UiKit.text(self, Vector2(dx, y + 60), "The merchant pays %s COIN." % GameNames.commas(pays_for(it)), 15, UiKit.GOLD)
 		UiKit.text(self, Vector2(dx, y + 82), "The smith would give %d EMBERS for it." % GameNames.salvage_embers(it), 12, UiKit.BONE_DIM)
 		button("sell", Rect2(dx, y + 106, 180, 34), "SELL", not busy, false, 16)
 	else:
-		UiKit.text(self, Vector2(dx, y + 10), "Choose an item, or embers and materials below.", 13, UiKit.BONE_DIM)
+		UiKit.text(self, Vector2(dx, y + 10), "Choose an item, or embers, materials and gems below.", 13, UiKit.BONE_DIM)
 	var sy: float = y + 152
 	UiKit.text(self, Vector2(dx, sy), "HE BUYS BY THE PIECE", 13, UiKit.BONE_DIM)
-	stack_rows("stk:", rows, Vector2(dx, sy + 20), 300.0, 26.0, 5, sel_stack, "sell")
+	stack_rows("stk:", rows, Vector2(dx, sy + 20), 300.0, 26.0, SELL_ROWS, sel_stack, "sell")
 	if rows.is_empty():
 		UiKit.text(self, Vector2(dx, sy + 24), "Nothing of that kind in your bag.", 12, UiKit.BONE_DIM)
 	elif sel_stack >= 0 and shell.stack_count(GameNames.PLACE_BAG, sel_stack) > 0:
@@ -156,6 +165,20 @@ func _sell(inner: Rect2) -> void:
 		UiKit.text(self, Vector2(dx + 310, sy + 22), "%d COIN EACH" % each, 12, UiKit.GOLD)
 		button("sellstk:1", Rect2(dx + 310, sy + 42, 80, 28), "SELL 1", not busy, false, 12)
 		button("sellstk:all", Rect2(dx + 396, sy + 42, 110, 28), "ALL: %s" % GameNames.commas(each * have), not busy, false, 12)
+
+
+## The stacks in her bag he pays for.
+func _sellable() -> Array[Array]:
+	var rows: Array[Array] = []
+	for s in shell.stacks_at(GameNames.PLACE_BAG):
+		if pays_for_stack(int(s[1])) > 0:
+			rows.append(s)
+	return rows
+
+
+func wheel_body(dir: int) -> void:
+	if tab == T_SELL:
+		scroll_by("sell", dir, _sellable().size(), SELL_ROWS)
 
 
 func _back(inner: Rect2) -> void:
@@ -173,7 +196,7 @@ func _back(inner: Rect2) -> void:
 		draw_rect(r, Color(0.07, 0.058, 0.066))
 		draw_rect(r, Color(UiKit.GOLD_DIM, 0.4), false, 1.0)
 		draw_texture_rect(UiArt.item_icon(int(it["gear_slot"]), int(it["rarity"]), 30, int(it.get("base", -1))), Rect2(x + 6, ry + 5, 30, 30), false)
-		UiKit.text(self, Vector2(x + 44, ry + 4), GameNames.item_name(it), 14, GameNames.rarity_colour(int(it["rarity"])))
+		UiKit.item_title(self, Vector2(x + 44, ry + 4), it, 14, time)
 		UiKit.text(self, Vector2(x + 44, ry + 22), "%s LEFT" % NodePanel.span_text(int(b["secs_left"])), 11, UiKit.BONE_DIM)
 		UiKit.text(self, Vector2(r.end.x - 150, ry + 12), "%s COIN" % GameNames.commas(int(b["price"])), 14, UiKit.GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
 		button("back:%d" % int(b["id"]), Rect2(r.end.x - 130, ry + 5, 120, 30), "BUY BACK", shell.coin() >= int(b["price"]) and not busy, false, 12)

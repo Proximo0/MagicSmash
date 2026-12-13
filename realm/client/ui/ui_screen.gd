@@ -22,6 +22,8 @@ var _scroll: Dictionary = {}
 var toast_text: String = ""
 var toast_until: float = 0.0
 var toast_bad: bool = false
+## A toast in the prismatic colours (a PRISMATIC item was found somewhere in the realm).
+var toast_prismatic: bool = false
 
 
 func _ready() -> void:
@@ -63,9 +65,15 @@ func _draw() -> void:
 		w += 32.0
 		var lh: float = UiKit.line_height(16)
 		var r := Rect2(roundf((UiKit.W - w) / 2.0), 2.0, roundf(w), 12.0 + lines.size() * lh)
-		UiKit.frame(self, r, UiKit.BAD if toast_bad else UiKit.GOLD, Color(0.05, 0.03, 0.03, 0.96))
+		var edge: Color = UiKit.BAD if toast_bad else UiKit.GOLD
+		if toast_prismatic:
+			edge = GameNames.prismatic_colour(time)
+		UiKit.frame(self, r, edge, Color(0.05, 0.03, 0.03, 0.96))
 		for i in lines.size():
-			UiKit.text(self, Vector2(UiKit.W / 2.0, r.position.y + 6.0 + i * lh), lines[i], 16, UiKit.BONE, HORIZONTAL_ALIGNMENT_CENTER)
+			if toast_prismatic:
+				UiKit.prismatic_text(self, Vector2(UiKit.W / 2.0, r.position.y + 6.0 + i * lh), lines[i], 16, time + i, HORIZONTAL_ALIGNMENT_CENTER)
+			else:
+				UiKit.text(self, Vector2(UiKit.W / 2.0, r.position.y + 6.0 + i * lh), lines[i], 16, UiKit.BONE, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 ## Override: draw the screen and register its buttons.
@@ -83,10 +91,12 @@ func done_sound(r: Dictionary, group: String) -> void:
 		Sfx.play(group)
 
 
-func say(s: String, bad: bool = false) -> void:
+func say(s: String, bad: bool = false, prismatic: bool = false) -> void:
 	toast_text = s
 	toast_bad = bad
-	toast_until = time + 4.0
+	toast_prismatic = prismatic
+	# A prismatic find is rare enough to be read twice.
+	toast_until = time + (8.0 if prismatic else 4.0)
 
 
 ## Registers a clickable rectangle (the later one wins where two overlap).

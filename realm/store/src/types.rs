@@ -40,15 +40,18 @@ pub mod limits {
 	pub const GATHER_XP_MAX: u64 = 100_000_000;
 	/// The most a bounty's count can hold.
 	pub const BOUNTY_COUNT_MAX: u32 = 255;
-	pub const DECK_SIZE: usize = 20;
-	pub const DECK_CARDS: u16 = 30;
-	pub const NOVICE_CARDS: u16 = 12;
 	pub const BELT: usize = 3;
 	/// Bank tabs an account may own at most (the free one and those bought).
 	pub const BANK_TABS_MAX: u32 = 8;
 	pub const FIELDS: usize = 6;
-	pub const MAX_SOCKETS: u8 = 2;
-	pub const MAX_LINES: usize = 4;
+	/// An item has at most four sockets (schema 10; two before) and six lines (a PRISMATIC item has all six).
+	pub const MAX_SOCKETS: u8 = 4;
+	pub const MAX_LINES: usize = 6;
+	/// Rarities 0 COMMON to 5 PRISMATIC (schema 10; RELIC 4 was the last before).
+	pub const MAX_RARITY: u8 = 5;
+	/// Gems (stack kinds 2000 + kind x 10 + quality): seven kinds, five qualities.
+	pub const GEM_KINDS: u32 = 7;
+	pub const GEM_TIERS: u32 = 5;
 	pub const NAME_MIN: usize = 3;
 	pub const NAME_MAX: usize = 16;
 	/// A deleted hero may be restored for 7 days.
@@ -187,8 +190,10 @@ impl Owner {
 	}
 }
 
-/// A countable thing. Ranges: coin 1; potion 100+p; material 1000+m; rune 2000+stat*10+grade; vault key 3000+field;
-/// page 4000+card; monster card 5000+card.
+/// A countable thing. Ranges: coin 1; potion 100+p; material 1000+m; gem 2000+kind*10+quality (kinds 0 to 5 in
+/// qualities 1 to 3 were the runes of the six attributes); vault key 3000+field;
+/// old page 4000+card (the per-field deck is gone: a page left in a bag is only sold to the merchant); monster card
+/// 5000+card.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct StackKind(pub u32);
 
@@ -197,7 +202,7 @@ pub enum StackClass {
 	Coin,
 	Potion,
 	Material,
-	Rune,
+	Gem,
 	Key,
 	Page,
 	Card,
@@ -213,18 +218,18 @@ impl StackKind {
 		assert!(m < 1000);
 		StackKind(1000 + m)
 	}
-	/// stat 0..6, grade 1..=3
-	pub fn rune(stat: u32, grade: u32) -> StackKind {
-		assert!(stat < 6 && (1..=3).contains(&grade));
-		StackKind(2000 + stat * 10 + grade)
+	/// kind 0..7 (RUBY, TOPAZ, EMERALD, AMETHYST, SAPPHIRE, AMBER, SKULL), quality 1..=5 (CHIPPED to PERFECT)
+	pub fn gem(kind: u32, tier: u32) -> StackKind {
+		assert!(kind < limits::GEM_KINDS && (1..=limits::GEM_TIERS).contains(&tier));
+		StackKind(2000 + kind * 10 + tier)
+	}
+	/// A gem's (kind, quality), or None for any other stack.
+	pub fn gem_parts(self) -> Option<(u8, u8)> {
+		(self.class() == Some(StackClass::Gem)).then(|| (((self.0 - 2000) / 10) as u8, ((self.0 - 2000) % 10) as u8))
 	}
 	pub fn key(field: u32) -> StackKind {
 		assert!(field < 100);
 		StackKind(3000 + field)
-	}
-	pub fn page(card: u32) -> StackKind {
-		assert!(card < 100);
-		StackKind(4000 + card)
 	}
 	pub fn card(card: u32) -> StackKind {
 		assert!(card < 5000);
@@ -237,10 +242,10 @@ impl StackKind {
 			100..=199 => StackClass::Potion,
 			1000..=1999 => StackClass::Material,
 			2000..=2999 => {
-				let stat = (v - 2000) / 10;
-				let grade = (v - 2000) % 10;
-				if stat < 6 && (1..=3).contains(&grade) {
-					StackClass::Rune
+				let kind = (v - 2000) / 10;
+				let tier = (v - 2000) % 10;
+				if kind < limits::GEM_KINDS && (1..=limits::GEM_TIERS).contains(&tier) {
+					StackClass::Gem
 				} else {
 					return None;
 				}
@@ -251,15 +256,15 @@ impl StackKind {
 			_ => return None,
 		})
 	}
-	/// In a bag, these take one slot a kind (rules: potions, runes, keys and pages; monster cards too).
+	/// In a bag, these take one slot a kind (rules: potions, gems, keys and old pages; monster cards too).
 	pub fn takes_bag_slot(self) -> bool {
 		matches!(
 			self.class(),
-			Some(StackClass::Potion | StackClass::Rune | StackClass::Key | StackClass::Page | StackClass::Card)
+			Some(StackClass::Potion | StackClass::Gem | StackClass::Key | StackClass::Page | StackClass::Card)
 		)
 	}
 	pub fn socketable(self) -> bool {
-		matches!(self.class(), Some(StackClass::Rune | StackClass::Card))
+		matches!(self.class(), Some(StackClass::Gem | StackClass::Card))
 	}
 }
 
@@ -334,6 +339,8 @@ pub struct FlagChange {
 pub mod feats {
 	/// She passed THE CLASS TRIAL (vault row 5): the trainer may give her a job.
 	pub const CLASS_TRIAL: u8 = 1;
+	/// A PRISMATIC item dropped for her (rules section 9): one in a hundred thousand kills, and no other way.
+	pub const PRISMATIC: u8 = 2;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -363,7 +370,6 @@ pub struct Progress {
 	/// points spent in MIGHT, FOCUS, SWIFT, VIGOR, WARD, FORTUNE
 	pub stats: [u16; 6],
 	pub unspent: u16,
-	pub deck: Vec<u16>,
 	/// potion stack kinds, 0 = empty
 	pub belt: [u32; 3],
 	/// waystone per field, -1 = none
@@ -404,7 +410,7 @@ pub struct OutingDelta {
 	pub levels: u16,
 	/// items to mint into the bag (overflow goes to the hero's mail)
 	pub items: Vec<ItemSpec>,
-	/// materials, keys, pages, runes, cards banked
+	/// materials, keys, runes, cards banked
 	pub stacks: Vec<(StackKind, u64)>,
 	/// potions drunk (debited from the bag)
 	pub potions_used: Vec<(StackKind, u64)>,
@@ -469,7 +475,6 @@ pub enum Cmd {
 	HeroDelete { hero: HeroId },
 	HeroUndelete { hero: HeroId },
 	HeroSave { hero: HeroId, progress: Progress },
-	LearnPage { hero: HeroId, card: u16 },
 	Mint { to: Dest, spec: ItemSpec, reason: String },
 	MoveItem { item: ItemId, to: Dest },
 	SellItem { hero: HeroId, item: ItemId, price: u64 },
@@ -585,7 +590,6 @@ impl Cmd {
 			Cmd::HeroDelete { .. } => "hero_delete",
 			Cmd::HeroUndelete { .. } => "hero_undelete",
 			Cmd::HeroSave { .. } => "hero_save",
-			Cmd::LearnPage { .. } => "learn_page",
 			Cmd::Mint { .. } => "mint",
 			Cmd::MoveItem { .. } => "move_item",
 			Cmd::SellItem { .. } => "sell_item",

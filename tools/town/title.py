@@ -5,7 +5,7 @@
 
 ART_FRONT and ART_BACK hold the village's pictures built smaller for the title, each with its .json:
     VILLAGE=1 SCALE=0.7  python3 -I tools/char3d/build_town.py -- RAW ART_FRONT hearth smith well lamp crates merchants trade
-    VILLAGE=1 SCALE=0.55 python3 -I tools/char3d/build_town.py -- RAW ART_BACK  to_hall bank cottage_b post market reader
+    VILLAGE=1 SCALE=0.55 python3 -I tools/char3d/build_town.py -- RAW ART_BACK  to_hall bank cottage_b post market jeweller
                                              palisade palisade_b tree_pine tree_pine_b tree_oak tree_oak_b tree_birch
 (two scratch folders, not the game's art folder: the game's own village pictures are the same models at SCALE 1)
 OUT_DIR is realm/client/ui/title. Writes there, each layer LAYER_W wide (wider than the 960 px canvas: the layers slide
@@ -48,7 +48,7 @@ RIDGE = (17, 21, 37)
 FRONT = [("smith", 96, False), ("well", 352, False), ("lamp", 394, False), ("hearth", MID, False),
          ("lamp", 706, True), ("crates", 750, False), ("merchants", 902, False), ("trade", 1052, True)]
 BACK = [("to_hall", 70, False), ("bank", 262, False), ("cottage_b", 378, False), ("post", 722, False),
-        ("market", 880, False), ("reader", 1040, True)]
+        ("market", 880, False), ("jeweller", 1040, True)]
 TREES = ("tree_pine", "tree_pine_b", "tree_pine", "tree_oak", "tree_pine_b", "tree_oak_b", "tree_pine", "tree_birch")
 # The flames the client plays, by size: frame width and height in px.
 FLAMES = {"big": (50, 60, 0.0), "small": (13, 19, 0.0), "forge": (30, 14, 1.0)}

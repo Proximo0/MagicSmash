@@ -152,16 +152,21 @@ fn an_idle_hero_is_not_hunted_and_a_cap_holds_the_packs() {
         walk(&mut f, Some(3));
     }
     assert!(night(&f).is_empty(), "an idle hero is left alone");
-    // Nor is one under half her health; at half she is.
+    // Nor is one under half her health; at half she is. (Her health is read after her own regen of the tick:
+    // what she is set to before it is that much lower.)
     for (health, hunted) in [(49_999_999u32, false), (50_000_000, true)] {
         let mut f = Field::open(1, 7, Config { monsters: 4096, threads: 1 });
         party(&mut f);
         for t in 1..=beat {
             if t == beat {
                 f.hero_mut(3).health = health;
+                let own = regen_over(&f, 3, 1);
+                assert_eq!(own, 100_000_000 / 1000 * HERO_REGEN_TENTHS / TICK_HZ);
+                f.hero_mut(3).health = health - own;
             }
             walk(&mut f, None);
         }
+        assert_eq!(f.heroes()[3].health, health, "nothing else touched her in the tick");
         assert_eq!(!night(&f).is_empty(), hunted, "at {health} of 100,000,000 health");
     }
     // The cap: with two packs for every living hero already about, none is born.

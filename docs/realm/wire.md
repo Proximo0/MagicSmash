@@ -6,13 +6,14 @@ What goes between a player and the realm, every number chosen and why. Code: `re
 ## Field wire (UDP, lockstep protocol B)
 
 - INPUT is `0x02, u32 ack, u8 b0, u8 zoom, u8 b1, [u32 seq, u8 n, n x u16]`. The word is `b0 | b1<<8`: the core's two input
-  bytes (`IN_DIR`, `IN_SKILL1/2`, `IN_ULT`, `IN_INTERACT` in byte 0; picks and potions in byte 1). The core edge-detects
-  picks and potions, so a held word is safe to repeat. Why two bytes: the old one-byte shortcut lost skill 2, the ult,
-  interact and every pick, which a hero needs to bank and leave. Cost: one byte a datagram.
+  bytes (`IN_DIR`, `IN_SKILL1/2`, `IN_ULT`, `IN_INTERACT` in byte 0; potions and the BLOOD MARK's rite in byte 1, whose low three bits were the card pick until
+  the per-field deck left and are now cleared by the host, `wire::clean_input`). The core edge-detects
+  potions, so a held word is safe to repeat. Why two bytes: the old one-byte shortcut lost skill 2, the ult and
+  interact, which a hero needs to bank and leave. Cost: one byte a datagram.
 - HELLO appends `u64 ticket, u64 nonce, u64 mac`. A ticket is how a hero reaches a field: no ticket and proof of its
   key, no join (Transport security, below). To a ticketed player WELCOME ends with a `u64 mac`; her INPUT and BYE are
   sealed (`0x04, u32 counter, <INPUT body>, u64 tag`, `0x05, u32 counter, u64 tag`). The `Join` record carries the whole
-  `Sheet` (class, level, stats, deck, belt, job) and `Outing` (what the hero carries in), so every client builds the same
+  `Sheet` (class, level, attributes, the eleven gem bonuses, belt, job) and `Outing` (what the hero carries in), so every client builds the same
   hero; `wire::put_sheet/read_sheet` are the only codec.
 - Repeating a tick (from Job G): inputs are repeated `INPUT_REPEAT` = 3 times; server records are sent at once when new and
   resent only after `rtt + 1` ticks (`RESEND_SLACK` = 1) without an ack. The RTT is learned from acks as a smoothed value in
@@ -83,8 +84,8 @@ What goes between a player and the realm, every number chosen and why. Code: `re
   whole, cap every count at the bytes left, accept flags only as 0 or 1, and re-encode to the same bytes:
   `proto/fuzz.rs` checks it with 200 000 seeded cases a test run (`REALM_FUZZ_CASES`, `REALM_FUZZ_SEED` for more).
 - The debug menu (job D1): request `T_CHEAT` 0x7C `u64 hero, u8 kind, u32 arg`, reply `R_CHEAT` 0x8F `u8 kind, str text`
-  (`gateway/src/debug/`). Kinds 0 class levels, 1 coin, 2 gear (`arg` rarity << 8 | count), 3 every page, 4 the dev
-  kit; 32..37 the field's (heal, cannot die, spawn, teleport, the tide, bots), refused until built. Served only when
+  (`gateway/src/debug/`). Kinds 0 class levels, 1 coin, 2 gear (`arg` rarity << 8 | count), 4 the dev
+  kit (3 was every page of the per-field deck: retired, refused); 32..37 the field's (heal, cannot die, spawn, teleport, the tide, bots), refused until built. Served only when
   the gateway runs `--dev-login` and `--dev-grant`; any other server answers `REFUSED` to every kind.
 - Social calls (job T1): requests 0x40..0x5B, reply 0x90, push 0xB0, error `MUTED` 17; see `social.md`. A connection's writer
   ends on an empty frame (the moderators' "end this session").

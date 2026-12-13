@@ -170,44 +170,61 @@ fn a_hero_inside_is_out_of_reach_and_a_monster_found_inside_is_pushed_out() {
     assert_eq!(f.heroes()[id as usize].health, hp0, "no blow lands inside");
 }
 
+/// A shrine restores a hero's health and blesses her (rules 6, quiet zones); while the blessing lasts no shrine
+/// gives her another, and it goes with her to another copy of the field.
 #[test]
-fn a_shrine_gives_one_draw_once_an_outing() {
+fn a_shrine_restores_her_health_and_blesses_her_until_the_blessing_runs_out() {
     let mut f = quiet(0);
     let s = shrine_zones(f.terrain());
     let z = s[1];
     let sheet = Sheet::bench(KNIGHT, HUMAN, 10);
     let id = add(&mut f, &sheet, z.x + px(100), z.y);
     step(&mut f, &[0]);
-    // Joining with a fresh outing is a draw of its own (GRANT_ENTER): the shrine's comes on top of it.
-    let base = f.heroes()[id as usize].offers.len();
-    // Walk onto it: one draw.
+    assert_eq!(count(&f, SHRINE), 0, "not within reach of the stone");
+    let plain = *f.mods(id).unwrap();
+    // Walk onto it hurt: full health, the blessing, one SHRINE event.
+    f.hero_mut(id).health = 10;
     f.hero_mut(id).x = z.x;
     f.hero_mut(id).y = z.y;
     step(&mut f, &[0]);
-    assert_eq!(count(&f, 1), 1, "a DRAW event");
-    assert_eq!(f.heroes()[id as usize].offers.len(), base + 1);
-    assert_eq!(f.heroes()[id as usize].shrines, 1 << z.shrine);
-    // Standing on it, leaving and coming back: nothing more.
-    for _ in 0..40 {
-        step(&mut f, &[0]);
-    }
-    f.hero_mut(id).x = z.x + px(200);
+    assert_eq!(f.events().iter().filter(|e| e.rank() == SHRINE).copied().collect::<Vec<_>>(), vec![Event::Shrine { hero: id, index: z.shrine }]);
+    let h = &f.heroes()[id as usize];
+    assert_eq!(h.health, h.max_health);
+    assert_eq!(h.fx[FX_BLESSED as usize], EFFECTS[FX_BLESSED as usize].ticks);
+    // The blessing is the effect row's numbers: more damage, less taken, more class XP.
     step(&mut f, &[0]);
-    f.hero_mut(id).x = z.x;
-    step(&mut f, &[0]);
-    assert_eq!(f.heroes()[id as usize].offers.len(), base + 1, "once a shrine");
-    // Another shrine is another draw; the touched ones go with her to another copy.
+    let e = &EFFECTS[FX_BLESSED as usize];
+    let blessed = *f.mods(id).unwrap();
+    assert_eq!(blessed.power, plain.power * (100 + e.dmg_pct) as u64 / 100);
+    assert_eq!(blessed.taken, plain.taken * (100 + e.taken_pct) as u64 / 100);
+    assert_eq!(blessed.xp_pct as i32, plain.xp_pct as i32 + e.xp_pct);
+    assert!(e.dmg_pct > 0 && e.taken_pct < 0 && e.xp_pct > 0 && e.ticks >= secs(60) as u16);
+    // Blessed, another shrine does nothing: hurt again, she stays hurt.
     let z2 = s[2];
+    f.hero_mut(id).health = 10;
     f.hero_mut(id).x = z2.x;
     f.hero_mut(id).y = z2.y;
     step(&mut f, &[0]);
-    assert_eq!(f.heroes()[id as usize].offers.len(), base + 2);
+    assert_eq!(count(&f, SHRINE), 0, "one blessing at a time");
+    assert_eq!(f.heroes()[id as usize].health, 10);
+    // The blessing goes with her to another copy, which gives no second one.
     let o = f.outing(id).unwrap();
-    assert_eq!(o.shrines, (1 << z.shrine) | (1 << z2.shrine));
     let mut g = quiet(0);
     let id2 = g.join(&sheet, &o, z.x, z.y);
     step(&mut g, &[0]);
-    assert_eq!(g.heroes()[id2 as usize].offers.len(), base + 2, "no second draw from a shrine touched in another copy");
+    assert_eq!(count(&g, SHRINE), 0);
+    assert!(g.heroes()[id2 as usize].has_fx(FX_BLESSED));
+    // The tick it runs out, the shrine she stands on blesses her again.
+    f.hero_mut(id).fx[FX_BLESSED as usize] = 1;
+    step(&mut f, &[0]);
+    assert_eq!(count(&f, SHRINE), 1, "blessed again");
+    assert_eq!(f.heroes()[id as usize].fx[FX_BLESSED as usize], EFFECTS[FX_BLESSED as usize].ticks);
+    assert_eq!(f.heroes()[id as usize].health, f.heroes()[id as usize].max_health);
+    // A waystone's ward has no shrine, and the downed are not blessed.
+    let ward = f.terrain().quiet.iter().find(|q| q.shrine == NO_SHRINE).copied().expect("a ward");
+    let other = add(&mut f, &sheet, ward.x, ward.y);
+    step(&mut f, &[0, 0]);
+    assert!(!f.heroes()[other as usize].has_fx(FX_BLESSED));
 }
 
 #[test]

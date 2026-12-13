@@ -1,7 +1,6 @@
-//! The input phase: every present hero in id order: timers, TEMPERANCE, picks, potions, skills that need
-//! no monster, movement, the weapon's charge, the gate, banking, and the DOWNED, raised and FALLEN.
+//! The input phase: every present hero in id order: timers, HEALTH REGEN, potions, skills that need no
+//! monster, movement, the weapon's charge, the gate, banking, and the DOWNED, raised and FALLEN.
 
-use crate::deck;
 use crate::events::Event;
 use crate::hero::*;
 use crate::mods::*;
@@ -50,8 +49,8 @@ impl Field {
             h.fired = false;
             h.cast = 0;
             h.dash_from = None;
-            if tick % LOVERS_EVERY == 0 {
-                h.lovers = 0;
+            if tick % LEECH_EVERY == 0 {
+                h.leech = 0;
             }
             if h.downed > 0 {
                 h.moving = false;
@@ -60,24 +59,18 @@ impl Field {
                 continue;
             }
             let id = i as u16;
-            // TEMPERANCE.
+            // HEALTH REGEN.
             if m.regen_tenths > 0 && h.health < h.max_health {
                 h.regen += h.max_health * m.regen_tenths;
                 let add = h.regen / REGEN_DEN;
                 h.regen %= REGEN_DEN;
                 h.health = (h.health + add).min(h.max_health);
             }
-            // A card pick: byte 1 bits 0..2 when they change to 1..4.
-            let pick = ((inp & IN_PICK) >> IN_PICK_SHIFT) as u8;
-            let prev_pick = ((prev & IN_PICK) >> IN_PICK_SHIFT) as u8;
-            if pick != 0 && pick != prev_pick {
-                deck::pick(self, i, pick);
-            }
             // Potions: a slot bit newly pressed.
             for slot in 0..BELT {
                 let bit = IN_POTION1 << slot;
                 if inp & bit != 0 && prev & bit == 0 {
-                    self.drink(i, slot, &m);
+                    self.drink(i, slot);
                 }
             }
             // Skills: held bits fire when ready.
@@ -113,7 +106,6 @@ impl Field {
             if h.charge >= every {
                 h.charge -= every;
                 h.fired = true;
-                h.attacks = h.attacks.wrapping_add(1);
             }
             // Walking out of the gate banks and leaves.
             let (gx, gy) = self.terrain.gate;
@@ -211,8 +203,7 @@ impl Field {
             Some((rate, by)) => {
                 h.raise += rate;
                 if h.raise >= RAISE_NEED {
-                    let rise = self.mods[i].rise_pct;
-                    rise_up(h, pct(RISE_HEALTH_PCT, rise as i64));
+                    rise_up(h, RISE_HEALTH_PCT);
                     h.active = tick;
                     self.events.push(Event::Raise { hero: i as u16, by });
                     return;
@@ -235,11 +226,10 @@ impl Field {
                 return;
             }
         }
-        // FALLEN (rules 7): all she carries stays at her gravestone where she fell, but the coin a QUEEN OF
-        // PENTACLES keeps in her hands and what the hero who downed her takes; she wakes at her waystone.
-        let keep = self.mods[i].keep_tenths.min(FALL_LOSS_TENTHS);
-        let lost = (h.coin as u64 * (FALL_LOSS_TENTHS - keep) as u64 / TENTHS as u64) as u32;
-        h.coin -= lost;
+        // FALLEN (rules 7): all she carries stays at her gravestone where she fell, but what the hero who downed
+        // her takes; she wakes at her waystone.
+        let lost = h.coin;
+        h.coin = 0;
         let got = self.plunder(i, lost);
         let (field, graves) = (self.field, self.graves_here());
         let h = &mut self.heroes[i];
@@ -252,7 +242,7 @@ impl Field {
         self.events.push(Event::Fallen { hero: i as u16, coin: lost, xp });
     }
 
-    fn drink(&mut self, i: usize, slot: usize, m: &Mods) {
+    fn drink(&mut self, i: usize, slot: usize) {
         let h = &mut self.heroes[i];
         let (p, n) = h.belt[slot];
         let Some(row) = potion_row(p) else {
@@ -263,7 +253,7 @@ impl Field {
         }
         match row.fx {
             PotionFx::Heal(pc) => {
-                let amount = pct(pct(h.max_health, pc as i64), (100 + m.cups_pct) as i64);
+                let amount = pct(h.max_health, pc as i64);
                 h.heal(amount, self.tick);
             }
             PotionFx::Effect(fx) => h.fx[fx as usize] = EFFECTS[fx as usize].ticks,
@@ -286,7 +276,7 @@ impl Field {
             return;
         }
         let row = &SKILLS[sk as usize];
-        let cdr = if slot == 2 { m.ult_cdr_pct } else { m.cdr_pct };
+        let cdr = m.cdr_pct;
         let rank = h.rank_pct(sk);
         let (hx, hy, dir) = (h.x, h.y, h.dir);
         self.heroes[i].cooldowns[slot] = pct(row.cooldown, (100 - cdr) as i64).max(1);
@@ -318,7 +308,7 @@ impl Field {
                     }
                     let qh = &mut self.heroes[q];
                     if qh.downed > 0 {
-                        rise_up(qh, RISE_HEALTH_PCT * self.mods[q].rise_pct / 100);
+                        rise_up(qh, RISE_HEALTH_PCT);
                         self.events.push(Event::Raise { hero: q as u16, by: i as u16 });
                     } else {
                         let amount = pct(pct(qh.max_health, p as i64), rank as i64);

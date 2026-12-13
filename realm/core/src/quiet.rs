@@ -6,8 +6,8 @@ use crate::terrain::{Gen, W, cell_xy, idx, inside};
 use crate::util::{at_angle, d2};
 use crate::{CELL_SHIFT, CELLS, FIELD, Field, SUB};
 
-/// A quiet zone: its centre (sub units), radius in cells, and its shrine's index (bit in `Hero::shrines`), or
-/// `NO_SHRINE` for a waystone's ward.
+/// A quiet zone: its centre (sub units), radius in cells, and its shrine's index (the entrance's 0, then the
+/// intermissions' in order of depth), or `NO_SHRINE` for a waystone's ward.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct QuietZone {
     pub x: i32,
@@ -87,18 +87,21 @@ pub(crate) fn place_quiet(g: &mut Gen, gate: (i32, i32), waystones: &[(i32, i32)
 }
 
 impl Field {
-    /// A shrine within `SHRINE_PX` of an up hero in a quiet zone that she has not touched this outing: one draw.
+    /// A shrine within `SHRINE_PX` of an up hero in a quiet zone who is not blessed: it restores her health and
+    /// blesses her (`FX_BLESSED`). While the blessing lasts no shrine gives her another.
     pub(crate) fn touch_shrines(&mut self, i: usize) {
         let h = &self.heroes[i];
-        if !h.alive() || self.terrain.at(h.x, h.y) & QUIET == 0 {
+        if !h.alive() || h.has_fx(FX_BLESSED) || self.terrain.at(h.x, h.y) & QUIET == 0 {
             return;
         }
         let r = (SHRINE_PX * SUB) as i64;
-        let (x, y, done) = (h.x, h.y, h.shrines);
-        let hit = self.terrain.shrines().find(|&(k, (sx, sy))| (k as usize) < SHRINES_MAX && done & (1 << k) == 0 && d2(x, y, sx, sy) <= r * r);
+        let (x, y) = (h.x, h.y);
+        let hit = self.terrain.shrines().find(|&(_, (sx, sy))| d2(x, y, sx, sy) <= r * r);
         if let Some((k, _)) = hit {
-            self.heroes[i].shrines |= 1 << k;
-            self.grant_draw(i, crate::tables::cards::GRANT_SHRINE);
+            let h = &mut self.heroes[i];
+            h.health = h.max_health;
+            h.fx[FX_BLESSED as usize] = EFFECTS[FX_BLESSED as usize].ticks;
+            self.events.push(crate::events::Event::Shrine { hero: i as u16, index: k });
         }
     }
 }

@@ -29,7 +29,7 @@ from fx import fire_layout, fire_strip, puff_strip, glow_disc  # noqa: E402
 
 S = 2                     # ground texels per world px
 CELL = 8                  # the walk grid's cell, world px
-SOLID_PIC = ("hearth", "gate", "bank", "smith", "market", "merchants", "reader", "post", "trade", "board", "trainer",
+SOLID_PIC = ("hearth", "gate", "bank", "smith", "market", "merchants", "jeweller", "post", "trade", "board", "trainer",
              "trial", "to_tavern", "to_hall", "to_street", "to_market", "cottage_a", "cottage_b", "cottage_c", "stable")
 # A light a picture carries, by anchor kind: (channel, ground pool rx, ry, strength, glow radius on the picture).
 LIGHT = {

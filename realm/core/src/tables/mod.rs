@@ -1,19 +1,25 @@
 //! Every number of the rules, as table rows and named constants. Content is data: a field, kind, class,
-//! skill, job, card or potion is a row over the shapes and behaviours the core implements once.
+//! skill, job, stat or potion is a row over the shapes and behaviours the core implements once.
 
-pub mod cards;
 pub mod classes;
 pub mod fields;
+pub mod gems;
 pub mod kinds;
 pub mod life;
+pub mod notes;
+pub mod potions;
 pub mod realm;
+pub mod stats;
 
-pub use cards::*;
 pub use classes::*;
 pub use fields::*;
+pub use gems::*;
 pub use kinds::*;
 pub use life::*;
+pub use notes::*;
+pub use potions::*;
 pub use realm::*;
+pub use stats::*;
 
 pub const TICK_HZ: u32 = 20;
 
@@ -22,16 +28,17 @@ pub const fn secs(s: u32) -> u32 {
     s * TICK_HZ
 }
 
-// ---- the six stats
+// ---- the six attributes (`stats.rs` has the names on screen and what each does)
+/// The indexes keep their first names in the code; on screen they are POWER, HASTE, AGILITY, VITALITY, ARMOUR and
+/// LUCK (12 Dec 2026, Curtis: "different and clearer stats").
 pub const MIGHT: usize = 0;
 pub const FOCUS: usize = 1;
 pub const SWIFT: usize = 2;
 pub const VIGOR: usize = 3;
 pub const WARD: usize = 4;
 pub const FORTUNE: usize = 5;
-pub const STAT_NAMES: [&str; 6] = ["MIGHT", "FOCUS", "SWIFT", "VIGOR", "WARD", "FORTUNE"];
-/// Per point: MIGHT +2% damage, FOCUS +1% attack speed, SWIFT +1% move, VIGOR +2% health, WARD 1% less
-/// damage taken, FORTUNE +3% coin and +1 luck.
+/// Per point: POWER +2% damage, HASTE +1% attack speed, AGILITY +1% move, VITALITY +2% health, ARMOUR 1% less
+/// damage taken, LUCK +3% coin and +1 luck.
 pub const MIGHT_PCT: i32 = 2;
 pub const FOCUS_PCT: i32 = 1;
 pub const SWIFT_PCT: i32 = 1;

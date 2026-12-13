@@ -7,7 +7,7 @@ use crate::util::d2;
 use crate::{CELL_SHIFT, Field, SUB};
 
 /// A delving hero under this share of health (percent) goes to the nearest quiet zone, and rests there until
-/// `REST_UNTIL_PCT` or `REST_TICKS` have passed (no field heals by itself: a draught or TEMPERANCE does).
+/// `REST_UNTIL_PCT` or `REST_TICKS` have passed (a shrine heals her at a touch; else a draught or HEALTH REGEN does).
 const RETREAT_PCT: u32 = 40;
 const REST_UNTIL_PCT: u32 = 80;
 const REST_TICKS: u32 = 200;

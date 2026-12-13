@@ -4,7 +4,7 @@
 # jitter, each way), then runs realm/client/tests/follow_test.gd twice at once, straight to the server and
 # through the relay: 400 ticks each, every hash check must pass. Before that it runs the field client's
 # pieces with no server (tests/field_test.gd), the soundtrack (tests/music_test.gd) and the shell (title, login, hero builder, town, bank, smith,
-# merchants, card reader, trainer, sheet, bag, settings, a field gate and back, tests/shell_test.gd) against a
+# merchants, jeweller, trainer, sheet, bag, settings, a field gate and back, tests/shell_test.gd) against a
 # real realm-gateway; after it, when a display or xvfb-run is there, the real client as the bot for a second at
 # zoom 1, 2 and 4 (screenshots in SHOTS_DIR, default a temp dir; the shell's screens in SHELL_SHOTS_DIR), whose log
 # must hold no shader, script or GL error (a texture the graphics driver refused).

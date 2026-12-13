@@ -7,7 +7,7 @@ extends RefCounted
 ##   ui_village_<id>.png   the first town's buildings and things (VillageView draws them where Village says)
 ##   ui_item_<slot>_<variant>.png  an item's icon by gear slot and kind (item_weapon_mace, item_head_helm ...), 32 px;
 ##                         ui_item_<slot>.png is the fallback. Rebuild: tools/char3d/icons.txt
-##   ui_stack_<kind>.png   a stack's icon: coin, embers, potion[_0..5], rune[_<stat>], material[_1..6], trophy, page, card, key
+##   ui_stack_<kind>.png   a stack's icon: coin, embers, potion[_0..5], gem[_<kind>_<quality 1..5>], material[_1..6], trophy, page, card, key
 ##   ui_ground.png         the town's ground tile
 ## Heroes in town use the field's hero pictures (FieldArt.hero_entry).
 
@@ -82,14 +82,14 @@ static func item_icon(gear_slot: int, rarity: int, size: int = 32, base: int = -
 	var col: Color = GameNames.rarity_colour(rarity)
 	for n in names:
 		if has_file(n):
-			return _icon(n, size, col, 0)
+			return _icon(n, size, col)
 	return texture(names[names.size() - 1], size, col.darkened(0.35))
 
 
 ## A picture file drawn at `size` px (Lanczos from the file's 32 px), over a rarity-tinted tile with a 1 px border
-## when `frame.a` is not 0; `pips` small gold squares along the bottom (a rune's grade).
-static func _icon(name: String, size: int, frame: Color, pips: int) -> Texture2D:
-	var key: String = "ico/%s/%d/%s/%d" % [name, size, frame.to_html(), pips]
+## when `frame.a` is not 0.
+static func _icon(name: String, size: int, frame: Color) -> Texture2D:
+	var key: String = "ico/%s/%d/%s" % [name, size, frame.to_html()]
 	if _cache.has(key):
 		return _cache[key]
 	var img: Image = (load("%sui_%s.png" % [DIR, name]) as Texture2D).get_image()
@@ -105,15 +105,13 @@ static func _icon(name: String, size: int, frame: Color, pips: int) -> Texture2D
 				bg.set_pixel(e, i, frame)
 		bg.blend_rect(img, Rect2i(0, 0, size, size), Vector2i.ZERO)
 		img = bg
-	for i in pips:
-		img.fill_rect(Rect2i(2 + i * 4, size - 4, 2, 2), UiKit.GOLD)
 	var t: Texture2D = ImageTexture.create_from_image(img)
 	_cache[key] = t
 	return t
 
 
-## An icon for a stack kind: by kind where there is a picture (potion, field material, trophy, rune stat; a rune
-## carries its grade as pips), else the group's, else the flat stand-in.
+## An icon for a stack kind: by kind where there is a picture (potion, field material, trophy, a gem by its kind and
+## quality: each cut has its own shape and each quality its size), else the group's, else the flat stand-in.
 static func stack_icon(kind: int, size: int = 32) -> Texture2D:
 	# What the life skills make wears its own picture (LifeNames says which).
 	var life: String = LifeNames.icon_name(kind)
@@ -121,7 +119,6 @@ static func stack_icon(kind: int, size: int = 32) -> Texture2D:
 		return _icon("stack_" + life, size, Color(0, 0, 0, 0), 0)
 	var n: String = "coin"
 	var specific: String = ""
-	var pips: int = 0
 	var col: Color = UiKit.GOLD_DIM
 	if kind >= 100 and kind < 200:
 		n = "potion"
@@ -135,11 +132,11 @@ static func stack_icon(kind: int, size: int = 32) -> Texture2D:
 			n = "trophy"
 		col = Color(0.7, 0.3, 0.1)
 	elif kind >= 2000 and kind < 3000:
-		n = "rune"
-		var stat: int = clampi((kind - 2000) / 10, 0, 5)
-		specific = "rune_" + String(["might", "focus", "swift", "vigor", "ward", "fortune"][stat])
-		pips = clampi((kind - 2000) % 10, 0, 3)
-		col = Color(0.3, 0.4, 0.6)
+		n = "gem"
+		var gem: int = (kind - 2000) / 10
+		if gem < GameNames.GEMS.size():
+			specific = "gem_%s_%d" % [GameNames.GEMS[gem].to_lower(), clampi((kind - 2000) % 10, 1, GameNames.GEM_QUALITIES.size())]
+		col = GameNames.socket_colour(kind).darkened(0.3)
 	elif kind >= 3000 and kind < 4000:
 		n = "key"
 	elif kind >= 4000 and kind < 5000:
@@ -150,7 +147,7 @@ static func stack_icon(kind: int, size: int = 32) -> Texture2D:
 		col = Color(0.45, 0.25, 0.5)
 	for name in [specific, n]:
 		if not name.is_empty() and has_file("stack_" + name):
-			return _icon("stack_" + name, size, Color(0, 0, 0, 0), pips)
+			return _icon("stack_" + name, size, Color(0, 0, 0, 0))
 	return texture("stack_" + n, size, col)
 
 

@@ -47,7 +47,7 @@ fn serve(gw: &Gateway, _s: &mut Session, account: i64, req: Req) -> Served {
 
 fn examples() -> (Vec<Req>, Vec<Resp>) {
     let info = crate::proto::ItemInfo { id: 5, base: 2, gear_slot: 1, level: 10, rarity: 2, lines: vec![(0, 3)], sockets: 2, kind: 1, tab: 0, slot: 4, plus: 1, socketed: vec![2011, 0] };
-    let item = EItem { info, plus: 1, bound: true, socketed: [2011, 0] };
+    let item = EItem { info, plus: 1, bound: true };
     let reqs = vec![
         EReq::MerchantList { hero: 1 },
         EReq::MerchantBuy { hero: 1, offer: 2, count: 3 },

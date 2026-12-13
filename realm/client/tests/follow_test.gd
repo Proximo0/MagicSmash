@@ -61,7 +61,7 @@ func _process(delta: float) -> bool:
 	if _input_acc >= TICK_S:
 		_input_acc = fmod(_input_acc, TICK_S)
 		var secs: float = (Time.get_ticks_usec() - _start_us) / 1000000.0
-		_link.send_input(1 + (int(secs / 2.0) * 3) % 8, 1, 0)
+		_link.send_input(1 + (int(secs / 2.0) * 3) % 8, 1)
 	var c: Dictionary = _link.counters()
 	var applied: int = int(c.get("ticks_applied", 0))
 	if _link.is_joined():
