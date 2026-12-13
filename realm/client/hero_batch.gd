@@ -60,7 +60,7 @@ static func figure(at: Vector2, cls: int, race: int, look: int, faces_left: bool
 	var sx: float = -1.0 if faces_left else 1.0
 	var l: int = RealmLooks.shown(race, cls, look)
 	return PackedFloat32Array([sx, 0.0, 0.0, at.x, 0.0, 1.0, 0.0, at.y,
-		float(l & 1023) / 1024.0, float((l >> 10) & 1023) / 1024.0, float(((l >> 20) & 255) | (flags << 8)) / 1024.0, 1.0,
+		float(l & 1023) / 1024.0, float((l >> 10) & 1023) / 1024.0, float(((l >> 20) & 255) | (flags << 8)) / 1024.0, 1.0 - float((l >> 28) & 7) / 8.0,
 		0.0, 0.0, float(cls * FieldArt.RACES.size() + race + RealmBatch.STATE_STEP * state), float(bob + RealmBatch.BOB_STEP * age)])
 
 
@@ -142,6 +142,10 @@ func _init(parent: Node, z: int) -> void:
 	material.set_shader_parameter("seam", float(lay_ints[8]) / 100.0)
 	material.set_shader_parameter("tile_hair", float(lay_ints[9]))
 	material.set_shader_parameter("tile_face", float(lay_ints[10]))
+	var worn: PackedInt32Array = RealmLooks.worn_layout()
+	material.set_shader_parameter("row_fixed", float(worn[0]))
+	material.set_shader_parameter("fixed_rows", float(worn[1]))
+	material.set_shader_parameter("row_worn", float(worn[2]))
 	shadow_material.shader = SHADOW_SHADER
 	shadow_material.set_shader_parameter("info", shadow_info)
 	shadow_material.set_shader_parameter("ghosts", 0.0)

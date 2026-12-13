@@ -188,7 +188,21 @@ func _looks() -> void:
 	for c in FieldArt.CLASSES.size():
 		_check(int(hides[c]) == lay[12 + c], "what the %s's headgear hides is the core's" % FieldArt.CLASSES[c])
 	var pal: PackedByteArray = HeroLooks.palette()
-	_check(pal.size() == lay[3] * 256 * 4, "the palette picture is %d tones by 256 rows" % lay[3])
+	var worn: PackedInt32Array = RealmLooks.worn_layout()
+	var pal_rows: int = worn[2] + worn[3] * worn[1]
+	_check(pal.size() == lay[3] * pal_rows * 4, "the palette picture is %d tones by %d rows (the worn armour tiers past %d)" % [lay[3], pal_rows, worn[2]])
+	# The armour she wears (13 Dec 2026): a knight in GILDED mail is not the knight in none; her colours stay hers.
+	var plain: int = RealmLooks.own(0, 1)
+	var gilded: int = RealmLooks.with_worn(plain, 5)
+	_check(RealmLooks.worn(gilded) == 5 and RealmLooks.worn(RealmLooks.shown(0, 1, gilded)) == 5 and RealmLooks.with_worn(gilded, 0) == plain, "a look carries the worn tier")
+	var a_img: Image = (HeroLooks.entry(1, 0, plain)["still"] as ImageTexture).get_image()
+	var b_img: Image = (HeroLooks.entry(1, 0, gilded)["still"] as ImageTexture).get_image()
+	var differ: int = 0
+	for y in a_img.get_height():
+		for x in a_img.get_width():
+			if a_img.get_pixel(x, y) != b_img.get_pixel(x, y):
+				differ += 1
+	_check(differ > 60, "the knight's plate takes the GILDED finish: %d px differ" % differ)
 	var tile := Vector2i(int(info["tile"][0]), int(info["tile"][1]))
 	var ctile := Vector2i(int(info["cloak_tile"][0]), int(info["cloak_tile"][1]))
 	for r in FieldArt.RACES.size():

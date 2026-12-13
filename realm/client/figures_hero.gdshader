@@ -8,7 +8,8 @@
 // the head is turned in that frame; her cloak a tile behind the body.
 // Instance data: custom.xy the offset back to the previous tick's spot, custom.z hero + STATE_STEP * state, custom.w
 // bob + BOB_STEP * age in ticks (as figures.gdshader); the colour is not a tint but her look: red and green ten bits
-// each over 1024, blue eight bits and the flags hurt (256) and dead (512) over 1024 (draw.rs `look_tint`).
+// each over 1024, blue eight bits and the flags hurt (256) and dead (512) over 1024, alpha
+// 1 - her worn armour tier / 8 (draw.rs `look_tint`).
 // States: 0 walk, 1 atk, 2 hit, 3 die, 4.. an emote (its age is the frame to draw).
 shader_type canvas_item;
 
@@ -27,6 +28,11 @@ uniform float row_dye = 200.0;
 uniform float mark_skin = 240.0;
 uniform float tile_hair = 1.0;
 uniform float tile_face = 8.0;
+// The fixed materials' rows and where each worn armour tier has them again (realm_core::looks ROW_FIXED, FIXED_ROWS,
+// ROW_WORN): her metal in the finish of the armour she wears.
+uniform float row_fixed = 2.0;
+uniform float fixed_rows = 48.0;
+uniform float row_worn = 256.0;
 uniform float seam = 0.62;
 const float ERASE = 254.5;
 const vec3 HURT = vec3(1.0, 0.3, 0.3);
@@ -55,6 +61,8 @@ varying flat vec3 rows;
 // The palette rows of her skin, hair, first and second colour, and her cloak's.
 varying flat vec4 pal;
 varying flat float pal_cloak;
+// The first row of her worn armour tier's fixed rows (under 0: her outfit's own).
+varying flat float worn_base;
 varying flat vec4 tint;
 
 void vertex() {
@@ -125,7 +133,9 @@ void vertex() {
 	} else if ((lb & 256) != 0) {
 		tint = vec4(HURT, 1.0);
 	}
-	tint.a *= COLOR.a;
+	// Alpha is not a fade but the armour tier she wears: 1 - tier / 8 (draw.rs `look_tint`).
+	int worn = int((1.0 - COLOR.a) * 8.0 + 0.5);
+	worn_base = worn > 0 ? row_worn + float(worn - 1) * fixed_rows : -1.0;
 	COLOR = vec4(1.0);
 }
 
@@ -164,6 +174,9 @@ void fragment() {
 	float k = row - mark_skin;
 	if (k >= 0.0) {
 		row = k < 0.5 ? pal.x : (k < 1.5 ? pal.y : (k < 2.5 ? pal.z : (k < 3.5 ? pal.w : pal_cloak)));
+	}
+	if (worn_base >= 0.0 && row >= row_fixed && row < row_fixed + fixed_rows) {
+		row = worn_base + row - row_fixed;
 	}
 	float tone = floor(c.g * 255.0 / 32.0 + 0.01);
 	vec3 col = texelFetch(palette, ivec2(int(tone), int(row + 0.5)), 0).rgb;

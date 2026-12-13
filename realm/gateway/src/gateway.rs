@@ -464,7 +464,16 @@ impl Gateway {
             }
         }
         match req {
-            Req::ListHeroes => Ok(Resp::Heroes(self.store.heroes(account, true)?.iter().map(hero_info).collect())),
+            Req::ListHeroes => {
+                // Each in her look as others see her: with the armour she wears.
+                let mut out = Vec::new();
+                for h in self.store.heroes(account, true)? {
+                    let mut info = hero_info(&h);
+                    info.look = crate::sheet::seen_look(&*self.store, &h)?;
+                    out.push(info);
+                }
+                Ok(Resp::Heroes(out))
+            }
             Req::CreateHero { name, race, class, look, self_found } => {
                 if !(1..CLASSES.len() as u8).contains(&class) || race as usize >= RACES.len() {
                     return Ok(bad(&format!("class 1..{}, race 0..{}", CLASSES.len() - 1, RACES.len() - 1)));
@@ -474,6 +483,8 @@ impl Gateway {
                 let Some(look) = realm_core::looks::checked(race, class, look) else {
                     return Ok(bad("that look is not one a hero can wear"));
                 };
+                // What she wears is not a choice: it shows from her armour (`sheet::worn_look`).
+                let look = realm_core::looks::with_worn(look, 0);
                 let id = match self.player(account, Cmd::HeroCreate { account, name, race, class, look, self_found })? {
                     Reply::Hero(h) => h,
                     r => return Err(Error::Db(format!("unexpected reply {r:?}"))),
@@ -633,7 +644,8 @@ impl Gateway {
             }
             locs.insert(hero, Loc::Town { conn: s.conn });
         }
-        let info = Member { id: 0, name: h.name.clone(), class: h.class, race: h.race, level: h.progress.class_level, look: h.look };
+        let look = crate::sheet::seen_look(&*self.store, &h)?;
+        let info = Member { id: 0, name: h.name.clone(), class: h.class, race: h.race, level: h.progress.class_level, look };
         self.social.attach(hero, account, &h.name, h.class, h.progress.class_level, s.conn, s.out.clone(), crate::social::PLACE_TOWN);
         let (room, me, members) = self.towns.enter(info, s.out.clone());
         s.town = Some((room, me, hero));

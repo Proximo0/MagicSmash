@@ -79,7 +79,7 @@ static func _bytes(path: String) -> Dictionary:
 	return {"px": img.get_data(), "size": img.get_size(), "image": img}
 
 
-## The palette picture's bytes (RGBA8, 8 x 256).
+## The palette picture's bytes (RGBA8, 8 x 544: the worn armour tiers past row 256).
 static func palette() -> PackedByteArray:
 	if _palette.is_empty():
 		_palette = _bytes(DIR + "/hero_palette.png").get("px", PackedByteArray())

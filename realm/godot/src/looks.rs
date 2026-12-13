@@ -126,7 +126,7 @@ fn fields_of(l: &Look) -> [i32; FIELDS] {
 
 fn look_of(f: &[i32]) -> Option<Look> {
     let v = |i: usize| f.get(i).and_then(|&x| u8::try_from(x).ok());
-    Some(Look { hair: v(0)?, hair_colour: v(1)?, skin: v(2)?, face: v(3)?, bare_head: v(4)? != 0, cloak: v(5)?, cloak_colour: v(6)?, first: v(7)?, second: v(8)? })
+    Some(Look { hair: v(0)?, hair_colour: v(1)?, skin: v(2)?, face: v(3)?, bare_head: v(4)? != 0, cloak: v(5)?, cloak_colour: v(6)?, first: v(7)?, second: v(8)?, worn: 0 })
 }
 
 /// A look as GDScript carries it (a u32 in an int) to the core's word; anything else is 0 (a hero's own look).
@@ -168,6 +168,25 @@ impl RealmLooks {
         ];
         v.extend(GEAR_HIDES.iter().map(|&h| i32::from(h)));
         PackedInt32Array::from(v.as_slice())
+    }
+
+    /// Where the worn tiers' rows are (`realm_core::looks`): the first fixed row, the fixed rows a tier, the first
+    /// tier's first row; then the tiers.
+    #[func]
+    fn worn_layout() -> PackedInt32Array {
+        PackedInt32Array::from([looks::ROW_FIXED as i32, looks::FIXED_ROWS as i32, looks::ROW_WORN as i32, i32::from(looks::WORN_TIERS)].as_slice())
+    }
+
+    /// The armour tier a look shows (0 none, 1..6).
+    #[func]
+    fn worn(look: i64) -> i32 {
+        i32::from(Look::unpack(word(look)).worn)
+    }
+
+    /// A look with the armour of `tier` on (0 none, 1..6: the loot's tier + 1).
+    #[func]
+    fn with_worn(look: i64, tier: i32) -> i64 {
+        i64::from(looks::with_worn(word(look), tier.clamp(0, 255) as u8))
     }
 
     /// The look a race and class come in.
@@ -266,6 +285,22 @@ mod tests {
             }
         }
         (heads, cloaks)
+    }
+
+    #[test]
+    fn the_armour_she_wears_takes_its_tiers_rows_and_nothing_else_does() {
+        use realm_core::looks::{FIXED_ROWS, ROW_FIXED, ROW_WORN};
+        let pal = palette();
+        let mut look = default_look(0, 1);
+        look.worn = 5;
+        let who = Who { race: 0, class: 1, has_gear: true, look };
+        let row = |px: [u8; 4]| colour(px, &pal, &who)[0];
+        let want = (ROW_WORN + 4 * FIXED_ROWS + 7) as u8;
+        assert_eq!(row([(ROW_FIXED + 7) as u8, 0, 0, 255]), want, "a fixed row in the GILDED tier's");
+        assert_eq!(row([MARK_FIRST, 0, 0, 255]), (ROW_DYE + look.first as usize) as u8, "her colours stay hers");
+        assert_eq!(row([ROW_SKIN as u8 + 3, 0, 0, 255]), ROW_SKIN as u8 + 3, "past the fixed rows nothing moves");
+        let bare = Who { look: Look { worn: 0, ..look }, ..who };
+        assert_eq!(colour([(ROW_FIXED + 7) as u8, 0, 0, 255], &pal, &bare)[0], (ROW_FIXED + 7) as u8);
     }
 
     #[test]

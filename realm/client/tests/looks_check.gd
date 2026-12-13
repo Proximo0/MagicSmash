@@ -1,8 +1,8 @@
 extends SceneTree
 ## The hero shader against the CPU's composer, on a real renderer: figures_hero.gdshader (HeroBatch, the field's other
 ## heroes) must draw what RealmLooks.bake composes (the town, the lists, the field's own hero), or a hero would change
-## her face between the town and the field. Every race and class, in her own look and in rolled ones, standing and in
-## each fight strip, facing both ways, hurt and dead, is drawn by the batch into a viewport at one screen pixel a
+## her face between the town and the field. Every race and class, in her own look and in rolled ones, standing, in
+## each fight strip and two emotes, facing both ways, hurt and dead, is drawn by the batch into a viewport at one screen pixel a
 ## texel, read back and compared pixel by pixel with the composed picture of the same frame.
 ## One line: LOOKS_CHECK ok figures=<n> pixels=<compared> | LOOKS_CHECK FAILED ...; exit 1 on failure
 ## (realm/check_client.sh runs it). Needs a display (xvfb-run).
@@ -13,7 +13,10 @@ const COLS: int = 12
 ## A colour may be one step off: the shader darkens a seam in floats, the composer in whole numbers.
 const NEAR: int = 2
 ## Per hero: [state, age in ticks, faces left, flags (1 hurt, 2 dead), a look's seed or -1 her own].
-const CASES: Array = [[0, 0, false, 0, -1], [1, 3, true, 0, 11], [3, 6, false, 1, 23], [2, 1, true, 0, 37], [1, 5, false, 2, 41], [0, 0, true, 0, 53]]
+## States 4 and up are the emotes (WAVE at its frame 3, KNEEL held on its last). A sixth number: the armour tier she
+## wears (her metal in its finish).
+const CASES: Array = [[0, 0, false, 0, -1], [1, 3, true, 0, 11], [3, 6, false, 1, 23], [2, 1, true, 0, 37], [1, 5, false, 2, 41], [0, 0, true, 0, 53],
+	[4, 3, false, 0, 61], [9, 40, true, 0, 71], [1, 2, false, 0, 83, 5], [0, 0, true, 1, 97, 3]]
 ## The figures are drawn where their tick put them (no glide left).
 const BLEND: float = 1.0
 ## What the hero shader does to a hurt and a dead hero's colour (figures_hero.gdshader HURT, DEAD).
@@ -58,6 +61,8 @@ func _run(out: String, list: bool) -> void:
 		var race: int = h % FieldArt.RACES.size()
 		var c: Array = CASES[i % CASES.size()]
 		var look: int = RealmLooks.own(race, cls) if int(c[4]) < 0 else RealmLooks.varied(race, cls, int(c[4]) + h)
+		if c.size() > 5:
+			look = RealmLooks.with_worn(look, int(c[5]))
 		var feet := Vector2i((i % COLS) * CELL.x + CELL.x / 2, (i / COLS) * CELL.y + CELL.y - 2)
 		var strip: String = HeroLooks.IDLE if int(c[0]) == 0 else names[int(c[0])]
 		var raw: Dictionary = HeroLooks.raw(cls, race, strip)
@@ -67,7 +72,10 @@ func _run(out: String, list: bool) -> void:
 		var odd: float = float(((raw["size"] as Vector2i).x / frames) % 2) * 0.5
 		buf.append_array(HeroBatch.figure((Vector2(feet) + Vector2(odd, 0.0)) * scale, cls, race, look, bool(c[2]), 0, int(c[0]), int(c[1]), int(c[3])))
 		var frame: int = 0
-		if int(c[0]) > 0:
+		if int(c[0]) >= 4:
+			# An emote: the link gives the frame itself (the core's timeline), the shader holds the last.
+			frame = mini(int(c[1]), frames - 1)
+		elif int(c[0]) > 0:
 			# As the shader steps a fight strip: its age and how far the tick has glided (BLEND) over its ticks.
 			frame = int(floor(clampf((float(c[1]) + BLEND) / float(HeroBatch.FIGHT_TICKS[strip]), 0.0, 0.999) * frames))
 		want.append({"cls": cls, "race": race, "look": look, "strip": strip, "frame": frame, "frames": frames, "feet": feet, "left": bool(c[2]), "flags": int(c[3])})

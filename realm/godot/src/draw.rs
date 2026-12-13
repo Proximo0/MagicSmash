@@ -258,15 +258,18 @@ fn rank_of(m: &realm_core::Monsters, i: usize) -> i32 {
 }
 
 /// A hero's colour in the players' buffer: not a tint but her look for figures_hero.gdshader. The renderer keeps
-/// a colour as half floats, which hold eleven bits exactly, so the look's 28 bits go ten, ten and eight to red,
-/// green and blue as n / 1024, and blue's bits 8 and 9 say she is hurt or dead.
+/// a colour as half floats, which hold eleven bits exactly, so the look's first 28 bits go ten, ten and eight to
+/// red, green and blue as n / 1024, blue's bits 8 and 9 say she is hurt or dead, and alpha is 1 - her worn armour
+/// tier (bits 28..30) / 8.
 pub const LOOK_HURT: u32 = 1 << 8;
 pub const LOOK_DEAD: u32 = 1 << 9;
 
 pub fn look_tint(look: u32, hurt: bool, dead: bool) -> [f32; 4] {
     let l = look & ((1 << realm_core::looks::BITS) - 1);
     let flags = if dead { LOOK_DEAD } else if hurt { LOOK_HURT } else { 0 };
-    [(l & 1023) as f32 / 1024.0, (l >> 10 & 1023) as f32 / 1024.0, (l >> 20 | flags) as f32 / 1024.0, 1.0]
+    // The armour tier she wears (bits 28..30) rides in alpha: 1 - tier / 8.
+    let worn = (l >> 28) & 7;
+    [(l & 1023) as f32 / 1024.0, (l >> 10 & 1023) as f32 / 1024.0, ((l >> 20 & 255) | flags) as f32 / 1024.0, 1.0 - worn as f32 / 8.0]
 }
 
 fn put(out: &mut Vec<f32>, x: i32, y: i32, sx: f32, sy: f32, tint: [f32; 4], back: (f32, f32), frame: usize, bob: usize) {
@@ -727,7 +730,8 @@ mod tests {
     /// The look a figure's colour carries, read back as the hero shader reads it.
     fn look_in(c: &[f32]) -> (u32, u32) {
         let (r, g, b) = ((c[8] * 1024.0 + 0.5) as u32, (c[9] * 1024.0 + 0.5) as u32, (c[10] * 1024.0 + 0.5) as u32);
-        (r | g << 10 | (b & 255) << 20, b >> 8)
+        let worn = ((1.0 - c[11]) * 8.0 + 0.5) as u32;
+        (r | g << 10 | (b & 255) << 20 | worn << 28, b >> 8)
     }
 
     #[test]
@@ -735,7 +739,7 @@ mod tests {
         use realm_core::looks::{default_look, varied, BITS, SET};
         // Every look survives the half floats a colour is kept in: each part is n / 1024 with n under 1024.
         for seed in 0..300 {
-            let look = varied((seed % 4) as u8, (seed % 6) as u8, seed);
+            let look = realm_core::looks::with_worn(varied((seed % 5) as u8, (seed % 7) as u8, seed), (seed % 7) as u8);
             for (hurt, dead, flags) in [(false, false, 0), (true, false, 1), (false, true, 2), (true, true, 2)] {
                 let t = look_tint(look, hurt, dead);
                 assert!(t[..3].iter().all(|&v| (0.0..1.0).contains(&v) && (v * 1024.0).fract() == 0.0), "{t:?}");

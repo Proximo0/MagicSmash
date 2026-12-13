@@ -27,16 +27,26 @@ const CLOAK_AT: u32 = 14;
 const CLOAK_COLOUR_AT: u32 = 16;
 const FIRST_AT: u32 = 20;
 const SECOND_AT: u32 = 24;
+const WORN_AT: u32 = 28;
 /// The bits a look uses, without `SET`: what the client's figures carry per hero.
-pub const BITS: u32 = 28;
+pub const BITS: u32 = 31;
+/// The armour she wears shows on her (13 Dec 2026): `Look::worn` 0 is her class's own outfit, 1..6 the tier of her
+/// body armour (PILGRIM'S, HANGED, BOG, HERMIT'S, GILDED, ASHEN: the loot's tier + 1). Not a choice: the gateway
+/// sets it from what she wears whenever it sends her look (`with_worn`), and her metal takes that tier's finish.
+pub const WORN_TIERS: u8 = 6;
 
 /// The palette picture: 8 tones a row; a row a material. Rows from `ROW_SKIN`: 8 skins a race; from `ROW_HAIR` the
 /// hair colours; from `ROW_DYE` the dyes.
 pub const PALETTE_TONES: usize = 8;
-pub const PALETTE_ROWS: usize = 256;
+pub const PALETTE_ROWS: usize = ROW_WORN + WORN_TIERS as usize * FIXED_ROWS;
 pub const ROW_SKIN: usize = 120;
 pub const ROW_HAIR: usize = 184;
 pub const ROW_DYE: usize = 200;
+/// The fixed materials' rows (`ROW_FIXED` up to `FIXED_ROWS` of them) again for each worn tier, from `ROW_WORN`:
+/// a metal row in a tier's finish, any other as it is.
+pub const ROW_FIXED: usize = 2;
+pub const FIXED_ROWS: usize = 48;
+pub const ROW_WORN: usize = 256;
 /// What a picture's pixel says where the look decides.
 pub const MARK_SKIN: u8 = 240;
 pub const MARK_HAIR: u8 = 241;
@@ -71,6 +81,8 @@ pub struct Look {
     /// Her first colour (the surcoat, robe or gambeson) and her second (plume, stole, jerkin).
     pub first: u8,
     pub second: u8,
+    /// The tier of the armour she wears (0 none, 1..`WORN_TIERS`); see `WORN_TIERS`.
+    pub worn: u8,
 }
 
 const fn field(v: u32, at: u32, bits: u32) -> u8 {
@@ -88,6 +100,7 @@ impl Look {
             | (self.cloak_colour as u32) << CLOAK_COLOUR_AT
             | (self.first as u32) << FIRST_AT
             | (self.second as u32) << SECOND_AT
+            | (self.worn as u32) << WORN_AT
     }
 
     pub const fn unpack(v: u32) -> Look {
@@ -101,6 +114,7 @@ impl Look {
             cloak_colour: field(v, CLOAK_COLOUR_AT, 4),
             first: field(v, FIRST_AT, 4),
             second: field(v, SECOND_AT, 4),
+            worn: field(v, WORN_AT, 3),
         }
     }
 
@@ -114,6 +128,7 @@ impl Look {
             && (self.cloak_colour as u32) < DYES
             && (self.first as u32) < DYES
             && (self.second as u32) < DYES
+            && self.worn <= WORN_TIERS
     }
 }
 
@@ -139,7 +154,14 @@ pub const fn default_look(race: u8, class: u8) -> Look {
         cloak_colour: c.3,
         first: c.0,
         second: c.1,
+        worn: 0,
     }
+}
+
+/// Her look with the armour she wears (0 none, else the tier of her body armour + 1, at most `WORN_TIERS`).
+pub const fn with_worn(look: u32, worn: u8) -> u32 {
+    let w = if worn > WORN_TIERS { WORN_TIERS } else { worn };
+    (look & !(7 << WORN_AT)) | (w as u32) << WORN_AT
 }
 
 /// A look the client asked for, or `None` when it is not one a hero can wear. A value from before looks (no `SET`)
@@ -188,6 +210,9 @@ pub const fn palette_row(row: u8, race: u8, look: &Look) -> usize {
         MARK_FIRST => ROW_DYE + look.first as usize,
         MARK_SECOND => ROW_DYE + look.second as usize,
         MARK_CLOAK => ROW_DYE + look.cloak_colour as usize,
+        r if look.worn > 0 && (r as usize) >= ROW_FIXED && (r as usize) < ROW_FIXED + FIXED_ROWS => {
+            ROW_WORN + (look.worn as usize - 1) * FIXED_ROWS + (r as usize - ROW_FIXED)
+        }
         r => r as usize,
     }
 }
@@ -218,9 +243,12 @@ mod tests {
         bad = default_look(0, 1);
         bad.skin = SKINS as u8;
         assert_eq!(checked(0, 1, bad.pack()), None);
-        assert_eq!(checked(0, 1, default_look(0, 1).pack() | 1 << 29), None, "bits no choice uses");
+        assert_eq!(checked(0, 1, default_look(0, 1).pack() | 7 << WORN_AT), None, "a worn tier the loot has not");
+        let worn = with_worn(default_look(0, 1).pack(), 4);
+        assert_eq!((checked(0, 1, worn), Look::unpack(worn).worn), (Some(worn), 4), "the armour she wears is kept");
+        assert_eq!(with_worn(worn, 0), default_look(0, 1).pack());
         assert_eq!(shown(0, 1, bad.pack()), default_look(0, 1).pack(), "a bad stored look is drawn as her own");
-        assert!(default_look(0, 1).pack() < 1 << BITS | SET);
+        assert!(with_worn(default_look(0, 1).pack(), WORN_TIERS) & !SET < 1 << BITS);
     }
 
     #[test]
@@ -233,13 +261,17 @@ mod tests {
 
     #[test]
     fn placeholders_become_the_looks_rows() {
-        let l = Look { hair: 2, hair_colour: 5, skin: 3, face: 0, bare_head: false, cloak: 1, cloak_colour: 7, first: 9, second: 15 };
+        let mut l = Look { hair: 2, hair_colour: 5, skin: 3, face: 0, bare_head: false, cloak: 1, cloak_colour: 7, first: 9, second: 15, worn: 0 };
         assert_eq!(palette_row(MARK_SKIN, 2, &l), ROW_SKIN + 16 + 3);
         assert_eq!(palette_row(MARK_HAIR, 0, &l), ROW_HAIR + 5);
         assert_eq!(palette_row(MARK_FIRST, 0, &l), ROW_DYE + 9);
         assert_eq!(palette_row(MARK_SECOND, 0, &l), ROW_DYE + 15);
         assert_eq!(palette_row(MARK_CLOAK, 0, &l), ROW_DYE + 7);
         assert_eq!(palette_row(17, 3, &l), 17);
+        l.worn = 3;
+        assert_eq!(palette_row(17, 3, &l), ROW_WORN + 2 * FIXED_ROWS + 15, "her metal in the BOG tier's finish");
+        assert_eq!(palette_row(MARK_FIRST, 0, &l), ROW_DYE + 9, "her colours are hers whatever she wears");
+        assert!(ROW_FIXED + FIXED_ROWS <= ROW_SKIN);
         assert!(ROW_DYE + DYES as usize <= MARK_SKIN as usize && ROW_HAIR + HAIR_COLOURS as usize <= ROW_DYE);
         assert_eq!((TILE_FACE, TILE_GEAR), (8, 14));
     }

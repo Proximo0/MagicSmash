@@ -477,6 +477,16 @@ built.
   off), cloak 2 (4, 0 none), cloak colour 4 (16 dyes), first colour 4, second colour 4 (`Look::pack`,
   `unpack`, `valid`). It changes nothing in a fight: no rule reads it, and it was already part of the sheet on
   the wire and in the save, so `STATE_VERSION` did not move.
+- **The armour she wears** (13 Dec 2026): bits 28..30 are `worn`, 0 none or 1..6 the tier of her BODY item + 1
+  (PILGRIM'S, HANGED, BOG, HERMIT'S, GILDED, ASHEN; an item's base is slot x 100 + tier x 10 + variant). It is not a
+  choice: the gateway strips it at creation and sets it from what she wears whenever it sends her look (the field
+  sheet, the town's members, the hero list: `gateway/src/sheet.rs` `worn_look`). Her metal (a fixed material that is
+  metallic, or the pack's knight texture) is drawn from the tier's copy of the fixed rows (`ROW_WORN` +
+  (tier - 1) x `FIXED_ROWS`, palette rows 256..543, `tools/char3d/looks_palette.py` `WORN`: rust, blackened iron,
+  bog-green, slate, gold, ash); her colours, skin and hair stay hers. The figures carry it in the colour's alpha.
+- **The HALFLING and the HALBERDIER** (13 Dec 2026): race 4 (FORTUNE +4, SWIFT +3; barefoot, small) and class 6
+  (rules 3: a long narrow HALBERD that shoves and slows, REAP and HARVEST drag the horde in, jobs SENTINEL and
+  HEADSMAN), each through `tools/char3d` like the rest (a kettle hat, a padded jack, a halberd taller than she is).
 - **A value without `SET`** (0, a hero made before looks, a bot's old palette number) is drawn as her race and
   class's own look (`default_look`: `RACE_LOOKS` gives hair, hair colour and face, `CLASS_LOOKS` the two
   colours and the cloak), which is the figure the sprites showed before. `shown(race, class, look)` is the look

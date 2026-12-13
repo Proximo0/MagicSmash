@@ -12,7 +12,13 @@ ROW_FIXED = 2                 # materials with a colour of their own: rows 2..11
 ROW_SKIN = 120                # + race * 8 + her skin
 ROW_HAIR = 184                # + her hair colour
 ROW_DYE = 200                 # + a dye
-ROWS = 256
+FIXED_ROWS = 48               # rows of fixed materials a worn armour tier repeats (realm_core::looks::FIXED_ROWS)
+ROW_WORN = 256                # + (tier - 1) * FIXED_ROWS + the fixed row's index: her metal in that armour's finish
+# The worn armour tiers (the loot's PILGRIM'S, HANGED, BOG, HERMIT'S, GILDED, ASHEN): the colour her metal takes and
+# how much of it (the rest keeps the metal's own shading).
+WORN = [((150, 92, 58), 0.62), ((58, 56, 62), 0.7), ((92, 112, 80), 0.6), ((96, 112, 140), 0.55), ((214, 170, 74), 0.72),
+        ((70, 52, 50), 0.66)]
+ROWS = ROW_WORN + len(WORN) * FIXED_ROWS
 TONES = 8
 # What a picture's pixel says where the look decides (never real rows).
 MARK = {"skin": 240, "hair": 241, "dye_a": 242, "dye_b": 243, "cloak": 244}
@@ -70,4 +76,24 @@ def palette_rows(fixed):
     for k, mid in enumerate(DYE):
         t = ramp(mid)
         rows[ROW_DYE + k] = (t + [t[-1]] * TONES)[:TONES]
+    # The worn tiers: each fixed row again; a metal one (`is_metal`) tinted toward
+    # the tier's finish by its own brightness, any other as it is.
+    for w, (col, k) in enumerate(WORN):
+        for i in range(FIXED_ROWS):
+            src = rows[ROW_FIXED + i]
+            metal = i < len(fixed) and is_metal(fixed[i]["key"])
+            rows[ROW_WORN + w * FIXED_ROWS + i] = [tint(c, col, k) for c in src] if metal else list(src)
     return rows
+
+
+def is_metal(key):
+    """a fixed material's key is metal: metallic at least 0.5, or the pack's knight texture (its plate)."""
+    if key.startswith("tex:"):
+        return key == "tex:knight_texture"
+    return float(key.split(",")[3]) >= 0.5
+
+
+def tint(c, col, k):
+    """a metal tone in a finish: the finish's colour scaled by the tone's brightness, mixed in by k."""
+    lum = (0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]) / 128.0
+    return tuple(int(max(0, min(255, round(c[j] * (1 - k) + col[j] * lum * k)))) for j in range(3))
