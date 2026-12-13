@@ -71,6 +71,10 @@ var duel_result: Dictionary = {}
 var trial: Dictionary = {}
 ## Her bounty board, as the world board or a push last told it (WorldWire.K_BOUNTIES).
 var bounties: Dictionary = {}
+## Her gravestone as the gateway last told it (WorldWire.K_GRAVE; {} until told), and when it was told (ms), so the
+## time it has left counts down here (`grave_secs`).
+var grave: Dictionary = {}
+var grave_at_ms: int = 0
 var in_trial: bool = false
 
 var base: UiScreen = null
@@ -409,9 +413,47 @@ func enter_town() -> String:
 	house = {}
 	await refresh_inventory()
 	await refresh_social()
+	await refresh_grave()
 	var s := TownScreen.new()
 	show_base(s, "town")
 	return ""
+
+
+## Asks the gateway whether a gravestone of hers stands (after a login she may have one from before).
+func refresh_grave() -> void:
+	var g: Dictionary = await link.call_req(WorldWire.grave(hero_id()))
+	if int(g.get("t", -1)) == WorldWire.R_WORLD and int(g.get("k", -1)) == WorldWire.K_GRAVE:
+		set_grave(g)
+
+
+func set_grave(g: Dictionary) -> void:
+	grave = g
+	grave_at_ms = Time.get_ticks_msec()
+	data_changed.emit()
+
+
+## Seconds her gravestone still stands (0: none stands, or its time is up).
+func grave_secs() -> int:
+	if grave.is_empty() or int(grave.get("hero", 0)) != hero_id():
+		return 0
+	return maxi(int(grave.get("left", 0)) - (Time.get_ticks_msec() - grave_at_ms) / 1000, 0)
+
+
+## Her gravestone in three lines for a panel (none when no stone stands): where it stands, what it holds (the
+## coin is her haul's and her bag's together) and how long she has.
+func grave_lines() -> PackedStringArray:
+	var secs: int = grave_secs()
+	if secs <= 0:
+		return PackedStringArray()
+	return grave_words(grave, secs, ShellSettings.key_label(ShellSettings.key("interact")))
+
+
+static func grave_words(g: Dictionary, secs: int, key: String) -> PackedStringArray:
+	var f: int = int(g.get("field", 0))
+	var where: String = GameNames.FIELDS[f] if f >= 0 and f < GameNames.FIELDS.size() else "THE FIELDS"
+	return PackedStringArray(["YOUR GRAVESTONE STANDS IN %s" % where,
+		"IT HOLDS %s" % FieldGrave.holds(int(g.get("coin", 0)) + int(g.get("bag_coin", 0)), int(g.get("xp", 0))),
+		"HOLD %s AT IT WITHIN %s, OR IT IS GONE" % [key, FieldGrave.clock(float(secs))]])
 
 
 ## Walks her to another place (a door, the places list): the gateway moves her to that place's room and the town
@@ -533,6 +575,13 @@ func _on_econ(m: Dictionary) -> void:
 
 func _on_world(m: Dictionary) -> void:
 	var t: UiScreen = top()
+	if int(m.get("k", -1)) == WorldWire.K_GRAVE:
+		# In the field her own client tells her (the field's events); in town the gateway's word is the only one.
+		set_grave(m)
+		if int(m["why"]) == WorldWire.GRAVE_LOST and not in_field and t != null:
+			t.say("YOUR GRAVESTONE CRUMBLED: ALL IT HELD IS GONE", true)
+			refresh_inventory()
+		return
 	if int(m.get("k", -1)) == WorldWire.K_TRIAL:
 		trial = m
 		if bool(m["passed"]) and in_field and field_client != null and field_client.has_method("warn"):
@@ -833,6 +882,7 @@ func _open_field(host: String, port: int, ticket: int, key: PackedByteArray, fie
 	c.ticket = ticket
 	c.ticket_key = key
 	c.entering_field = field
+	c.hero_name = String(hero.get("name", ""))
 	c.fled.connect(leave_field_now)
 	field_client = c
 	in_field = true
@@ -851,7 +901,8 @@ func _bounties_to_field() -> void:
 		field_client.set("bounties", bounties)
 
 
-## Disconnects from the field: the host flushes the outing (half the coin lost) and the gateway pushes the result.
+## Disconnects from the field (FLEE): the host buries all she carries where she stands (rules 7) and the gateway
+## pushes her gravestone and the outing's result.
 func leave_field_now() -> void:
 	if field_client != null:
 		field_client.link.close()
@@ -868,7 +919,7 @@ func _close_field() -> void:
 
 
 func _on_outing(msg: Dictionary) -> void:
-	# 255: she is still there; the host banked her XP so far (every 10 s). Only another value ends the outing.
+	# 255: she is still there; the host told what she banked at a waystone. Only another value ends the outing.
 	if int(msg.get("left", 255)) == 255:
 		return
 	last_outing = msg

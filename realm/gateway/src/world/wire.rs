@@ -17,6 +17,7 @@ const W_VAULT_OPEN: u8 = 5;
 const W_VAULT_JOIN: u8 = 6;
 const W_TRIAL: u8 = 7;
 const W_BOUNTIES: u8 = 8;
+const W_GRAVE: u8 = 9;
 
 const WR_BOARD: u8 = 1;
 const WR_QUEUED: u8 = 2;
@@ -27,6 +28,13 @@ const WR_TRIAL: u8 = 6;
 const WR_FEAT: u8 = 7;
 const WR_SKILL: u8 = 8;
 const WR_BOUNTIES: u8 = 9;
+const WR_GRAVE: u8 = 10;
+
+/// `WResp::Grave::why`: asked for, she fell (or fled), she took it back, its time ran out.
+pub const GRAVE_ASKED: u8 = 0;
+pub const GRAVE_FELL: u8 = 1;
+pub const GRAVE_TAKEN: u8 = 2;
+pub const GRAVE_LOST: u8 = 3;
 
 /// `WResp::News` kinds.
 pub const NEWS_FIELD_BOSS: u8 = 1;
@@ -52,6 +60,8 @@ pub enum WReq {
     Trial { hero: i64 },
     /// Her bounty board for today (`WResp::Bounties`).
     Bounties { hero: i64 },
+    /// Her gravestone, if one stands (`WResp::Grave`).
+    Grave { hero: i64 },
 }
 
 /// One field's line on the board.
@@ -89,6 +99,11 @@ pub enum WResp {
     /// Her bounty board: the day, each of the three rows (job, count, number asked), what one pays her now, and the
     /// row that just moved (255 none). Also pushed to her field when a reward counts.
     Bounties { day: u32, rows: Vec<(u8, u8, u8)>, coin: u32, xp: u32, changed: u8 },
+    /// Her gravestone (rules section 7): the field it stands in and where (px), the seconds it has left (0: no stone
+    /// stands), and what lies in it: the haul's coin, her unbanked class XP, the coin of her bag and how many items
+    /// and stacks of it. `why` is `GRAVE_*`: the answer to `WReq::Grave`, or pushed to her when she falls or flees,
+    /// takes it back, or its time runs out (then the numbers say what was taken or lost).
+    Grave { hero: i64, why: u8, field: u8, x: u16, y: u16, left: u32, coin: u64, xp: u64, bag_coin: u64, items: u16, stacks: u16 },
 }
 
 impl WReq {
@@ -129,6 +144,10 @@ impl WReq {
                 w.push(W_BOUNTIES);
                 put_u64(w, *hero as u64);
             }
+            WReq::Grave { hero } => {
+                w.push(W_GRAVE);
+                put_u64(w, *hero as u64);
+            }
         }
     }
 
@@ -143,6 +162,7 @@ impl WReq {
             W_VAULT_JOIN => WReq::VaultJoin { hero: hero(r)?, code: r.u64()?, drive_ticks: r.u32()? },
             W_TRIAL => WReq::Trial { hero: hero(r)? },
             W_BOUNTIES => WReq::Bounties { hero: hero(r)? },
+            W_GRAVE => WReq::Grave { hero: hero(r)? },
             _ => return None,
         })
     }
@@ -231,6 +251,19 @@ impl WResp {
                 put_u32(w, *xp);
                 w.push(*changed);
             }
+            WResp::Grave { hero, why, field, x, y, left, coin, xp, bag_coin, items, stacks } => {
+                w.push(WR_GRAVE);
+                put_u64(w, *hero as u64);
+                w.extend_from_slice(&[*why, *field]);
+                put_u16(w, *x);
+                put_u16(w, *y);
+                put_u32(w, *left);
+                put_u64(w, *coin);
+                put_u64(w, *xp);
+                put_u64(w, *bag_coin);
+                put_u16(w, *items);
+                put_u16(w, *stacks);
+            }
         }
     }
 
@@ -260,6 +293,19 @@ impl WResp {
                 let rows = (0..n).map(|_| Some((r.u8()?, r.u8()?, r.u8()?))).collect::<Option<Vec<_>>>()?;
                 WResp::Bounties { day, rows, coin: r.u32()?, xp: r.u32()?, changed: r.u8()? }
             }
+            WR_GRAVE => WResp::Grave {
+                hero: r.u64()? as i64,
+                why: r.u8()?,
+                field: r.u8()?,
+                x: r.u16()?,
+                y: r.u16()?,
+                left: r.u32()?,
+                coin: r.u64()?,
+                xp: r.u64()?,
+                bag_coin: r.u64()?,
+                items: r.u16()?,
+                stacks: r.u16()?,
+            },
             _ => return None,
         })
     }
@@ -280,6 +326,7 @@ mod tests {
             WReq::VaultJoin { hero: 9, code: u64::MAX - 3, drive_ticks: 12 },
             WReq::Trial { hero: 10 },
             WReq::Bounties { hero: 11 },
+            WReq::Grave { hero: 12 },
         ];
         for q in reqs {
             let mut w = Vec::new();
@@ -306,6 +353,7 @@ mod tests {
             WResp::Feat { kind: 8, field: 2, heroes: 3, name: "Vesper".into() },
             WResp::Skill { skill: 2, level: 14 },
             WResp::Bounties { day: 20_434, rows: vec![(0, 1, 1), (4, 2, 4), (7, 0, 8)], coin: 450, xp: 1_200, changed: 1 },
+            WResp::Grave { hero: 3, why: GRAVE_FELL, field: 2, x: 4_100, y: 7_950, left: 900, coin: 300, xp: 120, bag_coin: 5_000, items: 12, stacks: 4 },
         ];
         for p in resps {
             let mut w = Vec::new();

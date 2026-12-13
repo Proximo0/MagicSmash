@@ -34,6 +34,9 @@ crate). `realm/store/check.sh` builds it, runs the tests and a short crash fuzz,
 `schema_version(version)`. Migrations run at open, one transaction per step (`src/schema.rs`). Version 1 is the
 first design. Version 2 is the lead's addition: item origins, account flags and ledger parties, backfilled from the
 ledger. Version 3 adds parcels (E1); version 4 adds `feats` (THE CLASS TRIAL, job trial-sinks). `tests/schema.rs` builds a version 1 database with data, opens it, and checks the backfill and `verify`.
+Version 8 (12 Dec 2026, the gravestone of rules section 7) adds the place kind GRAVE 9 and the `graves` table.
+`items` checks its place kind and SQLite cannot change a check, so the step builds the table again with the wider
+one and copies every row as it is; the id counter is carried over, so no item id is used twice.
 
 | Table | Columns | Rules |
 |---|---|---|
@@ -43,6 +46,7 @@ ledger. Version 3 adds parcels (E1); version 4 adds `feats` (THE CLASS TRIAL, jo
 | heroes | id, account, name, name_key, name_held, race, class, job, look, class_level 1..60, class_xp, stats "6 numbers", unspent, deck, belt, waystones, self_found, created, deleted_at | UNIQUE(name_key) WHERE name_held: names are unique without regard to case |
 | owned_cards | (account, card) PK | deck cards learned from pages |
 | feats (version 4) | (hero, feat) PK, time | what a hero has done for good: 1 she passed THE CLASS TRIAL (`types::feats`) |
+| graves (version 8) | hero PK, field, x, y, expires, coin, xp, belt "id,charges x 3" | one gravestone a hero: where it stands, when it ends, and what the field keeps in it by number (the haul's coin, her unbanked class XP, her belt's charges), none of which was ever in the store |
 | items | id AUTOINCREMENT (never reused), base, gear_slot 0..5, item_level, rarity 0..4, lines "stat:pts,...", sockets 0..2, sock0, sock1, plus, bound, place_kind, place_owner, place_tab, place_slot, minted, origin_account, origin_hero, mint_seq | UNIQUE(place): a place holds one item; the place columns are NOT NULL: an item has exactly one place |
 | stacks | (owner_kind, owner, kind) PK, count CHECK >= 0 | a stack at 0 is deleted |
 | ledger | seq PK, time, request, actor, op, item, stack_kind, from_kind/owner/tab/slot, to_kind/owner/tab/slot, count, reason, data, from_acct, to_acct, minted | indexes on request, item, from_acct, to_acct, guild source |
@@ -51,7 +55,9 @@ ledger. Version 3 adds parcels (E1); version 4 adds `feats` (THE CLASS TRIAL, jo
 **Places** (kind, owner, tab, slot): BAG 1 (hero, 40 slots), WORN 2 (hero, slot = gear slot, 6), BANK 3 (account,
 tab, 100 a tab; 1 tab free, more by entitlement), MAIL 4 (hero, no limit: where a haul overflows), MARKET 5
 (listing, 1), TRADE 6 (session, 16; session 0 is the trade commit's staging and is always empty between
-transactions), HOUSE 7 (account, 200), GUILD 8 (guild, 8 tabs of 100). Limits are in `types::limits`.
+transactions), HOUSE 7 (account, 200), GUILD 8 (guild, 8 tabs of 100), GRAVE 9 (hero, no limit: what she carried
+when she fell, at her gravestone; things enter and leave it only through `Cmd::Grave`, never by a mint, a move or
+a stack transfer). Limits are in `types::limits`.
 
 **Stack kinds** (`StackKind(u32)`): coin 1; potion 100+p; material 1000+m; rune 2000+stat*10+grade (grade 1..3);
 vault key 3000+field; page 4000+card; monster card 5000+card. In a bag, potions, runes, keys, pages and monster cards
@@ -107,7 +113,8 @@ Each is now refused.
 | bought for coin | `buy_entitlement(m, hero, kind, have, price, reason) -> total`: the account must hold exactly `have` now (a doubled click buys one); `price` coin leaves her bag (DEBIT row, `reason`, e.g. "bank tab") and the count rises by one (ENTITLE row), one transaction; bank tabs stop at `limits::BANK_TABS_MAX` 8 | Invalid (stale `have`), Insufficient, Full |
 | feats and jobs | `hero_feat(m, hero, feat)` (once; FEAT row); `take_job(m, hero, job, price)`: `price` coin leaves her bag (DEBIT row "job") and her job is set, one transaction (JOB row) | Insufficient |
 | clawback | `clawback(m, ClawbackPlan{items, stacks}, reason) -> (removed, missing, shortfall)` | Invalid |
-| reads | `account`, `hero`, `heroes(account, include_deleted)`, `item`, `items_at(kind, owner)`, `stack(owner, kind)`, `stacks(owner)`, `entitlements`, `trace`, `trace_forward`, `clawback_plan`, `verify`, `backup(path)`, `stats` | |
+| gravestone (server only) | `grave_bury(m, hero, Gravestone{field, x, y, expires, coin, xp, belt}, items, stacks) -> items moved`: every item and stack of her bag moves to GRAVE (MOVE and TRANSFER rows, reason `grave`), the haul's `items` are minted there and its `stacks` credited there (reason `haul`: a haul was never in the store), and the stone's row is written; a stone that stands takes them in and its row is replaced (GRAVE row `raised` or `joined`). `grave_take(m, hero)`: all of it back to her bag, stacks first, what does not fit to her mail; the row is deleted (GRAVE row `taken`). `grave_end(m, hero)`: every item destroyed and every stack debited (reason `grave`), the row deleted (GRAVE row `ended`); it also ends a deleted hero's stone | Missing (no stone to take or end), Deleted (bury, take), Invalid (field, belt, spec) |
+| reads | `account`, `hero`, `heroes(account, include_deleted)`, `item`, `items_at(kind, owner)`, `stack(owner, kind)`, `stacks(owner)`, `entitlements`, `trace`, `trace_forward`, `clawback_plan` (a gravestone's things are the account's too), `grave(hero)`, `graves_due(now, limit)` (heroes whose stone's time has come, oldest first), `graves_ended(kind)` (what ended stones destroyed of one stack kind, by hero, from the ledger), `verify`, `backup(path)`, `stats` | |
 
 ## Bots and farms: origin, flags, trace, clawback
 
@@ -158,6 +165,8 @@ Within one read transaction:
    current place and no stack goes below zero.
 6. **Applied once**: each request's ledger rows fill exactly the range its record names, contiguously. Every ledger
    row's request is recorded, and every recorded reply decodes.
+7. **Gravestones**: nothing lies in a GRAVE place without its stone's row, every stone is a hero's, and no item
+   there is in a tab. (The replay of invariant 5 follows every thing into a stone and out of it.)
 
 ## Backup and restore
 

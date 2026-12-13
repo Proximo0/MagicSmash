@@ -29,6 +29,14 @@ func _check(cond: bool, what: String) -> void:
 		_problems.append(what)
 
 
+## Stands in for the field client behind the settings panel: counts the times FLEE went through.
+class FleeProbe extends Node:
+	var fled: int = 0
+
+	func flee() -> void:
+		fled += 1
+
+
 func _props() -> void:
 	var sites := PackedFloat32Array()
 	for i in 15:
@@ -411,10 +419,8 @@ func _hud() -> void:
 	_check(FieldScreens.LORE.size() == GameNames.FIELDS.size(), "a line of lore for every field")
 	_check(FieldScreens.wrap("AB CD EF", 5) == PackedStringArray(["AB CD", "EF"]), "lore wraps at spaces")
 	_check(FieldScreens.tip(0.0, "F", "M").contains("HOLD F") and FieldScreens.tip(24.0, "F", "M") == "PRESS M FOR THE FIELD MAP.", "tips name her keys")
-	var fl: PackedStringArray = FieldScreens.fall_lines(120, 3)
-	_check(fl[1] == "YOU LOST 120 COIN AND HALF YOUR UNBANKED ITEMS" and fl[2] == "YOU WAKE AT YOUR WAYSTONE", "the fall says what was lost and where she wakes: %s" % fl)
-	_check(FieldScreens.fall_lines(0, 7)[2] == "YOU WAKE AT THE GATE" and FieldScreens.fall_lines(0, 7)[1].contains("NOTHING WAS LOST"), "an empty haul, no waystone")
-	_check(FieldScreens.fall_alpha(1.0) == 1.0 and FieldScreens.fall_alpha(4.5) == 0.5 and FieldScreens.fall_alpha(6.0) == 0.0 and FieldScreens.fall_alpha(-1.0) == 0.0, "the fall shows, then fades")
+	_check(FieldScreens.fall_alpha(1.0) == 1.0 and FieldScreens.fall_alpha(7.5) == 0.5 and FieldScreens.fall_alpha(9.0) == 0.0 and FieldScreens.fall_alpha(-1.0) == 0.0, "the fall shows, then fades")
+	_grave()
 	# Gathering nodes: the prompt within reach, her work, a spent node's words, nothing out of reach.
 	var nodes := PackedFloat32Array([100, 100, 0, 0, 0.5, 3, 300, 100, 1, 0, 0, -1, 500, 100, 2, 1, 0, -1])
 	var p: Dictionary = FieldNodes.prompt(nodes, 2, Vector2(110, 100), "F", 3)
@@ -425,6 +431,150 @@ func _hud() -> void:
 	_check(String(p.get("line", "")) == "THE NIGHTSHADE IS PICKED  IT GROWS BACK", "a spent node's words: %s" % p)
 	_check(FieldNodes.prompt(nodes, 2, Vector2(200, 100), "F", 3).is_empty(), "no prompt out of reach")
 	_check(FieldNodes.prompt(nodes, 2, Vector2(100, 100), "F", 4)["work"] < 0.0, "another hero's work is not hers")
+
+
+## The gravestone (rules 7): her own from the hero view, what the fall's screen and the HUD say of it, the corner
+## map's mark held at its edge, the settings' FLEE (and QUIT GAME in a field) asking twice, the gate's question
+## while a stone stands, the field map's countdown.
+func _grave() -> void:
+	_check(FieldGrave.mine({}, 0).is_empty() and FieldGrave.mine({"grave_left": 0, "grave_field": 0}, 0).is_empty(), "no stone stands until one is raised")
+	var view := {"grave_left": 20 * 845, "grave_field": 2, "grave_x": 4440.0, "grave_y": 3560.0, "grave_coin": 312, "grave_xp": 1240, "grave_hold": 10}
+	var g: Dictionary = FieldGrave.mine(view, 2)
+	_check(g["at"] == Vector2(4440, 3560) and is_equal_approx(float(g["secs"]), 845.0) and bool(g["here"]) and int(g["coin"]) == 312 and int(g["xp"]) == 1240, "her stone is read from the hero view: %s" % g)
+	_check(not bool(FieldGrave.mine(view, 0)["here"]), "a stone in another field is not here")
+	_check(FieldGrave.STANDS_S == 900.0 and FieldGrave.TAKE_PX == 40.0 and FieldGrave.HOLD_TICKS == 20.0, "fifteen minutes, 40 px, a second's hold (the core's GRAVE_TICKS, GRAVE_PX, GRAVE_HOLD)")
+	_check(FieldGrave.clock(845.0) == "14:05" and FieldGrave.clock(59.2) == "1:00" and FieldGrave.clock(-3.0) == "0:00", "the countdown reads minutes and seconds")
+	var woke := Vector2(4000, 4000)
+	_check(FieldGrave.bearing(woke, g["at"]) == "620 PX NORTH-EAST" and FieldGrave.bearing(woke, g["at"], true) == "620 NE", "which way her stone lies: %s" % FieldGrave.bearing(woke, g["at"]))
+	_check(FieldGrave.bearing(woke, Vector2(4000, 4300)) == "300 PX SOUTH" and FieldGrave.bearing(woke, Vector2(3000, 4000), true) == "1000 W", "south is down the field, west to its left")
+	_check(FieldGrave.holds(312, 1240) == "312 COIN, 1,240 XP AND YOUR BAG" and FieldGrave.holds(0, 0) == "YOUR BAG" and FieldGrave.holds(0, 7) == "7 XP AND YOUR BAG", "what a stone holds, in words")
+	# The fall's screen: what she dropped, where it lies, how long she has, where she wakes.
+	var fl: PackedStringArray = FieldScreens.fall_lines(312, 1240, 3, FieldGrave.fall_lines(g, woke, "F"))
+	_check(fl.size() == 5 and fl[1] == "YOU DROPPED 312 COIN, 1,240 XP AND YOUR BAG" and fl[2] == "IT LIES AT YOUR GRAVESTONE, 620 PX NORTH-EAST OF HERE"
+		and fl[3] == "HOLD F THERE WITHIN 14:05, OR IT IS GONE" and fl[4] == "YOU WAKE AT YOUR WAYSTONE", "the fall says what was dropped, where the grave is and for how long: %s" % fl)
+	var away: PackedStringArray = FieldGrave.fall_lines(FieldGrave.mine(view, 0), woke, "F")
+	_check(away[0] == "IT LIES AT YOUR GRAVESTONE IN THE MOON MARSH", "a stone in another field is named by its field: %s" % away)
+	var bare: PackedStringArray = FieldScreens.fall_lines(0, 0, 7)
+	_check(bare.size() == 3 and bare[1] == "YOU DROPPED YOUR BAG" and bare[2] == "YOU WAKE AT THE GATE", "an empty haul, no waystone: %s" % bare)
+	var hud := FieldHud.new()
+	for line in fl:
+		_check(hud._width(line) <= FieldHud.W - 16.0, "a fall line fits the screen: %s" % line)
+	hud.free()
+	# Beside it: the prompt, then her hold as work done; out of reach, or in another field, nothing.
+	var p: Dictionary = FieldGrave.prompt(g, Vector2(4440, 3590), "F")
+	_check(String(p.get("line", "")) == "TAKING BACK WHAT YOU LEFT HERE" and is_equal_approx(float(p["work"]), 0.5), "her hold at her stone shows as work: %s" % p)
+	view["grave_hold"] = 0
+	p = FieldGrave.prompt(FieldGrave.mine(view, 2), Vector2(4440, 3590), "F")
+	_check(String(p.get("line", "")) == "HOLD F  TAKE BACK ALL YOU LEFT HERE" and float(p["work"]) < 0.0, "beside her stone the HUD says what holding does: %s" % p)
+	_check(FieldGrave.prompt(FieldGrave.mine(view, 2), Vector2(4440, 3601), "F").is_empty() and FieldGrave.prompt(FieldGrave.mine(view, 0), Vector2(4440, 3590), "F").is_empty(), "no prompt from 41 px or in another field")
+	# The corner map: the stone's mark stays inside the window when the stone is far.
+	_check(FieldMini.held(FieldMini.RECT.get_center() + Vector2(3, -4)) == FieldMini.RECT.get_center() + Vector2(3, -4), "a near stone is marked where it is")
+	var far: Vector2 = FieldMini.held(FieldMini.RECT.get_center() + Vector2(400, -200))
+	_check(FieldMini.RECT.grow(-4.0).has_point(far) and far.x > FieldMini.RECT.get_center().x + 20.0 and far.y < FieldMini.RECT.get_center().y, "a far stone's mark is held at the window's edge, on its side: %s" % far)
+	# Her gravestone taken back or lost, as the HUD tells it.
+	_check(RealmClient.grave_said(RealmClient.GRAVE_TAKEN, 312, 1240) == "YOU TOOK BACK 312 COIN, 1,240 XP AND YOUR BAG", "taking it back is told")
+	_check(RealmClient.grave_said(RealmClient.GRAVE_LOST, 40, 0) == "YOUR GRAVESTONE CRUMBLED. LOST FOR GOOD: 40 COIN AND YOUR BAG", "a lost stone is told")
+	# FLEE in the settings (one panel in town and field): in a field it says what it costs and asks twice; moving
+	# off it or pressing anything else takes the question back.
+	var sp := SettingsPanel.new()
+	sp.opened()
+	var tab0: int = SettingsPanel.last_tab
+	var probe := FleeProbe.new()
+	sp.field = probe
+	_check(sp.asks_twice("flee") and sp.asks_twice("quit") and not sp.asks_twice("resume") and not sp.asks_twice("heroes"), "in a field FLEE and QUIT GAME ask twice")
+	sp.press_body("flee")
+	_check(sp.armed == "flee" and probe.fled == 0, "the first press on FLEE only arms it")
+	sp.on_hover("resume", Vector2.ZERO)
+	_check(sp.armed.is_empty(), "moving off FLEE takes the question back")
+	sp.press_body("flee")
+	sp.press_body("tab:%d" % SettingsPanel.TAB_SOUND)
+	_check(sp.armed.is_empty() and sp.tab == SettingsPanel.TAB_SOUND and probe.fled == 0, "so does pressing anything else")
+	sp.press_body("flee")
+	sp.on_hover("flee", Vector2.ZERO)
+	sp.press_body("flee")
+	_check(probe.fled == 1 and sp.armed.is_empty(), "the second press flees")
+	_check(sp.flee_label() == "FLEE: DIE HERE, DROP ALL" and sp.cost_of("flee") == PackedStringArray(["FLEEING IS DYING WHERE YOU STAND: ALL YOU CARRY STAYS AT YOUR GRAVESTONE HERE.",
+		"TAKE IT BACK WITHIN 15 MINUTES, OR IT IS GONE.   THE GATE AND A WAYSTONE KEEP IT ALL."]), "FLEE says what it costs in a field: %s" % sp.cost_of("flee"))
+	sp.hover_id = ""
+	_check(sp.cost_lines().is_empty() and sp.cost_of("resume").is_empty(), "no button picked: the line over the buttons is the grey one")
+	sp.pick("flee")
+	_check(sp.cost_lines() == sp.cost_of("flee"), "picked by the pointer or the keys, FLEE's cost is over the buttons")
+	# Quitting from a field is fleeing (a lost connection): QUIT GAME says so and asks twice there.
+	sp.press_body("quit")
+	_check(sp.armed == "quit" and sp.cost_lines() == sp.cost_of("quit") and sp.cost_of("quit")[0] == "QUITTING HERE IS FLEEING: YOU DIE WHERE YOU STAND, AND ALL YOU CARRY STAYS AT YOUR GRAVESTONE."
+		and sp.cost_of("quit")[1] == sp.cost_of("flee")[1], "the first press on QUIT GAME in a field only arms it, and says it is fleeing: %s" % sp.cost_of("quit"))
+	sp.on_hover("", Vector2.ZERO)
+	_check(sp.armed.is_empty(), "moving off QUIT GAME takes the question back")
+	# Every word fits: the labels their buttons, the lines the panel (PanelBase.paint insets its body by 14 px a side).
+	var room: float = sp.frame_rect.size.x - 28.0
+	var fits: bool = UiKit.text_width("PRESS AGAIN TO FLEE", 12) <= SettingsPanel.FLEE_W - 12.0 and UiKit.text_width("PRESS AGAIN: QUIT", 14) <= SettingsPanel.QUIT_W - 12.0
+	for stones: bool in [true, false]:
+		sp.stones = stones
+		fits = fits and UiKit.text_width(sp.flee_label(), 12) <= SettingsPanel.FLEE_W - 12.0
+		for id: String in ["flee", "quit"]:
+			for line in sp.cost_of(id):
+				fits = fits and UiKit.text_width(line, 11) <= room
+	_check(fits and UiKit.text_width(sp.grey_line(), 11) <= room, "FLEE's and QUIT GAME's words fit their buttons and the panel")
+	sp.stones = false
+	_check(sp.flee_label() == "FLEE: LOSE THIS RUN'S HAUL" and sp.cost_of("flee") == PackedStringArray(["NOTHING IS BANKED WHEN YOU FLEE: WHAT THIS RUN BROUGHT IS LOST.   YOUR BAG IS NOT TOUCHED."])
+		and sp.cost_of("quit").size() == 1, "and in a vault, where no stone is raised: %s" % sp.cost_of("flee"))
+	# Outside a field FLEE is grey and QUIT GAME quits at once: neither asks, neither costs.
+	sp.field = null
+	sp.stones = true
+	_check(not sp.asks_twice("flee") and not sp.asks_twice("quit") and sp.cost_of("flee").is_empty() and sp.cost_of("quit").is_empty(), "outside a field nothing asks twice")
+	sp.press_body("flee")
+	_check(sp.armed.is_empty() and probe.fled == 1, "a grey FLEE does nothing")
+	SettingsPanel.last_tab = tab0
+	probe.free()
+	sp.free()
+	# The gate's question: the gate keeps what she carries, but a stone of hers in this field stays behind on its clock.
+	_check(FieldHud.gate_lines(false, true, {}, "F") == PackedStringArray(["LEAVE THE FIELD BY THE GATE?", "PRESS F  LEAVE, THE WHOLE HAUL KEPT"]), "no stone: the gate asks in two lines")
+	var gl: PackedStringArray = FieldHud.gate_lines(false, true, g, "F")
+	_check(gl.size() == 3 and gl[1] == "PRESS F  LEAVE, THE WHOLE HAUL KEPT" and gl[2] == "YOUR GRAVESTONE STAYS HERE: 14:05 LEFT", "her stone in this field: the gate says it stays, and for how long: %s" % gl)
+	_check(FieldHud.gate_lines(false, true, FieldGrave.mine(view, 0), "F").size() == 2, "a stone in another field is not this gate's to tell")
+	_check(FieldHud.gate_lines(true, true, g, "F") == PackedStringArray(["THE GATE IS OPEN", "WALK SOUTH THROUGH IT", "YOUR GRAVESTONE STAYS HERE: 14:05 LEFT"]), "after her yes the stone's line stays")
+	_check(FieldHud.gate_lines(false, false, g, "F")[1] == "YOU HAVE ONLY JUST COME THROUGH: STEP AWAY FIRST", "too soon is still said first")
+	var ghud := FieldHud.new()
+	for ready: bool in [true, false]:
+		for line in FieldHud.gate_lines(false, ready, g, "F"):
+			_check(ghud._width(line) <= FieldHud.W - 30.0, "a line of the gate's question fits the screen: %s" % line)
+	ghud.free()
+	# The field map zooms and slides, and cuts its marks at its square's edge: her stone's countdown stays inside.
+	var gmap := FieldMap.new()
+	gmap.grave = g
+	var cw: float = FieldMap._width(FieldGrave.clock(845.0))
+	var corner: Vector2 = gmap.at(Vector2.ZERO)
+	_check(gmap.shows_grave() and gmap.clock_at(Vector2(200, 100), cw) == Vector2(206, 95), "her stone's countdown stands right of its mark, a little over it")
+	_check(is_equal_approx(gmap.clock_at(Vector2(corner.x + FieldMap.SIDE - 8.0, 100), cw).x + cw, corner.x + FieldMap.SIDE - 14.0), "left of it where the square's edge would cut it")
+	_check(gmap.clock_at(Vector2(200, corner.y + 1.0), cw).y == corner.y and gmap.clock_at(Vector2(200, corner.y + FieldMap.SIDE), cw).y == corner.y + FieldMap.SIDE - FieldMap.KEY_PITCH, "and never over the square's top or bottom")
+	gmap.grave = FieldGrave.mine(view, 0)
+	_check(not gmap.shows_grave(), "a stone in another field is not on this field's map")
+	gmap.free()
+	# The gateway's word of her stone (WorldWire K_GRAVE), as the shell's panels say it.
+	var b := StreamPeerBuffer.new()
+	b.big_endian = false
+	b.put_u8(WorldWire.K_GRAVE)
+	b.put_u64(77)
+	b.put_u8(WorldWire.GRAVE_FELL)
+	b.put_u8(1)
+	b.put_u16(4100)
+	b.put_u16(7950)
+	b.put_u32(871)
+	b.put_u64(300)
+	b.put_u64(120)
+	b.put_u64(5000)
+	b.put_u16(12)
+	b.put_u16(4)
+	b.seek(0)
+	var d: Dictionary = {}
+	WorldWire.decode_body(b, d)
+	_check(int(d["k"]) == WorldWire.K_GRAVE and int(d["hero"]) == 77 and int(d["why"]) == WorldWire.GRAVE_FELL and int(d["field"]) == 1 and int(d["x"]) == 4100 and int(d["y"]) == 7950
+		and int(d["left"]) == 871 and int(d["coin"]) == 300 and int(d["xp"]) == 120 and int(d["bag_coin"]) == 5000 and int(d["items"]) == 12 and int(d["stacks"]) == 4 and b.get_position() == b.get_size(),
+		"the gateway's gravestone message is read whole: %s" % d)
+	var words: PackedStringArray = Shell.grave_words(d, 871, "F")
+	_check(words == PackedStringArray(["YOUR GRAVESTONE STANDS IN THE HANGED WOOD", "IT HOLDS 5,300 COIN, 120 XP AND YOUR BAG", "HOLD F AT IT WITHIN 14:31, OR IT IS GONE"]), "the return panel's three lines: %s" % words)
+	var ask: Array = WorldWire.grave(77)
+	_check(int(ask[0]) == WorldWire.T_WORLD and (ask[1] as PackedByteArray).size() == 9 and (ask[1] as PackedByteArray)[0] == WorldWire.Q_GRAVE, "asking for her gravestone is sub-request 9 and her hero")
 
 
 func _input() -> void:
@@ -492,6 +642,18 @@ func _input() -> void:
 	rc._gate_guard(7, 20.0)
 	rc._hero_to = Vector2(8192, 16288 - 60)
 	_check(rc._gate_guard(3, 21.0) == 0, "walking away takes her yes back")
+	# Beside her own gravestone (rules 7) the interact key is the stone's: the gate takes no yes until it is taken back.
+	rc._t0_us = Time.get_ticks_usec() - 60 * 1000000
+	rc._gate_yes_until = -1.0
+	rc._hud.hero_at = rc._hero_to
+	rc._world_info["field"] = 0
+	rc._info = {"alive": true, "grave_left": 6000, "grave_field": 0, "grave_x": rc._hero_to.x + 30.0, "grave_y": rc._hero_to.y}
+	_check(rc.can_leave(rc._now()) and rc.by_grave() and not rc.confirm_leave() and rc._gate_yes_until < 0.0, "beside her own gravestone the gate takes no yes")
+	rc._info["grave_x"] = rc._hero_to.x + 300.0
+	_check(not rc.by_grave() and rc.confirm_leave() and rc._gate_yes_until > 60.0, "away from her stone her yes is taken")
+	rc._info["grave_x"] = rc._hero_to.x + 30.0
+	rc._info["grave_field"] = 3
+	_check(not rc.by_grave(), "a stone in another field is never beside her")
 	# Never in the tree, so its own nodes are not its children yet: freed by hand.
 	for n: Node in [rc._world, rc._camera, rc._soil, rc._ground, rc._sites, rc._map, rc._mini, rc._props, rc._fx_under, rc._fx_over, rc._hero, rc._hud, rc._air, rc._sound, rc._settings_layer]:
 		n.free()

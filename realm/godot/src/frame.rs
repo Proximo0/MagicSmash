@@ -82,6 +82,17 @@ pub struct HeroView {
     pub moving: bool,
     /// She carries the BLOOD MARK (rules section 14).
     pub marked: bool,
+    /// The class XP she carries and has not banked (rules 7): a fall leaves it at her gravestone.
+    pub xp_carried: i32,
+    /// Her gravestone (rules 7): ticks left (0: none stands), the field it stands in and where (px), the haul's
+    /// coin and the class XP in it, and the ticks she has held interact at it.
+    pub grave_left: i32,
+    pub grave_field: i32,
+    pub grave_x: f32,
+    pub grave_y: f32,
+    pub grave_coin: i32,
+    pub grave_xp: i32,
+    pub grave_hold: i32,
 }
 
 /// The field's own state that is not a figure.
@@ -112,6 +123,11 @@ pub struct World {
     /// The camps (rules 6, things to find): `x px, y px, state, captain x px, captain y px, health, max health,
     /// level`, eight a camp (the captain's four are 0 while it waits).
     pub camps: Vec<f32>,
+    /// The gravestones other heroes have standing in this field (rules 7; only its hero takes one back): `x px,
+    /// y px, seconds left`, three a stone.
+    pub graves: Vec<f32>,
+    /// Gravestones are raised and taken back here (a field; never a vault or a duel yard).
+    pub graves_here: bool,
     /// The gathering nodes (rules 6, gathering): `x px, y px, kind, state, work done 0..1, the hero working it or -1`,
     /// six a node.
     pub nodes: Vec<f32>,
@@ -175,6 +191,14 @@ fn hero_view(h: &Hero, id: u16) -> HeroView {
         facing_left: h.facing_left,
         moving: h.moving,
         marked: h.marked,
+        xp_carried: h.class_xp.min(i32::MAX as u32) as i32,
+        grave_left: h.grave.left.min(i32::MAX as u32) as i32,
+        grave_field: i32::from(h.grave.field),
+        grave_x: px(h.grave.x),
+        grave_y: px(h.grave.y),
+        grave_coin: h.grave.coin.min(i32::MAX as u32) as i32,
+        grave_xp: h.grave.xp.min(i32::MAX as u32) as i32,
+        grave_hold: i32::from(h.grave.hold),
         ..HeroView::default()
     };
     for slot in 0..3 {
@@ -339,8 +363,12 @@ fn event_row(f: &Field, e: &Event) -> [i32; EV_STRIDE] {
         }
         Event::Down { hero } | Event::Leave { hero } => (i32::from(hero), 0, 0, 0, at(hero)),
         Event::Raise { hero, by } => (i32::from(hero), i32::from(by), 0, 0, at(hero)),
-        Event::Fallen { hero, coin } => (i32::from(hero), coin.min(i32::MAX as u32) as i32, 0, 0, at(hero)),
-        Event::Bank { hero, coin, waystone } => (i32::from(hero), coin.min(i32::MAX as u32) as i32, i32::from(waystone), 0, at(hero)),
+        // A fall: `a` the coin her haul lost, `b` the class XP she had not banked (both at her gravestone now).
+        Event::Fallen { hero, coin, xp } => (i32::from(hero), coin.min(i32::MAX as u32) as i32, xp.min(i32::MAX as u32) as i32, 0, at(hero)),
+        // A bank: `a` the coin, `b` the waystone, `c` the class XP made hers for good.
+        Event::Bank { hero, coin, xp, waystone } => (i32::from(hero), coin.min(i32::MAX as u32) as i32, i32::from(waystone), xp.min(i32::MAX as u32) as i32, at(hero)),
+        // Her gravestone: `a` the state (`GRAVE_TAKEN` 1, `GRAVE_LOST` 2), `b` the coin and `c` the class XP it held.
+        Event::Grave { hero, state, coin, xp } => (i32::from(hero), i32::from(state), coin.min(i32::MAX as u32) as i32, xp.min(i32::MAX as u32) as i32, at(hero)),
         Event::Kill { kind, level, flags, x, y, .. } => (-1, i32::from(kind), i32::from(level), i32::from(flags), (x / SUB, y / SUB)),
         Event::Xp { hero, amount } => (i32::from(hero), amount.min(i32::MAX as u32) as i32, 0, 0, at(hero)),
         // The BLOOD MARK's rite at a waystone: `a` is the outcome (`realm_core::pvp::MARK_*`).
@@ -420,6 +448,14 @@ pub fn build(c: &LockstepClient, view: SubRect, draw: &mut DrawState) -> Frame {
             })
             .collect(),
         rare_names: f.rares().map(|(ring, s)| realm_core::rare_name(f.monsters().kind[s as usize], ring)).collect(),
+        graves: f
+            .players()
+            .iter()
+            .enumerate()
+            .filter(|(i, h)| h.present && me != Some(*i as u16) && h.grave.stands() && h.grave.field == f.field_id() && f.graves_here())
+            .flat_map(|(_, h)| [px(h.grave.x), px(h.grave.y), (h.grave.left / realm_core::TICK_HZ) as f32])
+            .collect(),
+        graves_here: f.graves_here(),
         cells: draw.terrain.1.clone(),
         terrain_hash: draw.terrain.0,
         chests: f.chests().flat_map(|((x, y), c)| [px(x), px(y), f32::from(c.state), (c.left / realm_core::TICK_HZ) as f32]).collect(),

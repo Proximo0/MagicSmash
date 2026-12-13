@@ -41,10 +41,18 @@ What goes between a player and the realm, every number chosen and why. Code: `re
   `HostMsg::War{host, war, held, over}` (a copy's held altar ticks at the war's end, or when it stops during the
   war), `Flush.plunders` (which falls of the flush were plunders, and by whom) and `Flush.plunder_coin` (the part of
   her banked coin that was plundered, as (victim, coin), not in `coin`). See `pvp.md`.
-- Result flush: when a hero leaves (gate, waystone), falls, is kicked, disconnects or the host stops, and every
-  `XP_FLUSH_TICKS` 200 (10 s) for xp, the host sends a `Flush{ticket, seq, coin, xp, potions, banked, fell, left}` to the
-  gateway. The applier applies it with request id `ticket<<64 | seq | attempt<<40`, so a retry is idempotent. Why the 10 s xp
-  flush: a killed server loses at most 10 s of xp and nothing banked.
+- Result flush: when a hero banks, drinks, falls, takes her gravestone back or loses it, leaves (gate, waystone), is
+  kicked, disconnects or the host stops, the host sends a `Flush{ticket, seq, coin, xp, potions, banked, fell, left,
+  grave}` to the gateway. The applier applies it with request id `ticket<<64 | seq | attempt<<40`, so a retry is
+  idempotent. Class XP is flushed when a BANK makes it hers (rules 7; until 12 Dec 2026 it was flushed every 10 s as
+  it was earned): a killed server loses what its heroes carried and nothing banked. `grave` (`GraveNews`) says what
+  became of her stone in this flush: `lost` (its time ran out), `mark` (she fell or fled: the stone as it stands,
+  with what the field holds in it and the ticks it has left) and `taken` (she took it back); the gateway applies them
+  in that order with request ids of their own (`world/grave.rs` `grave_id`: the ticket, bit 62, a step and the
+  flush's number).
+- The join record (`HostCmd::Admit`, and a move to another copy) carries her outing state with the class XP she has
+  not banked (`Outing::xp`) and her gravestone (`Outing::grave`: field, x, y, ticks left, coin, XP, the belt's
+  charges), so a stone goes with her from copy to copy and from one outing to the next.
 
 ## Gateway (TCP)
 
@@ -60,9 +68,13 @@ What goes between a player and the realm, every number chosen and why. Code: `re
   player's hero is sent as the server after checking the sender owns the sending hero.
 - Loot: kills roll in the applier thread with a server secret (kept in `DB.secret`) and `RollKey{field_seed, tick, index,
   slot}`, so the client cannot influence a roll. Kept drops go through `deliver`; common items and materials wait in the
-  ticket's `Haul`, banked with the coin at a bank flush, halved by a fall. First boss kills are remembered per hero in
+  ticket's `Haul`, banked with the coin at a bank flush, taken whole by a fall (to her gravestone, or to the hero who
+  downed her). First boss kills are remembered per hero in
   `DB.bosskills` (one `hero boss` line, fsync'd), because the store has no such record.
-- Disconnect: half the haul's coin is lost (`coin/2`) and the rest banked. Gate, waystone, kick and stop bank everything.
+- Disconnect (FLEE, a closed window, a lost connection; the host hears nothing for `TIMEOUT` 5 s): in a field she dies
+  where she stood (rules 7): nothing is banked, and her bag and all she carried are left at her gravestone there. In a
+  vault or a duel, which have no stones, the run's haul and XP are gone and her bag is not touched. Gate, waystone,
+  kick and stop bank everything.
 
 - Type bytes are owned per module in one table, `gateway/src/proto/ranges.rs` (core W1, economy E1, social T1, world W2,
   homes H1, reserved pvp R3 and steam P1, debug D1; a test fails on an overlap or a tag outside its module's span). The core's

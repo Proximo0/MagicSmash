@@ -23,7 +23,7 @@ use realm_core::tables::{FIELDS, VAULTS};
 use realm_server::host::HostOpts;
 use realm_server::realm_clock::RealmClock;
 use realm_server::sim::SimOpts;
-use realm_store::{Cmd, Meta, Owner, SqliteStore, StackKind, Store};
+use realm_store::{Cmd, Meta, Owner, PlaceKind, SqliteStore, StackKind, Store};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -449,10 +449,17 @@ fn mismatch_line(hero: i64, have: u64, said: u64, bot: Option<u64>, died: Option
     format!("hero {hero}: store {have}, reported {said} ({why})")
 }
 
-/// Coin in a hero's bag and her account's bank.
-fn coin_of(store: &SqliteStore, hero: i64, account: i64) -> u64 {
+/// Coin in a hero's bag, her account's bank and her gravestone, and the coin her stones took when their time ran
+/// out (`stones`, from `stones_took`): everything her outings banked is in one of the four (rules 7: a fall leaves
+/// her bag at a stone, and a bot never walks back to hers).
+fn coin_of(store: &SqliteStore, hero: i64, account: i64, stones: &HashMap<i64, u64>) -> u64 {
     let c = |o: Owner| store.stacks(o).ok().and_then(|v| v.iter().find(|s| s.0 == StackKind(1)).map(|s| s.1)).unwrap_or(0);
-    c(Owner::bag(hero)) + c(Owner::bank(account))
+    c(Owner::bag(hero)) + c(Owner::bank(account)) + c(Owner { kind: PlaceKind::Grave, id: hero }) + stones.get(&hero).copied().unwrap_or(0)
+}
+
+/// Coin destroyed by gravestones whose time ran out, by hero (the ledger's record).
+fn stones_took(store: &SqliteStore) -> HashMap<i64, u64> {
+    store.graves_ended(StackKind(1)).unwrap_or_default().into_iter().collect()
 }
 
 /// The most the realm clock runs ahead of the slowest field copy (4 min 30 s of the realm, half a minute short of
@@ -579,7 +586,8 @@ pub fn run_week(o: &WeekOpts) -> Result<WeekReport, String> {
         rep.peak_copies = rep.peak_copies.max(members.iter().filter(|m| !m.3).count() as u32);
         if o.kill && killed_at.is_none() && clock.now() >= ticks / 2 {
             // The busiest field copy dies as a crash would; first, what everyone has banked.
-            let snapshot: HashMap<i64, u64> = sh.lock().unwrap().heroes.iter().map(|(&h, &a)| (h, coin_of(&store, h, a))).collect();
+            let stones = stones_took(&store);
+            let snapshot: HashMap<i64, u64> = sh.lock().unwrap().heroes.iter().map(|(&h, &a)| (h, coin_of(&store, h, a, &stones))).collect();
             let target = members.iter().filter(|m| !m.3).max_by_key(|m| (m.4.len(), m.0)).map(|m| (m.1, m.2));
             if let Some((f, c)) = target {
                 rep.killed = gw.abort_copy(f, c);
@@ -633,8 +641,9 @@ pub fn run_week(o: &WeekOpts) -> Result<WeekReport, String> {
     rep.recalled = s.recalled;
     rep.errors = s.errors.clone();
     rep.heroes = s.heroes.len() as u64;
+    let stones = stones_took(&store);
     for (&h, &a) in &s.heroes {
-        let have = coin_of(&store, h, a);
+        let have = coin_of(&store, h, a, &stones);
         let said = s.reported.get(&h).copied().unwrap_or(0);
         if have != said {
             rep.coin_mismatches.push(mismatch_line(h, have, said, s.bots.get(&h).copied(), s.died.get(&h).map(String::as_str)));

@@ -402,8 +402,8 @@ fn queen_of_pentacles_loses_a_tenth_less_on_a_fall() {
     f.hero_mut(id).health = 0;
     f.hero_mut(id).downed = 1;
     f.step::<u16>(&[]);
-    assert!(f.events().contains(&Event::Fallen { hero: id, coin: 400 }));
-    assert_eq!(f.heroes()[id as usize].coin, 600);
+    assert!(f.events().contains(&Event::Fallen { hero: id, coin: 900, xp: 0 }));
+    assert_eq!((f.heroes()[id as usize].coin, f.heroes()[id as usize].grave.coin), (100, 900), "a tenth stays in her hands");
 }
 
 #[test]

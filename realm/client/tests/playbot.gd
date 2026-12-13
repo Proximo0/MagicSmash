@@ -1121,7 +1121,10 @@ class Brain extends RefCounted:
 					# interact key answers, and south again takes her through.
 					bot._steer(0, 1)
 					var fc: RealmClient = bot._shell.field_client as RealmClient
-					_hold(ShellSettings.key("interact"), fc != null and fc._gate_asking and int(t * 2.0) % 2 == 0)
+					# Beside her own gravestone the key is the stone's (a steady hold takes it back) and the gate
+					# takes no yes until then; after it, a press at a time answers the gate.
+					var by_stone: bool = fc != null and fc.by_grave()
+					_hold(ShellSettings.key("interact"), by_stone or (fc != null and fc._gate_asking and int(t * 2.0) % 2 == 0))
 					if hold_t < 0.0:
 						hold_t = t
 						leaving = "gate"
@@ -1211,7 +1214,8 @@ class Brain extends RefCounted:
 				mode = "hunt"
 				bank_at = t + 20.0
 
-	## Esc opens the settings over the field; a click on its FLEE leaves, half the haul lost.
+	## Esc opens the settings over the field; two clicks on its FLEE leave (FLEE asks twice): she dies where she
+	## stands and all she carries stays at her gravestone (rules 7).
 	func _escape(t: float) -> void:
 		bot._steer(0, 0)
 		if hold_t < 0.0 or t - hold_t > 1.2:
@@ -1226,8 +1230,10 @@ class Brain extends RefCounted:
 			if fc != null and not fc.settings_open():
 				await bot._tap(KEY_ESCAPE)
 				await bot._wait(0.3)
-			if is_instance_valid(fc) and fc.settings_open():
-				await bot._click("flee", fc._settings)
+			for press in 2:
+				if is_instance_valid(fc) and fc.settings_open():
+					await bot._click("flee", fc._settings)
+					await bot._wait(0.2)
 			tapping = false
 
 

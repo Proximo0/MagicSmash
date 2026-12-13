@@ -251,15 +251,16 @@ fn a_hero_downed_by_a_hero_who_falls_loses_her_haul_to_him() {
         h.y = by_;
     }
     let (_, (lost, plunder)) = run_until(&mut f, &[], DOWNED_TICKS as u32 + 5, |f| {
-        let lost = f.events().iter().find_map(|e| if let Event::Fallen { hero, coin } = *e { (hero == b).then_some(coin) } else { None })?;
+        let lost = f.events().iter().find_map(|e| if let Event::Fallen { hero, coin, .. } = *e { (hero == b).then_some(coin) } else { None })?;
         let p = f.events().iter().find_map(|e| if let Event::Plunder { hero, by, coin } = *e { Some((hero, by, coin)) } else { None });
         Some((lost, p))
     })
     .expect("she falls");
-    assert_eq!(lost, 250);
-    assert_eq!(plunder, Some((b, a, 250)));
-    assert_eq!(f.heroes()[a as usize].coin, 250);
-    assert_eq!(f.heroes()[b as usize].coin, 250);
+    assert_eq!(lost, 500);
+    assert_eq!(plunder, Some((b, a, 500)));
+    assert_eq!(f.heroes()[a as usize].coin, 500);
+    let h = &f.heroes()[b as usize];
+    assert_eq!((h.coin, h.grave.coin, h.grave.stands()), (0, 0, true), "his coin is not at her stone too");
     assert_eq!(f.downed_by(b), NOBODY);
 }
 
@@ -621,7 +622,7 @@ fn property_the_haul_goes_only_to_the_hero_who_downed_her() {
             f.step(&inputs);
             for e in f.events() {
                 match *e {
-                    Event::Fallen { hero, coin: lost } if downer[hero as usize] != NOBODY => {
+                    Event::Fallen { hero, coin: lost, .. } if downer[hero as usize] != NOBODY => {
                         let by = downer[hero as usize];
                         let p = f.events().iter().find_map(|e| if let Event::Plunder { hero: h, by, coin } = *e { (h == hero).then_some((by, coin)) } else { None });
                         assert_eq!(p, Some((by, lost)), "seed {seed} tick {t}: the fall of {hero} pays {by}");

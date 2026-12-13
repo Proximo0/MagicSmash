@@ -18,6 +18,7 @@ mod gather;
 mod flow;
 pub mod gates;
 mod geo;
+mod grave;
 mod hero;
 mod mods;
 mod monster;
@@ -48,6 +49,7 @@ pub use boss::{Boss, Cast, Mire};
 pub use camp::Camp;
 pub use chest::Chest;
 pub use gather::Node;
+pub use grave::Grave;
 pub use rare::{RARE_UP, rare_name};
 pub use rite::Rite;
 pub use geo::{in_beam, near_segment};
@@ -216,6 +218,8 @@ pub struct Field {
     pub(crate) spawned: Vec<u32>,
     pub(crate) dealt: Vec<u32>,
     pub(crate) cxp: Vec<u32>,
+    /// The stones of the heroes who left this tick by the gate or a waystone (`Field::grave_left`).
+    pub(crate) left_graves: Vec<(u16, grave::Grave)>,
 }
 
 #[inline]
@@ -283,6 +287,7 @@ impl Field {
             spawned: Vec::new(),
             dealt: Vec::new(),
             cxp: Vec::new(),
+            left_graves: Vec::new(),
         }
     }
 
@@ -432,6 +437,10 @@ impl Field {
         // A strike older than every section-14 window (the mark's ten minutes) is as good as none: a field younger
         // than her wait would otherwise read it as tick 0, a fresh strike.
         h.last_struck = if outing.struck_ago >= pvp::MARK_WAIT_TICKS { NEVER } else { self.tick.saturating_sub(outing.struck_ago) };
+        // Her stone stands where she fell in this field's map (copies share it); never inside a wall.
+        if h.grave.stands() && h.grave.field == self.field {
+            (h.grave.x, h.grave.y) = self.terrain.nearest_open(h.grave.x, h.grave.y);
+        }
         self.heroes[id] = h;
         // Her opening draw (rules 5), once an outing: a hero moved between copies (section 11) brings her draws.
         // Joining is not a tick, so its GRANT and DRAW events are cleared by the next step; the offer is state.
@@ -461,6 +470,7 @@ impl Field {
         self.credits.clear();
         self.reward_list.clear();
         self.spawned.clear();
+        self.left_graves.clear();
         let words: Vec<u16> = inputs.iter().map(|&i| i.into()).collect();
         self.build_hero_grid();
         self.realm_begin();

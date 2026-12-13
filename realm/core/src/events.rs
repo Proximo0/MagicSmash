@@ -36,14 +36,18 @@ pub enum Event {
         hero: u16,
         by: u16,
     },
+    /// She fell: `coin` left her haul and `xp` her unbanked class XP, for her gravestone (the coin for the hero
+    /// who downed her, when a `Plunder` of the same tick says so).
     Fallen {
         hero: u16,
         coin: u32,
+        xp: u32,
     },
-    /// `waystone` 0..6, or `NO_WAYSTONE` for the gate.
+    /// `waystone` 0..6, or `NO_WAYSTONE` for the gate. `coin` and `xp` are the haul's, hers for good now.
     Bank {
         hero: u16,
         coin: u32,
+        xp: u32,
         waystone: u8,
     },
     Leave {
@@ -162,6 +166,14 @@ pub enum Event {
         state: u8,
         hero: u16,
     },
+    /// Rules 7, the gravestone: `hero` took back what hers held (`GRAVE_TAKEN`: `coin` and `xp` are in her haul
+    /// again), or its time ran out and it is gone (`GRAVE_LOST`).
+    Grave {
+        hero: u16,
+        state: u8,
+        coin: u32,
+        xp: u32,
+    },
 }
 
 impl Event {
@@ -195,6 +207,7 @@ impl Event {
             Event::Rite { .. } => 24,
             Event::Camp { .. } => 25,
             Event::Gather { .. } => 26,
+            Event::Grave { .. } => 27,
         }
     }
 }

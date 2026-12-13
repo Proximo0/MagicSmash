@@ -7,6 +7,7 @@
 pub mod codec;
 pub mod crash;
 pub mod fuzz;
+pub mod graves;
 pub mod ops;
 pub mod parcels;
 pub mod read;
@@ -91,6 +92,12 @@ pub trait Store: Send + Sync {
 	fn parcels_due(&self, now: Millis, limit: u32) -> Result<Vec<i64>>;
 	/// Open listings by price, filtered.
 	fn listings(&self, q: &ListingQuery) -> Result<Vec<Parcel>>;
+	/// A hero's gravestone, if one stands (its things are `items_at` and `stacks` of the GRAVE place, owner the hero).
+	fn grave(&self, hero: HeroId) -> Result<Option<Gravestone>>;
+	/// Heroes whose gravestone's time has come, oldest first.
+	fn graves_due(&self, now: Millis, limit: u32) -> Result<Vec<HeroId>>;
+	/// What gravestones destroyed of one stack kind when their time ran out, by hero (from the ledger).
+	fn graves_ended(&self, kind: StackKind) -> Result<Vec<(HeroId, u64)>>;
 
 	// ---- typed operations ----
 	fn run(&self, m: Meta, cmd: Cmd) -> Result<Reply> {
@@ -197,6 +204,28 @@ pub trait Store: Send + Sync {
 	fn plunder(&self, m: Meta, from: HeroId, to: HeroId, items: Vec<ItemSpec>, stacks: Vec<(StackKind, u64)>, coin: u64) -> Result<Vec<(ItemId, Place)>> {
 		match self.run(m, Cmd::Plunder { from, to, items, stacks, coin })? {
 			Reply::Items(v) => Ok(v),
+			r => Err(unexpected(r)),
+		}
+	}
+	/// A fall (rules section 7): her whole bag and the haul she carried go into her gravestone. Returns the items
+	/// that went in.
+	fn grave_bury(&self, m: Meta, hero: HeroId, stone: Gravestone, items: Vec<ItemSpec>, stacks: Vec<(StackKind, u64)>) -> Result<u64> {
+		match self.run(m, Cmd::Grave { hero, act: GraveAct::Bury { stone, items, stacks } })? {
+			Reply::Count(n) => Ok(n),
+			r => Err(unexpected(r)),
+		}
+	}
+	/// She took her gravestone back: everything in it returns to her bag (her mail when full). Returns the items.
+	fn grave_take(&self, m: Meta, hero: HeroId) -> Result<u64> {
+		match self.run(m, Cmd::Grave { hero, act: GraveAct::Take })? {
+			Reply::Count(n) => Ok(n),
+			r => Err(unexpected(r)),
+		}
+	}
+	/// Her gravestone's time is up: everything in it is destroyed. Returns the items.
+	fn grave_end(&self, m: Meta, hero: HeroId) -> Result<u64> {
+		match self.run(m, Cmd::Grave { hero, act: GraveAct::End })? {
+			Reply::Count(n) => Ok(n),
 			r => Err(unexpected(r)),
 		}
 	}

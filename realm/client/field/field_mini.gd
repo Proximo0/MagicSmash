@@ -2,7 +2,9 @@ class_name FieldMini
 extends Control
 ## The corner map: a small window of the terrain round her under the coin box, with what the big map (FieldMap, M)
 ## marks near her: the gate, the waystones (the one she banked at bright), the altars, the shrines, the rite, camps,
-## named rares and cursed chests. North is up; she is the blinking dot in the middle. Hidden while the big map is open.
+## named rares and cursed chests, and her own gravestone (FieldGrave; held at the window's edge while it is farther
+## off, so the map always points to it). North is up; she is the blinking dot in the middle. Hidden while the big map
+## is open.
 
 const W: float = 480.0
 ## The window on screen (canvas px, the 480 x 270 canvas) and how much of the field it shows (field px a side).
@@ -14,6 +16,8 @@ var map: FieldMap = null
 var world: Dictionary = {}
 var hero_at: Vector2 = Vector2.ZERO
 var banked_at: int = -1
+## Her own gravestone (`FieldGrave.mine`; {} when none stands).
+var grave: Dictionary = {}
 
 
 func _init() -> void:
@@ -27,6 +31,17 @@ func at(p: Vector2) -> Vector2:
 
 func inside(q: Vector2) -> bool:
 	return RECT.grow(-2.0).has_point(q)
+
+
+## A window point pulled in to the window's edge along the line from her dot (a mark that must always show).
+static func held(q: Vector2) -> Vector2:
+	var r: Rect2 = RECT.grow(-5.0)
+	if r.has_point(q):
+		return q
+	var c: Vector2 = RECT.get_center()
+	var d: Vector2 = q - c
+	var k: float = minf(r.size.x / 2.0 / maxf(absf(d.x), 0.001), r.size.y / 2.0 / maxf(absf(d.y), 0.001))
+	return c + d * k
 
 
 func _mark(p: Vector2, col: Color, r: float) -> void:
@@ -73,6 +88,8 @@ func _draw() -> void:
 		if inside(tp):
 			var pulse: float = 0.6 + 0.4 * sin(float(Time.get_ticks_msec()) / 180.0)
 			draw_arc(tp, 4.0, 0.0, TAU, 16, Color(FieldMap.RITE_COL, pulse), 1.0)
+	if not grave.is_empty() and bool(grave["here"]):
+		FieldGrave.mark(self, held(at(grave["at"] as Vector2)), float(grave["secs"]))
 	var on: bool = int(Time.get_ticks_msec() / 300) % 2 == 0
 	var c: Vector2 = RECT.get_center().round()
 	draw_rect(Rect2(c - Vector2(1, 1), Vector2(3, 3)), FieldMap.HERO_COL if on else FieldMap.HERO_COL.darkened(0.4))

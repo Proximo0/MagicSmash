@@ -60,7 +60,8 @@ opens within a quarter second).
   equal the core's `transfer_out` / `transfer_in` (same outing, same hash).
 - Her client gets `WResp::Moved` (field, copy, port, ticket) and sends HELLO there with the same ticket
   (`bot.rs` does; tested over UDP with a lockstep follower). If she never arrives (30 s, the ticket's life), she is
-  banked as a disconnect: half the haul's coin. A closing copy whose heroes are all gone is stopped cleanly.
+  banked whole, as a hero the server sends home is (Outing `left` 3): the server took her out of her copy, and she
+  stood nowhere a gravestone could be raised. A closing copy whose heroes are all gone is stopped cleanly.
 - Every copy of a field shares the field's seed (the same map: waystones and the gate where players know them);
   the loot rolls mix the host's id into the roll key so two copies never roll alike.
 
@@ -121,8 +122,33 @@ realm of hundreds of bots then costs no follower simulations, which is what lets
 
 ## Outing codes (the Outing push's `left`)
 
-0 gate, 1 waystone, 2 disconnect, 3 kicked or recalled, 4 shutdown, **5 her vault closed**, **6 her field's host died**
+0 gate, 1 waystone, 2 disconnect (she fled: in a field she died where she stood and a gravestone holds all she
+carried, nothing was banked), 3 kicked or recalled, 4 shutdown, **5 her vault closed**, **6 her field's host died**
 (what was banked is kept, the haul is lost, she is free at once), **7 the ticket was never used**, 255 still there.
+
+## Gravestones (rules section 7, `gateway/src/world/grave.rs`, 12 Dec 2026)
+
+The field decides everything a stone does (`realm_core::Grave`: where it stands, its clock, who takes it back). The
+gateway keeps what the field cannot hold. A flush with a fall and `grave.mark` moves her whole bag and what the
+fall left of her haul into the store's GRAVE place (`Cmd::Grave` `Bury`) and writes the stone's row: field, place,
+the moment it ends (now + its ticks left at 50 ms a tick), and the coin, class XP and belt charges the field holds
+in it. `grave.taken` returns everything to her bag (`Take`); `grave.lost` destroys it (`End`). A flush applied twice
+changes nothing (each step has its request id) and tells her once.
+
+Whose clock: while she is in a field, the field's (`Grave::left`). While she is in none, the store's
+(`Gravestone::expires`): the world thread ends the stones that are due once a second (`grave_sweep`), and a ticket
+issued for a field or a vault first ends a stone that is due, else puts it into her outing with the ticks it has
+left (`grave_outing`), so it stands in her next field as it stood, whatever happened to the server in between.
+
+Wire: WORLD sub 9 `Grave{hero}` -> kind 10 `Grave{u64 hero, u8 why, u8 field, u16 x, u16 y (px), u32 seconds left
+(0: none stands), u64 coin, u64 xp (what the field holds in it), u64 bag_coin, u16 items, u16 stacks (what lies in
+the store's GRAVE place)}`. `why`: 0 the answer to a request, and pushed to her (in her field or in town) 1 when she
+fell or fled, 2 when she took it back, 3 when its time ran out; in 2 and 3 the numbers say what was taken or lost.
+`WorldStats` counts `graves_raised`, `graves_taken`, `graves_lost`. The inventory reply lists place 9.
+
+Not a way round it: a player whose gateway connection drops is not sent home by the server (her field goes on until
+its own timeout makes it a flee); `Recall` and `BotTicket` are for heroes the host plays (`dev_bots`); a stop, a
+kick and a closing vault bank everything, as before.
 
 ## A host that dies
 
@@ -137,7 +163,7 @@ panic message when its thread panicked. Its tickets are dropped: banked coin, XP
 drops are already in the store; the haul is lost, as when the whole server is killed (W1's rule). The planner opens
 a new copy at once when the field has none. A ticket still held to a host when its slot is removed was issued after
 the host's last read of its orders (a vault closes itself without the gateway's `stopping`): it goes unused (7, a moved
-hero's haul banked as a disconnect), never lost (`a_ticket_to_a_host_that_closed_by_itself_goes_unused_not_lost`).
+hero's haul and unbanked XP banked whole), never lost (`a_ticket_to_a_host_that_closed_by_itself_goes_unused_not_lost`).
 
 ## Bounties
 
@@ -216,7 +242,7 @@ world_bosses=53 host_killed=1 tickets_lost=18 doubled=0/8904 coin_mismatch=0 kil
    class. Either the core drops the NOVICE rule for heroes made as a class, or the builder makes NOVICEs and the
    trial's win also sets the class. Not changed here (the core is not this job's).
 2. **The Godot client and `WResp::Moved`.** The realm client (C1/C2) does not yet follow a move: until it does, a
-   player whose copy closes is banked as a disconnect after 30 s. `bot.rs` shows the handling (HELLO the new port with
+   player whose copy closes is banked whole after 30 s. `bot.rs` shows the handling (HELLO the new port with
    the same ticket).
 3. A tide is never won in the compressed week; the station's week at 20 Hz is where won tides and killed bosses with
    real chests show. The world boss rides in every copy of its field (each copy's own DEATH and chest): intended by
