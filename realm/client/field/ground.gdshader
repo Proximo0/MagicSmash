@@ -16,8 +16,9 @@ uniform float tile_px = 256.0;
 uniform vec3 mean_a = vec3(0.2, 0.2, 0.2);
 uniform vec3 mean_b = vec3(0.2, 0.2, 0.2);
 uniform float detail = 1.0;
-// The terrain (field_ground.gd set_cells): `cells` r rock, g deep water, b mire; `cells2` r road, g the dark. One
-// texel a 32 px cell, read smoothed so a wall's edge is a ragged curve, not a square.
+// The terrain (field_ground.gd set_cells): `cells` r rock, g deep water, b mire, a 0 on sheltered ground (a glade,
+// the vale) and 1 elsewhere; `cells2` r road, g the dark. One texel a 32 px cell, read smoothed so a wall's edge is
+// a ragged curve, not a square.
 uniform bool has_cells = false;
 uniform sampler2D cells : filter_linear, repeat_disable;
 uniform sampler2D cells2 : filter_linear, repeat_disable;
@@ -57,6 +58,11 @@ const float SHADOW_PX = 12.0;
 const vec3 ROCK_DARK = vec3(0.10, 0.09, 0.11);
 const vec3 ROCK_LIGHT = vec3(0.30, 0.28, 0.31);
 const vec3 WATER = vec3(0.05, 0.09, 0.14);
+// Sheltered ground is a meadow: the tile's own light and dark in two greens. Its water is clear, with a pale shore.
+const vec3 MEADOW_DARK = vec3(0.055, 0.115, 0.06);
+const vec3 MEADOW_LIGHT = vec3(0.21, 0.33, 0.13);
+const vec3 POND = vec3(0.05, 0.16, 0.2);
+const vec3 SHORE = vec3(0.34, 0.44, 0.38);
 
 // Field px the patch map covers at its two scales, and the shade map; none a multiple of another or of the tile.
 const float PATCH_PX = 1291.0;
@@ -141,6 +147,19 @@ void fragment() {
 		c = mix(c, b * 1.08, road * 0.55);
 		float mire = smoothstep(0.4, 0.6, k.b + n);
 		c = mix(c, c * vec3(0.55, 0.68, 0.45), mire * 0.75);
+		float tame = smoothstep(0.36, 0.64, (1.0 - k.a) + n * 0.7);
+		if (tame > 0.0) {
+			// Grass: short upright streaks of the soft map on the art's own pixel grid, in a few steps of green, lighter
+			// and darker in long patches; the tile's own cracks show through only faintly.
+			vec2 wp = (floor(world * 2.0) + 0.5) / 2.0;
+			// Each column of blades starts at its own height, or the map's repeat shows as bands across the meadow.
+			float lift = texture(blotch, vec2(wp.x / 53.0, wp.y / 811.0)).r * 4.0;
+			float blades = texture(patch, vec2(wp.x / 9.0, wp.y / 31.0 + lift) + vec2(0.13, 0.41)).r * 0.55
+				+ texture(patch, vec2(wp.x / 4.0 + lift * 0.37, wp.y / 13.0 + lift * 1.7) + vec2(0.57, 0.22)).r * 0.45;
+			float tone = clamp(0.5 + (blades - 0.5) * 2.2 + (m - 0.5) * 1.1 + grain * 0.8, 0.0, 1.0);
+			vec3 grass = mix(MEADOW_DARK, MEADOW_LIGHT, floor(tone * 5.0 + 0.5) / 5.0);
+			c = mix(c, grass, tame * (0.94 - 0.55 * road));
+		}
 		// The stains lie on the road and the mire, under the dark's shade, the water and the rock.
 		if (has_splats) {
 			c = stained(c, grain);
@@ -148,7 +167,9 @@ void fragment() {
 		c *= 1.0 - 0.38 * smoothstep(0.25, 0.75, k2.g);
 		float water = smoothstep(0.46, 0.54, k.g + n);
 		float ripple = texture(patch, world / 211.0 + vec2(TIME * 0.01, 0.0)).r;
-		c = mix(c, WATER + vec3(0.03, 0.05, 0.07) * ripple, water);
+		c = mix(c, mix(WATER, POND, tame) + vec3(0.03, 0.05, 0.07) * ripple * (1.0 + tame), water);
+		float shore = water * (1.0 - smoothstep(0.56, 0.7, k.g + n));
+		c = mix(c, SHORE, shore * tame * 0.45);
 		// Rock stands FACE_PX high: its top is the footprint lifted north, its south side a darker face with
 		// vertical grain, and it throws a shadow south on the ground. (Walls block on the footprint.)
 		float top = rock_at(world + vec2(0.0, FACE_PX));

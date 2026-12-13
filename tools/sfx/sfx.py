@@ -652,6 +652,20 @@ def seal(ctx, v):
 
 
 # name -> (function, variants, seed-independent note)
+def wings(ctx, v):
+    """A flock of small birds takes to the air (a glade): quick wingbeats that scatter and thin, a chirp or two over them."""
+    n = 1.1
+    t = tt(n)
+    rate = 19 + 3 * v
+    flut = biquad(ctx.noise(n), "bp", 1700 + 300 * v, 0.8) * (0.5 + 0.5 * np.sin(2 * np.pi * rate * t + ctx.rng.uniform(0, 6.28))) ** 3
+    flut2 = biquad(ctx.noise(n), "bp", 2600, 0.9) * (0.5 + 0.5 * np.sin(2 * np.pi * rate * 1.31 * t)) ** 3
+    out = (flut * 0.7 + flut2 * 0.45) * np.minimum(1, t / 0.04) * np.exp(-3.2 * t)
+    for _ in range(2 + v):
+        f = sweep(ctx.rng.uniform(3200, 4200), ctx.rng.uniform(2400, 3000), 0.07)
+        out += at(osc(f) * env(int(0.07 * SR), 0.004, 0.03) * 0.18, ctx.rng.uniform(0.05, 0.5), len(out))
+    return finish(out, 0.5, 0.05)
+
+
 SOUNDS = [
     ("hit", hit, 3), ("spell", spell, 2), ("crit", crit, 1), ("hurt", hurt, 2), ("hero_death", hero_death, 1),
     ("mon_small", mon_small, 3), ("mon_big", mon_big, 2), ("gold", gold, 1), ("item", item, 1),
@@ -665,6 +679,7 @@ SOUNDS = [
     ("acid_spit", acid_spit, 2), ("acid_land", acid_land, 2), ("bolt_charge", bolt_charge, 2),
     ("bolt_fire", bolt_fire, 2), ("rune_hum", rune_hum, 2), ("rune_blast", rune_blast, 2),
     ("wolf_howl", wolf_howl, 2), ("ghost_moan", ghost_moan, 2), ("vampire_hiss", vampire_hiss, 2),
+    ("wings", wings, 2),
 ]
 
 

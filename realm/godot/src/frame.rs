@@ -113,7 +113,10 @@ pub struct World {
     pub sites: Vec<f32>,
     /// The quiet zones (rules 6.1): `x px, y px, radius px, shrine` (shrine -1: a waystone's ward), four a zone.
     pub quiet: Vec<f32>,
-    /// The terrain's cells (`realm_core::tables` WALL, MIRE, ROAD, DARK, QUIET bits; 512 x 512, row by row) and
+    /// The glades (rules 6, peaceful places): `x px, y px, radius px, pond x px, pond y px, pond radius px, bay x px, bay y px, bay radius px`, nine a
+    /// glade. Each is one of the quiet zones too.
+    pub glades: Vec<f32>,
+    /// The terrain's cells (`realm_core::tables` WALL, MIRE, ROAD, DARK, QUIET, TAME bits; 512 x 512, row by row) and
     /// their hash: shared, not copied, from frame to frame.
     pub cells: std::sync::Arc<Vec<u8>>,
     pub terrain_hash: u64,
@@ -457,6 +460,7 @@ pub fn build(c: &LockstepClient, view: SubRect, draw: &mut DrawState) -> Frame {
         view: realm_server::world::world_view(f),
         sites,
         quiet,
+        glades: t.glades.iter().flat_map(|g| { let (bay, br) = g.bay(); [px(g.x), px(g.y), (g.r * 32) as f32, px(g.pond.0), px(g.pond.1), (g.pond_r * 32) as f32, px(bay.0), px(bay.1), (br * 32) as f32] }).collect(),
         rares: f
             .rares()
             .flat_map(|(ring, s)| {

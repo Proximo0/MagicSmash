@@ -2,7 +2,7 @@
 //! `--bench` runs the same loop with no sockets and encodes every protocol for every bot.
 
 use realm_core::Field;
-use realm_server::host::{run_here, HostOpts};
+use realm_server::host::{run_here, EntryAt, HostOpts};
 use realm_server::lockstep::{Assembler, Lockstep, TickRec};
 use realm_server::report::{header, report, Window};
 use realm_server::sim::*;
@@ -27,6 +27,7 @@ struct Args {
     warmup: u32,
     field: u8,
     level: u8,
+    entry: Option<EntryAt>,
 }
 
 impl Args {
@@ -36,7 +37,7 @@ impl Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { port: DEFAULT_PORT, seed: 1, bots: 0, monsters: 20_000, rally_permille: 300, threads: 1, report: 5, ticks: None, bench: false, follow: false, zoom: 1, warmup: 100, field: 0, level: 0 };
+    let mut a = Args { port: DEFAULT_PORT, seed: 1, bots: 0, monsters: 20_000, rally_permille: 300, threads: 1, report: 5, ticks: None, bench: false, follow: false, zoom: 1, warmup: 100, field: 0, level: 0, entry: None };
     for arg in std::env::args().skip(1) {
         let (k, v) = arg.split_once('=').unwrap_or((arg.as_str(), ""));
         let num = |v: &str| v.parse::<u64>().unwrap_or_else(|_| die(&format!("bad value in {arg}")));
@@ -55,14 +56,24 @@ fn parse_args() -> Args {
             "--warmup" => a.warmup = num(v) as u32,
             "--field" => a.field = (num(v) as u8).min(5),
             "--level" => a.level = (num(v) as u8).min(60),
+            "--entry" => a.entry = Some(entry_at(v).unwrap_or_else(|| die("bad --entry (glade, glade:1 or X,Y px)"))),
             "--help" | "-h" => {
-                println!("realm-server [--port=7777] [--seed=1] [--bots=N] [--monsters=M] [--rally=0.3] [--threads=T] [--report=secs] [--ticks=N] [--bench] [--follow] [--zoom=1] [--warmup=100] [--field=0..5] [--level=N (0: the field's top)]");
+                println!("realm-server [--port=7777] [--seed=1] [--bots=N] [--monsters=M] [--rally=0.3] [--threads=T] [--report=secs] [--ticks=N] [--bench] [--follow] [--zoom=1] [--warmup=100] [--field=0..5] [--level=N (0: the field's top)] [--entry=glade|glade:K|X,Y (where bench heroes appear instead of by the heart, px)]");
                 std::process::exit(0);
             }
             _ => die(&format!("unknown flag {arg}")),
         }
     }
     a
+}
+
+/// "glade", "glade:2" or "5200,9100" (px).
+fn entry_at(v: &str) -> Option<EntryAt> {
+    if let Some(rest) = v.strip_prefix("glade") {
+        return Some(EntryAt::Glade(if rest.is_empty() { 0 } else { rest.strip_prefix(':')?.parse().ok()? }));
+    }
+    let (x, y) = v.split_once(',')?;
+    Some(EntryAt::Px(x.parse().ok()?, y.parse().ok()?))
 }
 
 fn die(msg: &str) -> ! {
@@ -233,7 +244,7 @@ fn main() {
     if args.bench {
         bench(&args);
     } else {
-        let opts = HostOpts { sim: args.sim_opts(), port: args.port, report_secs: args.report, ticks: args.ticks, ..HostOpts::default() };
+        let opts = HostOpts { sim: args.sim_opts(), port: args.port, report_secs: args.report, ticks: args.ticks, entry: args.entry, ..HostOpts::default() };
         if let Err(e) = run_here(opts) {
             die(&format!("bind {}: {e}", args.port));
         }

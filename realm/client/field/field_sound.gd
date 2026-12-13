@@ -10,6 +10,7 @@ extends Node
 ## mon_shot (monster shots loosed near her), mon_splat (a lobbed or bursting circle landing near her),
 ## and the casters' spells near her: acid_spit, acid_land, bolt_charge, bolt_fire, rune_hum, rune_blast.
 ## The night kinds call as they come into view: night_howl, night_moan, night_hiss.
+## The glades: wings (a flock rises as she comes near).
 
 ## Each hook: the Sfx group it plays, least gap s.
 const HOOKS: Dictionary = {
@@ -56,6 +57,7 @@ const HOOKS: Dictionary = {
 	"night_moan": ["ghost_moan", 10.0],
 	"night_hiss": ["vampire_hiss", 8.0],
 	"rite_failed": ["ui_error", 1.0],
+	"wings": ["wings", 3.0],
 }
 ## Chests and rites sound only this near the listener (px).
 const SITE_PX: float = 2000.0

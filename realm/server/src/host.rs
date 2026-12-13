@@ -74,6 +74,26 @@ pub struct HostOpts {
     pub id: u32,
     /// An unused ticket is handed back after this long (`TICKET_TTL`).
     pub ticket_ttl: Duration,
+    /// Where a bench hero (no ticket) appears instead of by the heart: the bare server's `--entry`, for screenshots
+    /// and play tests.
+    pub entry: Option<EntryAt>,
+}
+
+/// A place a bare server sets its bench heroes down: a point (px), or the middle of a glade by its index.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EntryAt {
+    Px(i32, i32),
+    Glade(u8),
+}
+
+impl EntryAt {
+    /// The place in the field (sub units); None for a glade the field has not got.
+    fn spot(self, field: &Field) -> Option<(i32, i32)> {
+        match self {
+            EntryAt::Px(x, y) => Some((x * SUB, y * SUB)),
+            EntryAt::Glade(k) => field.terrain().glades.get(k as usize).map(|g| (g.x, g.y)),
+        }
+    }
 }
 
 impl Default for HostOpts {
@@ -89,6 +109,7 @@ impl Default for HostOpts {
             tick_us: 50_000,
             id: 0,
             ticket_ttl: TICKET_TTL,
+            entry: None,
         }
     }
 }
@@ -832,8 +853,7 @@ fn run(opts: HostOpts, sock: UdpSocket, cmds: Receiver<HostCmd>, msgs: Option<Se
                             req = Some(JoinReq { sheet: e.sheet, outing: e.outing, x, y, guild: e.guild });
                         } else {
                             let rr = realm_core::rng_next(&mut rng);
-                            let x = FIELD / 2 + ((rr % 400) as i32 - 200) * SUB;
-                            let y = FIELD / 2 + (((rr >> 20) % 400) as i32 - 200) * SUB;
+                            let (x, y) = opts.entry.and_then(|at| at.spot(&sim.field)).unwrap_or((FIELD / 2 + ((rr % 400) as i32 - 200) * SUB, FIELD / 2 + (((rr >> 20) % 400) as i32 - 200) * SUB));
                             // The HELLO's class is 0..4 (KNIGHT to PALADIN); the core's class 0 is the NOVICE.
                             req = Some(JoinReq { sheet: Sheet::bench(1 + class.min(4), race.min(3), sim.bench_level()), outing: Outing::new(), x, y, guild: 0 });
                         }

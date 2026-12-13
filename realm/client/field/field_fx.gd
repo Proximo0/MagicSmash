@@ -256,6 +256,11 @@ func level_up(p: Vector2, level: int) -> void:
 	_add({"k": 21, "x": p.x, "y": p.y - 34.0, "a": 0.0, "b": 0.0, "c": "LEVEL %d" % level, "d": Color(1.0, 0.86, 0.36), "t": now, "life": TEXT_LIFE_S * 2.2})
 
 
+## Words that rise over `p` and fade (a glade's greeting, what a life skill made): `long` holds them twice as long.
+func say(p: Vector2, words: String, col: Color, long: bool = false) -> void:
+	_add({"k": 21, "x": p.x, "y": p.y, "a": 0.0, "b": 0.0, "c": words, "d": col, "t": Time.get_ticks_msec() / 1000.0, "life": TEXT_LIFE_S * (2.0 if long else 1.0)})
+
+
 func _add(d: Dictionary) -> void:
 	if _items.size() >= MAX_ITEMS:
 		_items.pop_front()

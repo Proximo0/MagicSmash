@@ -56,6 +56,7 @@ const GROUPS: Dictionary = {
 	"coins": [["coins_1", "coins_2"], 1, -6.0, false],
 	"card": [["card_1", "card_2"], 1, -5.0, false],
 	"seal": [["seal"], 1, -5.0, false],
+	"wings": [["wings_1", "wings_2"], 1, -8.0, false],
 }
 
 static var inst: Sfx = null

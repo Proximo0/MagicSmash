@@ -1751,6 +1751,73 @@ def cat():
     return spec(1.0, 1.2)
 
 
+def _deer(pose):
+    """A red hind, side-on, for the glades and the vale: a and b walk, g grazes."""
+    begin()
+    coat = mat("v_deer", (98, 68, 46), (142, 102, 68), tex="stone", scale=8.0, edge=0.8)
+    pale = mat("v_deerpale", (176, 158, 128))
+    dark = mat("v_deerdark", (38, 28, 26))
+    d = {"a": 0.13, "b": -0.13, "g": 0.0}[pose]
+    # Each leg hangs from its hip and swings by where its hoof lands.
+    for lx, ly, k in ((0.4, -0.1, 1), (0.36, 0.1, -1), (-0.38, -0.1, -1), (-0.42, 0.1, 1)):
+        prim("box", coat, (lx + d * k / 2, 0.3 + ly, 0.37), (0.08, 0.08, 0.76), rot=(0, -math.degrees(math.atan(d * k / 0.74)), 0))
+        box(dark, lx + d * k, 0.3 + ly, 0.0, 0.09, 0.09, 0.07)
+    sph(coat, 0, 0.3, 0.92, 1.1, 0.42, 0.5)
+    sph(pale, -0.5, 0.3, 0.98, 0.2, 0.2, 0.26, seg=6)
+    if pose == "g":
+        prim("cyl", coat, (0.6, 0.3, 0.7), (0.2, 0.2, 0.7), rot=(0, 125, 0), seg=6, r2=0.7)
+        sph(coat, 0.86, 0.3, 0.42, 0.34, 0.2, 0.22, seg=7)
+        hx, hz = 0.86, 0.42
+    else:
+        prim("cyl", coat, (0.56, 0.3, 1.22), (0.22, 0.22, 0.66), rot=(0, 28, 0), seg=6, r2=0.7)
+        sph(coat, 0.76, 0.3, 1.56, 0.36, 0.2, 0.22, seg=7)
+        hx, hz = 0.76, 1.56
+    box(dark, hx + 0.17, 0.3, hz - 0.05, 0.06, 0.1, 0.07)
+    for sy in (-1, 1):
+        prim("box", coat, (hx - 0.12, 0.3 + sy * 0.13, hz + 0.14), (0.07, 0.05, 0.2), rot=(sy * 25, -20, 0))
+        box(dark, hx + 0.06, 0.3 + sy * 0.1, hz + 0.02, 0.04, 0.03, 0.04)
+    return spec(2.4, 2.2)
+
+
+def _rabbit(pose):
+    """A rabbit, side-on: a sits up, b is stretched in a hop."""
+    begin()
+    fur = mat("v_rabbit", (112, 98, 82), (158, 142, 120), tex="stone", scale=9.0, edge=0.8)
+    pale = mat("v_rabbitpale", (204, 196, 180))
+    dark = mat("v_rabbitdark", (24, 22, 26))
+    if pose == "a":
+        sph(fur, 0, 0.2, 0.2, 0.42, 0.3, 0.38, seg=7)
+        hx, hz, ear = 0.16, 0.46, -14
+        sph(pale, -0.22, 0.2, 0.12, 0.13, seg=5)
+    else:
+        sph(fur, 0, 0.2, 0.3, 0.58, 0.26, 0.26, seg=7)
+        prim("box", fur, (-0.3, 0.2, 0.16), (0.3, 0.1, 0.08), rot=(0, 28, 0))
+        prim("box", fur, (0.3, 0.2, 0.14), (0.22, 0.08, 0.06), rot=(0, -32, 0))
+        hx, hz, ear = 0.32, 0.4, -52
+        sph(pale, -0.3, 0.2, 0.36, 0.13, seg=5)
+    sph(fur, hx, 0.2, hz, 0.24, 0.2, 0.22, seg=7)
+    for sy in (-1, 1):
+        prim("box", fur, (hx - 0.07, 0.2 + sy * 0.05, hz + 0.2), (0.07, 0.04, 0.26), rot=(0, ear, 0))
+        box(dark, hx + 0.08, 0.2 + sy * 0.1, hz, 0.03, 0.02, 0.03)
+    return spec(1.1, 1.0)
+
+
+def heron():
+    """A grey heron stood in the shallows, still as a post."""
+    P = begin()
+    grey = mat("v_heron", (122, 128, 138), (172, 178, 186), tex="stone", scale=9.0, edge=0.8)
+    dark = mat("v_herondark", (36, 38, 48))
+    for sx in (-0.04, 0.06):
+        box(P["gold"], sx, 0.2, 0.0, 0.03, 0.03, 0.52)
+    sph(grey, 0, 0.2, 0.64, 0.5, 0.24, 0.3, seg=7)
+    prim("box", dark, (-0.26, 0.2, 0.58), (0.24, 0.06, 0.12), rot=(0, 30, 0))
+    prim("cyl", grey, (0.2, 0.2, 0.92), (0.09, 0.09, 0.5), rot=(0, 20, 0), seg=5)
+    sph(grey, 0.3, 0.2, 1.18, 0.16, 0.12, 0.13, seg=6)
+    prim("box", P["gold"], (0.46, 0.2, 1.15), (0.26, 0.03, 0.04), rot=(0, 8, 0))
+    prim("box", dark, (0.24, 0.2, 1.24), (0.18, 0.05, 0.03), rot=(0, -10, 0))
+    return spec(1.3, 1.8)
+
+
 BUILDERS = {
     "hearth": hearth, "gate": gate, "bank": bank, "smith": smith, "market": market, "merchants": merchants,
     "reader": reader, "post": post, "trade": trade, "board": board, "trainer": trainer, "trial": trial,
@@ -1764,4 +1831,6 @@ BUILDERS = {
     "rock": rock, "rock_b": rock_b, "stump": stump,
     "sheep_a": lambda: _sheep("a"), "sheep_b": lambda: _sheep("b"), "sheep_g": lambda: _sheep("g"),
     "hen_a": lambda: _hen("a"), "hen_b": lambda: _hen("b"), "hen_p": lambda: _hen("p"), "duck": duck, "cat": cat,
+    "deer_a": lambda: _deer("a"), "deer_b": lambda: _deer("b"), "deer_g": lambda: _deer("g"),
+    "rabbit_a": lambda: _rabbit("a"), "rabbit_b": lambda: _rabbit("b"), "heron": heron,
 }
