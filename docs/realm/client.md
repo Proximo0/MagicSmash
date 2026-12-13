@@ -95,6 +95,13 @@ server (UDP) -> worker thread (realm/godot/src/worker.rs)          main thread (
   ("312 COIN, 1,240 XP AND YOUR BAG"), where her gravestone lies ("620 PX NORTH-EAST OF HERE", or the field's name
   when she is elsewhere), how long she has to hold interact there, and whether she wakes at her waystone or the
   gate, for 8 s (`FALL_SHOW_S`), fading over the last one. `--fake=enter` and `--fake=fall` for screenshots.
+- **Story encounters** (rules 6, section 6.7; `field/field_tale.gd`, `FieldTale`: the card is a Control on the HUD's
+  layer, its statics are drawn by FieldWorld, FieldMini and FieldMap). The tales come from `RealmLink.world().tales`
+  (six floats a tale), the words from `RealmLink.tale_words(row)` (the core's `TALE_ROWS`), the turns from the event
+  rows (rank 28). Her tale is a candle on a stone ringed in its 72 px reach, a flame on both maps (held at the corner
+  map's edge); met, a card at the foot of the screen shows its name, three lines, `[F] <first choice>` (dim for the
+  2 s she reads) and `WALK AWAY: <second>`, with a bar that fills as she walks off; a trial shows STAND and its
+  seconds; what came of it stays 7 s. `--fake=tale` stands her own met tale and another's beside her (screenshots).
 - **The gravestone** (rules 7; `field/field_grave.gd`, `FieldGrave`, pure statics drawn by the others). Her own
   stone comes from `hero_view()` (`grave_left` ticks, 0 none; `grave_field`, `grave_x`, `grave_y` px; `grave_coin`,
   `grave_xp`; `grave_hold` ticks of interact held at it; `xp_carried` is the class XP she has not banked), other
