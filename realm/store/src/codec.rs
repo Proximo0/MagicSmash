@@ -84,10 +84,8 @@ impl Enc {
 		for s in p.stats {
 			self.u(s as u64);
 		}
-		self.u(p.unspent as u64).u(p.deck.len() as u64);
-		for c in &p.deck {
-			self.u(*c as u64);
-		}
+		// The count of deck cards stood here until schema 9 (the per-field deck is gone): always none now.
+		self.u(p.unspent as u64).u(0);
 		for b in p.belt {
 			self.u(b as u64);
 		}
@@ -132,7 +130,6 @@ impl Enc {
 			Cmd::HeroRename { hero, name } => self.i(*hero).s(name),
 			Cmd::HeroDelete { hero } | Cmd::HeroUndelete { hero } => self.i(*hero),
 			Cmd::HeroSave { hero, progress } => self.i(*hero).progress(progress),
-			Cmd::LearnPage { hero, card } => self.i(*hero).u(*card as u64),
 			Cmd::Mint { to, spec, reason } => self.dest(to).spec(spec).s(reason),
 			Cmd::MoveItem { item, to } => self.i(*item).dest(to),
 			Cmd::SellItem { hero, item, price } => self.i(*hero).i(*item).u(*price),
@@ -182,6 +179,24 @@ impl Enc {
 					self.spec(sp);
 				}
 				self.stacks(stacks).u(*coin)
+			}
+			Cmd::Grave { hero, act } => {
+				self.i(*hero);
+				match act {
+					GraveAct::Bury { stone, items, stacks } => {
+						self.w("bury").u(stone.field as u64).i(stone.x as i64).i(stone.y as i64).i(stone.expires).u(stone.coin).u(stone.xp);
+						for b in stone.belt {
+							self.u(b.0 as u64).u(b.1 as u64);
+						}
+						self.u(items.len() as u64);
+						for sp in items {
+							self.spec(sp);
+						}
+						self.stacks(stacks)
+					}
+					GraveAct::Take => self.w("take"),
+					GraveAct::End => self.w("end"),
+				}
 			}
 			Cmd::Trade { a, b } => self.side(a).side(b),
 			Cmd::GrantEntitlement { account, kind, count, purchase } => {
@@ -394,13 +409,13 @@ impl<'a> Dec<'a> {
 			*s = self.u16()?;
 		}
 		let unspent = self.u16()?;
+		// A save written before schema 9 lists its deck cards here: read past them (kept replies stay readable).
 		let n = self.u()? as usize;
 		if n > 1000 {
 			return Err(bad("deck"));
 		}
-		let mut deck = Vec::with_capacity(n);
 		for _ in 0..n {
-			deck.push(self.u16()?);
+			self.u16()?;
 		}
 		let mut belt = [0u32; 3];
 		for b in belt.iter_mut() {
@@ -429,7 +444,7 @@ impl<'a> Dec<'a> {
 				*b = u32::try_from(self.u()?).map_err(|_| bad("bounty"))?;
 			}
 		}
-		Ok(Progress { job, class_level, class_xp, stats, unspent, deck, belt, waystones, picks, gather, bounty })
+		Ok(Progress { job, class_level, class_xp, stats, unspent, belt, waystones, picks, gather, bounty })
 	}
 	pub fn cmd(&mut self) -> Result<Cmd> {
 		let name = self.word()?;
@@ -474,7 +489,6 @@ impl<'a> Dec<'a> {
 			"hero_delete" => Cmd::HeroDelete { hero: self.i()? },
 			"hero_undelete" => Cmd::HeroUndelete { hero: self.i()? },
 			"hero_save" => Cmd::HeroSave { hero: self.i()?, progress: self.progress()? },
-			"learn_page" => Cmd::LearnPage { hero: self.i()?, card: self.u16()? },
 			"mint" => Cmd::Mint { to: self.dest()?, spec: self.spec()?, reason: self.s()? },
 			"move_item" => Cmd::MoveItem { item: self.i()?, to: self.dest()? },
 			"sell_item" => Cmd::SellItem { hero: self.i()?, item: self.i()?, price: self.u()? },
@@ -554,6 +568,31 @@ impl<'a> Dec<'a> {
 					items.push(self.spec()?);
 				}
 				Cmd::Plunder { from, to, items, stacks: self.stacks()?, coin: self.u()? }
+			}
+			"grave" => {
+				let hero = self.i()?;
+				let act = match self.word()? {
+					"bury" => {
+						let field = self.u8()?;
+						let x = i32::try_from(self.i()?).map_err(|_| bad("gravestone"))?;
+						let y = i32::try_from(self.i()?).map_err(|_| bad("gravestone"))?;
+						let (expires, coin, xp) = (self.i()?, self.u()?, self.u()?);
+						let mut belt = [(0u8, 0u8); limits::BELT];
+						for b in belt.iter_mut() {
+							*b = (self.u8()?, self.u8()?);
+						}
+						let n = self.count()?;
+						let mut items = Vec::with_capacity(n);
+						for _ in 0..n {
+							items.push(self.spec()?);
+						}
+						GraveAct::Bury { stone: Gravestone { field, x, y, expires, coin, xp, belt }, items, stacks: self.stacks()? }
+					}
+					"take" => GraveAct::Take,
+					"end" => GraveAct::End,
+					_ => return Err(bad("grave act")),
+				};
+				Cmd::Grave { hero, act }
 			}
 			"trade" => Cmd::Trade { a: self.side()?, b: self.side()? },
 			"grant_entitlement" => Cmd::GrantEntitlement {

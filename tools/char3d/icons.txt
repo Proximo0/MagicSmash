@@ -4,7 +4,7 @@
 # (python3 + Pillow + numpy; KayKit Adventurers CC0 gltf dir defaults to /home/claude/kaykit-game-assets/...)
 # The rarity frame is not in the files: ui_art.gd draws it. Each line below: name, how made (see build_icons.py).
 # Lookup in ui_art.gd: item_<slot>_<variant> (variant = GEAR_VARIANTS, lower case) then item_<slot>; stacks by kind
-# (potion_<0..5>, material_<1..6>, trophy, rune_<stat> with grade pips drawn in code), then the group's name.
+# (potion_<0..5>, material_<1..6>, trophy, gem_<kind>_<quality 1..5>), then the group's name.
 # Not covered: home_* furniture pictures, ui_card_<class>, ui_title, ui_town_*, ui_ground (no caller asks for them as icons).
 item_weapon_dirk             gltf dagger.gltf
 item_weapon_cleaver          gltf axe_1handed.gltf, mirrored
@@ -44,13 +44,42 @@ stack_material_5             draw: stained glass shards, red blue gold
 stack_material_6             draw: ash glass, pale shards with a black core
 stack_material               draw: alias of stack_material_3 (any other material)
 stack_trophy                 draw: horned boss skull on gold plate
-stack_rune_might             draw: dark stone, might glyph in red
-stack_rune_focus             draw: dark stone, focus glyph in slate
-stack_rune_swift             draw: dark stone, swift glyph in moss
-stack_rune_vigor             draw: dark stone, vigor glyph in ember
-stack_rune_ward              draw: dark stone, ward glyph in violet
-stack_rune_fortune           draw: dark stone, fortune glyph in gold
-stack_rune                   draw: alias of stack_rune_might (fallback)
+stack_gem_ruby_1             draw: chipped ruby (a rough shard)
+stack_gem_ruby_2             draw: flawed ruby
+stack_gem_ruby_3             draw: plain ruby
+stack_gem_ruby_4             draw: flawless ruby
+stack_gem_ruby_5             draw: perfect ruby
+stack_gem_topaz_1            draw: chipped topaz (a rough shard)
+stack_gem_topaz_2            draw: flawed topaz
+stack_gem_topaz_3            draw: plain topaz
+stack_gem_topaz_4            draw: flawless topaz
+stack_gem_topaz_5            draw: perfect topaz
+stack_gem_emerald_1          draw: chipped emerald (a rough shard)
+stack_gem_emerald_2          draw: flawed emerald
+stack_gem_emerald_3          draw: plain emerald
+stack_gem_emerald_4          draw: flawless emerald
+stack_gem_emerald_5          draw: perfect emerald
+stack_gem_amethyst_1         draw: chipped amethyst (a rough shard)
+stack_gem_amethyst_2         draw: flawed amethyst
+stack_gem_amethyst_3         draw: plain amethyst
+stack_gem_amethyst_4         draw: flawless amethyst
+stack_gem_amethyst_5         draw: perfect amethyst
+stack_gem_sapphire_1         draw: chipped sapphire (a rough shard)
+stack_gem_sapphire_2         draw: flawed sapphire
+stack_gem_sapphire_3         draw: plain sapphire
+stack_gem_sapphire_4         draw: flawless sapphire
+stack_gem_sapphire_5         draw: perfect sapphire
+stack_gem_amber_1            draw: chipped amber (a rough shard)
+stack_gem_amber_2            draw: flawed amber
+stack_gem_amber_3            draw: plain amber
+stack_gem_amber_4            draw: flawless amber
+stack_gem_amber_5            draw: perfect amber
+stack_gem_skull_1            draw: chipped skull (a piece broken off)
+stack_gem_skull_2            draw: flawed skull
+stack_gem_skull_3            draw: plain skull
+stack_gem_skull_4            draw: flawless skull
+stack_gem_skull_5            draw: perfect skull
+stack_gem                    draw: alias of stack_gem_ruby_3 (any other gem)
 stack_key                    draw: iron vault key, ring bow, toothed bit
 stack_page                   draw: torn page with text lines and a seal
 stack_card                   draw: tarot-style monster card, plum back with gold sigil

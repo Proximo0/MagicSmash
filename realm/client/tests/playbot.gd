@@ -6,7 +6,7 @@ extends SceneTree
 ## decide, as a player reads the screen. Title -> login (types its name) -> heroes or the builder -> town (walks,
 ## opens a panel or two, buys HEALING DRAUGHTS for her belt when it has none, closes them) -> the field gates -> a
 ## field (delves from quiet zone to quiet zone, fights on the way, rests in the nearest quiet zone when hurt, kites,
-## drinks, uses skills, picks cards, banks at a waystone, leaves by the waystone, the gate or Esc) -> town again,
+## drinks, uses skills, banks at a waystone, leaves by the waystone, the gate or Esc) -> town again,
 ## until --secs runs out.
 ##   godot --path realm/client -s res://tests/playbot.gd -- --gateway=IP:PORT [--dev-cert=PEM] --secs=N --out=DIR
 ##     [--name=NAME] [--seed=N]
@@ -95,7 +95,6 @@ var _kills: int = 0
 var _deaths: int = 0
 var _coin: int = 0
 var _potions: int = 0
-var _picks: Array[Dictionary] = []
 var _banks: int = 0
 var _walked_px: float = 0.0
 var _heat: Dictionary = {}
@@ -352,8 +351,8 @@ func _click_at(p: Vector2, button: MouseButton = MOUSE_BUTTON_LEFT) -> void:
 
 ## Clicks a button the top screen drew, somewhere inside it. False when it is not there (or disabled). A button
 ## another one covers (the later one wins) is clicked anyway and noted: a person would click what she sees.
-func _click(id: String) -> bool:
-	var s: UiScreen = _shell.top()
+func _click(id: String, on: UiScreen = null) -> bool:
+	var s: UiScreen = on if on != null else _shell.top()
 	if s == null:
 		return false
 	var h: Dictionary = s._hit_by_id(id)
@@ -542,7 +541,7 @@ func _town() -> void:
 			await _think()
 			await _key_or_click(ShellSettings.key("sheet"), "sheet")
 		else:
-			var ids: Array[String] = ["bank", "smith", "merchants", "reader", "trainer", "market", "post", "board"]
+			var ids: Array[String] = ["bank", "smith", "merchants", "jeweller", "trainer", "market", "post", "board"]
 			await _visit_station(town, ids[_rng.randi_range(0, ids.size() - 1)])
 		if await _until(func() -> bool: return _top_id() != tid, 3.0):
 			_panels_opened.append(_screen_now())
@@ -632,7 +631,14 @@ func _visit_station(town: TownScreen, sid: String) -> void:
 	var st: Dictionary = TownMap.station(sid, town.stations)
 	if st.is_empty():
 		return
+	# The plaza is the village: its houses are walls, so she keeps to the lanes (Village.route) to the station's
+	# door; a click on a building she can see walks her there by itself. The flat places are open floors.
+	var village: bool = int(_shell.place[0]) == HomeMap.PLAZA and Village.built()
 	var goal: Vector2 = st["at"] + Vector2(_rng.randf_range(-40, 40), (-1.0 if sid == "gate" else 1.0) * _rng.randf_range(50, 90))
+	if village:
+		goal = st["at"]
+	var way: PackedVector2Array = PackedVector2Array()
+	var way_at: float = -10.0
 	var t0: float = _elapsed()
 	var last: Vector2 = town.shown(town.me)
 	var last_t: float = t0
@@ -663,14 +669,21 @@ func _visit_station(town: TownScreen, sid: String) -> void:
 				else:
 					await _click("st:" + sid)
 				var tid: int = town.get_instance_id()
-				await _until(func() -> bool: return _top_id() != tid, 3.0)
+				# In the village the click walks her to the door first (60 px a second, round the houses).
+				await _until(func() -> bool: return _top_id() != tid, 25.0 if village else 3.0)
 				return
-		if d.length() < 30.0:
+		if d.length() < (float(st.get("reach", 30.0)) * 0.7 if village else 30.0):
 			_steer(0, 0)
 			await _tap_action("interact")
 			return
 		if _elapsed() < detour_until:
 			_steer_to(detour, 0.5)
+		elif village:
+			if _elapsed() - way_at > 0.5:
+				way = Village.route(at, goal)
+				way_at = _elapsed()
+			var step: Vector2i = Village.DIRS[Village.follow(at, way, 4.0)]
+			_steer(step.x, step.y)
 		else:
 			_steer_to(d, 24.0)
 		if at.distance_to(last) > 10.0:
@@ -790,7 +803,7 @@ func _field() -> void:
 
 
 ## The player in the field: reads the hero, the monsters in view and the sites; holds the move keys toward a
-## goal, the skill keys while fighting, taps a potion when hurt and a card key when a draw is offered.
+## goal, the skill keys while fighting and taps a potion when hurt.
 class Brain extends RefCounted:
 	var bot: Variant = null
 	var c: RealmClient = null
@@ -809,7 +822,6 @@ class Brain extends RefCounted:
 	var detour: Vector2 = Vector2.ZERO
 	var detour_until: float = 0.0
 	var alive: bool = true
-	var pick_at: float = -1.0
 	var potion_t: float = -100.0
 	var hold_t: float = -1.0
 	var esc_n: int = 0
@@ -857,10 +869,9 @@ class Brain extends RefCounted:
 		if tapping:
 			return
 		if not alive:
-			# Downed: hands off the keys, but a card on offer is still picked.
+			# Downed: hands off the keys.
 			if not bot._held.is_empty():
 				bot._release_all()
-			await _pick(info, now())
 			return
 		if not was:
 			# Up again (raised or back at the start): away from where she fell, roaming for a while.
@@ -1049,31 +1060,8 @@ class Brain extends RefCounted:
 				goal = _site(0)
 
 
-	## A card on offer: a moment to read it, then its key. True when it tapped one.
-	func _pick(info: Dictionary, t: float) -> bool:
-		var offer: PackedInt32Array = info.get("offer", PackedInt32Array())
-		var slots: Array[int] = []
-		for s in offer.size():
-			if offer[s] > 0:
-				slots.append(s)
-		if slots.is_empty():
-			pick_at = -1.0
-		elif pick_at < 0.0:
-			pick_at = t + bot._rng.randf_range(0.5, 2.0)
-		elif t >= pick_at:
-			var s: int = slots[bot._rng.randi_range(0, slots.size() - 1)]
-			bot._picks.append({"t": snappedf(t, 0.1), "field": field, "slot": s + 1, "card": offer[s]})
-			pick_at = t + 1.5
-			tapping = true
-			await bot._tap_action("pick%d" % (s + 1))
-			tapping = false
-			return true
-		return false
-
 	func _hands(info: Dictionary, t: float) -> void:
 		var frac: float = float(info["health"]) / maxf(float(info["max_health"]), 1.0)
-		if await _pick(info, t):
-			return
 		# A potion when hurt (one with charges, not resting).
 		if frac < POTION_UNDER and t - potion_t > POTION_GAP_S:
 			var belt: PackedInt32Array = info.get("belt", PackedInt32Array())
@@ -1102,10 +1090,15 @@ class Brain extends RefCounted:
 					_rite(info, t)
 					return
 			"gate":
-				if goal.x >= 0.0 and at.distance_to(goal) <= 40.0:
-					# Out through the gate: south, through it.
+				if goal.x >= 0.0 and at.distance_to(goal) <= RealmClient.GATE_GUARD_PX:
+					# Out through the gate: south to it; the gate asks (a step south there needs a yes), the
+					# interact key answers, and south again takes her through.
 					bot._steer(0, 1)
-					_hold(ShellSettings.key("interact"), false)
+					var fc: RealmClient = bot._shell.field_client as RealmClient
+					# Beside her own gravestone the key is the stone's (a steady hold takes it back) and the gate
+					# takes no yes until then; after it, a press at a time answers the gate.
+					var by_stone: bool = fc != null and fc.by_grave()
+					_hold(ShellSettings.key("interact"), by_stone or (fc != null and fc._gate_asking and int(t * 2.0) % 2 == 0))
 					if hold_t < 0.0:
 						hold_t = t
 						leaving = "gate"
@@ -1127,7 +1120,7 @@ class Brain extends RefCounted:
 		var d: Vector2 = goal - at
 		# Never south near the gate unless leaving: a step south through it ends the outing.
 		var g: Vector2 = _site(0)
-		if g.x >= 0.0 and at.distance_to(g) < 220.0:
+		if mode != "gate" and g.x >= 0.0 and at.distance_to(g) < 220.0:
 			d.y = minf(d.y, -40.0)
 		if mode == "hunt" and not kiting and fight_d < 34.0:
 			# In among them: stand and swing, a small step now and then.
@@ -1195,7 +1188,8 @@ class Brain extends RefCounted:
 				mode = "hunt"
 				bank_at = t + 20.0
 
-	## Esc opens the field menu; up (it wraps to FLEE) and Enter leave, half the haul lost.
+	## Esc opens the settings over the field; two clicks on its FLEE leave (FLEE asks twice): she dies where she
+	## stands and all she carries stays at her gravestone (rules 7).
 	func _escape(t: float) -> void:
 		bot._steer(0, 0)
 		if hold_t < 0.0 or t - hold_t > 1.2:
@@ -1206,9 +1200,14 @@ class Brain extends RefCounted:
 			leaving = "esc"
 			bot._note("Esc %d in field %d" % [esc_n, field])
 			tapping = true
-			await bot._tap(KEY_ESCAPE)
-			await bot._tap(KEY_UP)
-			await bot._tap(KEY_ENTER)
+			var fc: RealmClient = bot._shell.field_client as RealmClient
+			if fc != null and not fc.settings_open():
+				await bot._tap(KEY_ESCAPE)
+				await bot._wait(0.3)
+			for press in 2:
+				if is_instance_valid(fc) and fc.settings_open():
+					await bot._click("flee", fc._settings)
+					await bot._wait(0.2)
 			tapping = false
 
 
@@ -1266,7 +1265,7 @@ func _finish() -> void:
 		"frames": {"count": _frames.size(), "fps_p50": snappedf(fps50, 0.1), "ms_p50": snappedf(p50, 0.01), "ms_p99": snappedf(p99, 0.01), "ms_max": snappedf(fmax, 0.01),
 			"over_50ms": _hitch50, "over_100ms": _hitch100, "hitches": _hitches},
 		"screens": screens, "fields_entered": _fields, "outings": _outings, "kills": _kills, "deaths": _deaths, "coin": _coin,
-		"potions": _potions, "card_picks": _picks, "banks": _banks, "km_walked": snappedf(km, 0.001), "unsticks": _unsticks, "kites": _kites,
+		"potions": _potions, "banks": _banks, "km_walked": snappedf(km, 0.001), "unsticks": _unsticks, "kites": _kites,
 		"panels_opened": _panels_opened, "net": _net, "heat": heat, "errors": errors, "warnings": warnings, "first_errors": first_errors,
 		"dead_clicks": _dead_clicks, "notes": _notes, "shots": _shots}
 	var f := FileAccess.open(_out.path_join("summary.json"), FileAccess.WRITE)

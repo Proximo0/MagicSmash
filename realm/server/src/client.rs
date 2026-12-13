@@ -275,9 +275,9 @@ impl LockstepClient {
         self.input_word(mv as u16)
     }
 
-    /// The INPUT for this client's next tick: both input bytes of rules section 1 (`realm_core::IN_*`, picks
-    /// and potions in byte 1) as one word. A player's moves its predicted hero at once; a follower's only
-    /// acknowledges. Send it 20 times a second; a pick or potion should be held for a few inputs, since the
+    /// The INPUT for this client's next tick: both input bytes of rules section 1 (`realm_core::IN_*`, potions
+    /// in byte 1) as one word. A player's moves its predicted hero at once; a follower's only
+    /// acknowledges. Send it 20 times a second; a potion should be held for a few inputs, since the
     /// server uses one input a tick and may drop the oldest when the client runs ahead.
     pub fn input_word(&mut self, word: u16) -> Vec<u8> {
         // Acknowledge only a whole state: while it downloads the server keeps sending its parts.

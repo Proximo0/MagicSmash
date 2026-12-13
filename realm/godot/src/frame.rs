@@ -25,20 +25,25 @@ pub mod fx {
     pub const SWING: f32 = 1.0;
     /// A circle on the hero: radius `a`, skill id `b` (-1 the weapon), class `c`.
     pub const RING: f32 = 2.0;
-    /// A line to (`a`, `b`), class `c`, burst radius `d`.
+    /// A line to (`a`, `b`), class `c`, burst radius `d`, and `e` 0 for the weapon, 1 + the skill for a volley's.
     pub const BOLT: f32 = 3.0;
-    /// A drop's circle: radius `a`, ticks left `b`.
+    /// A drop's circle: radius `a`, ticks left `b`, the class of the hero whose it is `c`.
     pub const DROP: f32 = 4.0;
     /// A zone: radius `a`, row `b`, ticks left `c`, age `d`.
     pub const ZONE: f32 = 5.0;
     /// A dash from here to (`a`, `b`), skill `c`.
     pub const DASH: f32 = 6.0;
-    /// A monster bolt (radius 0) or lob: radius `a`, ticks left `b`, velocity px/tick (`c`, `d`).
+    /// A monster bolt (radius 0) or a circle about to strike: radius `a`, ticks left `b`, velocity px/tick
+    /// (`c`, `d`), and `e` 1 for a lobber's throw (it falls from above), 0 for a burster's death.
     pub const SHOT: f32 = 7.0;
     /// A hero with effects running: bit mask over the 16 effect rows in `a`.
     pub const STATUS: f32 = 8.0;
     /// A downed hero: raise progress 0..1 in `a`, seconds left `b`.
     pub const RAISE: f32 = 9.0;
+    /// A monster's spell (the core's `Spell`): its stage plus 8 times the caster's kind in `a`, the ticks left of
+    /// the stage `b` and the ticks it began with `c`, and in (`d`, `e`) a glob's landing point, an aim's far end,
+    /// a bolt's step a tick, else the caster's spot. (x, y) is a glob's start, a bolt's place, else where it lies.
+    pub const SPELL: f32 = 10.0;
 }
 
 /// The own hero, for the HUD. Everything an int or a bool; ticks are 20 a second.
@@ -66,11 +71,9 @@ pub struct HeroView {
     pub skills: [[i32; 4]; 3],
     /// Per belt slot: potion id or -1, charges, ticks of rest left.
     pub belt: [[i32; 3]; 3],
-    /// The draw on offer (card ids, 0 for none), how many draws are queued behind it.
-    pub offer: [i32; 4],
-    pub owed: i32,
-    pub copies: Vec<i32>,
     pub fx_mask: i32,
+    /// Ticks left of a shrine's blessing (0: none).
+    pub blessed: i32,
     /// Ticks of interact held at a waystone, and the waystone she banked at (7 none).
     pub hold: i32,
     pub waystone: i32,
@@ -82,6 +85,17 @@ pub struct HeroView {
     pub moving: bool,
     /// She carries the BLOOD MARK (rules section 14).
     pub marked: bool,
+    /// The class XP she carries and has not banked (rules 7): a fall leaves it at her gravestone.
+    pub xp_carried: i32,
+    /// Her gravestone (rules 7): ticks left (0: none stands), the field it stands in and where (px), the haul's
+    /// coin and the class XP in it, and the ticks she has held interact at it.
+    pub grave_left: i32,
+    pub grave_field: i32,
+    pub grave_x: f32,
+    pub grave_y: f32,
+    pub grave_coin: i32,
+    pub grave_xp: i32,
+    pub grave_hold: i32,
 }
 
 /// The field's own state that is not a figure.
@@ -112,6 +126,11 @@ pub struct World {
     /// The camps (rules 6, things to find): `x px, y px, state, captain x px, captain y px, health, max health,
     /// level`, eight a camp (the captain's four are 0 while it waits).
     pub camps: Vec<f32>,
+    /// The gravestones other heroes have standing in this field (rules 7; only its hero takes one back): `x px,
+    /// y px, seconds left`, three a stone.
+    pub graves: Vec<f32>,
+    /// Gravestones are raised and taken back here (a field; never a vault or a duel yard).
+    pub graves_here: bool,
     /// The gathering nodes (rules 6, gathering): `x px, y px, kind, state, work done 0..1, the hero working it or -1`,
     /// six a node.
     pub nodes: Vec<f32>,
@@ -163,9 +182,8 @@ fn hero_view(h: &Hero, id: u16) -> HeroView {
         downed: i32::from(h.downed),
         raise_pct: (h.raise.saturating_mul(100) / RAISE_NEED.max(1)).min(100) as i32,
         coin: h.coin.min(i32::MAX as u32) as i32,
-        owed: i32::from(h.owed),
-        copies: h.copies.iter().map(|&c| i32::from(c)).collect(),
         fx_mask: fx_mask(h),
+        blessed: i32::from(h.fx[realm_core::tables::FX_BLESSED as usize]),
         hold: i32::from(h.hold),
         waystone: i32::from(h.waystone),
         banked: h.banked,
@@ -175,6 +193,14 @@ fn hero_view(h: &Hero, id: u16) -> HeroView {
         facing_left: h.facing_left,
         moving: h.moving,
         marked: h.marked,
+        xp_carried: h.class_xp.min(i32::MAX as u32) as i32,
+        grave_left: h.grave.left.min(i32::MAX as u32) as i32,
+        grave_field: i32::from(h.grave.field),
+        grave_x: px(h.grave.x),
+        grave_y: px(h.grave.y),
+        grave_coin: h.grave.coin.min(i32::MAX as u32) as i32,
+        grave_xp: h.grave.xp.min(i32::MAX as u32) as i32,
+        grave_hold: i32::from(h.grave.hold),
         ..HeroView::default()
     };
     for slot in 0..3 {
@@ -185,11 +211,6 @@ fn hero_view(h: &Hero, id: u16) -> HeroView {
     }
     for (slot, &(potion, n)) in h.belt.iter().enumerate() {
         v.belt[slot] = [if potion == u8::MAX { -1 } else { i32::from(potion) }, i32::from(n), i32::from(h.belt_rest[slot])];
-    }
-    if let Some(o) = h.offers.first() {
-        for (k, &c) in o.iter().enumerate() {
-            v.offer[k] = i32::from(c);
-        }
     }
     v
 }
@@ -311,7 +332,7 @@ fn hero_fx(f: &Field, h: &Hero, aimed: bool, rows: &mut Rows) {
                 for k in 0..n {
                     let t = if n > 1 { k as f32 / (n - 1) as f32 - 0.5 } else { 0.0 };
                     let a = angle + t * (deg as f32).to_radians();
-                    rows.push([fx::BOLT, hx, hy, hx + a.cos() * reach as f32, hy + a.sin() * reach as f32, class, 0.0, 0.0]);
+                    rows.push([fx::BOLT, hx, hy, hx + a.cos() * reach as f32, hy + a.sin() * reach as f32, class, 0.0, f32::from(id) + 1.0]);
                 }
             }
             // A dash is drawn from `dash_from`; zones and drops are state, drawn while they last.
@@ -321,14 +342,25 @@ fn hero_fx(f: &Field, h: &Hero, aimed: bool, rows: &mut Rows) {
     }
 }
 
+/// A drop as an effect row (`fx::DROP`), with the class of the hero whose it is (a meteor and a smite look apart).
+fn drop_row(f: &Field, d: &realm_core::Drop) -> [f32; FX_STRIDE] {
+    let class = f.heroes().get(d.hero as usize).map_or(0.0, |h| f32::from(h.class));
+    [fx::DROP, px(d.x), px(d.y), d.px as f32, f32::from(d.left), class, 0.0, 0.0]
+}
+
+/// A spell as an effect row (`fx::SPELL`).
+fn spell_row(s: &realm_core::Spell) -> [f32; FX_STRIDE] {
+    let what = f32::from(u16::from(s.what) + 8 * u16::from(s.kind));
+    [fx::SPELL, px(s.x), px(s.y), what, f32::from(s.left), f32::from(s.total), px(s.tx), px(s.ty)]
+}
+
 /// An event as a row: `[rank, hero (-1 none), a, b, c, x, y, 0]`.
 fn event_row(f: &Field, e: &Event) -> [i32; EV_STRIDE] {
     let at = |hero: u16| f.players().get(usize::from(hero)).map_or((0, 0), |p| (p.x / SUB, p.y / SUB));
     let rank = i32::from(e.rank());
     let (hero, a, b, c, (x, y)) = match *e {
-        Event::Grant { hero, source } => (i32::from(hero), i32::from(source), 0, 0, at(hero)),
-        Event::Draw { hero, n, .. } => (i32::from(hero), i32::from(n), 0, 0, at(hero)),
-        Event::Pick { hero, card, copies } => (i32::from(hero), i32::from(card), i32::from(copies), 0, at(hero)),
+        // A shrine's blessing (rules 6, quiet zones): `a` the shrine.
+        Event::Shrine { hero, index } => (i32::from(hero), i32::from(index), 0, 0, at(hero)),
         Event::Skill { hero, which } => {
             let id = f.players().get(usize::from(hero)).and_then(|p| p.skill(usize::from(which).saturating_sub(1))).map_or(-1, i32::from);
             (i32::from(hero), i32::from(which), id, 0, at(hero))
@@ -339,8 +371,12 @@ fn event_row(f: &Field, e: &Event) -> [i32; EV_STRIDE] {
         }
         Event::Down { hero } | Event::Leave { hero } => (i32::from(hero), 0, 0, 0, at(hero)),
         Event::Raise { hero, by } => (i32::from(hero), i32::from(by), 0, 0, at(hero)),
-        Event::Fallen { hero, coin } => (i32::from(hero), coin.min(i32::MAX as u32) as i32, 0, 0, at(hero)),
-        Event::Bank { hero, coin, waystone } => (i32::from(hero), coin.min(i32::MAX as u32) as i32, i32::from(waystone), 0, at(hero)),
+        // A fall: `a` the coin her haul lost, `b` the class XP she had not banked (both at her gravestone now).
+        Event::Fallen { hero, coin, xp } => (i32::from(hero), coin.min(i32::MAX as u32) as i32, xp.min(i32::MAX as u32) as i32, 0, at(hero)),
+        // A bank: `a` the coin, `b` the waystone, `c` the class XP made hers for good.
+        Event::Bank { hero, coin, xp, waystone } => (i32::from(hero), coin.min(i32::MAX as u32) as i32, i32::from(waystone), xp.min(i32::MAX as u32) as i32, at(hero)),
+        // Her gravestone: `a` the state (`GRAVE_TAKEN` 1, `GRAVE_LOST` 2), `b` the coin and `c` the class XP it held.
+        Event::Grave { hero, state, coin, xp } => (i32::from(hero), i32::from(state), coin.min(i32::MAX as u32) as i32, xp.min(i32::MAX as u32) as i32, at(hero)),
         Event::Kill { kind, level, flags, x, y, .. } => (-1, i32::from(kind), i32::from(level), i32::from(flags), (x / SUB, y / SUB)),
         Event::Xp { hero, amount } => (i32::from(hero), amount.min(i32::MAX as u32) as i32, 0, 0, at(hero)),
         // The BLOOD MARK's rite at a waystone: `a` is the outcome (`realm_core::pvp::MARK_*`).
@@ -420,6 +456,14 @@ pub fn build(c: &LockstepClient, view: SubRect, draw: &mut DrawState) -> Frame {
             })
             .collect(),
         rare_names: f.rares().map(|(ring, s)| realm_core::rare_name(f.monsters().kind[s as usize], ring)).collect(),
+        graves: f
+            .players()
+            .iter()
+            .enumerate()
+            .filter(|(i, h)| h.present && me != Some(*i as u16) && h.grave.stands() && h.grave.field == f.field_id() && f.graves_here())
+            .flat_map(|(_, h)| [px(h.grave.x), px(h.grave.y), (h.grave.left / realm_core::TICK_HZ) as f32])
+            .collect(),
+        graves_here: f.graves_here(),
         cells: draw.terrain.1.clone(),
         terrain_hash: draw.terrain.0,
         chests: f.chests().flat_map(|((x, y), c)| [px(x), px(y), f32::from(c.state), (c.left / realm_core::TICK_HZ) as f32]).collect(),
@@ -459,11 +503,19 @@ pub fn build(c: &LockstepClient, view: SubRect, draw: &mut DrawState) -> Frame {
         }
     }
     for d in f.drops() {
-        rows.push([fx::DROP, px(d.x), px(d.y), d.px as f32, f32::from(d.left), 0.0, 0.0, 0.0]);
+        rows.push(drop_row(f, d));
     }
     for s in f.shots() {
         if view.contains(s.x, s.y) {
-            rows.push([fx::SHOT, px(s.x), px(s.y), s.px as f32, f32::from(s.left), px(s.vx), px(s.vy), 0.0]);
+            let lob = if s.px == realm_core::tables::LOB_PX { 1.0 } else { 0.0 };
+            rows.push([fx::SHOT, px(s.x), px(s.y), s.px as f32, f32::from(s.left), px(s.vx), px(s.vy), lob]);
+        }
+    }
+    for s in f.spells() {
+        // A glob and an aim are in view when either end is.
+        let two_ends = matches!(s.what, realm_core::S_GLOB | realm_core::S_AIM);
+        if view.contains(s.x, s.y) || (two_ends && view.contains(s.tx, s.ty)) {
+            rows.push(spell_row(s));
         }
     }
     let mut aimed = 0;
@@ -521,6 +573,34 @@ mod tests {
     }
 
     #[test]
+    fn a_volleys_bolts_name_their_skill_and_a_drop_its_heros_class() {
+        use realm_core::tables::{ARCHER, PALADIN, S_VOLLEY};
+        let mut f = hero_field();
+        let (mut volley, mut weapon) = (0, 0);
+        for t in 0..600u32 {
+            let inputs: Vec<u16> = (0..5).map(|k| realm_core::input(1 + ((t / 40 + k) % 8) as u8 | 0x10 | 0x20, 0)).collect();
+            f.step(&inputs);
+            let mut rows = Rows { out: Vec::new() };
+            for h in f.players() {
+                hero_fx(&f, h, true, &mut rows);
+            }
+            for r in rows.out.chunks(FX_STRIDE).filter(|r| r[0] == fx::BOLT) {
+                if r[7] > 0.0 {
+                    assert_eq!((r[7], r[5]), (f32::from(S_VOLLEY) + 1.0, f32::from(ARCHER)), "only the archer's volley is a skill of bolts here");
+                    volley += 1;
+                } else {
+                    weapon += 1;
+                }
+            }
+        }
+        assert!(volley >= 12 && weapon > 0, "{volley} volley bolts, {weapon} weapon bolts");
+        let paladin = f.heroes().iter().position(|h| h.present && h.class == PALADIN).expect("a paladin");
+        let d = realm_core::Drop { x: FIELD / 2, y: FIELD / 2, px: 60, left: 3, dmg: 1, hero: paladin as u16, stun: 0 };
+        let r = drop_row(&f, &d);
+        assert_eq!((r[0], r[3], r[4], r[5]), (fx::DROP, 60.0, 3.0, f32::from(PALADIN)));
+    }
+
+    #[test]
     fn a_downed_hero_is_a_raise_row_and_the_view_reads_the_hud_numbers() {
         let mut f = hero_field();
         f.hero_mut(0).health = 0;
@@ -553,9 +633,17 @@ mod tests {
     }
 
     #[test]
+    fn a_spell_is_a_row_with_its_stage_its_casters_kind_and_both_ends() {
+        let s = realm_core::Spell { what: realm_core::S_GLOB, kind: 3, x: 10 * SUB, y: 20 * SUB, tx: 30 * SUB, ty: 40 * SUB, left: 7, total: 24, dmg: 5, who: 9, hero: 0 };
+        let r = spell_row(&s);
+        assert_eq!(r, [fx::SPELL, 10.0, 20.0, f32::from(realm_core::S_GLOB) + 24.0, 7.0, 24.0, 30.0, 40.0]);
+        assert_eq!((r[3] as i32 & 7, r[3] as i32 >> 3), (i32::from(realm_core::S_GLOB), 3), "as the client reads it");
+    }
+
+    #[test]
     fn events_become_rows_of_eight() {
         let f = hero_field();
-        let r = event_row(&f, &Event::Grant { hero: 2, source: 1 });
+        let r = event_row(&f, &Event::Shrine { hero: 2, index: 1 });
         assert_eq!((r[0], r[1], r[2]), (0, 2, 1));
         let r = event_row(&f, &Event::Kill { kind: 3, level: 2, flags: 1, x: 5 * SUB, y: 6 * SUB, first: 0, count: 0 });
         assert_eq!((r[1], r[2], r[5], r[6]), (-1, 3, 5, 6));

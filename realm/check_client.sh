@@ -4,7 +4,7 @@
 # jitter, each way), then runs realm/client/tests/follow_test.gd twice at once, straight to the server and
 # through the relay: 400 ticks each, every hash check must pass. Before that it runs the field client's
 # pieces with no server (tests/field_test.gd), the soundtrack (tests/music_test.gd) and the shell (title, login, hero builder, town, bank, smith,
-# merchants, card reader, trainer, sheet, bag, settings, a field gate and back, tests/shell_test.gd) against a
+# merchants, jeweller, trainer, sheet, bag, settings, a field gate and back, tests/shell_test.gd) against a
 # real realm-gateway; after it, when a display or xvfb-run is there, the real client as the bot for a second at
 # zoom 1, 2 and 4 (screenshots in SHOTS_DIR, default a temp dir; the shell's screens in SHELL_SHOTS_DIR), whose log
 # must hold no shader, script or GL error (a texture the graphics driver refused).
@@ -193,7 +193,14 @@ if [ -n "${DISPLAY:-}" ] || [ ${#runner[@]} -gt 0 ]; then
 		grep -E -B4 "SHADER ERROR|SCRIPT ERROR" "$work/shots.log" | head -12
 		fail "the scripted client logged a shader or script error"
 	fi
-	shots="zoom 1/2/4 $(grep -m1 -Eo 'monsters_drawn=[0-9]+' "$work/shots.log") gl_errors=0"
+	# The floor stains' texture on this renderer (tests/splat_bench.gd --check, read back): a stamp is kept, the next
+	# adds to it, a fade turn takes a step off, a strip that comes into the square is wiped and nothing else is.
+	splat=$(timeout 120 "${runner[@]}" "$GODOT" --path client --rendering-driver opengl3 -s res://tests/splat_bench.gd -- --check 2>&1 | grep -m1 "^SPLAT_CHECK")
+	if [[ "$splat" != "SPLAT_CHECK ok"* ]]; then
+		echo "${splat:-SPLAT_CHECK printed nothing}"
+		fail "floor stains"
+	fi
+	shots="zoom 1/2/4 $(grep -m1 -Eo 'monsters_drawn=[0-9]+' "$work/shots.log") gl_errors=0 stains=ok"
 fi
 
 # The relay reports every 10 s: its last line covers the whole test (to the server / to the clients).

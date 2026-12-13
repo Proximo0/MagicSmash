@@ -22,9 +22,7 @@ pub const T_BANK_WITHDRAW: u8 = 0x0E;
 pub const T_MAIL_SEND: u8 = 0x0F;
 pub const T_MAIL_TAKE: u8 = 0x10;
 pub const T_SPEND_POINT: u8 = 0x11;
-pub const T_SET_DECK: u8 = 0x12;
 pub const T_SET_BELT: u8 = 0x13;
-pub const T_LEARN_PAGE: u8 = 0x14;
 pub const T_EQUIP: u8 = 0x15;
 pub const T_UNEQUIP: u8 = 0x16;
 pub const T_SOCKET: u8 = 0x17;
@@ -37,9 +35,11 @@ pub const T_RENAME_HERO: u8 = 0x1B;
 pub const T_SALVAGE: u8 = 0x1C;
 pub const T_UPGRADE: u8 = 0x1D;
 pub const T_REROLL: u8 = 0x1E;
-pub const T_FUSE: u8 = 0x1F;
-/// The shell's additions (job C2): the cards a hero may put in a deck, and a merchant's buy and sell.
-pub const T_CARDS: u8 = 0x30;
+/// Three gems into one of the next quality (the same tag and shape as the runes' fuse it grew from).
+pub const T_COMBINE: u8 = 0x1F;
+/// The shell's additions (job C2): a merchant's buy and sell.
+/// Retired with the per-field deck (13 Dec 2026) and never used again: requests 0x12 (set the deck), 0x14 (learn a
+/// page) and 0x30 (the cards a hero owns), reply 0x8A (those cards).
 pub const T_BUY: u8 = 0x31;
 pub const T_SELL: u8 = 0x32;
 
@@ -54,7 +54,6 @@ pub const R_TICKET: u8 = 0x86;
 pub const R_INVENTORY: u8 = 0x87;
 pub const R_PONG: u8 = 0x88;
 pub const R_SMITH: u8 = 0x89;
-pub const R_CARDS: u8 = 0x8A;
 
 // ---- pushes (tag 0)
 pub const P_TOWN_SNAPSHOT: u8 = 0xA0;
@@ -76,7 +75,6 @@ pub struct HeroInfo {
     pub class_xp: u64,
     pub unspent: u16,
     pub stats: [u16; 6],
-    pub deck: Vec<u16>,
     pub belt: [u32; 3],
     pub waystones: [i32; 6],
     /// `Progress::picks` (job K1).
@@ -98,10 +96,6 @@ impl HeroInfo {
         put_u16(w, self.unspent);
         for s in self.stats {
             put_u16(w, s);
-        }
-        w.push(self.deck.len() as u8);
-        for c in &self.deck {
-            put_u16(w, *c);
         }
         for b in self.belt {
             put_u32(w, b);
@@ -125,8 +119,6 @@ impl HeroInfo {
         for s in stats.iter_mut() {
             *s = r.u16()?;
         }
-        let n = r.count8()?;
-        let deck = (0..n).map(|_| r.u16()).collect::<Option<Vec<u16>>>()?;
         let belt = [r.u32()?, r.u32()?, r.u32()?];
         let mut waystones = [0i32; 6];
         for s in waystones.iter_mut() {
@@ -134,7 +126,7 @@ impl HeroInfo {
         }
         let picks = r.u8()?;
         let gather = [r.u64()?, r.u64()?, r.u64()?];
-        Some(HeroInfo { id, name, race, class, look, job, class_level, class_xp, unspent, stats, deck, belt, waystones, picks, gather, self_found, deleted })
+        Some(HeroInfo { id, name, race, class, look, job, class_level, class_xp, unspent, stats, belt, waystones, picks, gather, self_found, deleted })
     }
 }
 
@@ -154,7 +146,7 @@ pub struct ItemInfo {
     pub slot: u32,
     /// The smith's `+` (0 to 10).
     pub plus: u8,
-    /// What each socket holds (a stack kind: a rune or a monster card), 0 when empty; `sockets` entries.
+    /// What each socket holds (a stack kind: a gem or a monster card), 0 when empty; `sockets` entries (0 to 4).
     pub socketed: Vec<u32>,
 }
 
@@ -193,8 +185,14 @@ impl ItemInfo {
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct Inventory {
     pub items: Vec<ItemInfo>,
-    /// (place kind, stack kind, count): bag, bank and mail.
+    /// (place kind, stack kind, count): bag, bank, mail, and what lies at her gravestone (place 9).
     pub stacks: Vec<(u8, u32, u64)>,
+    /// What everything she wears adds to the six attributes, as a field counts it (`sheet::sheet_of`): its lines,
+    /// the smith's plus, and the gems and monster cards in its sockets.
+    pub gear: [u16; 6],
+    /// What the gems in it add beyond the attributes (`realm_core::tables::BONUSES`, each in its own unit, before
+    /// its cap): the stat sheet shows the server's own sum.
+    pub bonus: Vec<u16>,
 }
 
 impl Inventory {
@@ -209,13 +207,26 @@ impl Inventory {
             put_u32(w, *k);
             put_u64(w, *n);
         }
+        for g in &self.gear {
+            put_u16(w, *g);
+        }
+        w.push(self.bonus.len().min(u8::MAX as usize) as u8);
+        for b in self.bonus.iter().take(u8::MAX as usize) {
+            put_u16(w, *b);
+        }
     }
     pub fn read(r: &mut Rd) -> Option<Inventory> {
         let n = r.count32()?;
         let items = (0..n).map(|_| ItemInfo::read(r)).collect::<Option<Vec<_>>>()?;
         let n = r.count32()?;
         let stacks = (0..n).map(|_| Some((r.u8()?, r.u32()?, r.u64()?))).collect::<Option<Vec<_>>>()?;
-        Some(Inventory { items, stacks })
+        let mut gear = [0u16; 6];
+        for g in gear.iter_mut() {
+            *g = r.u16()?;
+        }
+        let n = r.count8()?;
+        let bonus = (0..n).map(|_| r.u16()).collect::<Option<Vec<_>>>()?;
+        Some(Inventory { items, stacks, gear, bonus })
     }
     /// A stack count at a place kind (`PlaceKind as u8`), 0 when there is none.
     pub fn stack(&self, place: u8, kind: u32) -> u64 {
@@ -358,25 +369,12 @@ pub fn encode_req(q: &Req) -> Option<(u8, Vec<u8>)> {
             put_u16(&mut w, *n);
             T_SPEND_POINT
         }
-        Req::SetDeck { hero, cards } => {
-            put_u64(&mut w, *hero as u64);
-            w.push(cards.len() as u8);
-            for c in cards {
-                put_u16(&mut w, *c);
-            }
-            T_SET_DECK
-        }
         Req::SetBelt { hero, kinds } => {
             put_u64(&mut w, *hero as u64);
             for k in kinds {
                 put_u32(&mut w, *k);
             }
             T_SET_BELT
-        }
-        Req::LearnPage { hero, card } => {
-            put_u64(&mut w, *hero as u64);
-            put_u16(&mut w, *card);
-            T_LEARN_PAGE
         }
         Req::Equip { hero, item } => {
             put_u64(&mut w, *hero as u64);
@@ -421,14 +419,10 @@ pub fn encode_req(q: &Req) -> Option<(u8, Vec<u8>)> {
                 _ => T_REROLL,
             }
         }
-        Req::Fuse { hero, stat, grade } => {
+        Req::Combine { hero, gem, quality } => {
             put_u64(&mut w, *hero as u64);
-            w.extend_from_slice(&[*stat, *grade]);
-            T_FUSE
-        }
-        Req::Cards { hero } => {
-            put_u64(&mut w, *hero as u64);
-            T_CARDS
+            w.extend_from_slice(&[*gem, *quality]);
+            T_COMBINE
         }
         Req::Buy { hero, kind, n } => {
             put_u64(&mut w, *hero as u64);
@@ -475,14 +469,7 @@ pub fn decode_req(t: u8, b: &[u8]) -> Option<Req> {
         T_MAIL_SEND => Req::MailSend { hero: hero(&mut r)?, to_name: read_str(&mut r)?, what: Thing::read(&mut r)? },
         T_MAIL_TAKE => Req::MailTake { hero: hero(&mut r)?, what: Thing::read(&mut r)? },
         T_SPEND_POINT => Req::SpendPoint { hero: hero(&mut r)?, stat: r.u8()?, n: r.u16()? },
-        T_SET_DECK => {
-            let h = hero(&mut r)?;
-            let n = r.count8()?;
-            let cards = (0..n).map(|_| r.u16()).collect::<Option<Vec<u16>>>()?;
-            Req::SetDeck { hero: h, cards }
-        }
         T_SET_BELT => Req::SetBelt { hero: hero(&mut r)?, kinds: [r.u32()?, r.u32()?, r.u32()?] },
-        T_LEARN_PAGE => Req::LearnPage { hero: hero(&mut r)?, card: r.u16()? },
         T_EQUIP => Req::Equip { hero: hero(&mut r)?, item: hero(&mut r)? },
         T_UNEQUIP => Req::Unequip { hero: hero(&mut r)?, item: hero(&mut r)? },
         T_SOCKET => Req::Socket { hero: hero(&mut r)?, item: hero(&mut r)?, socket: r.u8()?, kind: r.u32()? },
@@ -492,8 +479,7 @@ pub fn decode_req(t: u8, b: &[u8]) -> Option<Req> {
         T_SALVAGE => Req::Salvage { hero: hero(&mut r)?, item: hero(&mut r)? },
         T_UPGRADE => Req::Upgrade { hero: hero(&mut r)?, item: hero(&mut r)? },
         T_REROLL => Req::Reroll { hero: hero(&mut r)?, item: hero(&mut r)? },
-        T_FUSE => Req::Fuse { hero: hero(&mut r)?, stat: r.u8()?, grade: r.u8()? },
-        T_CARDS => Req::Cards { hero: hero(&mut r)? },
+        T_COMBINE => Req::Combine { hero: hero(&mut r)?, gem: r.u8()?, quality: r.u8()? },
         T_BUY => Req::Buy { hero: hero(&mut r)?, kind: r.u32()?, n: r.u32()? },
         T_SELL => Req::Sell { hero: hero(&mut r)?, item: hero(&mut r)? },
         T_PING => Req::Ping,
@@ -555,13 +541,6 @@ pub fn encode_resp(p: &Resp) -> Option<(u8, Vec<u8>)> {
             put_u64(&mut w, *amount);
             R_SMITH
         }
-        Resp::Cards(v) => {
-            put_u16(&mut w, v.len() as u16);
-            for c in v {
-                put_u16(&mut w, *c);
-            }
-            R_CARDS
-        }
         Resp::Snapshot(s) => {
             s.put(&mut w);
             P_TOWN_SNAPSHOT
@@ -616,10 +595,6 @@ pub fn decode_resp(t: u8, b: &[u8]) -> Option<Resp> {
         R_INVENTORY => Resp::Inventory(Inventory::read(&mut r)?),
         R_PONG => Resp::Pong,
         R_SMITH => Resp::Smith { item: r.u64()? as i64, plus: r.u8()?, success: r.flag()?, amount: r.u64()? },
-        R_CARDS => {
-            let n = r.count16()?;
-            Resp::Cards((0..n).map(|_| r.u16()).collect::<Option<Vec<_>>>()?)
-        }
         P_TOWN_SNAPSHOT => Resp::Snapshot(TownSnapshot::read(&mut r)?),
         P_TOWN_CHAT => Resp::Chat { from: r.u16()?, name: read_str(&mut r)?, text: read_str(&mut r)? },
         P_TOWN_ARRIVE => Resp::Arrive(Member::read(&mut r)?),
@@ -652,9 +627,7 @@ pub(super) fn examples() -> (Vec<Req>, Vec<Resp>) {
         Req::MailSend { hero: 4, to_name: "Bo".into(), what: Thing::Stack(100, 2) },
         Req::MailTake { hero: 4, what: Thing::Item(3) },
         Req::SpendPoint { hero: 4, stat: 2, n: 3 },
-        Req::SetDeck { hero: 4, cards: vec![0, 1, 2, 3] },
         Req::SetBelt { hero: 4, kinds: [100, 0, 102] },
-        Req::LearnPage { hero: 4, card: 14 },
         Req::Equip { hero: 4, item: 8 },
         Req::Unequip { hero: 4, item: 8 },
         Req::Socket { hero: 4, item: 8, socket: 1, kind: 2011 },
@@ -664,15 +637,19 @@ pub(super) fn examples() -> (Vec<Req>, Vec<Resp>) {
         Req::Salvage { hero: 4, item: 9 },
         Req::Upgrade { hero: 4, item: 9 },
         Req::Reroll { hero: 4, item: 9 },
-        Req::Fuse { hero: 4, stat: 2, grade: 1 },
-        Req::Cards { hero: 4 },
+        Req::Combine { hero: 4, gem: 6, quality: 4 },
         Req::Buy { hero: 4, kind: 100, n: 3 },
         Req::Sell { hero: 4, item: 9 },
     ];
-    let hero = HeroInfo { id: 3, name: "Mira".into(), race: 1, class: 2, look: 9, job: 0, class_level: 12, class_xp: 6000, unspent: 2, stats: [1, 2, 3, 4, 0, 0], deck: vec![0, 1], belt: [100, 0, 105], waystones: [-1, 2, -1, -1, -1, -1], picks: 2, gather: [0, 140, 9_000], self_found: false, deleted: false };
+    let hero = HeroInfo { id: 3, name: "Mira".into(), race: 1, class: 2, look: 9, job: 0, class_level: 12, class_xp: 6000, unspent: 2, stats: [1, 2, 3, 4, 0, 0], belt: [100, 0, 105], waystones: [-1, 2, -1, -1, -1, -1], picks: 2, gather: [0, 140, 9_000], self_found: false, deleted: false };
     let inv = Inventory {
-        items: vec![ItemInfo { id: 5, base: 2, gear_slot: 1, level: 10, rarity: 2, lines: vec![(0, 3), (2, 1)], sockets: 1, kind: 1, tab: 0, slot: 4, plus: 2, socketed: vec![2011] }],
+        items: vec![
+            ItemInfo { id: 5, base: 2, gear_slot: 1, level: 10, rarity: 2, lines: vec![(0, 3), (2, 1)], sockets: 1, kind: 1, tab: 0, slot: 4, plus: 2, socketed: vec![2011] },
+            ItemInfo { id: 6, base: 53, gear_slot: 0, level: 60, rarity: 5, lines: (0..6).map(|a| (a, 48)).collect(), sockets: 4, kind: 2, tab: 0, slot: 0, plus: 0, socketed: vec![2065, 0, 5003, 2001] },
+        ],
         stacks: vec![(1, 1, 500), (3, 100, 4)],
+        gear: [51, 48, 48, 48, 48, 48],
+        bonus: vec![0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0],
     };
     let resps = vec![
         Resp::Ok,
@@ -685,7 +662,6 @@ pub(super) fn examples() -> (Vec<Req>, Vec<Resp>) {
         Resp::Inventory(inv),
         Resp::Pong,
         Resp::Smith { item: 5, plus: 3, success: true, amount: 120 },
-        Resp::Cards(vec![0, 1, 12, 25]),
         Resp::Snapshot(TownSnapshot { tick: 77, at: vec![(1, 100, 200, 3), (2, 4000, 5, 0)] }),
         Resp::Chat { from: 1, name: "Bo".into(), text: "hi".into() },
         Resp::Arrive(Member { id: 4, name: "Zed".into(), class: 1, race: 0, level: 3, look: 0 }),

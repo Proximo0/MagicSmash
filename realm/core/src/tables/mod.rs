@@ -1,17 +1,23 @@
 //! Every number of the rules, as table rows and named constants. Content is data: a field, kind, class,
-//! skill, job, card or potion is a row over the shapes and behaviours the core implements once.
+//! skill, job, stat or potion is a row over the shapes and behaviours the core implements once.
 
-pub mod cards;
 pub mod classes;
 pub mod fields;
+pub mod gems;
 pub mod kinds;
+pub mod notes;
+pub mod potions;
 pub mod realm;
+pub mod stats;
 
-pub use cards::*;
 pub use classes::*;
 pub use fields::*;
+pub use gems::*;
 pub use kinds::*;
+pub use notes::*;
+pub use potions::*;
 pub use realm::*;
+pub use stats::*;
 
 pub const TICK_HZ: u32 = 20;
 
@@ -20,16 +26,17 @@ pub const fn secs(s: u32) -> u32 {
     s * TICK_HZ
 }
 
-// ---- the six stats
+// ---- the six attributes (`stats.rs` has the names on screen and what each does)
+/// The indexes keep their first names in the code; on screen they are POWER, HASTE, AGILITY, VITALITY, ARMOUR and
+/// LUCK (12 Dec 2026, Curtis: "different and clearer stats").
 pub const MIGHT: usize = 0;
 pub const FOCUS: usize = 1;
 pub const SWIFT: usize = 2;
 pub const VIGOR: usize = 3;
 pub const WARD: usize = 4;
 pub const FORTUNE: usize = 5;
-pub const STAT_NAMES: [&str; 6] = ["MIGHT", "FOCUS", "SWIFT", "VIGOR", "WARD", "FORTUNE"];
-/// Per point: MIGHT +2% damage, FOCUS +1% attack speed, SWIFT +1% move, VIGOR +2% health, WARD 1% less
-/// damage taken, FORTUNE +3% coin and +1 luck.
+/// Per point: POWER +2% damage, HASTE +1% attack speed, AGILITY +1% move, VITALITY +2% health, ARMOUR 1% less
+/// damage taken, LUCK +3% coin and +1 luck.
 pub const MIGHT_PCT: i32 = 2;
 pub const FOCUS_PCT: i32 = 1;
 pub const SWIFT_PCT: i32 = 1;
@@ -118,5 +125,14 @@ pub const ACTIVE_TICKS: u32 = secs(10);
 pub const XP_SHARE_PX: i32 = 200;
 /// No waystone yet.
 pub const NO_WAYSTONE: u8 = u8::MAX;
+// ---- the gravestone (rules 7): everything a fallen hero carried waits at it, for her alone
+/// A gravestone stands 15 minutes.
+pub const GRAVE_TICKS: u32 = secs(15 * 60);
+/// She takes her things back by holding interact this long, within this many px of it.
+pub const GRAVE_HOLD: u8 = secs(1) as u8;
+pub const GRAVE_PX: i32 = 40;
+/// `Event::Grave` states: she took it all back, or its time ran out and what it held is gone.
+pub const GRAVE_TAKEN: u8 = 1;
+pub const GRAVE_LOST: u8 = 2;
 /// The last-struck tick when she never struck a hero (section 14).
 pub const NEVER: u32 = u32::MAX;

@@ -81,7 +81,7 @@ impl Terrain {
         self.at(x, y) & QUIET != 0
     }
     /// Inside a quiet zone or its neutral ring (`NEUTRAL_RING` cells past its edge): a hero strikes nothing there and
-    /// card healing stops.
+    /// her HEALTH REGEN stops.
     pub fn neutral(&self, x: i32, y: i32) -> bool {
         self.quiet.iter().any(|z| {
             let r = ((z.r + NEUTRAL_RING) << CELL_SHIFT) as i64;

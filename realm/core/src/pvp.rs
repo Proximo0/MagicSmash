@@ -462,7 +462,7 @@ impl Field {
 
     /// The tick's hero-on-hero blows, in the order gathered (hero order): checked again (an earlier blow may have
     /// downed the target), then dealt as damage through the target's reductions.
-    pub(crate) fn apply_phits(&mut self, phits: Vec<PHit>, killed: &mut Vec<(u32, u16)>) {
+    pub(crate) fn apply_phits(&mut self, phits: Vec<PHit>) {
         let tick = self.tick;
         for p in phits {
             let (to, by) = (p.to as usize, p.by as usize);
@@ -472,7 +472,7 @@ impl Field {
             let a = &mut self.heroes[by];
             a.last_struck = tick;
             a.active = tick;
-            let taken = self.hurt_hero(to, p.dmg, killed);
+            let taken = self.hurt_hero(to, p.dmg);
             self.events.push(Event::Struck { hero: p.to, by: p.by, raw: p.dmg, amount: taken });
             if self.heroes[to].downed > 0 {
                 self.pvp.set_downer(to, p.by);
@@ -481,11 +481,12 @@ impl Field {
         }
     }
 
-    /// She FELL after a hero downed her: what her haul lost goes to that hero (if still in the field).
-    pub(crate) fn plunder(&mut self, i: usize, lost: u32) {
+    /// She FELL after a hero downed her: the coin her haul lost goes to that hero (if still in the field) and not
+    /// to her gravestone. Returns what that hero took.
+    pub(crate) fn plunder(&mut self, i: usize, lost: u32) -> u32 {
         let by = self.pvp.downer_of(i);
         if by == NOBODY {
-            return;
+            return 0;
         }
         self.pvp.set_downer(i, NOBODY);
         let got = match self.heroes.get_mut(by as usize) {
@@ -496,6 +497,7 @@ impl Field {
             _ => 0,
         };
         self.events.push(Event::Plunder { hero: i as u16, by, coin: got });
+        got
     }
 
     /// A tide begins: its wars go on.

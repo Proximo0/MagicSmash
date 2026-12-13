@@ -9,18 +9,20 @@ mod act;
 mod attack;
 mod boss;
 mod camp;
+mod cast;
 mod chest;
 pub mod bots;
 mod combat;
-mod deck;
 mod events;
 mod gather;
 mod flow;
 pub mod gates;
 mod geo;
+mod grave;
 mod hero;
 mod mods;
 mod monster;
+mod night;
 pub mod pvp;
 #[cfg(test)]
 mod probe;
@@ -46,19 +48,20 @@ pub use act::walk_step;
 pub use attack::Hit;
 pub use boss::{Boss, Cast, Mire};
 pub use camp::Camp;
+pub use cast::{S_AIM, S_BLAST, S_BOLT, S_GLOB, S_POOL, S_RUNE, S_SPARK, Spell};
 pub use chest::Chest;
 pub use gather::Node;
+pub use grave::Grave;
 pub use rare::{RARE_UP, rare_name};
 pub use rite::Rite;
 pub use geo::{in_beam, near_segment};
-pub use deck::{CardMods, card_mods, roll as roll_offer};
 pub use events::Event;
 pub use flow::{NEIGHBOURS, STEP as FLOW_STEP, UNREACHED};
 pub use hero::*;
 pub use mods::*;
 pub use pvp::{Duel, IN_MARK, PHit, Pvp, War};
 pub use monster::{BOSS, CHAMPION, CLUTCH_PX, ELITE, Monsters, RARE, level_scale, max_hp};
-pub use sheet::{Outing, Sheet, class_progress, class_xp_to_reach, line_points, owned_cards};
+pub use sheet::{Outing, Sheet, class_progress, class_xp_to_reach, line_points};
 pub use tables::{CLASSES, KINDS, Kind, TICK_HZ};
 pub use terrain::{NO_SHRINE, QuietZone, Terrain, check as check_terrain, flood, level_at, narrow_count, ring_of};
 pub use tide::{
@@ -116,7 +119,7 @@ pub struct Config {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
-    /// Heroes: auras, timers, potions, picks, skills without monsters, movement, banking, falls.
+    /// Heroes: auras, timers, potions, skills without monsters, movement, banking, falls.
     Input,
     Flow,
     /// Recycling, the monster and hero grids, the aura map.
@@ -184,6 +187,7 @@ pub struct Field {
     pub(crate) zones: Vec<Zone>,
     pub(crate) drops: Vec<Drop>,
     pub(crate) shots: Vec<Shot>,
+    pub(crate) spells: Vec<Spell>,
     /// A tide is running (rules 8; JUDGEMENT reads it).
     pub(crate) tide: bool,
     /// The clock, the tide's altars, the boss and the vault run: state.
@@ -216,6 +220,8 @@ pub struct Field {
     pub(crate) spawned: Vec<u32>,
     pub(crate) dealt: Vec<u32>,
     pub(crate) cxp: Vec<u32>,
+    /// The stones of the heroes who left this tick by the gate or a waystone (`Field::grave_left`).
+    pub(crate) left_graves: Vec<(u16, grave::Grave)>,
 }
 
 #[inline]
@@ -258,6 +264,7 @@ impl Field {
             zones: Vec::new(),
             drops: Vec::new(),
             shots: Vec::new(),
+            spells: Vec::new(),
             tide: false,
             realm: tide::Realm::new(),
             pvp: pvp::Pvp::default(),
@@ -283,6 +290,7 @@ impl Field {
             spawned: Vec::new(),
             dealt: Vec::new(),
             cxp: Vec::new(),
+            left_graves: Vec::new(),
         }
     }
 
@@ -432,12 +440,11 @@ impl Field {
         // A strike older than every section-14 window (the mark's ten minutes) is as good as none: a field younger
         // than her wait would otherwise read it as tick 0, a fresh strike.
         h.last_struck = if outing.struck_ago >= pvp::MARK_WAIT_TICKS { NEVER } else { self.tick.saturating_sub(outing.struck_ago) };
-        self.heroes[id] = h;
-        // Her opening draw (rules 5), once an outing: a hero moved between copies (section 11) brings her draws.
-        // Joining is not a tick, so its GRANT and DRAW events are cleared by the next step; the offer is state.
-        if outing.draws == 0 && outing.owed == 0 && outing.offers.is_empty() {
-            self.grant_draw(id, GRANT_ENTER);
+        // Her stone stands where she fell in this field's map (copies share it); never inside a wall.
+        if h.grave.stands() && h.grave.field == self.field {
+            (h.grave.x, h.grave.y) = self.terrain.nearest_open(h.grave.x, h.grave.y);
         }
+        self.heroes[id] = h;
         self.pvp_join(id as u16);
         id as u16
     }
@@ -461,6 +468,7 @@ impl Field {
         self.credits.clear();
         self.reward_list.clear();
         self.spawned.clear();
+        self.left_graves.clear();
         let words: Vec<u16> = inputs.iter().map(|&i| i.into()).collect();
         self.build_hero_grid();
         self.realm_begin();
@@ -475,6 +483,7 @@ impl Field {
         self.build_hero_grid();
         mark(Phase::Grid);
         self.phase_move();
+        self.spells_hold();
         mark(Phase::Move);
         self.phase_fight();
         self.chests_step();
@@ -488,6 +497,7 @@ impl Field {
         mark(Phase::Fight);
         if self.births {
             self.phase_spawn();
+            self.phase_night();
         }
         self.events.sort_by_key(|e| e.rank());
         mark(Phase::Spawn);

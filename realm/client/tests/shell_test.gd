@@ -1,7 +1,8 @@
 extends SceneTree
 ## The shell against a real realm-gateway: title -> dev login -> new hero (the builder) -> town (walk, chat) -> bank
-## deposit -> smith salvage (and upgrade, reroll, socket, fuse) -> merchants -> card reader -> trainer -> sheet and
-## bag -> settings -> a field gate (ticket) -> the field client -> out of the gate -> back in town. Every click is a
+## deposit -> smith salvage (and upgrade, reroll) -> merchants -> jeweller (socket, combine) -> trainer -> sheet and
+## bag -> settings -> a field gate (ticket) -> the field client -> out of the gate -> back in town -> gems, four
+## sockets, a PRISMATIC weapon and the stat sheet's four pages (on the test server's cheats). Every click is a
 ## press of a registered button, as a mouse makes it. Needs a gateway started with --dev-login --dev-grant:
 ##   godot --path realm/client -s res://tests/shell_test.gd -- --gateway=127.0.0.1:PORT [--shots=DIR]
 ## With a display (xvfb-run is enough) every screen is saved as a PNG in DIR. Prints one SHELL_TEST line.
@@ -27,6 +28,7 @@ func _initialize() -> void:
 	_check(Shell.feat_line({"fkind": WorldWire.FEAT_RITE, "field": 2, "heroes": 3, "name": "Vesper"}) == "VESPER AND 2 OTHERS WON A RITE IN THE MOON MARSH", "a rite's feat line")
 	_check(Shell.feat_line({"fkind": WorldWire.FEAT_CAMP, "field": 0, "heroes": 1, "name": "Ash"}) == "ASH BROKE A CAMP IN THE FOOL'S ROAD", "a camp's feat line")
 	_check(Shell.feat_line({"fkind": WorldWire.FEAT_RARE, "field": 5, "heroes": 2, "name": "Ro"}) == "RO AND ONE OTHER SLEW A NAMED RARE IN THE WORLD'S EDGE", "a rare's feat line")
+	_check(Shell.feat_line({"fkind": WorldWire.FEAT_PRISMATIC, "field": 4, "heroes": 42, "name": "Vesper"}) == "VESPER FOUND A PRISMATIC GILDED STAFF IN THE TOWER", "a prismatic find's line names the item: " + Shell.feat_line({"fkind": WorldWire.FEAT_PRISMATIC, "field": 4, "heroes": 42, "name": "Vesper"}))
 	_run()
 
 
@@ -75,6 +77,14 @@ func _frames(n: int) -> void:
 ## server on four cores) has taken more than 10 s for a bank deposit, a guild founding, a house rent (24-25 Nov).
 ## Moves the real mouse (window coordinates, as the OS sends them) over a button of the top screen: true when the
 ## screen's own input saw it there.
+## A point on the great hall's roof (world px): 40 px north of the foot of its front wall.
+func hall_roof() -> Vector2:
+	for th in Village.data()["things"]:
+		if String(th[0]) == "hearth":
+			return Vector2(float(th[1]), float(th[2]) - 40.0)
+	return Vector2.ZERO
+
+
 func _mouse_reaches(id: String) -> bool:
 	var t: UiScreen = _shell.top()
 	for h in t._hits:
@@ -168,25 +178,78 @@ func _unit() -> void:
 
 	# Names and prices.
 	_check(GameNames.base_name(0) == "PILGRIM'S DIRK" and GameNames.base_name(521) == "BOG RING" and GameNames.base_name(999) == "BASE 999", "a base has a name")
-	_check(GameNames.stack_name(2001) == "RUNE OF MIGHT I" and GameNames.stack_name(1000) == "EMBERS" and GameNames.stack_name(1) == "COIN", "stack names")
+	_check(GameNames.stack_name(2001) == "CHIPPED RUBY" and GameNames.stack_name(2063) == "SKULL" and GameNames.stack_name(1000) == "EMBERS" and GameNames.stack_name(1) == "COIN", "stack names")
+	# The stat sheet's names are the core's, and every row says what it does.
+	var sheet_rows: Array = RealmLink.stat_rows()
+	var named: bool = sheet_rows.size() == 6 + GameNames.BONUSES
+	for i in sheet_rows.size():
+		var srow: Dictionary = sheet_rows[i]
+		named = named and String(srow["note"]).length() > 20 and (i >= 6 or String(srow["name"]) == GameNames.STATS[i])
+	_check(named and GameNames.bonus_name(GameNames.B_COOLDOWN) == "COOLDOWN" and GameNames.bonus_name(GameNames.B_GATHER_LUCK) == "GATHER LUCK", "the six attributes and the eleven bonuses are named as the core names them")
+	_check(GameNames.stat_note(0) == "Each point adds 2% to all damage she deals." and String(RealmLink.attribute_now(4, 75)) == "takes 60% less damage", "an attribute says what a point does and what hers comes to")
+	_check(String(RealmLink.gather_note(0, 2)).contains("%d%% more from each" % GameNames.GATHER_YIELD_PCT) and GameNames.gather_more(51, 50) == 200, "a gathering level's yield is the core's, and GATHER YIELD grows it")
+	# Gems: the names and what each adds are the core's; a gem adds by the piece it sits in.
+	var gems_ok: bool = true
+	for g in GameNames.GEMS.size():
+		for q in range(1, GameNames.GEM_QUALITIES.size() + 1):
+			var gk: int = GameNames.gem_kind(g, q)
+			var gi: Dictionary = RealmLink.gem_info(gk)
+			gems_ok = gems_ok and String(gi.get("name", "")) == GameNames.stack_name(gk) and (gi["lines"] as PackedStringArray).size() == 3 and UiArt.has_file("stack_gem_%s_%d" % [GameNames.GEMS[g].to_lower(), q])
+	_check(gems_ok, "every gem of the seven kinds and five qualities has the core's name, three lines and its own picture")
+	_check(GameNames.socket_text(GameNames.gem_kind(0, 3), 0) == "+7 POWER" and GameNames.socket_text(GameNames.gem_kind(0, 3), 2) == "+15% THORNS" and GameNames.socket_text(GameNames.gem_kind(0, 3), 5) == "+10% ELITE DAMAGE", "a ruby adds POWER in a weapon, THORNS in armour and ELITE DAMAGE in a charm")
+	_check(GameNames.socket_adds(GameNames.gem_kind(1, 3), 5) == [1, GameNames.B_GATHER_SPEED, 10] and GameNames.socket_level(GameNames.gem_kind(1, 5)) == 40 and GameNames.socket_level(5003) == 1, "a gem's numbers and the item level its quality asks for")
+	_check(GameNames.socket_cap(0, 60) == 4 and GameNames.socket_cap(0, 9) == 1 and GameNames.socket_cap(5, 60) == 2 and GameNames.socket_cap(2, 25) == 3, "a weapon and a body piece open up to four sockets by item level, the rest two")
+	var prism_item := {"base": 42, "plus": 0, "rarity": GameNames.PRISMATIC, "gear_slot": 0, "level": 60, "lines": [[0, 48], [1, 48]], "sockets": 2, "socketed": [GameNames.gem_kind(0, 5), 0]}
+	var prism_lines: Array[Array] = GameNames.item_lines(prism_item)
+	_check(prism_lines.size() == 6 and int(prism_lines[0][3]) == GameNames.LINE_PRISMATIC and String(prism_lines[1][0]) == "ITEM LEVEL 60  PRISMATIC  WEAPON" and String(prism_lines[4][0]) == "PERFECT RUBY  +14 POWER" and int(prism_lines[5][3]) == GameNames.LINE_EMPTY, "an item's tooltip names its rarity and what each gem adds in it: %s" % str(prism_lines))
+	_check(GameNames.rarity_colour(GameNames.PRISMATIC, 0.0) != GameNames.rarity_colour(GameNames.PRISMATIC, 1.0) and GameNames.rarity_colour(4, 0.0) == GameNames.rarity_colour(4, 1.0), "only the prismatic colour turns with time")
+	_check(MerchantPanel.pays_for_stack(GameNames.gem_kind(3, 1)) == 20 and MerchantPanel.pays_for_stack(GameNames.gem_kind(3, 5)) == 5000 and MerchantPanel.pays_for({"level": 60, "rarity": 5, "plus": 0}) == 46250, "the merchant's prices for gems and for a prismatic item")
 	var bm: Dictionary = {"rows": [[4, 2, 4], [0, 1, 1], [7, 0, 8]], "coin": 450, "xp": 1200, "changed": 0}
 	_check(Shell.bounty_said(bm) == "BOUNTY: MINE FOUR EMBER VEINS  2/4", "a bounty's progress is told: %s" % Shell.bounty_said(bm))
 	bm["changed"] = 1
 	_check(Shell.bounty_said(bm) == "BOUNTY DONE: BREAK A CAMP  +450 COIN  +1,200 XP", "a bounty done is told with its pay")
 	_check(WorldWire.BOUNTY_JOBS.size() == 8, "eight bounty jobs, as the gateway's")
 	_check(PlacesPanel.words_kind("go:4:0", 0) == HomeMap.YARD and PlacesPanel.words_kind("", HomeMap.TAVERN) == HomeMap.TAVERN and PlacesPanel.WORDS.size() == 7, "the places list tells what each place holds")
-	var clear: bool = true
-	for i in TownFolk.FOLK.size():
-		var route: Array = TownFolk.FOLK[i][3]
-		for k in route.size():
-			var leg_a: Vector2 = TownFolk.stop_at(String(route[k]))
-			var leg_b: Vector2 = TownFolk.stop_at(String(route[(k + 1) % route.size()]))
-			if Geometry2D.get_closest_point_to_segment(TownMap.CENTRE, leg_a, leg_b).distance_to(TownMap.CENTRE) < 200.0:
+	# The first town's village (tools/town/plan.py, baked): its stations and doors stand on open ground joined to
+	# the green where she arrives, the houses and the river are walls, and every stretch the townsfolk walk is open.
+	var plaza: Array[Dictionary] = HomeMap.stations_for([HomeMap.PLAZA, 0])
+	_check(Village.built() and plaza.size() == 16 and TownMap.station("to_tavern", plaza)["go"] == [HomeMap.TAVERN, 0] and not TownMap.station("bank", plaza).has("go"), "the village is baked: eleven stations and five doors that lead on")
+	var joined: bool = Village.open_at(Village.arrive())
+	for s in plaza:
+		var way: PackedVector2Array = Village.route(Village.arrive(), s["at"])
+		if not Village.open_at(s["at"]) or way.is_empty() or way[way.size() - 1].distance_to(s["at"]) > 8.0:
+			joined = false
+	_check(joined, "she can walk from where she arrives to every station and door of the village")
+	var hall: Vector2 = TownMap.station("gate", plaza)["at"]
+	for th in Village.data()["things"]:
+		if String(th[0]) == "hearth":
+			hall = Vector2(float(th[1]), float(th[2]))
+	_check(not Village.open_at(hall + Vector2(0, -20)) and Village.steer(hall + Vector2(0, 14), 7) == 0 and Village.steer(hall + Vector2(0, 14), 8) == 1 and Village.steer(Village.arrive(), 3) == 3, "the hall is a wall: north into it stops her, north-east slides her east along it, the green is free")
+	var dry: int = 0
+	for rp in Village.data()["river"]:
+		if Village.open_at(Village.pt(rp)):
+			dry += 1
+	var bridge: Array = Village.data()["decks"][0]
+	_check(dry == 1 and Village.open_at(Vector2((float(bridge[0]) + float(bridge[2])) / 2.0, (float(bridge[1]) + float(bridge[3])) / 2.0)), "the river is a wall along its run but where the bridge crosses it (%d open)" % dry)
+	_check(Village.steer(Vector2(-50, -50), 5) == 5, "a hero somehow inside a wall may always walk out")
+	var fires: Array = Village.data()["sit_fires"]
+	_check(fires.size() == HomeMap.fires_of(HomeMap.PLAZA).size() and Village.pt(fires[0]) == HomeMap.fires_of(HomeMap.PLAZA)[0] and Village.pt(fires[1]) == HomeMap.fires_of(HomeMap.PLAZA)[1], "the fires she may sit at are the plan's: the hall's hearth and the fire by the water")
+	var clear: bool = TownFolk.count() >= 4
+	for i in TownFolk.count():
+		for leg in TownFolk.legs(i):
+			if not Village.sees(leg[0], leg[1]):
 				clear = false
-	_check(TownFolk.pose(0, 0.0)[0] == TownFolk.stop_at("trainer") and not bool(TownFolk.pose(0, 0.0)[2]) and bool(TownFolk.pose(0, TownFolk.STOP_S + 1.0)[2]), "the townsfolk stop at a station, then walk on")
-	_check(clear, "no townsfolk path crosses the hearth")
+	_check(clear, "every stretch the townsfolk walk runs over open ground: none goes through a house, the hall or the river")
+	# They cross the green, but none stops where a hero arrives and first looks: before the hall's fire.
+	var crowded: Array[String] = []
+	for i in TownFolk.count():
+		for node in TownFolk.round_of(i):
+			if TownFolk.stop_at(String(node)).distance_to(Village.arrive()) < float(Village.data()["folk_clear"]):
+				crowded.append("%s at %s" % [TownFolk.name_of(i), node])
+	_check(float(Village.data()["folk_clear"]) >= TownScreen.HERO_BOX and crowded.is_empty(), "no townsperson stops on the spot where a hero arrives: %s" % str(crowded))
+	var first: Array = TownFolk.pose(0, 0.0)
+	_check(first[0] == TownFolk.stop_at(String(TownFolk.round_of(0)[0])) and not bool(first[2]) and bool(TownFolk.pose(0, TownFolk.stop_s(0) + 1.0)[2]), "the townsfolk stop at a place, then walk on")
 	_check(OS.get_user_data_dir().ends_with("horde-and-hearth"), "saves and settings go to the game's own folder: " + OS.get_user_data_dir())
-	_check(TownPaths.counts() == Vector2i(16, TownMap.STATIONS.size()), "the plaza has its rune ring and a path to every station")
 	_check(GameNames.commas(1234567) == "1,234,567" and GameNames.commas(12) == "12", "thousands are grouped")
 	_check(GameNames.gather_level(0) == 1 and GameNames.gather_level(99) == 1 and GameNames.gather_level(100) == 2 and GameNames.gather_level(260) == 3 and GameNames.gather_level(1 << 40) == 99 and GameNames.skill_line(0, 5).begins_with("MINING LEVEL 5"), "gathering levels follow core's curve")
 	var it := {"level": 30, "rarity": 0, "plus": 0}
@@ -197,7 +260,16 @@ func _unit() -> void:
 	var pick_req: Array = GwWire.choose_skill(7, 1, true)
 	var pick_bytes: PackedByteArray = pick_req[1]
 	_check(int(pick_req[0]) == 0x20 and pick_bytes.size() == 10 and pick_bytes[8] == 1 and pick_bytes[9] == 1, "choose skill on the wire")
-	_check(GameNames.card_name(0) == "STRENGTH" and GameNames.card_name(29) == "KNIGHT OF WANDS", "card names are the core's")
+	# Monster cards: the 42 kinds, the 8 bosses, then the night kinds; no number moved when those came.
+	_check(GameNames.monster_card_name(0) == "CARD OF PLAGUE RAT" and GameNames.monster_card_name(41) == "CARD OF UNMADE", "a field kind's card is its number")
+	_check(GameNames.monster_card_name(42) == "CARD OF THE HARVESTER" and GameNames.monster_card_name(49) == "CARD OF DEATH, THE PALE RIDER", "the bosses' cards are 42 to 49")
+	_check(GameNames.monster_card_name(50) == "CARD OF WEREWOLF" and GameNames.monster_card_name(51) == "CARD OF GHOST" and GameNames.monster_card_name(52) == "CARD OF VAMPIRE", "the night kinds' cards come after them")
+	_check(GameNames.monster_card_name(53) == "CARD OF 53" and GameNames.stack_name(5050) == "CARD OF WEREWOLF", "a card no kind has is its number")
+	# What a socketed card gives is the loot crate's rule (its table in economy.md): werewolf swift 5, ghost ward 7,
+	# vampire vigor 11, and a boss's card is still a boss's (THE HARVESTER might 16, DEATH fortune 36).
+	_check(GameNames.card_points(5050) == [2, 5] and GameNames.card_points(5051) == [4, 7] and GameNames.card_points(5052) == [3, 11], "the night kinds' cards: %s %s %s" % [GameNames.card_points(5050), GameNames.card_points(5051), GameNames.card_points(5052)])
+	_check(GameNames.card_points(5042) == [0, 16] and GameNames.card_points(5049) == [5, 36] and GameNames.card_points(5041) == [3, 13], "the bosses' cards and the last field kind's are as before")
+	_check(GameNames.card_points(5053) == [0, 0], "no such card gives nothing")
 	# The ouija board.
 	var o := OuijaBoard.new()
 	o.upper = true
@@ -227,6 +299,19 @@ func _run() -> void:
 	await _frames(3)
 	await _shot("01_title")
 	_check(_shell.base_name == "title", "starts at the title")
+	# The title is the first town at night from across its river: the painted scene is there, the horde walks the
+	# hills, the view drifts and the fires flicker (a still picture would fail the last two).
+	var title: TitleScreen = _shell.top() as TitleScreen
+	_check(title != null and title.has_scene() and title.horde_count() >= 40, "the title shows the town at night and the horde on its hills (%d walk them)" % (title.horde_count() if title != null else 0))
+	if title != null:
+		var view0: float = title.view_x
+		var fire_lo: float = title.fire_k
+		var fire_hi: float = title.fire_k
+		for _i in 40:
+			await _frames(1)
+			fire_lo = minf(fire_lo, title.fire_k)
+			fire_hi = maxf(fire_hi, title.fire_k)
+		_check(title.view_x != view0 and fire_hi - fire_lo > 0.02 and fire_lo > 0.6 and fire_hi < 1.1, "the title's view drifts and its fires flicker (view %.2f to %.2f, fire %.2f to %.2f)" % [view0, title.view_x, fire_lo, fire_hi])
 	# A real mouse, through the window: every title button lights under the pointer (25 Nov: the screens were
 	# 480 x 270 Controls drawing 960 x 540, so only the top-left quarter took clicks).
 	for id in ["enter", "settings", "quit"]:
@@ -266,11 +351,19 @@ func _run() -> void:
 	await _frames(2)
 	await _shot("02_settings")
 	_check(_shell.panel_of("SettingsPanel") != null, "settings open over the title")
+	var title_set: SettingsPanel = _shell.panel_of("SettingsPanel") as SettingsPanel
+	_check(title_set.where() == "title" and title_set.has_hit("flee") and title_set.has_hit("heroes") and not await _press("flee") and not await _press("heroes") and not await _press("logout"), "before the login LEAVE TOWN, LOG OUT and FLEE are there and grey")
+	for ti in SettingsPanel.TABS.size():
+		await _press("tab:%d" % ti)
+		await _frames(2)
+		await _shot("02_settings_%s" % SettingsPanel.TABS[ti].to_lower())
+	await _press("tab:%d" % SettingsPanel.TAB_KEYS)
 	await _press("key:skill1")
 	_shell.top().on_key(_key(KEY_Q))
 	_check(ShellSettings.key("skill1") == KEY_Q, "a key is rebound from the screen")
 	ShellSettings.reset_keys()
 	var vs: bool = ShellSettings.vsync
+	await _press("tab:%d" % SettingsPanel.TAB_DISPLAY)
 	await _press("vsync")
 	_check(ShellSettings.vsync != vs, "V-SYNC toggles from the screen")
 	await _press("vsync")
@@ -338,6 +431,20 @@ func _run() -> void:
 	await _until(func() -> bool: return town.shown(town.me).x > p0.x + 20.0, 5.0)
 	_shell.link.send_only(GwWire.town_input(0))
 	_check(town.shown(town.me).x > p0.x + 20.0, "walking east moves her on the snapshots: %s -> %s" % [p0, town.shown(town.me)])
+	# The baked light can be read back (a name's plate darkens by it where a fire would drown the name).
+	var hall_fire := Vector2(float(Village.data()["sit_fires"][0][0]), float(Village.data()["sit_fires"][0][1]))
+	_check(town._village.light_at(hall_fire) > 0.85 and is_zero_approx(town._village.light_at(Vector2.ZERO)), "the light is strong at the hall's fire and none outside the village: %.2f, %.2f" % [town._village.light_at(hall_fire), town._village.light_at(Vector2.ZERO)])
+	# A click on the village's open ground walks her there by itself (the click's place on the screen is turned back
+	# into the world's), and she stops when she is there.
+	var green: Vector2 = Village.arrive() + Vector2(-40.0, 24.0)
+	town.on_click_empty(town.w2s(green))
+	_check(town.walking_by_click(), "a click on open ground starts her walking")
+	var there: bool = await _until(func() -> bool: return town.shown(town.me).distance_to(green) < 16.0 and not town.walking_by_click(), 12.0)
+	_check(there, "the click walks her to that spot on the green and she stops there (she is at %s, the spot is %s)" % [town.shown(town.me), green])
+	# A click on a roof is a click on the nearest ground she can stand on: never a walk into the wall.
+	town.on_click_empty(town.w2s(hall_roof()))
+	_check(town.walking_by_click() and Village.open_at(town._walk_pt), "a click on the hall's roof sends her to open ground beside it")
+	town._stop_walk()
 	await town.send_chat("hello town")
 	_check(await _until(func() -> bool: return town.chat_log.size() > 0), "her chat line comes back from the room")
 	_check(town.chat_log.size() > 0 and String(town.chat_log[0]["text"]) == "hello town", "the chat line is what she said")
@@ -382,7 +489,7 @@ func _run() -> void:
 	_check(not _shell.guild.is_empty(), "and the gateway still has her guild")
 	# Stand her at the bank: the room is the server's, so the stations are about where she is; walk west-north-west.
 	await _shot("07_town")
-	for spot in [["plaza", TownMap.CENTRE + Vector2(0, 60)], ["bank", TownMap.station("bank")["at"] + Vector2(0, 30)], ["trainer", TownMap.station("trainer")["at"] + Vector2(0, 30)], ["smith", TownMap.station("smith")["at"] + Vector2(0, 40)], ["gates", TownMap.station("gate")["at"] + Vector2(0, -30)]]:
+	for spot in [["plaza", Village.arrive() + Vector2(0, -60)], ["bank", TownMap.station("bank")["at"] + Vector2(-40, -30)], ["trainer", TownMap.station("trainer")["at"] + Vector2(40, -20)], ["smith", TownMap.station("smith")["at"] + Vector2(-60, -20)], ["gates", TownMap.station("gate")["at"] + Vector2(0, 20)], ["river", Village.arrive() + Vector2(-40, 250)], ["meadow", Village.arrive() + Vector2(40, 360)]]:
 		town.look_at = spot[1]
 		await _frames(3)
 		await _shot("07_town_" + String(spot[0]))
@@ -507,18 +614,9 @@ func _run() -> void:
 	await _press("do")
 	_check(await _until(func() -> bool: return smith.last_result.ends_with("NOW +1")), "an upgrade made the rare +1: " + smith.last_result)
 	_check(int(_shell.item_by_id(smith.sel_item).get("plus", 0)) == 1, "the item reads +1 afterwards")
-	await _press("tab:3")
-	await _frames(2)
-	await _press("rune:%d" % GameNames.rune_kind(0, 1))
-	await _press("fill:0")
-	_check(await _until(func() -> bool: return int(_shell.item_by_id(smith.sel_item)["socketed"][0]) == GameNames.rune_kind(0, 1)), "a rune is set in the socket: " + _shell.top().toast_text)
-	await _shot("10_smith_socket")
-	await _press("tab:4")
-	await _frames(2)
-	await _shot("11_smith_fuse")
-	await _press("fuse:0:1")
-	_check(await _until(func() -> bool: return _shell.stack_count(GameNames.PLACE_BAG, GameNames.rune_kind(0, 2)) == 1), "three runes fused into one of grade II")
 	await _press("tab:2")
+	await _frames(2)
+	await _shot("10_smith_reroll")
 	await _press("do")
 	_check(await _until(func() -> bool: return smith.last_result.ends_with("NEW LINES")), "a reroll gives new lines")
 	await _press("close")
@@ -566,19 +664,27 @@ func _run() -> void:
 	await _press("close")
 	await _frames(2)
 
-	# Card reader.
-	await town.open_station("reader")
+	# The jeweller (where the card reader's tent stood): a gem set in a socket, three combined into one.
+	await town.open_station("jeweller")
 	await _frames(3)
-	var reader: ReaderPanel = _shell.panel_of("ReaderPanel") as ReaderPanel
-	var before: int = reader.deck.size()
-	_check(before == 12 and _shell.cards.size() == 12, "a new hero has the novice twelve in her deck: %d" % before)
-	await _press("slot:0")
-	await _press("card:5")
-	await _press("card:5")
-	_check(reader.deck.size() == before - 1 and not reader.deck.has(0) and reader.deck.has(5), "a card is taken out by its slot, another taken out and put back by its tile")
-	await _shot("15_reader")
-	await _press("save")
-	_check(await _until(func() -> bool: return (_shell.hero["deck"] as Array).size() == before - 1), "the deck is saved: " + _shell.top().toast_text)
+	var jeweller: JewellerPanel = _shell.panel_of("JewellerPanel") as JewellerPanel
+	_check(jeweller != null and jeweller.title == "THE JEWELLER", "the jeweller opens")
+	# The smith's reroll made the rare item anew (a new id): find it in the bag again.
+	for it in _shell.items_at(GameNames.PLACE_BAG):
+		if int(it["rarity"]) == 2:
+			rare = it
+	await _press("it:%d" % int(rare["id"]))
+	await _press("gem:%d" % GameNames.gem_kind(0, 1))
+	await _press("fill:0")
+	_check(await _until(func() -> bool: return int(_shell.item_by_id(jeweller.sel_item)["socketed"][0]) == GameNames.gem_kind(0, 1)), "a gem is set in the socket: " + _shell.top().toast_text)
+	_check(jeweller.last_result.begins_with("SET IN: CHIPPED RUBY, %s" % GameNames.socket_text(GameNames.gem_kind(0, 1), int(rare["gear_slot"]))), "the jeweller says what the gem adds in this piece: " + jeweller.last_result)
+	await _shot("11_jeweller_socket")
+	await _press("tab:1")
+	await _frames(2)
+	await _shot("15_jeweller_combine")
+	await _press("combine:0:1")
+	_check(await _until(func() -> bool: return _shell.stack_count(GameNames.PLACE_BAG, GameNames.gem_kind(0, 2)) == 1), "three chipped rubies combine into one flawed ruby")
+	_check(Sfx.inst != null and int(Sfx.inst.started.get("card", 0)) > 0, "the jeweller's work has its own sound")
 	await _press("close")
 	await _frames(2)
 
@@ -609,6 +715,8 @@ func _run() -> void:
 	town.open_sheet()
 	await _frames(3)
 	await _shot("17_sheet")
+	var sheet: SheetPanel = _shell.panel_of("SheetPanel") as SheetPanel
+	_check(sheet != null and sheet.has_hit("tab:%d" % SheetPanel.T_GATHERING), "the sheet opens on its attributes, with a page each for bonuses, skills and gathering")
 	await _press("close")
 	town.open_bag()
 	await _frames(3)
@@ -620,8 +728,15 @@ func _run() -> void:
 	await _shot("18_bag")
 	await _press("close")
 	await _frames(2)
-	_shell.open_panel(SettingsPanel.new())
+	# One settings panel in town and in the field: it opens on the tab last looked at (DISPLAY, from the title), the
+	# same tabs and buttons in both, FLEE grey here.
+	var town_set: SettingsPanel = _shell.open_panel(SettingsPanel.new()) as SettingsPanel
 	await _frames(3)
+	_check(town_set.where() == "town" and town_set.tab == SettingsPanel.TAB_DISPLAY, "the town's settings open on the tab last looked at")
+	await _press("tab:%d" % SettingsPanel.TAB_SOUND)
+	await _frames(3)
+	var town_ids: PackedStringArray = town_set.hit_ids()
+	_check(not await _press("flee") and town_set.applies("heroes") and town_set.applies("logout"), "in town FLEE is grey; LEAVE TOWN and LOG OUT are not")
 	await _shot("19_settings_in_town")
 	await _press("resume")
 	await _frames(2)
@@ -660,41 +775,327 @@ func _run() -> void:
 	if not _field_alive(client, "while idling 20 frames"):
 		return
 	await _shot("21_field")
-	# Esc opens the field's own menu and never leaves by itself (25 Nov, the playbot: one Esc lost half the haul).
-	var menu: FieldMenu = client._menu
+	# A second way in while she is out is ignored (the double load of 12 Dec 2026).
+	_check(_shell.field_busy() and await _shell.go_field(0) == "" and _shell.field_client == client, "a second ENTER while the field is open loads nothing")
+	# Esc opens the settings over the field, the town's own panel, and never leaves by itself (25 Nov, the playbot:
+	# one Esc lost half the haul; since 12 Dec fleeing is a death, and FLEE asks twice: see _flee).
 	_tap_key(KEY_ESCAPE)
 	await _frames(3)
-	_check(_shell.in_field and _shell.field_client == client and menu.open, "Esc in the field opens its menu and does not leave")
+	var field_set: SettingsPanel = client._settings
+	_check(_shell.in_field and _shell.field_client == client and field_set != null, "Esc in the field opens the settings and does not leave")
+	if field_set == null:
+		_finish()
+		return
+	_check(field_set.where() == "field" and field_set.tab == SettingsPanel.TAB_SOUND, "the field's settings open on the tab the town's was left on")
+	_check(field_set.hit_ids() == town_ids, "the field's settings hold the town's rows and buttons, one for one")
+	_check(field_set.applies("flee") and not field_set.press("heroes") and not field_set.press("logout"), "in the field FLEE is alive; LEAVE TOWN and LOG OUT are grey")
+	_check(field_set.get_global_transform_with_canvas().get_scale().is_equal_approx(Vector2(0.5, 0.5)), "the panel is drawn at half size: the town's 960 x 540 in the field's 480 x 270")
 	var music0: float = ShellSettings.music
-	_tap_key(KEY_DOWN)
-	await _frames(1)
-	_tap_key(KEY_DOWN)
-	await _frames(1)
-	_tap_key(KEY_LEFT)
-	await _frames(2)
-	_check(menu.row == 2 and is_equal_approx(ShellSettings.music, clampf(snappedf(music0 - 0.1, 0.05), 0.0, 1.0)), "the menu's MUSIC bar turns the music down")
-	await _shot("21b_field_menu")
+	_check(field_set.press("step:music:-1") and is_equal_approx(ShellSettings.music, clampf(snappedf(music0 - 0.1, 0.05), 0.0, 1.0)), "the field's MUSIC bar turns the music down")
+	# The mouse reaches a button of the half-size panel where it is drawn.
+	var sp_at: Vector2 = root.get_final_transform() * (field_set.get_global_transform_with_canvas() * (field_set._hit_by_id("tab:0")["rect"] as Rect2).get_center())
+	var mm := InputEventMouseMotion.new()
+	mm.position = sp_at
+	mm.global_position = sp_at
+	Input.parse_input_event(mm)
+	await _frames(3)
+	_check(field_set.hover_id == "tab:0", "the mouse reaches the field's settings (%s)" % field_set.hover_id)
+	await _shot("21b_field_settings")
 	ShellSettings.music = music0
+	field_set.press("tab:%d" % SettingsPanel.TAB_GAME)
+	await _frames(2)
+	_check(field_set.press("zoom:4") and int(client.get("_zoom")) == 6, "FIELD ZOOM in the settings moves the field's camera at once")
+	await _shot("21c_field_settings_game")
+	field_set.press("zoom:0")
 	_tap_key(KEY_ESCAPE)
 	await _frames(3)
-	_check(not menu.open and _shell.in_field, "Esc again shuts the menu and she is still in the field")
+	_check(not client.settings_open() and _shell.in_field, "Esc again shuts the settings and she is still in the field")
 	if not _field_alive(client, "during the field shot"):
 		return
 	_check(not _shell.layer.visible, "the shell's screens are hidden in the field")
 	_check(int(client.link.counters().get("hash_checks_failed", 0)) == 0, "no hash check failed in the field")
+	# Zoom: the wheel and - step out past the keys' furthest (4), + and the wheel step in again.
+	_tap_key(KEY_3)
+	await _frames(2)
+	_check(int(client.get("_zoom")) == 4, "3 is the keys' furthest zoom")
+	_tap_key(KEY_MINUS)
+	await _frames(2)
+	_wheel(MOUSE_BUTTON_WHEEL_DOWN)
+	await _frames(2)
+	_check(int(client.get("_zoom")) == 8, "- and the wheel zoom out to 6 and 8 (%d)" % int(client.get("_zoom")))
+	await _frames(20)
+	await _shot("21d_field_zoom_8")
+	_wheel(MOUSE_BUTTON_WHEEL_UP)
+	await _frames(2)
+	_check(int(client.get("_zoom")) == 6, "the wheel zooms in again")
+	# The field map: the wheel and + - zoom it instead while it is open, a drag slides it.
+	_tap_key(KEY_M)
+	await _frames(3)
+	var fmap: FieldMap = client._map
+	_check(fmap.visible and is_equal_approx(fmap.zoom, 1.0), "M opens the field map on the whole field")
+	_tap_key(KEY_EQUAL)
+	await _frames(2)
+	_wheel(MOUSE_BUTTON_WHEEL_UP)
+	await _frames(2)
+	_check(is_equal_approx(fmap.zoom, 4.0) and int(client.get("_zoom")) == 6, "+ and the wheel zoom the open map, not the field")
+	await _frames(10)
+	await _shot("21e_field_map_zoom_4")
+	var mc: Vector2 = fmap.centre
+	fmap.pan_px(Vector2(-12, 0))
+	_check(not fmap.follows and fmap.centre.x < mc.x, "a drag slides the map")
+	_tap_key(KEY_M)
+	await _frames(2)
+	_tap_key(KEY_1)
+	await _frames(2)
+	_check(not fmap.visible and int(client.get("_zoom")) == 1, "M shuts the map; 1 is the closest zoom")
+	# The gate (the double load of 12 Dec 2026): south at the gate does not leave; it asks. First away from it,
+	# as she may have appeared inside its ring, where her yes is not taken.
+	client.script_move = 7
+	_check(await _until(func() -> bool: return not _shell.in_field or bool(client.get("_gate_armed")), 20.0) and _shell.in_field, "a few steps north and she is clear of the gate")
 	client.script_move = 3
-	_check(await _until(func() -> bool: return not _shell.in_field, 60.0), "walking out of the gate ends the outing")
+	_check(await _until(func() -> bool: return not _shell.in_field or bool(client.get("_gate_asking")), 30.0) and _shell.in_field, "walking south to the gate, the gate asks")
+	await _frames(40)
+	_check(_shell.in_field and _shell.field_client == client and bool(client.get("_gate_asking")), "holding south at the gate does not leave")
+	await _shot("21f_gate_asks")
+	await _until(func() -> bool: return client.can_leave(client._now()), 5.0)
+	_tap_key(KEY_F)
+	_check(await _until(func() -> bool: return not _shell.in_field, 60.0), "her yes (the interact key) and south end the outing by the gate")
 	_check(int(_shell.last_outing.get("left", 9)) == 0, "she left by the gate: %s" % str(_shell.last_outing))
+	_check(_shell.field_busy() and await _shell.go_field(0) == "" and not _shell.in_field, "ENTER while the town loads after an outing loads nothing")
 	_check(await _until(func() -> bool: return _shell.base_name == "town" and _shell.panel_of("OutingPanel") != null, 15.0), "she is back in town with her outing shown")
 	await _frames(3)
 	await _shot("22_back_in_town")
 	_check(_shell.layer.visible and _shell.hero_id() != 0, "the shell is back")
 	await _press("close")
 	await _frames(2)
+	if not await _flee():
+		_finish()
+		return
+	await _gems()
 	await _press("leave")
 	_check(await _until(func() -> bool: return _shell.base_name == "hero_list"), "she can go back to the hero list")
 	_finish()
 
+
+
+## Gems, sockets and a PRISMATIC item (rules section 9) and the stat sheet's pages (section 2), on the test server's
+## cheats: she is raised to level 60 and given gems of every kind and a PRISMATIC weapon, which the whole realm is
+## told of in its own colours; the jeweller sets four gems in it; she wears it; and the sheet's totals are the
+## gateway's own, equal to what the tooltips say her gear adds.
+func _gems() -> void:
+	var hero: int = _shell.hero_id()
+	var town: TownScreen = _shell.base as TownScreen
+	_check(town != null and _shell.top() == town, "she stands in town with no screen open")
+	for c in [[GwWire.CHEAT_LEVELS, 60], [GwWire.CHEAT_COIN, 1000000], [GwWire.CHEAT_GEMS, (1 << 8) | 3], [GwWire.CHEAT_GEMS, (3 << 8) | 3], [GwWire.CHEAT_GEMS, (5 << 8) | 3]]:
+		var r: Dictionary = await _shell.act(GwWire.cheat(hero, int(c[0]), int(c[1])))
+		_check(int(r["t"]) == GwWire.R_CHEAT, "the test server serves cheat %d: %s" % [int(c[0]), Shell.error_text(r)])
+	# The debug menu's own button gives the weapon; the realm's line comes back to her too, in the turning colours.
+	await _shell.refresh_all()
+	_shell.open_panel(DebugPanel.new())
+	await _frames(3)
+	await _press("prismw")
+	_check(await _until(func() -> bool: return not _bag_of(_shell, GameNames.PRISMATIC).is_empty()), "the PRISMATIC weapon is in her bag")
+	var prism: Dictionary = _bag_of(_shell, GameNames.PRISMATIC)
+	var said: String = "%s FOUND A PRISMATIC %s IN THE WORLD'S EDGE" % [String(_shell.hero["name"]).to_upper(), GameNames.base_name(int(prism["base"]))]
+	_check(await _until(func() -> bool: return _shell.top().toast_prismatic and _shell.top().toast_text == said, 10.0), "the realm is told who found what, in the prismatic colours: '%s'" % _shell.top().toast_text)
+	await _shot("41_prismatic_found")
+	await _press("close")
+	_check(int(_shell.hero["level"]) == 60 and (prism["lines"] as Array).size() == 6 and int(prism["sockets"]) == 4 and int(prism["gear_slot"]) == 0 and int(prism["level"]) == 60, "a PRISMATIC weapon of level 60 holds all six attributes and four sockets: %s" % str(prism))
+	# The bag: its cell turns through the colours and the tooltip says PRISMATIC. A second find, of a body piece,
+	# comes while the bag is open: the realm's line is said over whatever screen she is in.
+	await _hush()
+	town.open_bag()
+	await _frames(3)
+	var second: Dictionary = await _shell.act(GwWire.cheat(hero, GwWire.CHEAT_PRISMATIC, 3))
+	_check(int(second["t"]) == GwWire.R_CHEAT, "the test server gives a PRISMATIC body piece: %s" % Shell.error_text(second))
+	await _shell.refresh_all()
+	_check(await _until(func() -> bool: return _shell.top().toast_prismatic and _shell.top().toast_text.contains("FOUND A PRISMATIC"), 10.0), "the realm's line is said over the open bag: '%s'" % _shell.top().toast_text)
+	var body_found: Array = _shell.items_at(GameNames.PLACE_BAG).filter(func(it: Dictionary) -> bool: return int(it["rarity"]) == GameNames.PRISMATIC and int(it["gear_slot"]) == 2)
+	_check(body_found.size() == 1 and int(body_found[0]["sockets"]) == 4 and (body_found[0]["lines"] as Array).size() == 6, "a PRISMATIC body piece of level 60 has six attributes and four sockets")
+	_check(await _mouse_reaches("it:%d" % int(prism["id"])), "the mouse rests on the weapon in the bag")
+	await _shot("42_bag_prismatic")
+	await _press("close")
+	await _frames(2)
+	# The smith will not draw a PRISMATIC item's lines again.
+	await town.open_station("smith")
+	await _press("it:%d" % int(prism["id"]))
+	await _press("tab:2")
+	await _frames(3)
+	_check(not _shell.top().has_hit("do"), "the smith offers no reroll of a PRISMATIC item")
+	var no_reroll: Dictionary = await _shell.act(GwWire.hero_item(GwWire.T_REROLL, hero, int(prism["id"])))
+	_check(int(no_reroll["t"]) == GwWire.R_ERR, "and the gateway refuses one")
+	await _press("close")
+	await _frames(2)
+	# The jeweller: four gems of four kinds in its four sockets, each saying what it adds in a weapon.
+	await town.open_station("jeweller")
+	await _frames(3)
+	var jeweller: JewellerPanel = _shell.panel_of("JewellerPanel") as JewellerPanel
+	await _press("it:%d" % int(prism["id"]))
+	var set_in: Array[int] = [GameNames.gem_kind(0, 5), GameNames.gem_kind(2, 5), GameNames.gem_kind(6, 5), GameNames.gem_kind(1, 3)]
+	for i in set_in.size():
+		await _press("gem:%d" % set_in[i])
+		await _press("fill:%d" % i)
+		_check(await _until(func() -> bool: return int(_shell.item_by_id(int(prism["id"]))["socketed"][i]) == set_in[i]), "socket %d takes %s: %s" % [i + 1, GameNames.stack_name(set_in[i]), jeweller.toast_text])
+	_check(await _mouse_reaches("gem:%d" % GameNames.gem_kind(4, 5)), "the mouse rests on a gem she carries")
+	await _shot("43_jeweller_four_sockets")
+	await _press("tab:1")
+	await _frames(3)
+	await _shot("44_jeweller_combine")
+	await _press("close")
+	await _frames(2)
+	# A gem's quality asks for an item level: a PERFECT gem is refused in a piece of level 1, in words.
+	var low: Dictionary = await _shell.act(GwWire.cheat(hero, GwWire.CHEAT_KIT, 0))
+	_check(int(low["t"]) == GwWire.R_CHEAT, "the test kit gives a rare of level 1")
+	await _shell.refresh_all()
+	var rare: Dictionary = _bag_of(_shell, 2)
+	var too_fine: Dictionary = await _shell.act(GwWire.socket(hero, int(rare["id"]), 0, GameNames.gem_kind(3, 5)))
+	_check(int(too_fine["t"]) == GwWire.R_ERR and int(_shell.item_by_id(int(rare["id"]))["socketed"][0]) == 0, "a PERFECT gem does not fit gear of item level 1: " + Shell.error_text(too_fine))
+	# The merchant buys gems by quality.
+	await town.open_station("merchants")
+	var merch: MerchantPanel = _shell.panel_of("MerchantPanel") as MerchantPanel
+	_check(await _until(func() -> bool: return not merch.offers.is_empty()), "the merchant sets out his wares")
+	await _press("tab:1")
+	var coin0: int = _shell.coin()
+	var chipped: int = GameNames.gem_kind(5, 1)
+	_check(await _wheel_to(merch, "stk:%d" % chipped), "the wheel turns his list of what he buys to her chipped amber")
+	await _press("stk:%d" % chipped)
+	await _press("sellstk:1")
+	_check(await _until(func() -> bool: return _shell.coin() == coin0 + MerchantPanel.pays_for_stack(chipped)), "the merchant pays %d coin for a chipped amber: %s" % [MerchantPanel.pays_for_stack(chipped), merch.last_result])
+	await _press("close")
+	await _frames(2)
+	# She wears it: the sheet's totals are the gateway's, and they are what the tooltip's lines add up to.
+	town.open_bag()
+	await _frames(3)
+	var bag: BagPanel = _shell.panel_of("BagPanel") as BagPanel
+	await bag.equip(int(prism["id"]))
+	_check(await _until(func() -> bool: return int(_shell.item_by_id(int(prism["id"])).get("place", 0)) == GameNames.PLACE_WORN), "she wears the PRISMATIC weapon")
+	await _frames(3)
+	_check(await _mouse_reaches("wornit:%d" % int(prism["id"])), "the mouse rests on it where it is worn")
+	await _hush()
+	await _shot("45_bag_worn_prismatic")
+	await _press("close")
+	await _frames(2)
+	# Everything she wears counts: the weapon and the level 1 piece (with its chipped ruby) she put on before.
+	var points: Array[int] = [0, 0, 0, 0, 0, 0]
+	var bonus: Array[int] = []
+	bonus.resize(GameNames.BONUSES)
+	bonus.fill(0)
+	for worn in _shell.items_at(GameNames.PLACE_WORN):
+		for l in worn["lines"]:
+			points[int(l[0])] += int(l[1]) * (100 + 3 * int(worn.get("plus", 0))) / 100
+		for k in worn["socketed"]:
+			if int(k) == 0:
+				continue
+			var adds: Array = GameNames.socket_adds(int(k), int(worn["gear_slot"]))
+			if int(adds[0]) == 0:
+				points[int(adds[1])] += int(adds[2])
+			else:
+				bonus[int(adds[1])] += int(adds[2])
+	var same: bool = _shell.items_at(GameNames.PLACE_WORN).size() == 2
+	for i in 6:
+		same = same and _shell.gear_points(i) == points[i]
+	for b in GameNames.BONUSES:
+		same = same and _shell.gear_bonus(b) == bonus[b]
+	_check(same and points[0] > points[2] and bonus[0] == 6 and bonus[1] == 10, "the sheet's gear totals are the gateway's and equal what the tooltip says (points %s gateway %s; bonus %s gateway %s)" % [str(points), str(_shell.inv["gear"]), str(bonus), str(_shell.inv["bonus"])])
+	town.open_sheet()
+	await _frames(3)
+	var sheet: SheetPanel = _shell.panel_of("SheetPanel") as SheetPanel
+	_check(sheet.attribute_total(_shell.hero, 0) == int(_shell.hero["stats"][0]) + int((GameNames.RACE_BONUS[int(_shell.hero["race"])] as Array)[0]) + points[0], "POWER's total is her points, her race's gift and her gear")
+	await _mouse_reaches("tab:%d" % SheetPanel.T_ATTRIBUTES)
+	await _hush()
+	await _shot("46_sheet_attributes")
+	_check(await _mouse_reaches("wornit:%d" % int(prism["id"])), "the mouse rests on her weapon on the sheet")
+	await _shot("46b_sheet_worn_tip")
+	for page in [[SheetPanel.T_BONUSES, "47_sheet_bonuses"], [SheetPanel.T_SKILLS, "48_sheet_skills"], [SheetPanel.T_GATHERING, "49_sheet_gathering"]]:
+		await _press("tab:%d" % int(page[0]))
+		await _mouse_reaches("tab:%d" % int(page[0]))
+		await _hush()
+		await _shot(String(page[1]))
+	await _press("close")
+	await _frames(2)
+	# The trainer says what a point and a skill do when the mouse rests on them.
+	await town.open_station("trainer")
+	await _frames(3)
+	await _hush()
+	_check(await _mouse_reaches("stat:0"), "the mouse rests on POWER at the trainer")
+	await _shot("50_trainer_stat_tip")
+	_check(await _mouse_reaches("skill:0"), "and on her first skill")
+	await _shot("51_trainer_skill_tip")
+	await _press("close")
+	await _frames(2)
+
+
+## A second outing that ends with FLEE (rules 7): the settings' FLEE says what it costs and asks twice, she dies
+## where she stands, and the town says where her gravestone stands and how long she has. False when the outing ended
+## by itself.
+func _flee() -> bool:
+	# A stone from a fall on the first outing (rare: she only walks to the gate) would be joined on its own clock.
+	var stood: bool = _shell.grave_secs() > 0
+	# The town's screen is built anew each time she comes back from a field: the one from before is freed.
+	var town: TownScreen = _shell.base as TownScreen
+	_check(town != null, "she stands in the town before the second outing")
+	if town == null:
+		return false
+	await town.open_station("gate")
+	await _frames(3)
+	await _press("field:0")
+	_check(await _until(func() -> bool: return _shell.in_field and _shell.field_client != null), "a second ticket hands her to the field")
+	var client: Node = _shell.field_client
+	var joined: bool = await _until(func() -> bool: return not is_instance_valid(client) or int(client.link.counters().get("ticks_applied", 0)) > 40, 20.0)
+	_check(joined and is_instance_valid(client), "she is in the field again")
+	if not _field_alive(client, "before fleeing"):
+		return false
+	# A PRISMATIC find is told in the field too, in the turning colours (the test server's cheat finds her a charm).
+	var found: Dictionary = await _shell.act(GwWire.cheat(_shell.hero_id(), GwWire.CHEAT_PRISMATIC, 6))
+	_check(int(found["t"]) == GwWire.R_CHEAT, "the test server finds her a PRISMATIC charm in the field")
+	_check(await _until(func() -> bool: return client._hud.notice_prismatic and client._hud.notice.contains("FOUND A PRISMATIC"), 10.0), "the field tells of a PRISMATIC find in its own colours: '%s'" % client._hud.notice)
+	await _shot("22a_field_prismatic_found")
+	if not _field_alive(client, "after the prismatic line"):
+		return false
+	_tap_key(KEY_ESCAPE)
+	await _frames(3)
+	var field_set: SettingsPanel = client._settings
+	_check(field_set != null and field_set.applies("flee") and field_set.stones, "Esc opens the settings: FLEE is alive, and a field raises gravestones")
+	if field_set == null:
+		return false
+	# The mouse on FLEE: what it costs stands over the buttons, in the grey line's place.
+	var flee_at: Vector2 = root.get_final_transform() * (field_set.get_global_transform_with_canvas() * (field_set._hit_by_id("flee")["rect"] as Rect2).get_center())
+	var mm := InputEventMouseMotion.new()
+	mm.position = flee_at
+	mm.global_position = flee_at
+	Input.parse_input_event(mm)
+	await _frames(3)
+	_check(field_set.hover_id == "flee" and field_set.cost_lines().size() == 2 and field_set.cost_lines()[0].begins_with("FLEEING IS DYING WHERE YOU STAND"), "the mouse on FLEE: it says what fleeing costs (%s)" % str(field_set.cost_lines()))
+	await _shot("22a_field_settings_flee")
+	_check(field_set.press("flee") and field_set.armed == "flee" and client.settings_open() and _shell.in_field, "the first press on FLEE asks again and does not leave")
+	await _frames(3)
+	await _shot("22a_field_settings_flee_again")
+	# QUIT GAME in a field is fleeing too: its first press only asks (the second would end the test's own game).
+	_check(field_set.press("quit") and field_set.armed == "quit" and client.settings_open() and _shell.in_field and field_set.cost_lines()[0].begins_with("QUITTING HERE IS FLEEING"), "QUIT GAME in a field asks again and says it is fleeing")
+	await _frames(3)
+	await _shot("22a_field_settings_quit_again")
+	_check(field_set.press("flee") and field_set.armed == "flee" and _shell.in_field, "FLEE after it starts its own question over")
+	field_set.press("flee")
+	_check(await _until(func() -> bool: return not _shell.in_field, 60.0), "the second press on FLEE flees")
+	_check(int(_shell.last_outing.get("left", 9)) == 2 and int(_shell.last_outing.get("coin", -1)) == 0, "she fled and banked nothing: %s" % str(_shell.last_outing))
+	_check(await _until(func() -> bool: return _shell.base_name == "town" and _shell.panel_of("OutingPanel") != null, 15.0), "she is back in town with her outing shown")
+	_check(await _until(func() -> bool: return _shell.grave_secs() > 0, 10.0), "the town knows her gravestone stands")
+	var lines: PackedStringArray = _shell.grave_lines()
+	_check(lines.size() == 3 and lines[0] == "YOUR GRAVESTONE STANDS IN %s" % GameNames.FIELDS[0] and (stood or _shell.grave_secs() > 14 * 60), "it stands in the field she fled, for fifteen minutes: %s" % str(lines))
+	await _frames(3)
+	await _shot("22b_fled_back_in_town")
+	await _press("close")
+	await _frames(2)
+	town = _shell.base as TownScreen
+	_check(town != null, "she stands in the town after fleeing")
+	if town == null:
+		return false
+	await town.open_station("gate")
+	await _frames(3)
+	await _shot("22c_gates_gravestone")
+	await _press("close")
+	await _frames(2)
+	return true
 
 
 # ---- the bank's tabs, the market, the post, the trade table and the world board (screens built from Controls)
@@ -1051,12 +1452,38 @@ func _duels(mate: Shell, pname: String, mname: String) -> void:
 	await _press("close")
 
 
+## Turns a panel's list (as the wheel does) until a row shows; false when it never does.
+## Ends the town's own toast under an open panel, so a picture of the panel shows the panel's words alone.
+func _hush() -> void:
+	(_shell.base as UiScreen).toast_until = 0.0
+	await _frames(2)
+
+
+func _wheel_to(panel: PanelBase, id: String) -> bool:
+	for i in 60:
+		await _frames(2)
+		if panel.has_hit(id):
+			return true
+		panel.wheel_body(1)
+	return false
+
+
 ## One key pressed and let go, through the input queue.
 func _tap_key(code: int) -> void:
 	for down in [true, false]:
 		var e: InputEventKey = _key(code)
 		e.pressed = down
 		Input.parse_input_event(e)
+
+
+## One notch of the mouse wheel over the middle of the window.
+func _wheel(button: MouseButton) -> void:
+	var e := InputEventMouseButton.new()
+	e.button_index = button
+	e.pressed = true
+	e.position = Vector2(root.size) / 2.0
+	e.global_position = e.position
+	Input.parse_input_event(e)
 
 
 func _key(code: int) -> InputEventKey:

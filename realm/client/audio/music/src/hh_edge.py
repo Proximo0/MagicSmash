@@ -1,57 +1,60 @@
-"""hh_edge -- THE WORLD'S EDGE, a field. Ash and embers at the end of the map. D minor with the tritone, 144 bpm,
-32 bars (53 s), loops whole.
+"""THE WORLD'S EDGE (field 5): almost nothing, E Phrygian, 48 to the minute.
 
-  bars  1-8   a saw bass hammers D with the tritone, hard kicks, a pulse arpeggio like sparks
-  bars  9-16  brass bends the motif (BOSS_MOTIF), the bass alone under it
-  bars 17-24  the floor drops: half-time toms and timpani, strings scream over Eb and Ab
-  bars 25-32  the true hearth motif breaks through high, the answer left open for the loop
+A bass viol holds E. A bowed psaltery sighs a falling semitone, F to E and C to B, high up. A harp touches the
+open fifth now and then, and a drum a long way off. A violin, far away and behind a wall of air, tries THE HEARTH
+MOTIF: the first time it breaks off after three notes, the second time it gets through, the last time it stops
+on the leaning note and lets it fall. Once the ground itself sinks to F and back.
 """
-from hh_common import *  # noqa: F403
+from hh_common import Score, main
 
-A = ["Dm", "Dm", "Eb", "Dm", "Dm", "Dm", "Bb", "A"]
-B = BOSS_H + ["Dm", "Eb"] + BOSS_H + ["Bb", "A"]
-C = ["Eb", "Ab", "Dm", "Eb", "Eb", "Ab", "Bb", "A"]
-B2 = MOTIF_H + ["Dm", "A"] + ANSWER_OPEN_H + ["Bb", "A"]
+s = Score("hh_edge", bpm=48, meter=4, bars=20, seed=7717, key=4, scale=(0, 1, 3, 5, 7, 8, 10))
+s.hall(rt=(4.2, 3.4, 1.6), predelay=0.04, early=0.2)
+s.dark = 5200.0
 
-song = Song("hh_edge", bpm=144, bars=32, reverb_seconds=1.6, reverb_damp=0.6)
-rows = lay_harmony(song, A + B + C + B2)
-for bar, label in ((0, "hammer"), (8, "bent motif"), (16, "drop"), (24, "breakthrough")):
-    song.section(bar, label)
+viol = s.track("viol", gain=-8.0, pan=0.0, width=0.35, send=0.24, jitter=0.03, highpass=30.0)
+glass = s.track("psaltery_bow", gain=-5.0, pan=-0.32, width=0.5, send=0.34, jitter=0.03, late=0.02, vib=3.0)
+harp = s.track("harp", gain=-10.0, pan=0.25, width=0.6, send=0.28, jitter=0.02, strum=0.07)
+far = s.track("violin", "far_violin", gain=-5.0, pan=0.34, width=0.3, send=0.45, jitter=0.03, late=0.03, lowpass=3200.0,
+              echo=(1.25, 0.4, 1800.0))
+trem = s.track("cellos_trem", gain=-12.0, pan=-0.2, width=0.9, send=0.36, jitter=0.03)
+drum = s.track("bass_drum", gain=-11.0, pan=0.1, width=0.6, send=0.34, jitter=0.02)
 
-bass_t = song.track("bass", bass_saw(), vol=-10, reverb=0.03, duck=0.25, hp=35)
-arp_t = song.track("arp", arp_pulse(), vol=-15, pan=0.35, reverb=0.2, delay=0.2)
-brass_t = song.track("brass", brass(), vol=-9, pan=-0.1, reverb=0.25)
-choir_t = song.track("choir", choir("ah"), vol=-17, reverb=0.4)
-strings_t = song.track("strings", strings(cutoff=3000), vol=-12, reverb=0.35)
-drums = song.drums("drums", vol=-7)
+s.rit(s.bar(20), s.bar(21), 0.88)
 
-march_bass(bass_t, [r for r in rows if not 64 <= r[0] < 96], step=0.5, jump=(3,), tritone=(6,), vel=0.85)
-march_bass(bass_t, [r for r in rows if 64 <= r[0] < 96], step=2.0, jump=(), vel=0.9)
-for beat, beats, sym in rows:
-    tones = chord_tones(sym, 5)
-    for k in range(int(beats * 4)):
-        if k % 3 != 2:
-            arp_t.note(beat + k * 0.25, tones[k % len(tones)], 0.15, 0.45)
-brass_t.seq(8, BOSS_MOTIF, unit=0.5, vel=0.85, transpose=-12)
-brass_t.seq(10, "D4:6 Eb4:2 | D4:8", unit=0.5, vel=0.8)
-brass_t.seq(12, BOSS_MOTIF, unit=0.5, vel=0.85, transpose=-12)
-brass_t.seq(14, "Bb3:6 C4:2 | C#4:8", unit=0.5, vel=0.8)
-pad_chords(choir_t, [r for r in rows if 64 <= r[0] < 96], octave=3, vel=0.5)
-strings_t.seq(16, "G5:8 | Ab5:8 | A5:6 F5:2 | G5:8 | Bb5:8 | C6:8 | D6:4 Bb5:4 | C#6:8", unit=0.5, vel=0.8)
-brass_t.seq(24, MOTIF, unit=0.5, vel=0.95)
-brass_t.seq(26, "D5:3 F5:1 A5:4 | A5:2 G5:2 E5:4", unit=0.5, vel=0.9)
-brass_t.seq(28, ANSWER_OPEN, unit=0.5, vel=0.95)
-brass_t.seq(30, "Bb4:3 D5:1 F5:4 | E5:4 C#5:4", unit=0.5, vel=0.9)
-pad_chords(choir_t, [r for r in rows if r[0] >= 96], octave=4, vel=0.55)
-drums.pat(0, {"kick_hard": "x.....x.x.....x.", "snare": "....X.......X...", "hat": "xxxxxxxxxxxxxxxx"}, bars=16)
-drums.pat(16, {"kick_hard": "x...............", "tom_lo": "........x.......", "timp_lo": "x.......x.......", "ohat": "....x.......x..."}, bars=8)
-drums.pat(24, {"kick_hard": "x.....x.x.x...x.", "snare": "....X.......X...", "hat": "x.xxx.xxx.xxx.xx"}, bars=8)
-for bar in (0, 8, 16, 24):
-    drums.hit(bar * 4, "crash", 0.7)
-drums.hit(23 * 4, "riser", 0.5)
-for bar in (7, 15, 31):
-    drums.fill(bar, "snare snare tom_hi tom_hi tom_mid tom_mid tom_lo tom_lo", at=2.0)
-song.loop(0)
+# The ground: E, an octave doubled; once F (bars 13-14).
+viol.hold_note(s.bar(1), "e2", 48, "p")
+viol.hold_note(s.bar(1), "e1", 48, "pp")
+viol.play("p f2:8_ e2:8_", at=s.bar(13), shape="swell")
+viol.play("pp f1:8_ e1:8_", at=s.bar(13), shape="swell")
+viol.hold_note(s.bar(17), "e2", 16, "p")
+viol.hold_note(s.bar(17), "e1", 16, "pp")
+
+# The sighs.
+glass.play("p r:1 f6:1.5~ e6:1.5", at=s.bar(2))
+glass.play("pp r:2 c6:1~ b5:1", at=s.bar(4))
+glass.play("p f6:2~ e6:2", at=s.bar(8))
+glass.play("pp r:1 c6:1.5~ b5:1.5", at=s.bar(12))
+glass.play("p a5:4_ | c6:2~ a5:2 | c6:2~ b5:2", at=s.bar(13), shape="swell")
+glass.play("p r:1 f6:1.5~ e6:1.5", at=s.bar(18))
+glass.play("pp r:2 c6:1~ b5:1", at=s.bar(20))
+
+# The far violin and the motif.
+far.play("p r:2 b4:1 e5:1 | f5:2~ e5:2", at=s.bar(5))
+far.play("mp b4:1 e5:1 f5:1~ e5:1 | d5:1 c5:1 b4:2~ | b4:2 r:2", at=s.bar(9))
+far.play("p b4:1 e5:1 f5:2~ | f5:1~ e5:3", at=s.bar(17))
+
+# The harp, now and then.
+for bar, what in ((1, "[e2,b2,e3]:4"), (3, "[e2,b2,g3]:4"), (5, "e2:4"), (7, "[e2,b2,e3]:4"), (9, "[e2,b2,g3]:4"),
+                  (10, "[c3,f3,a3]:2 [e2,b2,e3]:2"), (13, "[f2,c3,f3]:4"), (14, "[f2,c3,a3]:4"), (15, "[e2,b2,e3]:4"),
+                  (17, "[e2,b2,g3]:4"), (19, "e2:2 b2:2")):
+    harp.play("p " + what, at=s.bar(bar))
+
+# A shiver, and the drum a long way off.
+trem.play("pp [e3,b3]:8", at=s.bar(7), shape="swell")
+trem.play("p [f3,c4]:8_ [e3,b3]:8", at=s.bar(13), shape="swell")
+trem.play("pp e3:8", at=s.bar(19), shape="swell")
+for bar, beat in ((1, 0.0), (3, 0.0), (7, 0.0), (11, 2.0), (13, 0.0), (15, 0.0), (19, 0.0)):
+    drum.play("B:1", at=s.bar(bar, beat), vel="p" if bar in (13, 15) else "pp")
 
 if __name__ == "__main__":
-    render_main(song)
+    main(s)

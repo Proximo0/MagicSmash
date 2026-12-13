@@ -27,10 +27,9 @@ fn world(name: &str) -> W {
 	let iy = t.mint_bag(hy, 1);
 	let sy = t.mint_bag(hy, 1);
 	t.credit(Owner::bag(hy), StackKind::COIN, 500);
-	t.credit(Owner::bag(hy), StackKind::rune(0, 1), 3);
-	t.credit(Owner::bag(hy), StackKind::page(20), 1);
+	t.credit(Owner::bag(hy), StackKind::gem(0, 1), 3);
 	let m = t.m();
-	t.s.socket(m, hy, sy, 0, StackKind::rune(0, 1)).unwrap();
+	t.s.socket(m, hy, sy, 0, StackKind::gem(0, 1)).unwrap();
 	// x has a listing (parcel 1) of an item for 40 coin
 	let lx = t.mint_bag(hx, 1);
 	let m = t.m();
@@ -50,7 +49,6 @@ fn case_name(c: &Cmd) -> &'static str {
 		| Cmd::HeroDelete { .. }
 		| Cmd::HeroUndelete { .. }
 		| Cmd::HeroSave { .. }
-		| Cmd::LearnPage { .. }
 		| Cmd::Mint { .. }
 		| Cmd::MoveItem { .. }
 		| Cmd::SellItem { .. }
@@ -61,6 +59,7 @@ fn case_name(c: &Cmd) -> &'static str {
 		| Cmd::StackTransfer { .. }
 		| Cmd::Outing { .. }
 		| Cmd::Plunder { .. }
+		| Cmd::Grave { .. }
 		| Cmd::Trade { .. }
 		| Cmd::GrantEntitlement { .. }
 		| Cmd::BuyEntitlement { .. }
@@ -83,7 +82,6 @@ fn cases(w: &W) -> Vec<Cmd> {
 		class_xp: 0,
 		stats: [0; 6],
 		unspent: 0,
-		deck: (0..12).collect(),
 		belt: [0, 0, 0],
 		waystones: [-1; 6],
 		picks: 0,
@@ -99,17 +97,17 @@ fn cases(w: &W) -> Vec<Cmd> {
 		Cmd::HeroDelete { hero: w.hy },
 		Cmd::HeroUndelete { hero: w.hy },
 		Cmd::HeroSave { hero: w.hy, progress: save },
-		Cmd::LearnPage { hero: w.hy, card: 20 },
 		Cmd::Mint { to: Dest::bag(w.hy), spec: spec(1), reason: "drop".into() },
 		Cmd::MoveItem { item: w.iy, to: Dest::bank(w.y, 0) },
 		Cmd::SellItem { hero: w.hy, item: w.iy, price: 10 },
-		Cmd::Socket { hero: w.hy, item: w.iy, socket: 0, kind: StackKind::rune(0, 1) },
+		Cmd::Socket { hero: w.hy, item: w.iy, socket: 0, kind: StackKind::gem(0, 1) },
 		Cmd::Unsocket { hero: w.hy, item: w.sy, socket: 0 },
 		Cmd::StackCredit { to: Owner::bag(w.hy), kind: StackKind::COIN, count: 5, minted: true, reason: "drop".into() },
 		Cmd::StackDebit { from: Owner::bag(w.hy), kind: StackKind::COIN, count: 5, reason: "buy".into() },
 		Cmd::StackTransfer { from: Owner::bag(w.hy), to: Owner::bank(w.y), kind: StackKind::COIN, count: 5 },
 		Cmd::Outing { hero: w.hy, delta: OutingDelta { coin: 10, ..Default::default() } },
 		Cmd::Plunder { from: w.hx, to: w.hy, items: vec![spec(1)], stacks: vec![(StackKind::material(1), 3)], coin: 10 },
+		Cmd::Grave { hero: w.hy, act: GraveAct::Bury { stone: Gravestone::default(), items: vec![], stacks: vec![] } },
 		Cmd::Trade {
 			a: TradeSide { hero: w.hx, items: vec![], stacks: vec![] },
 			b: TradeSide { hero: w.hy, items: vec![w.iy], stacks: vec![(StackKind::COIN, 500)] },
@@ -254,7 +252,6 @@ fn player_save_cannot_raise_progress() {
 		class_xp: 0,
 		stats: [0; 6],
 		unspent: 0,
-		deck: (0..12).collect(),
 		belt: [0, 0, 0],
 		waystones: [-1; 6],
 		picks: 0,
@@ -267,12 +264,12 @@ fn player_save_cannot_raise_progress() {
 	let m = w.t.by(w.y);
 	let r = w.t.s.hero_save(m, w.hy, Progress { class_xp: 50, ..base.clone() });
 	assert!(matches!(r, Err(Error::NotYours(_))), "{r:?}");
-	// the server raises it; then the player respends points, picks a job, sets deck and belt
+	// the server raises it; then the player respends points, picks a job and sets her belt
 	let m = w.t.m();
 	w.t.s.hero_save(m, w.hy, Progress { class_level: 5, class_xp: 900, unspent: 4, ..base.clone() }).unwrap();
 	let m = w.t.by(w.y);
 	w.t.s
-		.hero_save(m, w.hy, Progress { class_level: 5, class_xp: 900, stats: [2, 0, 1, 0, 0, 0], unspent: 1, job: 3, deck: (0..10).collect(), belt: [StackKind::potion(1).0, 0, 0], ..base })
+		.hero_save(m, w.hy, Progress { class_level: 5, class_xp: 900, stats: [2, 0, 1, 0, 0, 0], unspent: 1, job: 3, belt: [StackKind::potion(1).0, 0, 0], ..base })
 		.unwrap();
 	w.t.ok();
 }

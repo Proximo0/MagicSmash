@@ -25,7 +25,9 @@ per input to the real seconds the waits took.
 
 Before (counted from the old screens, not run): about 30 inputs (a name spelled letter by letter twice, the NEW
 card, ENTER TOWN, a walk steered by hand to within 130 px of an unmarked gate, F, ENTER), 7 screens, the gate found
-by hunting. After, measured: `ONBOARD clicks=5 screens=6 secs_to_field=26 secs_to_first_kill=30` (5 inputs: ENTER,
+by hunting. After, measured: `ONBOARD clicks=5 screens=6 secs_to_field=26 secs_to_first_kill=30` (in the village of
+13 Dec `secs_to_field` is 15 to 17 over five runs: the gatehouse is 240 px north of where she arrives, and the walk
+goes round the great hall) (5 inputs: ENTER,
 ENTER, ENTER, one click on the gate arrow, ENTER; 0 decisions; 1 more input in the field to the first kill). Limits
 the test asserts: at most 6 inputs and 6 screens to the field, 0 choices asked, 60 s to the field, 150 s to the first
 kill. `check_client.sh` runs it and prints the numbers in its summary.
@@ -48,50 +50,118 @@ untouched (`Main` decides).
   motes. Text is a serif from the system (`SystemFont`: Georgia, Palatino, DejaVu Serif, Liberation Serif ...) with
   the engine's font as the fall-back.
 - **Pictures** (`UiArt`): every picture is loaded by file name from `realm/client/art/` and has a flat stand-in drawn
-  in code: `ui_title.png`, `ui_card_<class>.png`, `ui_town_<station>.png` (bank smith merchants reader trainer gate),
+  in code: `ui_card_<class>.png`, `ui_town_board.png` and `ui_town_brazier.png` (the street's board, a fire to sit at),
   `ui_item_<slot>.png`, `ui_stack_<coin|embers|potion|rune|page|card|key|material>.png`. Heroes in town and on the
   cards use the field's hero pictures (`FieldArt.hero_entry`) tinted by her look. Stand-ins: a rune on a plate, its
   colour from the name (items: by rarity). Lesson kept in `UiArt.hero_picture`: a texture loaded and dropped inside
-  one frame draws white, so the shell holds the entries.
+  one frame draws white, so the shell holds the entries. The first town's pictures are `ui_village_<id>.png` with a
+  `.json` beside each (size, the pixel of its ground point, its lights): see **The first town** below.
+- **Title** (`TitleScreen`, `res://ui/title/`): the first town at night from across its river, in layers that slide
+  past each other as the view drifts 30 px either way over 52 s and leans 12 px after the mouse: the sky
+  (`sky.gdshader`: stars, a moon, cloud banks, the low sky red), the far hills with 64 of the horde walking their
+  top as black shapes (the monsters' own walk strips, `FieldArt.entry_for`), a wood with eyes that open and shut,
+  the back row of houses behind the wall, the front row with the great hall and its fire in the middle, then the
+  river (the same layers drawn again upside down through `water.gdshader`, the fires' and the moon's paths on it,
+  mist). Smoke, sparks from the hall's louvre, crows. The fires flicker by a cross-fade between two pictures of the
+  village (lit low and lit high), so the walls round the hall brighten and dim with the flames. The name is drawn
+  over it: HORDE cold, HEARTH warm and breathing with the fire. Buttons and keys are unchanged (ENTER, SETTINGS,
+  QUIT, CREDITS AND LICENCES). The layers are composed by `tools/town/title.py` from the village's own pictures
+  rendered smaller (`SCALE=0.7` front row, `SCALE=0.55` back row, see its first lines); without the files the
+  screen falls back to the plain dark backdrop. The shell test asks for the scene, the horde, the drift and the
+  flicker.
 - **The gateway** (`GwWire`, `GwLink`): the TCP protocol of `docs/realm/wire.md` in GDScript (`StreamPeerTCP`, frames
   `u32 len, u8 type, u32 tag, body`), replies paired by tag and awaited (`await link.call_req(...)`), pushes as a
   signal. `Shell.act` runs a request and shows an error in words. A reply that never comes answers `R_LOST` after 30 s.
 - **Town** (`TownScreen`, `TownMap`): the room's snapshots (10 a second: id, x, y, direction) become each hero's
   glide from where she was shown to the new place over 0.1 s (`SNAP_S`), so the picture is always one snapshot
   behind the server, with no prediction. The own hero is followed by a camera that eases (`exp(-12 dt)`). Zoom is
-  1.5 (a screen shows 640 x 360 of the 4,096 px square); a hero is drawn 40 px tall. The direction goes to the
+  2 (a screen shows 480 x 270 of the 4,096 px square); a hero is drawn 40 px tall. The direction goes to the
   gateway only when it changes (`TOWN_INPUT`), held keys through `ShellSettings`. Chat: Enter opens the line, Enter
   sends (200 characters, the gateway's burst of five and one a second answers "SLOW DOWN"), the last seven lines show
-  for 25 s and a bubble over the speaker for 6 s. A minimap shows the plaza, the stations and the room.
-- **The plan of the town is the client's** (the server has no stations): a plaza of 1,000 px radius round the
-  middle (heroes arrive within 200 px of it), the trainer north (2048, 1420), the bank and the smith at the upper
-  left and right (1460 and 2636, 1760), the merchants and the card reader below them (y 2336), the field gates on the
-  south rim (2048, 2780). Worn paths run from the hearth's rune ring to every station (`TownPaths`, drawn on the cobbles). A hero within 130 px (`USE_PX`) of a station is offered it (F, the Interact key, or the
-  prompt); a click works within 240 px (`CLICK_PX`), else "WALK CLOSER". Stations are flat rectangles in the town's
-  colours until `ui_town_<station>.png` arrives.
+  for 25 s and a bubble over the speaker for 6 s. A minimap shows the village, its river, the stations and the room.
+- **The first town** (place 0, the code's `PLAZA`; shown as THE VILLAGE) is a tight medieval village at night, and
+  its plan is the client's (the server has no stations and no walls). One plan, `tools/town/plan.py`, in world px:
+  a palisade and a gatehouse (THE FIELD GATES) in the north wall with the doors to the tavern, the houses, the
+  market square and the guild hall as arches beside it; a row of the post, the bank, the great hall (open at the
+  front, the hearth burning inside it; arrivals stand on the cobbled green before it: the first into a room at
+  (2048, 2068), the rest spread over 140 x 68 px round it, no two of a full room on one spot), the market
+  and the jeweller (the card reader's house until 13 Dec 2026); the world board and a well on the green; the trade table, the merchants' wagon, the smith,
+  the trainer and the yard's gate along a cobbled quay; a river with a bridge, a jetty, reeds, ducks and fish; on
+  the far bank a meadow with a campfire to sit at, a sheepfold, a stable and the old tower of THE CLASS TRIAL.
+  Dirt lanes with ruts and puddles, 40 to 52 px wide, run between them; the whole village is about two screens
+  across (a hero is 40 px tall).
+  `tools/town/bake.py` turns the plan and the pictures (`tools/char3d/village_models.py`, 57 of them, built face-on
+  by `build_town.py` with `VILLAGE=1`) into `realm/client/town/`: `village_ground.png` (the painted ground, 2 texels a
+  world px), `village_mask.png` (where the river runs), `village_light.png` (the light on everything: R the fires'
+  share, G the lamps', B the windows', A the moon's), the flames' and smoke's strips, and `village.json` (where each
+  picture stands, the stations with their `reach`, the lights, a walk grid of 8 px cells, the townsfolk's lanes).
+  The bake fails when a station cannot be reached from the arrival or a lane crosses a wall.
+  `Village` reads it; `VillageView` draws it on four sheets under the town screen: the ground (its shader runs the
+  river), the scene (pictures, heroes and creatures sorted by their feet), the night (`village_night.gdshader`
+  multiplies the picture by the light map, the fires' share flickering), and added light (halos, embers that climb
+  from the hall's roof, fireflies, moths). `VillageLife` keeps each client's own sheep, hens, ducks, fish, a cat by
+  the fire and small birds that fly when a hero comes near. Names over heads stand on dark plates, darker where
+  firelight is strong behind them (`VillageView.light_at` reads the light map), and keep clear of the HUD's boxes.
+  **Walls**: `Village.steer` turns a heading that would walk her into a house or the river into one that slides
+  along it (she is never trapped: outside the grid or inside a wall every step is allowed), `Village.route` finds
+  the way round (`AStarGrid2D`). A click on a station, on the gate arrow or on open ground walks her there. A
+  station is offered within its own `reach` (36 to 50 px from its door: F, the Interact key, or the prompt). The
+  gateway knows two things of the plan, and a gateway test holds them to `village.json`: where arrivals stand
+  (`town.rs` `PLAZA_ARRIVE`) and the two fires to sit at (`homes/place.rs` `PLAZA_FIRES`: the hall's hearth and
+  the campfire across the bridge). Rebuild: `python3 -I tools/town/bake.py realm/client/art realm/client/town
+  [preview.png]` (numpy and Pillow; about 25 s), after the pictures: `VILLAGE=1 python3 -I
+  tools/char3d/build_town.py -- <scratch> realm/client/art [id ...]` (bpy as a python module).
+  The other places (tavern, market square, yard, guild hall, streets, houses) are still flat floors with
+  stand-in doors (`TownScreen._ground`, `_world`); there a hero within 130 px (`TownMap.USE_PX`) of a station is
+  offered it and a click works within 240 px (`CLICK_PX`), else "WALK CLOSER".
 - **Hand-off to the field** (`Shell.go_field`, `_open_field`): FIELD_TICKET, then `RealmClient` is added as a child
   with `embedded = true`, the ticket and the host (the gateway's address when the ticket names none; the port is the
   ticket's) and `RealmLink.connect_with_ticket`. Embedded, the field client does not size the window and Esc opens
-  the field menu (`FieldMenu`: RESUME, the four sound bars, FLEE); FLEE emits `fled` and the shell closes the link (the
-  host flushes: coin halved), walking out of the gate banks it all. The way back is the
-  gateway's `P_OUTING` push whose `left` is not 255 (255 is the host's XP flush every 10 s; ignoring it was a bug the
+  the same `SettingsPanel` as the town's (hosted by the field client on a layer at half size; its FLEE is alive
+  there and LEAVE TOWN and LOG OUT are grey); FLEE says what it costs, asks twice, emits `fled` and the shell closes
+  the link (the host flushes a flee: she died where she stood, nothing is banked, a gravestone there holds all she
+  carried; rules 7; QUIT GAME in a field is the same death and asks twice too), walking out of the gate banks it all
+  (the gate asks first: `docs/realm/client.md`, Controls). One way in at a time: `Shell.field_busy()` is true while a
+  ticket is asked for, a field is open or the town loads after one, and `go_field` / `go_trial` do nothing then. The
+  way back is the
+  gateway's `P_OUTING` push whose `left` is not 255 (255 is a flush while she is still out; ignoring it was a bug the
   test caught under a slow renderer): the shell closes the field, reads the hero again, enters the town again and shows
   `OutingPanel` (coin, XP, levels, potions, how she left). A lost gateway connection returns to the title.
-- **Townsfolk** (`TownFolk`): five figures walk the plaza from station to station (a pilgrim, the lamplighter, a
-  mourner, a sellsword, an old scribe), stopping at each, drawn from the clock by each client alone. Hero pictures
-  dimmed, a grey name and no level, so none is taken for a player; no route crosses the hearth (shell_test).
+- **Her gravestone in town** (`Shell.refresh_grave`, `WorldWire.grave`, the `K_GRAVE` reply and pushes). Entering
+  the town asks the gateway for her stone. While one stands: the outing panel adds three lines (YOUR GRAVESTONE
+  STANDS IN the field, what it holds, HOLD F AT IT WITHIN m:ss, OR IT IS GONE), the gate panel shows "YOUR
+  GRAVESTONE  m:ss" on that field's row, and a stone whose time runs out while she is in town says so and reads
+  her inventory again (its things were hers until then, listed in place 9). The panel's line for a flee is "FLED THE
+  FIELD: YOU DIED WHERE YOU STOOD".
+- **Townsfolk** (`TownFolk`): six figures keep to the village's lanes (a sellsword, an old scribe, a fisher, a
+  pilgrim, the lamplighter, the shepherd), each on a round of its own from stop to stop (the plan's `FOLK`, `NODES`
+  and `LINKS`), stopping at each, drawn from the clock by each client alone. Hero pictures dimmed, a grey name and
+  no level, so none is taken for a player; every leg of every round runs over open ground, and they cross the green
+  but none stops within 40 px (`FOLK_CLEAR`) of the middle of the arrival place, before the hall's fire (the bake
+  and the shell test check both).
 - **Emotes** (`TownEmotes`): /wave /bow /cheer /dance /laugh /kneel /salute /weep typed in the town's say box. The
   line goes to the room unchanged, so every client reads it as an emote with no new message: the log shows
   "* MIRA DANCES", the hero moves for a few seconds (`TownEmotes.pose`) and her name has the emote over it.
-- **Settings** (`ShellSettings`, `user://settings.cfg`): 17 rebindable keys (move x4, skill 1, skill 2, ultimate,
-  interact, potions 4 5 6, card picks Z X C V, sheet H, bag I; the arrows always walk), volume (0 to 1 in steps of
+- **Settings** (`ShellSettings`, `user://settings.cfg`): the rebindable keys (move x4, skill 1, skill 2, ultimate,
+  interact, potions 4 5 6, sheet H, bag I and the rest; the card picks Z X C V left with the per-field deck; the arrows always walk), volume (0 to 1 in steps of
   0.05, the master bus), window size (960x540 to 1920x1080) or fullscreen. A key given to a second action swaps, so two
-  never share. `realm_client.gd` reads its keys from here (the potions and picks too) and the town does.
+  never share. `realm_client.gd` reads its keys from here (the potions too) and the town does.
+  One panel everywhere (`SettingsPanel`: the title, the hero list, the town and the field): tabs GAME (damage
+  numbers, weather, screen shake, the field's zoom), SOUND (four volumes), KEYS and DISPLAY (window, fullscreen,
+  v-sync), and under every tab RESUME, LEAVE TOWN, LOG OUT, FLEE and QUIT GAME; a button that means nothing where
+  she stands is grey (`applies`) and a line says why (`grey_line`). It opens on the tab last looked at. FLEE, and
+  QUIT GAME in a field (a closed game is a flee, the same death: rules 7), say what they cost in red over the
+  buttons while the pointer or the keys are on them and ask twice (`asks_twice`, `cost_of`; the button says PRESS
+  AGAIN, and moving off it or pressing anything else takes the question back).
+- **Portraits** (`UiArt.draw_hero`, `hero_rect`, `hero_span`): every hero is drawn at one scale (the box over the
+  longest side of any hero's figure), centred across her box, her feet on its bottom edge; her mark (scar, sigil,
+  crown) sits on her head (`figure_head`).
 - **F12 and F11** (`Shell._input`, in town and in the field): F12 saves the screen to `user://screenshots/hh_<date>_<time>.png`
   and says where (the field shows the file's name only); F11 toggles fullscreen and saves it.
 - **Credits and licences** (`CreditsPanel`, the title's bottom-right button): who made the game, Godot's licence and
   its third-party parts read from the running engine (`Engine.get_license_text`, `get_copyright_info`,
-  `get_license_info`), the Rust crates in the native module (`RUST_PARTS`; update it when `realm/godot`'s
+  `get_license_info`), the two sample libraries the music is played from (`MUSIC_PARTS`; every track's sources are
+  in `audio/music/LICENCES.md`), the Rust crates in the native module (`RUST_PARTS`; update it when `realm/godot`'s
   dependencies change: `cargo tree -e normal`), and each font's licence file from `ui/fonts/*.txt` in full.
 
 ## The stations (what each calls)
@@ -103,14 +173,14 @@ untouched (`Main` decides).
 | Post | INBOX (take, pay cash on delivery, refuse), WRITE (text, 1 to 8 things, coin, a price), SENT (recall), SHELF (what came back) | `ECON` letters, `MAIL_TAKE` |
 | Trade table | invite by name, accept, lay items and coin, confirm the seen version, cancel; the invitation opens the table by itself | `ECON` trade, pushes `P_ECON` |
 | World board | six fields' tide and boss countdowns, the world boss's ride, heroes in copies, queue, vaults (read every 5 s) | `WORLD` board (`ui/world_wire.gd`) |
-| Smith | SALVAGE, UPGRADE, REROLL, SOCKET (set in, take out), FUSE; the price before the click | `SALVAGE`, `UPGRADE`, `REROLL`, `SOCKET`, `UNSOCKET`, `FUSE` |
+| Smith | SALVAGE, UPGRADE, REROLL; the price before the click | `SALVAGE`, `UPGRADE`, `REROLL` |
 | Merchants | BUY potions, embers and gear (daily stock), SELL items and embers or materials by the piece, BUY BACK, the BELT | `ECON` merchant list, buy, sell, buyback; `SET_BELT` |
-| Card reader | the 30 cards (owned or not, why), the deck of up to 20 as a row of cards, learn a page | `CARDS` (new), `SET_DECK`, `LEARN_PAGE` |
+| Jeweller (`JewellerPanel`; the card reader until the per-field deck left, 13 Dec 2026) | SOCKETS (set a rune or a monster card in, take it out), FUSE (three of a grade into the next); the price before the click | `SOCKET`, `UNSOCKET`, `FUSE` |
 | Trainer | skills with ranks, stat points (+1, +5), the job at level 40 (after THE CLASS TRIAL, its price shown) | `SPEND_POINT`, `CHOOSE_JOB`, `WORLD` Trial |
 | The class trial | what it asks (level 10, alone, no key), passed or not, the job's price; ENTER; back from it, how it went | `WORLD` Trial, VaultOpen (vault 5) |
 | The duel ring (yard) | a challenge waiting (ACCEPT, REFUSE), challenge by name or from the heroes near her, the last result | `SOCIAL` Duel 0x5F, pushes 12 to 15 |
 | Gates | six fields with levels and bosses | `FIELD_TICKET` |
-| Sheet (H) | portrait, stats (spent, race, gear, total), skills, deck, belt | none (reads) |
+| Sheet (H) | portrait, stats (spent, race, gear, total), skills, belt, gathering | none (reads) |
 | Bag (I) | bag, stacks, six worn slots; wear (the worn one goes to the bag first) and take off | `EQUIP`, `UNEQUIP` |
 
 The smith's prices are the loot crate's (`GameNames` mirrors `realm/loot` tables and `smith.rs`; the test checks
@@ -124,9 +194,8 @@ label.
 
 - `ItemInfo` carries `plus` and `socketed` (a stack kind per socket, 0 empty): the smith screen needs them. Appended to
   the item's encoding (after its lines).
-- `Req::Cards{hero}` (0x30) -> `Resp::Cards` (0x8A): the deck cards she may use (the novice twelve, a card each even
-  level to 24 as the store's `card_owned` says, and the pages she learned). Uses a new store read,
-  `Store::owned_cards(account)` (realm/store: `read.rs`, `sqlite.rs`, the trait).
+- `Req::Cards{hero}` (0x30) -> `Resp::Cards` (0x8A) listed the deck cards she might use. Retired with the per-field
+  deck (13 Dec 2026), with `SET_DECK` (0x12) and `LEARN_PAGE` (0x14): the tags are never used again.
 - `Req::Buy{hero,kind,n}` (0x31), `Req::Sell{hero,item}` (0x32), both answered `Resp::Smith { amount }`. Buy: a potion
   (stack kind 100 to 105) at 20, 60, 60, 120, 120, 400 coin, 1 to 99 at a time: coin debited then the potion credited,
   the coin given back if the credit fails. Sell: an item in her bag pays `2 x (1 + level/4) x (1, 2, 5, 12, 40)[rarity]`
@@ -145,13 +214,12 @@ label.
 checks (wire frames, names, prices against `economy.md`, the ouija board, key swapping) then the whole walk: title,
 settings and a rebound key, the login on the board, the empty list, the builder (a name is required), the made hero
 (elf knight MIRA, her look kept), the town (snapshots arrive, walking east moves her, her chat line comes back), the
-bank (10 coin in, an item in and out), the smith (salvage gives the table's embers, an upgrade makes +1, a rune set in
-a socket, three runes fused to grade II, a reroll), the merchants (5 draughts for 100, a sale, the belt), the card
-reader (a card out and one out and in, the deck saved), the trainer, the sheet, the bag (an item worn), the settings,
+bank (10 coin in, an item in and out), the smith (salvage gives the table's embers, an upgrade makes +1, a reroll), the merchants (5 draughts for 100, a
+sale, the belt), the jeweller (a rune set in a socket, three runes fused to grade II), the trainer, the sheet, the bag (an item worn), the settings,
 a field gate (the ticket, the field client joins and runs 40 ticks with no hash failure), walking out of the gate (the
 outing's `left` is 0) and back in town with the outing panel. Screenshots (1440 x 810, software rendering):
 `/home/claude/c2_shots/` (01 title, 02 settings, 03 login, 04 empty list, 05 builder, 06 list, 07 town (and 07_town_*
-plaza, bank, trainer, smith, gates), 08 bank, 09 to 11 smith, 12 to 14 merchants, 15 reader, 16 trainer, 17 sheet, 18
+plaza, bank, trainer, smith, gates, river, meadow), 08 bank, 09 and 10 smith, 11 and 15 jeweller, 12 to 14 merchants, 16 trainer, 17 sheet, 18
 bag, 19 settings in town, 20 gates, 21 the field, 22 back in town; `zoom*.png` are the field client's).
 
 ## Open questions
@@ -160,10 +228,11 @@ bag, 19 settings in town, 20 gates, 21 the field, 22 back in town; `zoom*.png` a
    chooses a class at level 10 after a trial). The builder offers the five; no call changes a class later and the
    trial vault is not built. The field shows her as a NOVICE (the sheet's class below some level, W1's), the shell as
    the class she was made.
-2. **A deck card is held once** (the store refuses duplicates); the "5 copies" of the rules come from picks in the field.
-   The reader shows each card once.
-3. **Offsets of the town.** No collision or zones: a hero can stand on a station; the town is flat. H1's houses and the
-   plaza belong to the town room.
+2. (Closed: the per-field deck is gone, 13 Dec 2026.)
+3. **Walls of the town.** The gateway's rooms are flat: no collision or zones. The village's walls are each client's
+   own (`Village.steer`), so a changed client could walk through a house and others would see her do it (nothing is
+   gained by it: stations answer by distance to their doors). Walls on the gateway need the walk grid there too.
+   H1's houses and the plaza belong to the town room.
 4. **Stand-ins everywhere** (the art list above). The portraits are the field's tiny sprites scaled; a real card face
    per class (`ui_card_<class>.png`) is the first picture to ask for.
 5. **Not built here**: Steam login (the gateway answers DISABLED), hero rename. Built by job trial-sinks: the class

@@ -149,8 +149,8 @@ pub const MONSTER_BLOCK: u8 = WALL | QUIET;
 pub const QUIET_GATE_R: i32 = 10;
 pub const QUIET_MID_R: i32 = 8;
 pub const QUIET_WARD_R: i32 = 4;
-/// The neutral ring round every quiet zone, in cells past its radius: no hero strikes and no card healing within it
-/// (or inside the zone), so the zone's edge cannot be worked from safety.
+/// The neutral ring round every quiet zone, in cells past its radius: no hero strikes and no HEALTH REGEN (her own 1%
+/// a second, gear and skills) within it or inside the zone, so the zone's edge cannot be worked from safety.
 pub const NEUTRAL_RING: i32 = 3;
 /// Open ground cleared round a quiet zone beyond its radius (cells), so monsters can walk round it.
 pub const QUIET_RING: i32 = 6;
@@ -166,8 +166,6 @@ pub const QUIET_SPREAD_DEG: i32 = 70;
 /// gate's), so the way from zone to zone winds inward instead of crossing the field.
 pub const QUIET_STEP_DEG: i32 = 30;
 pub const QUIET_APART: i32 = 30;
-/// Most quiet zones with a shrine (the entrance and up to five intermissions): one bit each in `Hero::shrines`.
-pub const SHRINES_MAX: usize = 6;
 /// A hero within this of a shrine's centre touches it (px).
 pub const SHRINE_PX: i32 = 28;
 /// A monster found inside a quiet zone is pushed out at least this fast (px a tick).
@@ -305,8 +303,12 @@ pub const GATHER_SPEED_PCT: u32 = 1;
 
 /// Ticks of work a node of `kind` asks of a hero at gathering skill `level` (at least 1).
 pub const fn node_work(kind: u8, level: u8) -> u32 {
+    node_work_at(kind, level, 0)
+}
+/// The same for a hero whose gems add `speed_pct` of GATHER SPEED: her skill's percent and the gems' add up.
+pub const fn node_work_at(kind: u8, level: u8, speed_pct: u32) -> u32 {
     let l = if level == 0 { 0 } else { level as u32 - 1 };
-    let t = NODE_WORK[kind as usize % 3] * 100 / (100 + GATHER_SPEED_PCT * l);
+    let t = NODE_WORK[kind as usize % 3] * 100 / (100 + GATHER_SPEED_PCT * l + speed_pct);
     if t == 0 { 1 } else { t }
 }
 /// `Node::state`.

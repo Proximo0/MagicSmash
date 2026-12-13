@@ -16,6 +16,9 @@ func _initialize() -> void:
 	_sfx()
 	_music()
 	_fx()
+	_casts()
+	_arms()
+	_splats()
 	_hud()
 	_input()
 	var ok: bool = _problems.is_empty()
@@ -27,6 +30,14 @@ func _check(cond: bool, what: String) -> void:
 	_checks += 1
 	if not cond:
 		_problems.append(what)
+
+
+## Stands in for the field client behind the settings panel: counts the times FLEE went through.
+class FleeProbe extends Node:
+	var fled: int = 0
+
+	func flee() -> void:
+		fled += 1
 
 
 func _props() -> void:
@@ -60,17 +71,17 @@ func _props() -> void:
 
 
 func _art() -> void:
-	_check(RealmLink.kind_count() == 42, "the core has 42 kinds, got %d" % RealmLink.kind_count())
+	_check(RealmLink.kind_count() == 45, "the core has 45 kinds (42 and the three of the night), got %d" % RealmLink.kind_count())
 	_check(FieldArt.kind_key("plague rat") == "enemy_plague_rat", "kind key of a two-word name")
 	_check(FieldArt.boss_key("THE GOAT PROPHET") == "boss_goat_prophet" and FieldArt.boss_key("MOTHER OF LEECHES") == "boss_mother_of_leeches", "a boss's art key is its slug")
 	var kinds: Array[Dictionary] = FieldArt.monster_entries()
 	var bosses: Array[Dictionary] = FieldArt.boss_entries(kinds)
 	_check(bosses.size() == FieldArt.BOSS_ART and int(bosses[0]["anim"]) == 8 and bosses[0]["art"] == "walk", "each of the first bosses has art: its own or its carrier's")
-	_check(kinds.size() == 42, "42 monster entries, got %d" % kinds.size())
+	_check(kinds.size() == 45, "45 monster entries, got %d" % kinds.size())
 	var sum: Dictionary = FieldArt.art_summary(kinds)
 	# The Tower's eight are drawn; every other kind has a stand-in until its picture arrives.
 	_check(int(sum["still"]) + int(sum["walk"]) >= 8, "the Tower's eight pictures are found by name: %s" % sum)
-	_check(int(sum["stand-in"]) + int(sum["still"]) + int(sum["walk"]) == 42, "every kind has a picture")
+	_check(int(sum["stand-in"]) + int(sum["still"]) + int(sum["walk"]) == 45, "every kind has a picture")
 	for e in kinds:
 		var t: Texture2D = e["tex"]
 		_check(t != null and t.get_width() > 4 and t.get_height() > 4, "a picture or a stand-in with a size")
@@ -98,10 +109,51 @@ func _art() -> void:
 	for m in ["bloated pilgrim", "penitent", "gravedigger", "hanged man", "wood witch", "bark wight", "lumberer", "drowned", "goat cultist"]:
 		var me: Dictionary = FieldArt.entry_for(FieldArt.kind_key(m))
 		_check(me.get("art", "") == "walk" and int(me.get("anim", 0)) == 8, "%s is an 8-frame walk strip" % m)
+	# The night kinds (13 Dec 2026): each a full set of strips; the ghost floats and is seen through, alone of all kinds.
+	var veiled: Array[int] = []
+	for k in kinds.size():
+		if float(kinds[k].get("veil", 1.0)) < 1.0:
+			veiled.append(k)
+	var ghost_at: int = -1
+	for k in RealmLink.kind_count():
+		var kind_name: String = String(RealmLink.kind_info(k).get("name", ""))
+		if kind_name == "ghost":
+			ghost_at = k
+		if ["werewolf", "ghost", "vampire"].has(kind_name):
+			var ne: Dictionary = kinds[k]
+			_check(ne.get("art", "") == "walk" and int(ne.get("anim", 0)) == 8 and is_equal_approx(float(ne.get("scale", 0.0)), 0.4667), "the %s is an 8-frame walk strip at the heroes' scale" % kind_name)
+			_check(int(ne.get("atk_n", 0)) == 8 and int(ne.get("hit_n", 0)) == 4 and int(ne.get("die_n", 0)) == 8, "with its attack, hit and death strips")
+			_check((float(ne.get("hover", 0.0)) > 0.0) == (kind_name == "ghost"), "only the ghost floats")
+	_check(ghost_at >= 42 and veiled == [ghost_at], "the ghost is seen through and no other kind is: %s" % str(veiled))
+	var veils: PackedVector4Array = RealmBatch.veils_of(kinds)
+	_check(veils.size() == RealmBatch.VEILS and int(veils[0].x) == ghost_at and veils[0].y > 0.3 and veils[0].y < 0.9 and veils[1].y == 0.0, "the shader is told which entry and how solid: %s" % str(veils))
+	var many: Array[Dictionary] = []
+	for k in 3:
+		many.append({"veil": 0.5})
+	many.append({})
+	many.append({"veil": 1.0})
+	many.append({"veil": 0.25})
+	var packed: PackedVector4Array = RealmBatch.veils_of(many)
+	_check(packed[2] == Vector4(2, 0.5, 0, 0) and packed[3] == Vector4(5, 0.25, 0, 0), "veiled entries are listed by their place, the solid and the missing skipped")
+	# A figure's floats as the link writes them, and the card that stands the night kinds by the hero (--fake=night).
+	var fig: PackedFloat32Array = RealmBatch.figure(Vector2(300, 200), 7, true, 5, 1, 2)
+	_check(fig.size() == RealmBatch.STRIDE and fig[0] == -1.0 and fig[3] == 300.0 and fig[7] == 200.0 and fig[11] == 1.0, "a figure is sixteen floats: where, which way, solid")
+	_check(int(fig[14]) == 7 + RealmBatch.STATE_STEP and int(fig[15]) == 5 + 2 * RealmBatch.BOB_STEP, "its entry with its state, its bob seed with its age")
+	var card: PackedFloat32Array = FieldArt.night_card(Vector2(8000, 8000))
+	var on_card: Dictionary = {}
+	var deepest_first: bool = true
+	for i in card.size() / RealmBatch.STRIDE:
+		var o: int = i * RealmBatch.STRIDE
+		on_card[int(card[o + 14])] = int(on_card.get(int(card[o + 14]), 0)) + 1
+		deepest_first = deepest_first and (i == 0 or card[o + 7] >= card[o - RealmBatch.STRIDE + 7])
+		_check(card[o + 15] > 0.0 and Vector2(card[o + 3], card[o + 7]).distance_to(Vector2(8000, 8000)) < 130.0, "a walking figure near the hero")
+	_check(on_card == {ghost_at - 1: 2, ghost_at: 3, ghost_at + 1: 1} and deepest_first, "the card is a pair of werewolves, three ghosts and a vampire, drawn back to front: %s" % str(on_card))
 	# The batch builds an atlas from these.
 	var holder := Node.new()
 	var batch := RealmBatch.new(holder, kinds, 1)
 	_check(batch.count == 0, "a batch starts empty")
+	var told: PackedVector4Array = batch.material.get_shader_parameter("veils")
+	_check(told.size() == RealmBatch.VEILS and int(told[0].x) == ghost_at, "and tells its shader the veils")
 	holder.free()
 	# The ground: a tile for each of the six fields, shown by FieldGround.
 	var soil := FieldGround.new()
@@ -245,8 +297,8 @@ func _atlas() -> void:
 	var b := RealmBatch.new(holder, entries, 1, false)
 	var anims: PackedVector4Array = b.material.get_shader_parameter("info")
 	var rects: PackedVector4Array = b.material.get_shader_parameter("rects")
-	# Two vec4 arrays of MAX_FRAMES and a few scalars: a uniform block is promised only 16 KB.
-	_check(RealmBatch.MAX_FRAMES * 16 * 2 + 256 <= 16384, "the figures' uniforms fit a 16 KB block")
+	# Two vec4 arrays of MAX_FRAMES, the veils and a few scalars: a uniform block is promised only 16 KB.
+	_check(RealmBatch.MAX_FRAMES * 16 * 2 + RealmBatch.VEILS * 16 + 256 <= 16384, "the figures' uniforms fit a 16 KB block")
 	_check(anims[41].x == 8.0 and rects[41].z == 150.0 and rects[41].w == 93.0, "the last of 42 strips keeps 8 frames of 150 x 93")
 	_check(float(b.material.get_shader_parameter("bob_stills")) == 0.0, "the monsters' batch does not bob stills")
 	holder.free()
@@ -295,13 +347,13 @@ func _sound() -> void:
 	for _i in 100:
 		s.hook("kill")
 	_check(int(s.played.get("kill", 0)) == 1, "a hundred kills in one instant make one bleep")
-	s.hook("grant")
+	s.hook("bless")
 	s.hook("nonsense")
-	_check(int(s.played.get("grant", 0)) == 1 and not s.played.has("nonsense"), "known hooks play, unknown ones do not")
-	var ev := PackedInt32Array([FieldFx.EV_GRANT, 3, 5, 0, 0, 10, 10, 0, FieldFx.EV_DOWN, 4, 0, 0, 0, 10, 10, 0, FieldFx.EV_BANK, 9, 40, 1, 0, 0, 0, 0])
+	_check(int(s.played.get("bless", 0)) == 1 and not s.played.has("nonsense"), "known hooks play, unknown ones do not")
+	var ev := PackedInt32Array([FieldFx.EV_SHRINE, 3, 5, 0, 0, 10, 10, 0, FieldFx.EV_DOWN, 4, 0, 0, 0, 10, 10, 0, FieldFx.EV_BANK, 9, 40, 1, 0, 0, 0, 0])
 	s.from_events(ev, 3)
 	_check(int(s.played.get("ally_down", 0)) == 1 and not s.played.has("down"), "an ally's fall makes the ally's bleep, not her own")
-	_check(int(s.played.get("grant", 0)) == 1, "the draw's bleep is rate limited")
+	_check(int(s.played.get("bless", 0)) == 1, "the shrine's bleep is rate limited")
 	_check(not s.played.has("bank"), "another hero's bank is silent")
 	# Monster attacks from the shot rows: a bolt loosed near her spits, one far off does not, a circle landing splats.
 	s.listener = Vector2(100, 100)
@@ -313,6 +365,20 @@ func _sound() -> void:
 	_check(int(s.played.get("mon_shot", 0)) == 1, "the same tick is read once")
 	s.from_rows(PackedFloat32Array([FieldFx.FX_SHOT, 120, 110, 40, 1, 0, 0, 0]), 3)
 	_check(int(s.played.get("mon_splat", 0)) == 1, "a circle landing near her splats")
+	# The night kinds call as they come into view (RealmLink.night_seen: werewolves, ghosts, vampires drawn alive).
+	_check(RealmLink.kind_info(RealmLink.kind_count() - 3).get("name", "") == "werewolf" and RealmLink.kind_info(RealmLink.kind_count() - 1).get("name", "") == "vampire",
+		"the night kinds are the core's last three, in the order of the hooks")
+	s.from_night(PackedInt32Array([0, 0, 0]))
+	_check(not s.played.has("night_howl") and not s.played.has("night_moan") and not s.played.has("night_hiss"), "none in view, no call")
+	s.from_night(PackedInt32Array([2, 0, 0]))
+	_check(int(s.played.get("night_howl", 0)) == 1 and not s.played.has("night_moan"), "werewolves come into view: a howl")
+	s.from_night(PackedInt32Array([1, 3, 0]))
+	_check(int(s.played.get("night_howl", 0)) == 1 and int(s.played.get("night_moan", 0)) == 1, "still in view they do not call again; the ghosts that came do")
+	s.from_night(PackedInt32Array([0, 3, 1]))
+	s.from_night(PackedInt32Array([2, 3, 1]))
+	_check(int(s.played.get("night_howl", 0)) == 1 and int(s.played.get("night_hiss", 0)) == 1, "a second pack soon after the first is not announced again; the vampire hisses")
+	for h in FieldSound.NIGHT_HOOKS:
+		_check(FieldSound.HOOKS.has(h) and Sfx.GROUPS.has(String(FieldSound.HOOKS[h][0])) and float(FieldSound.HOOKS[h][1]) >= 5.0, "%s is a sound with a long rest" % h)
 	s.free()
 
 
@@ -352,6 +418,8 @@ func _sfx() -> void:
 			missing.append(f)
 	_check(missing.is_empty(), "every listed sound loads, missing: %s" % ", ".join(missing))
 	_check(Sfx.files().size() >= 27, "the sound list has the whole pass")
+	for night_sound in ["wolf_howl_1", "wolf_howl_2", "ghost_moan_1", "ghost_moan_2", "vampire_hiss_1", "vampire_hiss_2"]:
+		_check(Sfx.files().has(night_sound), "%s is listed" % night_sound)
 	var ok: int = 0
 	for i in 1000:
 		var group: String = Sfx.GROUPS.keys()[i % Sfx.GROUPS.size()]
@@ -383,11 +451,11 @@ func _fx() -> void:
 	_check(fx._items.size() == 3, "a swing, a ring and a bolt are transient effects, a zone and a status are state: %d" % fx._items.size())
 	var ev := PackedInt32Array([
 		FieldFx.EV_KILL, -1, 4, 2, 1, 50, 50, 0,
-		FieldFx.EV_GRANT, 3, 7, 0, 0, 60, 60, 0,
-		FieldFx.EV_GRANT, 8, 7, 0, 0, 60, 60, 0,
+		FieldFx.EV_SHRINE, 3, 7, 0, 0, 60, 60, 0,
+		FieldFx.EV_SHRINE, 8, 7, 0, 0, 60, 60, 0,
 		FieldFx.EV_DOWN, 8, 0, 0, 0, 70, 70, 0])
 	fx.events(ev)
-	# A burst, my draw granted (words and a ring), another's (a ring, no words), another's down (words).
+	# A burst, a shrine blessing me (words and a ring), another (a ring, no words), another's down (words).
 	_check(fx._items.size() == 3 + 1 + 2 + 1 + 1, "events add bursts and words: %d" % fx._items.size())
 	for i in 2000:
 		fx._add({"k": 20, "x": 0.0, "y": 0.0, "a": 3, "b": 0.0, "c": "ffffff", "t": 0.0, "life": 1.0})
@@ -395,26 +463,310 @@ func _fx() -> void:
 	fx.free()
 
 
+## Monster attacks (FieldCasts): what a spell's row says, the colour of each caster, the test card, the sound of a
+## stage as it begins, the light list, and the marks a pool and an eruption leave on the floor.
+func _casts() -> void:
+	var pilgrim: int = FieldCasts.kind_named("bloated pilgrim")
+	_check(pilgrim >= 0 and FieldCasts.kind_named("no such kind") == -1, "a kind is found by its name")
+	var from := Vector2(10, 20)
+	var land := Vector2(110, 20)
+	var r: PackedFloat32Array = FieldCasts.row(FieldCasts.GLOB, pilgrim, from, land, 18.0, 24.0)
+	_check(r.size() == FieldFx.STRIDE and int(r[0]) == FieldFx.FX_SPELL, "a spell is one effect row")
+	_check(FieldCasts.stage_of(r, 0) == FieldCasts.GLOB and FieldCasts.kind_of(r, 0) == pilgrim, "its stage and its caster's kind are read back")
+	_check(is_equal_approx(FieldCasts.progress(r, 0, 0.0), 0.25) and FieldCasts.progress(r, 0, 1.0) > 0.25 and FieldCasts.progress(r, 0, 99.0) == 1.0,
+		"progress: 6 of 24 ticks, on between two rows, never past the end")
+	_check(FieldCasts.glob_at(from, land, 0.0).is_equal_approx(from) and FieldCasts.glob_at(from, land, 1.0).is_equal_approx(land), "a glob leaves the mouth and lands on its mark")
+	_check(FieldCasts.glob_at(from, land, 0.5).y < from.y - FieldCasts.GLOB_RISE, "and is highest half way")
+	_check(FieldCasts.spell_px(FieldCasts.ACID) == float(RealmLink.spell_info(1)["px"]) and FieldCasts.spell_px(FieldCasts.SIGIL) > FieldCasts.spell_px(FieldCasts.ACID)
+		and FieldCasts.spell_px(FieldCasts.DART) > 0.0, "the strikes' radii are the core's")
+	var casters: int = 0
+	var tints: Dictionary = {}
+	for k in RealmLink.kind_count():
+		var info: Dictionary = RealmLink.kind_info(k)
+		if int(info.get("cast", 0)) != 0:
+			casters += 1
+			_check(FieldCasts.KIND_TINT.has(String(info["name"])), "%s casts and has its colour" % info["name"])
+			tints[FieldCasts.tint(k, FieldCasts.GLOB)] = true
+	_check(casters >= 12 and tints.size() == casters, "every caster's colour is its own: %d casters, %d colours" % [casters, tints.size()])
+	_check(FieldCasts.tint(-1, FieldCasts.RUNE) == FieldCasts.SPELL_TINT[FieldCasts.SIGIL], "an unknown caster gets its spell's colour")
+	var card: PackedFloat32Array = FieldCasts.card(Vector2(1000, 1000))
+	var stages: Dictionary = {}
+	var sound: bool = card.size() % FieldFx.STRIDE == 0
+	var old_shots: int = 0
+	for o in range(0, card.size(), FieldFx.STRIDE):
+		if int(card[o]) == FieldFx.FX_SPELL:
+			stages[FieldCasts.stage_of(card, o)] = true
+			sound = sound and FieldCasts.kind_of(card, o) >= 0 and FieldCasts.kind_of(card, o) < RealmLink.kind_count() and card[o + 4] > 0.0 and card[o + 4] <= card[o + 5]
+		elif int(card[o]) == FieldFx.FX_SHOT:
+			old_shots += 1
+	_check(sound and stages.size() == 7 and old_shots == 5, "the card shows all seven stages with real kinds, and the spit, lob and burst: %s" % str(stages.keys()))
+	# The sound of a stage as it begins, once, near her; a stage first seen a tick late still sounds.
+	var s := FieldSound.new()
+	s.muted = true
+	s.listener = Vector2(100, 100)
+	s.from_rows(PackedFloat32Array(), 10)
+	var glob: PackedFloat32Array = FieldCasts.row(FieldCasts.GLOB, pilgrim, Vector2(150, 100), Vector2(100, 100), 24.0, 24.0)
+	s.from_rows(glob, 11)
+	_check(int(s.played.get("acid_spit", 0)) == 1, "acid spat near her is heard")
+	glob[4] = 23.0
+	s.from_rows(glob, 12)
+	_check(int(s.played.get("acid_spit", 0)) == 1, "once: the next tick's row is the same glob")
+	s.from_rows(FieldCasts.row(FieldCasts.RUNE, pilgrim, Vector2(120, 100), Vector2(300, 100), 29.0, 30.0), 14)
+	_check(int(s.played.get("rune_hum", 0)) == 1, "a rune laid while a frame was slow (first seen a tick old) still hums")
+	s.from_rows(FieldCasts.row(FieldCasts.BLAST, pilgrim, Vector2(4000, 4000), Vector2.ZERO, 8.0, 8.0), 15)
+	_check(not s.played.has("rune_blast"), "an eruption far off is silent")
+	var each: PackedFloat32Array = FieldCasts.row(FieldCasts.POOL, pilgrim, Vector2(100, 100), Vector2.ZERO, 80.0, 80.0)
+	each.append_array(FieldCasts.row(FieldCasts.AIM, pilgrim, Vector2(110, 100), Vector2(300, 100), 16.0, 16.0))
+	each.append_array(FieldCasts.row(FieldCasts.BOLT, pilgrim, Vector2(120, 100), Vector2(11, 0), 23.0, 23.0))
+	each.append_array(FieldCasts.row(FieldCasts.BLAST, pilgrim, Vector2(130, 100), Vector2.ZERO, 8.0, 8.0))
+	each.append_array(FieldCasts.row(FieldCasts.SPARK, pilgrim, Vector2(130, 100), Vector2.ZERO, 5.0, 5.0))
+	s.from_rows(each, 16)
+	var heard: bool = true
+	for hook in ["acid_land", "bolt_charge", "bolt_fire", "rune_blast"]:
+		heard = heard and int(s.played.get(hook, 0)) == 1
+	_check(heard, "acid landing, an aim, a bolt loosed and an eruption each have their sound: %s" % str(s.played))
+	for hook in FieldSound.SPELL_HOOKS:
+		_check(hook == "" or (FieldSound.HOOKS.has(hook) and Sfx.GROUPS.has(String(FieldSound.HOOKS[hook][0]))), "the hook %s plays a sound that is there" % hook)
+	s.free()
+	# The light: dots listed while FieldFx draws are painted once and gone; never more than the cap.
+	var g := FieldGlow.new()
+	g.add(Vector2(5, 5), 10.0, Color(1, 0.5, 0.2, 0.5))
+	g.add(Vector2(5, 5), 0.0, Color(1, 1, 1, 1))
+	g.add(Vector2(5, 5), 10.0, Color(1, 1, 1, 0))
+	_check(g.dots.size() == FieldGlow.DOT, "a light of no size or no strength is not listed")
+	for i in FieldGlow.MAX_DOTS * 2:
+		g.add(Vector2(i, 0), 4.0, Color(1, 1, 1, 0.5))
+	_check(g.dots.size() == FieldGlow.MAX_DOTS * FieldGlow.DOT, "lights are capped at %d a frame" % FieldGlow.MAX_DOTS)
+	var dot: Image = FieldGlow.dot_texture().get_image()
+	_check(dot.get_pixel(FieldGlow.TEX / 2, FieldGlow.TEX / 2).a > 0.85 and dot.get_pixel(0, 0).a == 0.0 and dot.get_pixel(FieldGlow.TEX / 2, 1).a < 0.02, "the light's dot is bright in the middle and nothing at its rim")
+	g.free()
+	var under := FieldFx.new()
+	under.under_figures = true
+	under.glow(Vector2.ZERO, 5.0, Color.WHITE)
+	_check(under._glow == null, "the effects under the figures have no light of their own")
+	under.free()
+	# What spells leave on the floor: acid where a pool begins, ash where a rune erupts, each once.
+	var sp := FieldSplats.new()
+	sp.follow(Vector2(8192, 8192))
+	var marks: PackedFloat32Array = FieldCasts.row(FieldCasts.POOL, pilgrim, Vector2(8300, 8300), Vector2.ZERO, 80.0, 80.0)
+	marks.append_array(FieldCasts.row(FieldCasts.POOL, pilgrim, Vector2(8400, 8300), Vector2.ZERO, 30.0, 80.0))
+	marks.append_array(FieldCasts.row(FieldCasts.RUNE, pilgrim, Vector2(8500, 8300), Vector2.ZERO, 30.0, 30.0))
+	sp.spells(PackedFloat32Array(), 20)
+	sp.spells(marks, 21)
+	_check(sp.stamped == 1 + 4, "a pool that has just landed marks the floor; an old one and a rune still charging do not: %d" % sp.stamped)
+	sp.spells(marks, 21)
+	marks[4] = 79.0
+	sp.spells(marks, 22)
+	_check(sp.stamped == 1 + 4, "each spell once")
+	sp.spells(FieldCasts.row(FieldCasts.BLAST, pilgrim, Vector2(8500, 8300), Vector2.ZERO, 8.0, 8.0), 23)
+	_check(sp.stamped == 1 + 4 + 1 + 6, "an eruption scorches it: %d" % sp.stamped)
+	sp.enabled = false
+	sp.spells(FieldCasts.row(FieldCasts.BLAST, pilgrim, Vector2(8600, 8300), Vector2.ZERO, 8.0, 8.0), 24)
+	_check(sp.stamped == 1 + 4 + 1 + 6, "switched off, none")
+	sp.free()
+
+
+## The heroes' own attacks (FieldArms): the skills with a look of their own are the core's by name, each row is
+## shown for its own time, a drop bursts once where it lands and a tick after its last row, and the test card
+## shows every look.
+func _arms() -> void:
+	var bolts: Array[int] = [FieldArms.S_VOLLEY, FieldArms.S_PIN]
+	for id in FieldArms.SKILL_NAMES:
+		var info: Dictionary = RealmLink.skill_info(int(id))
+		_check(String(info.get("name", "")) == String(FieldArms.SKILL_NAMES[id]), "skill %d is %s in the core" % [int(id), String(FieldArms.SKILL_NAMES[id])])
+		# The bridge sends a volley as bolts and a pulse or a strike as a ring; a look is made for the row it comes as.
+		var act: String = String(info.get("act", ""))
+		_check((act == "volley") == bolts.has(int(id)), "%s comes as %s" % [String(FieldArms.SKILL_NAMES[id]), "bolts" if bolts.has(int(id)) else "a ring"])
+		_check(bolts.has(int(id)) != FieldArms.RING_SKILLS.has(int(id)), "and has the one look")
+		_check(not ["dash", "zone", "drop"].has(act), "it is no skill the bridge sends no ring or bolt for")
+	_check(FieldArms.RING_SKILLS.size() + bolts.size() == FieldArms.SKILL_NAMES.size(), "every skill with a look is a ring or bolts")
+	var names: Array[String] = ["NOVICE", "KNIGHT", "MAGE", "ARCHER", "PRIEST", "PALADIN"]
+	var ids: Array[int] = [FieldArms.NOVICE, FieldArms.KNIGHT, FieldArms.MAGE, FieldArms.ARCHER, FieldArms.PRIEST, FieldArms.PALADIN]
+	for k in names.size():
+		_check(String(RealmLink.class_name(ids[k])).to_upper() == names[k], "class %d is the %s in the core" % [ids[k], names[k]])
+	# Each row its own time on screen: a fireball outlasts an arrow, a cleave a dirk, a skill's ring the plain one.
+	var fire := PackedFloat32Array([FieldFx.FX_BOLT, 0, 0, 90, 0, FieldArms.MAGE, 40, 0])
+	var arrow := PackedFloat32Array([FieldFx.FX_BOLT, 0, 0, 90, 0, FieldArms.ARCHER, 0, 0])
+	var volley := PackedFloat32Array([FieldFx.FX_BOLT, 0, 0, 90, 0, FieldArms.ARCHER, 0, FieldArms.S_VOLLEY + 1])
+	var pin := PackedFloat32Array([FieldFx.FX_BOLT, 0, 0, 90, 0, FieldArms.ARCHER, 0, FieldArms.S_PIN + 1])
+	_check(FieldFx.life_of(fire, 0) == FieldArms.FIREBALL_LIFE_S and FieldFx.life_of(arrow, 0) == FieldArms.ARROW_LIFE_S, "a fireball and an arrow each last their own time")
+	_check(FieldFx.life_of(volley, 0) == FieldArms.VOLLEY_LIFE_S and FieldFx.life_of(pin, 0) == FieldArms.PIN_LIFE_S, "and a volley's arrow and a pin's bolt theirs")
+	_check(FieldArms.FIREBALL_LIFE_S > FieldArms.ARROW_LIFE_S and FieldArms.CLEAVE_LIFE_S > FieldArms.DIRK_LIFE_S, "the heavy blows are the slow ones")
+	var dirk := PackedFloat32Array([FieldFx.FX_SWING, 0, 0, 0, 90, 48, FieldArms.NOVICE, 0])
+	var cleave := PackedFloat32Array([FieldFx.FX_SWING, 0, 0, 0, 110, 72, FieldArms.KNIGHT, 0])
+	_check(FieldFx.life_of(dirk, 0) == FieldArms.DIRK_LIFE_S and FieldFx.life_of(cleave, 0) == FieldArms.CLEAVE_LIFE_S, "a dirk's slash and a cleave too")
+	var holy := PackedFloat32Array([FieldFx.FX_RING, 0, 0, 50, -1, FieldArms.PRIEST, 0, 0])
+	var nova := PackedFloat32Array([FieldFx.FX_RING, 0, 0, 50, FieldArms.S_NOVA, FieldArms.MAGE, 0, 0])
+	var plain := PackedFloat32Array([FieldFx.FX_RING, 0, 0, 50, 1, FieldArms.KNIGHT, 0, 0])
+	var pickup := PackedFloat32Array([FieldFx.FX_RING, 0, 0, 20, -2, 0, 0, 0])
+	_check(FieldFx.life_of(holy, 0) == FieldArms.HOLY_LIFE_S and FieldFx.life_of(nova, 0) == FieldArms.SKILL_RING_LIFE_S, "the holy ring and a skill's ring last their own time")
+	_check(FieldFx.life_of(plain, 0) == FieldFx.LIFE_S and FieldFx.life_of(pickup, 0) == FieldFx.LIFE_S, "a ring with no look of its own keeps the plain time")
+	_check(FieldFx.life_of(PackedFloat32Array([FieldFx.FX_DASH, 0, 0, 9, 9, 0, 0, 0]), 0) == FieldFx.LIFE_S, "and so does a dash")
+	# Which rings FieldArms draws itself (the rest fall to FieldFx's plain ring).
+	for sk in [-1] + FieldArms.RING_SKILLS:
+		_check(FieldArms.ring_life(int(sk)) > 0.0, "ring %d has a look of its own" % int(sk))
+	for sk in [-2, -3, -4, 0, 1, 2, FieldArms.S_VOLLEY, FieldArms.S_PIN]:
+		_check(FieldArms.ring_life(int(sk)) == 0.0, "ring %d has none" % int(sk))
+	_check(FieldArms.drop_tint(FieldArms.MAGE) == FieldArms.FIRE and FieldArms.drop_tint(FieldArms.PALADIN) == FieldArms.GOLD, "a meteor's circle is fire and a smite's gold")
+	# A drop bursts once, a tick after the row that says one tick is left.
+	var fx := FieldFx.new()
+	var far := PackedFloat32Array([FieldFx.FX_DROP, 300, 300, 60, 9, FieldArms.MAGE, 0, 0])
+	fx.ingest(far)
+	_check(fx._items.is_empty(), "a drop still falling is state, no burst yet")
+	var last := PackedFloat32Array([FieldFx.FX_DROP, 300, 300, 60, 1, FieldArms.MAGE, 0, 0])
+	var before: float = Time.get_ticks_usec() / 1000000.0
+	fx.ingest(last)
+	_check(fx._items.size() == 1 and int(fx._items[0]["k"]) == FieldFx.IT_IMPACT, "on its last tick its burst is added")
+	if fx._items.size() == 1:
+		var it: Dictionary = fx._items[0]
+		_check(float(it["t"]) >= before + FieldFx.TICK_S and float(it["life"]) == FieldArms.IMPACT_LIFE_S, "it begins a tick on, when the strike lands")
+		_check(float(it["a"]) == 60.0 and int(float(it["c"])) == FieldArms.MAGE, "with the drop's radius and its hero's class")
+	fx.ingest(PackedFloat32Array())
+	_check(fx._items.size() == 1, "and only once")
+	fx.ingest(volley)
+	_check(fx._items.size() == 2 and int(float(fx._items[1].get("e", 0.0))) == FieldArms.S_VOLLEY + 1, "a bolt keeps the skill it came of")
+	fx.free()
+	# The card: over one round every look is shown, each tick both drops, and every number is finite.
+	var mid := Vector2(8192, 8192)
+	var seen: Dictionary = {}
+	var drops: int = 0
+	var impacts: int = 0
+	var finite: bool = true
+	for tick in range(100, 100 + FieldArms.CARD_EVERY * FieldArms.CARD_DROP_TICKS):
+		var rows: PackedFloat32Array = FieldArms.card(mid, tick)
+		if rows.size() % FieldFx.STRIDE != 0:
+			finite = false
+			break
+		for i in rows.size() / FieldFx.STRIDE:
+			var o: int = i * FieldFx.STRIDE
+			for c in FieldFx.STRIDE:
+				finite = finite and is_finite(rows[o + c])
+			match int(rows[o]):
+				FieldFx.FX_SWING:
+					seen["swing %d" % int(rows[o + 6])] = true
+				FieldFx.FX_RING:
+					seen["ring %d" % int(rows[o + 4])] = true
+				FieldFx.FX_BOLT:
+					seen["bolt %d %d" % [int(rows[o + 5]), int(rows[o + 7]) - 1]] = true
+				FieldFx.FX_DROP:
+					drops += 1
+					seen["drop %d" % int(rows[o + 5])] = true
+					if rows[o + 4] <= 1.0:
+						impacts += 1
+					finite = finite and rows[o + 4] >= 1.0 and rows[o + 4] <= float(FieldArms.CARD_DROP_TICKS)
+	_check(finite, "the card's rows are whole and finite")
+	_check(drops == 2 * FieldArms.CARD_EVERY * FieldArms.CARD_DROP_TICKS and impacts == 2 * FieldArms.CARD_EVERY,
+		"both drops every tick, each landing once a count: %d %d" % [drops, impacts])
+	var want: Array[String] = ["swing %d" % FieldArms.NOVICE, "swing %d" % FieldArms.KNIGHT,
+		"bolt %d -1" % FieldArms.MAGE, "bolt %d -1" % FieldArms.ARCHER,
+		"bolt %d %d" % [FieldArms.ARCHER, FieldArms.S_VOLLEY], "bolt %d %d" % [FieldArms.ARCHER, FieldArms.S_PIN],
+		"ring -1", "drop %d" % FieldArms.MAGE, "drop %d" % FieldArms.PALADIN]
+	for sk in FieldArms.RING_SKILLS:
+		want.append("ring %d" % int(sk))
+	for key in want:
+		_check(seen.has(key), "the card shows %s" % key)
+	_check(seen.size() == want.size(), "and nothing the test does not know: %d of %d" % [seen.size(), want.size()])
+
+
+## The floor stains (FieldSplats) without a renderer: what each kind leaves, where a stamp goes in the texture that
+## wraps, which strips are wiped as the square follows the camera, and the cap on a frame's stamps. What is in the
+## texture itself is tests/splat_bench.gd --check (it needs a renderer).
+func _splats() -> void:
+	var names: Array[String] = []
+	for k in RealmLink.kind_count():
+		names.append(String(RealmLink.kind_info(k).get("name", "")))
+	for n in FieldSplats.ICHOR_KINDS + FieldSplats.ASH_KINDS:
+		_check(names.has(n), "the stains' table names a real kind: %s" % n)
+	_check(FieldSplats.type_of("plague rat") == FieldSplats.BLOOD and FieldSplats.type_of("noose spider") == FieldSplats.ICHOR
+		and FieldSplats.type_of("cinderling") == FieldSplats.ASH and FieldSplats.type_of("a kind not written yet") == FieldSplats.BLOOD, "blood, ichor or ash by the kind; blood when unnamed")
+	_check(FieldSplats.size_of(18) < FieldSplats.size_of(140) and FieldSplats.size_of(1) == FieldSplats.SIZE_MIN and FieldSplats.size_of(100000) == FieldSplats.SIZE_MAX, "a bigger monster leaves a wider pool, within its bounds")
+	_check(FieldSplats.FADE_MINUTES > 3.0 and FieldSplats.FADE_MINUTES < 15.0, "the deepest pool is gone in minutes (%.1f)" % FieldSplats.FADE_MINUTES)
+	var sheet: Image = FieldSplats.shape_sheet()
+	var mid: int = FieldSplats.SHAPE_PX / 2
+	var full: bool = true
+	for sh in FieldSplats.SHAPES:
+		full = full and sheet.get_pixel(sh * FieldSplats.SHAPE_PX + mid, mid).a > 0.99 and sheet.get_pixel(sh * FieldSplats.SHAPE_PX, 0).a == 0.0
+	_check(sheet.get_size() == Vector2i(FieldSplats.SHAPES * FieldSplats.SHAPE_PX, FieldSplats.SHAPE_PX) and full and sheet.get_data() == FieldSplats.shape_sheet().get_data(), "the stamp shapes: always the same sheet, each full in the middle and clear at its corner")
+	var span: float = FieldSplats.SPAN_PX
+	var tex: float = float(FieldSplats.TEX)
+	var step: float = FieldSplats.STEP_PX
+	_check(FieldSplats.centre_for(Vector2(8200, 8050)) == Vector2(8192, 7936) and FieldSplats.holds(Vector2(8192, 8192), Vector2(8192 + span / 2.0 - 1.0, 8192)) and not FieldSplats.holds(Vector2(8192, 8192), Vector2(8192 + span / 2.0, 8192)), "the square snaps to its step and holds half its span each way")
+	_check(FieldSplats.texel_of(Vector2(10, 6)) == Vector2(5, 3) and FieldSplats.texel_of(Vector2(span + 10, span * 3.0 + 6)) == Vector2(5, 3), "a spot's texel wraps with the span")
+	# One step right from (8192, 8192): the columns just past the old far edge, 128 texels of them, whole height.
+	var right: Array[Rect2] = FieldSplats.strips_between(Vector2(8192, 8192), Vector2(8192 + step, 8192))
+	var first: float = fposmod((8192.0 + span / 2.0) / FieldSplats.PX_PER_TEXEL, tex)
+	_check(right.size() == 1 and right[0] == Rect2(first, 0, step / FieldSplats.PX_PER_TEXEL, tex), "moving on wipes the columns that come in: %s" % str(right))
+	var left: Array[Rect2] = FieldSplats.strips_between(Vector2(8192 + step, 8192), Vector2(8192, 8192))
+	_check(left.size() == 1 and left[0] == Rect2(fposmod((8192.0 - span / 2.0) / FieldSplats.PX_PER_TEXEL, tex), 0, step / FieldSplats.PX_PER_TEXEL, tex), "moving back wipes the columns on the near side: %s" % str(left))
+	# Every texel of a strip is one that was outside the old square and is inside the new one, whichever way it wraps.
+	var moves: Array[Vector2] = [Vector2(step, 0), Vector2(-step * 3.0, step), Vector2(step * 5.0, -step * 7.0), Vector2(0, step * 2.0)]
+	var from: Vector2 = Vector2(7936, 3072)
+	var area_ok: bool = true
+	for mv in moves:
+		var area: float = 0.0
+		for r in FieldSplats.strips_between(from, from + mv):
+			area += r.get_area()
+			area_ok = area_ok and r.position.x >= 0.0 and r.position.y >= 0.0 and r.end.x <= tex and r.end.y <= tex
+		# Columns and rows overlap in a corner when it moves both ways: their sum counts it twice.
+		var dx: float = absf(mv.x) / FieldSplats.PX_PER_TEXEL
+		var dy: float = absf(mv.y) / FieldSplats.PX_PER_TEXEL
+		area_ok = area_ok and is_equal_approx(area, (dx + dy) * tex)
+		from += mv
+	_check(area_ok, "the wiped strips are as wide as the move, inside the texture")
+	_check(FieldSplats.strips_between(Vector2(0, 0), Vector2(span, 0)) == [Rect2(0, 0, tex, tex)], "a jump of the whole span wipes everything")
+	var s := FieldSplats.new()
+	s.kill(Vector2(8192, 8192), 0, 0)
+	_check(s.stamped == 0 and s.pending() == 0, "no stain before the square has a place")
+	s.follow(Vector2(8200, 8200))
+	_check(s.centre == Vector2(8192, 8192), "the square follows the camera")
+	# The texture's seams cross the square (it is one span wide): these spots are well away from them.
+	s.kill(Vector2(8700, 8600), 0, 0)
+	_check(s.pending() == 4 and s.stamped == 4, "a kill is a pool and three drops: %d" % s.pending())
+	s.kill(Vector2(8700, 8600), 0, FieldSplats.CHAMPION)
+	_check(s.pending() == 4 + 10, "a champion's is a pool and nine drops: %d" % s.pending())
+	s.kill(Vector2(8192 + span, 8192), 0, 0)
+	_check(s.pending() == 14 and s.stamped == 14, "a death outside the square leaves nothing")
+	# A pool across the texture's edge is stamped on both sides of it.
+	s.splat(Vector2(span * 2.0 + 1.0, 8600), FieldSplats.ASH, 10.0, 0)
+	_check(s.stamped == 15 and s.pending() == 16, "a stamp across the edge has its copy on the far side: %d" % (s.pending() - 14))
+	for i in 400:
+		s.kill(Vector2(8500 + i, 8600), 3, 0)
+	_check(s.pending() == FieldSplats.MAX_QUADS and s.dropped > 0, "a frame's stamps are capped (%d waiting, %d deaths left none)" % [s.pending(), s.dropped])
+	s.enabled = false
+	s.wipe_all()
+	s.kill(Vector2(8700, 8600), 0, 0)
+	_check(s.pending() == 0, "switched off, nothing is stamped")
+	s.free()
+	var ev := PackedInt32Array([FieldFx.EV_KILL, -1, 4, 2, 1, 8200, 8200, 0, FieldFx.EV_DOWN, 8, 0, 0, 0, 8200, 8200, 0])
+	var s2 := FieldSplats.new()
+	s2.follow(Vector2(8192, 8192))
+	s2.kills(ev)
+	_check(s2.stamped == 1 + 6, "the kills among the events leave stains (an elite: a pool and six drops): %d" % s2.stamped)
+	s2.free()
+	var soil := FieldGround.new()
+	soil.set_field(0, 16384.0)
+	var tex2 := ImageTexture.create_from_image(Image.create(4, 4, false, Image.FORMAT_RGBA8))
+	soil.set_splats(tex2, Vector2(512, 256), span)
+	var m := soil.material as ShaderMaterial
+	_check(m != null and bool(m.get_shader_parameter("has_splats")) and m.get_shader_parameter("splat_centre") == Vector2(512, 256), "the ground reads the stains' texture and where its square is")
+	soil.set_splats(null, Vector2(512, 256), span)
+	_check(m != null and not bool(m.get_shader_parameter("has_splats")), "and none when they are off")
+	soil.free()
+
+
 func _hud() -> void:
 	var hud := FieldHud.new()
-	hud.card_rects = [Rect2(10, 10, 20, 20), Rect2(40, 10, 20, 20)]
-	_check(hud.card_at(Vector2(15, 15)) == 0 and hud.card_at(Vector2(45, 15)) == 1 and hud.card_at(Vector2(5, 5)) == -1, "a click finds its card")
 	_check(FieldHud.clock(20 * 125) == "2:05", "the clock reads minutes and seconds")
-	var wrapped: PackedStringArray = hud._wrap_px("THE WHEEL OF FORTUNE AND MORE WORDS THAN FIT IN TWO LINES", 60.0, 2)
-	_check(wrapped.size() == 2 and hud._width(wrapped[0]) <= 60.0 and hud._width(wrapped[1]) <= 60.0, "a card's words wrap in two lines that fit: %s" % str(wrapped))
-	_check(hud._wrap_px("STRENGTH", 100.0, 2) == PackedStringArray(["STRENGTH"]), "a short name stays one line")
 	_check(FieldHud.TIDE_EVERY_TICKS == 36000 and FieldHud.TIDE_LEN_TICKS == 6000, "a tide every 30 minutes for 5")
-	_check(RealmLink.card_name(1) == "STRENGTH" and RealmLink.potion_name(0) == "HEALING DRAUGHT", "names come from the core's tables")
+	_check(RealmLink.potion_name(0) == "HEALING DRAUGHT", "names come from the core's tables")
 	_check(String(RealmLink.skill_info(1)["name"]) == "PROVOKE" and RealmLink.class_name(5) == "PALADIN", "skill and class names")
 	hud.free()
 	# The way in and the fall.
 	_check(FieldScreens.LORE.size() == GameNames.FIELDS.size(), "a line of lore for every field")
 	_check(FieldScreens.wrap("AB CD EF", 5) == PackedStringArray(["AB CD", "EF"]), "lore wraps at spaces")
 	_check(FieldScreens.tip(0.0, "F", "M").contains("HOLD F") and FieldScreens.tip(24.0, "F", "M") == "PRESS M FOR THE FIELD MAP.", "tips name her keys")
-	var fl: PackedStringArray = FieldScreens.fall_lines(120, 3)
-	_check(fl[1] == "YOU LOST 120 COIN AND HALF YOUR UNBANKED ITEMS" and fl[2] == "YOU WAKE AT YOUR WAYSTONE", "the fall says what was lost and where she wakes: %s" % fl)
-	_check(FieldScreens.fall_lines(0, 7)[2] == "YOU WAKE AT THE GATE" and FieldScreens.fall_lines(0, 7)[1].contains("NOTHING WAS LOST"), "an empty haul, no waystone")
-	_check(FieldScreens.fall_alpha(1.0) == 1.0 and FieldScreens.fall_alpha(4.5) == 0.5 and FieldScreens.fall_alpha(6.0) == 0.0 and FieldScreens.fall_alpha(-1.0) == 0.0, "the fall shows, then fades")
+	_check(FieldScreens.fall_alpha(1.0) == 1.0 and FieldScreens.fall_alpha(7.5) == 0.5 and FieldScreens.fall_alpha(9.0) == 0.0 and FieldScreens.fall_alpha(-1.0) == 0.0, "the fall shows, then fades")
+	_grave()
 	# Gathering nodes: the prompt within reach, her work, a spent node's words, nothing out of reach.
 	var nodes := PackedFloat32Array([100, 100, 0, 0, 0.5, 3, 300, 100, 1, 0, 0, -1, 500, 100, 2, 1, 0, -1])
 	var p: Dictionary = FieldNodes.prompt(nodes, 2, Vector2(110, 100), "F", 3)
@@ -427,6 +779,150 @@ func _hud() -> void:
 	_check(FieldNodes.prompt(nodes, 2, Vector2(100, 100), "F", 4)["work"] < 0.0, "another hero's work is not hers")
 
 
+## The gravestone (rules 7): her own from the hero view, what the fall's screen and the HUD say of it, the corner
+## map's mark held at its edge, the settings' FLEE (and QUIT GAME in a field) asking twice, the gate's question
+## while a stone stands, the field map's countdown.
+func _grave() -> void:
+	_check(FieldGrave.mine({}, 0).is_empty() and FieldGrave.mine({"grave_left": 0, "grave_field": 0}, 0).is_empty(), "no stone stands until one is raised")
+	var view := {"grave_left": 20 * 845, "grave_field": 2, "grave_x": 4440.0, "grave_y": 3560.0, "grave_coin": 312, "grave_xp": 1240, "grave_hold": 10}
+	var g: Dictionary = FieldGrave.mine(view, 2)
+	_check(g["at"] == Vector2(4440, 3560) and is_equal_approx(float(g["secs"]), 845.0) and bool(g["here"]) and int(g["coin"]) == 312 and int(g["xp"]) == 1240, "her stone is read from the hero view: %s" % g)
+	_check(not bool(FieldGrave.mine(view, 0)["here"]), "a stone in another field is not here")
+	_check(FieldGrave.STANDS_S == 900.0 and FieldGrave.TAKE_PX == 40.0 and FieldGrave.HOLD_TICKS == 20.0, "fifteen minutes, 40 px, a second's hold (the core's GRAVE_TICKS, GRAVE_PX, GRAVE_HOLD)")
+	_check(FieldGrave.clock(845.0) == "14:05" and FieldGrave.clock(59.2) == "1:00" and FieldGrave.clock(-3.0) == "0:00", "the countdown reads minutes and seconds")
+	var woke := Vector2(4000, 4000)
+	_check(FieldGrave.bearing(woke, g["at"]) == "620 PX NORTH-EAST" and FieldGrave.bearing(woke, g["at"], true) == "620 NE", "which way her stone lies: %s" % FieldGrave.bearing(woke, g["at"]))
+	_check(FieldGrave.bearing(woke, Vector2(4000, 4300)) == "300 PX SOUTH" and FieldGrave.bearing(woke, Vector2(3000, 4000), true) == "1000 W", "south is down the field, west to its left")
+	_check(FieldGrave.holds(312, 1240) == "312 COIN, 1,240 XP AND YOUR BAG" and FieldGrave.holds(0, 0) == "YOUR BAG" and FieldGrave.holds(0, 7) == "7 XP AND YOUR BAG", "what a stone holds, in words")
+	# The fall's screen: what she dropped, where it lies, how long she has, where she wakes.
+	var fl: PackedStringArray = FieldScreens.fall_lines(312, 1240, 3, FieldGrave.fall_lines(g, woke, "F"))
+	_check(fl.size() == 5 and fl[1] == "YOU DROPPED 312 COIN, 1,240 XP AND YOUR BAG" and fl[2] == "IT LIES AT YOUR GRAVESTONE, 620 PX NORTH-EAST OF HERE"
+		and fl[3] == "HOLD F THERE WITHIN 14:05, OR IT IS GONE" and fl[4] == "YOU WAKE AT YOUR WAYSTONE", "the fall says what was dropped, where the grave is and for how long: %s" % fl)
+	var away: PackedStringArray = FieldGrave.fall_lines(FieldGrave.mine(view, 0), woke, "F")
+	_check(away[0] == "IT LIES AT YOUR GRAVESTONE IN THE MOON MARSH", "a stone in another field is named by its field: %s" % away)
+	var bare: PackedStringArray = FieldScreens.fall_lines(0, 0, 7)
+	_check(bare.size() == 3 and bare[1] == "YOU DROPPED YOUR BAG" and bare[2] == "YOU WAKE AT THE GATE", "an empty haul, no waystone: %s" % bare)
+	var hud := FieldHud.new()
+	for line in fl:
+		_check(hud._width(line) <= FieldHud.W - 16.0, "a fall line fits the screen: %s" % line)
+	hud.free()
+	# Beside it: the prompt, then her hold as work done; out of reach, or in another field, nothing.
+	var p: Dictionary = FieldGrave.prompt(g, Vector2(4440, 3590), "F")
+	_check(String(p.get("line", "")) == "TAKING BACK WHAT YOU LEFT HERE" and is_equal_approx(float(p["work"]), 0.5), "her hold at her stone shows as work: %s" % p)
+	view["grave_hold"] = 0
+	p = FieldGrave.prompt(FieldGrave.mine(view, 2), Vector2(4440, 3590), "F")
+	_check(String(p.get("line", "")) == "HOLD F  TAKE BACK ALL YOU LEFT HERE" and float(p["work"]) < 0.0, "beside her stone the HUD says what holding does: %s" % p)
+	_check(FieldGrave.prompt(FieldGrave.mine(view, 2), Vector2(4440, 3601), "F").is_empty() and FieldGrave.prompt(FieldGrave.mine(view, 0), Vector2(4440, 3590), "F").is_empty(), "no prompt from 41 px or in another field")
+	# The corner map: the stone's mark stays inside the window when the stone is far.
+	_check(FieldMini.held(FieldMini.RECT.get_center() + Vector2(3, -4)) == FieldMini.RECT.get_center() + Vector2(3, -4), "a near stone is marked where it is")
+	var far: Vector2 = FieldMini.held(FieldMini.RECT.get_center() + Vector2(400, -200))
+	_check(FieldMini.RECT.grow(-4.0).has_point(far) and far.x > FieldMini.RECT.get_center().x + 20.0 and far.y < FieldMini.RECT.get_center().y, "a far stone's mark is held at the window's edge, on its side: %s" % far)
+	# Her gravestone taken back or lost, as the HUD tells it.
+	_check(RealmClient.grave_said(RealmClient.GRAVE_TAKEN, 312, 1240) == "YOU TOOK BACK 312 COIN, 1,240 XP AND YOUR BAG", "taking it back is told")
+	_check(RealmClient.grave_said(RealmClient.GRAVE_LOST, 40, 0) == "YOUR GRAVESTONE CRUMBLED. LOST FOR GOOD: 40 COIN AND YOUR BAG", "a lost stone is told")
+	# FLEE in the settings (one panel in town and field): in a field it says what it costs and asks twice; moving
+	# off it or pressing anything else takes the question back.
+	var sp := SettingsPanel.new()
+	sp.opened()
+	var tab0: int = SettingsPanel.last_tab
+	var probe := FleeProbe.new()
+	sp.field = probe
+	_check(sp.asks_twice("flee") and sp.asks_twice("quit") and not sp.asks_twice("resume") and not sp.asks_twice("heroes"), "in a field FLEE and QUIT GAME ask twice")
+	sp.press_body("flee")
+	_check(sp.armed == "flee" and probe.fled == 0, "the first press on FLEE only arms it")
+	sp.on_hover("resume", Vector2.ZERO)
+	_check(sp.armed.is_empty(), "moving off FLEE takes the question back")
+	sp.press_body("flee")
+	sp.press_body("tab:%d" % SettingsPanel.TAB_SOUND)
+	_check(sp.armed.is_empty() and sp.tab == SettingsPanel.TAB_SOUND and probe.fled == 0, "so does pressing anything else")
+	sp.press_body("flee")
+	sp.on_hover("flee", Vector2.ZERO)
+	sp.press_body("flee")
+	_check(probe.fled == 1 and sp.armed.is_empty(), "the second press flees")
+	_check(sp.flee_label() == "FLEE: DIE HERE, DROP ALL" and sp.cost_of("flee") == PackedStringArray(["FLEEING IS DYING WHERE YOU STAND: ALL YOU CARRY STAYS AT YOUR GRAVESTONE HERE.",
+		"TAKE IT BACK WITHIN 15 MINUTES, OR IT IS GONE.   THE GATE AND A WAYSTONE KEEP IT ALL."]), "FLEE says what it costs in a field: %s" % sp.cost_of("flee"))
+	sp.hover_id = ""
+	_check(sp.cost_lines().is_empty() and sp.cost_of("resume").is_empty(), "no button picked: the line over the buttons is the grey one")
+	sp.pick("flee")
+	_check(sp.cost_lines() == sp.cost_of("flee"), "picked by the pointer or the keys, FLEE's cost is over the buttons")
+	# Quitting from a field is fleeing (a lost connection): QUIT GAME says so and asks twice there.
+	sp.press_body("quit")
+	_check(sp.armed == "quit" and sp.cost_lines() == sp.cost_of("quit") and sp.cost_of("quit")[0] == "QUITTING HERE IS FLEEING: YOU DIE WHERE YOU STAND, AND ALL YOU CARRY STAYS AT YOUR GRAVESTONE."
+		and sp.cost_of("quit")[1] == sp.cost_of("flee")[1], "the first press on QUIT GAME in a field only arms it, and says it is fleeing: %s" % sp.cost_of("quit"))
+	sp.on_hover("", Vector2.ZERO)
+	_check(sp.armed.is_empty(), "moving off QUIT GAME takes the question back")
+	# Every word fits: the labels their buttons, the lines the panel (PanelBase.paint insets its body by 14 px a side).
+	var room: float = sp.frame_rect.size.x - 28.0
+	var fits: bool = UiKit.text_width("PRESS AGAIN TO FLEE", 12) <= SettingsPanel.FLEE_W - 12.0 and UiKit.text_width("PRESS AGAIN: QUIT", 14) <= SettingsPanel.QUIT_W - 12.0
+	for stones: bool in [true, false]:
+		sp.stones = stones
+		fits = fits and UiKit.text_width(sp.flee_label(), 12) <= SettingsPanel.FLEE_W - 12.0
+		for id: String in ["flee", "quit"]:
+			for line in sp.cost_of(id):
+				fits = fits and UiKit.text_width(line, 11) <= room
+	_check(fits and UiKit.text_width(sp.grey_line(), 11) <= room, "FLEE's and QUIT GAME's words fit their buttons and the panel")
+	sp.stones = false
+	_check(sp.flee_label() == "FLEE: LOSE THIS RUN'S HAUL" and sp.cost_of("flee") == PackedStringArray(["NOTHING IS BANKED WHEN YOU FLEE: WHAT THIS RUN BROUGHT IS LOST.   YOUR BAG IS NOT TOUCHED."])
+		and sp.cost_of("quit").size() == 1, "and in a vault, where no stone is raised: %s" % sp.cost_of("flee"))
+	# Outside a field FLEE is grey and QUIT GAME quits at once: neither asks, neither costs.
+	sp.field = null
+	sp.stones = true
+	_check(not sp.asks_twice("flee") and not sp.asks_twice("quit") and sp.cost_of("flee").is_empty() and sp.cost_of("quit").is_empty(), "outside a field nothing asks twice")
+	sp.press_body("flee")
+	_check(sp.armed.is_empty() and probe.fled == 1, "a grey FLEE does nothing")
+	SettingsPanel.last_tab = tab0
+	probe.free()
+	sp.free()
+	# The gate's question: the gate keeps what she carries, but a stone of hers in this field stays behind on its clock.
+	_check(FieldHud.gate_lines(false, true, {}, "F") == PackedStringArray(["LEAVE THE FIELD BY THE GATE?", "PRESS F  LEAVE, THE WHOLE HAUL KEPT"]), "no stone: the gate asks in two lines")
+	var gl: PackedStringArray = FieldHud.gate_lines(false, true, g, "F")
+	_check(gl.size() == 3 and gl[1] == "PRESS F  LEAVE, THE WHOLE HAUL KEPT" and gl[2] == "YOUR GRAVESTONE STAYS HERE: 14:05 LEFT", "her stone in this field: the gate says it stays, and for how long: %s" % gl)
+	_check(FieldHud.gate_lines(false, true, FieldGrave.mine(view, 0), "F").size() == 2, "a stone in another field is not this gate's to tell")
+	_check(FieldHud.gate_lines(true, true, g, "F") == PackedStringArray(["THE GATE IS OPEN", "WALK SOUTH THROUGH IT", "YOUR GRAVESTONE STAYS HERE: 14:05 LEFT"]), "after her yes the stone's line stays")
+	_check(FieldHud.gate_lines(false, false, g, "F")[1] == "YOU HAVE ONLY JUST COME THROUGH: STEP AWAY FIRST", "too soon is still said first")
+	var ghud := FieldHud.new()
+	for ready: bool in [true, false]:
+		for line in FieldHud.gate_lines(false, ready, g, "F"):
+			_check(ghud._width(line) <= FieldHud.W - 30.0, "a line of the gate's question fits the screen: %s" % line)
+	ghud.free()
+	# The field map zooms and slides, and cuts its marks at its square's edge: her stone's countdown stays inside.
+	var gmap := FieldMap.new()
+	gmap.grave = g
+	var cw: float = FieldMap._width(FieldGrave.clock(845.0))
+	var corner: Vector2 = gmap.at(Vector2.ZERO)
+	_check(gmap.shows_grave() and gmap.clock_at(Vector2(200, 100), cw) == Vector2(206, 95), "her stone's countdown stands right of its mark, a little over it")
+	_check(is_equal_approx(gmap.clock_at(Vector2(corner.x + FieldMap.SIDE - 8.0, 100), cw).x + cw, corner.x + FieldMap.SIDE - 14.0), "left of it where the square's edge would cut it")
+	_check(gmap.clock_at(Vector2(200, corner.y + 1.0), cw).y == corner.y and gmap.clock_at(Vector2(200, corner.y + FieldMap.SIDE), cw).y == corner.y + FieldMap.SIDE - FieldMap.KEY_PITCH, "and never over the square's top or bottom")
+	gmap.grave = FieldGrave.mine(view, 0)
+	_check(not gmap.shows_grave(), "a stone in another field is not on this field's map")
+	gmap.free()
+	# The gateway's word of her stone (WorldWire K_GRAVE), as the shell's panels say it.
+	var b := StreamPeerBuffer.new()
+	b.big_endian = false
+	b.put_u8(WorldWire.K_GRAVE)
+	b.put_u64(77)
+	b.put_u8(WorldWire.GRAVE_FELL)
+	b.put_u8(1)
+	b.put_u16(4100)
+	b.put_u16(7950)
+	b.put_u32(871)
+	b.put_u64(300)
+	b.put_u64(120)
+	b.put_u64(5000)
+	b.put_u16(12)
+	b.put_u16(4)
+	b.seek(0)
+	var d: Dictionary = {}
+	WorldWire.decode_body(b, d)
+	_check(int(d["k"]) == WorldWire.K_GRAVE and int(d["hero"]) == 77 and int(d["why"]) == WorldWire.GRAVE_FELL and int(d["field"]) == 1 and int(d["x"]) == 4100 and int(d["y"]) == 7950
+		and int(d["left"]) == 871 and int(d["coin"]) == 300 and int(d["xp"]) == 120 and int(d["bag_coin"]) == 5000 and int(d["items"]) == 12 and int(d["stacks"]) == 4 and b.get_position() == b.get_size(),
+		"the gateway's gravestone message is read whole: %s" % d)
+	var words: PackedStringArray = Shell.grave_words(d, 871, "F")
+	_check(words == PackedStringArray(["YOUR GRAVESTONE STANDS IN THE HANGED WOOD", "IT HOLDS 5,300 COIN, 120 XP AND YOUR BAG", "HOLD F AT IT WITHIN 14:31, OR IT IS GONE"]), "the return panel's three lines: %s" % words)
+	var ask: Array = WorldWire.grave(77)
+	_check(int(ask[0]) == WorldWire.T_WORLD and (ask[1] as PackedByteArray).size() == 9 and (ask[1] as PackedByteArray)[0] == WorldWire.Q_GRAVE, "asking for her gravestone is sub-request 9 and her hero")
+
+
 func _input() -> void:
 	_check(RealmClient._dir_code(0, 0) == 0 and RealmClient._dir_code(1, 0) == 1 and RealmClient._dir_code(0, 1) == 3, "direction codes")
 	_check(RealmClient._dir_code(-1, -1) == 6 and RealmClient._dir_code(1, -1) == 8, "diagonal direction codes")
@@ -434,15 +930,105 @@ func _input() -> void:
 	# IN_INTERACT (0x80) and IN_MARK (0x4000) in the one input word; plain interact sends no mark.
 	var rite: int = RealmClient.held_buttons(func(a: String) -> bool: return a == "mark")
 	_check(rite == RealmClient.BTN_INTERACT | RealmClient.BTN_MARK, "the rite's key holds interact and the mark: %d" % rite)
-	var word: int = RealmLink.input_word(0, rite, 0)
+	var word: int = RealmLink.input_word(0, rite)
 	_check(word & 0x4000 != 0 and word & 0x80 != 0, "the input word carries IN_MARK and interact: %x" % word)
-	var bank: int = RealmLink.input_word(0, RealmClient.held_buttons(func(a: String) -> bool: return a == "interact"), 0)
+	var bank: int = RealmLink.input_word(0, RealmClient.held_buttons(func(a: String) -> bool: return a == "interact"))
 	_check(bank & 0x80 != 0 and bank & 0x4000 == 0, "plain interact sends no mark: %x" % bank)
 	_check(ShellSettings.key("mark") == KEY_G and ShellSettings.key("interact") == KEY_F, "the rite has its own rebindable key")
 	_check(ShellSettings.key("map") == KEY_M, "the field map has its own rebindable key")
 	var fm := FieldMap.new()
 	_check(not fm.visible and fm.at(Vector2.ZERO) == Vector2(122, 17) and fm.at(Vector2(16384, 16384)).is_equal_approx(Vector2(358, 253)), "the field map fits the field in its square")
+	# The map's zoom and slide (12 Dec 2026): the wheel closes on the point under it, a drag slides, never past the edge.
+	fm.hero_at = Vector2(6000, 12000)
+	fm.zoom_by(-1)
+	_check(is_equal_approx(fm.zoom, 2.0) and fm.follows and fm.at(fm.hero_at).is_equal_approx(Vector2(240, 135)), "one step in, the map closes on her: %s" % fm.at(fm.hero_at))
+	fm.zoom_by(-1, Vector2(300, 60))
+	var under: Vector2 = fm.field_at(Vector2(300, 60))
+	fm.zoom_by(-1, Vector2(300, 60))
+	_check(is_equal_approx(fm.zoom, 8.0) and not fm.follows and fm.field_at(Vector2(300, 60)).distance_to(under) < 1.0, "the wheel keeps the point under the pointer: %s %s" % [under, fm.field_at(Vector2(300, 60))])
+	fm.zoom_by(-1)
+	_check(is_equal_approx(fm.zoom, 8.0), "the map's closest zoom is 8")
+	var c0: Vector2 = fm.centre
+	fm.pan_px(Vector2(-10, 0))
+	_check(is_equal_approx(fm.centre.x, c0.x - 10.0 / (FieldMap.SIDE * 8.0) * FieldMap.FIELD_PX) and is_equal_approx(fm.centre.y, c0.y), "a drag slides the map")
+	fm.pan_px(Vector2(-100000, 100000))
+	_check(fm.centre.is_equal_approx(Vector2(1024, 16384 - 1024)), "the map never slides past the field's edge: %s" % fm.centre)
+	fm.reset_view()
+	_check(is_equal_approx(fm.zoom, 1.0) and fm.follows and fm.at(Vector2.ZERO) == Vector2(122, 17), "a right click shows the whole field again")
+	fm.pan_px(Vector2(40, 40))
+	_check(fm.at(Vector2.ZERO) == Vector2(122, 17), "the whole field does not slide")
 	fm.free()
+	# The field's zooms: the wheel and + - step through them, two further out than the 1 2 3 keys go.
+	_check(ShellSettings.ZOOMS.size() == ShellSettings.ZOOM_NAMES.size() and ShellSettings.ZOOMS.max() > RealmClient.KEY_ZOOMS.max(), "there is a zoom further out than the keys'")
+	_check(ShellSettings.zoom_step(4, 1) == 6 and ShellSettings.zoom_step(8, 1) == 8 and ShellSettings.zoom_step(1, -1) == 1 and ShellSettings.zoom_step(2, -1) == 1, "zoom steps stay inside the list")
+	_check(ShellSettings.nearest_zoom(5) == 4 and ShellSettings.nearest_zoom(32) == 8 and ShellSettings.nearest_zoom(0) == 1, "a saved zoom is one of the list")
+	# The gate's guard (the double load of 12 Dec 2026): a step south at the gate needs her yes.
+	_check(RealmClient.gate_move(3, true, false) == 0 and RealmClient.gate_move(2, true, false) == 1 and RealmClient.gate_move(4, true, false) == 5, "a step south at the gate is held back (she still slides east and west)")
+	_check(RealmClient.gate_move(7, true, false) == 7 and RealmClient.gate_move(1, true, false) == 1 and RealmClient.gate_move(3, false, false) == 3 and RealmClient.gate_move(3, true, true) == 3, "north, east, away from the gate and after her yes nothing is held back")
+	_check(RealmClient.GATE_GUARD_PX >= 48.0 * 2.0, "the ring is wider than the core's 48 px gate")
+	var rc := RealmClient.new()
+	_check(rc._gate_guard(3, 0.0) == 0 and not rc._gate_asking, "before she appears no step south goes out")
+	rc._world_info = {"sites": PackedFloat32Array([8192, 16288, 8000, 8000])}
+	rc._info = {"alive": true}
+	rc._hero_ready = true
+	rc._hero_to = Vector2(8192, 16288 - 90)
+	_check(rc._gate_guard(3, 10.0) == 0 and rc._gate_asking, "she appears inside the ring holding south: held back, and asked")
+	_check(not rc.confirm_leave(), "her yes is not taken where she appeared (she has not stepped away)")
+	_check(rc._gate_guard(3, 30.0) == 0, "however long she waits there")
+	rc._hero_to = Vector2(8192, 16288 - 200)
+	_check(rc._gate_guard(3, 10.5) == 3 and not rc._gate_asking, "outside the ring she walks south freely")
+	_check(not rc.can_leave(11.0) and rc.can_leave(12.5), "her yes waits out the cooldown")
+	rc._hero_to = Vector2(8192, 16288 - 60)
+	_check(rc._gate_guard(3, 13.0) == 0 and rc._gate_asking and rc.can_leave(13.0), "back at the gate she is asked again")
+	rc._gate_yes_until = 13.0 + RealmClient.GATE_YES_S
+	_check(rc._gate_guard(3, 14.0) == 3 and not rc._gate_asking, "after her yes the step south goes through")
+	_check(rc._gate_guard(3, 13.5 + RealmClient.GATE_YES_S) == 0, "a yes she does not use runs out")
+	rc._gate_yes_until = 100.0
+	rc._hero_to = Vector2(8192, 16288 - 200)
+	rc._gate_guard(7, 20.0)
+	rc._hero_to = Vector2(8192, 16288 - 60)
+	_check(rc._gate_guard(3, 21.0) == 0, "walking away takes her yes back")
+	# Beside her own gravestone (rules 7) the interact key is the stone's: the gate takes no yes until it is taken back.
+	rc._t0_us = Time.get_ticks_usec() - 60 * 1000000
+	rc._gate_yes_until = -1.0
+	rc._hud.hero_at = rc._hero_to
+	rc._world_info["field"] = 0
+	rc._info = {"alive": true, "grave_left": 6000, "grave_field": 0, "grave_x": rc._hero_to.x + 30.0, "grave_y": rc._hero_to.y}
+	_check(rc.can_leave(rc._now()) and rc.by_grave() and not rc.confirm_leave() and rc._gate_yes_until < 0.0, "beside her own gravestone the gate takes no yes")
+	rc._info["grave_x"] = rc._hero_to.x + 300.0
+	_check(not rc.by_grave() and rc.confirm_leave() and rc._gate_yes_until > 60.0, "away from her stone her yes is taken")
+	rc._info["grave_x"] = rc._hero_to.x + 30.0
+	rc._info["grave_field"] = 3
+	_check(not rc.by_grave(), "a stone in another field is never beside her")
+	# Never in the tree, so its own nodes are not its children yet: freed by hand.
+	for n: Node in [rc._world, rc._camera, rc._soil, rc._ground, rc._sites, rc._map, rc._mini, rc._props, rc._fx_under, rc._fx_over, rc._hero, rc._hud, rc._air, rc._sound, rc._settings_layer, rc._splats]:
+		n.free()
+	rc.free()
+	# The portraits (12 Dec 2026, "the characters seem unaligned"): one scale, centred in the box, feet on its bottom edge.
+	var at := Vector2(300, 200)
+	var feet: Dictionary = {}
+	var mids: Dictionary = {}
+	var tallest: float = 0.0
+	for hc in range(1, 6):
+		for hr in 4:
+			var pic: Array = UiArt.hero_picture(hc, hr)
+			var dst: Rect2 = UiArt.hero_rect(pic[1], at, 100.0)
+			feet[dst.end.y] = true
+			mids[roundf(dst.get_center().x)] = true
+			tallest = maxf(tallest, maxf(dst.size.x, dst.size.y))
+			_check(absf(dst.size.y - (pic[1] as Rect2).size.y * 100.0 / UiArt.hero_span()) <= 0.5, "hero %d/%d is drawn at the heroes' one scale" % [hc, hr])
+			_check((pic[1] as Rect2).has_point(pic[2]), "hero %d/%d's head is inside her figure" % [hc, hr])
+	_check(feet.size() == 1 and feet.has(250.0), "every hero's feet stand on the box's bottom edge: %s" % str(feet.keys()))
+	_check(mids.size() <= 2 and absf(float(mids.keys()[0]) - 300.0) <= 1.0, "every hero is centred in her box: %s" % str(mids.keys()))
+	_check(tallest <= 100.5 and tallest >= 99.0, "the tallest hero fills her box and none is cut (%s)" % tallest)
+	# One settings panel everywhere: the same buttons, grey where they mean nothing.
+	var sp := SettingsPanel.new()
+	_check(sp.where() == "title" and not sp.applies("flee") and not sp.applies("heroes") and not sp.applies("logout") and sp.applies("quit") and sp.applies("resume"), "at the title only RESUME and QUIT count")
+	sp.field = Node.new()
+	_check(sp.where() == "field" and sp.applies("flee") and not sp.applies("heroes") and not sp.applies("logout"), "in the field FLEE counts and the town's buttons are grey")
+	_check(not sp.grey_line().is_empty() and SettingsPanel.TABS == (["GAME", "SOUND", "KEYS", "DISPLAY"] as Array[String]), "four tabs and a line that says why")
+	sp.field.free()
+	sp.free()
 	var sites := PackedFloat32Array([0, 0, 500, 500, 100, 100, 900, 900])
 	_check(RealmClient.stone_near(sites, Vector2(130, 120)) == 0 and RealmClient.stone_near(sites, Vector2(300, 300)) == -1, "a waystone is near within 48 px")
 	var hud := FieldHud.new()

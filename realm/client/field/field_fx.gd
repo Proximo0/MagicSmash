@@ -2,8 +2,9 @@ class_name FieldFx
 extends Node2D
 ## Skills and effects drawn for every class, from the effect and event rows of RealmLink's frame (field px).
 ## Two instances share this script: `under_figures` draws what lies on the ground (zones, drop circles, the
-## raise ring), the other draws what flies and flashes over the figures (swings, rings, bolts, dashes,
-## monster shots, statuses, bursts, floating words).
+## raise ring, acid pools, a rune's fill), the other draws what flies and flashes over the figures (swings, rings,
+## bolts, dashes, monster shots and spells, statuses, bursts, floating words) and owns the light added over them
+## (FieldGlow). Monster attacks are drawn by FieldCasts.
 ## Rows come once a tick (20 a second); a swing or a bolt lasts one tick in the core, so it is drawn for a
 ## little longer here (LIFE_S) and fades. Zones, drops, shots and statuses are state: drawn from the newest rows.
 
@@ -16,13 +17,15 @@ const FX_DASH: int = 6
 const FX_SHOT: int = 7
 const FX_STATUS: int = 8
 const FX_RAISE: int = 9
+## A monster's spell (FieldCasts draws it): its stage plus 8 times the caster's kind, ticks left, ticks at the
+## stage's start, and a second point.
+const FX_SPELL: int = 10
 const STRIDE: int = 8
 const EV_STRIDE: int = 8
 ## Event ranks (the contract's order).
-## A draw granted (entering, an elite or boss shared, a shrine); `a` is its source. There is no field level.
-const EV_GRANT: int = 0
-const EV_DRAW: int = 1
-const EV_PICK: int = 2
+## A shrine restored her health and blessed her (rules 6, quiet zones); `a` is the shrine. Ranks 1 and 2 were the
+## deck's and are not used.
+const EV_SHRINE: int = 0
 const EV_SKILL: int = 3
 const EV_POTION: int = 4
 const EV_DOWN: int = 5
@@ -45,6 +48,10 @@ const GATHER_WORDS: Array[String] = ["EMBERS", "%s", "NIGHTSHADE"]
 const RITE_WORDS: Array[String] = ["A RITE IS POSTED", "THE RITE BEGINS", "THE RITE IS WON", "THE RITE FAILS", ""]
 ## How long a one-tick swing, ring or bolt stays on screen (s).
 const LIFE_S: float = 0.22
+## A tick of the core, in seconds.
+const TICK_S: float = 0.05
+## A transient item that is no row type: where a drop has landed.
+const IT_IMPACT: int = 24
 const TEXT_LIFE_S: float = 1.1
 const LEVEL_LIFE_S: float = 1.6
 const LEVEL_COL: Color = Color(1.0, 0.84, 0.36)
@@ -100,6 +107,25 @@ var _items: Array[Dictionary] = []
 ## Circles already filled this draw (x, y, radius): fills that overlap most of one are skipped so alpha never piles up.
 var _filled: PackedVector3Array = PackedVector3Array()
 var _skill_col: Dictionary = {}
+## The light added over the effects (the instance over the figures makes one when it enters the tree).
+var _glow: FieldGlow = null
+
+
+func _ready() -> void:
+	if not under_figures:
+		_glow = FieldGlow.new()
+		add_child(_glow)
+
+
+## A soft light at `p` (field px), added to what is drawn there; nothing on the instance under the figures.
+func glow(p: Vector2, radius: float, col: Color) -> void:
+	if _glow != null:
+		_glow.add(p, radius, col)
+
+
+## The part of a tick (0..1) since the newest rows came, for what moves between two of them.
+func sub_tick() -> float:
+	return clampf((Time.get_ticks_usec() / 1000000.0 - frame_time) * 20.0, 0.0, 1.0)
 
 
 func ingest(new_rows: PackedFloat32Array) -> void:
@@ -113,13 +139,30 @@ func ingest(new_rows: PackedFloat32Array) -> void:
 	for i in n:
 		var o: int = i * STRIDE
 		var t: int = int(new_rows[o])
+		if t == FX_DROP and new_rows[o + 4] <= 1.0:
+			# A drop on its last tick: its burst begins a tick on, when the core's strike lands.
+			_add({"k": IT_IMPACT, "x": new_rows[o + 1], "y": new_rows[o + 2], "a": new_rows[o + 3], "c": new_rows[o + 5],
+				"t": now + TICK_S, "life": FieldArms.IMPACT_LIFE_S})
 		if t != FX_SWING and t != FX_RING and t != FX_BOLT and t != FX_DASH:
 			continue
 		taken += 1
 		if taken > MAX_ROWS:
 			break
 		_add({"k": t, "x": new_rows[o + 1], "y": new_rows[o + 2], "a": new_rows[o + 3], "b": new_rows[o + 4],
-			"c": new_rows[o + 5], "d": new_rows[o + 6], "t": now, "life": LIFE_S})
+			"c": new_rows[o + 5], "d": new_rows[o + 6], "e": new_rows[o + 7], "t": now, "life": life_of(new_rows, o)})
+
+
+## How long a hero's attack row is shown (s): each weapon and skill has its own (FieldArms), the rest LIFE_S.
+static func life_of(r: PackedFloat32Array, o: int) -> float:
+	match int(r[o]):
+		FX_BOLT:
+			return FieldArms.bolt_life(int(r[o + 5]), int(r[o + 7]) - 1)
+		FX_SWING:
+			return FieldArms.swing_life(int(r[o + 6]))
+		FX_RING:
+			var own: float = FieldArms.ring_life(int(r[o + 4]))
+			return own if own > 0.0 else LIFE_S
+	return LIFE_S
 
 
 ## Event rows into bursts and floating words (the sound hooks read the same rows).
@@ -141,9 +184,9 @@ func events(ev: PackedInt32Array) -> void:
 					var n: int = 9 if flags & (ELITE | CHAMPION) else 4
 					var col: Color = Color(0.85, 0.45, 1.0) if flags & CHAMPION else (Color(1.0, 0.82, 0.3) if flags & ELITE else Color(0.9, 0.35, 0.3))
 					_add({"k": 20, "x": p.x, "y": p.y, "a": n, "b": float(ev[o + 2]), "c": col.to_html(false), "t": now, "life": 0.45})
-			EV_GRANT:
+			EV_SHRINE:
 				if mine:
-					_add({"k": 21, "x": p.x, "y": p.y, "a": 0.0, "b": 0.0, "c": "A DRAW", "d": Color(1.0, 0.95, 0.5), "t": now, "life": TEXT_LIFE_S * 1.5})
+					_add({"k": 21, "x": p.x, "y": p.y - 14.0, "a": 0.0, "b": 0.0, "c": "THE SHRINE BLESSES YOU", "d": Color(1.0, 0.95, 0.5), "t": now, "life": TEXT_LIFE_S * 2.0})
 				_add({"k": FX_RING, "x": p.x, "y": p.y, "a": 60.0, "b": -2.0, "c": 0.0, "d": 0.0, "t": now, "life": 0.5})
 			EV_RITE:
 				var st: int = clampi(ev[o + 2], 0, 4)
@@ -239,6 +282,9 @@ func _fs() -> int:
 
 func _process(_delta: float) -> void:
 	queue_redraw()
+	# After its owner, in the same frame: the owner lists the lights while it draws.
+	if _glow != null:
+		_glow.queue_redraw()
 
 
 func _draw() -> void:
@@ -257,7 +303,8 @@ func _draw() -> void:
 		if age > float(it["life"]):
 			continue
 		keep.append(it)
-		_draw_item(it, age / float(it["life"]), w)
+		if age >= 0.0:
+			_draw_item(it, age / float(it["life"]), w)
 	_items = keep
 	drawn_items = _items.size()
 
@@ -273,11 +320,14 @@ func _fill_once(p: Vector2, r: float, col: Color) -> void:
 
 
 func _draw_ground(wall: float, w: float) -> void:
+	var sub: float = sub_tick()
 	for i in rows.size() / STRIDE:
 		var o: int = i * STRIDE
 		var t: int = int(rows[o])
 		var p := Vector2(rows[o + 1], rows[o + 2])
 		match t:
+			FX_SPELL:
+				FieldCasts.ground(self, rows, o, sub, wall)
 			FX_ZONE:
 				var r: float = rows[o + 3]
 				var col: Color = ZONE_COL[clampi(int(rows[o + 4]), 0, ZONE_COL.size() - 1)]
@@ -290,9 +340,10 @@ func _draw_ground(wall: float, w: float) -> void:
 				var r2: float = rows[o + 3]
 				var left2: float = rows[o + 4]
 				var k: float = clampf(1.0 - left2 / 30.0, 0.0, 1.0)
-				_fill_once(p, r2, Color(1.0, 0.35, 0.1, lerpf(0.05, FILL_ALPHA_MAX, k)))
-				draw_arc(p, r2, 0.0, TAU, 36, Color(1.0, 0.6, 0.25, EDGE_ALPHA), 1.5 * w, true)
-				draw_arc(p, r2 * k, 0.0, TAU, 28, Color(1.0, 0.85, 0.5, EDGE_ALPHA), 1.0 * w, true)
+				var dc: Color = FieldArms.drop_tint(int(rows[o + 5]))
+				_fill_once(p, r2, Color(dc.r, dc.g * 0.6, dc.b * 0.6, lerpf(0.05, FILL_ALPHA_MAX, k)))
+				draw_arc(p, r2, 0.0, TAU, 36, Color(dc.r, dc.g, dc.b, EDGE_ALPHA), 1.5 * w, true)
+				draw_arc(p, r2 * k, 0.0, TAU, 28, Color(dc.r, dc.g, dc.b, EDGE_ALPHA).lightened(0.4), 1.0 * w, true)
 			FX_RAISE:
 				var prog: float = rows[o + 3]
 				draw_arc(p, RAISE_PX, 0.0, TAU, 28, Color(0.5, 1.0, 0.65, 0.25), 1.0 * w, true)
@@ -302,20 +353,17 @@ func _draw_ground(wall: float, w: float) -> void:
 
 
 func _draw_state(wall: float, w: float) -> void:
+	var sub: float = sub_tick()
 	for i in rows.size() / STRIDE:
 		var o: int = i * STRIDE
 		var t: int = int(rows[o])
 		var p := Vector2(rows[o + 1], rows[o + 2])
 		if t == FX_SHOT:
-			var r: float = rows[o + 3]
-			if r > 0.0:
-				# A lobbed circle: landing soon.
-				draw_arc(p, r, 0.0, TAU, 28, Color(0.95, 0.4, 0.3, EDGE_ALPHA), 1.5 * w, true)
-				_fill_once(p, r, Color(0.95, 0.3, 0.2, FILL_ALPHA))
-			else:
-				var v := Vector2(rows[o + 5], rows[o + 6])
-				draw_line(p - v * 2.5, p, Color(0.8, 0.5, 1.0, 0.55), 2.0 * w)
-				draw_circle(p, 2.2, Color(0.9, 0.7, 1.0))
+			FieldCasts.shot(self, rows, o, sub, wall, w)
+		elif t == FX_SPELL:
+			FieldCasts.over(self, rows, o, sub, wall, w)
+		elif t == FX_DROP:
+			FieldArms.falling(self, rows, o, sub, w)
 		elif t == FX_STATUS:
 			var mask: int = int(rows[o + 3])
 			var k: int = 0
@@ -333,18 +381,10 @@ func _draw_item(it: Dictionary, f: float, w: float) -> void:
 	var fade: float = 1.0 - f
 	match k:
 		FX_SWING:
-			var cls: int = clampi(int(float(it["d"])), 0, CLASS_COL.size() - 1)
-			var col: Color = CLASS_COL[cls]
-			var ang: float = float(it["a"])
-			var half: float = deg_to_rad(float(it["b"])) / 2.0
-			var r: float = float(it["c"])
-			var pts := PackedVector2Array([p])
-			for s in 11:
-				var a: float = ang - half + 2.0 * half * s / 10.0
-				pts.append(p + Vector2(cos(a), sin(a)) * r * (0.55 + 0.45 * minf(f * 3.0, 1.0)))
-			draw_colored_polygon(pts, Color(col.r, col.g, col.b, OVER_FILL_ALPHA * fade))
-			draw_arc(p, r * (0.55 + 0.45 * minf(f * 3.0, 1.0)), ang - half, ang + half, 14, Color(col.r, col.g, col.b, EDGE_ALPHA * fade), 2.0 * w, true)
+			FieldArms.swing(self, it, f, w)
 		FX_RING:
+			if FieldArms.ring(self, it, f, w):
+				return
 			var sk: int = int(float(it["b"]))
 			var rr: float = float(it["a"]) * (0.25 + 0.75 * minf(f * 2.5, 1.0))
 			var c2: Color
@@ -361,15 +401,9 @@ func _draw_item(it: Dictionary, f: float, w: float) -> void:
 			draw_circle(p, rr, Color(c2.r, c2.g, c2.b, OVER_FILL_ALPHA * fade))
 			draw_arc(p, rr, 0.0, TAU, 36, Color(c2.r, c2.g, c2.b, EDGE_ALPHA * fade), (2.5 if sk >= 0 else 1.5) * w, true)
 		FX_BOLT:
-			var cls2: int = clampi(int(float(it["c"])), 0, CLASS_COL.size() - 1)
-			var col2: Color = CLASS_COL[cls2]
-			var to := Vector2(float(it["a"]), float(it["b"]))
-			draw_line(p, to, Color(col2.r, col2.g, col2.b, 0.9 * fade), 2.0 * w)
-			draw_line(p, to, Color(1, 1, 1, 0.6 * fade), 0.8 * w)
-			var burst: float = float(it["d"])
-			if burst > 0.0:
-				draw_circle(to, burst * minf(f * 2.0 + 0.3, 1.0), Color(col2.r, col2.g, col2.b, OVER_FILL_ALPHA * fade))
-				draw_arc(to, burst * minf(f * 2.0 + 0.3, 1.0), 0.0, TAU, 24, Color(1.0, 0.8, 0.4, EDGE_ALPHA * fade), 1.5 * w, true)
+			FieldArms.bolt(self, it, f, w)
+		IT_IMPACT:
+			FieldArms.impact(self, it, f, w)
 		FX_DASH:
 			var to2 := Vector2(float(it["a"]), float(it["b"]))
 			draw_line(p, to2, Color(0.85, 0.92, 1.0, 0.7 * fade), 6.0 * fade * w + 1.0 * w)

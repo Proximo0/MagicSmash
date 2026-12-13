@@ -52,7 +52,7 @@ fn holding_at_a_waystone_for_3_s_banks_and_a_second_hold_leaves() {
         assert_eq!(count(&f, BANK), 0);
     }
     f.step(&inp);
-    assert!(f.events().contains(&Event::Bank { hero: id, coin: 700, waystone: 2 }));
+    assert!(f.events().contains(&Event::Bank { hero: id, coin: 700, xp: 0, waystone: 2 }));
     assert_eq!(f.heroes()[id as usize].coin, 0);
     f.step(&inp);
     assert_eq!(count(&f, BANK), 0, "once");
@@ -109,7 +109,7 @@ fn the_second_hold_banks_what_was_picked_up_since_before_it_leaves() {
             break;
         }
     }
-    assert!(f.events().contains(&Event::Bank { hero: id, coin: 55, waystone: 1 }));
+    assert!(f.events().contains(&Event::Bank { hero: id, coin: 55, xp: 0, waystone: 1 }));
     assert!(f.events().contains(&Event::Leave { hero: id }));
 }
 
@@ -131,7 +131,7 @@ fn walking_south_out_of_the_gate_banks_and_leaves() {
     });
     let inp = input_for(&f, id, south.expect("a south input"));
     f.step(&inp);
-    assert!(f.events().contains(&Event::Bank { hero: id, coin: 33, waystone: NO_WAYSTONE }));
+    assert!(f.events().contains(&Event::Bank { hero: id, coin: 33, xp: 0, waystone: NO_WAYSTONE }));
     assert!(f.events().contains(&Event::Leave { hero: id }));
     assert!(!f.heroes()[id as usize].present);
 }
@@ -184,7 +184,7 @@ fn stepping_away_restarts_the_raise() {
 }
 
 #[test]
-fn a_downed_hero_not_raised_in_15_s_falls_loses_half_the_haul_and_wakes_at_her_waystone() {
+fn a_downed_hero_not_raised_in_15_s_falls_leaves_her_haul_where_she_fell_and_wakes_at_her_waystone() {
     let (mut f, id) = one(KNIGHT, 10);
     put_at_waystone(&mut f, id, 3);
     let inp = input_for(&f, id, IN_INTERACT);
@@ -193,15 +193,17 @@ fn a_downed_hero_not_raised_in_15_s_falls_loses_half_the_haul_and_wakes_at_her_w
     }
     f.hero_mut(id).x += px(200);
     f.hero_mut(id).coin = 901;
+    let fell = at(&f, id);
     down(&mut f, id);
     for _ in 0..DOWNED_TICKS - 1 {
         f.step::<u16>(&[]);
         assert_eq!(count(&f, FALLEN), 0);
     }
     f.step::<u16>(&[]);
-    assert!(f.events().contains(&Event::Fallen { hero: id, coin: 450 }));
+    assert!(f.events().contains(&Event::Fallen { hero: id, coin: 901, xp: 0 }));
     let h = &f.heroes()[id as usize];
-    assert_eq!((h.coin, h.health, (h.x, h.y)), (451, h.max_health, f.terrain().waystones[3]));
+    assert_eq!((h.coin, h.health, (h.x, h.y)), (0, h.max_health, f.terrain().waystones[3]));
+    assert_eq!(((h.grave.x, h.grave.y), h.grave.coin, h.grave.left), (fell, 901, GRAVE_TICKS), "all of it waits at the stone");
     f.step::<u16>(&[]);
     assert_eq!(count(&f, FALLEN), 0, "once");
 }
@@ -407,10 +409,9 @@ fn there_is_no_field_level_kills_leave_damage_alone_and_pay_class_xp() {
     for _ in 0..30 {
         f.hero_mut(id).active = f.tick();
         kill_one(&mut f, id, DROWNED_K, 5);
-        assert_eq!(count(&f, GRANT), 0, "a plain kill grants no draw");
     }
     idle(&mut f, 1);
-    assert_eq!(f.mods(id).unwrap().power, p1, "damage = base x weapon x MIGHT x cards x effects, no outing term");
+    assert_eq!(f.mods(id).unwrap().power, p1, "damage = base x weapon x POWER x class level x effects, no outing term");
     // Class XP: the kill's XP x the class XP percent x the race's (HUMAN 105%), booked on the hero and in XP.
     let (mut g, j) = one(KNIGHT, 10);
     g.hero_mut(j).active = g.tick();
@@ -425,47 +426,111 @@ fn there_is_no_field_level_kills_leave_damage_alone_and_pay_class_xp() {
     assert!(g.events().contains(&Event::Xp { hero: j, amount: want }));
 }
 
+/// The deck is gone (12 Dec 2026): an ELITE, CHAMPION or boss kill pays its sharers class XP and nothing that
+/// lasts only an outing, and the three bits of input byte 1 that picked a card do nothing.
 #[test]
-fn an_elite_champion_or_boss_kill_grants_a_draw_to_every_active_sharer() {
+fn an_elite_champion_or_boss_kill_changes_no_hero_but_her_haul() {
     for flags in [ELITE, CHAMPION, BOSS] {
         let mut f = quiet(2);
         let (x, y) = spot(&f, 30);
         let a = add(&mut f, &Sheet::bench(KNIGHT, HUMAN, 10), x, y);
         let b = add(&mut f, &Sheet::bench(MAGE, HUMAN, 10), x + px(150), y);
-        let c = add(&mut f, &Sheet::bench(MAGE, HUMAN, 10), x + px(260), y);
-        let idle_one = add(&mut f, &Sheet::bench(MAGE, HUMAN, 10), x - px(100), y);
         idle(&mut f, 1);
-        let d0: Vec<u32> = f.heroes().iter().map(|h| h.draws + h.owed as u32).collect();
         let t = f.tick();
-        for i in [a, b, c] {
+        for i in [a, b] {
             f.hero_mut(i).active = t;
         }
-        f.hero_mut(idle_one).active = 0;
+        let before: Vec<Mods> = [a, b].map(|i| *f.mods(i).unwrap()).to_vec();
         let k = f.place_monster(DROWNED_K, 5, flags, x + px(30), y).expect("room");
         f.monsters_mut().hp[k as usize] = 1;
         f.hero_mut(a).charge = 1_000_000;
         f.step::<u16>(&[]);
-        let d1: Vec<u32> = f.heroes().iter().map(|h| h.draws + h.owed as u32).collect();
-        assert_eq!([a, b, c, idle_one].map(|i| d1[i as usize] - d0[i as usize]), [1, 1, 0, 0], "flags {flags}");
-        let grants: Vec<Event> = f.events().iter().copied().filter(|e| e.rank() == GRANT).collect();
-        assert_eq!(grants, vec![Event::Grant { hero: a, source: GRANT_KILL }, Event::Grant { hero: b, source: GRANT_KILL }]);
+        assert_eq!(count(&f, KILL), 1, "flags {flags}");
+        // No event below SKILL's rank exists but a shrine's, and no kill makes one.
+        assert!(f.events().iter().all(|e| e.rank() >= SKILL), "flags {flags}: {:?}", f.events());
+        f.step(&[0x0700u16, 0x0700]);
+        for (n, i) in [a, b].into_iter().enumerate() {
+            let m = f.mods(i).unwrap();
+            assert_eq!((m.power, m.as_pct, m.taken, m.crit_chance), (before[n].power, before[n].as_pct, before[n].taken, before[n].crit_chance), "flags {flags}");
+        }
+    }
+}
+
+/// Staying alive with no deck (rules section 5): every hero regains 1% of her health a second by herself, to the
+/// point over ten seconds, never past full health, and not while she is downed.
+#[test]
+fn every_hero_regains_1_percent_of_her_health_a_second() {
+    assert_eq!(HERO_REGEN_TENTHS, 10, "1%, in tenths of a percent");
+    for class in 0..CLASSES.len() as u8 {
+        let (mut f, id) = one(class, 30);
+        assert_eq!(f.mods(id).unwrap().regen_tenths, HERO_REGEN_TENTHS, "{}", CLASSES[class as usize].name);
+        let max = f.heroes()[id as usize].max_health;
+        f.hero_mut(id).health = max / 2;
+        f.hero_mut(id).regen = 0;
+        idle(&mut f, secs(10));
+        assert_eq!(f.heroes()[id as usize].health, max / 2 + max * 10 * HERO_REGEN_TENTHS / 1000, "{}", CLASSES[class as usize].name);
+        f.hero_mut(id).health = max - 1;
+        idle(&mut f, secs(10));
+        assert_eq!(f.heroes()[id as usize].health, max, "never past full health");
+        down(&mut f, id);
+        idle(&mut f, secs(5));
+        assert_eq!(f.heroes()[id as usize].health, 0, "a downed hero regains nothing");
+    }
+}
+
+/// The death of an ELITE or a CHAMPION heals every hero who shares in the kill for 10% of her health (rules
+/// section 4): a plain monster's and a boss's heal no one, a hero out of the share is not healed, it never goes
+/// past full health, and the heal does not make a hero active (her friends' kills must not keep her in the share).
+#[test]
+fn the_death_of_an_elite_or_a_champion_heals_those_who_share_in_it() {
+    assert_eq!(ELITE_HEAL_PCT, 10);
+    for (flags, heals) in [(0u8, false), (ELITE, true), (CHAMPION, true), (ELITE | CHAMPION, true), (BOSS, false)] {
+        let mut f = quiet(2);
+        let (x, y) = spot(&f, 30);
+        let a = add(&mut f, &bare(KNIGHT, 10), x, y);
+        let b = add(&mut f, &bare(MAGE, 10), x + px(150), y);
+        let full = add(&mut f, &bare(PRIEST, 10), x + px(100), y);
+        let far = add(&mut f, &bare(MAGE, 10), x + px(260), y);
+        let away = add(&mut f, &bare(MAGE, 10), x - px(100), y);
+        idle(&mut f, 1);
+        let t = f.tick();
+        for i in [a, b, full, far] {
+            f.hero_mut(i).active = t;
+        }
+        f.hero_mut(away).active = 0;
+        let all = [a, b, full, far, away];
+        for i in all {
+            let h = f.hero_mut(i);
+            h.health = if i == full { h.max_health - 1 } else { h.max_health / 2 };
+            h.regen = 0;
+        }
+        // Her own regen of the tick is counted apart.
+        let own = all.map(|i| regen_over(&f, i, 1));
+        let k = f.place_monster(DROWNED_K, 5, flags, x + px(30), y).expect("room");
+        f.monsters_mut().hp[k as usize] = 1;
+        f.hero_mut(a).charge = 1_000_000;
         f.step::<u16>(&[]);
-        assert_eq!(count(&f, GRANT), 0, "once");
+        let Some(&Event::Kill { first, count: n, .. }) = f.events().iter().find(|e| e.rank() == KILL) else { panic!("flags {flags}: no kill") };
+        assert_eq!(f.credited(first, n), &[a, b, full], "flags {flags}");
+        for (n, i) in all.into_iter().enumerate() {
+            let h = &f.heroes()[i as usize];
+            let shares = [a, b, full].contains(&i);
+            let healed = if heals && shares { h.max_health * ELITE_HEAL_PCT / 100 } else { 0 };
+            let before = if i == full { h.max_health - 1 } else { h.max_health / 2 };
+            assert_eq!(h.health, (before + own[n] + healed).min(h.max_health), "flags {flags}, hero {i}");
+        }
+        assert_eq!(f.heroes()[b as usize].active, t, "flags {flags}: a heal is not a deed");
+        assert_eq!(f.heroes()[away as usize].active, 0, "flags {flags}");
     }
 }
 
 #[test]
-fn skill_and_pick_and_draw_events_fire_once() {
-    let (mut f, id) = one(KNIGHT, 10);
+fn a_skill_event_fires_once() {
+    let (mut f, _id) = one(KNIGHT, 10);
     for t in 0..5 {
         f.step(&[IN_SKILL1]);
         assert_eq!(count(&f, SKILL), (t == 0) as usize);
     }
-    f.hero_mut(id).offers.push([1, 2, 3, 0]);
-    f.step(&[2u16 << IN_PICK_SHIFT]);
-    assert!(f.events().contains(&Event::Pick { hero: id, card: 2, copies: 1 }));
-    f.step(&[2u16 << IN_PICK_SHIFT]);
-    assert_eq!(count(&f, PICK), 0);
 }
 
 #[test]
@@ -473,23 +538,32 @@ fn events_come_in_the_contracts_order() {
     let mut f = quiet(2);
     let (x, y) = spot(&f, 24);
     let id = add(&mut f, &Sheet::bench(KNIGHT, HUMAN, 10), x, y);
+    // An ally beside her goes down now and then, so RAISE comes among the SKILL, POTION, KILL and XP of the ticks.
+    let ally = add(&mut f, &Sheet::bench(MAGE, HUMAN, 10), x, y + px(20));
     let mut ranks = Vec::new();
     for _ in 0..secs(20) {
         let (hx, hy) = at(&f, id);
         if f.tick() % 7 == 0 {
-            // Every third an ELITE: its kill grants a draw (GRANT, DRAW) in the same tick as KILL and XP.
+            // Every third an ELITE: KILL and XP of the same tick.
             let flags = if f.tick() % 21 == 0 { ELITE } else { 0 };
             let k = f.place_monster(DROWNED_K, 10, flags, hx + px(30), hy).expect("room");
             f.monsters_mut().hp[k as usize] = 1;
         }
-        f.step(&[IN_SKILL1 | IN_POTION1]);
+        if f.tick() % 100 == 50 {
+            // Beside the knight wherever her CHARGE has taken her.
+            let a = f.hero_mut(ally);
+            (a.x, a.y) = (hx, hy + px(20));
+            a.health = 0;
+            a.downed = DOWNED_TICKS;
+        }
+        f.step(&[IN_SKILL1 | IN_POTION1, 0]);
         let r: Vec<u8> = f.events().iter().map(|e| e.rank()).collect();
         assert!(r.windows(2).all(|w| w[0] <= w[1]), "{r:?}");
         ranks.extend(r);
     }
     ranks.sort();
     ranks.dedup();
-    assert!(ranks.len() >= 5, "{ranks:?}");
+    assert!(ranks.len() >= 5 && ranks.contains(&RAISE), "{ranks:?}");
 }
 
 #[test]

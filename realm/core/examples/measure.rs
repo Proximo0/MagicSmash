@@ -3,6 +3,7 @@
 //!   measure killtime                                ticks for a hero of a walker's level to kill it, per class
 //!   measure kite CLASS_LEVEL SEEDS MINUTES          a kiting bot of each class alone at the edge of field 0
 //!   measure pace SEEDS MINUTES                      kills of a class bot alone at each field's bottom and middle
+//!   measure gates [SEEDS] [WHICH]                   the bot gates of tests/gates.rs: the lone novice, the parties
 use realm_core::tables::*;
 use realm_core::*;
 use std::time::Instant;
@@ -91,9 +92,6 @@ fn phases() {
                 continue;
             }
             let mut b1 = 0u16;
-            if !h.offers.is_empty() {
-                b1 |= 1 << IN_PICK_SHIFT;
-            }
             if h.health * 100 < h.max_health * 40 {
                 b1 |= IN_POTION1;
             }
@@ -227,11 +225,10 @@ fn kite() {
     let classes = if class_level < SKILL1_LEVEL { 0..1u8 } else { 0..6u8 };
     for class in classes {
         let (mut survived, mut unfallen) = (0, 0);
-        let (mut kills, mut levels, mut first_down) = (0u64, 0u32, Vec::new());
+        let (mut kills, mut first_down) = (0u64, Vec::new());
         for seed in 0..seeds {
             let mut f = Field::open(0, 100 + seed, Config { monsters: 4096, threads: 1 });
-            let mut s = Sheet::bench(class, HUMAN, class_level);
-            s.deck = (1..=owned_cards(class_level).min(DECK_SIZE as u8)).collect();
+            let s = Sheet::bench(class, HUMAN, class_level);
             let (x, y) = f.terrain().waystones[0];
             let id = f.join(&s, &Outing::new(), x, y);
             let mut input = 0u16;
@@ -281,9 +278,6 @@ fn kite() {
                     }
                     let dir = best.1;
                     let mut b1 = 0u16;
-                    if !h.offers.is_empty() && input & IN_PICK == 0 {
-                        b1 |= 1 << IN_PICK_SHIFT;
-                    }
                     if h.health * 100 < h.max_health * 45 && input & IN_POTION1 == 0 {
                         b1 |= IN_POTION1;
                     }
@@ -320,7 +314,6 @@ fn kite() {
                     down_at = Some(t);
                 }
             }
-            let h = &f.heroes()[id as usize];
             unfallen += !fell as u32;
             if down_at.is_none() {
                 survived += 1;
@@ -328,13 +321,11 @@ fn kite() {
                 first_down.push(down_at.unwrap() / TICK_HZ);
             }
             kills += f.counters().0;
-            levels += h.draws + h.owed as u32;
         }
         println!(
-            "{:<8} never downed {survived}/{seeds}  never fallen (PHOENIX ASH) {unfallen}/{seeds}  kills/run {}  draws {}  first downs (s) {:?}",
+            "{:<8} never downed {survived}/{seeds}  never fallen (PHOENIX ASH) {unfallen}/{seeds}  kills/run {}  first downs (s) {:?}",
             CLASSES[class as usize].name,
             kills / seeds,
-            levels / seeds as u32,
             first_down
         );
     }
@@ -349,8 +340,7 @@ fn pace_run(field: u8, class: u8, level: u8, seed: u64, minutes: u32) -> (u64, u
     let span = (row.top - row.bottom).max(1) as i32;
     let ring = ((row.top - level) as i32 * LEVEL_RIM_PX / span).clamp(1_500, 7_200);
     let mut f = Field::open(field, 500 + seed, Config { monsters: 4_096, threads: 1 });
-    let mut s = Sheet::bench(class, HUMAN, level);
-    s.deck = (1..=owned_cards(level).min(DECK_SIZE as u8)).collect();
+    let s = Sheet::bench(class, HUMAN, level);
     let c = FIELD / 2;
     let r = |p: &(i32, i32)| ((((p.0 - c) as i64).pow(2) + ((p.1 - c) as i64).pow(2)) as f64).sqrt() / SUB as f64;
     let w = *f.terrain().waystones.iter().min_by_key(|p| (r(p) - ring as f64).abs() as i64).unwrap();
@@ -413,12 +403,52 @@ fn pace() {
     }
 }
 
+// ---- gates: the bot gates of rules 13 (the tests' own runs), seed by seed
+
+/// `gates [SEEDS] [WHICH]`: the lone novice (ten minutes at the edge of THE FOOL'S ROAD) and the party of four in
+/// every field's middle ring through a tide, as `core/tests/gates.rs` runs them. WHICH 1 runs the novice only, 2 the
+/// parties only. Two seeds run at a time (each run is a pure function of its seed).
+fn gates() {
+    use realm_core::gates::{alone, party, Outcome};
+    let (seeds, which) = (arg(2, 10), arg(3, 0));
+    fn both(seeds: u64, run: impl Fn(u64) -> Outcome + Sync) -> Vec<Outcome> {
+        let mut out = vec![None; seeds as usize];
+        std::thread::scope(|sc| {
+            let (a, b) = out.split_at_mut(seeds as usize / 2);
+            let run = &run;
+            sc.spawn(move || a.iter_mut().enumerate().for_each(|(i, o)| *o = Some(run(i as u64))));
+            let half = seeds / 2;
+            b.iter_mut().enumerate().for_each(|(i, o)| *o = Some(run(half + i as u64)));
+        });
+        out.into_iter().map(|o| o.unwrap()).collect()
+    }
+    let line = |name: &str, runs: &[Outcome]| {
+        let n = runs.len() as u64;
+        println!(
+            "{name:<18} never downed {}/{n}  never fallen {}/{n}  kills/run {}  first downs (s) {:?}",
+            runs.iter().filter(|o| o.downs == 0).count(),
+            runs.iter().filter(|o| o.fallen == 0).count(),
+            runs.iter().map(|o| o.kills).sum::<u64>() / n.max(1),
+            runs.iter().filter_map(|o| o.first_down.map(|t| t / TICK_HZ)).collect::<Vec<_>>()
+        );
+    };
+    if which != 2 {
+        line("lone NOVICE", &both(seeds, |s| alone(0, 1, s, 10)));
+    }
+    if which != 1 {
+        for field in 0..6u8 {
+            line(FIELDS[field as usize].name, &both(seeds, |s| party(field, s, 6_000, 100)));
+        }
+    }
+}
+
 fn main() {
     match std::env::args().nth(1).as_deref() {
         Some("phases") => phases(),
         Some("killtime") => killtime(),
         Some("kite") => kite(),
         Some("pace") => pace(),
-        _ => eprintln!("measure phases FIELD THREADS [TICKS] [WARMUP] | killtime | kite CLASS_LEVEL SEEDS MINUTES"),
+        Some("gates") => gates(),
+        _ => eprintln!("measure phases FIELD THREADS [TICKS] [WARMUP] | killtime | kite CLASS_LEVEL SEEDS MINUTES | pace SEEDS MINUTES | gates [SEEDS] [WHICH]"),
     }
 }

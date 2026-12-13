@@ -2,6 +2,7 @@ class_name GatePanel
 extends PanelBase
 ## The field gates: the six fields, their level ranges and bosses. ENTER asks the gateway for a ticket and hands
 ## the hero to the field client. Walking south out of a field's gate (or banking at a waystone) brings her back.
+## The field her gravestone stands in (rules 7) says so, with the time it has left.
 
 var _entering: bool = false
 
@@ -46,6 +47,8 @@ func paint_body(inner: Rect2) -> void:
 			UiKit.text(self, Vector2(x + 520, ry + 20), fit, 12, UiKit.BAD)
 		if int(ways[f]) >= 0:
 			UiKit.text(self, Vector2(x + 520, ry + 36), "WAYSTONE %d KNOWN" % (int(ways[f]) + 1), 11, UiKit.GOOD)
+		if shell.grave_secs() > 0 and int(shell.grave.get("field", -1)) == f:
+			UiKit.text(self, Vector2(x + 520, ry + 4), "YOUR GRAVESTONE  %s" % FieldGrave.clock(float(shell.grave_secs())), 12, UiKit.BAD)
 		button("field:%d" % f, Rect2(r.end.x - 130, ry + 10, 118, 36), "ENTER", not _entering, false, 15)
 		if f == fit_field() and not _entering:
 			UiKit.glow(self, Rect2(r.end.x - 130, ry + 10, 118, 36), time)

@@ -8,20 +8,21 @@ extends Node2D
 ## a slow tick never stalls a frame. The field's pieces are in field/: FieldArt (pictures by file name, with
 ## stand-ins), FieldHud, FieldFx (skills and effects), FieldWorld, FieldSound.
 ## godot --path realm/client -- [--server=127.0.0.1:7777] [--class=0..4] [--race=0..3] [--zoom=N] [--bot]
-##   [--window=1440x810] [--shots=DIR --secs=N [--zooms=1,2,4]] [--debug=0|1] [--mute] [--air=0] [--mini=0] [--fake=tide,boss,rite,camp,gather,enter,fall,bounty,levelup]
+##   [--window=1440x810] [--shots=DIR --secs=N [--zooms=1,2,4]] [--debug=0|1] [--mute] [--air=0] [--mini=0] [--fake=tide,boss,rite,camp,gather,enter,fall,grave,menu,map,gate,bounty,levelup,splats,casts,arms,night]
 ##   [--bars=1|0|all] (monster health bars: the hurt and the ranked near her, none, or every drawn monster (bench))
 ## A scripted run (--shots) plays as the bot, records each zoom (--zooms, by default 1, 2, 4 and --zoom) for
 ## --secs seconds, saves DIR/zoom<N>.png and DIR/stats.json, prints one CLIENT_FRAMES line and quits (exit 1
 ## if it never joined or a hash check failed). --zoom=8 at 1440x810 shows 3 840 x 2 160 px of the field: a
 ## whole rally's horde.
 ## Keys: arrows or WASD move; Space skill 1, E skill 2, R the ultimate (held); F interact (hold to bank);
-## 4 5 6 potions; Z X C V or a click pick the offered card; 1 / 2 / 3 zoom 1 / 2 / 4; F3 the numbers; Esc quits.
+## 4 5 6 potions; 1 / 2 / 3 zoom 1 / 2 / 4; F3 the numbers; Esc quits.
 
 ## The shell's hand-off (realm/client/ui/shell.gd): a field joined with a gateway ticket instead of a class and race.
 ## `embedded` skips the window and quits: Esc emits `escaped` and the shell decides. `script_move` (0..8) overrides
 ## the keys, for a scripted walk to the gate; -1 leaves them alone. `warn(text)` shows a line on the HUD.
 signal escaped
-## FLEE chosen in the field menu: the shell leaves the field now (half the haul is lost).
+## FLEE chosen in the field's settings: the shell leaves the field now (rules 7: she dies where she stands, and all
+## she carries stays at her gravestone there).
 signal fled
 
 const TICK_S: float = 0.05
@@ -44,9 +45,23 @@ const WAYSTONE_PX: float = 48.0
 ## The rite's outcomes (realm/core pvp.rs MARK_*), the Mark event's `a`.
 const EV_MARK: int = 17
 const EV_FALLEN: int = 7
+## Her gravestone (rules 7): `a` 1 taken back or 2 lost, `b` the coin and `c` the class XP it held.
+const EV_GRAVE: int = 27
+const GRAVE_TAKEN: int = 1
+const GRAVE_LOST: int = 2
 const MARK_WORDS: Array[String] = ["", "YOU TAKE THE BLOOD MARK: HEROES WHO CARRY IT CAN STRIKE YOU", "YOU PUT THE BLOOD MARK DOWN",
 	"THE BLOOD MARK IS FROM CLASS LEVEL 20", "YOU STRUCK A HERO: THE MARK STAYS FOR TEN MINUTES AFTER", "THIS REALM MARKS YOU FOR GOOD", "THE REALM MARKS YOU"]
 const KEY_ZOOMS: Array[int] = [1, 2, 4]
+## The gate's guard (the double load of 12 Dec 2026: the town's gates stood on the plaza's south rim then, so she
+## came into the field still holding "down", and the core ends an outing on one step south within 48 px of the gate,
+## about a second's walk from where she appears; the village's gatehouse is in its north wall, the guard stays). A step south inside this ring is not sent until she has said she
+## leaves: the core's 48 px and as much again, for the up to four inputs one long frame sends.
+const GATE_GUARD_PX: float = 96.0
+## The ring cannot be answered this soon after she appears, and a yes lasts this long.
+const GATE_COOLDOWN_S: float = 2.0
+const GATE_YES_S: float = 4.0
+## The move codes with a step south in them, and what is left of each without it (SE -> E, S -> none, SW -> W).
+const SOUTH_MOVES: Dictionary = {2: 1, 3: 0, 4: 5}
 const MAX_ZOOM: int = 32
 ## The project's base size: zoom 1 shows this much of the field.
 const BASE: Vector2 = Vector2(480, 270)
@@ -70,6 +85,8 @@ var link: RealmLink = RealmLink.new()
 var embedded: bool = false
 ## The field the shell sent her to (-1 not known), for the way-in screen.
 var entering_field: int = -1
+## Her name, cut over her gravestone (the shell's; the bare client has none).
+var hero_name: String = ""
 var ticket_host: String = ""
 var ticket_port: int = 0
 var ticket: int = 0
@@ -80,6 +97,7 @@ var script_move: int = -1
 var script_buttons: int = -1
 var _warn_text: String = ""
 var _warn_until: float = 0.0
+var _warn_prismatic: bool = false
 
 var _host: String = "127.0.0.1"
 var _port: int = 7777
@@ -108,6 +126,10 @@ var _camera: Camera2D = Camera2D.new()
 ## times SHAKE_PX (field px) times ShellSettings.shake, on screen only (the simulation never shakes).
 var _trauma: float = 0.0
 var _soil: FieldGround = FieldGround.new()
+## The stains the dead leave on the ground (--splats=0 and the settings' STAINS switch turn them off).
+var _splats: FieldSplats = FieldSplats.new()
+var _splats_flag: bool = true
+var _fake_splats: int = 0
 var _ground: RealmLayer = RealmLayer.new()
 var _sites: FieldWorld = FieldWorld.new()
 ## The figures' 1-texel edge (`--outline=0` turns it off).
@@ -123,7 +145,20 @@ var _hero: RealmLayer = RealmLayer.new()
 var _monsters: RealmBatch
 var _players: RealmBatch
 var _hud: FieldHud = FieldHud.new()
-var _menu: FieldMenu = FieldMenu.new()
+## The settings panel (the shell's own SettingsPanel, on a layer at half size so its 960 x 540 fits the field's
+## 480 x 270 canvas), or null while it is shut. Esc opens it; the field goes on under it.
+var _settings: SettingsPanel = null
+var _settings_layer: CanvasLayer = CanvasLayer.new()
+## The gate's guard: true once she has stood outside the ring since she appeared, when she appeared, whether a step
+## south is being held back now (the HUD asks), and until when her yes lets it through.
+var _gate_armed: bool = false
+var _gate_since: float = -1.0
+var _gate_asking: bool = false
+var _gate_yes_until: float = -1.0
+## True when --zoom chose the zoom (a station's run): the saved one is not read.
+var _zoom_flag: bool = false
+## --air=0 hides the weather whatever the settings say.
+var _air_flag: bool = true
 ## Today's bounties, from the shell (its K_BOUNTIES), for the HUD's list.
 var bounties: Dictionary = {}
 ## The field's mist, motes and vignette over the world (`--air=0` or the WEATHER setting off hides it).
@@ -135,9 +170,8 @@ var _t0_us: int = 0
 var _input_acc: float = 0.0
 var _move: int = 0
 var _buttons: int = 0
-## Presses that are sent once: potions (bits) and the card picked (1..4).
+## Presses that are sent once: potions (bits).
 var _potion_latch: int = 0
-var _pick_latch: int = 0
 var _bot_potion_at: float = -100.0
 var _hero_ready: bool = false
 var _hero_from: Vector2 = Vector2.ZERO
@@ -158,6 +192,8 @@ var _was_boss: bool = false
 ## The named rares she has seen while they are up (by name), and how near one must come to be "seen" (px).
 var _rares_seen: Dictionary = {}
 const RARE_SPOT_PX: float = 520.0
+## --fake=splats stamps this many deaths round her.
+const FAKE_SPLATS: int = 240
 var _boss_low: bool = false
 var _told_portal: bool = false
 var _hero_key: int = -1
@@ -189,6 +225,7 @@ func _ready() -> void:
 		get_window().size = _window
 	RenderingServer.set_default_clear_color(BG)
 	_t0_us = Time.get_ticks_usec()
+	add_child(_splats)
 	add_child(_world)
 	_world.add_child(_soil)
 	_ground.is_ground = true
@@ -237,7 +274,7 @@ func _ready() -> void:
 ## The bare client's flags. Embedded, the command line is the shell's (shell_test.gd runs with --shots for its own
 ## screenshots): only the view flags count, or --shots would make the shell's field the scripted bot, wandering
 ## south through the gate (24 Nov, a busy station: the outing ended by the gate while the test idled).
-const EMBEDDED_FLAGS: PackedStringArray = ["zoom", "debug", "mute", "bars", "air", "mini"]
+const EMBEDDED_FLAGS: PackedStringArray = ["zoom", "debug", "mute", "bars", "air", "mini", "splats"]
 
 
 func _parse_args() -> void:
@@ -258,6 +295,7 @@ func _parse_args() -> void:
 				_race = clampi(int(v), 0, RACE_COUNT - 1)
 			"zoom":
 				_zoom = clampi(int(v), 1, MAX_ZOOM)
+				_zoom_flag = true
 				_extra_zoom = _zoom if not KEY_ZOOMS.has(_zoom) else 0
 			"zooms":
 				for z in v.split(","):
@@ -281,9 +319,12 @@ func _parse_args() -> void:
 			"outline":
 				_outline = v != "0"
 			"air":
-				_air.visible = v != "0"
+				_air_flag = v != "0"
+				_air.visible = _air_flag
 			"mini":
 				_mini_on = v != "0"
+			"splats":
+				_splats_flag = v != "0"
 			"fake":
 				_fake = v.split(",")
 			"map":
@@ -308,7 +349,19 @@ func _build_hud() -> void:
 	_mini.map = _map
 	layer.add_child(_mini)
 	layer.add_child(_map)
-	layer.add_child(_menu)
+	# Over the HUD and the map; half size: one shell px is half a field canvas px, as in town.
+	_settings_layer.layer = 4
+	_settings_layer.scale = BASE / Vector2(UiKit.W, UiKit.H)
+	add_child(_settings_layer)
+	# Her own zoom from the last outing (the shell's field only: a station's run keeps its flags).
+	if embedded and not _zoom_flag:
+		_zoom = ShellSettings.nearest_zoom(ShellSettings.zoom)
+	if _fake.has("menu"):
+		# The settings open with FLEE picked from the start (for screenshots of what fleeing costs).
+		open_settings().pick("flee")
+	if _fake.has("map"):
+		# The field map open from the start (for screenshots of its marks).
+		_map.visible = true
 
 
 func _now() -> float:
@@ -329,78 +382,128 @@ func _screen_px_per_field_px() -> float:
 	return get_viewport().get_final_transform().x.x / float(_zoom)
 
 
+## The zoom a key, the wheel or the settings screen asks for; kept for the next outing.
+func set_zoom(z: int) -> void:
+	z = clampi(z, 1, MAX_ZOOM)
+	if z == _zoom:
+		return
+	_apply_zoom(z)
+	ShellSettings.zoom = ShellSettings.nearest_zoom(z)
+	if embedded and _shots_dir.is_empty():
+		ShellSettings.save_file()
+
+
+## One step further out (`dir` 1) or closer (-1): the field map's while it is open, else the field's.
+func zoom_step(dir: int) -> void:
+	if _map.visible:
+		_map.zoom_by(dir)
+	else:
+		set_zoom(ShellSettings.zoom_step(_zoom, dir))
+
+
+func _canvas_point(p: Vector2) -> Vector2:
+	# The HUD is drawn in the 480 x 270 canvas; a click is in the window.
+	return get_viewport().get_final_transform().affine_inverse() * p
+
+
 func _unhandled_input(e: InputEvent) -> void:
-	if _menu.open:
-		_menu_input(e)
+	if settings_open():
+		_settings_input(e)
 		return
 	if e is InputEventKey and e.pressed and not e.echo:
-		# Potions and card picks are the settings screen's keys (4 5 6 and Z X C V by default).
+		# Potions are the settings screen's keys (4 5 6 by default).
 		for i in 3:
 			if e.physical_keycode == ShellSettings.key("potion%d" % (i + 1)):
 				_potion_latch |= 1 << i
-		for i in 4:
-			if e.physical_keycode == ShellSettings.key("pick%d" % (i + 1)):
-				_pick_latch = i + 1
 		if e.physical_keycode == ShellSettings.key("map"):
 			_map.visible = not _map.visible
+			_map.reset_view()
+		if e.physical_keycode == ShellSettings.key("interact") and _gate_asking:
+			confirm_leave()
 		match e.physical_keycode:
 			KEY_1:
-				_apply_zoom(KEY_ZOOMS[0])
+				set_zoom(KEY_ZOOMS[0])
 			KEY_2:
-				_apply_zoom(KEY_ZOOMS[1])
+				set_zoom(KEY_ZOOMS[1])
 			KEY_3:
-				_apply_zoom(KEY_ZOOMS[2])
+				set_zoom(KEY_ZOOMS[2])
+			KEY_MINUS, KEY_KP_SUBTRACT:
+				zoom_step(1)
+			KEY_EQUAL, KEY_PLUS, KEY_KP_ADD:
+				zoom_step(-1)
 			KEY_F3:
 				_debug = not _debug
 				_hud.show_debug = _debug
 				_ground.show_grid = _debug
 			KEY_ESCAPE:
-				_menu.set_open(true)
+				if _map.visible:
+					_map.visible = false
+				else:
+					open_settings()
 				get_viewport().set_input_as_handled()
-	elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-		# The HUD is drawn in the 480 x 270 canvas; the click is in the window.
-		var p: Vector2 = get_viewport().get_final_transform().affine_inverse() * e.position
-		var i: int = _hud.card_at(p)
-		if i >= 0:
-			_pick_latch = _offer_slot(i)
-
-
-## Every key and click is the field menu's while it is open; FLEE leaves.
-func _menu_input(e: InputEvent) -> void:
-	var act: int = FieldMenu.NONE
-	if e is InputEventKey and e.pressed:
-		if e.physical_keycode == KEY_ESCAPE:
-			if not e.echo:
-				_menu.set_open(false)
+	elif e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		# The wheel away from her zooms in, toward her zooms out: the map under the pointer, else the field.
+		var dir: int = -1 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1
+		if _map.visible:
+			_map.zoom_by(dir, _canvas_point(e.position))
 		else:
-			act = _menu.key(e.physical_keycode)
-	elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-		act = _menu.click(get_viewport().get_final_transform().affine_inverse() * e.position)
-	elif e is InputEventMouseMotion:
-		_menu.hover(get_viewport().get_final_transform().affine_inverse() * e.position)
-	get_viewport().set_input_as_handled()
-	if act == FieldMenu.FLEE:
-		flee()
+			zoom_step(dir)
+	elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_RIGHT and _map.visible:
+		_map.reset_view()
+	elif e is InputEventMouseMotion and _map.visible and (e.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
+		# A drag moves the map under the pointer (the motion is in window px).
+		_map.pan_px(-e.relative / get_viewport().get_final_transform().x.x)
 
 
-## Leaves the field now: the shell closes the link (the host keeps half the haul); alone, the client quits.
+func settings_open() -> bool:
+	return _settings != null
+
+
+## Opens the settings over the field (Esc): the same panel as the town's, its FLEE alive and the town's buttons grey.
+func open_settings() -> SettingsPanel:
+	if _settings != null:
+		return _settings
+	var p := SettingsPanel.new()
+	p.field = self
+	p.stones = graves_here()
+	if embedded and get_parent() is Shell:
+		p.shell = get_parent()
+	p.closed.connect(close_settings)
+	_settings = p
+	_settings_layer.add_child(p)
+	Sfx.play("ui_open")
+	return p
+
+
+## Are gravestones raised where she is (rules 7)? In a field, yes; a vault and the duel yard have none
+## (`RealmLink.world().graves_here`; a field until the world's first word).
+func graves_here() -> bool:
+	return bool(_world_info.get("graves_here", true))
+
+
+func close_settings() -> void:
+	if _settings == null:
+		return
+	_settings.queue_free()
+	_settings = null
+	# The feel's switches count at once.
+	_air.visible = ShellSettings.weather and _air_flag
+
+
+## Every key is the settings panel's while it is open (its buttons take the mouse themselves).
+func _settings_input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo:
+		_settings.handle_key(e)
+		get_viewport().set_input_as_handled()
+
+
+## Leaves the field now: the shell closes the link (the host buries all she carries where she stands); alone, the
+## client quits.
 func flee() -> void:
 	if embedded:
 		fled.emit()
 		return
 	_quit(0)
-
-
-## The offer's slot (1..4) of the i-th card drawn (empty slots are skipped when drawing).
-func _offer_slot(i: int) -> int:
-	var offer: PackedInt32Array = _info.get("offer", PackedInt32Array())
-	var n: int = -1
-	for s in offer.size():
-		if offer[s] > 0:
-			n += 1
-			if n == i:
-				return s + 1
-	return 0
 
 
 func _quit(code: int) -> void:
@@ -411,7 +514,7 @@ func _quit(code: int) -> void:
 	get_tree().quit(code)
 
 
-## Her own rite's outcome, in words on the HUD; her own fall, on its screen.
+## Her own rite's outcome, in words on the HUD; her own fall, on its screen; her gravestone taken back or lost.
 func _mark_events(ev: PackedInt32Array) -> void:
 	var me: int = link.hero_id()
 	for i in range(0, ev.size() - 7, 8):
@@ -422,13 +525,26 @@ func _mark_events(ev: PackedInt32Array) -> void:
 		elif ev[i] == EV_FALLEN and ev[i + 1] == me:
 			_hud.fallen_at = Time.get_ticks_msec() / 1000.0
 			_hud.fallen_coin = ev[i + 2]
+			_hud.fallen_xp = ev[i + 3]
 			_hud.fallen_banked = int(_info.get("waystone", 7)) if bool(_info.get("banked", false)) else 7
+		elif ev[i] == EV_GRAVE and ev[i + 1] == me:
+			warn(grave_said(ev[i + 2], ev[i + 3], ev[i + 4]))
+			_sound.hook("bank" if ev[i + 2] == GRAVE_TAKEN else "down")
+
+
+## The line told when her gravestone is taken back or its time runs out.
+static func grave_said(state: int, coin: int, xp: int) -> String:
+	if state == GRAVE_TAKEN:
+		return "YOU TOOK BACK %s" % FieldGrave.holds(coin, xp)
+	return "YOUR GRAVESTONE CRUMBLED. LOST FOR GOOD: %s" % FieldGrave.holds(coin, xp)
 
 
 ## A line on the HUD for a few seconds (the shell's warning before leaving by Esc).
-func warn(text: String) -> void:
+## A line across the top of the field for four seconds; a PRISMATIC find's stays eight, in its own colours.
+func warn(text: String, prismatic: bool = false) -> void:
 	_warn_text = text
-	_warn_until = _now() + 4.0
+	_warn_prismatic = prismatic
+	_warn_until = _now() + (8.0 if prismatic else 4.0)
 
 
 func _process(delta: float) -> void:
@@ -462,16 +578,27 @@ func _process(delta: float) -> void:
 		_hud_t = now
 		_debug_text = _debug_lines()
 	_hud.notice = _warn_text if _now() < _warn_until else ""
+	_hud.notice_prismatic = _warn_prismatic
 	_hud.bounties = bounties if not _fake.has("bounty") else {"rows": [[0, 1, 1], [4, 2, 4], [3, 0, 2]]}
 	_hud.hero_at = hero
 	_hud.me = link.hero_id()
 	_hud.entering_field = entering_field
 	_hud.near_stone = stone_near(_world_info.get("sites", PackedFloat32Array()), hero) if not _info.is_empty() else -1
 	_hud.rite_held = (_buttons & BTN_MARK) != 0
+	_hud.gate_asking = _gate_asking
+	_hud.gate_ready = can_leave(now)
+	_hud.gate_yes = now < _gate_yes_until
+	if _fake.has("gate"):
+		# Screenshots: the gate's question (with `grave`, her stone stands off and the question says it stays).
+		_hud.gate_asking = true
+		_hud.gate_ready = true
 	# Screenshots: the way-in screen (no hero yet) and the fall's screen.
 	if _fake.has("fall"):
 		_hud.fallen_at = Time.get_ticks_msec() / 1000.0 - 1.0
 		_hud.fallen_coin = 312
+		_hud.fallen_xp = 1240
+	if _settings != null:
+		_settings.stones = graves_here()
 	_hud.set_state({} if _fake.has("enter") else _info, _world_info, _debug_text)
 	if _rec:
 		_rec_frames.append(delta * 1000.0)
@@ -495,23 +622,36 @@ func _on_frame() -> void:
 	if th != _soil.cells_hash:
 		_soil.set_cells(link.terrain_textures(), th)
 	var mons: PackedFloat32Array = link.monster_buffer()
+	if _fake.has("night") and _hero_ready:
+		# Screenshots: the night kinds by her, walking in place (a pair of werewolves, three ghosts, a vampire).
+		mons.append_array(FieldArt.night_card(_hero_at(_now())))
 	# The bars: the barred monsters near her (the game), or every drawn monster (--bars=all, the bench's worst case).
 	var barred: PackedFloat32Array = mons.duplicate() if _bars == "all" else link.bar_buffer()
 	_monsters.fill(mons)
 	_monsters.fill_bars(barred)
 	_players.fill(link.player_buffer())
 	var rows: PackedFloat32Array = link.fx_rows()
+	if _fake.has("casts") and _hero_ready:
+		# Screenshots: every monster attack round her at once.
+		rows.append_array(FieldCasts.card(_hero_at(_now())))
+	if _fake.has("arms") and _hero_ready:
+		# And every hero attack, each beginning again in its turn.
+		rows.append_array(FieldArms.card(_hero_at(_now()), int(_world_info.get("tick", 0))))
 	var ev: PackedInt32Array = link.event_rows()
 	_fx_under.ingest(rows)
 	_fx_over.my_id = link.hero_id()
 	_fx_over.field = int(_world_info.get("field", 0))
 	_fx_over.ingest(rows)
 	_fx_over.events(ev)
+	_splats.kills(ev)
 	if ShellSettings.numbers:
 		_fx_over.damage(link.damage_rows())
 	_shake_from(ev)
 	_sound.from_events(ev, link.hero_id())
 	_sound.from_rows(rows, int(_world_info.get("tick", 0)))
+	_sound.from_night(link.night_seen())
+	if not _fake.has("casts"):
+		_splats.spells(rows, int(_world_info.get("tick", 0)))
 	_world_sounds()
 	_mark_events(ev)
 	if not _info.is_empty():
@@ -546,6 +686,21 @@ func _on_frame() -> void:
 			_fx_over.level_up(_hero_at(_now()), lvl)
 			Sfx.play("level_up")
 		_last_level = maxi(lvl, _last_level) if _fake.has("levelup") else lvl
+	if (_fake.has("grave") or _fake.has("fall")) and not _info.is_empty() and not _world_info.is_empty() and _hero_ready:
+		# Screenshots: her gravestone beside her with 14 minutes left (it follows her, so the prompt shows), or, for
+		# the fall's screen and the gate's question, 620 px north-east of where she is; and another hero's stone near.
+		var gh: Vector2 = _hero_at(_now()).round()
+		var gp: Vector2 = gh + (Vector2(30, 14) if _fake.has("grave") and not _fake.has("gate") else Vector2(440, -440))
+		_info["grave_left"] = maxi(int((862.0 - _now()) * 20.0), 1)
+		_info["grave_field"] = int(_world_info.get("field", 0))
+		_info["grave_x"] = gp.x
+		_info["grave_y"] = gp.y
+		_info["grave_coin"] = 312
+		_info["grave_xp"] = 1240
+		_info["grave_hold"] = 0
+		_world_info["graves"] = PackedFloat32Array([gh.x - 96.0, gh.y + 34.0, 300.0])
+		if hero_name.is_empty():
+			hero_name = "ISOLDE"
 	if _fake.has("tide") and not _world_info.is_empty():
 		_world_info["tide"] = true
 	if _fake.has("rite") and not _world_info.is_empty() and _hero_ready and (_world_info.get("rite", PackedFloat32Array()) as PackedFloat32Array).is_empty():
@@ -641,10 +796,9 @@ func _send_input(now: float, delta: float) -> void:
 	_read_keys(now)
 	while _input_acc >= TICK_S:
 		_input_acc -= TICK_S
-		link.send_input(_move, _buttons | (_potion_latch << BTN_POTION_SHIFT), _pick_latch)
-		# A potion or a pick is one press: sent with the first input only.
+		link.send_input(_move, _buttons | (_potion_latch << BTN_POTION_SHIFT))
+		# A potion is one press: sent with the first input only.
 		_potion_latch = 0
-		_pick_latch = 0
 
 
 ## The hero between the last two predictions, over one input tick.
@@ -656,28 +810,89 @@ func _hero_at(now: float) -> Vector2:
 
 func _read_keys(now: float) -> void:
 	if _bot:
-		# A slow wander: eight headings, each held a few seconds; every skill whenever it is ready, the first
-		# card offered, a healing potion when hurt.
+		# A slow wander: eight headings, each held a few seconds; every skill whenever it is ready, a healing
+		# potion when hurt.
 		_move = 1 + (int(now / 3.0) * 3) % 8
 		_buttons = BTN_SKILL1 | BTN_SKILL2 | BTN_ULT
 		_bot_choices(now)
-	elif _menu.open:
-		# The field goes on; her own keys belong to the menu.
+	elif settings_open():
+		# The field goes on; her own keys belong to the settings.
 		_move = 0
 		_buttons = 0
 	else:
 		var dx: int = int(ShellSettings.held("right")) - int(ShellSettings.held("left"))
 		var dy: int = int(ShellSettings.held("down")) - int(ShellSettings.held("up"))
+		if _map.visible and Input.is_physical_key_pressed(KEY_SHIFT):
+			# Shift and the move keys slide the open map; she stands.
+			_map.pan_px(Vector2(dx, dy) * FieldMap.KEY_PAN_PX)
+			dx = 0
+			dy = 0
 		_move = _dir_code(dx, dy)
 		_buttons = held_buttons(func(a: String) -> bool: return ShellSettings.held(a))
 	if script_move >= 0:
 		_move = script_move
 	if script_buttons >= 0:
 		_buttons = script_buttons
+	_move = _gate_guard(_move, now)
 	if _move in [4, 5, 6]:
 		_hero.hero_flip = true
 	elif _move in [1, 2, 8]:
 		_hero.hero_flip = false
+
+
+## The gate's guard on this frame's move: a step south inside the gate's ring goes through only after her yes
+## (`confirm_leave`: the interact key while the HUD asks). Else that step is dropped (she can still slide east or
+## west) and the HUD asks. The yes can be given only once she has stood outside the ring since she appeared and
+## GATE_COOLDOWN_S has passed, so a key held from the town can never carry her back out.
+func _gate_guard(move: int, now: float) -> int:
+	var sites: PackedFloat32Array = _world_info.get("sites", PackedFloat32Array())
+	if not _hero_ready or sites.size() < 2:
+		# No hero yet (the way-in screen): nothing south goes out, whatever is held.
+		_gate_asking = false
+		return gate_move(move, true, false)
+	if _gate_since < 0.0:
+		_gate_since = now
+	var inside: bool = Vector2(sites[0], sites[1]).distance_to(_hero_to) <= GATE_GUARD_PX
+	if not inside:
+		_gate_armed = true
+		_gate_yes_until = -1.0
+	var yes: bool = now < _gate_yes_until
+	var out: int = gate_move(move, inside, yes)
+	_gate_asking = inside and out != move
+	return out
+
+
+## What the gate's guard lets through of a move: everything outside the ring or after her yes, else the move
+## without its step south.
+static func gate_move(move: int, inside: bool, yes: bool) -> int:
+	if inside and not yes and SOUTH_MOVES.has(move):
+		return int(SOUTH_MOVES[move])
+	return move
+
+
+## Can her yes be taken now? Only once she has stood outside the ring since she appeared, and not in the first
+## GATE_COOLDOWN_S of the outing.
+func can_leave(now: float) -> bool:
+	return _gate_armed and _gate_since >= 0.0 and now - _gate_since >= GATE_COOLDOWN_S
+
+
+## Is her own gravestone within reach (rules 7)? There the interact key takes back what she left, and the gate
+## does not ask until it has (the HUD shows the stone's line in the question's place).
+func by_grave() -> bool:
+	return FieldGrave.near(FieldGrave.mine(_info, int(_world_info.get("field", -1))), _hud.hero_at)
+
+
+## Her yes to the HUD's question at the gate: the next GATE_YES_S a step south goes through and the core lets her
+## out. False (and a line why) when it is too soon; false beside her own gravestone, where the key is the stone's.
+func confirm_leave() -> bool:
+	var now: float = _now()
+	if by_grave():
+		return false
+	if not can_leave(now):
+		warn("STEP AWAY FROM THE GATE FIRST: YOU HAVE ONLY JUST COME THROUGH")
+		return false
+	_gate_yes_until = now + GATE_YES_S
+	return true
 
 
 ## The button bits of the actions `held` says are down (a Callable taking an action name): the rite's key holds
@@ -705,11 +920,6 @@ static func stone_near(sites: PackedFloat32Array, at: Vector2) -> int:
 func _bot_choices(now: float) -> void:
 	if _info.is_empty():
 		return
-	var offer: PackedInt32Array = _info["offer"]
-	for s in offer.size():
-		if offer[s] > 0:
-			_pick_latch = s + 1
-			break
 	var frac: float = float(_info["health"]) / maxf(float(_info["max_health"]), 1.0)
 	if frac < BOT_POTION_UNDER and now - _bot_potion_at > BOT_POTION_GAP_S:
 		var belt: PackedInt32Array = _info["belt"]
@@ -759,6 +969,7 @@ func _place(hero: Vector2) -> void:
 	_ground.view = view
 	_ground.px_scale = s
 	_soil.set_scale_px(s)
+	_place_splats(hero)
 	_ground.queue_redraw()
 	_props.view = view
 	_props.field = int(_world_info.get("field", 0))
@@ -778,6 +989,10 @@ func _place(hero: Vector2) -> void:
 	_sites.rare_names = _world_info.get("rare_names", PackedStringArray())
 	_sites.tide = bool(_world_info.get("tide", false))
 	_sites.banked_at = int(_info.get("waystone", 7)) if bool(_info.get("banked", false)) else -1
+	var grave: Dictionary = FieldGrave.mine(_info, int(_world_info.get("field", -1)))
+	_sites.grave = grave
+	_sites.graves = _world_info.get("graves", PackedFloat32Array())
+	_sites.hero_name = hero_name.to_upper()
 	var mh: int = int(_world_info.get("terrain_hash", 0))
 	# The corner map waits for the terrain's hash; the big map asks as it always did.
 	if (_map.visible or (_mini_on and mh != 0)) and _map.needs_terrain(mh):
@@ -787,11 +1002,13 @@ func _place(hero: Vector2) -> void:
 		_mini.world = _world_info
 		_mini.hero_at = hero
 		_mini.banked_at = _sites.banked_at
+		_mini.grave = grave
 		_mini.queue_redraw()
 	if _map.visible:
 		_map.world = _world_info
 		_map.hero_at = hero
 		_map.banked_at = _sites.banked_at
+		_map.grave = grave
 		_map.queue_redraw()
 	_sites.queue_redraw()
 	_fx_under.px_scale = s
@@ -810,6 +1027,28 @@ func _place(hero: Vector2) -> void:
 	_hero.queue_redraw()
 
 
+## The stains' square follows the camera and the ground reads its texture; off, the ground shows none and the old
+## ones are gone when it comes back on.
+func _place_splats(hero: Vector2) -> void:
+	var on: bool = _splats_flag and ShellSettings.stains
+	if on != _splats.enabled:
+		_splats.enabled = on
+		_splats.wipe_all()
+	if not _hero_ready:
+		return
+	_splats.follow(_camera.position)
+	_soil.set_splats(_splats.get_texture() if on else null, _splats.centre, FieldSplats.SPAN_PX)
+	if on and _fake.has("splats") and _fake_splats < FAKE_SPLATS:
+		# Screenshots: a fight's worth of deaths round her, a few a frame, with an elite and a champion among them.
+		for k in 6:
+			_fake_splats += 1
+			var h: int = hash(_fake_splats)
+			var far: float = 30.0 + 250.0 * sqrt(float(h & 1023) / 1023.0)
+			var a: float = float((h >> 10) & 1023) / 1023.0 * TAU
+			var flags: int = FieldSplats.CHAMPION if _fake_splats == 40 else (FieldSplats.ELITE if _fake_splats % 37 == 0 else 0)
+			_splats.kill(hero + Vector2(cos(a), sin(a) * 0.6) * far, (h >> 20) % maxi(RealmLink.kind_count(), 1), flags)
+
+
 func _debug_lines() -> String:
 	var c: Dictionary = link.counters()
 	var l: Array[String] = []
@@ -823,7 +1062,7 @@ func _debug_lines() -> String:
 	l.append("HASH CHECKS OK %d  FAILED %d" % [int(c.get("hash_checks_passed", 0)), int(c.get("hash_checks_failed", 0))])
 	l.append("SIM (WORKER) %.2f MS/TICK  BUILD %.2f" % [float(c.get("sim_ms_per_tick", 0.0)), float(c.get("frame_build_ms", 0.0))])
 	l.append("TAKE %.2f  READ %.2f  SCRIPT %.2f MS" % [_poll_ms, _read_ms, _script_ms])
-	l.append("FPS %d  ZOOM %d" % [roundi(_fps), _zoom])
+	l.append("FPS %d  ZOOM %d  STAINS %d" % [roundi(_fps), _zoom, _splats.stamped])
 	return "\n".join(l)
 
 

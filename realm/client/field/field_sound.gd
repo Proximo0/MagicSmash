@@ -3,11 +3,13 @@ extends Node
 ## Sound hooks of the field: `hook("kill")` and the like play a group of the sound effects (audio/sfx.gd, the
 ## files made by tools/sfx/sfx.py). Each hook has its own least gap, and Sfx limits voices and plays per group
 ## on top, so ten thousand monsters dying are a few thumps. Kills sound only near the listener (the hero).
-## Hooks: hit (own health fell), kill, bigkill, skill, ult, melee, level, down, ally_down, raise, potion, bank,
-## pick, draw, tide, boss, boss_down, portal, bad, chest_wake, chest_open, rite_post, rite_begin, rite_won,
+## Hooks: hit (own health fell), kill, bigkill, skill, ult, melee, bless (a shrine's blessing), down, ally_down,
+## raise, potion, bank, tide, boss, boss_down, portal, bad, chest_wake, chest_open, rite_post, rite_begin, rite_won,
 ## rite_failed, rare_spot (a named rare first comes into sight),
 ## camp_wake, camp_broken, gather_strike, gather_rustle (her own work on a node), gather_done, gather_woke (a node woke a pack),
-## mon_shot (monster shots loosed near her), mon_splat (a lobbed or bursting circle landing near her).
+## mon_shot (monster shots loosed near her), mon_splat (a lobbed or bursting circle landing near her),
+## and the casters' spells near her: acid_spit, acid_land, bolt_charge, bolt_fire, rune_hum, rune_blast.
+## The night kinds call as they come into view: night_howl, night_moan, night_hiss.
 
 ## Each hook: the Sfx group it plays, least gap s.
 const HOOKS: Dictionary = {
@@ -17,14 +19,12 @@ const HOOKS: Dictionary = {
 	"melee": ["hit", 0.05],
 	"skill": ["spell", 0.1],
 	"ult": ["crit", 0.3],
-	"grant": ["level_up", 0.3],
+	"bless": ["level_up", 0.3],
 	"down": ["hero_death", 0.4],
 	"ally_down": ["hurt", 0.3],
 	"raise": ["bell", 0.3],
 	"potion": ["item", 0.15],
 	"bank": ["gold", 0.3],
-	"pick": ["card", 0.1],
-	"draw": ["rare", 0.5],
 	"tide": ["horn", 1.0],
 	"boss": ["boss_roar", 1.0],
 	"boss_down": ["boss_death", 1.0],
@@ -44,12 +44,25 @@ const HOOKS: Dictionary = {
 	"gather_woke": ["curse_wake", 1.0],
 	"mon_shot": ["spit", 0.09],
 	"mon_splat": ["splat", 0.15],
+	"acid_spit": ["acid_spit", 0.12],
+	"acid_land": ["acid_land", 0.2],
+	"bolt_charge": ["bolt_charge", 0.3],
+	"bolt_fire": ["bolt_fire", 0.1],
+	"rune_hum": ["rune_hum", 0.4],
+	"rune_blast": ["rune_blast", 0.2],
+	"night_howl": ["wolf_howl", 12.0],
+	"night_moan": ["ghost_moan", 10.0],
+	"night_hiss": ["vampire_hiss", 8.0],
 	"rite_failed": ["ui_error", 1.0],
 }
 ## Chests and rites sound only this near the listener (px).
 const SITE_PX: float = 2000.0
 ## Monster shots and globs sound only this near the listener (px).
 const ATTACK_PX: float = 420.0
+## The hook a spell's stage plays as it begins (FieldCasts' stages: glob, pool, aim, bolt, rune, blast, spark).
+const SPELL_HOOKS: Array[String] = ["", "acid_spit", "acid_land", "bolt_charge", "bolt_fire", "rune_hum", "rune_blast", ""]
+## The call of each night kind as it comes into view (RealmLink.night_seen's order: werewolf, ghost, vampire).
+const NIGHT_HOOKS: Array[String] = ["night_howl", "night_moan", "night_hiss"]
 ## Kills farther than this from the listener are silent (px).
 const NEAR_PX: float = 900.0
 
@@ -62,13 +75,16 @@ var _last: Dictionary = {}
 ## The core's tick and the shots near the listener at the last rows read (`from_rows`).
 var _rows_tick: int = -1
 var _near_shots: int = 0
+## The night kinds in view at the last read (`from_night`).
+var _night_seen: PackedInt32Array = PackedInt32Array()
 
 
 func hook(name: String) -> void:
 	if not HOOKS.has(name):
 		return
 	var now: float = Time.get_ticks_usec() / 1000000.0
-	if now - float(_last.get(name, -10.0)) < float(HOOKS[name][1]):
+	# Never played yet: long ago (a hook may rest longer than the game has run).
+	if now - float(_last.get(name, -1000000.0)) < float(HOOKS[name][1]):
 		return
 	_last[name] = now
 	played[name] = int(played.get(name, 0)) + 1
@@ -109,9 +125,9 @@ func from_events(ev: PackedInt32Array, me: int) -> void:
 					hook("gather_done")
 				elif mine and ev[o + 3] == 0:
 					hook("gather_rustle" if ev[o + 4] == 2 else "gather_strike")
-			FieldFx.EV_GRANT:
+			FieldFx.EV_SHRINE:
 				if mine:
-					hook("grant")
+					hook("bless")
 			FieldFx.EV_DOWN:
 				hook("down" if mine else "ally_down")
 			FieldFx.EV_RAISE:
@@ -122,12 +138,6 @@ func from_events(ev: PackedInt32Array, me: int) -> void:
 			FieldFx.EV_POTION:
 				if mine:
 					hook("potion")
-			FieldFx.EV_PICK:
-				if mine:
-					hook("pick")
-			FieldFx.EV_DRAW:
-				if mine:
-					hook("draw")
 			FieldFx.EV_SKILL:
 				if mine:
 					match ev[o + 2]:
@@ -143,12 +153,28 @@ func from_events(ev: PackedInt32Array, me: int) -> void:
 		hook("kill")
 
 
+## The night kinds in view (RealmLink.night_seen, a count each): a kind that was out of view and now is in it
+## sounds its call, a howl for werewolves, a moan for ghosts, a hiss for a vampire (each hook has its own rest).
+func from_night(seen: PackedInt32Array) -> void:
+	for k in mini(seen.size(), NIGHT_HOOKS.size()):
+		if seen[k] > 0 and (k >= _night_seen.size() or _night_seen[k] == 0):
+			hook(NIGHT_HOOKS[k])
+	_night_seen = seen
+
+
+## True when the stage of the spell row at `o` began after tick `last` (the rows before these): a row says how
+## many ticks its stage has left and began with, so its first tick is known whenever it is first seen.
+static func spell_began(rows: PackedFloat32Array, o: int, tick: int, last: int) -> bool:
+	return tick - int(rows[o + 5] - rows[o + 4]) > last
+
+
 ## Monster attacks from the effect rows (FieldFx shots: a bolt has radius 0, a lobbed or bursting circle lands when
 ## its ticks left reach 0): more shots in flight near the listener than last tick means some were loosed (a spit); a
 ## circle about to land near her is a splat. Read once a tick.
 func from_rows(rows: PackedFloat32Array, tick: int) -> void:
 	if tick == _rows_tick:
 		return
+	var last: int = _rows_tick
 	_rows_tick = tick
 	var shots: int = 0
 	var landing: bool = false
@@ -156,6 +182,10 @@ func from_rows(rows: PackedFloat32Array, tick: int) -> void:
 		if int(rows[o]) == FieldFx.FX_SHOT and Vector2(rows[o + 1], rows[o + 2]).distance_to(listener) <= ATTACK_PX:
 			shots += 1
 			landing = landing or (rows[o + 3] > 0.0 and rows[o + 4] <= 1.0)
+		elif int(rows[o]) == FieldFx.FX_SPELL and spell_began(rows, o, tick, last):
+			# A spell's stage that began since the rows were last read, near her.
+			if Vector2(rows[o + 1], rows[o + 2]).distance_to(listener) <= ATTACK_PX:
+				hook(SPELL_HOOKS[clampi(FieldCasts.stage_of(rows, o), 0, SPELL_HOOKS.size() - 1)])
 	if shots > _near_shots:
 		hook("mon_shot")
 	if landing:

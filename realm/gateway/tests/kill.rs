@@ -4,7 +4,7 @@
 
 use realm_gateway::bot::{play_field, PlayOpts};
 use realm_gateway::client::GatewayClient;
-use realm_gateway::harness::{cycle, fast_prep, BotStats};
+use realm_gateway::harness::{bot_hero_name, cycle, fast_prep_one, BotStats};
 use realm_gateway::proto::*;
 use realm_gateway::tls::ClientTls;
 use realm_store::*;
@@ -32,10 +32,36 @@ fn tls(db: &std::path::Path) -> Arc<realm_gateway::tls::rustls::ClientConfig> {
     t.config().unwrap().unwrap()
 }
 
+/// The coin that is hers in the store and her class XP. Her coin is in her bag, her bank, and at her gravestone: a
+/// connection that drops in the field leaves her whole bag at a stone where she stood (rules 7).
 fn held(store: &SqliteStore, hero: i64) -> (u64, u64) {
     let h = store.hero(hero).unwrap().unwrap();
-    let coin = store.stack(Owner::bag(hero), StackKind(1)).unwrap() + store.stack(Owner::bank(h.account), StackKind(1)).unwrap();
-    (coin, h.progress.class_xp)
+    let coin = |o: Owner| store.stack(o, StackKind(1)).unwrap();
+    (coin(Owner::bag(hero)) + coin(Owner::bank(h.account)) + coin(Owner { kind: PlaceKind::Grave, id: hero }), h.progress.class_xp)
+}
+
+/// Bot 1's hero, made through a gateway that is then killed, and prepared (class level 12, a waystone in every
+/// field: she is in at a waystone and strong enough to fight her way back to it) while no gateway runs. The store
+/// has one writer, so a second process must never write a live store (`docs/realm/ops.md`): the gateway keeps the
+/// ledger's next number in memory, and a write from here is refused once the gateway has written a row (a hero
+/// "prepared" from a second handle on the running store stayed class level 1 and nobody was told). Returns the hero.
+fn prepared_hero(db: &std::path::Path) -> i64 {
+    let (mut child, addr) = spawn(db);
+    let tls = tls(db);
+    let mut gw = GatewayClient::connect_with(&addr, Some(&tls)).unwrap();
+    assert!(matches!(gw.login("soak-bot-1").unwrap(), Resp::Login { .. }));
+    // The hero `cycle` would make for bot 1.
+    let made = gw.call(Req::CreateHero { name: bot_hero_name(1), race: 1, class: 2, look: 1, self_found: false }).unwrap();
+    assert!(matches!(made, Resp::HeroCreated(_)), "{made:?}");
+    let info = gw.heroes().unwrap().into_iter().find(|h| !h.deleted).expect("her hero");
+    drop(gw);
+    child.kill().unwrap();
+    child.wait().unwrap();
+    let store = SqliteStore::open(db).unwrap();
+    fast_prep_one(&store, &info);
+    let p = store.hero(info.id).unwrap().unwrap().progress;
+    assert!(p.class_level == 12 && p.class_xp > 0, "the hero was prepared: {p:?}");
+    info.id
 }
 
 #[test]
@@ -48,20 +74,22 @@ fn a_server_killed_mid_outing_loses_nothing_banked() {
         let _ = std::fs::remove_file(f);
     }
     let t0 = std::time::Instant::now();
+    let hero = prepared_hero(&db);
     let (mut child, addr) = spawn(&db);
     eprintln!("{:?} spawned", t0.elapsed());
-    // A full outing that banks, so there is something to lose.
-    let helper = Arc::new(SqliteStore::open(&db).unwrap());
-    let prep = fast_prep(helper.clone());
+    // A full outing that banks, so there is something to lose: twelve seconds of fighting from her waystone, then
+    // the bank there. The connection is dropped right after it. The host plays her last input on (interact, held):
+    // she leaves by the waystone, or, when the host gives her up first, she dies where she stands and her bag, with
+    // the coin she banked, lies at her gravestone (rules 7). It is hers either way.
+    let helper = SqliteStore::open(&db).unwrap();
     let mut st = BotStats::default();
     let tls = tls(&db);
-    cycle(&addr, Some(&tls), 1, 0, &PlayOpts { fight_ticks: 100, drop_after_bank: true, ..PlayOpts::default() }, &prep, &mut st).expect("a banked cycle");
+    cycle(&addr, Some(&tls), 1, 0, &PlayOpts { fight_ticks: 240, drop_after_bank: true, ..PlayOpts::default() }, &|_| {}, &mut st).expect("a banked cycle");
     eprintln!("{:?} cycle {st:?}", t0.elapsed());
-    assert!(st.banked_outings >= 1 && st.mismatches == 0, "{st:?}");
-    let account = helper.account_by_dev_name(Meta::system(1 << 100, 1), "soak-bot-1").unwrap();
-    let hero = helper.heroes(account, false).unwrap()[0].id;
+    assert!(st.banked_outings >= 1 && st.mismatches == 0 && st.errors.is_empty(), "{st:?}");
     let before = held(&helper, hero);
-    assert!(before.1 > 0);
+    assert!(before.0 > 0 && before.1 > 0, "coin and class XP are banked: {before:?}");
+    let stone = helper.grave(hero).unwrap();
     // A second outing: she fights and is not yet banked when the process is killed.
     let mut gw = GatewayClient::connect_with(&addr, Some(&tls)).unwrap();
     assert!(matches!(gw.login("soak-bot-1").unwrap(), Resp::Login { .. }));
@@ -90,6 +118,7 @@ fn a_server_killed_mid_outing_loses_nothing_banked() {
     let store = SqliteStore::open(&db).unwrap();
     let after = held(&store, hero);
     assert!(after.0 >= before.0 && after.1 >= before.1, "{before:?} -> {after:?}");
+    assert_eq!(store.grave(hero).unwrap(), stone, "a gravestone of hers stands as it did");
     let rep = store.verify().unwrap();
     assert!(rep.problems.is_empty(), "{:?}", rep.problems);
     drop(store);
@@ -139,17 +168,21 @@ fn a_server_asked_to_stop_banks_every_haul_and_exits() {
         (child, tcp)
     };
     let (mut child, addr) = spawn_conf();
-    let helper = Arc::new(SqliteStore::open(&db).unwrap());
-    let prep = fast_prep(helper.clone());
+    // Reads only: the store has one writer, the running gateway (`prepared_hero`).
+    let helper = SqliteStore::open(&db).unwrap();
     let mut st = BotStats::default();
     let tls = tls(&db);
-    cycle(&addr, Some(&tls), 1, 0, &PlayOpts { fight_ticks: 100, drop_after_bank: true, ..PlayOpts::default() }, &prep, &mut st).expect("a banked cycle");
-    let account = helper.account_by_dev_name(Meta::system(1 << 100, 1), "soak-bot-1").unwrap();
-    let hero = helper.heroes(account, false).unwrap()[0].id;
-    let before = held(&helper, hero);
+    // A first outing by the hero a new player gets (class level 1, in by the gate), not `prepared_hero`: at class
+    // level 12 the road's first monsters pay no class XP, and the stop below must bank some. The road is hard on
+    // her: she may well fall here and leave a gravestone, which the stop must not touch.
+    cycle(&addr, Some(&tls), 1, 0, &PlayOpts { fight_ticks: 100, drop_after_bank: true, ..PlayOpts::default() }, &|_| {}, &mut st).expect("a first cycle");
+    assert!(st.mismatches == 0 && st.errors.is_empty(), "{st:?}");
     // A second outing that never banks by itself: she fights until the realm stops.
     let mut gw = GatewayClient::connect_with(&addr, Some(&tls)).unwrap();
     assert!(matches!(gw.login("soak-bot-1").unwrap(), Resp::Login { .. }));
+    let hero = gw.heroes().unwrap().into_iter().find(|h| !h.deleted).expect("her hero").id;
+    let before = held(&helper, hero);
+    let stone = helper.grave(hero).unwrap();
     let ticket = loop {
         match gw.call(Req::FieldTicket { hero, field: 0 }).unwrap() {
             Resp::Err { .. } => std::thread::sleep(Duration::from_millis(200)),
@@ -185,6 +218,7 @@ fn a_server_asked_to_stop_banks_every_haul_and_exits() {
     let o = outcome.unwrap_or_else(|e| panic!("her session did not see the outing end: {e}"));
     assert_eq!(o.left, 4, "she left by the shutdown: {o:?}");
     assert_eq!(after.0, before.0 + o.coin, "all of her haul's coin, none lost: {o:?}");
+    assert_eq!(store.grave(hero).unwrap(), stone, "a gravestone of hers stands as it did");
     assert!(store.verify().unwrap().problems.is_empty());
     drop(store);
     // A restarted realm loads what she had at the stop.

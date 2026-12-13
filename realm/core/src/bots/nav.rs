@@ -30,7 +30,7 @@ const NAV_REACHED: i32 = 56;
 
 /// The push (in the flee vector's units) out of every lobbed or bursting circle about to land on her (the lobbers of
 /// THE HANGED WOOD and THE MOON MARSH downed whole parties that never dodged), and aside from bolts about to hit.
-pub(super) fn dodge(f: &Field, h: &Hero) -> (i64, i64) {
+pub fn dodge(f: &Field, h: &Hero) -> (i64, i64) {
     let (mut ax, mut ay) = (0i64, 0i64);
     let tick_hz = crate::tables::TICK_HZ as i64;
     for s in f.shots() {
@@ -57,6 +57,17 @@ pub(super) fn dodge(f: &Field, h: &Hero) -> (i64, i64) {
                 ax += -vy * side * DODGE_W / vl / 2;
                 ay += vx * side * DODGE_W / vl / 2;
             }
+        }
+    }
+    // Spells (rules 4): out of a glob's landing spot, a pool and a charging rune, as out of a lobbed circle.
+    for (sx, sy, px) in f.spells().iter().filter_map(|s| s.danger()) {
+        let (dx, dy) = (((h.x - sx) / SUB) as i64, ((h.y - sy) / SUB) as i64);
+        let (r, dd) = (px as i64 + DODGE_MARGIN, dx * dx + dy * dy);
+        if dd < r * r {
+            let d = isqrt(dd).max(1);
+            let (ux, uy) = if dd == 0 { (1_000, 0) } else { (dx * 1_000 / d, dy * 1_000 / d) };
+            ax += ux * DODGE_W / 1_000;
+            ay += uy * DODGE_W / 1_000;
         }
     }
     // A sleeping camp (rules 6): bots keep out of its waking reach and leave it sleeping, as they leave chests shut.

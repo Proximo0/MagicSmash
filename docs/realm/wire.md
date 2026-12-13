@@ -6,13 +6,14 @@ What goes between a player and the realm, every number chosen and why. Code: `re
 ## Field wire (UDP, lockstep protocol B)
 
 - INPUT is `0x02, u32 ack, u8 b0, u8 zoom, u8 b1, [u32 seq, u8 n, n x u16]`. The word is `b0 | b1<<8`: the core's two input
-  bytes (`IN_DIR`, `IN_SKILL1/2`, `IN_ULT`, `IN_INTERACT` in byte 0; picks and potions in byte 1). The core edge-detects
-  picks and potions, so a held word is safe to repeat. Why two bytes: the old one-byte shortcut lost skill 2, the ult,
-  interact and every pick, which a hero needs to bank and leave. Cost: one byte a datagram.
+  bytes (`IN_DIR`, `IN_SKILL1/2`, `IN_ULT`, `IN_INTERACT` in byte 0; potions and the BLOOD MARK's rite in byte 1, whose low three bits were the card pick until
+  the per-field deck left and are now cleared by the host, `wire::clean_input`). The core edge-detects
+  potions, so a held word is safe to repeat. Why two bytes: the old one-byte shortcut lost skill 2, the ult and
+  interact, which a hero needs to bank and leave. Cost: one byte a datagram.
 - HELLO appends `u64 ticket, u64 nonce, u64 mac`. A ticket is how a hero reaches a field: no ticket and proof of its
   key, no join (Transport security, below). To a ticketed player WELCOME ends with a `u64 mac`; her INPUT and BYE are
   sealed (`0x04, u32 counter, <INPUT body>, u64 tag`, `0x05, u32 counter, u64 tag`). The `Join` record carries the whole
-  `Sheet` (class, level, stats, deck, belt, job) and `Outing` (what the hero carries in), so every client builds the same
+  `Sheet` (class, level, attributes, the eleven gem bonuses, belt, job) and `Outing` (what the hero carries in), so every client builds the same
   hero; `wire::put_sheet/read_sheet` are the only codec.
 - Repeating a tick (from Job G): inputs are repeated `INPUT_REPEAT` = 3 times; server records are sent at once when new and
   resent only after `rtt + 1` ticks (`RESEND_SLACK` = 1) without an ack. The RTT is learned from acks as a smoothed value in
@@ -41,10 +42,18 @@ What goes between a player and the realm, every number chosen and why. Code: `re
   `HostMsg::War{host, war, held, over}` (a copy's held altar ticks at the war's end, or when it stops during the
   war), `Flush.plunders` (which falls of the flush were plunders, and by whom) and `Flush.plunder_coin` (the part of
   her banked coin that was plundered, as (victim, coin), not in `coin`). See `pvp.md`.
-- Result flush: when a hero leaves (gate, waystone), falls, is kicked, disconnects or the host stops, and every
-  `XP_FLUSH_TICKS` 200 (10 s) for xp, the host sends a `Flush{ticket, seq, coin, xp, potions, banked, fell, left}` to the
-  gateway. The applier applies it with request id `ticket<<64 | seq | attempt<<40`, so a retry is idempotent. Why the 10 s xp
-  flush: a killed server loses at most 10 s of xp and nothing banked.
+- Result flush: when a hero banks, drinks, falls, takes her gravestone back or loses it, leaves (gate, waystone), is
+  kicked, disconnects or the host stops, the host sends a `Flush{ticket, seq, coin, xp, potions, banked, fell, left,
+  grave}` to the gateway. The applier applies it with request id `ticket<<64 | seq | attempt<<40`, so a retry is
+  idempotent. Class XP is flushed when a BANK makes it hers (rules 7; until 12 Dec 2026 it was flushed every 10 s as
+  it was earned): a killed server loses what its heroes carried and nothing banked. `grave` (`GraveNews`) says what
+  became of her stone in this flush: `lost` (its time ran out), `mark` (she fell or fled: the stone as it stands,
+  with what the field holds in it and the ticks it has left) and `taken` (she took it back); the gateway applies them
+  in that order with request ids of their own (`world/grave.rs` `grave_id`: the ticket, bit 62, a step and the
+  flush's number).
+- The join record (`HostCmd::Admit`, and a move to another copy) carries her outing state with the class XP she has
+  not banked (`Outing::xp`) and her gravestone (`Outing::grave`: field, x, y, ticks left, coin, XP, the belt's
+  charges), so a stone goes with her from copy to copy and from one outing to the next.
 
 ## Gateway (TCP)
 
@@ -60,9 +69,13 @@ What goes between a player and the realm, every number chosen and why. Code: `re
   player's hero is sent as the server after checking the sender owns the sending hero.
 - Loot: kills roll in the applier thread with a server secret (kept in `DB.secret`) and `RollKey{field_seed, tick, index,
   slot}`, so the client cannot influence a roll. Kept drops go through `deliver`; common items and materials wait in the
-  ticket's `Haul`, banked with the coin at a bank flush, halved by a fall. First boss kills are remembered per hero in
+  ticket's `Haul`, banked with the coin at a bank flush, taken whole by a fall (to her gravestone, or to the hero who
+  downed her). First boss kills are remembered per hero in
   `DB.bosskills` (one `hero boss` line, fsync'd), because the store has no such record.
-- Disconnect: half the haul's coin is lost (`coin/2`) and the rest banked. Gate, waystone, kick and stop bank everything.
+- Disconnect (FLEE, a closed window, a lost connection; the host hears nothing for `TIMEOUT` 5 s): in a field she dies
+  where she stood (rules 7): nothing is banked, and her bag and all she carried are left at her gravestone there. In a
+  vault or a duel, which have no stones, the run's haul and XP are gone and her bag is not touched. Gate, waystone,
+  kick and stop bank everything.
 
 - Type bytes are owned per module in one table, `gateway/src/proto/ranges.rs` (core W1, economy E1, social T1, world W2,
   homes H1, reserved pvp R3 and steam P1, debug D1; a test fails on an overlap or a tag outside its module's span). The core's
@@ -71,8 +84,8 @@ What goes between a player and the realm, every number chosen and why. Code: `re
   whole, cap every count at the bytes left, accept flags only as 0 or 1, and re-encode to the same bytes:
   `proto/fuzz.rs` checks it with 200 000 seeded cases a test run (`REALM_FUZZ_CASES`, `REALM_FUZZ_SEED` for more).
 - The debug menu (job D1): request `T_CHEAT` 0x7C `u64 hero, u8 kind, u32 arg`, reply `R_CHEAT` 0x8F `u8 kind, str text`
-  (`gateway/src/debug/`). Kinds 0 class levels, 1 coin, 2 gear (`arg` rarity << 8 | count), 3 every page, 4 the dev
-  kit; 32..37 the field's (heal, cannot die, spawn, teleport, the tide, bots), refused until built. Served only when
+  (`gateway/src/debug/`). Kinds 0 class levels, 1 coin, 2 gear (`arg` rarity << 8 | count), 4 the dev
+  kit (3 was every page of the per-field deck: retired, refused); 32..37 the field's (heal, cannot die, spawn, teleport, the tide, bots), refused until built. Served only when
   the gateway runs `--dev-login` and `--dev-grant`; any other server answers `REFUSED` to every kind.
 - Social calls (job T1): requests 0x40..0x5B, reply 0x90, push 0xB0, error `MUTED` 17; see `social.md`. A connection's writer
   ends on an empty frame (the moderators' "end this session").

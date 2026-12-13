@@ -5,8 +5,8 @@
 use crate::attack::{Hit, Strikes};
 use crate::events::Event;
 use crate::hero::rise_up;
-use crate::mods::{CARD_KNIGHT_OF_WANDS, POWER_ONE};
-use crate::monster::{AURA_MEND, AURA_WAIL, BOSS, CHAMPION, ELITE, clutch_offset};
+use crate::mods::{LEECH_DEN, POWER_ONE};
+use crate::monster::{AURA_MEND, AURA_WAIL, BOSS, clutch_offset};
 use crate::tables::*;
 use crate::util::{d2, grid_box, par_ranges, pct};
 use crate::{Drop, Field, PCELL_SHIFT, PCELLS_W, SUB, Shot, cell_of};
@@ -46,7 +46,7 @@ impl Field {
         }
         self.apply_strikes(all, &mut killed);
         self.act_zones(&mut killed);
-        // Heroes struck: contact (with JUSTICE and drainers) and monster shots.
+        // Heroes struck: contact (with THORNS and drainers) and monster shots.
         let shots = self.update_shots();
         let mut k = 0;
         while k < contact.len() {
@@ -57,7 +57,7 @@ impl Field {
                 raw = raw.saturating_add(contact[end].2);
                 end += 1;
             }
-            let taken = self.hurt_hero(hero as usize, raw, &mut killed);
+            let taken = self.hurt_hero(hero as usize, raw);
             let reflect = self.mods[hero as usize].reflect_pct;
             for &(_, mi, r) in &contact[k..end] {
                 let i = mi as usize;
@@ -73,22 +73,22 @@ impl Field {
             }
             k = end;
         }
-        for (hero, raw) in shots {
-            self.hurt_hero(hero as usize, raw, &mut killed);
+        for (hero, raw) in shots.into_iter().chain(self.spells_step()) {
+            self.hurt_hero(hero as usize, raw);
         }
-        // THE LOVERS: a share of the damage dealt, at most a share of health a second.
+        // LIFE STEAL: a share of the damage dealt, at most a share of health a second.
         for i in 0..self.heroes.len() {
             let m = self.mods[i];
-            if m.lifesteal_pct == 0 || self.dealt[i] == 0 {
+            if m.leech_tenths == 0 || self.dealt[i] == 0 {
                 continue;
             }
             let h = &mut self.heroes[i];
-            let budget = pct(h.max_health, m.lifesteal_cap as i64).saturating_sub(h.lovers);
+            let budget = pct(h.max_health, LEECH_CAP_PCT as i64).saturating_sub(h.leech);
             // A share of every point dealt, with the fraction carried so small blows still count.
-            let parts = self.dealt[i] as u64 * m.lifesteal_pct as u64 + h.lovers_carry as u64;
-            h.lovers_carry = (parts % 100) as u32;
-            let heal = ((parts / 100).min(u32::MAX as u64) as u32).min(budget);
-            h.lovers += h.heal(heal, self.tick);
+            let parts = self.dealt[i] as u64 * m.leech_tenths as u64 + h.leech_carry as u64;
+            h.leech_carry = (parts % LEECH_DEN) as u32;
+            let heal = ((parts / LEECH_DEN).min(u32::MAX as u64) as u32).min(budget);
+            h.leech += h.heal(heal, self.tick);
         }
         // Menders: every 2 s, monsters near one heal 4% (once, however many menders).
         if self.tick % MEND_EVERY == 0 {
@@ -99,7 +99,7 @@ impl Field {
                 }
             }
         }
-        self.realm_fight(&mut killed);
+        self.realm_fight();
         self.process_kills(killed);
     }
 
@@ -108,7 +108,7 @@ impl Field {
             self.apply_hit(hit, killed);
         }
         if !s.phits.is_empty() {
-            self.apply_phits(s.phits, killed);
+            self.apply_phits(s.phits);
         }
         for (q, amount, by, shield) in s.heals {
             if !self.may_help(by as usize, q as usize) {
@@ -207,7 +207,7 @@ impl Field {
                         .into_iter()
                         .map(|q| crate::pvp::PHit { to: q, by: z.owner, dmg: pvp_dmg(z.dmg as u64) })
                         .collect();
-                    self.apply_phits(ph, killed);
+                    self.apply_phits(ph);
                 }
                 if row.heal_s > 0 || row.fx != NONE {
                     for q in self.allies_within(z.x, z.y, z.px, true) {
@@ -267,14 +267,14 @@ impl Field {
             if self.flagged(d.hero as usize) {
                 let ph: Vec<crate::pvp::PHit> =
                     self.foes_in_circle(d.hero as usize, d.x, d.y, d.px * SUB).into_iter().map(|q| crate::pvp::PHit { to: q, by: d.hero, dmg: pvp_dmg(d.dmg as u64) }).collect();
-                self.apply_phits(ph, killed);
+                self.apply_phits(ph);
             }
         }
     }
 
-    /// Damage to a hero (contact, shots, bursts; later, marked heroes' blows): reductions, unhurt,
-    /// cannot fall, DOWNED and TEN OF SWORDS. Returns the damage taken.
-    pub(crate) fn hurt_hero(&mut self, i: usize, raw: u32, killed: &mut Vec<(u32, u16)>) -> u32 {
+    /// Damage to a hero (contact, shots, bursts, marked heroes' blows): reductions, unhurt, cannot fall and
+    /// DOWNED. Returns the damage taken.
+    pub(crate) fn hurt_hero(&mut self, i: usize, raw: u32) -> u32 {
         let m = self.mods[i];
         let h = &mut self.heroes[i];
         if !h.alive() || raw == 0 {
@@ -307,20 +307,10 @@ impl Field {
         self.pvp.set_downer(i, crate::pvp::NOBODY);
         self.deaths_total += 1;
         self.events.push(Event::Down { hero: i as u16 });
-        if m.burst_dmg > 0 {
-            let (x, y) = (h.x, h.y);
-            let mut v = Vec::new();
-            self.in_circle(x, y, m.burst_px * SUB, |k| v.push(k));
-            v.sort_unstable();
-            for k in v {
-                let dmg = (m.burst_dmg as u64 * self.target_pct(&m, k, x, y) / 100) as u32;
-                self.apply_hit(Hit { m: k as u32, dmg, hero: i as u16, stun: 0, slow: 0, push: 0, sx: x, sy: y }, killed);
-            }
-        }
         taken
     }
 
-    fn process_kills(&mut self, mut killed: Vec<(u32, u16)>) {
+    fn process_kills(&mut self, killed: Vec<(u32, u16)>) {
         let tick = self.tick;
         self.cxp.clear();
         self.cxp.resize(self.heroes.len(), 0);
@@ -363,9 +353,13 @@ impl Field {
                 if paid && flags & BOSS == 0 {
                     h.coin = h.coin.saturating_add(pct(xp, m.coin_pct as i64));
                 }
-                // An ELITE, CHAMPION or boss shared in pays a draw (rules 5).
-                if flags & (ELITE | CHAMPION | BOSS) != 0 {
-                    self.grant_draw(q, GRANT_KILL);
+            }
+            // An ELITE's or a CHAMPION's death heals those who share in it (it does not make her active: `heal`
+            // would, and a hero who only stands by must not be kept in the share by her friends' kills).
+            if flags & (crate::monster::ELITE | crate::monster::CHAMPION) != 0 && flags & BOSS == 0 {
+                for &q in &credited {
+                    let h = &mut self.heroes[q as usize];
+                    h.health = h.health.saturating_add(pct(h.max_health, ELITE_HEAL_PCT as i64).max(1)).min(h.max_health);
                 }
             }
             if let Some(h) = self.heroes.get_mut(killer as usize) {
@@ -373,9 +367,6 @@ impl Field {
                     if h.has_fx(FX_BLOOD_RAGE) {
                         let amount = pct(h.max_health, BLOOD_RAGE_HEAL_PCT as i64).max(1);
                         h.heal(amount, tick);
-                    }
-                    if h.copies[CARD_KNIGHT_OF_WANDS as usize] > 0 {
-                        h.fx[FX_KNIGHT_OF_WANDS as usize] = EFFECTS[FX_KNIGHT_OF_WANDS as usize].ticks;
                     }
                 }
             }
@@ -403,7 +394,7 @@ impl Field {
                     let mut out = Vec::new();
                     self.circle_on_heroes(x, y, BURST_PX, shot.dmg, &mut out);
                     for (q, raw) in out {
-                        self.hurt_hero(q as usize, raw, &mut killed);
+                        self.hurt_hero(q as usize, raw);
                     }
                 }
             }

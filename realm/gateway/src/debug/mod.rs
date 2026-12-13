@@ -2,8 +2,8 @@
 //! that is not a test server (`--dev-login` and `--dev-grant`, `Gateway::cheats_on`) refuses every one of them,
 //! whatever the client sends. The client's panel is `realm/client/ui/debug_panel.gd`.
 //!
-//! What the gateway does itself (stored heroes, out of a field): class levels, coin, gear, every page, the dev
-//! kit. The field cheats (heal, cannot die, spawn, teleport, the tide's clock, bots) are kinds 32 and up and go to
+//! What the gateway does itself (stored heroes, out of a field): class levels, coin, gear, the dev
+//! kit, gems, a PRISMATIC item. The field cheats (heal, cannot die, spawn, teleport, the tide's clock, bots) are kinds 32 and up and go to
 //! the field's host with the next tick's record, as a guild war does; until that change they are refused as not
 //! built, so the wire and the panel do not change when they come.
 
@@ -13,7 +13,6 @@ pub mod wire;
 use crate::gateway::Gateway;
 use crate::proto::{code, Resp};
 use realm_core::tables::{CLASS_LEVEL_MAX, FIELDS};
-use realm_store::limits::{DECK_CARDS, NOVICE_CARDS};
 use realm_store::*;
 use wire::*;
 
@@ -21,8 +20,12 @@ use wire::*;
 pub const LEVELS_MAX: u32 = CLASS_LEVEL_MAX as u32;
 pub const COIN_MAX: u32 = 100_000_000;
 pub const GEAR_MAX: u32 = 12;
-/// Gear rarities 0 common .. 4 (the loot crate's top).
+/// Gear rarities 0 common .. 4 (RELIC, the top a roll gives; a PRISMATIC item has its own cheat).
 pub const RARITY_MAX: u32 = 4;
+/// The most gems of each kind one GEMS cheat gives.
+pub const GEMS_MAX: u32 = 9;
+/// How many rolls the PRISMATIC cheat makes for the gear slot it was asked for before it takes what it has.
+const PRISMATIC_TRIES: u32 = 400;
 
 fn refused(msg: &str) -> Resp {
     Resp::Err { code: code::REFUSED, msg: msg.into() }
@@ -65,20 +68,34 @@ pub fn cheat(gw: &Gateway, account: AccountId, q: &DReq) -> Result<Resp> {
             }
             done(format!("{n} items of level {level} in the bag"))
         }
-        PAGES => {
-            // A page of every card, learned at once; a card she already owns leaves its page in the bag.
-            let mut learned = 0;
-            for c in NOVICE_CARDS..DECK_CARDS {
-                gw.server(Cmd::StackCredit { to: Owner::bag(hero), kind: StackKind::page(c as u32), count: 1, minted: true, reason: "grant".into() })?;
-                if gw.player_cmd(account, Cmd::LearnPage { hero, card: c }).is_ok() {
-                    learned += 1;
-                }
-            }
-            done(format!("{learned} pages learned"))
-        }
         KIT => {
             gw.dev_kit(hero);
             done("the test kit is in the bag".into())
+        }
+        GEMS => {
+            let quality = (arg >> 8).clamp(1, realm_core::tables::GEM_TIERS as u32);
+            let n = (arg & 0xFF).clamp(1, GEMS_MAX) as u64;
+            for gem in 0..realm_core::tables::GEM_KINDS as u32 {
+                gw.server(Cmd::StackCredit { to: Owner::bag(hero), kind: StackKind::gem(gem, quality), count: n, minted: true, reason: "grant".into() })?;
+            }
+            done(format!("{n} of every gem of quality {quality} in the bag"))
+        }
+        PRISMATIC => {
+            let level = h.progress.class_level.clamp(1, u8::MAX as u16) as u8;
+            let field = ((level as usize) / 10).min(FIELDS.len() - 1) as u8;
+            let mut rng = realm_loot::rng::Rng::new(hero as u64 ^ crate::gateway::now_ms() as u64 ^ 0xD3F_0006);
+            // `arg` 1 to 6 asks for a gear slot (1 the weapon, 6 the charm); anything else takes what the roll gives.
+            let want = (1..=6).contains(&arg).then(|| arg as u8 - 1);
+            let mut spec = realm_loot::gear::make_item(&mut rng, field, level, realm_loot::tables::PRISMATIC);
+            for _ in 0..PRISMATIC_TRIES {
+                if want.is_none_or(|slot| slot == spec.gear_slot) {
+                    break;
+                }
+                spec = realm_loot::gear::make_item(&mut rng, field, level, realm_loot::tables::PRISMATIC);
+            }
+            gw.server(Cmd::Mint { to: Dest::bag(hero), spec: spec.clone(), reason: "grant".into() })?;
+            gw.prismatic_found(hero, &spec);
+            done(format!("a PRISMATIC {} of level {level} in the bag", realm_loot::gear::base_name(spec.base)))
         }
         FIELD_FIRST..=BOTS => Ok(refused("field cheats are not built yet")),
         _ => Ok(Resp::Err { code: code::BAD_REQUEST, msg: format!("no cheat {kind}") }),

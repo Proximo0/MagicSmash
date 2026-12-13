@@ -80,6 +80,13 @@ survivor element: draws come from entering a field, from ELITE, CHAMPION and bos
 Curtis, 27 Nov 21:13 UTC: "the leveling felt to linear i could literally just wait at the entrance ... and gain ten
 levels" and "we need other things to do beside combat, fishing, mining, etc kind of like runescape" (F2, G2, G3).
 
+Curtis, 12 Dec 2026, after playing: "i think we should remove the per field card system as we are gravitating
+toward more full on mmo with some survival aspects"; "different and clearer stats with descriptions of what each
+skill and stat does, more non-combat skills with stats that support them"; "socket and gem system"; ".001 percent
+prismatic drops with no guarantee of collection." Done on branch `hh-gear-stats` (13 Dec 2026): the deck is removed
+(rules section 5, `rules_built.md`), the stat sheet, sockets and gems, and the prismatic tier (rules sections 2
+and 9, `economy.md`).
+
 Side idea, not scheduled: AI chat for a few NPCs (a small local model or none). It must never block the game and
 would need its own cost and licence check first.
 

@@ -3,7 +3,7 @@ extends Node
 ## Everything outside the field: the title, the login, the hero list and builder, the town with its stations, the
 ## sheet, the bag and the settings, and the hand-off to the field client (a ticket) and back (the outing's result).
 ## One Shell owns the gateway connection (GwLink), what the screens share (account, heroes, the chosen hero, her
-## inventory and cards, the town's roster) and the stack of screens: one base screen and the panels over it.
+## inventory, the town's roster) and the stack of screens: one base screen and the panels over it.
 ##   godot --path realm/client [-- --gateway=host:port] [--dev=NAME] [--dev-cert=PEM | --plain]
 ## The gateway connection is TLS, checked against Godot's trusted roots; a dev build (only) may trust one
 ## certificate file instead (--dev-cert, e.g. the gateway's DB.dev-cert.pem) or speak plain TCP (--plain, for a
@@ -35,9 +35,9 @@ var account: int = 0
 var dev_name: String = ""
 var heroes: Array[Dictionary] = []
 var hero: Dictionary = {}
-## The hero's things: {"items": [...], "stacks": [[place, kind, count], ...]}, and the deck cards she may use.
-var inv: Dictionary = {"items": [], "stacks": []}
-var cards: Array[int] = []
+## The hero's things: {"items": [...], "stacks": [[place, kind, count], ...]}, and what her worn gear adds as her
+## sheet counts it: "gear" (points of the six attributes) and "bonus" (each bonus in its own unit).
+var inv: Dictionary = {"items": [], "stacks": [], "gear": [], "bonus": []}
 var town: Dictionary = {}
 ## Homes and the shared places (job H1): where she is as [kind, arg] (HomeMap: [0, 0] the plaza), the plots of the
 ## street she stands in, and her campfire rest ({} until asked).
@@ -71,6 +71,10 @@ var duel_result: Dictionary = {}
 var trial: Dictionary = {}
 ## Her bounty board, as the world board or a push last told it (WorldWire.K_BOUNTIES).
 var bounties: Dictionary = {}
+## Her gravestone as the gateway last told it (WorldWire.K_GRAVE; {} until told), and when it was told (ms), so the
+## time it has left counts down here (`grave_secs`).
+var grave: Dictionary = {}
+var grave_at_ms: int = 0
 var in_trial: bool = false
 
 var base: UiScreen = null
@@ -78,6 +82,9 @@ var panels: Array[UiScreen] = []
 var base_name: String = ""
 var field_client: Node = null
 var in_field: bool = false
+## The two waits round an outing (Shell.field_busy): the gateway is asked for a ticket; the town loads after it.
+var _asking_ticket: bool = false
+var _coming_back: bool = false
 var _now: float = 0.0
 ## Where the field client's UDP goes when a ticket names no host: the gateway's own address.
 var field_flags: Array[String] = []
@@ -327,10 +334,7 @@ func refresh_inventory() -> void:
 		return
 	var r: Dictionary = await link.call_req(GwWire.hero_only(GwWire.T_INVENTORY, int(hero["id"])))
 	if int(r["t"]) == GwWire.R_INVENTORY:
-		inv = {"items": r["items"], "stacks": r["stacks"]}
-	var c: Dictionary = await link.call_req(GwWire.hero_only(GwWire.T_CARDS, int(hero["id"])))
-	if int(c["t"]) == GwWire.R_CARDS:
-		cards = c["cards"]
+		inv = {"items": r["items"], "stacks": r["stacks"], "gear": r["gear"], "bonus": r["bonus"]}
 	data_changed.emit()
 
 
@@ -390,6 +394,18 @@ func item_by_id(id: int) -> Dictionary:
 	return {}
 
 
+## Points of an attribute (0 POWER to 5 LUCK) her worn gear adds: its lines, the smith's plus, gems and cards.
+func gear_points(attribute: int) -> int:
+	var g: Array = inv.get("gear", [])
+	return int(g[attribute]) if attribute >= 0 and attribute < g.size() else 0
+
+
+## A bonus (0 CRIT CHANCE to 10 GATHER LUCK) her worn gear adds, in the bonus's own unit and before its cap.
+func gear_bonus(bonus: int) -> int:
+	var g: Array = inv.get("bonus", [])
+	return int(g[bonus]) if bonus >= 0 and bonus < g.size() else 0
+
+
 # ---- the town
 
 ## Enters the town with the chosen hero and shows it.
@@ -406,9 +422,47 @@ func enter_town() -> String:
 	house = {}
 	await refresh_inventory()
 	await refresh_social()
+	await refresh_grave()
 	var s := TownScreen.new()
 	show_base(s, "town")
 	return ""
+
+
+## Asks the gateway whether a gravestone of hers stands (after a login she may have one from before).
+func refresh_grave() -> void:
+	var g: Dictionary = await link.call_req(WorldWire.grave(hero_id()))
+	if int(g.get("t", -1)) == WorldWire.R_WORLD and int(g.get("k", -1)) == WorldWire.K_GRAVE:
+		set_grave(g)
+
+
+func set_grave(g: Dictionary) -> void:
+	grave = g
+	grave_at_ms = Time.get_ticks_msec()
+	data_changed.emit()
+
+
+## Seconds her gravestone still stands (0: none stands, or its time is up).
+func grave_secs() -> int:
+	if grave.is_empty() or int(grave.get("hero", 0)) != hero_id():
+		return 0
+	return maxi(int(grave.get("left", 0)) - (Time.get_ticks_msec() - grave_at_ms) / 1000, 0)
+
+
+## Her gravestone in three lines for a panel (none when no stone stands): where it stands, what it holds (the
+## coin is her haul's and her bag's together) and how long she has.
+func grave_lines() -> PackedStringArray:
+	var secs: int = grave_secs()
+	if secs <= 0:
+		return PackedStringArray()
+	return grave_words(grave, secs, ShellSettings.key_label(ShellSettings.key("interact")))
+
+
+static func grave_words(g: Dictionary, secs: int, key: String) -> PackedStringArray:
+	var f: int = int(g.get("field", 0))
+	var where: String = GameNames.FIELDS[f] if f >= 0 and f < GameNames.FIELDS.size() else "THE FIELDS"
+	return PackedStringArray(["YOUR GRAVESTONE STANDS IN %s" % where,
+		"IT HOLDS %s" % FieldGrave.holds(int(g.get("coin", 0)) + int(g.get("bag_coin", 0)), int(g.get("xp", 0))),
+		"HOLD %s AT IT WITHIN %s, OR IT IS GONE" % [key, FieldGrave.clock(float(secs))]])
 
 
 ## Walks her to another place (a door, the places list): the gateway moves her to that place's room and the town
@@ -530,6 +584,13 @@ func _on_econ(m: Dictionary) -> void:
 
 func _on_world(m: Dictionary) -> void:
 	var t: UiScreen = top()
+	if int(m.get("k", -1)) == WorldWire.K_GRAVE:
+		# In the field her own client tells her (the field's events); in town the gateway's word is the only one.
+		set_grave(m)
+		if int(m["why"]) == WorldWire.GRAVE_LOST and not in_field and t != null:
+			t.say("YOUR GRAVESTONE CRUMBLED: ALL IT HELD IS GONE", true)
+			refresh_inventory()
+		return
 	if int(m.get("k", -1)) == WorldWire.K_TRIAL:
 		trial = m
 		if bool(m["passed"]) and in_field and field_client != null and field_client.has_method("warn"):
@@ -538,10 +599,14 @@ func _on_world(m: Dictionary) -> void:
 		return
 	if int(m.get("k", -1)) == WorldWire.K_FEAT:
 		var line: String = feat_line(m)
+		# A PRISMATIC find is told in its own colours, wherever she is.
+		var prismatic: bool = int(m["fkind"]) == WorldWire.FEAT_PRISMATIC
 		if in_field and field_client != null and field_client.has_method("warn"):
-			field_client.warn(line)
+			field_client.warn(line, prismatic)
 		elif t != null:
-			t.say(line)
+			t.say(line, false, prismatic)
+		if prismatic:
+			Sfx.play("rare")
 		return
 	if int(m.get("k", -1)) == WorldWire.K_BOUNTIES:
 		bounties = m
@@ -589,6 +654,8 @@ static func feat_line(m: Dictionary) -> String:
 	var f: int = int(m["field"])
 	var where: String = GameNames.FIELDS[f] if f < GameNames.FIELDS.size() else "THE FIELDS"
 	var who: String = String(m["name"]).to_upper()
+	if int(m["fkind"]) == WorldWire.FEAT_PRISMATIC:
+		return "%s FOUND A PRISMATIC %s IN %s" % [who, GameNames.base_name(int(m["heroes"])), where]
 	var others: int = int(m["heroes"]) - 1
 	if others == 1:
 		who += " AND ONE OTHER"
@@ -763,7 +830,13 @@ func _on_lost(_why: String) -> void:
 
 ## Asks for a ticket for a field and hands over to the field client. Returns "" or the problem.
 func go_field(field: int) -> String:
+	# One way in at a time: a second ENTER (a held key, two clicks) while the ticket is asked for, the field is
+	# loading or she is still on her way back would load a field twice or over the town's own load.
+	if field_busy():
+		return ""
+	_asking_ticket = true
 	var r: Dictionary = await link.call_req(GwWire.field_ticket(hero_id(), field))
+	_asking_ticket = false
 	if int(r["t"]) != GwWire.R_TICKET:
 		return error_text(r)
 	close_panels()
@@ -779,7 +852,11 @@ func go_field(field: int) -> String:
 ## Enters THE CLASS TRIAL (a vault for her alone, no key) and hands over to the field client. Returns "" or the
 ## refusal in words.
 func go_trial() -> String:
+	if field_busy():
+		return ""
+	_asking_ticket = true
 	var r: Dictionary = await link.call_req(WorldWire.vault_open(hero_id(), WorldWire.TRIAL_VAULT, 0))
+	_asking_ticket = false
 	if int(r["t"]) != WorldWire.R_WORLD or int(r.get("k", -1)) != WorldWire.K_VAULT:
 		return error_text(r)
 	close_panels()
@@ -801,6 +878,12 @@ func refresh_trial() -> Dictionary:
 	return r
 
 
+## True while a way into a field or back out of one is under way (a ticket asked for, the field open, or the town
+## loading after it): nothing may start another.
+func field_busy() -> bool:
+	return _asking_ticket or in_field or _coming_back
+
+
 func _open_field(host: String, port: int, ticket: int, key: PackedByteArray, field: int) -> void:
 	layer.visible = false
 	if base != null:
@@ -814,6 +897,7 @@ func _open_field(host: String, port: int, ticket: int, key: PackedByteArray, fie
 	c.ticket = ticket
 	c.ticket_key = key
 	c.entering_field = field
+	c.hero_name = String(hero.get("name", ""))
 	c.fled.connect(leave_field_now)
 	field_client = c
 	in_field = true
@@ -832,7 +916,8 @@ func _bounties_to_field() -> void:
 		field_client.set("bounties", bounties)
 
 
-## Disconnects from the field: the host flushes the outing (half the coin lost) and the gateway pushes the result.
+## Disconnects from the field (FLEE): the host buries all she carries where she stands (rules 7) and the gateway
+## pushes her gravestone and the outing's result.
 func leave_field_now() -> void:
 	if field_client != null:
 		field_client.link.close()
@@ -849,7 +934,7 @@ func _close_field() -> void:
 
 
 func _on_outing(msg: Dictionary) -> void:
-	# 255: she is still there; the host banked her XP so far (every 10 s). Only another value ends the outing.
+	# 255: she is still there; the host told what she banked at a waystone. Only another value ends the outing.
 	if int(msg.get("left", 255)) == 255:
 		return
 	last_outing = msg
@@ -861,8 +946,10 @@ func _on_outing(msg: Dictionary) -> void:
 
 
 func _back_from_field() -> void:
+	_coming_back = true
 	await refresh_heroes()
 	var err: String = await enter_town()
+	_coming_back = false
 	if not err.is_empty():
 		show_base(HeroListScreen.new(), "hero_list")
 		base.say(err, true)

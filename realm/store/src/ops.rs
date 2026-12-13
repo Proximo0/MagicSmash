@@ -83,13 +83,12 @@ pub fn spec_data(sp: &ItemSpec) -> String {
 }
 
 pub const ITEM_COLS: &str = "id, base, gear_slot, item_level, rarity, lines, sockets, sock0, sock1, plus, bound, \
-	place_kind, place_owner, place_tab, place_slot, minted, origin_account, origin_hero, mint_seq";
+	place_kind, place_owner, place_tab, place_slot, minted, origin_account, origin_hero, mint_seq, sock2, sock3";
 
 pub fn item_from_row(r: &rusqlite::Row) -> rusqlite::Result<Item> {
 	let sockets: u8 = r.get(6)?;
-	let s0: Option<u32> = r.get(7)?;
-	let s1: Option<u32> = r.get(8)?;
-	let socketed = [s0, s1].iter().take(sockets as usize).map(|s| s.map(StackKind)).collect();
+	let socks: [Option<u32>; 4] = [r.get(7)?, r.get(8)?, r.get(19)?, r.get(20)?];
+	let socketed = socks.iter().take(sockets as usize).map(|s| s.map(StackKind)).collect();
 	let lines: String = r.get(5)?;
 	let kind: i64 = r.get(11)?;
 	Ok(Item {
@@ -129,7 +128,7 @@ pub(crate) fn i64_of(v: u64, what: &str) -> Result<i64> {
 /// The holder of value at a place: the account for hero and account containers.
 pub fn party_of(c: &Connection, kind: PlaceKind, owner: i64) -> Result<Party> {
 	Ok(match kind {
-		PlaceKind::Bag | PlaceKind::Worn | PlaceKind::Mail => {
+		PlaceKind::Bag | PlaceKind::Worn | PlaceKind::Mail | PlaceKind::Grave => {
 			let acct: Option<i64> =
 				c.prepare_cached("SELECT account FROM heroes WHERE id = ?1")?.query_row([owner], |r| r.get(0)).optional()?;
 			Party::Account(acct.ok_or_else(|| Error::Missing(format!("hero {owner}")))?)
@@ -325,7 +324,7 @@ impl<'c> Tx<'c> {
 		Ok(FREE_HERO_SLOTS + self.entitlement(account, EntitlementKind::HeroSlot)?)
 	}
 
-	/// Slots used in a hero's bag: its items plus one a kind for potions, runes, keys, pages and cards.
+	/// Slots used in a hero's bag: its items plus one a kind for potions, runes, keys, old pages and cards.
 	pub fn bag_used(&self, hero: HeroId) -> Result<u32> {
 		let items: i64 = self
 			.one("SELECT count(*) FROM items WHERE place_kind = 1 AND place_owner = ?1", [hero], |r| r.get(0))?
@@ -345,7 +344,7 @@ impl<'c> Tx<'c> {
 	/// Checks the container exists, the tab is open and the actor may use it. Returns the party.
 	fn container(&self, kind: PlaceKind, owner: i64, tab: u32) -> Result<Party> {
 		match kind {
-			PlaceKind::Bag | PlaceKind::Worn | PlaceKind::Mail => {
+			PlaceKind::Bag | PlaceKind::Worn | PlaceKind::Mail | PlaceKind::Grave => {
 				self.live_hero(owner)?;
 			}
 			PlaceKind::Bank | PlaceKind::House => {
@@ -478,6 +477,7 @@ impl<'c> Tx<'c> {
 	pub(crate) fn stack_owner(&self, o: &Owner) -> Result<Party> {
 		match o.kind {
 			PlaceKind::Worn => Err(inv("worn holds no stacks")),
+			PlaceKind::Grave => Err(inv("a gravestone's stacks move only with it")),
 			_ => self.container(o.kind, o.id, 0),
 		}
 	}
@@ -563,7 +563,7 @@ impl<'c> Tx<'c> {
 		if sp.gear_slot >= WORN_SLOTS as u8 {
 			return Err(inv("gear slot"));
 		}
-		if sp.rarity > 4 {
+		if sp.rarity > MAX_RARITY {
 			return Err(inv("rarity"));
 		}
 		if sp.item_level == 0 || sp.item_level > MAX_LEVEL {
@@ -582,7 +582,7 @@ impl<'c> Tx<'c> {
 	}
 
 	/// Inserts a new item at a resolved place and writes its MINT row.
-	fn mint_at(&mut self, p: &Place, party: Party, sp: &ItemSpec, reason: &str) -> Result<ItemId> {
+	pub(crate) fn mint_at(&mut self, p: &Place, party: Party, sp: &ItemSpec, reason: &str) -> Result<ItemId> {
 		let origin_hero = if p.kind.hero_owned() { Some(p.owner) } else { None };
 		let origin_account = acct_of(party).unwrap_or(0);
 		let mint_seq = self.seq;
@@ -638,7 +638,7 @@ impl<'c> Tx<'c> {
 		Ok(())
 	}
 
-	fn destroy(&mut self, it: &Item, party: Party, op: &str, reason: &str) -> Result<()> {
+	pub(crate) fn destroy(&mut self, it: &Item, party: Party, op: &str, reason: &str) -> Result<()> {
 		self.exec("DELETE FROM items WHERE id = ?1", [it.id])?;
 		let mut data = String::new();
 		for (i, s) in it.socketed.iter().enumerate() {
@@ -690,20 +690,6 @@ pub(crate) fn check_reason(r: &str) -> Result<()> {
 
 pub const MINT_REASONS: [&str; 6] = ["drop", "cache", "chest", "merchant", "grant", "haul"];
 
-/// May this hero put `card` in her deck?
-fn card_owned(t: &Tx, account: AccountId, level: u16, card: u16) -> Result<bool> {
-	if card < NOVICE_CARDS {
-		return Ok(true);
-	}
-	// each even class level to 24 adds one card
-	if card < NOVICE_CARDS + 12 && level >= 2 * (card - NOVICE_CARDS + 1) {
-		return Ok(true);
-	}
-	Ok(t
-		.one("SELECT 1 FROM owned_cards WHERE account = ?1 AND card = ?2", params![account, card], |r| r.get::<_, i64>(0))?
-		.is_some())
-}
-
 /// Applies one command. The caller wraps it in a savepoint.
 /// Who may run a command.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -730,6 +716,7 @@ pub fn who_may(c: &Cmd) -> Who {
 		Cmd::StackDebit { .. } => Who::Server,
 		Cmd::Outing { .. } => Who::Server,
 		Cmd::Plunder { .. } => Who::Server,
+		Cmd::Grave { .. } => Who::Server,
 		Cmd::SellItem { .. } => Who::Server,
 		Cmd::Trade { .. } => Who::Server,
 		Cmd::HeroCreate { .. } => Who::Owner,
@@ -737,7 +724,6 @@ pub fn who_may(c: &Cmd) -> Who {
 		Cmd::HeroDelete { .. } => Who::Owner,
 		Cmd::HeroUndelete { .. } => Who::Owner,
 		Cmd::HeroSave { .. } => Who::Owner,
-		Cmd::LearnPage { .. } => Who::Owner,
 		Cmd::MoveItem { .. } => Who::Owner,
 		Cmd::Socket { .. } => Who::Owner,
 		Cmd::Unsocket { .. } => Who::Owner,
@@ -823,11 +809,10 @@ pub fn apply(t: &mut Tx) -> Result<Reply> {
 			if t.one("SELECT id FROM heroes WHERE name_key = ?1 AND name_held = 1", [&key], |r| r.get::<_, i64>(0))?.is_some() {
 				return Err(Error::NameTaken);
 			}
-			let deck: Vec<u16> = (0..NOVICE_CARDS).collect();
 			t.exec(
-				"INSERT INTO heroes (account, name, name_key, race, class, look, stats, deck, belt, waystones, \
-				self_found, created) VALUES (?1, ?2, ?3, ?4, ?5, ?6, '0,0,0,0,0,0', ?7, '0,0,0', '-1,-1,-1,-1,-1,-1', ?8, ?9)",
-				params![account, name, key, race, class, look, join_nums(&deck), *self_found as i64, now],
+				"INSERT INTO heroes (account, name, name_key, race, class, look, stats, belt, waystones, \
+				self_found, created) VALUES (?1, ?2, ?3, ?4, ?5, ?6, '0,0,0,0,0,0', '0,0,0', '-1,-1,-1,-1,-1,-1', ?7, ?8)",
+				params![account, name, key, race, class, look, *self_found as i64, now],
 			)?;
 			let id = t.c.last_insert_rowid();
 			t.ledger(Row {
@@ -898,7 +883,7 @@ pub fn apply(t: &mut Tx) -> Result<Reply> {
 			if (p.class_xp as i128) < xp as i128 {
 				return Err(inv("class xp never goes down"));
 			}
-			// only the server applies progress: an account may respend points, pick a job, set deck and belt
+			// only the server applies progress: an account may respend points, pick a job and set her belt
 			if t.req.actor != 0 && (p.class_level != lvl || p.class_xp as i128 != xp as i128) {
 				return Err(Error::NotYours("class level and xp are the server's".into()));
 			}
@@ -908,18 +893,6 @@ pub fn apply(t: &mut Tx) -> Result<Reply> {
 			}
 			if p.job >= 16 {
 				return Err(inv("job"));
-			}
-			if p.deck.len() > DECK_SIZE {
-				return Err(inv("deck holds 20 cards"));
-			}
-			let mut seen = std::collections::BTreeSet::new();
-			for c in &p.deck {
-				if *c >= DECK_CARDS || !seen.insert(*c) {
-					return Err(inv(format!("deck card {c}")));
-				}
-				if !card_owned(t, h.account, p.class_level, *c)? {
-					return Err(Error::Missing(format!("card {c} not owned")));
-				}
 			}
 			for b in p.belt {
 				if b != 0 && StackKind(b).class() != Some(StackClass::Potion) {
@@ -933,8 +906,8 @@ pub fn apply(t: &mut Tx) -> Result<Reply> {
 				return Err(inv("picks"));
 			}
 			t.exec(
-				"UPDATE heroes SET job = ?2, class_level = ?3, class_xp = ?4, stats = ?5, unspent = ?6, deck = ?7, \
-				belt = ?8, waystones = ?9, picks = ?10 WHERE id = ?1",
+				"UPDATE heroes SET job = ?2, class_level = ?3, class_xp = ?4, stats = ?5, unspent = ?6, \
+				belt = ?7, waystones = ?8, picks = ?9 WHERE id = ?1",
 				params![
 					hero,
 					p.job,
@@ -942,7 +915,6 @@ pub fn apply(t: &mut Tx) -> Result<Reply> {
 					i64_of(p.class_xp, "xp")?,
 					join_nums(&p.stats),
 					p.unspent,
-					join_nums(&p.deck),
 					join_nums(&p.belt),
 					join_nums(&p.waystones),
 					p.picks
@@ -953,29 +925,13 @@ pub fn apply(t: &mut Tx) -> Result<Reply> {
 			t.ledger(Row { op: "HERO_SAVE", to_acct: Some(h.account), data: format!("hero {hero} {}", e.s), ..Default::default() })?;
 			Ok(Reply::Done)
 		}
-		Cmd::LearnPage { hero, card } => {
-			let h = t.own_hero(*hero)?;
-			if *card < NOVICE_CARDS || *card >= DECK_CARDS {
-				return Err(inv(format!("no page for card {card}")));
-			}
-			if t.one("SELECT 1 FROM owned_cards WHERE account = ?1 AND card = ?2", params![h.account, card], |r| r.get::<_, i64>(0))?.is_some() {
-				return Err(inv("card already owned"));
-			}
-			let o = Owner::bag(*hero);
-			let k = StackKind::page(*card as u32);
-			t.stack_sub(&o, k, 1)?;
-			t.debit_row("DEBIT", &o, Party::Account(h.account), k, 1, "learn")?;
-			t.exec("INSERT INTO owned_cards (account, card) VALUES (?1, ?2)", params![h.account, card])?;
-			t.ledger(Row { op: "LEARN", to_acct: Some(h.account), data: format!("hero {hero} card {card}"), ..Default::default() })?;
-			Ok(Reply::Done)
-		}
 		Cmd::Mint { to, spec, reason } => {
 			if !MINT_REASONS.contains(&reason.as_str()) {
 				return Err(inv(format!("mint reason {reason}")));
 			}
 			Tx::check_spec(spec)?;
-			if matches!(to.kind, PlaceKind::Market | PlaceKind::Trade) {
-				return Err(inv("cannot mint into a market listing or trade"));
+			if matches!(to.kind, PlaceKind::Market | PlaceKind::Trade | PlaceKind::Grave) {
+				return Err(inv("cannot mint into a market listing, a trade or a gravestone"));
 			}
 			let (p, party) = t.resolve(to, spec, false)?;
 			t.may_touch(party, "destination")?;
@@ -984,12 +940,12 @@ pub fn apply(t: &mut Tx) -> Result<Reply> {
 		}
 		Cmd::MoveItem { item, to } => {
 			let it = t.load_item(*item)?;
-			let movable = |k: PlaceKind| !matches!(k, PlaceKind::Market | PlaceKind::Trade);
+			let movable = |k: PlaceKind| !matches!(k, PlaceKind::Market | PlaceKind::Trade | PlaceKind::Grave);
 			if !movable(it.place.kind) {
 				return Err(inv(format!("item {item} is in a {}", it.place.kind.name())));
 			}
 			if !movable(to.kind) {
-				return Err(inv("items reach a market or trade only through those operations"));
+				return Err(inv("items reach a market, a trade or a gravestone only through those operations"));
 			}
 			if it.place.kind.hero_owned() && it.place.kind != PlaceKind::Mail {
 				t.live_hero(it.place.owner)?;
@@ -1138,6 +1094,7 @@ pub fn apply(t: &mut Tx) -> Result<Reply> {
 		}
 		Cmd::Outing { hero, delta: d } => outing(t, *hero, d),
 		Cmd::Plunder { from, to, items, stacks, coin } => plunder(t, *from, *to, items, stacks, *coin),
+		Cmd::Grave { hero, act } => crate::graves::apply(t, *hero, act),
 		Cmd::Trade { a, b } => trade(t, a, b),
 		Cmd::GrantEntitlement { account, kind, count, purchase } => {
 			t.account_row(*account)?;
@@ -1560,16 +1517,18 @@ fn socket_holders(t: &Tx, o: &Owner, kind: StackKind) -> Result<Vec<(ItemId, u8)
 	for k in kinds {
 		crash::point(Site::Stmt);
 		let mut st = t.c.prepare_cached(
-			"SELECT id, sock0, sock1 FROM items WHERE place_kind = ?1 AND place_owner = ?2 AND (sock0 = ?3 OR sock1 = ?3) ORDER BY id",
+			"SELECT id, sock0, sock1, sock2, sock3 FROM items WHERE place_kind = ?1 AND place_owner = ?2 AND \
+			(sock0 = ?3 OR sock1 = ?3 OR sock2 = ?3 OR sock3 = ?3) ORDER BY id",
 		)?;
-		let rows = st.query_map(params![k, o.id, kind.0], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, Option<u32>>(1)?, r.get::<_, Option<u32>>(2)?)))?;
+		let rows = st.query_map(params![k, o.id, kind.0], |r| {
+			Ok((r.get::<_, i64>(0)?, [r.get::<_, Option<u32>>(1)?, r.get::<_, Option<u32>>(2)?, r.get::<_, Option<u32>>(3)?, r.get::<_, Option<u32>>(4)?]))
+		})?;
 		for r in rows {
-			let (id, s0, s1) = r?;
-			if s0 == Some(kind.0) {
-				out.push((id, 0));
-			}
-			if s1 == Some(kind.0) {
-				out.push((id, 1));
+			let (id, socks) = r?;
+			for (n, s) in socks.iter().enumerate() {
+				if *s == Some(kind.0) {
+					out.push((id, n as u8));
+				}
 			}
 		}
 	}

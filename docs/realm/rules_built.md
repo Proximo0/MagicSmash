@@ -345,3 +345,229 @@ What is built (rules 4 "Routing", 6 "Terrain", 6.1):
 - **Open**: the playbot's delve has had no soak (`realm/check_client.sh` does not run the playbot: a playbot soak
   on a station is owed); quiet zones are not PvP safe ground (pvp.rs is another job's); a hero resting with no draught and no
   TEMPERANCE only waits 10 s (no field heals by itself); the zones' exact radii and counts are first guesses.
+
+## The gravestone (12 Dec 2026): death and fleeing are real losses
+
+Curtis's playtest of 12 Dec: "when you die you should lose all xp items and have it left at a timed gravestone";
+"fleeing should make you lose all items/xp and die". Rules section 7 says what the player sees; this is how it is
+built.
+
+- **Numbers** (`core/src/tables/mod.rs`): `GRAVE_TICKS` 18,000 (15 minutes), `GRAVE_HOLD` 20 ticks (1 s),
+  `GRAVE_PX` 40. `FALL_LOSS_TENTHS` went from 5 to 10: a fall takes the whole haul, and QUEEN OF PENTACLES still
+  keeps a tenth of its coin a copy.
+- **Core** (`grave.rs`, `STATE_VERSION` 13): `Hero::class_xp` is now the class XP she carries and has not banked
+  (`Hero::bank` moves it into her sheet, `Event::Bank` carries it). `Hero::grave` (`Grave`: field, x, y, ticks
+  left, coin, XP, the belt's charges, the hold) is part of the outing state (`Outing::grave`, `Outing::xp`), the
+  save and the hash. `Hero::bury` on FALLEN; `Field::graves_tick` runs every stone's clock wherever its hero is;
+  `Field::touch_grave` gives it back; `Event::Grave{hero, state, coin, xp}` (rank 27) says taken or lost. A vault
+  and the yard raise none (`Field::graves_here`). A marked hero downed by a hero: the coin goes to
+  him as before, the XP and the belt to her stone.
+- **Host** (`server/src/host.rs`): XP is flushed when it is banked, no longer every 10 s. A disconnect in a field is
+  `Hero::fled`: `Flush.fell` + 1, `Flush.grave.mark` the stone as it stands, nothing banked. `Flush.grave`
+  (`GraveNews`: `lost`, `taken`, `mark`) tells the gateway what became of her stone.
+- **Store** (schema 8): place kind GRAVE 9 (owner the hero), table `graves` (one row a hero: field, x, y, expires,
+  coin, xp, belt), `Cmd::Grave` with `Bury` (her whole bag moves in, the haul's items are minted in and its stacks
+  credited), `Take` (all of it back to her bag, her mail when the bag is full) and `End` (items destroyed, stacks
+  debited with reason `grave`). Every move has its ledger row; `verify` replays them; `graves_ended(kind)` reads
+  what stones destroyed.
+- **Gateway** (`world/grave.rs`): `apply` buries, takes back or ends from a flush (request ids `grave_id`, so a
+  flush applied twice changes nothing and tells her once). The store's clock rules while she is in no field: the
+  world thread ends stones that are due once a second, and a ticket carries the stone into her next outing with
+  the ticks it has left. `WReq::Grave` asks for it, `WResp::Grave` answers and is pushed when she falls or flees
+  (1), takes it back (2) or loses it (3). The inventory reply lists place 9.
+- **Client**: `field/field_grave.gd` (`FieldGrave`) draws the stone with her name and its countdown, other heroes'
+  stones plain; the HUD has its box beside the corner map and the HOLD prompt; the corner map and the field map
+  mark it; the fall's screen says what she dropped, where it lies and how long she has; FLEE asks twice and says
+  what it costs (the settings' button, and QUIT GAME in a field, which is the same death); the gate's question
+  says a stone of hers stays behind, and beside her own stone the interact key takes it back before it answers the
+  gate; the town's gate panel and the outing panel count it down. `--fake=grave` shows it without a fall.
+- **Tests**: core `tests/graves.rs` (13), store `tests/graves.rs` (7), server host tests, gateway `world/grave.rs`
+  (4 through `apply`, with a real store) and `tests/world.rs`
+  `a_hero_who_flees_leaves_all_she_carries_at_a_gravestone_and_takes_it_back_by_walking_to_it` (a hero played by
+  hand over both wires), `tests/kill.rs` (a killed or stopped server keeps a stone as it was), client
+  `tests/field_test.gd`.
+- **Open, for Curtis**: what she wears is not dropped (a hero with no gear cannot fight her way back to her stone);
+  coin and items banked at a waystone are in her bag, so they are lost with it (only class XP is made safe by a
+  waystone; the town's bank is the safe place for things); a fled vault or duel loses that run's haul and XP only;
+  the bots never walk back to a stone, and the balance sims (`balance.md`: XP an hour, coin an hour) were fitted
+  before this rule and are not measured again here.
+
+## Monsters that cast (13 Dec 2026, Curtis: "monsters that cast, spells, spit acid")
+
+- **What**: three spells (rules 4, "Spells"; core `cast.rs`, table `tables/kinds.rs` `SPELLS`), each with a warning
+  a player can walk out of. Acid: a glob lobbed in an arc for 24 ticks to where the hero stood, then a pool of 26 px
+  for 4 s that bites every half second. Bolt: the caster stands and aims for 16 ticks along a line, then a bolt
+  flies it at 220 px/s; a caster that dies, is stunned or is pushed off its spot loses the bolt. Rune: a circle of
+  44 px under the hero that fills for 30 ticks and erupts. Fourteen kinds cast, some only as elites (the Behaviour
+  column of the kinds table says which).
+- **No dice**: a monster casts on its own beat (`tick + slot` against the spell's `every`) at the hero the flow
+  leads it to; nothing draws from `Field::rng`, so a field with no caster in reach runs tick for tick as before.
+- **Who never casts**: nothing below level 4, no boss, nothing in or at a quiet zone, and no hero is cast at twice
+  within 20 ticks (`CAST_GAP`) however many casters stand round her. The level floor is there for the lone novice:
+  her gate (`gates.rs`, 8 of 10 seeds never fallen) stands at exactly 8 of 10 on main while 40 seeds give 23 of 40,
+  so any change to her first ten minutes re-rolls it. The outer ring of the Fool's Road is levels 1 to 3; with the
+  floor her ten seeds run bit for bit as before (6 of 10 never downed, 8 of 10 never fallen, 98 kills a run, first
+  downs at 555, 596, 168, 542 s, before and after).
+- **Measured** (`realm-loadtest bots party`, 5 min a run, main to this change, never fallen / never downed):
+  Fool's Road 24 / 22 to 22 / 21 of 30, Hanged Wood 8 / 0 to 6 / 0 of 30, Moon Marsh 24 / 17 to 22 / 13 of 30;
+  Hermit's Peaks, Tower and World's Edge 10 / 10 of 10 after (30 of 30 never fallen on main). A first table with
+  every bog hag casting runes and no gap gave the Moon Marsh 4 / 0 of 10: about 335 runes a run, and the bots
+  walked out of 97 in 100 of them but stopped fighting to do it. Hence the gap and the elites-only rows.
+- **Bots** (`bots/nav.rs` `dodge`): a spell's circle (a glob's landing, a pool, a rune) pushes a bot out as a
+  lobbed circle does. They do not sidestep an aimed bolt.
+- **Wire**: the spell list is state (`STATE_VERSION` 14: the gravestone took 13 the day before) and hashed. The
+  bridge sends each spell as an effect row (`fx::SPELL`: place, stage, the caster's kind, ticks left and at start,
+  the far end) and a caster's attack pose while it aims.
+- **Client** (`field/field_casts.gd`, `field/field_glow.gd`): a glob with a shadow and a ring that closes on where
+  it lands, a pool with bubbles, an aiming line that tightens and a charge that gathers on the caster, a bolt with a tail, a
+  rune of marks that light one by one and spikes when it erupts; each caster kind has its own colour; light is
+  added on top (one extra draw). Six sounds (`tools/sfx/sfx.py`). Pools and blasts leave stains on the floor.
+- **Open**: bots do not dodge aimed bolts; players have not played against it yet, so every number in the spell
+  table is a first guess; bosses do not cast.
+
+## The night kinds (13 Dec 2026, Curtis: "werewolves, vampires, ghosts and more")
+
+- **What**: three kinds that are no part of a field's horde (rules 4, "The night kinds"; core `night.rs`, table
+  `tables/kinds.rs` `NIGHTS`). Werewolves come in pairs in the Hanged Wood, ghosts three at a time in the Moon
+  Marsh, one vampire at a time in the Tower. A pack comes for each hero on her own beat (every 150, 120 and 150 s,
+  the slots of a party 31 s apart), born as the horde is born and out of every hero's screen. From then on they
+  are monsters like any other: flow, level of the ground, XP, coin, drops, recycled when left far behind.
+- **Their numbers**: kinds 42, 43 and 44, after the six fields' 42 and outside every field's own run of kinds.
+  Camps, named rares, gathering, vault bursts and boss calls all pick from a field's run, so none of them can pick
+  a night kind and no kind's number moved. Their cards are 50, 51 and 52, after the bosses' 42 to 49
+  (`loot/src/cards.rs` `kind_card` and `card_kind`; the client reads a card the same way in `ui/game_names.gd`),
+  so no card a player holds moved either. `STATE_VERSION` stays 14, the number this change already took for the
+  spells: the night adds no field to the state, a monster's kind is the byte it always was.
+- **No dice**: where a pack is born is `mix(seed ^ STREAM_NIGHT, tick, hero slot, try)`, a stateless draw, so
+  nothing is saved for it and nothing draws from `Field::rng`. The Fool's Road, the Hermit's Peaks and the
+  World's Edge have no row and run tick for tick as before: the lone novice's ten seeds are bit for bit the same
+  (6 of 10 never downed, 8 of 10 never fallen, 98 kills a run, first downs at 555, 596, 168, 542 s), and the
+  Peaks and the Edge give the same kills a run before and after (8,829 and 15,436).
+- **Over the horde** (`spawn.rs`): the horde's target grows by the night kinds alive, as it does by a camp's
+  folk, so a pack is extra and never eats the horde. On a field at its cap (a server run with a small
+  `--monsters`) there is no free slot, so `night_room` takes as many of the horde standing out of every hero's
+  sight (never a boss, a named rare, a camp's folk or a night kind) and counts them as recycled. Without it the
+  night never came on a full field: the first screenshots, taken on a server at its cap, had no night kind in them.
+- **Who is not hunted**: a hero who has stood idle a minute (`IDLE_PAY_TICKS`), a hero under half her health, and
+  nobody while 2 packs of the kind for every living hero are still alive. The half-health rule came from the
+  measurements below: a pack that arrives on a hero already losing is a death the player could not have helped.
+- **Measured** (`realm-loadtest bots party`, 5 min a run, before the night kinds to after, never fallen /
+  never downed): Hanged Wood 6 / 0 to 6 / 1 of 30, Moon Marsh 22 / 13 to 24 / 12 of 30, Tower 30 / 30 to
+  30 / 30 of 30 with 2,062 kills a run falling to 1,970. Both early fields were already hard for the bots before
+  this change (the section above), and stand within a seed or two of where they were.
+- **A first cut was too hard**: three werewolves of 130 health and 8 damage every 120 s, and five ghosts that
+  wailed and drained for 7 every 100 s, gave the Hanged Wood 1 of 10 never fallen (3 of 10 before) and the Moon
+  Marsh 3 of 10 (7 of 10 before). Pairs of werewolves and three ghosts that only wail, at 5 damage, still gave
+  the Hanged Wood 2 of 30. The table as built (120 health and 7 damage for the werewolf, 40 health for the ghost,
+  the longer beats and the half-health rule) is the first that left both fields where they were.
+- **Bots**: nothing new to learn. A werewolf is a runner that hits twice as often, a ghost a wailer, a vampire a
+  drainer that casts the bolt of the section above (which the bots still do not sidestep).
+- **Client**: sprites from the 3D-to-sprite route (`tools/char3d/build_monsters.sh`), the ghost seen through and
+  flickering (`figures.gdshader` `veils`), a howl, a moan and a hiss when a kind comes into view (`client.md`,
+  "The night kinds").
+- **Open**: every number in the night table is a first guess no player has met yet. The vampire only walks, bites
+  and bolts (no bat form, no charm); the ghost does not pass through walls; the night kinds come at any hour, as
+  the core keeps no day and night. The Fool's Road has none because the lone novice's gate stands at exactly 8 of
+  10, and the Peaks and the Edge have none because nothing was drawn for them.
+
+## The per-field deck is removed (13 Dec 2026, Curtis)
+
+Curtis, 12 Dec 2026: "i think we should remove the per field card system as we are gravitating toward more full on
+mmo with some survival aspects." The sections above that speak of draws, picks, pages and the deck are history.
+
+- **Core** (`STATE_VERSION` 15; the casting monsters took 14 the same day): `deck.rs` and `tests/cards.rs` are gone, with the thirty cards (`tables/cards.rs`
+  is now `tables/potions.rs`), `Sheet::deck`, the outing's copies, offers, owed draws and touched shrines, the
+  pick bits of input byte 1 and the events GRANT, DRAW and PICK (ranks 1 and 2 are not used again; rank 0 is
+  `SHRINE(hero, which)`). `Mods` is built from the class, the job, the attributes and `Sheet::bonus`, eleven
+  capped numbers a hero's gems add (`tables/stats.rs`: CRIT CHANCE, LIFE STEAL, AREA, COOLDOWN, ELITE DAMAGE,
+  THORNS, HEALTH REGEN, XP GAIN and the three gathering bonuses; `tests/bonuses.rs`, 11 tests).
+- **Shrines** bless instead of dealing a card (`quiet.rs`, effect `FX_BLESSED`): full health at once, and for two
+  minutes +10% damage, 10% less damage taken and +10% class XP. A shrine blesses again when the blessing has run
+  out, so there is no once-an-outing list to keep or to carry between copies of a field.
+- **Where the cards' power went.** The MAGE's passive is "skills ready 15% sooner" (it was "draws show four
+  cards"). SECOND WIND heals 40% every 20 s (30% every 30 s) and the class bots keep a heal of their own for when
+  they are under 60% health (they pressed it in any thick fight and threw it away at full health). Everything
+  else is gear: the gems of rules section 9 carry the effects the cards had. `CLASS_LEVEL_DMG_PCT` stays 2: at 3
+  the short jobs gate reads PALADIN 51% (bound 45), because monsters that die sooner strike the TEMPLAR less
+  and half of what she draws is her contribution.
+- **Store** (schema 9): `heroes.deck` and `owned_cards` are dropped, `Cmd::LearnPage` is gone; a save written
+  before still decodes (its deck numbers are read past). Stack kinds 4000 to 4099 stay valid as OLD PAGES.
+- **Gateway**: requests 0x12 (set the deck), 0x14 (learn a page) and 0x30 (cards) and reply 0x8A are retired and
+  never used again; the debug grant kind 3 (every page) is retired; a merchant buys an old page for 40 coin.
+- **Loot**: ELITES drop no page; a boss's first kill adds a grade III rune to her chest where its page was.
+- **Client**: no card offer, no pick keys, no DECK line; the HUD shows BLESSED with its time left; the card
+  reader's tent in town is THE JEWELLER (sockets and fusing moved there from the smith).
+
+**Measured, `measure pace 3 5`** (one class bot alone on the ring of her level, five classes, 3 seeds, 5 minutes;
+mean kills a run), in bench gear with no gems:
+
+| field, class level | with the deck | without |
+|---|---|---|
+| FOOL'S ROAD 10 | 728 | 786 |
+| HANGED WOOD 10 / 15 | 800 / 872 | 625 / 668 |
+| MOON MARSH 20 / 25 | 548 / 489 | 551 / 438 |
+| HERMIT'S PEAKS 30 / 35 | 562 / 479 | 437 / 436 |
+| THE TOWER 40 / 45 | 294 / 881 | 293 / 893 |
+| WORLD'S EDGE 50 / 55 | 1,914 / 1,792 | 1,250 / 1,126 |
+
+A hero with empty sockets kills about a fifth fewer at 10 to 35 and a third fewer at 50 and 55, where an outing
+used to draw twenty cards and more. That gap is what gems are for.
+
+**The gates, `measure gates 10`** (never fallen, of 10 seeds): with the deck lone NOVICE 8, FOOL'S ROAD 7, HANGED
+WOOD 2, MOON MARSH 8, HERMIT'S PEAKS 10, THE TOWER 10, WORLD'S EDGE 10; without it lone NOVICE 8, FOOL'S ROAD 8,
+HANGED WOOD 0, MOON MARSH 0, HERMIT'S PEAKS 10, THE TOWER 10, WORLD'S EDGE 9. The tests hold the lone novice and
+the last three fields, as before.
+
+**What the lone novice gate measures.** Over 40 seeds the lone novice is never fallen in 29 (with the deck: 23 of
+40, the old build). In 12 of the 40 the kiting bot never leaves the waystone's quiet ward (1 to 18 kills in ten
+minutes) and in every seed where she falls she is wedged against a wall or the rim on the west side of the ring,
+150 to 200 s in, and stands there until the horde has her. 20% more health, 1% of her health a second, a shorter
+rest between draughts and the stronger SECOND WIND each move that moment by a few seconds and change no seed's
+end. The gate passes at 8 of 10 as it did with the deck, and it says more about the bot's path than about a
+novice's strength. Open: teach the lone bot to walk out of a corner (`bots.rs`, the direction choice next to walls),
+then read the gate again.
+
+## Staying alive with no deck (13 Dec 2026)
+
+The deck's removal and the casting monsters met in one build, and `the_party_gate_short` (loadtest: a party of a
+field's bottom level in the middle ring of the first three fields, 2 seeds, 2 minutes; at least 2 of the 6 never
+fallen) read 1 of 6. Each change alone had passed it: with the deck and the casters 3 of 6, without either 2 of
+6. The bots' first picks had been the cards that kept a hero on her feet (THE EMPRESS, TEMPERANCE, JUSTICE), and
+a bench hero wears no gems, so nothing stood in for them. The gate's bound is unchanged; three rules were added
+(rules sections 3, 4 and 5), chosen by measuring each alone and together on THE MOON MARSH (never fallen, of 10
+seeds, 5 minutes; 0 with none of them):
+
+| tried alone | never fallen | tried together | never fallen |
+|---|---|---|---|
+| 1% of her health a second | 1 | 1% a second, health +15% | 4 |
+| 2.5% a second | 3 | 1% a second, ELITE heal 10% | 4 |
+| health +30% / +60% | 0 / 1 | 1% a second, ELITE heal 15% | 4 |
+| damage +30% / +50% | 0 / 3 | 0.5% a second, health +20%, ELITE heal 10% | 5 |
+| ELITE or CHAMPION death heals 10% / 20% | 2 / 1 | 1% a second, health +20%, ELITE heal 10% | 6 |
+| two or six gems in bench gear | 1 | | |
+
+- **Every class has a fifth more health** (`tables/classes.rs`; NOVICE 240 +24 a level, KNIGHT 432 +43, MAGE 216
+  +22, ARCHER 240 +24, PRIEST 264 +26, PALADIN 360 +36).
+- **Every hero regains 1% of her health a second**, whatever she wears (`HERO_REGEN_TENTHS`; HEALTH REGEN's gems
+  add to it, 3% at most, so 4% in all). Not while downed, never past full health.
+- **The death of an ELITE or a CHAMPION heals every hero who shares in the kill for 10% of her health**
+  (`ELITE_HEAL_PCT`). A boss's does not. The heal is not a deed: it does not make a hero active, so a hero who
+  only stands by is not kept in the share by her friends' kills.
+
+**Measured on the build as merged** (never fallen, and in brackets never downed, of 10 seeds, 5 minutes;
+`realm-loadtest bots party 10 6000 FIELD`, `bots alone 10 10 1`):
+
+| | lone NOVICE | FOOL'S ROAD | HANGED WOOD | MOON MARSH | HERMIT'S PEAKS | THE TOWER | WORLD'S EDGE |
+|---|---|---|---|---|---|---|---|
+| main (deck, casters) | 8 (6) | 6 (6) | 3 (1) | 6 (2) | 10 (10) | 10 (10) | 10 (10) |
+| no deck, casters, none of the three | 8, read before the merge (nothing she meets casts) | 8 | 0 | 0 | 10 (5) | 10 | 9 (7) |
+| no deck, casters, the three rules | 8 (8) | 9 (8) | 0 (0) | 5 (1) | 10 (10) | 10 (10) | 9 (9) |
+
+The short gate reads 4 of 6 (FOOL'S ROAD 1 of 2, HANGED WOOD 1 of 2, MOON MARSH 2 of 2); the core's gates
+(`tests/gates.rs`: the lone novice at 8 of 10 and the last three fields) pass as they did.
+
+**Open.** THE HANGED WOOD's party is down inside the first minute in all 10 seeds (first downs at 7 to 62 s), with
+or without the three rules and at +60% health too; with the deck 3 of 10 came through. No test holds that field's
+party and none was changed, but it is the one place a bottom-level party does worse than on main, and it wants
+its own look (what meets a party in the wood's middle ring in its first minute) rather than more health. The
+XP-an-hour fits of the sections above were measured with the deck and have not been run again.

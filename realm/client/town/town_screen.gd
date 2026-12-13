@@ -2,8 +2,11 @@ class_name TownScreen
 extends UiScreen
 ## The town: the gateway's room of up to 100 heroes, 10 snapshots a second (id, x, y, direction), drawn from above
 ## with the camera on your hero. Walk with the move keys (the direction goes to the gateway when it changes),
-## talk with Enter, use a station with F or a click when you stand at it. Stations and the plaza are TownMap's:
-## the server knows only where heroes are.
+## talk with Enter, use a station with F or a click when you stand at it. The server knows only where heroes are.
+##
+## The plaza is the first town's village (Village, VillageView): a baked ground, buildings she walks between and
+## behind, night and firelight. Its walls are the client's (Village.steer): a click on a far station walks her
+## there round the houses (Village.route). The other places (tavern, yard, houses) are flat floors drawn here.
 
 ## Screen px per world px: 2 on the shell's 960 x 540 canvas is the field's zoom 1 on its 480 x 270 one, so the
 ## town is seen from the same height as the fields (Curtis, 25 Nov: "more similar to the fields in the perspective").
@@ -14,17 +17,30 @@ const HERO_BOX: float = 40.0
 ## World px per px of a station's picture: the heroes' walk-strip scale in the field, so every pixel in the town is
 ## the same size and a building stands as tall against a hero as the art was made to.
 const PIC_K: float = 0.4667
-## A picture's bottom edge lies this far south of the station's point (world px); the hearth's likewise.
+## A picture's bottom edge lies this far south of the station's point (world px): the flat places' doors and boards.
 const PIC_BASE: float = 24.0
-const HEARTH_BASE: float = 34.0
+## In the village the camera looks this far north of her (world px): its buildings rise north of whoever stands
+## before them. A station's name shows when she is within NAME_PX of it, or the mouse is on it.
+const VILLAGE_LOOK: float = 34.0
+const NAME_PX: float = 110.0
+## A walk to a clicked place ends this near it (px: she moves 6 between snapshots), and its mark shows this long.
+const WALK_END_PX: float = 8.0
+const WALK_MARK_S: float = 0.7
+## A name's plate where a fire's light is strong behind it: how dark, and the light (VillageView.light_at) from
+## which it starts to darken and at which it is fully so.
+const PLATE_LIT: float = 0.86
+const PLATE_LIT_FROM: float = 0.6
+const PLATE_LIT_FULL: float = 0.95
 ## A station name that would sit above this y (under the place title) is drawn here instead.
 const TITLE_BAR_Y: float = 38.0
+## The hero's card at the top left.
+const HUD_CARD: Rect2 = Rect2(10, 10, 250, 70)
 const CHAT_LINES: int = 7
 const CHAT_SHOW_S: float = 25.0
 const SAY_S: float = 6.0
 const CHAT_MAX: int = 200
 const STATION_PANELS: Dictionary = {
-	"bank": "BankPanel", "smith": "SmithPanel", "merchants": "MerchantPanel", "reader": "ReaderPanel",
+	"bank": "BankPanel", "smith": "SmithPanel", "merchants": "MerchantPanel", "jeweller": "JewellerPanel",
 	"trainer": "TrainerPanel", "gate": "GatePanel", "market": "MarketPanel", "post": "PostPanel",
 	"trade": "TradePanel", "board": "BoardPanel"}
 
@@ -48,8 +64,20 @@ var floor_no: int = 0
 var _rest_poll: float = 0.0
 ## The station she was sent walking to by a click (the walk ends at its door, which opens).
 var _walk_to: String = ""
-## The plaza's cobbles (tools/ground/ground.py `town`), a child drawn behind this screen's own drawing.
-var _soil: FieldGround = null
+## In the village: the open ground a click sent her to (x < 0: none) and when, for the mark it leaves.
+var _walk_pt: Vector2 = Vector2(-1, -1)
+var _walk_pt_at: float = -10.0
+## The village, when this place is the plaza: children drawn behind this screen's own drawing (names, the HUD).
+var _village: VillageView = null
+## The camera before it is held to the baked ground and set on the pixel grid.
+var _cam_soft: Vector2 = TownMap.CENTRE
+## The way to the station she was sent to (Village.route), which station that was and when it was found.
+var _way: PackedVector2Array = PackedVector2Array()
+var _way_for: String = ""
+var _way_at: float = -10.0
+## In the village: the boxes no name is drawn over this frame (the HUD's: it is drawn after the names, and half a
+## name would show round or through it).
+var _clear: Array[Rect2] = []
 
 
 func opened() -> void:
@@ -61,24 +89,22 @@ func opened() -> void:
 	var t: Dictionary = shell.town
 	stations = HomeMap.stations_for(shell.place, shell.street_plots)
 	size_px = float(t.get("size", 4096))
-	if int(shell.place[0]) == HomeMap.PLAZA:
-		_soil = FieldGround.new()
-		_soil.show_behind_parent = true
-		add_child(_soil)
-		_soil.set_town(size_px)
-		_soil.scale = Vector2(ZOOM, ZOOM)
-		_soil.set_scale_px(ZOOM)
+	if int(shell.place[0]) == HomeMap.PLAZA and Village.built():
+		_village = VillageView.new()
+		add_child(_village)
+		_village.setup(self)
 	me = int(t.get("me", -1))
 	for m in t.get("members", []):
 		_add_member(m)
-	# Everyone starts in the middle until the first snapshot (arrivals scatter 200 px round it).
+	# Everyone starts where arrivals stand until the first snapshot (the gateway scatters them round it).
 	if members.has(me):
-		cam = members[me]["to"]
+		_cam_soft = _aim()
+		cam = _cam_soft
 
 
 func _add_member(m: Dictionary) -> void:
 	var id: int = int(m["id"])
-	var p: Vector2 = TownMap.CENTRE
+	var p: Vector2 = Village.arrive() if _village != null else TownMap.CENTRE
 	members[id] = {"name": m["name"], "class": int(m["class"]), "race": int(m["race"]), "level": int(m["level"]), "look": int(m["look"]),
 		"from": p, "to": p, "t0": _clock, "dir": 0, "say": "", "say_until": 0.0, "emote": "", "emote_at": 0.0}
 
@@ -129,14 +155,29 @@ func _process(delta: float) -> void:
 	super(delta)
 	_clock += delta
 	if look_at.x >= 0.0:
-		cam = look_at
+		_cam_soft = look_at
 	elif members.has(me):
-		cam = cam.lerp(shown(me), 1.0 - exp(-delta * 12.0))
+		_cam_soft = _cam_soft.lerp(_aim(), 1.0 - exp(-delta * 12.0))
+	cam = _cam_soft
+	if _village != null:
+		# Never past the baked ground, and on the pictures' pixel grid (a canvas px is 1 / ZOOM of a world px).
+		var r: Rect2 = Village.rect()
+		var half := Vector2(UiKit.W, UiKit.H) / (2.0 * ZOOM)
+		cam = Vector2(clampf(cam.x, r.position.x + half.x, r.end.x - half.x), clampf(cam.y, r.position.y + half.y, r.end.y - half.y))
+		cam = (cam * ZOOM).round() / ZOOM
 	_send_direction()
 	_prompt = TownMap.near(shown(me), TownMap.USE_PX, stations) if members.has(me) else {}
 	_poll_rest(delta)
-	if _soil != null:
-		_soil.position = w2s(Vector2.ZERO)
+
+
+## Where the camera wants to be: on her, in the village a little north of her.
+func _aim() -> Vector2:
+	return shown(me) + (Vector2(0, -VILLAGE_LOOK) if _village != null else Vector2.ZERO)
+
+
+## True for a station or door of this place (the village asks, to light the one the mouse is on).
+func is_station(id: String) -> bool:
+	return not TownMap.station(id, stations).is_empty()
 
 
 ## True while the way out of town is lit: a hero who has not yet been out on a field and is still level 1, on the
@@ -145,19 +186,39 @@ func gate_lit() -> bool:
 	return int(shell.place[0]) == HomeMap.PLAZA and shell.last_outing.is_empty() and int(shell.hero.get("level", 1)) <= 1 and not TownMap.station("gate", stations).is_empty()
 
 
-## The walk a click on a far station starts: a heading each frame toward it, until a key is held (hers wins) or
-## she is at its door, where it opens.
+## True while a click is walking her somewhere.
+func walking_by_click() -> bool:
+	return not _walk_to.is_empty() or _walk_pt.x >= 0.0
+
+
+func _stop_walk() -> void:
+	_walk_to = ""
+	_walk_pt = Vector2(-1, -1)
+
+
+## The walk a click starts, to a far station or (in the village) a place on open ground: a heading each frame
+## toward it, until a key is held (hers wins) or she is there; a station's door then opens.
 func _walk_dir() -> int:
 	var s: Dictionary = TownMap.station(_walk_to, stations)
-	if s.is_empty() or not members.has(me):
-		_walk_to = ""
+	if not members.has(me) or (s.is_empty() and _walk_pt.x < 0.0):
+		_stop_walk()
 		return 0
-	var d: Vector2 = (s["at"] as Vector2) - shown(me)
-	if d.length() <= TownMap.USE_PX * 0.6:
+	var goal: Vector2 = _walk_pt if s.is_empty() else (s["at"] as Vector2)
+	var d: Vector2 = goal - shown(me)
+	if d.length() <= (WALK_END_PX if s.is_empty() else float(s.get("reach", TownMap.USE_PX)) * 0.6):
 		var sid: String = _walk_to
-		_walk_to = ""
-		open_station(sid)
+		_stop_walk()
+		if not sid.is_empty():
+			open_station(sid)
 		return 0
+	if _village != null:
+		# Round the houses: the way over open ground, found again now and then as she goes.
+		var key: String = _walk_to if not s.is_empty() else str(_walk_pt)
+		if _way_for != key or _clock - _way_at > 1.0:
+			_way = Village.route(shown(me), goal)
+			_way_for = key
+			_way_at = _clock
+		return Village.follow(shown(me), _way, 4.0)
 	const DEAD: float = 24.0
 	return RealmClient._dir_code(0 if absf(d.x) < DEAD else int(signf(d.x)), 0 if absf(d.y) < DEAD else int(signf(d.y)))
 
@@ -169,11 +230,13 @@ func _send_direction() -> void:
 		var dy: int = int(ShellSettings.held("down")) - int(ShellSettings.held("up"))
 		d = RealmClient._dir_code(dx, dy)
 		if d != 0:
-			_walk_to = ""
-		elif not _walk_to.is_empty():
+			_stop_walk()
+		elif walking_by_click():
 			d = _walk_dir()
-	elif not _walk_to.is_empty():
-		_walk_to = ""
+	elif walking_by_click():
+		_stop_walk()
+	if _village != null and d != 0 and members.has(me):
+		d = Village.steer(shown(me), d)
 	if d != last_dir:
 		last_dir = d
 		shell.link.send_only(GwWire.town_input(d))
@@ -185,11 +248,22 @@ func w2s(p: Vector2) -> Vector2:
 	return (p - cam) * ZOOM + Vector2(UiKit.W, UiKit.H) / 2.0
 
 
+## The world point under a canvas point (w2s turned round).
+func s2w(p: Vector2) -> Vector2:
+	return cam + (p - Vector2(UiKit.W, UiKit.H) / 2.0) / ZOOM
+
+
 func paint() -> void:
-	_ground()
-	HomeDraw.props(self)
-	_world()
+	if _village != null:
+		_village_hits()
+		_clear = _hud_boxes()
+	else:
+		_ground()
+		HomeDraw.props(self)
+		_world()
+	_walk_mark()
 	_station_labels()
+	_folk_labels()
 	_hero_labels()
 	_hud()
 	_chat()
@@ -201,20 +275,8 @@ func _hash(x: int, y: int) -> int:
 	return absi(h) & 0xFFFF
 
 
-## True when the plaza stands on its cobble tiles (they are there and loaded); else the flat tiles below are drawn.
-func _cobbled() -> bool:
-	return _soil != null and _soil.field == FieldGround.TOWN and int(shell.place[0]) == HomeMap.PLAZA
-
-
+## The flat places' floor: tiles tinted by place (HomeDraw.floor_tint), the room's rim.
 func _ground() -> void:
-	if _cobbled():
-		# The plaza's edge over the cobbles, then the rim of the square.
-		draw_arc(w2s(TownMap.CENTRE), TownMap.PLAZA_R * ZOOM, 0.0, TAU, 160, Color(0, 0, 0, 0.5), 6.0)
-		draw_arc(w2s(TownMap.CENTRE), (TownMap.PLAZA_R - 5.0) * ZOOM, 0.0, TAU, 160, Color(UiKit.GOLD_DIM, 0.3), 1.5)
-		draw_rect(Rect2(w2s(Vector2.ZERO), Vector2(size_px, size_px) * ZOOM), UiKit.BLOOD, false, 3.0)
-		TownPaths.draw(self, 0.5 + 0.5 * sin(_clock * 2.0))
-		_hearth_glow()
-		return
 	draw_rect(Rect2(0, 0, UiKit.W, UiKit.H), Color(0.04, 0.035, 0.045))
 	var half := Vector2(UiKit.W, UiKit.H) / (2.0 * ZOOM)
 	var tile: int = 64
@@ -230,71 +292,42 @@ func _ground() -> void:
 				continue
 			var h: int = _hash(tx, ty)
 			var tint: Variant = HomeDraw.floor_tint(shell.place, wp)
-			var inside: bool = wp.distance_to(TownMap.CENTRE) < TownMap.PLAZA_R if tint == null else false
 			var v: float = float(h % 100) / 100.0 * 0.03
-			var col: Color = Color(0.17 + v, 0.15 + v, 0.15 + v) if inside else Color(0.08 + v, 0.075 + v, 0.07 + v)
+			var col: Color = Color(0.08 + v, 0.075 + v, 0.07 + v)
 			if tint != null:
 				var tc: Color = tint
 				col = Color(tc.r + v, tc.g + v, tc.b + v)
 			var r := Rect2(w2s(Vector2(tx * tile, ty * tile)), Vector2(ts, ts))
 			draw_rect(r, col)
-			if inside:
-				draw_rect(r, Color(0, 0, 0, 0.35), false, 1.0)
-				var cx: float = r.position.x + ts * (0.35 + float(h % 30) / 100.0)
-				var cy: float = r.position.y + ts * (0.35 + float((h / 31) % 30) / 100.0)
-				draw_line(Vector2(cx, r.position.y), Vector2(cx, r.end.y), Color(0, 0, 0, 0.25), 1.0)
-				draw_line(Vector2(r.position.x, cy), Vector2(r.end.x, cy), Color(0, 0, 0, 0.25), 1.0)
-			elif h % 11 == 0:
-				# Dead bracken and a standing stone here and there outside the plaza.
+			if tint == null and h % 11 == 0:
+				# Dead bracken here and there on bare ground.
 				var c: Vector2 = r.position + Vector2(h % 37, (h / 7) % 37) * ZOOM
 				draw_line(c, c + Vector2(3, -12) * ZOOM, Color(0.16, 0.13, 0.1), 1.0)
 				draw_line(c, c + Vector2(-4, -9) * ZOOM, Color(0.16, 0.13, 0.1), 1.0)
 	# The rim of the square.
 	var rim := Rect2(w2s(Vector2.ZERO), Vector2(size_px, size_px) * ZOOM)
 	draw_rect(rim, UiKit.BLOOD, false, 3.0)
-	# The hearth in the middle of the plaza.
-	if int(shell.place[0]) != HomeMap.PLAZA:
-		return
-	_hearth_glow()
 
 
-## The hearth's glow on the cobbles, under everything.
-func _hearth_glow() -> void:
-	var hc: Vector2 = w2s(TownMap.CENTRE)
-	var fl: float = 0.85 + 0.15 * sin(_clock * 8.0)
-	if UiArt.has_file("town_hearth"):
-		draw_circle(hc, 150.0 * ZOOM * fl, Color(0.9, 0.5, 0.1, 0.05))
-		draw_circle(hc, 95.0 * ZOOM * fl, Color(0.9, 0.5, 0.1, 0.06))
-	else:
-		draw_circle(hc, 44.0 * ZOOM * fl, Color(0.9, 0.5, 0.1, 0.07))
+## The village's stations take the mouse where their pictures stand (the pictures are VillageView's, which also
+## makes the gate pulse while it is the lit way out); the nearer one wins where two overlap.
+func _village_hits() -> void:
+	var order: Array = stations.duplicate()
+	order.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return (a["at"] as Vector2).y < (b["at"] as Vector2).y)
+	for s in order:
+		var r: Rect2 = _station_rect(s)
+		if r.position.x > UiKit.W or r.end.x < 0.0 or r.position.y > UiKit.H or r.end.y < 0.0:
+			continue
+		hit("st:" + String(s["id"]), r)
 
 
-## The hearth itself: its picture on the plaza's middle, else a few circles.
-func _hearth_pic() -> void:
-	var hc: Vector2 = w2s(TownMap.CENTRE)
-	var fl: float = 0.85 + 0.15 * sin(_clock * 8.0)
-	if UiArt.has_file("town_hearth"):
-		var tex: Texture2D = UiArt.texture("town_hearth", 96)
-		var hs: Vector2 = tex.get_size() * PIC_K * ZOOM
-		draw_texture_rect(tex, Rect2(Vector2(hc.x - hs.x / 2.0, hc.y + HEARTH_BASE * ZOOM - hs.y), hs), false)
-		HomeDraw.flame_life(self, Vector2(hc.x, hc.y + HEARTH_BASE * ZOOM - hs.y * 0.62), hs.x * 0.4, 0.0, 1.5)
-		return
-	draw_circle(hc, 20.0 * ZOOM, Color(0.1, 0.08, 0.08))
-	draw_arc(hc, 20.0 * ZOOM, 0.0, TAU, 24, UiKit.GOLD_DIM, 1.5)
-	draw_colored_polygon(PackedVector2Array([hc + Vector2(-9, 4), hc + Vector2(0, -26 * fl), hc + Vector2(9, 4)]), Color(0.85, 0.32, 0.08, 0.9))
-	draw_colored_polygon(PackedVector2Array([hc + Vector2(-4, 4), hc + Vector2(0, -12 * fl), hc + Vector2(4, 4)]), Color(1.0, 0.8, 0.3))
-
-
-## Stations, the hearth, the fires to sit at and the heroes in one list by ground y: whoever stands further
-## north is drawn first, so a hero behind a building is hidden by it and one in front is drawn over it.
+## A flat place's stations, the fires to sit at and the heroes in one list by ground y: whoever stands further
+## north is drawn first, so a hero behind a door is hidden by it and one in front is drawn over it.
 func _world() -> void:
-	var plaza: bool = int(shell.place[0]) == HomeMap.PLAZA
 	var items: Array = []
 	for s in stations:
 		var picture: bool = UiArt.has_file("town_" + String(s["id"]))
 		items.append([(s["at"] as Vector2).y + (PIC_BASE if picture else 0.0), 0, s])
-	if plaza:
-		items.append([TownMap.CENTRE.y + HEARTH_BASE, 1, null])
 	var fires: Array[Vector2] = HomeMap.fires_here(shell.place, shell.house.get("items", []))
 	for f in fires:
 		items.append([f.y + 8.0, 2, f])
@@ -302,28 +335,24 @@ func _world() -> void:
 		items.append([float(th[0]), 4, th[1]])
 	for id in members.keys():
 		items.append([shown(id).y, 3, id])
-	if plaza:
-		for i in TownFolk.FOLK.size():
-			var fp: Array = TownFolk.pose(i, _clock)
-			items.append([(fp[0] as Vector2).y, 5, [i, fp]])
 	items.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
 	for it in items:
 		match int(it[1]):
 			0:
 				_station(it[2])
-			1:
-				_hearth_pic()
 			2:
 				HomeDraw.fire_picture(self, it[2])
 			3:
 				_hero(int(it[2]))
-			5:
-				_folk(int(it[2][0]), it[2][1])
 			4:
 				HomeDraw.thing_picture(self, it[2])
 
 
 func _station_rect(s: Dictionary) -> Rect2:
+	if _village != null:
+		var vr: Rect2 = _village.station_screen_rect(String(s["id"]))
+		if vr.size.x > 0.0:
+			return vr
 	var c: Vector2 = w2s(s["at"])
 	if UiArt.has_file("town_" + String(s["id"])):
 		var ps: Vector2 = UiArt.texture("town_" + String(s["id"]), 96).get_size() * PIC_K * ZOOM
@@ -358,8 +387,22 @@ func _station(s: Dictionary) -> void:
 			draw_arc(Vector2(gx, r.end.y - 30), 9.0, PI, TAU, 10, UiKit.GOLD_DIM, 1.0)
 
 
+## Where a click sent her: a small gold ring on the ground that closes and fades.
+func _walk_mark() -> void:
+	var age: float = _clock - _walk_pt_at
+	if _walk_pt.x < 0.0 or age > WALK_MARK_S:
+		return
+	var k: float = age / WALK_MARK_S
+	draw_set_transform(w2s(_walk_pt), 0.0, Vector2(1.0, 0.45))
+	draw_arc(Vector2.ZERO, 16.0 - 9.0 * k, 0.0, TAU, 20, Color(UiKit.GOLD, 0.9 * (1.0 - k)), 1.5)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
 ## Names and the use prompt, over everything. A name that would fall under the title bar at the top goes below it.
+## In the village the houses stand close, so a name shows only for the station she is near or the mouse is on
+## (and the gate while it is the lit way out); it sits on a dark plate so a roof behind never drowns it.
 func _station_labels() -> void:
+	var here: Vector2 = shown(me)
 	for s in stations:
 		var c: Vector2 = w2s(s["at"])
 		if c.x < -400 or c.x > UiKit.W + 400 or c.y < -400 or c.y > UiKit.H + 400:
@@ -367,11 +410,29 @@ func _station_labels() -> void:
 		var r: Rect2 = _station_rect(s)
 		var near_it: bool = not _prompt.is_empty() and _prompt["id"] == s["id"]
 		var ly: float = r.position.y - 20.0
-		if absf(c.x - UiKit.W / 2.0) < 150.0 and ly < TITLE_BAR_Y:
+		if _village != null:
+			var lit_gate: bool = s["id"] == "gate" and gate_lit()
+			if not (near_it or lit_gate or hover_id == "st:" + String(s["id"]) or here.distance_to(s["at"]) <= NAME_PX):
+				continue
+			if r.end.y < TITLE_BAR_Y + 24.0 or r.position.y > UiKit.H or r.end.x < 0.0 or r.position.x > UiKit.W:
+				continue		# its picture is off the screen (the gate's arrow names it then)
+			c.x = r.get_center().x
+			ly = maxf(ly, TITLE_BAR_Y + 6.0)
+			var w: float = UiKit.text_width(String(s["name"]), 14) + 16.0
+			var plate := Rect2(c.x - w / 2.0, ly - 2.0, w, 20.0)
+			if _on_hud(plate) and not near_it:
+				continue
+			draw_rect(plate, Color(0.04, 0.035, 0.045, 0.72))
+		elif absf(c.x - UiKit.W / 2.0) < 150.0 and ly < TITLE_BAR_Y:
 			ly = TITLE_BAR_Y
 		UiKit.text(self, Vector2(c.x, ly), String(s["name"]), 14, UiKit.GOLD if near_it else UiKit.BONE, HORIZONTAL_ALIGNMENT_CENTER)
 		if near_it:
-			UiKit.text(self, Vector2(c.x, r.end.y + 6), "[%s]  %s" % [ShellSettings.key_label(ShellSettings.key("interact")), String(s["what"])], 12, UiKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+			var hint: String = "[%s]  %s" % [ShellSettings.key_label(ShellSettings.key("interact")), String(s["what"])]
+			var hy: float = minf(r.end.y + 6.0, UiKit.H - 150.0)
+			if _village != null:
+				var hw: float = UiKit.text_width(hint, 12) + 14.0
+				draw_rect(Rect2(c.x - hw / 2.0, hy - 2.0, hw, 18.0), Color(0.04, 0.035, 0.045, 0.72))
+			UiKit.text(self, Vector2(c.x, hy), hint, 12, UiKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 ## The field's hero pictures (walk, attack strips) by class * 4 + race, loaded once.
@@ -385,20 +446,19 @@ func _hero_entry(cls: int, race: int) -> Dictionary:
 	return _hero_art[k]
 
 
-func _hero(id: int) -> void:
+## A hero, on the sheet `c` (this screen in the flat places, the village's scene in the plaza).
+func _hero(id: int, c: CanvasItem = self) -> void:
 	var m: Dictionary = members[id]
 	var p: Vector2 = w2s(shown(id))
 	if p.x < -60 or p.x > UiKit.W + 60 or p.y < -60 or p.y > UiKit.H + 100:
 		return
 	var mine: bool = id == me
-	draw_circle(p + Vector2(0, 2), 12.0 * ZOOM * 0.8, Color(0, 0, 0, 0.4))
-	if mine:
-		draw_arc(p + Vector2(0, 2), 13.0 * ZOOM * 0.8, 0.0, TAU, 20, UiKit.GOLD, 1.5)
+	_foot_shadow(c, p, 0.4, mine)
 	var d: int = int(m["dir"])
 	var moving: bool = (m["from"] as Vector2).distance_to(m["to"]) > 0.5
 	var e: Dictionary = _hero_entry(int(m["class"]), int(m["race"]))
 	if e.is_empty():
-		UiArt.draw_hero(self, int(m["class"]), int(m["race"]), p + Vector2(0, -HERO_BOX * ZOOM * 0.4), HERO_BOX * ZOOM, int(m["look"]), d in [4, 5, 6])
+		UiArt.draw_hero(c, int(m["class"]), int(m["race"]), p + Vector2(0, -HERO_BOX * ZOOM * 0.4), HERO_BOX * ZOOM, int(m["look"]), d in [4, 5, 6])
 		return
 	# As in the field: the walk strip's frames while she moves, its first frame standing, mirrored facing west.
 	var tex: Texture2D = e["tex"]
@@ -418,11 +478,26 @@ func _hero(id: int) -> void:
 		dst = Rect2(dst.position.x, p.y + sz.y * 0.18 - h - float(pose[0]) * ZOOM, sz.x, h)
 		flip = flip != bool(pose[2])
 	if flip:
-		draw_set_transform(Vector2(p.x * 2.0, 0), 0.0, Vector2(-1, 1))
-		draw_texture_rect_region(tex, dst, region, col)
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		c.draw_set_transform(Vector2(p.x * 2.0, 0), 0.0, Vector2(-1, 1))
+		c.draw_texture_rect_region(tex, dst, region, col)
+		c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	else:
-		draw_texture_rect_region(tex, dst, region, col)
+		c.draw_texture_rect_region(tex, dst, region, col)
+
+
+## The shadow under a walker's feet (and the gold ring under your own hero): a disc on the flat floors, an oval on
+## the village's slanted ground.
+func _foot_shadow(c: CanvasItem, p: Vector2, dark: float, ring: bool) -> void:
+	if _village == null:
+		c.draw_circle(p + Vector2(0, 2), 12.0 * ZOOM * 0.8, Color(0, 0, 0, dark))
+		if ring:
+			c.draw_arc(p + Vector2(0, 2), 13.0 * ZOOM * 0.8, 0.0, TAU, 20, UiKit.GOLD, 1.5)
+		return
+	c.draw_set_transform(p + Vector2(0, 1), 0.0, Vector2(1.0, 0.4))
+	c.draw_circle(Vector2.ZERO, 9.0 * ZOOM * 0.8, Color(0, 0, 0, dark + 0.1))
+	if ring:
+		c.draw_arc(Vector2.ZERO, 11.0 * ZOOM * 0.8, 0.0, TAU, 20, UiKit.GOLD, 1.5)
+	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 ## The emote a hero is doing now ("" when none, or once it has run its time).
@@ -434,14 +509,13 @@ func emote_of(id: int) -> String:
 	return e if not e.is_empty() and _clock - float(m["emote_at"]) < TownEmotes.seconds(e) else ""
 
 
-## One of the townsfolk (TownFolk): a hero's picture dimmed, walking or standing, a plain grey name over it.
-func _folk(i: int, fp: Array) -> void:
-	var f: Array = TownFolk.FOLK[i]
+## One of the townsfolk (TownFolk) on the village's scene: a hero's picture, a little greyed, walking or standing.
+func _folk(i: int, fp: Array, c: CanvasItem = self) -> void:
 	var p: Vector2 = w2s(fp[0])
 	if p.x < -60 or p.x > UiKit.W + 60 or p.y < -60 or p.y > UiKit.H + 100:
 		return
-	draw_circle(p + Vector2(0, 2), 12.0 * ZOOM * 0.8, Color(0, 0, 0, 0.3))
-	var e: Dictionary = _hero_entry(int(f[1]), int(f[2]))
+	_foot_shadow(c, p, 0.3, false)
+	var e: Dictionary = _hero_entry(TownFolk.class_of(i), TownFolk.race_of(i))
 	if e.is_empty():
 		return
 	var tex: Texture2D = e["tex"]
@@ -452,12 +526,35 @@ func _folk(i: int, fp: Array) -> void:
 	var sz: Vector2 = region.size * float(e["scale"]) * ZOOM
 	var dst := Rect2(p - Vector2(sz.x / 2.0, sz.y * 0.82), sz)
 	if bool(fp[1]):
-		draw_set_transform(Vector2(p.x * 2.0, 0), 0.0, Vector2(-1, 1))
-		draw_texture_rect_region(tex, dst, region, TownFolk.TINT)
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		c.draw_set_transform(Vector2(p.x * 2.0, 0), 0.0, Vector2(-1, 1))
+		c.draw_texture_rect_region(tex, dst, region, TownFolk.TINT)
+		c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	else:
-		draw_texture_rect_region(tex, dst, region, TownFolk.TINT)
-	UiKit.text(self, p + Vector2(0, -HERO_BOX * ZOOM * 0.95 - 14), String(f[0]), 11, UiKit.BONE_DIM, HORIZONTAL_ALIGNMENT_CENTER)
+		c.draw_texture_rect_region(tex, dst, region, TownFolk.TINT)
+
+
+## The townsfolk's plain grey names, over the night (a hero's name is gold or bone and has her level).
+func _folk_labels() -> void:
+	if _village == null:
+		return
+	for i in TownFolk.count():
+		var p: Vector2 = w2s(TownFolk.pose(i, _clock)[0])
+		if p.x < -60 or p.x > UiKit.W + 60 or p.y < -60 or p.y > UiKit.H + 100:
+			continue
+		_name(p + Vector2(0, -HERO_BOX * ZOOM * 0.95 - 14), TownFolk.name_of(i), 11, UiKit.BONE_DIM, 0.4)
+
+
+## A name over a walker's head. In the village it stands on a dark plate, and the plate is darker where a fire's
+## light is strong behind it, so the hall's fire never drowns it.
+func _name(at: Vector2, s: String, size: int, col: Color, dark: float) -> void:
+	if _village != null:
+		var w: float = UiKit.text_width(s, size) + 10.0
+		var plate := Rect2(at.x - w / 2.0, at.y - 1.0, w, UiKit.line_height(size) + 2.0)
+		if _on_hud(plate):
+			return
+		var lit: float = _village.light_at(s2w(plate.get_center()))
+		draw_rect(plate, Color(0.04, 0.035, 0.045, lerpf(dark, maxf(dark, PLATE_LIT), smoothstep(PLATE_LIT_FROM, PLATE_LIT_FULL, lit))))
+	UiKit.text(self, at, s, size, col, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 ## Every hero's name and speech, over everything.
@@ -469,12 +566,12 @@ func _hero_labels() -> void:
 			continue
 		var mine: bool = id == me
 		var label: String = "%s  %d" % [String(m["name"]), int(m["level"])]
-		UiKit.text(self, p + Vector2(0, -HERO_BOX * ZOOM * 0.95 - 16), label, 12, UiKit.GOLD if mine else UiKit.BONE, HORIZONTAL_ALIGNMENT_CENTER)
+		_name(p + Vector2(0, -HERO_BOX * ZOOM * 0.95 - 16), label, 12, UiKit.GOLD if mine else UiKit.BONE, 0.55)
 		var emote: String = emote_of(id)
 		if not emote.is_empty():
 			var es: String = "* %s *" % String(TownEmotes.EMOTES[emote][0])
 			var ew: float = UiKit.text_width(es, 12) + 14.0
-			UiKit.text(self, Vector2(p.x, p.y - HERO_BOX * ZOOM - 48), es, 12, UiKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+			_name(Vector2(p.x, p.y - HERO_BOX * ZOOM - 48), es, 12, UiKit.GOLD, 0.55)
 			draw_line(Vector2(p.x - ew / 2.0, p.y - HERO_BOX * ZOOM - 30), Vector2(p.x + ew / 2.0, p.y - HERO_BOX * ZOOM - 30), Color(UiKit.GOLD_DIM, 0.5), 1.0)
 		elif float(m["say_until"]) > _clock:
 			var s: String = String(m["say"])
@@ -486,7 +583,7 @@ func _hero_labels() -> void:
 
 func _hud() -> void:
 	var h: Dictionary = shell.hero
-	var r := Rect2(10, 10, 250, 70)
+	var r: Rect2 = HUD_CARD
 	UiKit.frame(self, r)
 	UiKit.text(self, r.position + Vector2(10, 6), String(h.get("name", "?")), 17, UiKit.BONE)
 	UiKit.text(self, r.position + Vector2(10, 27), "LEVEL %d %s" % [int(h.get("level", 1)), GameNames.class_name_of(int(h.get("class", 0)))], 13, UiKit.GOLD)
@@ -513,25 +610,67 @@ func _hud() -> void:
 		UiKit.text(self, pr.position + Vector2(w / 2.0, 6), s, 18, UiKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 
 
-## The lit way out: a bobbing gold arrow on the screen's edge toward the field gates (hidden once they are in view).
-func _gate_arrow() -> void:
-	if not gate_lit() or not _walk_to.is_empty():
-		return
+## Where the gate's arrow is now and whether it points up ([at, up]); [] while it is not shown (the way out is not
+## lit, the gates are in view, or she is already walking to them).
+func _gate_arrow_at() -> Array:
+	if not gate_lit() or _walk_to == "gate":
+		return []
 	var c: Vector2 = w2s(TownMap.station("gate", stations)["at"])
 	if c.y < UiKit.H - 30.0 and c.y > 40.0 and c.x > 0.0 and c.x < UiKit.W:
-		return
+		return []
+	var up: bool = c.y <= 40.0
+	var bob: float = 5.0 * sin(_clock * 4.0)
 	# Clear of the minimap (bottom right) and, over the chat's column (bottom left), lifted above its lines.
-	var at := Vector2(clampf(c.x, 110.0, UiKit.W - 240.0), UiKit.H - 70.0 + 6.0 * sin(_clock * 4.0))
+	var at := Vector2(clampf(c.x, 110.0, UiKit.W - 240.0), UiKit.H - 70.0 + bob)
 	if at.x - 100.0 < 540.0:
 		at.y -= 110.0
-	if c.y < 40.0:
-		at.y = 120.0
-	var pr := Rect2(at - Vector2(100, 22), Vector2(200, 56))
+	if up:
+		# Between the hero's card and the buttons of the top right.
+		at = Vector2(clampf(c.x, 372.0, UiKit.W - 442.0), 66.0 + bob * 0.6)
+	return [at, up]
+
+
+func _gate_arrow_box(at: Vector2) -> Rect2:
+	return Rect2(at - Vector2(96, 22), Vector2(192, 50))
+
+
+## What the HUD covers now: the hero's card and the buttons under it, the buttons of the top right, the place's
+## name, the gate's arrow, the chat's box and its lines, the map.
+func _hud_boxes() -> Array[Rect2]:
+	var pw: float = UiKit.text_width(HomeMap.place_name(int(shell.place[0]), int(shell.place[1])), 16) + 28.0
+	var lines: float = float(_chat_shown().size()) * 15.0
+	var out: Array[Rect2] = [Rect2(10, 10, 250, 100), Rect2(UiKit.W - 330, 10, 320, 60), Rect2(UiKit.W / 2.0 - pw / 2.0, 6, pw, 26),
+		Rect2(10, UiKit.H - 36.0 - lines, 520, 36.0 + lines), _map_rect()]
+	var where: Array = _gate_arrow_at()
+	if not where.is_empty():
+		out.append(_gate_arrow_box(where[0]).grow(6.0))
+	return out
+
+
+## True when a name's plate would lie on the HUD.
+func _on_hud(plate: Rect2) -> bool:
+	for box in _clear:
+		if box.intersects(plate):
+			return true
+	return false
+
+
+## The lit way out: a bobbing gold arrow on the screen's edge toward the field gates (hidden once they are in view).
+## The village's gatehouse is north of everything, so there the arrow sits under the place's name and points up.
+func _gate_arrow() -> void:
+	var where: Array = _gate_arrow_at()
+	if where.is_empty():
+		return
+	var at: Vector2 = where[0]
+	var up: bool = where[1]
+	var pr: Rect2 = _gate_arrow_box(at)
 	hit("gate_arrow", pr)
 	UiKit.frame(self, pr, UiKit.GOLD, Color(0.1, 0.04, 0.04, 0.9))
-	UiKit.text(self, at + Vector2(0, -16), "THE FIELD GATES", 14, UiKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-	var dirn: float = -1.0 if c.y < 40.0 else 1.0
-	draw_colored_polygon(PackedVector2Array([at + Vector2(-12, 6 * dirn), at + Vector2(12, 6 * dirn), at + Vector2(0, 22 * dirn)]), UiKit.GOLD)
+	UiKit.text(self, at + Vector2(0, 2 if up else -16), "THE FIELD GATES", 14, UiKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	if up:
+		draw_colored_polygon(PackedVector2Array([at + Vector2(-11, -4), at + Vector2(11, -4), at + Vector2(0, -18)]), UiKit.GOLD)
+	else:
+		draw_colored_polygon(PackedVector2Array([at + Vector2(-12, 6), at + Vector2(12, 6), at + Vector2(0, 22)]), UiKit.GOLD)
 
 
 ## A duel running or a challenge waiting shows under the hero's card; a challenge is answered on THE DUEL RING's
@@ -558,12 +697,8 @@ func _chat() -> void:
 	UiKit.frame(self, box, UiKit.GOLD if typing else UiKit.GOLD_DIM, Color(0.04, 0.035, 0.045, 0.9))
 	var cur: String = "_" if typing and int(time * 2.0) % 2 == 0 else ""
 	UiKit.text(self, box.position + Vector2(8, 3), (chat_text + cur) if typing else "Press ENTER to speak.  " + TownEmotes.HINT, 12, UiKit.BONE if typing else UiKit.BONE_DIM)
-	var shown_lines: Array[Dictionary] = []
-	for c in chat_log:
-		if _clock - float(c["at"]) < CHAT_SHOW_S or typing:
-			shown_lines.append(c)
-	var from: int = maxi(0, shown_lines.size() - CHAT_LINES)
-	for i in range(from, shown_lines.size()):
+	var shown_lines: Array[Dictionary] = _chat_shown()
+	for i in shown_lines.size():
 		var c: Dictionary = shown_lines[i]
 		var line: String = String(c["text"]) if bool(c.get("emote", false)) else "%s: %s" % [c["name"], c["text"]]
 		var yy: float = y - 8 - (shown_lines.size() - i) * 15.0
@@ -571,13 +706,39 @@ func _chat() -> void:
 		UiKit.text(self, Vector2(14, yy), line, 12, UiKit.GOLD_DIM if bool(c.get("emote", false)) else (UiKit.GOLD if bool(c["mine"]) else UiKit.BONE))
 
 
+## The chat's lines that show now: the last CHAT_LINES said in the last CHAT_SHOW_S seconds (all of the last ones
+## while she types).
+func _chat_shown() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for c in chat_log:
+		if _clock - float(c["at"]) < CHAT_SHOW_S or typing:
+			out.append(c)
+	return out.slice(maxi(0, out.size() - CHAT_LINES))
+
+
+func _map_rect() -> Rect2:
+	return Rect2(UiKit.W - 124, UiKit.H - 124, 114, 114)
+
+
 func _minimap() -> void:
-	var r := Rect2(UiKit.W - 124, UiKit.H - 124, 114, 114)
+	var r: Rect2 = _map_rect()
 	UiKit.frame(self, r, UiKit.GOLD_DIM, Color(0.03, 0.03, 0.04, 0.85))
 	var k: float = (r.size.x - 8.0) / size_px
 	var o: Vector2 = r.position + Vector2(4, 4)
-	if int(shell.place[0]) == HomeMap.PLAZA:
-		draw_arc(o + TownMap.CENTRE * k, TownMap.PLAZA_R * k, 0.0, TAU, 28, Color(UiKit.GOLD_DIM, 0.6), 1.0)
+	if _village != null:
+		# The village alone, not the empty room round it: its river, then stations and heroes as everywhere.
+		var vr: Rect2 = Village.rect().grow_individual(-232.0, -120.0, -232.0, -112.0)
+		k = (r.size.x - 8.0) / vr.size.x
+		o = r.position + Vector2(4, 4 + (r.size.y - 8.0 - vr.size.y * k) / 2.0) - vr.position * k
+		var inner: Rect2 = r.grow(-4.0)
+		var river := PackedVector2Array()
+		for rp in Village.data().get("river", []):
+			var q: Vector2 = o + Village.pt(rp) * k
+			river.append(Vector2(clampf(q.x, inner.position.x, inner.end.x), clampf(q.y, inner.position.y, inner.end.y)))
+		if river.size() >= 2:
+			draw_polyline(river, Color(0.16, 0.28, 0.42), 5.0)
+		for f in HomeMap.fires_here(shell.place):
+			draw_rect(Rect2(o + f * k - Vector2(2, 2), Vector2(5, 5)), Color(0.95, 0.5, 0.15))
 	for s in stations:
 		draw_rect(Rect2(o + (s["at"] as Vector2) * k - Vector2(2, 2), Vector2(4, 4)), UiKit.GOLD)
 	for id in members:
@@ -591,13 +752,17 @@ func on_press(id: String) -> void:
 	if id.begins_with("st:"):
 		var sid: String = id.trim_prefix("st:")
 		var s: Dictionary = TownMap.station(sid, stations)
-		if shown(me).distance_to(s["at"]) <= TownMap.CLICK_PX:
+		# In the village a click opens the station she stands at and walks her to any other.
+		var click_px: float = float(s.get("reach", TownMap.USE_PX)) if _village != null else TownMap.CLICK_PX
+		_stop_walk()
+		if shown(me).distance_to(s["at"]) <= click_px:
 			open_station(sid)
 		else:
 			_walk_to = sid
 		return
 	match id:
 		"gate_arrow":
+			_stop_walk()
 			_walk_to = "gate"
 		"prompt":
 			if not _prompt.is_empty():
@@ -631,6 +796,19 @@ func on_press(id: String) -> void:
 			floor_no = 1 - floor_no
 		"chatbox":
 			typing = true
+
+
+## A click on the village's open ground walks her there, round the houses (a click on a roof or the river walks her
+## to the nearest ground she can stand on). Not through the hero's card or the map.
+func on_click_empty(pos: Vector2) -> void:
+	if _village == null or typing or not members.has(me) or HUD_CARD.has_point(pos) or _map_rect().has_point(pos):
+		return
+	var cell: Vector2i = Village.nearest_open(s2w(pos))
+	if cell.x < 0:
+		return
+	_stop_walk()
+	_walk_pt = Village.cell_middle(cell)
+	_walk_pt_at = _clock
 
 
 func _open_social(cls_name: String, cls: GDScript) -> void:
@@ -684,8 +862,8 @@ func open_station(sid: String) -> void:
 				p = SmithPanel.new()
 			"merchants":
 				p = MerchantPanel.new()
-			"reader":
-				p = ReaderPanel.new()
+			"jeweller":
+				p = JewellerPanel.new()
 			"trainer":
 				p = TrainerPanel.new()
 			"gate":

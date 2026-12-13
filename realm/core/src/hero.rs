@@ -1,7 +1,6 @@
 //! A hero in the field: her state, the numbers derived from it each tick (`Mods`), and what happens in
-//! the input phase (timers, potions, picks, skills that need no monster, movement, banking, falling).
+//! the input phase (timers, potions, skills that need no monster, movement, banking, falling).
 
-use crate::deck;
 use crate::sheet::{Outing, Sheet};
 use crate::tables::*;
 use crate::util::{d2, isqrt, pct};
@@ -13,9 +12,8 @@ pub const IN_SKILL1: u16 = 0x10;
 pub const IN_SKILL2: u16 = 0x20;
 pub const IN_ULT: u16 = 0x40;
 pub const IN_INTERACT: u16 = 0x80;
-/// Input byte 1 (bits 8..15): card pick 0 or 1..4, potion slots 1, 2, 3.
-pub const IN_PICK_SHIFT: u32 = 8;
-pub const IN_PICK: u16 = 0x0700;
+/// Input byte 1 (bits 8..15): bits 0..2 are free (they were the card pick until the deck was removed, 12 Dec
+/// 2026), then potion slots 1, 2, 3.
 pub const IN_POTION1: u16 = 0x0800;
 pub const IN_POTION_SHIFT: u32 = 11;
 
@@ -44,21 +42,20 @@ pub struct Hero {
     pub class: u8,
     pub job: u8,
     pub race: u8,
-    /// The class level the field counts (ceiling), and the six stats under it.
+    /// The class level the field counts (ceiling), and the six stats and her gems' bonuses under it.
     pub class_level: u8,
     pub stats: [u16; 6],
+    pub bonus: [u16; NBONUS],
     pub health: u32,
     pub max_health: u32,
-    /// Class XP credited this outing (rules 2; the server books it from `Event::Xp`, this is for the HUD).
+    /// The class XP she carries and has not banked (rules 2 and 7): a BANK makes it hers for good (it joins
+    /// `sheet.class_xp`), a fall leaves it at her gravestone.
     pub class_xp: u32,
-    pub copies: [u8; NCARDS + 1],
-    pub offers: Vec<[u8; DRAW_MAX as usize]>,
-    pub owed: u16,
-    pub draws: u32,
+    /// Her gravestone (rules 7), if one stands.
+    pub grave: crate::grave::Grave,
     pub coin: u32,
     /// Weapon charge: + (100 + attack speed %) a tick; she attacks at `every x 100`.
     pub charge: u32,
-    pub attacks: u32,
     pub cooldowns: [u32; 3],
     pub belt: [(u8, u8); BELT],
     pub belt_rest: [u16; BELT],
@@ -74,11 +71,11 @@ pub struct Hero {
     pub banked: bool,
     /// Tick she last dealt damage, healed or was hit.
     pub active: u32,
-    /// TEMPERANCE's fraction carried between ticks; THE LOVERS' healing this second.
+    /// HEALTH REGEN's fraction carried between ticks; LIFE STEAL's healing this second.
     pub regen: u32,
-    pub lovers: u32,
-    /// THE LOVERS: hundredths of a health point carried to the next tick.
-    pub lovers_carry: u32,
+    pub leech: u32,
+    /// LIFE STEAL: thousandths of a health point carried to the next tick.
+    pub leech_carry: u32,
     /// Section 14, reserved: the BLOOD MARK and the tick she last struck a hero.
     pub marked: bool,
     pub last_struck: u32,
@@ -93,8 +90,6 @@ pub struct Hero {
     /// half the damage taken, never while she stands still.
     pub tide_contrib: u32,
     pub boss_contrib: u32,
-    /// Shrines touched this outing (rules 6, quiet zones): bit k is the shrine of index k.
-    pub shrines: u8,
     /// A wailer was near at the end of the last tick.
     pub wailed: bool,
     // ---- this tick only (output; not saved)
@@ -117,16 +112,13 @@ impl Default for Hero {
             race: 0,
             class_level: 1,
             stats: [0; 6],
+            bonus: [0; NBONUS],
             health: 0,
             max_health: 0,
             class_xp: 0,
-            copies: [0; NCARDS + 1],
-            offers: Vec::new(),
-            owed: 0,
-            draws: 0,
+            grave: crate::grave::Grave::default(),
             coin: 0,
             charge: 0,
-            attacks: 0,
             cooldowns: [0; 3],
             belt: [(P_NONE, 0); BELT],
             belt_rest: [0; BELT],
@@ -139,8 +131,8 @@ impl Default for Hero {
             banked: false,
             active: 0,
             regen: 0,
-            lovers: 0,
-            lovers_carry: 0,
+            leech: 0,
+            leech_carry: 0,
             marked: false,
             last_struck: NEVER,
             input: 0,
@@ -150,7 +142,6 @@ impl Default for Hero {
             idle: 0,
             tide_contrib: 0,
             boss_contrib: 0,
-            shrines: 0,
             wailed: false,
             hurt: false,
             fired: false,
@@ -202,13 +193,11 @@ impl Hero {
         let rank = (1 + self.class_level.saturating_sub(s.level) / RANK_LEVELS).min(RANK_MAX);
         100 + RANK_PCT * (rank as u32 - 1)
     }
-    /// Max health from class, counted level, VIGOR and THE EMPRESS.
+    /// Max health from class, counted level and VITALITY.
     pub fn compute_max_health(&self) -> u32 {
         let c = self.class_row();
         let base = c.health + c.health_per_level * (self.class_level as u32 - 1);
-        let empress = deck::card_sum(&self.copies, |fx| if let CardFx::Health(p) = fx { p as i64 } else { 0 });
-        let v = pct(base, 100 + VIGOR_PCT as i64 * self.stats[VIGOR] as i64);
-        pct(v, 100 + empress).max(1)
+        pct(base, 100 + VIGOR_PCT as i64 * self.stats[VIGOR] as i64).max(1)
     }
     pub fn pushed_pct(&self) -> u32 {
         let r = RACES[self.race as usize].pushed_pct;
@@ -234,10 +223,9 @@ impl Hero {
             race: sheet.race % RACES.len() as u8,
             class_level: sheet.counted_level_top(top),
             stats: sheet.stats_top(top),
-            copies: outing.copies,
-            offers: outing.offers.clone(),
-            owed: outing.owed,
-            draws: outing.draws,
+            bonus: sheet.bonus_top(top),
+            class_xp: outing.xp,
+            grave: if outing.grave.stands() { crate::grave::Grave { hold: 0, ..outing.grave } } else { crate::grave::Grave::default() },
             coin: outing.coin,
             cooldowns: outing.cooldowns,
             belt_rest: outing.belt_rest,
@@ -247,7 +235,6 @@ impl Hero {
             marked: outing.marked,
             tide_contrib: outing.tide_contrib,
             boss_contrib: outing.boss_contrib,
-            shrines: outing.shrines,
             ..Hero::default()
         };
         if h.class_level < SKILL1_LEVEL {
@@ -271,10 +258,6 @@ impl Hero {
     pub fn outing(&self, tick: u32) -> Outing {
         Outing {
             health: Some(self.health.max(1)),
-            copies: self.copies,
-            offers: self.offers.clone(),
-            owed: self.owed,
-            draws: self.draws,
             coin: self.coin,
             cooldowns: self.cooldowns,
             belt: Some(self.belt),
@@ -286,7 +269,8 @@ impl Hero {
             struck_ago: if self.last_struck == NEVER { NEVER } else { tick.saturating_sub(self.last_struck) },
             tide_contrib: self.tide_contrib,
             boss_contrib: self.boss_contrib,
-            shrines: self.shrines,
+            xp: self.class_xp,
+            grave: crate::grave::Grave { hold: 0, ..self.grave },
         }
     }
 

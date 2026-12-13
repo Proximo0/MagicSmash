@@ -14,17 +14,18 @@ pub struct Sheet {
     pub class_level: u8,
     /// Stat points spent: one per class level after the first.
     pub points: [u16; 6],
-    /// Stat points from gear, runes and cards in sockets.
+    /// Stat points from gear and from the gems and monster cards in its sockets.
     pub gear: [u16; 6],
+    /// What the gems in her gear add beyond the six attributes (`B_CRIT` .. `B_GATHER_LUCK`, each in its own unit).
+    pub bonus: [u16; NBONUS],
     /// The item level of the gear worn: scales the weapon's damage, and gear above the field's ceiling
     /// scales down.
     pub gear_level: u8,
-    /// Card ids 1..30, at most `DECK_SIZE`.
-    pub deck: Vec<u8>,
     /// Three slots: (potion id or `P_NONE`, charges).
     pub belt: [(u8, u8); BELT],
     pub look: u32,
-    /// The saved hero's class XP in all when she entered (the HUD's class XP bar; the field never changes it).
+    /// The saved hero's class XP in all: what she entered with and what she has banked since (the HUD's class XP
+    /// bar; nothing else in the field reads it).
     pub class_xp: u64,
     /// Which skill she picked for each slot (`PICK_ALT1`, `PICK_ALT2`: the class row's `alt1`, `alt2`).
     pub picks: u8,
@@ -86,8 +87,6 @@ impl Sheet {
         points[MIGHT] += spent - given;
         let per_line = (line_points(level) * BENCH_RARITY_PCT / 100) as u16;
         let gear = BENCH_LINES.map(|n| n * per_line);
-        let owned = owned_cards(level);
-        let deck: Vec<u8> = (1..=owned.min(DECK_SIZE as u8)).collect();
         Sheet {
             class: c,
             job,
@@ -95,8 +94,8 @@ impl Sheet {
             class_level: level,
             points,
             gear,
+            bonus: [0; NBONUS],
             gear_level: level,
-            deck,
             belt: [(P_HEALING, 3), (P_WHETSTONE, 2), (P_PHOENIX, 1)],
             look: 0,
             class_xp: class_xp_to_reach(level),
@@ -137,6 +136,17 @@ impl Sheet {
         out
     }
 
+    /// Her gems' bonuses under the field's ceiling: gear above it scales down as its points do, and each is capped.
+    pub fn bonus_top(&self, top: u8) -> [u16; NBONUS] {
+        let gl = self.gear_level.min(self.counted_level_top(top));
+        let (gnum, gden) = (line_points(gl), line_points(self.gear_level.max(1)));
+        let mut out = [0u16; NBONUS];
+        for (b, o) in out.iter_mut().enumerate() {
+            *o = capped(b, self.bonus[b] as u32 * gnum / gden) as u16;
+        }
+        out
+    }
+
     /// The weapon's item level the field counts.
     pub fn weapon_level(&self, field: u8) -> u8 {
         self.weapon_level_top(FIELDS[field as usize].top)
@@ -147,25 +157,12 @@ impl Sheet {
     }
 }
 
-/// Cards a hero owns at a class level without pages: the first 12, and one more per even level to 24.
-pub fn owned_cards(class_level: u8) -> u8 {
-    NOVICE_CARDS + class_level.min(CARD_LEVEL_TOP) / CARD_LEVEL_STEP
-}
-
 /// What lasts one outing. `Outing::new()` is a fresh entry; `Field::outing` takes one out so a hero
 /// moved to another copy of the field arrives as she left.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Outing {
     /// None: full health.
     pub health: Option<u32>,
-    /// Copies picked of each card (index = card id).
-    pub copies: [u8; NCARDS + 1],
-    /// Offers waiting for a pick, oldest first.
-    pub offers: Vec<[u8; DRAW_MAX as usize]>,
-    /// Draws earned but not yet rolled (the queue was full).
-    pub owed: u16,
-    /// Draws rolled so far (the stream position).
-    pub draws: u32,
     pub coin: u32,
     /// Ticks left on skill 1, skill 2, the ultimate.
     pub cooldowns: [u32; 3],
@@ -181,18 +178,16 @@ pub struct Outing {
     /// Contribution so far to the running tide and to the running boss (rules 8), carried between copies.
     pub tide_contrib: u32,
     pub boss_contrib: u32,
-    /// Shrines touched this outing (rules 6, quiet zones), one bit each: each gives its draw once.
-    pub shrines: u8,
+    /// The class XP she carries and has not banked (rules 7).
+    pub xp: u32,
+    /// Her gravestone, if one stands (rules 7): in this field or another, with the time it has left.
+    pub grave: crate::grave::Grave,
 }
 
 impl Outing {
     pub fn new() -> Outing {
         Outing {
             health: None,
-            copies: [0; NCARDS + 1],
-            offers: Vec::new(),
-            owed: 0,
-            draws: 0,
             coin: 0,
             cooldowns: [0; 3],
             belt: None,
@@ -204,7 +199,8 @@ impl Outing {
             struck_ago: NEVER,
             tide_contrib: 0,
             boss_contrib: 0,
-            shrines: 0,
+            xp: 0,
+            grave: crate::grave::Grave::default(),
         }
     }
 }

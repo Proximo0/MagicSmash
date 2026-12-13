@@ -193,13 +193,13 @@ fn salvage_destroys_the_item_and_returns_its_sockets() {
 	let mut spec = rare_item(&mut rng, 40, RELIC);
 	spec.plus = 2;
 	let id = e.give_item(spec.clone());
-	e.give(StackKind::rune(1, 2), 1);
+	e.give(StackKind::gem(1, 2), 1);
 	e.give(StackKind::card(3), 1);
 	e.give(StackKind::COIN, 1000);
-	for (i, k) in [StackKind::rune(1, 2), StackKind::card(3)].into_iter().enumerate() {
+	for (i, k) in [StackKind::gem(1, 2), StackKind::card(3)].into_iter().enumerate() {
 		e.smith().socket(e.m(), e.hero, id, i as u8, k).unwrap();
 	}
-	assert_eq!(e.stack(StackKind::rune(1, 2)), 0);
+	assert_eq!(e.stack(StackKind::gem(1, 2)), 0);
 	let coin = e.stack(StackKind::COIN);
 	let s = e.smith().salvage(e.m(), e.hero, id).unwrap();
 	assert_eq!(s.embers, salvage_embers(&spec));
@@ -207,7 +207,7 @@ fn salvage_destroys_the_item_and_returns_its_sockets() {
 	assert_eq!(s.returned.len(), 2);
 	assert!(e.item(id).is_none(), "the item is gone");
 	assert_eq!(e.stack(StackKind::material(EMBERS)), s.embers);
-	assert_eq!(e.stack(StackKind::rune(1, 2)), 1, "its rune came back");
+	assert_eq!(e.stack(StackKind::gem(1, 2)), 1, "its gem came back");
 	assert_eq!(e.stack(StackKind::card(3)), 1);
 	assert_eq!(e.stack(StackKind::COIN), coin, "salvage costs no coin");
 	// not hers: refused, and nothing changes
@@ -225,12 +225,13 @@ fn salvage_destroys_the_item_and_returns_its_sockets() {
 fn upgrades_cost_exactly_and_keep_sockets() {
 	let e = Env::new("upgrade");
 	let mut rng = Rng::new(4);
-	let spec = rare_item(&mut rng, 30, RARE);
+	let mut spec = rare_item(&mut rng, 30, RARE);
+	spec.sockets = 1;
 	let mut id = e.give_item(spec.clone());
-	e.give(StackKind::rune(0, 3), 1);
+	e.give(StackKind::gem(0, 3), 1);
 	e.give(StackKind::material(EMBERS), 5_000);
 	e.give(StackKind::COIN, 10_000_000);
-	e.smith().socket(e.m(), e.hero, id, 0, StackKind::rune(0, 3)).unwrap();
+	e.smith().socket(e.m(), e.hero, id, 0, StackKind::gem(0, 3)).unwrap();
 	let mut cur = spec.clone();
 	for step in 1..=5u8 {
 		let (emb, coin) = (e.stack(StackKind::material(EMBERS)), e.stack(StackKind::COIN));
@@ -247,14 +248,14 @@ fn upgrades_cost_exactly_and_keep_sockets() {
 		assert_eq!(it.spec.plus, step);
 		assert_eq!(it.spec.lines, spec.lines);
 		assert_eq!(it.spec.base, spec.base);
-		assert_eq!(it.socketed, vec![Some(StackKind::rune(0, 3))], "the rune stayed in its socket");
+		assert_eq!(it.socketed, vec![Some(StackKind::gem(0, 3))], "the gem stayed in its socket");
 		assert_eq!(it.origin_account, e.account);
 		assert_eq!(e.stack(StackKind::material(EMBERS)), emb - cost.embers);
 		assert_eq!(e.stack(StackKind::COIN), coin - cost.coin);
 		cur.plus = step;
 	}
 	assert_eq!(e.bag_items().len(), 1, "one item, never two");
-	assert_eq!(e.stack(StackKind::rune(0, 3)), 0, "the rune is in the socket only");
+	assert_eq!(e.stack(StackKind::gem(0, 3)), 0, "the gem is in the socket only");
 	e.ok();
 }
 
@@ -330,8 +331,8 @@ fn insufficient_costs_change_nothing() {
 	for r in [
 		e.smith().upgrade(e.m(), e.hero, id).map(|_| ()),
 		e.smith().reroll(e.m(), e.hero, id).map(|_| ()),
-		e.smith().socket(e.m(), e.hero, id, 0, StackKind::rune(0, 1)).map(|_| ()),
-		e.smith().fuse(e.m(), e.hero, 0, 1).map(|_| ()),
+		e.smith().socket(e.m(), e.hero, id, 0, StackKind::gem(0, 1)).map(|_| ()),
+		e.smith().combine(e.m(), e.hero, 0, 1).map(|_| ()),
 	] {
 		assert!(matches!(r, Err(Error::Insufficient { .. })), "{r:?}");
 	}
@@ -401,22 +402,37 @@ fn an_item_from_another_account_cannot_be_rewritten() {
 }
 
 #[test]
-fn fuse_three_into_one() {
-	let e = Env::new("fuse");
-	e.give(StackKind::rune(4, 1), 7);
-	e.give(StackKind::COIN, 1_000);
-	let k = e.smith().fuse(e.m(), e.hero, 4, 1).unwrap();
-	assert_eq!(k, StackKind::rune(4, 2));
-	assert_eq!(e.stack(StackKind::rune(4, 1)), 4);
-	assert_eq!(e.stack(StackKind::rune(4, 2)), 1);
-	assert_eq!(e.stack(StackKind::COIN), 900);
-	e.smith().fuse(e.m(), e.hero, 4, 1).unwrap();
-	assert_eq!(e.stack(StackKind::rune(4, 1)), 1);
-	e.give(StackKind::rune(4, 2), 1);
-	e.smith().fuse(e.m(), e.hero, 4, 2).unwrap();
-	assert_eq!(e.stack(StackKind::rune(4, 3)), 1);
-	assert_eq!(e.stack(StackKind::rune(4, 2)), 0);
-	assert!(e.smith().fuse(e.m(), e.hero, 4, 3).is_err(), "grade III is the top");
+fn three_gems_combine_into_one_of_the_next_quality() {
+	let e = Env::new("combine");
+	e.give(StackKind::gem(4, 1), 7);
+	e.give(StackKind::COIN, 10_000);
+	let k = e.smith().combine(e.m(), e.hero, 4, 1).unwrap();
+	assert_eq!(k, StackKind::gem(4, 2));
+	assert_eq!(e.stack(StackKind::gem(4, 1)), 4);
+	assert_eq!(e.stack(StackKind::gem(4, 2)), 1);
+	assert_eq!(e.stack(StackKind::COIN), 9_900);
+	e.smith().combine(e.m(), e.hero, 4, 1).unwrap();
+	assert_eq!(e.stack(StackKind::gem(4, 1)), 1);
+	e.give(StackKind::gem(4, 2), 1);
+	e.smith().combine(e.m(), e.hero, 4, 2).unwrap();
+	assert_eq!(e.stack(StackKind::gem(4, 3)), 1);
+	assert_eq!(e.stack(StackKind::gem(4, 2)), 0);
+	// on to FLAWLESS and PERFECT, each step dearer; a SKULL (the seventh kind) like the rest
+	e.give(StackKind::gem(6, 3), 3);
+	e.give(StackKind::gem(6, 4), 2);
+	let coin = e.stack(StackKind::COIN);
+	assert_eq!(e.smith().combine(e.m(), e.hero, 6, 3).unwrap(), StackKind::gem(6, 4));
+	assert_eq!(e.stack(StackKind::COIN), coin - COMBINE_COIN[2]);
+	assert_eq!(e.smith().combine(e.m(), e.hero, 6, 4).unwrap(), StackKind::gem(6, 5));
+	assert_eq!(e.stack(StackKind::COIN), coin - COMBINE_COIN[2] - COMBINE_COIN[3]);
+	assert_eq!((e.stack(StackKind::gem(6, 3)), e.stack(StackKind::gem(6, 4)), e.stack(StackKind::gem(6, 5))), (0, 0, 1));
+	assert!(COMBINE_COIN.windows(2).all(|w| w[1] > w[0]));
+	assert_eq!(COMBINE_COIN.len(), GEM_TIERS - 1);
+	e.give(StackKind::gem(6, 5), 2);
+	assert!(e.smith().combine(e.m(), e.hero, 6, 5).is_err(), "PERFECT is the top");
+	assert!(e.smith().combine(e.m(), e.hero, 7, 1).is_err(), "there is no eighth gem");
+	assert!(e.smith().combine(e.m(), e.hero, 6, 0).is_err());
+	assert_eq!(e.stack(StackKind::gem(6, 5)), 3);
 	e.ok();
 }
 
@@ -424,13 +440,15 @@ fn fuse_three_into_one() {
 fn socket_and_unsocket_cost_coin_and_move_the_stack() {
 	let e = Env::new("socket");
 	let mut rng = Rng::new(10);
-	let id = e.give_item(rare_item(&mut rng, 20, RARE));
+	let mut spec = rare_item(&mut rng, 20, RARE);
+	spec.sockets = 1;
+	let id = e.give_item(spec);
 	e.give(StackKind::card(5), 1);
 	e.give(StackKind::COIN, 1_000);
 	assert_eq!(e.smith().socket(e.m(), e.hero, id, 0, StackKind::card(5)).unwrap(), 200);
 	assert_eq!(e.stack(StackKind::COIN), 800);
 	assert_eq!(e.stack(StackKind::card(5)), 0);
-	// a second socket does not exist on a RARE: refused, and the coin comes back
+	// it has no second socket: refused, and the coin comes back
 	e.give(StackKind::card(6), 1);
 	assert!(e.smith().socket(e.m(), e.hero, id, 1, StackKind::card(6)).is_err());
 	assert_eq!(e.stack(StackKind::COIN), 800);
@@ -440,7 +458,73 @@ fn socket_and_unsocket_cost_coin_and_move_the_stack() {
 	e.ok();
 }
 
-/// A seeded run of every smith operation: the value in the store (items, and cards and runes in bags and in
+/// A gem of a quality fits only gear of at least its item level; four sockets take four gems.
+#[test]
+fn a_gem_needs_gear_of_its_item_level_and_four_sockets_take_four() {
+	let e = Env::new("gemlevel");
+	e.give(StackKind::COIN, 1_000_000);
+	for q in 1..=5 {
+		e.give(StackKind::gem(0, q), 4);
+	}
+	let item = |level: u16, sockets: u8| ItemSpec { base: base_id(WEAPON, 0, 0), gear_slot: WEAPON, item_level: level, rarity: EPIC, lines: vec![(0, 5)], sockets, plus: 0, bound: false };
+	for (q, need) in GEM_ITEM_LEVEL.iter().enumerate() {
+		let gem = StackKind::gem(0, q as u32 + 1);
+		assert_eq!(socket_level(gem), *need as u16);
+		if *need > 1 {
+			let low = e.give_item(item(*need as u16 - 1, 1));
+			let coin = e.stack(StackKind::COIN);
+			assert!(matches!(e.smith().socket(e.m(), e.hero, low, 0, gem), Err(Error::Invalid(_))), "quality {} in an item of level {}", q + 1, need - 1);
+			assert_eq!((e.stack(StackKind::COIN), e.stack(gem)), (coin, 4), "refused before anything is paid");
+		}
+		let fits = e.give_item(item(*need as u16, 1));
+		e.smith().socket(e.m(), e.hero, fits, 0, gem).unwrap();
+		assert_eq!(e.item(fits).unwrap().socketed, vec![Some(gem)]);
+	}
+	assert_eq!(socket_level(StackKind::card(3)), 1, "a monster card fits anything");
+	// a weapon of level 40 with all four sockets open
+	let four = e.give_item(item(40, 4));
+	for n in 0..4u8 {
+		e.smith().socket(e.m(), e.hero, four, n, StackKind::gem(0, 1 + n as u32)).unwrap();
+	}
+	let it = e.item(four).unwrap();
+	assert_eq!(it.socketed, (1..=4).map(|q| Some(StackKind::gem(0, q))).collect::<Vec<_>>());
+	assert_eq!(item_hundredths(&it.spec, &it.socketed)[0], 500 + (2 + 4 + 7 + 10) * 100, "four RUBIES in a weapon: POWER");
+	assert!(e.smith().socket(e.m(), e.hero, four, 4, StackKind::gem(0, 1)).is_err(), "there is no fifth socket");
+	// an upgrade keeps all four where they were
+	e.give(StackKind::material(EMBERS), 1_000);
+	let up = e.smith().upgrade(e.m(), e.hero, four).unwrap();
+	assert_eq!(e.item(up.item).unwrap().socketed, it.socketed);
+	e.ok();
+}
+
+/// A PRISMATIC item at the smith: it upgrades and salvages like any other, and is never rerolled (it has every
+/// attribute already): the reroll is refused before any coin is taken.
+#[test]
+fn a_prismatic_item_is_never_rerolled() {
+	let e = Env::new("prismatic");
+	let mut rng = Rng::new(21);
+	let spec = make_item(&mut rng, 5, 60, PRISMATIC);
+	assert_eq!(spec.lines, (0..6).map(|a| (a, line_value(60, PRISMATIC))).collect::<Vec<_>>());
+	assert_eq!(line_value(60, PRISMATIC), 48);
+	assert_eq!(spec.sockets, socket_cap(spec.gear_slot, 60));
+	let id = e.give_item(spec.clone());
+	e.give(StackKind::material(EMBERS), 100_000);
+	e.give(StackKind::COIN, 100_000_000);
+	let before = (e.stack(StackKind::material(EMBERS)), e.stack(StackKind::COIN));
+	assert!(matches!(e.smith().reroll(e.m(), e.hero, id), Err(Error::Invalid(_))));
+	assert_eq!((e.stack(StackKind::material(EMBERS)), e.stack(StackKind::COIN)), before);
+	assert_eq!(e.item(id).unwrap().spec, spec);
+	let up = e.smith().upgrade(e.m(), e.hero, id).unwrap();
+	assert!(up.success);
+	let it = e.item(up.item).unwrap();
+	assert_eq!((it.spec.rarity, it.spec.plus, it.spec.sockets), (PRISMATIC, 1, spec.sockets));
+	assert_eq!(salvage_embers(&it.spec), (1 + 60 / 10) * 64 * 110 / 100);
+	assert_eq!(e.smith().salvage(e.m(), e.hero, up.item).unwrap().embers, salvage_embers(&it.spec));
+	assert!(realm_loot::sinks::repair_cost(&spec, 60, 0) > realm_loot::sinks::repair_cost(&ItemSpec { rarity: RELIC, ..spec.clone() }, 60, 0));
+	e.ok();
+}
+
+/// A seeded run of every smith operation: the value in the store (items, and cards and gems in bags and in
 /// sockets) never grows except by what the test itself hands out, and the ledger replays to the state.
 #[test]
 fn smith_operations_conserve_or_destroy_never_copy() {
@@ -448,9 +532,9 @@ fn smith_operations_conserve_or_destroy_never_copy() {
 	let mut rng = Rng::new(11);
 	e.give(StackKind::material(EMBERS), 50_000);
 	e.give(StackKind::COIN, 50_000_000);
-	for s in 0..6 {
-		e.give(StackKind::rune(s, 1), 9);
-		e.give(StackKind::rune(s, 2), 3);
+	for s in 0..GEM_KINDS as u32 {
+		e.give(StackKind::gem(s, 1), 9);
+		e.give(StackKind::gem(s, 2), 3);
 	}
 	for c in [0u32, 7, 20, 42, 49] {
 		e.give(StackKind::card(c), 2);
@@ -459,7 +543,7 @@ fn smith_operations_conserve_or_destroy_never_copy() {
 		e.give_item(make_item(&mut rng, (i % 6) as u8, 10 + i as u8 * 4, (i % 5) as u8));
 	}
 	let value = |e: &Env| -> (u64, u64, u64) {
-		// (runes and cards held or socketed, items, embers)
+		// (gems and cards held or socketed, items, embers)
 		let mut sock = 0u64;
 		let mut items = 0u64;
 		for kind in [PlaceKind::Bag, PlaceKind::Worn] {
@@ -493,7 +577,7 @@ fn smith_operations_conserve_or_destroy_never_copy() {
 				if let Ok(up) = e.smith().upgrade(e.m(), e.hero, it.id) {
 					let _ = up;
 					assert_eq!(value(&e).1, i0, "an upgrade keeps the item count");
-					assert_eq!(value(&e).0, v0, "and every card and rune");
+					assert_eq!(value(&e).0, v0, "and every card and gem");
 				}
 			}
 			1 => {
@@ -512,29 +596,29 @@ fn smith_operations_conserve_or_destroy_never_copy() {
 				}
 			}
 			3 | 4 => {
-				let kind = if rng.below(2) == 0 { StackKind::rune(rng.below(6) as u32, 1 + rng.below(2) as u32) } else { StackKind::card([0u32, 7, 20, 42, 49][rng.below(5) as usize]) };
-				let _ = e.smith().socket(e.m(), e.hero, it.id, rng.below(2) as u8, kind);
+				let kind = if rng.below(2) == 0 { StackKind::gem(rng.below(GEM_KINDS as u64) as u32, 1 + rng.below(3) as u32) } else { StackKind::card([0u32, 7, 20, 42, 49][rng.below(5) as usize]) };
+				let _ = e.smith().socket(e.m(), e.hero, it.id, rng.below(4) as u8, kind);
 				assert_eq!(value(&e).0, v0, "a socket moves a card, it never makes one");
 			}
 			5 => {
-				let _ = e.smith().unsocket(e.m(), e.hero, it.id, rng.below(2) as u8);
+				let _ = e.smith().unsocket(e.m(), e.hero, it.id, rng.below(4) as u8);
 				assert_eq!(value(&e).0, v0);
 			}
 			_ => {
-				let (s, g) = (rng.below(6) as u32, 1 + rng.below(2) as u32);
-				let had = e.stack(StackKind::rune(s, g));
-				if e.smith().fuse(e.m(), e.hero, s, g).is_ok() {
+				let (s, g) = (rng.below(GEM_KINDS as u64) as u32, 1 + rng.below(2) as u32);
+				let had = e.stack(StackKind::gem(s, g));
+				if e.smith().combine(e.m(), e.hero, s, g).is_ok() {
 					fused += 1;
-					assert_eq!(e.stack(StackKind::rune(s, g)), had - 3);
-					assert_eq!(value(&e).0, v0 - 2, "three runes become one: value is destroyed");
+					assert_eq!(e.stack(StackKind::gem(s, g)), had - 3);
+					assert_eq!(value(&e).0, v0 - 2, "three gems become one: value is destroyed");
 				}
 			}
 		}
 	}
 	let end = value(&e);
-	assert!(end.0 + 2 * fused == start.0, "cards and runes: {start:?} -> {end:?}, fused {fused}");
+	assert!(end.0 + 2 * fused == start.0, "cards and gems: {start:?} -> {end:?}, combined {fused}");
 	assert!(end.1 <= start.1);
-	assert!(fused > 0 && salvaged_embers > 0, "the run used the smith: fused {fused}, embers {salvaged_embers}");
+	assert!(fused > 0 && salvaged_embers > 0, "the run used the smith: combined {fused}, embers {salvaged_embers}");
 	e.ok();
 	// and every item that lives has one MINT row; destroyed ones have one DESTROY row
 	let (mints, destroyed, alive) = e.mint_rows();
@@ -559,8 +643,9 @@ fn worn_items_wait_for_the_bag() {
 #[test]
 fn gear_stats_sum_worn_items_in_hundredths() {
 	let mut rng = Rng::new(13);
-	let a = make_item(&mut rng, 0, 4, UNCOMMON);
-	let w = [(a.clone(), vec![]), (a.clone(), vec![Some(StackKind::rune(0, 1))])];
+	let mut a = make_item(&mut rng, 0, 4, UNCOMMON);
+	a.gear_slot = WEAPON;
+	let w = [(a.clone(), vec![]), (a.clone(), vec![Some(StackKind::gem(0, 1))])];
 	let g = gear_stats(&w);
 	let mut expect = [0u32; 6];
 	for (s, p) in &a.lines {
@@ -573,12 +658,17 @@ fn gear_stats_sum_worn_items_in_hundredths() {
 }
 
 /// A malformed stored item never panics the sum every join, duel and home fight takes: a line on a stat past the
-/// six is skipped, a plus past +10 counts as +10, and a socket holding something that is not a rune or card (or a
+/// six is skipped, a plus past +10 counts as +10, and a socket holding something that is not a gem or card (or a
 /// card id past the table) adds nothing.
 #[test]
 fn gear_stats_skip_what_a_malformed_item_holds() {
 	let bad = ItemSpec { base: 1, gear_slot: 0, item_level: 1, rarity: 0, lines: vec![(0, 10), (6, 50), (255, 9)], sockets: 3, plus: 200, bound: false };
 	let socks = vec![Some(StackKind(2009)), Some(StackKind(5000 + 60_000)), Some(StackKind(1))];
-	let g = gear_stats(&[(bad, socks)]);
+	let g = gear_stats(&[(bad.clone(), socks.clone())]);
 	assert_eq!(g, [13, 0, 0, 0, 0, 0], "10 x (100 + 3 x 10)% on might, the rest skipped");
+	assert_eq!(gear_bonus(&[(bad.clone(), socks)]), [0; realm_core::tables::NBONUS]);
+	// a gear slot past the six reads as armour, and a gem past the table as nothing
+	let odd = ItemSpec { gear_slot: 200, ..bad };
+	let g = gear_stats(&[(odd, vec![Some(StackKind::gem(3, 5)), Some(StackKind(2071)), Some(StackKind(2006))])]);
+	assert_eq!(g, [13, 0, 0, 14, 0, 0], "a PERFECT AMETHYST in armour is 14 VITALITY");
 }

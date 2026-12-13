@@ -4,10 +4,10 @@
 //!
 //! Where drops go: a roll the haul does not hold (RARE and better, cards, pages, keys, runes) is written to the
 //! store at once (`deliver`); the rest (COMMON and UNCOMMON items, materials) waits in the hero's `Haul` and is
-//! banked with her coin at the same flush (a BANK, the gate, a waystone, a kick, a stop) or halved by a fall.
-//! A disconnect halves it once, as a fall does, and banks what is left.
+//! banked with her coin at the same flush (a BANK, the gate, a waystone, a kick, a stop). A fall takes all of it
+//! to her gravestone with her bag (rules section 7), or to the hero who downed her; a hero who flees or loses the
+//! connection has fallen where she stood.
 
-use realm_loot::rng::{mix, Rng};
 use realm_loot::{Haul, RollGate};
 use std::collections::HashSet;
 use std::io::Write;
@@ -39,11 +39,6 @@ impl Default for TicketLoot {
 /// bits 40 and up) can equal it, since bit 31 is set.
 pub fn delivery_id(ticket: u64, n: u32) -> u128 {
     ((ticket as u128) << 64) | 0x8000_0000u128 | n as u128
-}
-
-/// The stream a fall of the haul uses: the server's secret, the ticket and the flush number.
-pub fn fall_rng(secret: u64, ticket: u64, seq: u32) -> Rng {
-    Rng::new(mix(secret ^ ticket, 0xFA11_0000 | seq as u64))
 }
 
 /// Which hero has made her first kill of which boss. The first kill of a boss gives its page, so a hero must

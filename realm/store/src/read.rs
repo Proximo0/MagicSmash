@@ -7,30 +7,29 @@ use crate::types::*;
 use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-pub const HERO_COLS: &str = "id, account, name, race, class, look, job, class_level, class_xp, stats, unspent, deck, \
+pub const HERO_COLS: &str = "id, account, name, race, class, look, job, class_level, class_xp, stats, unspent, \
 	belt, waystones, self_found, created, deleted_at, picks, gather, bounty";
 
 pub fn hero_from_row(r: &rusqlite::Row) -> rusqlite::Result<Hero> {
 	let stats: Vec<u16> = split_nums(&r.get::<_, String>(9)?);
-	let belt: Vec<u32> = split_nums(&r.get::<_, String>(12)?);
-	let ways: Vec<i32> = split_nums(&r.get::<_, String>(13)?);
+	let belt: Vec<u32> = split_nums(&r.get::<_, String>(11)?);
+	let ways: Vec<i32> = split_nums(&r.get::<_, String>(12)?);
 	let mut p = Progress {
 		job: r.get(6)?,
 		class_level: r.get(7)?,
 		class_xp: r.get::<_, i64>(8)? as u64,
 		stats: [0; 6],
 		unspent: r.get(10)?,
-		deck: split_nums(&r.get::<_, String>(11)?),
 		belt: [0; 3],
 		waystones: [-1; 6],
-		picks: r.get(17)?,
+		picks: r.get(16)?,
 		gather: [0; 3],
 		bounty: [0; 4],
 	};
-	for (i, g) in split_nums::<u64>(&r.get::<_, String>(18)?).iter().take(3).enumerate() {
+	for (i, g) in split_nums::<u64>(&r.get::<_, String>(17)?).iter().take(3).enumerate() {
 		p.gather[i] = *g;
 	}
-	for (i, b) in split_nums::<u32>(&r.get::<_, String>(19)?).iter().take(4).enumerate() {
+	for (i, b) in split_nums::<u32>(&r.get::<_, String>(18)?).iter().take(4).enumerate() {
 		p.bounty[i] = *b;
 	}
 	for (i, s) in stats.iter().take(6).enumerate() {
@@ -50,9 +49,9 @@ pub fn hero_from_row(r: &rusqlite::Row) -> rusqlite::Result<Hero> {
 		class: r.get(4)?,
 		look: r.get(5)?,
 		progress: p,
-		self_found: r.get::<_, i64>(14)? != 0,
-		created: r.get(15)?,
-		deleted_at: r.get(16)?,
+		self_found: r.get::<_, i64>(13)? != 0,
+		created: r.get(14)?,
+		deleted_at: r.get(15)?,
 	})
 }
 
@@ -134,12 +133,6 @@ pub fn stacks(c: &Connection, o: &Owner) -> Result<Vec<(StackKind, u64)>> {
 	Ok(v)
 }
 
-/// The cards an account has learned from pages (the deck cards 12 to 29 it owns beyond its level's), ascending.
-pub fn owned_cards(c: &Connection, account: AccountId) -> Result<Vec<u16>> {
-	let mut st = c.prepare_cached("SELECT card FROM owned_cards WHERE account = ?1 ORDER BY card")?;
-	Ok(st.query_map([account], |r| r.get::<_, u16>(0))?.collect::<rusqlite::Result<Vec<_>>>()?)
-}
-
 /// The feats a hero has earned (`types::feats`), ascending.
 pub fn feats(c: &Connection, hero: HeroId) -> Result<Vec<u8>> {
 	let mut st = c.prepare_cached("SELECT feat FROM feats WHERE hero = ?1 ORDER BY feat")?;
@@ -205,7 +198,7 @@ pub fn stats(c: &Connection) -> Result<Stats> {
 struct RItem {
 	place: (i64, i64, i64, i64),
 	spec: String,
-	socks: [Option<i64>; 2],
+	socks: [Option<i64>; 4],
 	origin_account: i64,
 	origin_hero: Option<i64>,
 	mint_seq: i64,
@@ -269,11 +262,11 @@ fn replay(c: &Connection, problems: &mut Vec<String>) -> Result<(BTreeMap<i64, R
 						bad(problems, format!("ledger {}: mint with no place", row.seq));
 						continue;
 					};
-					let origin_hero = if matches!(to.0, 1 | 2 | 4) { Some(to.1) } else { None };
+					let origin_hero = if matches!(to.0, 1 | 2 | 4 | 9) { Some(to.1) } else { None };
 					let it = RItem {
 						place: to,
 						spec: row.data.clone(),
-						socks: [None, None],
+						socks: [None; 4],
 						origin_account: row.to_acct.unwrap_or(0),
 						origin_hero,
 						mint_seq: row.seq,
@@ -295,7 +288,7 @@ fn replay(c: &Connection, problems: &mut Vec<String>) -> Result<(BTreeMap<i64, R
 				"SOCKET" | "UNSOCKET" | "CLAWBACK" => {
 					let idx: usize = row.data.trim().parse().unwrap_or(9);
 					match items.get_mut(&id) {
-						Some(it) if idx < 2 => {
+						Some(it) if idx < 4 => {
 							let want_full = row.op == "SOCKET";
 							if it.socks[idx].is_some() == want_full {
 								bad(problems, format!("ledger {}: socket {idx} of item {id} in the wrong state", row.seq));
@@ -374,7 +367,7 @@ fn verify_inner(c: &Connection) -> Result<VerifyReport> {
 		),
 		(
 			"an item of a hero that does not exist",
-			"SELECT count(*) FROM items WHERE place_kind IN (1, 2, 4) AND place_owner NOT IN (SELECT id FROM heroes)",
+			"SELECT count(*) FROM items WHERE place_kind IN (1, 2, 4, 9) AND place_owner NOT IN (SELECT id FROM heroes)",
 		),
 		(
 			"an item of an account that does not exist",
@@ -411,13 +404,16 @@ fn verify_inner(c: &Connection) -> Result<VerifyReport> {
 		c,
 		"SELECT count(*) FROM items WHERE (sock0 IS NOT NULL AND (sockets < 1 OR NOT ((sock0 BETWEEN 2000 AND 2999) OR \
 		(sock0 BETWEEN 5000 AND 9999)))) OR (sock1 IS NOT NULL AND (sockets < 2 OR NOT ((sock1 BETWEEN 2000 AND 2999) OR \
-		(sock1 BETWEEN 5000 AND 9999))))",
+		(sock1 BETWEEN 5000 AND 9999)))) OR (sock2 IS NOT NULL AND (sockets < 3 OR NOT ((sock2 BETWEEN 2000 AND 2999) OR \
+		(sock2 BETWEEN 5000 AND 9999)))) OR (sock3 IS NOT NULL AND (sockets < 4 OR NOT ((sock3 BETWEEN 2000 AND 2999) OR \
+		(sock3 BETWEEN 5000 AND 9999))))",
 	)?;
 	if badsock > 0 {
 		add(p, format!("bad socket contents: {badsock}"));
 	}
 
 	crate::parcels::check(c, p)?;
+	crate::graves::check(c, p)?;
 
 	// replay
 	let (ritems, rstacks, nrows) = replay(c, p)?;
@@ -428,7 +424,7 @@ fn verify_inner(c: &Connection) -> Result<VerifyReport> {
 		let rows = st.query_map([], item_from_row)?;
 		for it in rows {
 			let it = it?;
-			let mut socks = [None, None];
+			let mut socks = [None; 4];
 			for (i, s) in it.socketed.iter().enumerate() {
 				socks[i] = s.map(|k| k.0 as i64);
 			}
@@ -548,6 +544,7 @@ pub fn party_owners(c: &Connection, p: Party) -> Result<Vec<Owner>> {
 			for h in heroes(c, a, true)? {
 				v.push(Owner::bag(h.id));
 				v.push(Owner { kind: PlaceKind::Mail, id: h.id });
+				v.push(Owner { kind: PlaceKind::Grave, id: h.id });
 			}
 			v
 		}

@@ -13,6 +13,7 @@ pub mod wars;
 pub mod week;
 pub mod wire;
 pub mod bounty;
+pub mod grave;
 /// Its messages on the gateway wire and its dispatch (`proto::WireModule`).
 pub mod gate;
 
@@ -110,6 +111,10 @@ pub struct WorldStats {
     pub news: u64,
     pub chests: u64,
     pub trials_passed: u64,
+    /// Gravestones raised or added to by a fall, taken back, and ended with what they held (rules section 7).
+    pub graves_raised: u64,
+    pub graves_taken: u64,
+    pub graves_lost: u64,
 }
 
 /// A hero waiting for a place.
@@ -154,6 +159,30 @@ pub struct World {
     pub(crate) stopping: AtomicBool,
     /// Guild wars armed on the field copies and their summed results (job R3b, `wars.rs`).
     pub(crate) wars: Mutex<wars::Wars>,
+    /// When the world thread last looked for gravestones whose time is up (ms; `grave.rs`).
+    pub(crate) graves_swept: std::sync::atomic::AtomicI64,
+}
+
+/// The flush of a hero the server takes out of the field between two copies: all her outing carries is banked (the
+/// haul's coin and the class XP she had not banked yet). The caller says why she left.
+pub(crate) fn carried(hero: u64, ticket: u64, seq: u32, o: &realm_core::Outing) -> Flush {
+    Flush {
+        hero,
+        ticket,
+        seq,
+        coin: o.coin as u64,
+        lost_coin: 0,
+        xp: o.xp as u64,
+        potions: [0; 6],
+        waystone: None,
+        fell: 0,
+        banked: true,
+        left: None,
+        mark: None,
+        plunders: Vec::new(),
+        plunder_coin: Vec::new(),
+        grave: realm_server::host::GraveNews::default(),
+    }
 }
 
 /// A copy's roll key seed: copies of a field share the field's seed, so the host's id is mixed in.
@@ -193,6 +222,7 @@ impl World {
             sessions: Mutex::new(HashMap::new()),
             stopping: AtomicBool::new(false),
             wars: Mutex::new(wars::Wars::default()),
+            graves_swept: std::sync::atomic::AtomicI64::new(0),
         }
     }
 
@@ -356,6 +386,10 @@ impl Gateway {
             WReq::Bounties { hero } => {
                 let h = self.own_hero(account, hero)?;
                 Ok(Resp::World(self.bounty_view(&h, u8::MAX)))
+            }
+            WReq::Grave { hero } => {
+                self.own_hero(account, hero)?;
+                Ok(Resp::World(self.grave_asked(hero)))
             }
         }
     }
@@ -541,6 +575,9 @@ impl Gateway {
     /// `issue` for a vault's host (no copy rules).
     #[allow(clippy::too_many_arguments)]
     fn issue_vault(&self, account: i64, hero: i64, field: u8, conn: u64, out: &Sender<Vec<u8>>, host_id: u32, sheet: Sheet, drive: Option<Drive>) -> Option<(u64, realm_server::TicketKey)> {
+        // Rules 7: her gravestone's clock runs in a vault too (it is taken back only in its field).
+        let outing = realm_core::Outing { grave: self.grave_outing(hero), ..realm_core::Outing::new() };
+        let mut e = Entry::new(0, hero as u64, sheet, outing);
         let ticket = loop {
             let t = self.random();
             if t != 0 && !self.tickets.lock().unwrap().contains_key(&t) {
@@ -561,9 +598,9 @@ impl Gateway {
         }
         self.tickets.lock().unwrap().insert(
             ticket,
-            crate::gateway::Ticket { hero, account, field, coin: 0, xp: 0, levels: 0, potions: 0, found: 0, gathered: 0, host: host_id, conn, driven: drive.is_some(), moved: None, key, kicked: false },
+            crate::gateway::Ticket { hero, account, field, coin: 0, xp: 0, levels: 0, potions: 0, found: 0, gathered: 0, host: host_id, conn, driven: drive.is_some(), moved: None, key, kicked: false, stone_seq: 0 },
         );
-        let mut e = Entry::new(ticket, hero as u64, sheet, realm_core::Outing::new());
+        e.ticket = ticket;
         e.drive = drive;
         e.key = key;
         let _ = slot.handle.cmds.send(HostCmd::Admit(e));
@@ -595,7 +632,7 @@ impl Gateway {
         if kicked {
             // Kicked or recalled after the old copy let her go: the Kick found her in no host. She leaves as kicked,
             // her haul banked (the station's `hero 70: her outing never ended (recalled 240 s ago)`).
-            self.apply(Flush { hero, ticket, seq: seq + 1, coin: transfer.outing.coin as u64, lost_coin: 0, xp: 0, potions: [0; 6], waystone: None, fell: 0, banked: true, left: Some(Leave::Kicked), mark: None, plunders: Vec::new(), plunder_coin: Vec::new() });
+            self.apply(Flush { left: Some(Leave::Kicked), ..carried(hero, ticket, seq + 1, &transfer.outing) });
             self.world.count(|s| s.moved_banked += 1);
             return;
         }
@@ -616,7 +653,7 @@ impl Gateway {
         };
         let Some((id, field, copy, port)) = dest else {
             // Nowhere to go: she is banked as if the host had stopped.
-            self.apply(Flush { hero, ticket, seq: seq + 1, coin: transfer.outing.coin as u64, lost_coin: 0, xp: 0, potions: [0; 6], waystone: None, fell: 0, banked: true, left: Some(Leave::Shutdown), mark: None, plunders: Vec::new(), plunder_coin: Vec::new() });
+            self.apply(Flush { left: Some(Leave::Shutdown), ..carried(hero, ticket, seq + 1, &transfer.outing) });
             self.world.count(|s| s.moved_banked += 1);
             return;
         };
@@ -624,7 +661,7 @@ impl Gateway {
             let mut tickets = self.tickets.lock().unwrap();
             let Some(t) = tickets.get_mut(&ticket) else { return };
             t.host = id;
-            t.moved = Some((seq, transfer.outing.coin as u64));
+            t.moved = Some((seq, transfer.outing.coin as u64, transfer.outing.xp as u64));
             let (driven, kicked) = (t.driven, t.kicked);
             drop(tickets);
             // Kicked between the check above and her Admit: that Kick may have reached the new copy before the Admit
@@ -686,7 +723,7 @@ impl Gateway {
     }
 
     /// Sends one world message to every session in the realm.
-    fn tell_realm(&self, n: WResp) {
+    pub(crate) fn tell_realm(&self, n: WResp) {
         let frame = resp_frame(0, &Resp::WorldPush(n));
         for s in self.world.sessions.lock().unwrap().values() {
             let _ = s.send(frame.clone());
@@ -710,6 +747,7 @@ impl Gateway {
         self.arm_wars(&fields);
         self.admit_queue();
         self.news();
+        self.grave_sweep();
     }
 
     /// Hosts that ended: a closed one is removed; one that died without closing loses its outings; a vault nobody
@@ -994,7 +1032,7 @@ mod tests {
         };
         let host = gw.tickets.lock().unwrap()[&ticket].host;
         // She banked 120 coin and her host died: the flush is still queued when the gateway gives the host up.
-        let f = Flush { hero: hero as u64, ticket, seq: 1, coin: 120, lost_coin: 0, xp: 0, potions: [0; 6], waystone: None, fell: 0, banked: true, left: None, mark: None, plunders: Vec::new(), plunder_coin: Vec::new() };
+        let f = Flush { hero: hero as u64, ticket, seq: 1, coin: 120, lost_coin: 0, xp: 0, potions: [0; 6], waystone: None, fell: 0, banked: true, left: None, mark: None, plunders: Vec::new(), plunder_coin: Vec::new(), grave: Default::default() };
         gw.msgs.send(HostMsg::Flush(f)).unwrap();
         gw.host_lost(host);
         let told = c.wait_push(Duration::from_secs(10), |r| match r {
@@ -1120,7 +1158,7 @@ mod tests {
             Resp::Ticket { ticket, .. } => ticket,
             r => panic!("{r:?}"),
         };
-        let flush = |seq: u32, coin: u64, left: Option<Leave>| Flush { hero: hero as u64, ticket, seq, coin, lost_coin: 0, xp: 0, potions: [0; 6], waystone: None, fell: 0, banked: true, left, mark: None, plunders: Vec::new(), plunder_coin: Vec::new() };
+        let flush = |seq: u32, coin: u64, left: Option<Leave>| Flush { hero: hero as u64, ticket, seq, coin, lost_coin: 0, xp: 0, potions: [0; 6], waystone: None, fell: 0, banked: true, left, mark: None, plunders: Vec::new(), plunder_coin: Vec::new(), grave: Default::default() };
         // Two banks at a waystone on the way, then the stop banks the rest of her haul.
         gw.msgs.send(HostMsg::Flush(flush(1, 100, None))).unwrap();
         gw.msgs.send(HostMsg::Flush(flush(2, 50, None))).unwrap();

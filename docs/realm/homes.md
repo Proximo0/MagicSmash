@@ -12,7 +12,7 @@ her guild's hall, and the street of houses. A house is entered from its street.
 
 | place | kind | rooms | cap | what is there |
 |---|---|---|---|---|
-| plaza | 0 | opens another when full | 100 | the stations (bank, smith ...), 2 campfires, the doors to the other places |
+| plaza (shown as THE VILLAGE) | 0 | opens another when full | 100 | the stations (bank, smith ...), 2 fires (the great hall's hearth, the campfire across the river), the doors to the other places |
 | tavern | 1 | opens another | 60 | a hearth (a campfire), talk |
 | market square | 2 | opens another | 100 | the stalls: every hero with something listed, how many, the cheapest (E1's market) |
 | guild hall | 3 | one per guild | 100 | members only; the guild board (T1's guild panel); a campfire |
@@ -83,7 +83,7 @@ round of **5 seconds or more** goes on the board (top 20, one row a hero; one lu
 
 ## Campfires
 
-A fire is at a fixed point of the plaza (two), tavern, yard, guild hall, and in each house at a HEARTH. She may **sit** within 160 px
+A fire is at a fixed point of the plaza (two: the great hall's hearth and the campfire across the river, `PLAZA_FIRES`, held to the village's plan by a gateway test), tavern, yard, guild hall, and in each house at a HEARTH. She may **sit** within 160 px
 of one. Seated and still (within 40 px) for **60 seconds** she is **RESTED**: +10% class XP on what the gateway banks from a field
 flush while it lasts (`RESTED_XP_PCT`; the outing's xp is raised before levels are counted); each further minute adds 30 minutes,
 at most 60 minutes at once. Walking off or leaving ends the sit but keeps what was earned. Rest is in memory (a restart ends it).

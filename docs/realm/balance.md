@@ -5,6 +5,14 @@ party and jobs gates (rules 13) and the coin sinks (economy). Everything here is
 balance ...` (`realm/loadtest/src/balance.rs`, `career.rs`); the short gates are `realm/loadtest/tests/balance.rs`;
 the full careers are the station word `balance`.
 
+**12 Dec 2026, the gravestone (rules 7).** A fall now takes the whole haul, the class XP not yet banked and the bag
+(it took half the haul's coin and items before), and waits 15 minutes at a gravestone. A career never walks back
+for it (`career.rs`: the haul and the unbanked XP of a fall are lost to her; the sim has no bag, so what a career
+banked earlier in an outing is still kept, which is kinder than the game), so careers in the bands that fall often
+(fields 0 to 2 below) earn less than the tables here say. The numbers below were measured before this rule and are **not measured again**: the XP curve,
+the hour counts and the sinks are owed a new `balance` run on a station, with a bot that goes back for its stone if
+players are expected to.
+
 ## How a career is played
 
 `career.rs`. A cohort is `PER` careers of each of the ten jobs (five classes, first or second job), each a
@@ -13,7 +21,7 @@ of a round run in field copies on threads and are applied in career order, so a 
 seed (tested: same seed, same careers, on 2 threads).
 
 In the field a hero is a core class bot (`realm_core::bots`): she flees what is close, kites, patrols her ring,
-uses skills, ultimate and potions, picks cards, raises allies, banks at a waystone when her haul is worth
+uses skills, ultimate and potions, raises allies, banks at a waystone when her haul is worth
 `BANK_KILLS` = 150 kills of her level, is downed and sometimes falls. Loot is rolled per credited kill with
 `realm_loot::roll`. In town she books her coin, wears what is better (a weapon level is worth `WEAPON_LEVEL_WORTH`
 = 6 line points), sells COMMON and UNCOMMON to the merchant and salvages RARE and better, buys a piece on the

@@ -37,10 +37,10 @@ server (UDP) -> worker thread (realm/godot/src/worker.rs)          main thread (
   no GDScript per figure. Elites are 1.25x and gold, champions 1.6x and purple; hurt is red, stunned blue, slowed
   cyan, cursed violet. Measured drawn at once: 5,300 (1,000 bots, 20,000 monsters, zoom 8), 8,500 (the same, zoom
   16), 13,500 to 14,800 (1,200 to 1,500 bots, 25,000 to 30,000 monsters, rally 0.5, zoom 16, the `frames` job's setup).
-- **The 42 kinds, by name.** `FieldArt` loads `enemy_<kind>.png` (the core's name with underscores:
+- **The kinds, by name** (45: the six fields' 42 and the three night kinds). `FieldArt` loads `enemy_<kind>.png` (the core's name with underscores:
   `enemy_plague_rat.png`), `hero_<race>_<class>.png` (class: novice knight mage archer priest paladin) and
   `<name>_walk.png` (four frames side by side, drawn at 0.5, 2 texture px per world px) from `realm/client/art/`,
-  strips first, then stills, then stand-ins. In this commit: the Tower's 8 monster stills; all 24 heroes are the char3d sprite sets (`tools/char3d/import_heroes.py`: 8 walk frames at 12 fps, `_atk` 8, `_hit` 4, `_die` 8, a still; scale 0.4667 in the sidecar, so a human is 28 world px tall as before; the frame is centred on the body and its bottom edge is the feet, as `RealmLayer._draw_hero` draws it). Ten monsters (scarecrow, bloated pilgrim, penitent, gravedigger, hanged man, wood witch, bark wight, lumberer, drowned, goat cultist) are the same kind of sets (`tools/char3d/import_sprites.py monsters`, scale 0.4667, frames 94 to 150 px wide; the atlas is one texture of shelves (`RealmBatch.layout`: the tallest strip first, each on the first shelf with room for it, no side over `ATLAS_SIDE_MAX`, 8,192 px, which every graphics driver takes; Mesa's stop at 16,384, and past the limit the upload fails and every monster is a black box). The 42 kinds and the 12 bosses with their strips, 216 in all, take 8,190 x 7,062 px, 90% of it filled; `tests/field_test.gd` packs the real list and fails when new art no longer fits, `RealmBatch` logs an error, and `realm/check_client.sh` and `realm/smoke_client.sh` fail on any `GL ERROR` line of a `--verbose` run. About a fifth of the limit's area is left: past it the atlas needs pages; a moving monster steps its walk frames at the sidecar fps, out of step by its slot (`draw.rs`: bob seed `1 + id % 31` when it moved since the last call), a standing one shows frame 0, and monster stills never bob; monster atk, hit and die strips are packed after the main atlas entries (`RealmBatch` `strips`) and drawn: `draw.rs` encodes state and age in the instance floats (z = kind + 64 * state, w = bob + 32 * age ticks; hit for 3 ticks after the core's `hurt`, attack while within 24 px of a living hero, or for a spitter or lobber standing still in the last 9 ticks of its throw timer so the strip ends as it lets go, die as a ghost kept 20 ticks for a monster drawn last call and dead now; the core keeps no attack or death clock, so the draw buffer does; a sidecar's `hover` draws a floating kind that many px above its spot, swaying, and sinking as it dies). A batch with any hovering kind also draws a blob shadow (`figures_shadow.gdshader`: a soft black ellipse about 20 x 9 px, alpha 0.6 at the centre) at the figure's un-lifted feet, from a second MultiMeshInstance2D that shares each MultiMesh and sits one z layer lower, so it costs no GDScript per figure; it glides with `blend` and shrinks away as a ghost sinks, and a kind with no hover gets a zero-size quad there, and the shader plays the strip once and holds its last frame; a kind without a strip keeps the walk look, and without a die strip leaves no corpse). The sidecar `<name>_walk.json` may also say `atk_frames`, `hit_frames`, `die_frames` (defaults 3, 1, 3, so monsters are unchanged); 24 monster kinds are stand-ins. A monster stand-in is flat, drawn in code: its
+  strips first, then stills, then stand-ins. In this commit: the Tower's 8 monster stills; all 24 heroes are the char3d sprite sets (`tools/char3d/import_heroes.py`: 8 walk frames at 12 fps, `_atk` 8, `_hit` 4, `_die` 8, a still; scale 0.4667 in the sidecar, so a human is 28 world px tall as before; the frame is centred on the body and its bottom edge is the feet, as `RealmLayer._draw_hero` draws it). Ten monsters (scarecrow, bloated pilgrim, penitent, gravedigger, hanged man, wood witch, bark wight, lumberer, drowned, goat cultist) are the same kind of sets (`tools/char3d/import_sprites.py monsters`, scale 0.4667, frames 94 to 150 px wide; the atlas is one texture of shelves (`RealmBatch.layout`: the tallest strip first, each on the first shelf with room for it, no side over `ATLAS_SIDE_MAX`, 8,192 px, which every graphics driver takes; Mesa's stop at 16,384, and past the limit the upload fails and every monster is a black box). The 45 kinds and the 12 bosses with their strips, 228 in all, take 8,190 x 7,148 px, 91% of it filled (216 strips and 7,062 px before the night kinds); `tests/field_test.gd` packs the real list and fails when new art no longer fits, `RealmBatch` logs an error, and `realm/check_client.sh` and `realm/smoke_client.sh` fail on any `GL ERROR` line of a `--verbose` run. About a fifth of the limit's area is left: past it the atlas needs pages; a moving monster steps its walk frames at the sidecar fps, out of step by its slot (`draw.rs`: bob seed `1 + id % 31` when it moved since the last call), a standing one shows frame 0, and monster stills never bob; monster atk, hit and die strips are packed after the main atlas entries (`RealmBatch` `strips`) and drawn: `draw.rs` encodes state and age in the instance floats (z = kind + 64 * state, w = bob + 32 * age ticks; hit for 3 ticks after the core's `hurt`, attack while within 24 px of a living hero, or for a spitter or lobber standing still in the last 9 ticks of its throw timer so the strip ends as it lets go, die as a ghost kept 20 ticks for a monster drawn last call and dead now; the core keeps no attack or death clock, so the draw buffer does; a sidecar's `hover` draws a floating kind that many px above its spot, swaying, and sinking as it dies). A batch with any hovering kind also draws a blob shadow (`figures_shadow.gdshader`: a soft black ellipse about 20 x 9 px, alpha 0.6 at the centre) at the figure's un-lifted feet, from a second MultiMeshInstance2D that shares each MultiMesh and sits one z layer lower, so it costs no GDScript per figure; it glides with `blend` and shrinks away as a ghost sinks, and a kind with no hover gets a zero-size quad there, and the shader plays the strip once and holds its last frame; a kind without a strip keeps the walk look, and without a die strip leaves no corpse). The sidecar `<name>_walk.json` may also say `atk_frames`, `hit_frames`, `die_frames` (defaults 3, 1, 3, so monsters are unchanged); 24 monster kinds are stand-ins. A monster stand-in is flat, drawn in code: its
   field's colour, its size from its health (14 to 34 px, `sqrt(health) * 1.2 + 14`), and a mark per behaviour
   (bursters orange belly, spitters and lobbers an open mouth, runners lean, brutes broad, shielded ones a grey plate,
   casters a pale crown). A hero with no picture borrows her race's knight. Dropping a
@@ -69,8 +69,9 @@ server (UDP) -> worker thread (realm/godot/src/worker.rs)          main thread (
 - **HUD** (`FieldHud`, drawn in the 480 x 270 canvas, 3 screen px a canvas px at 1440 x 810; faces under "Type"):
   bottom left the vitals (the job, or the class, and "LV n"; health and XP bars with their numbers), the three skills
   (the name, "RANK n" or "SEALED" and "LEVEL n", a cooldown sweep and seconds, the key) and the three potions with
-  their charges; top right the haul ("COIN n", then "SAFE AT STONE n" or "NOT YET BANKED"); the draw on offer as
-  cards (key and copies owned; "A DRAW AWAITS (n)" when one is queued), the banking and blood-mark rite bars, a
+  their charges; top right the haul ("COIN n", then "SAFE AT STONE n" or "NOT YET BANKED"); BLESSED with its time
+  left over the vitals while a shrine's blessing lasts (rules 6.1; the card offer left with the per-field deck,
+  13 Dec 2026), the banking and blood-mark rite bars, a
   notice line (wrapped to two lines) for the shell's warnings. The numbers panel (frame, ticks, counts) is a
   developer's view and is off in normal play: F3 (or `--debug=1`) shows it together with the ground's 64 px grid
   (`RealmLayer.show_grid`); the field's edge line is always drawn.
@@ -90,15 +91,101 @@ server (UDP) -> worker thread (realm/godot/src/worker.rs)          main thread (
   its seconds and progress (`FX_RAISE`), and the figure is faded.
 - **The way in and the fall** (`FieldScreens`, drawn by the HUD). Until her hero arrives: a dark veil, a turning
   seven-pointed sigil, the field's name (the shell passes it as `entering_field`), a line of its lore and a tip that
-  changes every 6 s with her own keys. When she falls (her own FALLEN event): "You have fallen", the coin lost and
-  half her unbanked items, and whether she wakes at her waystone or the gate, for 5 s, fading over the last one.
-  `--fake=enter` and `--fake=fall` for screenshots.
+  changes every 6 s with her own keys. When she falls (her own FALLEN event): "You have fallen", what she dropped
+  ("312 COIN, 1,240 XP AND YOUR BAG"), where her gravestone lies ("620 PX NORTH-EAST OF HERE", or the field's name
+  when she is elsewhere), how long she has to hold interact there, and whether she wakes at her waystone or the
+  gate, for 8 s (`FALL_SHOW_S`), fading over the last one. `--fake=enter` and `--fake=fall` for screenshots.
+- **The gravestone** (rules 7; `field/field_grave.gd`, `FieldGrave`, pure statics drawn by the others). Her own
+  stone comes from `hero_view()` (`grave_left` ticks, 0 none; `grave_field`, `grave_x`, `grave_y` px; `grave_coin`,
+  `grave_xp`; `grave_hold` ticks of interact held at it; `xp_carried` is the class XP she has not banked), other
+  heroes' stones in view from `world().graves` (x, y px, seconds left; three floats a stone) and
+  `world().graves_here` (false in a vault or a duel, where none can stand). `FieldWorld` draws them last, over the
+  heart and the waystones: a pixel-art slab with a cross, a mound and moss, drawn at twice its pixels; her own has
+  a candle, the 40 px ring of its reach, a gold arc while she holds interact, and her name and the countdown over
+  it (two screen px a pixel at least; red under two minutes); another hero's is darker and bare. `FieldHud` has
+  its box left of the corner map (the stone, the countdown, "620 NE" or the other field's name; it gives way to a
+  notice, the gate's question, the fall's words and being struck down) and the prompt "HOLD F  TAKE BACK ALL YOU
+  LEFT HERE" with the hold as a bar (it stands in the gate's question's place when both would show: Controls);
+  `FieldMini` and `FieldMap` mark it (a pale headstone, held at the corner map's edge when it is farther; the field
+  map, at any zoom, writes the countdown beside it, on its left where the square's edge would cut it, and has the
+  key row YOUR GRAVE). Taking it back or losing it (her own GRAVE event) is a notice and a sound. `--fake=grave`
+  puts a stone beside her for screenshots (`--fake=grave,map` with the field map open, `--fake=grave,gate` the
+  gate's question with a stone standing off, `--fake=menu` the settings with FLEE picked).
 - **The field:** the gate, the heart and its two rings (2,500 and 6,000 px), seven waystones with their 48 px banking
   circle, six war altars (`FieldWorld`, from the terrain).
 - **The terrain on screen** (12 Dec 2026; until then the walls the core blocks on were not drawn at all): the ground
   shader reads two 512 x 512 textures of the terrain's cells (`RealmLink.terrain_textures`, rebuilt only when
   `world().terrain_hash` changes) smoothed and ragged by noise: rock with a lit top lip, deep water with a slow
   ripple, mire tinted green, roads in the field's second tile, the dark shaded. No extra draw call.
+- **Floor stains** (13 Dec 2026; `FieldSplats`, `field/field_splats.gd`): a monster that dies in view leaves a splat
+  on the ground, blood, ichor or ash by its kind (`ICHOR_KINDS`, `ASH_KINDS`; anything else bleeds), wider for a
+  bigger monster and for an elite, a champion or a boss, with drops flung one way from it. It is stamped ONCE into
+  one texture that is kept and never redrawn: a `SubViewport` that is never cleared (`CLEAR_MODE_NEVER`) and drawn
+  into only on the frames with something new (`UPDATE_ONCE`), the frame's stamps as one batch of small quads added
+  to what is there. Each colour channel is how much of one stuff lies on a spot (r blood, g ichor, b ash) and the
+  ground's shader (`ground.gdshader`, `stained`) turns the amounts into pools: an edge that wanders with the tile's
+  own grain and has a dark rim, the ground soaked where the stain is thin, a wet pool with a few glints where it is
+  deep, drawn under the dark's shade, the water and the rock. So a battlefield painted by ten thousand deaths costs
+  no draw call and no script per stain per frame. Memory is fixed: 2,048 x 2,048 texels (16 MB), 2 field px a texel,
+  holding the 4,096 px square round the hero, more than a screen at the furthest zoom (8); the texture wraps (a
+  spot's texel is its position modulo the span) and as she walks the strips that come into the square are wiped
+  (`strips_between`), so nothing is copied or scrolled. Stains dry and fade: the texture is 4 x 4 squares and every
+  0.1 s one of them, in turn, loses one step of 255, so the deepest pool is gone in 6.8 minutes and an ordinary one
+  in about 3, from its rim inward. At most 256 stamps a frame (`MAX_QUADS`; a kill is 4 to 13): past it a death
+  leaves its pool only, then nothing. The settings' STAINS switch (GAME tab) and `--splats=0` turn them off;
+  `--fake=splats` stamps a fight's worth round her for screenshots. Cost: "Floor stains" under "Proof and numbers".
+- **Monster attacks** (13 Dec 2026; `FieldCasts`, `field/field_casts.gd`, called by `FieldFx` for each row): the
+  three spells of the casters (rules 4) are drawn from the core's state, one effect row a spell (`fx::SPELL`: stage
+  plus 8 times the caster's kind, ticks left, ticks at the stage's start, a second point), so every stage shows
+  whenever a client first sees it and nothing is kept on the client. **Acid**: a glob with drops strung behind it on
+  an arc from the caster's mouth, its shadow on the ground, a ring where it will land with a second ring closing in;
+  then a splash (a burst ring, drops thrown up) and a pool of lobes with bubbles that swell and pop, drying in its
+  last second. **Bolt**: a dashed line from the caster with the band the bolt will sweep and a light gathering over
+  the caster; the dashes close up and flash white just before it looses; the bolt is a bright head on a tail that
+  thins to nothing with sparks behind; where it ends, a ring and six rays. **Rune**: a circle with twelve marks on
+  its rim that light one by one (the clock of its charge), a triangle turning in it and a second one once it is half
+  full, motes rising, a flicker in its last fifth; then spikes shoot up, a ring bursts out and the ground is left
+  scorched a moment. Each caster kind has its own colour (`KIND_TINT`: bile for the pilgrim, sap for the bark wight,
+  ember for the censor, violet for the void eye, blood for the priest...). The older attacks got the same care: a
+  spitter's bolt is a drop with a tail in its field's colour, a lobber's throw comes down onto its circle from above
+  while a ring closes in, a burster's circle swells and quickens (`fx::SHOT` now says which circle is a throw).
+  Warnings stay thin lines over the figures so a crowd never hides them; what lies on the ground (a pool's body, a
+  rune's fill, a scorch) is drawn under them. Light is `FieldGlow` (`field/field_glow.gd`): soft dots listed while
+  `FieldFx` draws and painted by a child with an additive blend, at most 600 a frame. A caster in its wind-up shows
+  its attack strip (`draw.rs` `cast_pose`). A pool leaves an acid mark and an eruption a scorch on the floor
+  (`FieldSplats.spells`). `--fake=casts` shows every attack at fixed moments round the hero (`FieldCasts.card`).
+- **Hero attacks** (13 Dec 2026; `FieldArms`, `field/field_arms.gd`, called by `FieldFx`): each weapon and skill has
+  its own look, so a glance says whose blow it was. In the core a hero's strike lands the tick it is made, so a
+  flight is short and only for show: it never says when a blow lands. **Mage**: a fireball with a pale core and a
+  tail of flame that cools to red, then a burst of fire the size of its blast (a flash, a ring that opens, embers).
+  **Archer**: a slim shaft with a pale streak and green feathers that goes on a little through what it hits, with a
+  small white star there. **VOLLEY**: its twelve arrows leave in a ripple, not as one. **PIN**: five heavy violet
+  bolts, each ending in a ring that closes. **Knight**: a wide steel crescent sweeps the arc, over a faint fan that
+  shows its reach. **Novice**: a quick thin slash, gone in under a fifth of a second. **Priest**: holy light opens as a
+  ring with rays across its rim and motes rising in it (HOLY BURST the same, whiter and with more rays). The skills
+  that are rings: NOVA a ragged ring of flame with a hotter one inside it, WHIRL two blades going round and SWEEP
+  three, HAMMERFALL a heavy gold ring with cracks running out through the ground, FROST RING a ring set with spikes
+  of ice. What falls from the sky (a drop): a mage's is a burning rock that comes down on a slant over its last twelve ticks onto a fire-coloured
+  circle, any other a shaft of gold with a white blade sliding down it onto a gold circle; each bursts where it
+  lands, a tick after its last row (the tick the core's strike lands). The bridge says which is which: a volley's
+  bolt rows end in 1 + the skill's number (0 for a weapon's) and a drop's row carries the class of the hero whose it
+  is. Each look lasts its own time (`FieldFx.life_of`: an arrow 0.3 s, a fireball 0.46 s, a dirk 0.17 s, a cleave
+  0.3 s); a ring with no look of its own keeps the plain ring. Thin shapes are drawn with `draw_primitive`, never
+  as a polygon (Godot's triangulation fails on a thin triangle far from the origin and prints an error).
+  `--fake=arms` shows every look in turn round the hero (`FieldArms.card`).
+- **The night kinds** (13 Dec 2026; rules 4): werewolf, ghost and vampire are full sprite sets from the 3D-to-sprite
+  route (`tools/char3d` `build_monsters.sh`, kits `werewolf`, `vampire`, `ghost`; 8 walk, 8 attack, 4 hit and 8 death
+  frames at the heroes' scale; frames 154 x 96, 106 x 79 and 92 x 58 px). The werewolf runs upright with a wolf's
+  head, a mane down its back, a tail and claws; the vampire is pale in a black coat with a red-lined cloak and a high
+  collar; the ghost is a hooded shroud with a dark face, reaching sleeves and a wisp for legs, and its death strip
+  dissolves. **Seen through**: a sidecar's `"veil": 0.62` has `FieldArt` mark the entry and `RealmBatch.veils_of`
+  tell the shader (`figures.gdshader` `veils`, at most 4 kinds): the figure is drawn at that alpha, shimmers, and
+  about an eighth of the time nearly goes out for a ninth of a second, each figure in its own time (its bob seed and
+  instance number). The ghost also hovers 7 px (its blob shadow under it). **Calls**: `RealmLink.night_seen()` counts
+  each night kind drawn alive; `FieldSound.from_night` plays a howl, a moan or a hiss when a kind that was out of
+  view comes into it (rests of 12, 10 and 8 s; `tools/sfx/sfx.py` `wolf_howl`, `ghost_moan`, `vampire_hiss`). The
+  werewolf leaves blood on the floor, the ghost and the vampire ash; the vampire's bolt is blood red.
+  `--fake=night` stands a pair of werewolves, three ghosts and a vampire by the hero (`FieldArt.night_card`).
 - **Cursed chests** (`FieldWorld`, `world().chests`): shut, waking (its 420 px reach ring), spent; the HUD says how to
   wake one and counts the curse down.
 - **The field map** (`FieldMap`, M, rebindable): the terrain a cell a pixel (`RealmLink.terrain_map`), the heart's
@@ -107,26 +194,49 @@ server (UDP) -> worker thread (realm/godot/src/worker.rs)          main thread (
 - **Tides and bosses.** "THE TIDE m:ss" top centre with a red border round the screen, the altars lit and their
   150 px rings while `Field::tide()` is on; "TIDE IN m:ss" otherwise; under it the boss box (its name in Jacquard12
   and its bar) from `world().boss`. See "Waiting for R2".
-- **Sound hooks** (`FieldSound`): hit (own health fell), kill, skill, level, down, raise, potion, bank, pick, tide, bad,
+- **Sound hooks** (`FieldSound`): hit (own health fell), kill, skill, level, down, raise, potion, bank, bless (a shrine), tide, bad,
   each rate limited per hook (0.07 to 1 s), plus boss roar and death and the field portal. They play WAVs from
-  `realm/client/audio/sfx/` (32 sounds, made by our own seeded generator `tools/sfx/sfx.py`, numpy only; rerun it to
+  `realm/client/audio/sfx/` (40 sounds in 60 files, made by our own seeded generator `tools/sfx/sfx.py`, numpy only; rerun it to
   change them) through the `SfxBus` autoload (`audio/sfx.gd`): 24 voices, 1 to 3 plays per group per 100 ms, random
-  variant and +-6% pitch; important sounds take the oldest voice. UI: click, panel open, bank chest, town bell. Rites toll when posted, chant when begun and ring a
+  variant and +-6% pitch; important sounds take the oldest voice. UI: click, panel open, bank chest, town bell. The casters' spells near her (within 420 px) each have a sound as a stage begins, read from the
+  spell rows: a retch and a wet glob as acid is spat, a slap and a hiss as it lands, a whine that climbs while a bolt
+  is aimed and a crack as it is loosed, a drone that swells while a rune fills and a deep blow as it erupts. Rites toll when posted, chant when begun and ring a
   choir chord when won; a cursed chest creaks and whispers when woken; a named rare's brass stab plays the first time
-  it comes within 520 px. Each field plays its own song (`Music.field_track`, see `audio/music/src/README.md`). Under
+  it comes within 520 px. Each field plays its own piece (`Music.field_track`): the soundtrack is ten pieces written
+  for the game and played from recordings of real instruments (violin, bass viol, bowed and plucked psaltery, folk
+  harp, harpsichord, recorders, organ, hand drums), see `audio/music/src/README.md` and `audio/music/LICENCES.md`. Under
   it, each field and the town has its own 24 s ambience bed (`audio/ambience/amb_*.ogg`, made by
   `tools/sfx/ambience.py`: wind and creaking branches with crows in THE HANGED WOOD, drips and frogs in THE MOON MARSH,
-  gusts on THE HERMIT'S PEAKS, a low hum and chains in THE TOWER, ash wind and embers at THE WORLD'S EDGE, crickets and
-  a far bell on THE FOOL'S ROAD, the hearth and the smith in town), looped by `Music.ambience`. The settings screen has
+  gusts on THE HERMIT'S PEAKS, a low hum and chains in THE TOWER, ash wind and a few faint embers at THE WORLD'S EDGE,
+  crickets and one faint far bell on THE FOOL'S ROAD, the hearth's low glow with a soft pop now and then and the smith
+  in town; the town's bed sits 4 dB under the others), looped by `Music.ambience`. The settings screen has
   four volumes: master, MUSIC, EFFECTS (the SfxBus) and AMBIENCE. Gathering: a pick's strike or a rustle as she
   begins a node, the item sound when it is gathered.
 
 ## Controls
 
 Arrows or WASD move; Space skill 1, E skill 2, R the ultimate (held); F interact (hold 3 s at a waystone); 4 5 6
-potions; Z X C V or a click pick the offered card; 1 2 3 zoom 1 2 4; F3 the numbers; Esc opens the field menu (RESUME, VOLUME, MUSIC, EFFECTS, AMBIENCE bars, FLEE: half the haul lost; `FieldMenu`, the field does not wait). Flags: `--server`,
-`--class=0..4`, `--race=0..3`, `--zoom=N` (to 32), `--bot`, `--window=WxH`, `--debug=0|1`, `--mute`, `--fake=tide,boss`,
-`--shots=DIR --secs=N [--zooms=1,2,4]`. The bot wanders, holds all three skills, picks the first card and drinks
+potions; 1 2 3 zoom 1 2 4, the mouse wheel and + - step through 1 2 3 4 6 8 (`ShellSettings.ZOOMS`; the zoom is kept for
+the next outing); F3 the numbers; Esc opens the settings (the shell's own `SettingsPanel`, on a layer at half size:
+tabs GAME, SOUND, KEYS, DISPLAY, and FLEE; the field does not wait). FLEE is dying where she stands (rules 7): its
+button says "FLEE: DIE HERE, DROP ALL", two red lines over the buttons say the rest while the pointer or the keys are
+on it ("FLEEING IS DYING WHERE YOU STAND: ALL YOU CARRY STAYS AT YOUR GRAVESTONE HERE." and "TAKE IT BACK WITHIN 15
+MINUTES, OR IT IS GONE. THE GATE AND A WAYSTONE KEEP IT ALL."), and it asks twice ("PRESS AGAIN TO FLEE"; moving off
+the button or pressing anything else takes the question back); in a vault or a duel it says what is lost there
+instead ("FLEE: LOSE THIS RUN'S HAUL"). QUIT GAME in a field is fleeing too (a lost connection is a flee): there it
+says so and asks twice as well ("PRESS AGAIN: QUIT"). M opens the field map: the
+wheel and + - zoom it 1 2 4 8 (toward the pointer), a drag or Shift and the move keys slide it, a right click shows
+the whole field again. The gate asks: a step south within 96 px of the gate (`GATE_GUARD_PX`; the core ends the
+outing at 48) is not sent until she answers the HUD's "LEAVE THE FIELD BY THE GATE?" with the interact key, which is
+taken only after she has stood outside that ring and 2 s have passed since she appeared (`RealmClient._gate_guard`:
+the town's gates were on the plaza's south rim then, so "down" was often still held on the way in; the village's
+gatehouse is in its north wall, so she now comes in holding "up", away from the field's gate, and the guard stays). The gate keeps all she
+carries ("PRESS F  LEAVE, THE WHOLE HAUL KEPT"), but a gravestone of hers in the field stays behind on its clock: a
+third line says so ("YOUR GRAVESTONE STAYS HERE: 14:05 LEFT", `FieldHud.gate_lines`), and within reach of her own
+stone the gate neither asks nor takes a yes, because there the interact key takes back what she left
+(`RealmClient.by_grave`). Flags: `--server`,
+`--class=0..4`, `--race=0..3`, `--zoom=N` (to 32), `--bot`, `--window=WxH`, `--debug=0|1`, `--mute`, `--fake=tide,boss` (also `grave`, `fall`, `enter`, `menu`, `map`, `gate`, `bounty`, `splats`, `casts`, `arms`, `night`),
+`--splats=0` (no floor stains), `--shots=DIR --secs=N [--zooms=1,2,4]`. The bot wanders, holds all three skills and drinks
 HEALING DRAUGHT under half health. A corner map under the coin box (`FieldMini`, `--mini=0` hides it) shows the
 terrain 4,800 px round her with the big map's marks near her; it hides while the big map (M) is open. Today's bounties
 show under it (`FieldHud._draw_bounties`, short names in `BOUNTY_SHORT`; the shell asks for them at the gate and passes
@@ -140,17 +250,17 @@ setting turns it off.
 
 ## The API between the module and GDScript
 
-`RealmLink`: `connect_to_host`, `close`, `poll`, `send_input(direction, buttons, pick)` (buttons: 1 skill 1, 2 skill 2, 4
+`RealmLink`: `connect_to_host`, `close`, `poll`, `send_input(direction, buttons)` (buttons: 1 skill 1, 2 skill 2, 4
 ultimate, 8 interact, 16 32 64 potion slots 1 to 3), `set_view(rect)`, `hero_view()` (a Dictionary), `monster_buffer`,
 `player_buffer`, `fx_rows`, `event_rows`, `world()`, counters, and static lookups (`kind_info`, `skill_info`,
-`card_name`, `potion_name`, `class_name`). The old `monsters_in` and `players_in` plain reads are gone from the module
+`potion_name`, `class_name`). The old `monsters_in` and `players_in` plain reads are gone from the module
 (they remain as test helpers in `draw.rs`). All of it reads the server's `client.rs` through `LockstepClient`'s public
 functions only (`hello`, `receive`, `apply`, `input`, `field`, `hero`, `hero_player`, `predictor`, `stats`).
 
 ### For the merge with W1 (the two-byte input)
 
 The only place that knows the wire is `worker::wire_byte(input: u16) -> u8`, used once in `worker.rs`. Today it keeps
-the direction and skill 1 (bit 7) and drops skill 2, the ultimate, interact, potions and the pick, so those keys are
+the direction and skill 1 (bit 7) and drops skill 2, the ultimate, interact and the potions, so those keys are
 sent and predicted by nothing yet. When `LockstepClient::input` takes the two bytes, `wire_byte` is replaced by passing
 `realm_core::input(b0, b1)`'s bytes through; `core_input` in `lib.rs` already builds exactly the core's two-byte
 input from the GDScript form, with a test.
@@ -182,6 +292,25 @@ card has measured it yet. All 20,000 monsters are drawn in every mode.
 The bar pass holds only the barred monsters within 480 px of the hero, so its cost follows that handful and not the
 horde: the monster count stays as it was.
 
+Floor stains (`tests/splat_bench.gd`, 13 Dec 2026, the software renderer llvmpipe under Xvfb on the shared 4-core
+machine, 1440 x 810): the field's real ground and shader, 20,000 monsters drawn in one zoom-8 screen, three modes
+taking turns (medians): `off` the ground reads no stain texture, `idle` it reads one holding 600 old deaths, `kills`
+100 monsters die every tick (2,000 a second) and each is stamped. The whole process's CPU a frame, three runs:
+
+| run | off | idle | kills |
+|---|---|---|---|
+| 1 | 395.6 ms | 418.8 ms, +5.9% | 417.8 ms, +5.6% |
+| 2 | 387.3 ms | 408.3 ms, +5.4% | 414.1 ms, +6.9% |
+| 3 (machine busy, load 7) | 382.3 ms | 410.8 ms, +7.5% | 412.5 ms, +7.9% |
+
+All 20,000 monsters are drawn in every mode. The cost is the ground shader's one more texture read a screen pixel
+(about 5 to 8% of a software-rendered frame, the same whether or not anything dies); stamping 2,000 deaths a second
+is within the noise of the runs (at these 7 frames a second a frame holds 250 deaths, four times the 256-stamp cap,
+so `dropped` counts most of them: at 60 frames a second none would be). No graphics card has measured it; there the
+read is one sample of a 16 MB texture a pixel. `tests/splat_bench.gd -- --check` proves the texture on the renderer
+it runs on (a stamp is kept, the next adds to it, a fade turn takes one step, a strip that comes into the square is
+wiped and nothing else is) and `realm/check_client.sh` runs it: `stains=ok` in its line.
+
 The ground (`field/field_ground.gd`, `field/ground.gdshader`): each field has two seamless 512 px tiles in
 `realm/client/ground/`, two texture px to a field px: `a` its common ground and `b` the ground that shows in
 patches (road: earth with pebbles, cobbles; wood: leaf litter, moss; marsh: mud with reeds, standing water; peaks:
@@ -205,6 +334,11 @@ Frames, software rendering on the 4-core build machine at a load of about 3.5 (o
 | 1,000 bots, 20,000 monsters, rally 0.3 | 8 | 5,300 | 102 / 145 | 8 |
 | the same | 16 | 8,500 | 104 / 145 | 8 |
 | 1,200 bots, 25,000 monsters, rally 0.5 (the `frames` job) | 16 | 13,500 | 132 / 150 | 9 |
+
+Zooms 6 and 8 (12 Dec 2026, the same software renderer, 1,000 bots, 20,000 monsters, rally 0.3, 5 s a zoom, other
+jobs running): zoom 4 2,624 monsters drawn, 132 ms mean, 427 ms of CPU a frame; zoom 6 4,003, 133 ms, 436 ms; zoom 8
+5,607, 133 ms, 455 ms (p99 150 ms at every zoom, zoom 2 included). Zoom 8 costs about 7% more CPU a frame than zoom 4
+here; no graphics card has measured it.
 
 Almost all of the frame is the software rasteriser filling figures (the script is under 1 ms); on a card the frame
 is the card's. Curtis's number comes from the Windows export and the stations' `frames` job.
@@ -232,7 +366,7 @@ is the card's. Curtis's number comes from the Windows export and the stations' `
 
 ## Open questions
 
-1. Wire: until W1's two-byte input lands, skill 2, the ultimate, interact (banking), potions and card picks are not
+1. Wire: until W1's two-byte input lands, skill 2, the ultimate, interact (banking) and potions are not
    sent. The HUD shows them and the keys are mapped.
 2. Tide and boss: the clock and the lit altars are placeholders (above).
 3. Events lost in a catch-up batch (above): if a stall must still show every kill, `LockstepClient::apply` would need

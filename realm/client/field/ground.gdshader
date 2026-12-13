@@ -22,6 +22,33 @@ uniform bool has_cells = false;
 uniform sampler2D cells : filter_linear, repeat_disable;
 uniform sampler2D cells2 : filter_linear, repeat_disable;
 const float FIELD_PX = 16384.0;
+// The stains the dead leave (field_splats.gd): one texture kept for the outing and never redrawn. Each channel is
+// how much of one stuff lies on a spot: r blood, g ichor, b ash. It wraps, and holds the square `splat_span` px wide
+// round `splat_centre`. A stain shows where the amount passes SPLAT_AT; its edge wanders with the ground's own grain
+// (it runs along the cracks first) and has a dark rim; it is wet and bright where deep, dried and dark where thin.
+uniform bool has_splats = false;
+uniform sampler2D splats : repeat_enable, filter_linear;
+uniform vec2 splat_centre = vec2(0.0);
+uniform float splat_span = 4096.0;
+const float SPLAT_AT = 0.10;
+const float SPLAT_EDGE = 0.025;
+const float SPLAT_RAGGED = 0.10;
+// Thin, a stain is the ground soaked (its own picture times the tint, plus a little colour so it reads on dark
+// earth); deep, a pool of the stuff's own colour that hides the ground.
+const vec3 BLOOD_TINT = vec3(0.86, 0.15, 0.13);
+const vec3 BLOOD_ADD = vec3(0.07, 0.0, 0.0);
+const vec3 BLOOD_POOL = vec3(0.30, 0.02, 0.03);
+const vec3 ICHOR_TINT = vec3(0.60, 0.70, 0.22);
+const vec3 ICHOR_ADD = vec3(0.02, 0.045, 0.0);
+const vec3 ICHOR_POOL = vec3(0.21, 0.27, 0.06);
+const vec3 ASH_TINT = vec3(0.50, 0.50, 0.53);
+const vec3 ASH_POOL = vec3(0.10, 0.10, 0.11);
+const vec3 ASH_FLECK = vec3(0.50, 0.49, 0.47);
+// A deep pool of blood or ichor is wet: a few pale glints on it, from the tile's own speckle.
+const float GLINT_AT = 0.86;
+// A pool's colour times this share at least (on the darkest floor), growing with the floor's own light.
+const float POOL_LIT_FLOOR = 0.42;
+const float POOL_LIT_GAIN = 2.6;
 // A wall's edge wanders this much (in the smoothed 0..1 value) with the fine patch map; its rim, its lit top lip.
 const float EDGE_NOISE = 0.32;
 const float LIP_PX = 6.0;
@@ -50,6 +77,41 @@ float rock_at(vec2 p) {
 	return smoothstep(0.46, 0.54, texture(cells, p / FIELD_PX).r + n);
 }
 
+// One stuff's stain over `c`: `amount` of it lies here and `rag` moves its edge. `soaked` is the thin stain, `pool`
+// the deep one.
+vec3 stain(vec3 c, float amount, float rag, vec3 soaked, vec3 pool) {
+	// No stuff, no edge: the wander is only as strong as what lies there, so one stuff never shows inside another's stain.
+	float e = amount + rag * min(amount * 12.0, 1.0);
+	float cover = smoothstep(SPLAT_AT, SPLAT_AT + SPLAT_EDGE, e);
+	float rim = cover * (1.0 - smoothstep(SPLAT_AT + SPLAT_EDGE, SPLAT_AT + SPLAT_EDGE * 3.5, e));
+	float deep = smoothstep(0.24, 0.66, e);
+	vec3 col = mix(soaked, pool, deep * 0.8) * (1.0 - 0.3 * rim);
+	return mix(c, col, cover * 0.92);
+}
+
+// The ground `c` with the stains lying on it. `grain` is the tile's light and dark here (0 its mean).
+vec3 stained(vec3 c, float grain) {
+	// On the ground art's own pixel grid (two texels a field px), so a stain's edge is stepped like the tile's.
+	vec2 at = (floor(world * 2.0) + 0.5) / 2.0;
+	vec2 d = abs(at - splat_centre) / splat_span;
+	vec3 s = texture(splats, at / splat_span).rgb * (1.0 - smoothstep(0.45, 0.49, max(d.x, d.y)));
+	if (max(s.r, max(s.g, s.b)) < 0.012) {
+		return c;
+	}
+	// The edge wanders: two sizes of the soft map, and the tile's grain (a stain runs along the dark cracks first).
+	float n = texture(patch, at / 43.0 + vec2(0.19, 0.83)).r + texture(patch, at.yx / 9.0 + vec2(0.61, 0.27)).r * 0.6 - 0.8;
+	float rag = (n * 1.3 - grain * 1.8) * SPLAT_RAGGED;
+	// Ash lies under everything: soot, with pale flecks from the tile's own speckle.
+	float fleck = step(0.80, texture(tile_a, at / 7.0 + vec2(0.4, 0.1)).g + n * 0.25);
+	c = stain(c, s.b, rag, c * ASH_TINT, mix(ASH_POOL, ASH_FLECK, fleck * 0.7));
+	float glint = step(GLINT_AT, texture(tile_b, at / 5.0 + vec2(0.13, 0.57)).r + n * 0.2);
+	// A pool takes the light of the floor it lies on: on black rock it is dark too, never a bright patch.
+	float lit = clamp(dot(c, vec3(0.3, 0.5, 0.2)) * POOL_LIT_GAIN + POOL_LIT_FLOOR, POOL_LIT_FLOOR, 1.1);
+	c = stain(c, s.r, rag, c * BLOOD_TINT + BLOOD_ADD * lit, (BLOOD_POOL + vec3(0.30, 0.10, 0.10) * glint) * lit);
+	c = stain(c, s.g, rag, c * ICHOR_TINT + ICHOR_ADD * lit, (ICHOR_POOL + vec3(0.16, 0.20, 0.08) * glint) * lit);
+	return c;
+}
+
 void vertex() {
 	world = VERTEX;
 }
@@ -66,6 +128,10 @@ void fragment() {
 	vec3 c = mix(a, b, t) * (1.0 - RIM_DARK * rim);
 	float shade = texture(blotch, world / BLOTCH_PX + vec2(0.31, 0.17)).r;
 	c *= mix(0.78, 1.12, shade);
+	float grain = dot(a, vec3(1.0 / 3.0)) - dot(mean_a, vec3(1.0 / 3.0));
+	if (has_splats && !has_cells) {
+		c = stained(c, grain);
+	}
 	if (has_cells) {
 		vec2 cuv = world / FIELD_PX;
 		vec4 k = texture(cells, cuv);
@@ -75,6 +141,10 @@ void fragment() {
 		c = mix(c, b * 1.08, road * 0.55);
 		float mire = smoothstep(0.4, 0.6, k.b + n);
 		c = mix(c, c * vec3(0.55, 0.68, 0.45), mire * 0.75);
+		// The stains lie on the road and the mire, under the dark's shade, the water and the rock.
+		if (has_splats) {
+			c = stained(c, grain);
+		}
 		c *= 1.0 - 0.38 * smoothstep(0.25, 0.75, k2.g);
 		float water = smoothstep(0.46, 0.54, k.g + n);
 		float ripple = texture(patch, world / 211.0 + vec2(TIME * 0.01, 0.0)).r;
