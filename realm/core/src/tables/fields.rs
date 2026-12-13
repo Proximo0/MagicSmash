@@ -149,6 +149,9 @@ pub const MONSTER_BLOCK: u8 = WALL | QUIET;
 pub const QUIET_GATE_R: i32 = 10;
 pub const QUIET_MID_R: i32 = 8;
 pub const QUIET_WARD_R: i32 = 4;
+/// The neutral ring round every quiet zone, in cells past its radius: no hero strikes and no HEALTH REGEN (her own 1%
+/// a second, gear and skills) within it or inside the zone, so the zone's edge cannot be worked from safety.
+pub const NEUTRAL_RING: i32 = 3;
 /// Open ground cleared round a quiet zone beyond its radius (cells), so monsters can walk round it.
 pub const QUIET_RING: i32 = 6;
 /// Intermissions: 3 to 5 a field, from this far from the heart (px) to that far, spread evenly in depth.

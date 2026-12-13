@@ -407,6 +407,9 @@ Every field has QUIET zones, placed by its map generator from the seed (so every
 Each zone is cleared of walls 6 cells beyond its edge, so monsters walk round it. Inside a zone nothing is born, no
 monster walks in (its edge is a wall to monsters and to the flow field; a hero inside is not chased), no monster
 strikes a hero inside it (contact, bolts, lobbed and bursting circles), and a monster found inside walks out.
+The NEUTRAL RING is the zone and 3 cells past its edge (`NEUTRAL_RING`, `Terrain::neutral`): a hero there strikes
+nothing (weapon and skills) and regains no health of her own (the 1% a second every hero has, HEALTH REGEN from gear
+and gems), so the zone's edge cannot be worked from safety. Shrines, potions and SECOND WIND still heal there.
 The entrance and each intermission have a SHRINE at their centre. A hero up who comes within 28 px of one is
 BLESSED (`touch_shrines` in the core's `quiet.rs`, event SHRINE): her health is made whole and for two minutes she
 deals 10% more damage, takes 10% less and earns 10% more class XP (the effect SHRINE'S BLESSING; it does not stack

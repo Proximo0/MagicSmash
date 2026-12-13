@@ -84,6 +84,14 @@ impl Terrain {
     pub fn quiet(&self, x: i32, y: i32) -> bool {
         self.at(x, y) & QUIET != 0
     }
+    /// Inside a quiet zone or its neutral ring (`NEUTRAL_RING` cells past its edge): a hero strikes nothing there and
+    /// her HEALTH REGEN stops.
+    pub fn neutral(&self, x: i32, y: i32) -> bool {
+        self.quiet.iter().any(|z| {
+            let r = ((z.r + NEUTRAL_RING) << CELL_SHIFT) as i64;
+            crate::util::d2(x, y, z.x, z.y) <= r * r
+        })
+    }
     /// The quiet zone a point is in (the nearest centre when zones touch).
     pub fn zone_at(&self, x: i32, y: i32) -> Option<&QuietZone> {
         if !self.quiet(x, y) {

@@ -60,8 +60,8 @@ impl Field {
                 continue;
             }
             let id = i as u16;
-            // HEALTH REGEN.
-            if m.regen_tenths > 0 && h.health < h.max_health {
+            // HEALTH REGEN: every hero's own and her gear's, but not in a quiet zone or its neutral ring.
+            if m.regen_tenths > 0 && h.health < h.max_health && !self.terrain.neutral(h.x, h.y) {
                 h.regen += h.max_health * m.regen_tenths;
                 let add = h.regen / REGEN_DEN;
                 h.regen %= REGEN_DEN;
