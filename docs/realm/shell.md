@@ -101,7 +101,8 @@ untouched (`Main` decides).
   and says where (the field shows the file's name only); F11 toggles fullscreen and saves it.
 - **Credits and licences** (`CreditsPanel`, the title's bottom-right button): who made the game, Godot's licence and
   its third-party parts read from the running engine (`Engine.get_license_text`, `get_copyright_info`,
-  `get_license_info`), the Rust crates in the native module (`RUST_PARTS`; update it when `realm/godot`'s
+  `get_license_info`), the two sample libraries the music is played from (`MUSIC_PARTS`; every track's sources are
+  in `audio/music/LICENCES.md`), the Rust crates in the native module (`RUST_PARTS`; update it when `realm/godot`'s
   dependencies change: `cargo tree -e normal`), and each font's licence file from `ui/fonts/*.txt` in full.
 
 ## The stations (what each calls)

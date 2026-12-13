@@ -19,6 +19,9 @@ Code in `realm/`: Rust core, server, gateway, store, ops, loot, loadtest; Godot 
 - Deterministic sim: seeded RNG, no wall clock in core logic; Linux and Windows must hash the same.
 - Wire tags: each system owns a range in `realm/gateway/src/proto/ranges.rs`; never reuse a number.
 - Art models must be commercial-OK and listed in the art runner's `licences.json`.
+- Music: ten pieces written for the game and played from CC0 instrument recordings (`realm/client/audio/music/src/README.md`);
+  every source and licence is listed in `realm/client/audio/music/LICENCES.md`. A new sound source needs its licence
+  checked first (commercial use) and a row there, and a credit line in `ui/credits_panel.gd` if the licence asks for one.
 - No secrets in git (ignored `config/*credentials*`). Never commit `target/` or `.import` churn.
 - Repro first (test, sim, bot or replay); fix the traced mechanism. Done = checks green.
 - Agent types: `worker` (a change), `scout` (a question), never `general-purpose`.
