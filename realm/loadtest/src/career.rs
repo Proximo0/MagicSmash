@@ -660,12 +660,14 @@ pub fn run(inst: &Instance, sheets: &[(Sheet, u64, u32)], ticks: u32) -> Vec<Pla
                         out[s].downs += 1;
                     }
                 }
-                Event::Fallen { hero, coin: lost } => {
+                // Rules 7: all she carried is at her gravestone. A career never walks back for it, so the haul's
+                // coin and items and the class XP she had not banked are lost to her.
+                Event::Fallen { hero, coin: lost, xp } => {
                     if let Some(s) = slot_of(hero) {
                         out[s].falls += 1;
                         out[s].fall_coin += lost as u64;
-                        let mut rr = Rng::new(mix(inst.seed, tick as u64 * 64 + s as u64));
-                        out[s].haul.fall(&mut rr);
+                        out[s].xp = out[s].xp.saturating_sub(xp as u64);
+                        out[s].haul.fall();
                     }
                 }
                 Event::Potion { hero, slot, .. } => {

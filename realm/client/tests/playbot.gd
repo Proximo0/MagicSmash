@@ -1195,7 +1195,8 @@ class Brain extends RefCounted:
 				mode = "hunt"
 				bank_at = t + 20.0
 
-	## Esc opens the field menu; up (it wraps to FLEE) and Enter leave, half the haul lost.
+	## Esc opens the field menu; up (it wraps to FLEE) and Enter twice leave (FLEE asks twice): she dies where she
+	## stands and all she carries stays at her gravestone (rules 7).
 	func _escape(t: float) -> void:
 		bot._steer(0, 0)
 		if hold_t < 0.0 or t - hold_t > 1.2:
@@ -1208,6 +1209,7 @@ class Brain extends RefCounted:
 			tapping = true
 			await bot._tap(KEY_ESCAPE)
 			await bot._tap(KEY_UP)
+			await bot._tap(KEY_ENTER)
 			await bot._tap(KEY_ENTER)
 			tapping = false
 

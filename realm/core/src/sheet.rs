@@ -24,7 +24,8 @@ pub struct Sheet {
     /// Three slots: (potion id or `P_NONE`, charges).
     pub belt: [(u8, u8); BELT],
     pub look: u32,
-    /// The saved hero's class XP in all when she entered (the HUD's class XP bar; the field never changes it).
+    /// The saved hero's class XP in all: what she entered with and what she has banked since (the HUD's class XP
+    /// bar; nothing else in the field reads it).
     pub class_xp: u64,
     /// Which skill she picked for each slot (`PICK_ALT1`, `PICK_ALT2`: the class row's `alt1`, `alt2`).
     pub picks: u8,
@@ -183,6 +184,10 @@ pub struct Outing {
     pub boss_contrib: u32,
     /// Shrines touched this outing (rules 6, quiet zones), one bit each: each gives its draw once.
     pub shrines: u8,
+    /// The class XP she carries and has not banked (rules 7).
+    pub xp: u32,
+    /// Her gravestone, if one stands (rules 7): in this field or another, with the time it has left.
+    pub grave: crate::grave::Grave,
 }
 
 impl Outing {
@@ -205,6 +210,8 @@ impl Outing {
             tide_contrib: 0,
             boss_contrib: 0,
             shrines: 0,
+            xp: 0,
+            grave: crate::grave::Grave::default(),
         }
     }
 }

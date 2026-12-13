@@ -2,9 +2,11 @@ class_name FieldMenu
 extends Control
 ## The field's own menu, opened with Esc, drawn over the 480 x 270 canvas. The field does not wait: the menu only
 ## stops her own keys from moving her. Rows: RESUME, the four sound bars (left and right change them by a tenth,
-## saved when the menu shuts), and FLEE (leave now: half the haul is lost, the gate keeps it all). Up and down or a
-## mouse pointer choose a row; Enter, Space or a click acts. The bars are the settings screen's own
-## (`ShellSettings.LEVELS`).
+## saved when the menu shuts), and FLEE (rules 7: leave now and she dies where she stands; all she carries stays at
+## her gravestone there, as at a fall. The gate and a waystone keep it all). FLEE asks twice: the first Enter or
+## click arms it and says what it costs, the second leaves; choosing another row or shutting the menu disarms it.
+## Up and down or a mouse pointer choose a row; Enter, Space or a click acts. The bars are the settings screen's
+## own (`ShellSettings.LEVELS`).
 
 enum { NONE, RESUME, FLEE }
 const W: float = 480.0
@@ -13,6 +15,9 @@ const BOX_W: float = 236.0
 const ROW_H: float = 16.0
 const TOP: float = 34.0
 const BAR_W: float = 60.0
+## What a row's words and the line under the rows may take of the box (canvas px).
+const ROW_TEXT_W: float = BOX_W - 34.0
+const FOOT_W: float = BOX_W - 12.0
 const STEP: float = 0.1
 const FILL: Color = Color(0.05, 0.03, 0.07, 0.94)
 const EDGE: Color = Color(0.72, 0.58, 0.34)
@@ -24,6 +29,11 @@ const BLOOD: Color = Color(0.9, 0.35, 0.3)
 
 var open: bool = false
 var row: int = 0
+## Gravestones are raised where she is (a field; `RealmLink.world().graves_here`). In a vault or the duel yard there
+## are none: fleeing loses what the run brought and her bag is not touched.
+var stones: bool = true
+## FLEE was chosen once: the next Enter or click on it leaves.
+var armed: bool = false
 ## Where each row was drawn (canvas px), for the mouse.
 var rects: Array[Rect2] = []
 var _changed: bool = false
@@ -54,10 +64,23 @@ func set_open(v: bool) -> void:
 		_changed = false
 	open = v
 	visible = v
+	armed = false
 	if v:
 		row = 0
 		Sfx.play("ui_open")
 	queue_redraw()
+
+
+## What FLEE costs, for its row and the line under the rows (each within `ROW_TEXT_W` and `FOOT_W`).
+func flee_words() -> PackedStringArray:
+	if stones:
+		return PackedStringArray(["FLEE: DIE HERE, DROP ALL", "YOUR GRAVE KEEPS IT 15 MINUTES"])
+	return PackedStringArray(["FLEE: LOSE THIS RUN'S HAUL", "NOTHING IS BANKED WHEN YOU FLEE"])
+
+
+## The width of `s` in the menu's text face (canvas px).
+static func text_width(s: String) -> float:
+	return UiKit.face("jersey10").get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, UiKit.crisp("jersey10")).x
 
 
 ## A key while open: what the field must do (NONE, RESUME, FLEE). Every key is the menu's while it is open.
@@ -66,9 +89,11 @@ func key(code: int) -> int:
 	match code:
 		KEY_UP, KEY_W:
 			row = posmod(row - 1, ids.size())
+			armed = false
 			Sfx.play("ui_click")
 		KEY_DOWN, KEY_S:
 			row = posmod(row + 1, ids.size())
+			armed = false
 			Sfx.play("ui_click")
 		KEY_LEFT, KEY_A:
 			_nudge(ids[row], -1)
@@ -86,6 +111,8 @@ func click(p: Vector2) -> int:
 	for i in rects.size():
 		if rects[i].has_point(p):
 			row = i
+			if ids[i] != "flee":
+				armed = false
 			if ids[i] == "resume" or ids[i] == "flee":
 				return _act(ids[i])
 			_nudge(ids[i], -1 if p.x < rects[i].get_center().x else 1)
@@ -97,6 +124,7 @@ func hover(p: Vector2) -> void:
 	for i in rects.size():
 		if rects[i].has_point(p) and row != i:
 			row = i
+			armed = false
 			queue_redraw()
 
 
@@ -106,6 +134,11 @@ func _act(id: String) -> int:
 			set_open(false)
 			return RESUME
 		"flee":
+			if not armed:
+				armed = true
+				Sfx.play("ui_click")
+				queue_redraw()
+				return NONE
 			set_open(false)
 			return FLEE
 	return NONE
@@ -147,7 +180,7 @@ func _draw() -> void:
 			"resume":
 				_txt(Vector2(x, y), "RESUME", GOLD if on else TEXT)
 			"flee":
-				_txt(Vector2(x, y), "FLEE: LOSE HALF THE HAUL", BLOOD if on else Color(BLOOD, 0.75))
+				_txt(Vector2(x, y), "PRESS AGAIN TO FLEE" if armed else flee_words()[0], BLOOD if on else Color(BLOOD, 0.75))
 			_:
 				_txt(Vector2(x, y), _level_name(id), GOLD if on else TEXT)
 				var v: float = ShellSettings.level(id)
@@ -156,7 +189,11 @@ func _draw() -> void:
 				draw_rect(Rect2(bar.position, Vector2(roundf(BAR_W * v), bar.size.y)), GOLD if on else Color(GOLD, 0.6))
 				draw_rect(bar, Color(EDGE, 0.6), false, 1.0)
 				_txt(Vector2(bar.end.x + 5.0, y), "%d%%" % roundi(v * 100.0), TEXT if on else DIM)
-	_ctxt(W / 2.0, box.end.y - 15.0, "ESC RESUMES   ARROWS CHOOSE", DIM)
+	# Under the rows: the keys, or what FLEE costs while it is the chosen row.
+	if ids[row] == "flee":
+		_ctxt(W / 2.0, box.end.y - 15.0, flee_words()[1], BLOOD)
+	else:
+		_ctxt(W / 2.0, box.end.y - 15.0, "ESC RESUMES   ARROWS CHOOSE", DIM)
 
 
 static func _level_name(id: String) -> String:

@@ -660,7 +660,8 @@ func _run() -> void:
 	if not _field_alive(client, "while idling 20 frames"):
 		return
 	await _shot("21_field")
-	# Esc opens the field's own menu and never leaves by itself (25 Nov, the playbot: one Esc lost half the haul).
+	# Esc opens the field's own menu and never leaves by itself (25 Nov, the playbot: one Esc lost half the haul; since
+	# 12 Dec fleeing is a death, and FLEE asks twice).
 	var menu: FieldMenu = client._menu
 	_tap_key(KEY_ESCAPE)
 	await _frames(3)
@@ -691,10 +692,65 @@ func _run() -> void:
 	_check(_shell.layer.visible and _shell.hero_id() != 0, "the shell is back")
 	await _press("close")
 	await _frames(2)
+	if not await _flee():
+		_finish()
+		return
 	await _press("leave")
 	_check(await _until(func() -> bool: return _shell.base_name == "hero_list"), "she can go back to the hero list")
 	_finish()
 
+
+
+## A second outing that ends with FLEE (rules 7): the menu asks twice, she dies where she stands, and the town
+## says where her gravestone stands and how long she has. False when the outing ended by itself.
+func _flee() -> bool:
+	# A stone from a fall on the first outing (rare: she only walks to the gate) would be joined on its own clock.
+	var stood: bool = _shell.grave_secs() > 0
+	# The town's screen is built anew each time she comes back from a field: the one from before is freed.
+	var town: TownScreen = _shell.base as TownScreen
+	_check(town != null, "she stands in the town before the second outing")
+	if town == null:
+		return false
+	await town.open_station("gate")
+	await _frames(3)
+	await _press("field:0")
+	_check(await _until(func() -> bool: return _shell.in_field and _shell.field_client != null), "a second ticket hands her to the field")
+	var client: Node = _shell.field_client
+	var joined: bool = await _until(func() -> bool: return not is_instance_valid(client) or int(client.link.counters().get("ticks_applied", 0)) > 40, 20.0)
+	_check(joined and is_instance_valid(client), "she is in the field again")
+	if not _field_alive(client, "before fleeing"):
+		return false
+	var menu: FieldMenu = client._menu
+	_tap_key(KEY_ESCAPE)
+	await _frames(3)
+	_tap_key(KEY_UP)
+	await _frames(2)
+	_check(menu.open and FieldMenu.rows()[menu.row] == "flee" and menu.stones, "FLEE is the menu's last row, and a field raises gravestones")
+	await _shot("21c_field_menu_flee")
+	_tap_key(KEY_ENTER)
+	await _frames(3)
+	_check(menu.open and menu.armed and _shell.in_field, "the first Enter on FLEE asks again and does not leave")
+	_tap_key(KEY_ENTER)
+	_check(await _until(func() -> bool: return not _shell.in_field, 60.0), "the second Enter flees")
+	_check(int(_shell.last_outing.get("left", 9)) == 2 and int(_shell.last_outing.get("coin", -1)) == 0, "she fled and banked nothing: %s" % str(_shell.last_outing))
+	_check(await _until(func() -> bool: return _shell.base_name == "town" and _shell.panel_of("OutingPanel") != null, 15.0), "she is back in town with her outing shown")
+	_check(await _until(func() -> bool: return _shell.grave_secs() > 0, 10.0), "the town knows her gravestone stands")
+	var lines: PackedStringArray = _shell.grave_lines()
+	_check(lines.size() == 3 and lines[0] == "YOUR GRAVESTONE STANDS IN %s" % GameNames.FIELDS[0] and (stood or _shell.grave_secs() > 14 * 60), "it stands in the field she fled, for fifteen minutes: %s" % str(lines))
+	await _frames(3)
+	await _shot("22b_fled_back_in_town")
+	await _press("close")
+	await _frames(2)
+	town = _shell.base as TownScreen
+	_check(town != null, "she stands in the town after fleeing")
+	if town == null:
+		return false
+	await town.open_station("gate")
+	await _frames(3)
+	await _shot("22c_gates_gravestone")
+	await _press("close")
+	await _frames(2)
+	return true
 
 
 # ---- the bank's tabs, the market, the post, the trade table and the world board (screens built from Controls)

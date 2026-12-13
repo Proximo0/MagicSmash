@@ -5,15 +5,16 @@
 //! - the crowd test's server (`realm-server`): no tickets, bots, a HELLO's class and race make a bench hero;
 //! - a field behind a gateway (`realm-gateway`): `require_tickets`. The gateway sends `HostCmd::Admit` with a
 //!   hero's sheet and outing and a ticket; the client's HELLO carries the ticket; the host joins her. What she
-//!   does leaves as `HostMsg::Flush`: banked coin, class XP, potions drunk and a waystone claimed, as it
-//!   happens (every BANK, every potion, every `XP_FLUSH_TICKS` for XP) and once more, final, when she leaves
-//!   by the gate or a waystone, or disconnects, is kicked or the host stops. The gateway applies each flush to
-//!   the store. A final flush names why she left (`Leave`).
+//!   does leaves as `HostMsg::Flush`: banked coin and class XP, potions drunk, a waystone claimed, a fall and
+//!   what became of her gravestone, as it happens (every BANK, every potion, every fall) and once more, final,
+//!   when she leaves by the gate or a waystone, or disconnects, is kicked or the host stops. The gateway applies
+//!   each flush to the store. A final flush names why she left (`Leave`).
 //!
-//! What a hero who disconnects keeps: her haul's coin is not banked, so she loses half of it as if she had
-//! fallen (`coin / 2`, the core's fall rule) and the rest is banked. The gate, a waystone, a kick and a stop
-//! bank all of it. Rolls of items and a fall's loss of half the haul's items are the loot job's: it adds them
-//! to the flush on the gateway's side.
+//! What a hero who disconnects (or flees: the same thing) keeps: nothing she carries. She dies where she stands
+//! (rules 7): the haul's coin, the class XP she had not banked and, on the gateway's side, her haul's items and
+//! her whole bag are left at her gravestone there (`Hero::fled`, `GraveNews::mark`). A vault and the duel yard
+//! have no stones: there the run's haul and XP are gone and her bag is not touched. The gate, a waystone, a kick
+//! and a stop bank everything.
 
 use crate::driver::{Act, Drive, Driver};
 use crate::lockstep::{state_parts, InputQueue, Resend};
@@ -39,8 +40,6 @@ pub const STATE_PARTS_PER_TICK: usize = 48;
 pub const TIMEOUT: Duration = Duration::from_secs(5);
 /// A ticket nobody used is dropped after this long.
 pub const TICKET_TTL: Duration = Duration::from_secs(30);
-/// A hero's class XP goes to the store at least this often while she earns it (10 s).
-pub const XP_FLUSH_TICKS: u32 = 200;
 /// How far in from the gate a hero with no waystone appears (px).
 pub const GATE_ENTRY_PX: i32 = 120;
 /// Scatter of a hero's entry point, each way (px).
@@ -173,20 +172,23 @@ pub struct Flush {
     pub ticket: u64,
     /// 1, 2, 3 ... per hero and ticket: with the ticket it names this flush, so applying it twice is harmless.
     pub seq: u32,
-    /// Coin banked (BANK events; for a disconnect the half of the haul she keeps).
+    /// Coin banked (BANK events, and all of the haul of a hero the server sends home).
     pub coin: u64,
-    /// Coin the haul lost (FALLEN, and half of a disconnected hero's haul): information, never applied.
+    /// Coin the haul lost to her gravestone or to the hero who downed her (FALLEN, and all of it when she
+    /// disconnects): information, never applied.
     pub lost_coin: u64,
-    /// Class XP earned.
+    /// Class XP made hers for good: banked at a waystone or the gate, or carried when the server sent her home.
     pub xp: u64,
     /// Potions drunk, by potion id (the core's `P_*`); a PHOENIX ASH that raised her counts.
     pub potions: [u32; 6],
     /// A waystone she claimed this flush (0..6).
     pub waystone: Option<u8>,
+    /// Falls in this flush (a hero who disconnects in a field counts one: she died where she stood). Each takes
+    /// her whole haul and, when `grave.mark` says where, her bag: to her gravestone, or the haul to the hero who
+    /// downed her (`plunders`).
     pub fell: u32,
     /// The haul she carries is safe with this flush: a BANK happened, or she left by the gate, a waystone, a kick
-    /// or a stop. A flush without it (XP, a potion) leaves the haul where it is; a disconnect banks it after the
-    /// loss of half (`left` is `Disconnect`).
+    /// or a stop. A flush without it (a potion, a fall) leaves the haul where it is; a disconnect leaves none.
     pub banked: bool,
     /// None: she is still in the field.
     pub left: Option<Leave>,
@@ -200,6 +202,21 @@ pub struct Flush {
     /// first banked. Not part of `coin`: the gateway banks it as the victim's coin moved to her, so the victim's
     /// trace and clawback reach it.
     pub plunder_coin: Vec<(u64, u64)>,
+    /// Rules 7: what became of her gravestone in this flush.
+    pub grave: GraveNews,
+}
+
+/// What a flush says of a hero's gravestone (rules 7). The gateway applies it in this order: `lost`, then the
+/// flush's falls with `mark`, then `taken` (the field never sends a fall and a take of one tick).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct GraveNews {
+    /// Its time ran out: what it held is gone.
+    pub lost: bool,
+    /// She took it back: what it held is hers again (the coin and the XP in her haul, the rest in her bag).
+    pub taken: bool,
+    /// She fell (or fled) in this flush: the stone as it stands now, with all the field holds in it and the ticks
+    /// it has left. None for a flee from a vault or the yard, which have no stones.
+    pub mark: Option<realm_core::Grave>,
 }
 
 /// One plundered fall: the hero who downed her (his gateway number and ticket, he was in the field) and the coin the
@@ -490,7 +507,7 @@ struct Tally {
     hero: u64,
     ticket: u64,
     seq: u32,
-    /// The potion id in each belt slot when she entered.
+    /// The potion id in each belt slot (as she entered, and again when she takes her gravestone back).
     belt_ids: [u8; 3],
     xp: u64,
     coin: u64,
@@ -509,6 +526,7 @@ struct Tally {
     marked: bool,
     struck: u32,
     mark_dirty: bool,
+    grave: GraveNews,
 }
 
 impl Tally {
@@ -542,6 +560,7 @@ impl Tally {
             mark: (self.mark_dirty || left.is_some()).then(|| (self.marked, if self.struck == realm_core::tables::NEVER { self.struck } else { tick.saturating_sub(self.struck) })),
             plunders: std::mem::take(&mut self.plunders),
             plunder_coin,
+            grave: std::mem::take(&mut self.grave),
         };
         self.mark_dirty = false;
         self.banked = false;
@@ -943,7 +962,7 @@ fn run(opts: HostOpts, sock: UdpSocket, cmds: Receiver<HostCmd>, msgs: Option<Se
             if let Some((hero, ticket)) = j.who {
                 let belt_ids = sim.field.players().get(id as usize).map_or([realm_core::tables::P_NONE; 3], |h| h.belt.map(|b| b.0));
                 let (marked, struck) = sim.field.players().get(id as usize).map_or((false, realm_core::tables::NEVER), |h| (h.marked, h.last_struck));
-                tallies.insert(id, Tally { hero, ticket, seq: j.seq, belt_ids, xp: 0, coin: 0, potions: [0; 6], waystone: None, fell: 0, lost: 0, plunders: Vec::new(), debts: VecDeque::new(), banked: false, urgent: false, gate: false, last_flush: tick, marked, struck, mark_dirty: false });
+                tallies.insert(id, Tally { hero, ticket, seq: j.seq, belt_ids, xp: 0, coin: 0, potions: [0; 6], waystone: None, fell: 0, lost: 0, plunders: Vec::new(), debts: VecDeque::new(), banked: false, urgent: false, gate: false, last_flush: tick, marked, struck, mark_dirty: false, grave: GraveNews::default() });
                 if let Some(d) = &j.drive {
                     drivers.insert(id, Driver::new(id, d, tick, vault_row.is_some()));
                 }
@@ -999,7 +1018,7 @@ fn run(opts: HostOpts, sock: UdpSocket, cmds: Receiver<HostCmd>, msgs: Option<Se
             *status.counts.lock().unwrap() = counts.clone();
         }
         for t in tallies.values_mut() {
-            if t.urgent || (t.xp > 0 && tick.saturating_sub(t.last_flush) >= XP_FLUSH_TICKS) {
+            if t.urgent {
                 finals.push(t.take(tick, None));
             }
         }
@@ -1203,18 +1222,27 @@ fn tally_realm(field: &Field, tallies: &HashMap<u16, Tally>, counts: &mut HostCo
     out
 }
 
-/// The flush of a hero who is leaving by someone's choice: the haul's coin is read from the field (she is
+/// The flush of a hero who is leaving by someone's choice: what she carries is read from the field (she is
 /// still in her slot; the leave is applied at the start of the next tick).
 fn final_flush(t: &mut Tally, field: &Field, id: u16, tick: u32, why: Leave) -> Flush {
-    let haul = field.outing(id).map_or(0, |o| o.coin as u64);
-    match why {
-        // Pulled the plug: the haul is not banked, she loses half of it as a fall would.
-        Leave::Disconnect => {
-            let lost = haul / 2;
-            t.coin += haul - lost;
-            t.lost += lost;
+    if let Some(h) = field.players().get(id as usize).filter(|h| h.present) {
+        match why {
+            // She fled or pulled the plug (rules 7): she dies where she stands. In a field all she carries is left at
+            // her gravestone there; a vault and the yard have no stones, so that run's haul and XP are gone.
+            Leave::Disconnect => {
+                let (grave, coin, _) = h.fled(field.field_id());
+                t.lost += coin as u64;
+                if field.graves_here() {
+                    t.fell += 1;
+                    t.grave.mark = Some(grave);
+                }
+            }
+            // The server sent her home: all she carries is banked.
+            _ => {
+                t.coin += h.coin as u64;
+                t.xp += h.class_xp as u64;
+            }
         }
-        _ => t.coin += haul,
     }
     t.take(tick, Some(why))
 }
@@ -1243,11 +1271,6 @@ fn collect(field: &Field, tallies: &mut HashMap<u16, Tally>, clients: &mut HashM
     let tick = field.tick();
     for e in field.events() {
         match *e {
-            Event::Xp { hero, amount } => {
-                if let Some(t) = tallies.get_mut(&hero) {
-                    t.xp += amount as u64;
-                }
-            }
             Event::Potion { hero, slot, .. } => {
                 if let Some(t) = tallies.get_mut(&hero) {
                     if let Some(&p) = t.belt_ids.get(slot as usize) {
@@ -1271,10 +1294,26 @@ fn collect(field: &Field, tallies: &mut HashMap<u16, Tally>, clients: &mut HashM
                     t.mark_dirty = true;
                 }
             }
-            Event::Fallen { hero, coin } => {
+            // Rules 7: all she carried is at her gravestone now (the gateway moves her bag there too).
+            Event::Fallen { hero, coin, .. } => {
                 if let Some(t) = tallies.get_mut(&hero) {
                     t.fell += 1;
                     t.lost += coin as u64;
+                    t.grave.mark = field.players().get(hero as usize).map(|h| h.grave).filter(|g| g.stands());
+                    t.urgent = true;
+                }
+            }
+            Event::Grave { hero, state, .. } => {
+                if let Some(t) = tallies.get_mut(&hero) {
+                    if state == realm_core::tables::GRAVE_TAKEN {
+                        t.grave.taken = true;
+                        // Her belt is filled again: a slot that was empty may hold another potion now.
+                        if let Some(h) = field.players().get(hero as usize).filter(|h| h.present) {
+                            t.belt_ids = h.belt.map(|b| b.0);
+                        }
+                    } else {
+                        t.grave.lost = true;
+                    }
                     t.urgent = true;
                 }
             }
@@ -1297,9 +1336,10 @@ fn collect(field: &Field, tallies: &mut HashMap<u16, Tally>, clients: &mut HashM
                     }
                 }
             }
-            Event::Bank { hero, coin, waystone } => {
+            Event::Bank { hero, coin, xp, waystone } => {
                 if let Some(t) = tallies.get_mut(&hero) {
                     t.coin += coin as u64;
+                    t.xp += xp as u64;
                     t.banked = true;
                     if waystone == NO_WAYSTONE {
                         t.gate = true;
@@ -1484,7 +1524,7 @@ mod tests {
         let (hx, hy) = f.terrain().heart;
         let id = f.join(&Sheet::bench(0, 0, 1), &Outing::new(), hx, hy);
         let mut tallies = HashMap::new();
-        tallies.insert(id, Tally { hero: 70, ticket: 700, seq: 0, belt_ids: [0; 3], xp: 0, coin: 0, potions: [0; 6], waystone: None, fell: 0, lost: 0, plunders: Vec::new(), debts: VecDeque::new(), banked: false, urgent: false, gate: false, last_flush: 0, marked: false, struck: realm_core::tables::NEVER, mark_dirty: false });
+        tallies.insert(id, Tally { hero: 70, ticket: 700, seq: 0, belt_ids: [0; 3], xp: 0, coin: 0, potions: [0; 6], waystone: None, fell: 0, lost: 0, plunders: Vec::new(), debts: VecDeque::new(), banked: false, urgent: false, gate: false, last_flush: 0, marked: false, struck: realm_core::tables::NEVER, mark_dirty: false, grave: GraveNews::default() });
         let mut counts = HostCounts::default();
         let mut got = Vec::new();
         for _ in 0..20_000 {
@@ -1536,7 +1576,7 @@ mod tests {
         let b = f.join(&sheet, &marked, x + 20 * SUB, y);
         f.hero_mut(b).coin = 500;
         f.hero_mut(b).health = 1;
-        let tally = |hero: u64, ticket: u64| Tally { hero, ticket, seq: 0, belt_ids: [0; 3], xp: 0, coin: 0, potions: [0; 6], waystone: None, fell: 0, lost: 0, plunders: Vec::new(), debts: VecDeque::new(), banked: false, urgent: false, gate: false, last_flush: 0, marked: true, struck: realm_core::tables::NEVER, mark_dirty: false };
+        let tally = |hero: u64, ticket: u64| Tally { hero, ticket, seq: 0, belt_ids: [0; 3], xp: 0, coin: 0, potions: [0; 6], waystone: None, fell: 0, lost: 0, plunders: Vec::new(), debts: VecDeque::new(), banked: false, urgent: false, gate: false, last_flush: 0, marked: true, struck: realm_core::tables::NEVER, mark_dirty: false, grave: GraveNews::default() };
         let mut tallies = HashMap::new();
         tallies.insert(a, tally(10, 100));
         tallies.insert(b, tally(20, 200));
@@ -1564,18 +1604,130 @@ mod tests {
         }
         let fl = tallies.get_mut(&b).unwrap().take(f.tick(), None);
         assert_eq!(fl.fell, 1);
-        assert_eq!(fl.plunders, vec![Plundered { fall: 0, by_hero: 10, by_ticket: 100, coin: 250 }]);
+        assert_eq!(fl.plunders, vec![Plundered { fall: 0, by_hero: 10, by_ticket: 100, coin: 500 }]);
+        // Rules 7: the flush says where her stone stands; the coin he took is not in it.
+        let g = fl.grave.mark.expect("her stone");
+        assert_eq!(((g.x, g.y), g.coin, g.left), ((bx, by), 0, realm_core::tables::GRAVE_TICKS));
         let again = tallies.get_mut(&b).unwrap().take(f.tick(), None);
-        assert!(again.plunders.is_empty(), "sent once");
-        // The coin is in his haul; when he banks, the first 250 of it are hers moved to him.
+        assert!(again.plunders.is_empty() && again.grave == GraveNews::default(), "sent once");
+        // The coin is in his haul; when he banks, the first 500 of it are hers moved to him.
         let w = tallies.get_mut(&a).unwrap();
-        w.coin = 300;
+        w.coin = 550;
         let wf = w.take(f.tick(), None);
         assert!(wf.plunders.is_empty(), "the plunderer's own flush names no fall");
-        assert_eq!((wf.coin, wf.plunder_coin.clone()), (50, vec![(20, 250)]));
+        assert_eq!((wf.coin, wf.plunder_coin.clone()), (50, vec![(20, 500)]));
         let w = tallies.get_mut(&a).unwrap();
         w.coin = 70;
         let wf = w.take(f.tick(), None);
         assert_eq!((wf.coin, wf.plunder_coin), (70, vec![]), "paid once");
+    }
+
+    fn tally_of(f: &Field, id: u16) -> Tally {
+        let belt_ids = f.players()[id as usize].belt.map(|b| b.0);
+        Tally { hero: 70, ticket: 700, seq: 0, belt_ids, xp: 0, coin: 0, potions: [0; 6], waystone: None, fell: 0, lost: 0, plunders: Vec::new(), debts: VecDeque::new(), banked: false, urgent: false, gate: false, last_flush: 0, marked: false, struck: realm_core::tables::NEVER, mark_dirty: false, grave: GraveNews::default() }
+    }
+
+    /// Rules 7: a hero who flees or loses the connection dies where she stands; one the server sends home banks all.
+    #[test]
+    fn a_disconnect_buries_all_she_carries_where_she_stands_and_a_kick_banks_it() {
+        use realm_core::tables::{GRAVE_TICKS, P_HEALING, P_NONE};
+        let mut f = Field::open(2, 1, Config { monsters: 300, threads: 1 });
+        f.set_births(false);
+        let (x, y) = f.terrain().waystones[0];
+        let mut sheet = Sheet::bench(1, 0, 10);
+        sheet.belt = [(P_HEALING, 2), (P_NONE, 0), (P_NONE, 0)];
+        let id = f.join(&sheet, &Outing::new(), x, y);
+        f.step::<u16>(&[]);
+        {
+            let h = f.hero_mut(id);
+            (h.coin, h.class_xp) = (640, 55);
+        }
+        let (hx, hy) = (f.players()[id as usize].x, f.players()[id as usize].y);
+        let fl = final_flush(&mut tally_of(&f, id), &f, id, f.tick(), Leave::Disconnect);
+        assert_eq!((fl.coin, fl.xp, fl.lost_coin, fl.fell, fl.left), (0, 0, 640, 1, Some(Leave::Disconnect)));
+        let g = fl.grave.mark.expect("a stone where she fled from");
+        assert_eq!((g.field, (g.x, g.y), g.left, g.coin, g.xp, g.belt[0]), (2, (hx, hy), GRAVE_TICKS, 640, 55, (P_HEALING, 2)));
+        for why in [Leave::Kicked, Leave::Shutdown] {
+            let fl = final_flush(&mut tally_of(&f, id), &f, id, f.tick(), why);
+            assert_eq!((fl.coin, fl.xp, fl.lost_coin, fl.fell, fl.grave), (640, 55, 0, 0, GraveNews::default()), "{why:?} banks everything");
+        }
+        // A vault has no stones: the run's haul and XP are gone, and no fall asks for her bag.
+        let mut v = Field::open_vault(0, 0, 4, Config { monsters: 400, threads: 1 });
+        let (vx, vy) = v.terrain().heart;
+        let vid = v.join(&sheet, &Outing::new(), vx, vy);
+        {
+            let h = v.hero_mut(vid);
+            (h.coin, h.class_xp) = (90, 9);
+        }
+        let fl = final_flush(&mut tally_of(&v, vid), &v, vid, v.tick(), Leave::Disconnect);
+        assert_eq!((fl.coin, fl.xp, fl.lost_coin, fl.fell, fl.grave), (0, 0, 90, 0, GraveNews::default()));
+        let fl = final_flush(&mut tally_of(&v, vid), &v, vid, v.tick(), Leave::Vault);
+        assert_eq!((fl.coin, fl.xp, fl.lost_coin), (90, 9, 0), "a run that ends banks it");
+    }
+
+    /// Rules 7: class XP reaches the store when she banks it, and a flush tells each turn of her gravestone.
+    #[test]
+    fn xp_is_flushed_at_a_bank_and_a_fall_a_take_and_a_lost_stone_each_reach_a_flush() {
+        use realm_core::tables::{BANK_HOLD, GRAVE_HOLD, P_HEALING, P_NONE, P_VEIL};
+        let mut f = Field::open(2, 1, Config { monsters: 300, threads: 1 });
+        f.set_births(false);
+        let (wx, wy) = f.terrain().waystones[0];
+        let mut sheet = Sheet::bench(1, 0, 10);
+        sheet.belt = [(P_HEALING, 2), (P_NONE, 0), (P_NONE, 0)];
+        let id = f.join(&sheet, &Outing::new(), wx, wy);
+        let mut tallies = HashMap::new();
+        tallies.insert(id, tally_of(&f, id));
+        let (mut clients, mut finals) = (HashMap::new(), Vec::new());
+        let mut step = |f: &mut Field, tallies: &mut HashMap<u16, Tally>, input: u16| {
+            f.step(&[input]);
+            collect(f, tallies, &mut clients, &mut finals);
+        };
+        // XP earned and not banked is in no flush.
+        step(&mut f, &mut tallies, 0);
+        {
+            let h = f.hero_mut(id);
+            (h.coin, h.class_xp) = (30, 400);
+        }
+        step(&mut f, &mut tallies, 0);
+        assert!(!tallies[&id].urgent);
+        for _ in 0..BANK_HOLD {
+            step(&mut f, &mut tallies, realm_core::IN_INTERACT);
+        }
+        let fl = tallies.get_mut(&id).unwrap().take(f.tick(), None);
+        assert_eq!((fl.coin, fl.xp, fl.banked, fl.waystone), (30, 400, true, Some(0)));
+        // A fall: the flush carries the stone.
+        let (hx, hy) = (wx + 400 * SUB, wy);
+        {
+            let h = f.hero_mut(id);
+            (h.x, h.y, h.coin, h.class_xp, h.health, h.downed) = (hx, hy, 12, 7, 0, 1);
+        }
+        step(&mut f, &mut tallies, 0);
+        let (fx, fy) = (f.players()[id as usize].grave.x, f.players()[id as usize].grave.y);
+        let fl = tallies.get_mut(&id).unwrap().take(f.tick(), None);
+        let g = fl.grave.mark.expect("the stone");
+        assert_eq!((fl.fell, fl.lost_coin, fl.xp, g.coin, g.xp, (g.x, g.y), g.belt[0]), (1, 12, 0, 12, 7, (fx, fy), (P_HEALING, 2)));
+        // She takes it back with a VEIL in the second slot by then: the tally reads her belt again.
+        {
+            let h = f.hero_mut(id);
+            (h.x, h.y) = (fx, fy);
+            h.grave.belt[1] = (P_VEIL, 1);
+        }
+        for _ in 0..GRAVE_HOLD {
+            step(&mut f, &mut tallies, realm_core::IN_INTERACT);
+        }
+        assert_eq!(tallies[&id].belt_ids, [P_HEALING, P_VEIL, P_NONE]);
+        let fl = tallies.get_mut(&id).unwrap().take(f.tick(), None);
+        assert_eq!(fl.grave, GraveNews { lost: false, taken: true, mark: None });
+        // A stone whose time runs out.
+        {
+            let h = f.hero_mut(id);
+            (h.health, h.downed) = (0, 1);
+        }
+        step(&mut f, &mut tallies, 0);
+        let _ = tallies.get_mut(&id).unwrap().take(f.tick(), None);
+        f.hero_mut(id).grave.left = 1;
+        step(&mut f, &mut tallies, 0);
+        let fl = tallies.get_mut(&id).unwrap().take(f.tick(), None);
+        assert_eq!(fl.grave, GraveNews { lost: true, taken: false, mark: None });
     }
 }

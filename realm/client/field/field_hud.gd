@@ -50,6 +50,8 @@ const BOUNTY_TOP: float = 110.0
 const BOUNTY_SHORT: Array[String] = ["BREAK A CAMP", "SLAY A RARE", "WIN A RITE", "OPEN 2 CHESTS", "MINE 4 VEINS",
 	"CUT 4 SEAMS", "PICK 4 SHADE", "GATHER 8 NODES"]
 const BOUNTY_W: float = 150.0
+## Her gravestone's box: left of the corner map, under the row the rite's banner takes.
+const GRAVE_BOX: Rect2 = Rect2(W - 150.0, 72.0, 77.0, 33.0)
 
 var hero: Dictionary = {}
 var world: Dictionary = {}
@@ -71,6 +73,7 @@ var rite_held: bool = false
 var entering_field: int = -1
 var fallen_at: float = -1.0
 var fallen_coin: int = 0
+var fallen_xp: int = 0
 var fallen_banked: int = 7
 ## Her hero id, for the node she works.
 var me: int = -1
@@ -78,6 +81,8 @@ var me: int = -1
 var bounties: Dictionary = {}
 ## Where the offered cards were drawn this frame (Rect2 each), for clicks.
 var card_rects: Array[Rect2] = []
+## Where this frame's notice is drawn (no size: none), so the gravestone's box gives way to its words.
+var _notice_box: Rect2 = Rect2()
 
 
 func _ready() -> void:
@@ -153,6 +158,7 @@ static func clock(ticks: int) -> String:
 
 func _draw() -> void:
 	card_rects.clear()
+	_notice_box = Rect2()
 	if show_debug and not debug_text.is_empty():
 		var lines: PackedStringArray = debug_text.split("\n")
 		var dw: float = 0.0
@@ -176,7 +182,8 @@ func _draw() -> void:
 		for l in lines:
 			nw = maxf(nw, _width(l))
 		nw = minf(nw + 16.0, W - 20.0)
-		_box(Rect2(roundf(W / 2.0 - nw / 2.0), 58, roundf(nw), 4 + lines.size() * LINE), Color(0.2, 0.04, 0.04, 0.88), EDGE)
+		_notice_box = Rect2(roundf(W / 2.0 - nw / 2.0), 58, roundf(nw), 4 + lines.size() * LINE)
+		_box(_notice_box, Color(0.2, 0.04, 0.04, 0.88), EDGE)
 		for i in lines.size():
 			_ctxt(W / 2.0, 62 + i * LINE, lines[i], TEXT)
 	if hero.is_empty():
@@ -195,6 +202,7 @@ func _draw() -> void:
 	_draw_node()
 	_draw_rite()
 	_draw_mark()
+	_draw_grave()
 	_draw_fallen()
 
 
@@ -412,17 +420,65 @@ func _draw_entering() -> void:
 	_ctxt(W / 2.0, H - 30, _fit(tip, W - 30.0), FieldScreens.DIM)
 
 
-## The fall: for a few seconds after her own FALLEN, what she lost and where she wakes, fading out.
+## Her own gravestone, if one stands (rules 7, FieldGrave). Left of the corner map: a small stone, the time it has
+## left and which way it lies (or the field it stands in, when that is another). Beside it: what holding interact
+## does, and the hold as a gold bar under the line.
+func _draw_grave() -> void:
+	var g: Dictionary = FieldGrave.mine(hero, int(world.get("field", -1)))
+	if g.is_empty():
+		return
+	var secs: float = float(g["secs"])
+	var f: int = int(g["field"])
+	var where: String = FieldGrave.bearing(hero_at, g["at"] as Vector2, true)
+	if not bool(g["here"]):
+		# Another field: its last word (THE HANGED WOOD is WOOD).
+		var names: PackedStringArray = (GameNames.FIELDS[f] if f >= 0 and f < GameNames.FIELDS.size() else "AWAY").split(" ")
+		where = names[names.size() - 1]
+	# Beside the corner map, under the line the rite's banner takes. A notice that reaches it is read first, and so
+	# are the big words of a fall (which say the same) or of being struck down.
+	var up: bool = bool(hero["alive"]) and int(hero["downed"]) <= 0
+	var falling: bool = fallen_at >= 0.0 and FieldScreens.fall_alpha(Time.get_ticks_msec() / 1000.0 - fallen_at) > 0.0
+	if up and not falling and not _notice_box.intersects(GRAVE_BOX):
+		_box(GRAVE_BOX)
+		FieldGrave.stone(self, GRAVE_BOX.position + Vector2(13, 27), true, Time.get_ticks_msec() / 1000.0)
+		var mid: float = GRAVE_BOX.position.x + 26.0 + (GRAVE_BOX.size.x - 28.0) / 2.0
+		_ctxt(mid, GRAVE_BOX.position.y + 3, FieldGrave.clock(secs), FieldGrave.LATE if secs < FieldGrave.LATE_S else FieldGrave.GOLD)
+		_ctxt(mid, GRAVE_BOX.position.y + 17, _fit(where, GRAVE_BOX.size.x - 30.0), TEXT if bool(g["here"]) else DIM)
+	if not up:
+		return
+	var p: Dictionary = FieldGrave.prompt(g, hero_at, _key("interact"))
+	if p.is_empty():
+		return
+	var line: String = p["line"]
+	var bw: float = _width(line) + 14.0
+	# Over her head when a waystone's own lines are under her feet, and clear of the cards of a draw.
+	var y: float = H / 2.0 - 52.0 if near_stone >= 0 else H / 2.0 + 12.0
+	if not card_rects.is_empty():
+		y = minf(y, card_rects[0].position.y - 40.0)
+	var pb := Rect2(roundf(W / 2.0 - bw / 2.0), y, roundf(bw), 18)
+	_box(pb, PANEL, FieldGrave.PALE)
+	_ctxt(W / 2.0, y + 4, line, TEXT if float(p["work"]) < 0.0 else FieldGrave.GOLD)
+	if float(p["work"]) >= 0.0:
+		var bar := Rect2(pb.position + Vector2(4, pb.size.y + 2), Vector2(pb.size.x - 8, 3))
+		draw_rect(bar, Color(0, 0, 0, 0.75))
+		draw_rect(Rect2(bar.position, Vector2(roundf(bar.size.x * float(p["work"])), bar.size.y)), FieldGrave.GOLD)
+
+
+## The fall: for a few seconds after her own FALLEN, what she dropped, where her gravestone stands and how long she
+## has to take it back, and where she wakes, fading out.
 func _draw_fallen() -> void:
 	var a: float = FieldScreens.fall_alpha(Time.get_ticks_msec() / 1000.0 - fallen_at) if fallen_at >= 0.0 else 0.0
 	if a <= 0.0:
 		return
 	draw_rect(Rect2(0, 0, W, H), Color(0.12, 0.0, 0.0, 0.55 * a))
-	var lines: PackedStringArray = FieldScreens.fall_lines(fallen_coin, fallen_banked)
+	var g: Dictionary = FieldGrave.mine(hero, int(world.get("field", -1)))
+	var lines: PackedStringArray = FieldScreens.fall_lines(fallen_coin, fallen_xp, fallen_banked, FieldGrave.fall_lines(g, hero_at, _key("interact")))
 	var blood: Color = FieldScreens.BLOOD
-	_ctxt(W / 2.0, H / 2.0 - 60, lines[0], Color(blood.r, blood.g, blood.b, a), GOTHIC)
-	_ctxt(W / 2.0, H / 2.0 - 22, lines[1], Color(TEXT.r, TEXT.g, TEXT.b, a))
-	_ctxt(W / 2.0, H / 2.0 - 8, lines[2], Color(FieldScreens.GOLD.r, FieldScreens.GOLD.g, FieldScreens.GOLD.b, a))
+	_ctxt(W / 2.0, H / 2.0 - 64, lines[0], Color(blood.r, blood.g, blood.b, a), GOTHIC)
+	for i in range(1, lines.size()):
+		# The last line (where she wakes) in gold, the rest in bone.
+		var col: Color = FieldScreens.GOLD if i == lines.size() - 1 else TEXT
+		_ctxt(W / 2.0, H / 2.0 - 26 + (i - 1) * LINE, _fit(lines[i], W - 16.0), Color(col.r, col.g, col.b, a))
 
 
 func _draw_world_clock() -> void:
@@ -504,7 +560,7 @@ func _draw_chest() -> void:
 ## A gathering node within reach (rules 6, gathering; FieldNodes.prompt): what holding interact does, and her work
 ## done as a gold bar under it while she holds it.
 func _draw_node() -> void:
-	if not bool(hero["alive"]) or near_stone >= 0:
+	if not bool(hero["alive"]) or near_stone >= 0 or FieldGrave.near(FieldGrave.mine(hero, int(world.get("field", -1))), hero_at):
 		return
 	var p: Dictionary = FieldNodes.prompt(world.get("nodes", PackedFloat32Array()), int(world.get("field", 0)), hero_at, _key("interact"), me)
 	if p.is_empty():

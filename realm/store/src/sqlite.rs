@@ -443,6 +443,15 @@ impl Store for SqliteStore {
 	fn parcels_due(&self, now: Millis, limit: u32) -> Result<Vec<i64>> {
 		self.with_read(|c| crate::parcels::parcels_due(c, now, limit))
 	}
+	fn grave(&self, hero: HeroId) -> Result<Option<Gravestone>> {
+		self.with_read(|c| crate::graves::grave(c, hero))
+	}
+	fn graves_due(&self, now: Millis, limit: u32) -> Result<Vec<HeroId>> {
+		self.with_read(|c| crate::graves::graves_due(c, now, limit))
+	}
+	fn graves_ended(&self, kind: StackKind) -> Result<Vec<(HeroId, u64)>> {
+		self.with_read(|c| crate::graves::graves_ended(c, kind))
+	}
 	fn listings(&self, q: &ListingQuery) -> Result<Vec<Parcel>> {
 		self.with_read(|c| crate::parcels::listings(c, q))
 	}

@@ -3,7 +3,8 @@ extends Control
 ## The field map (M, rebindable), drawn over the field in the 480 x 270 canvas while it is open: the terrain
 ## (`RealmLink.terrain_map`, a cell a pixel), the heart's two rings, the gate, the seven waystones (the one she banked
 ## at bright), the six altars, the shrines, the cursed chests (violet shut, red waking, grey spent), the rite (a pulsing red ring), standing camps (orange tents), ready gathering nodes (small squares), the named rares
-## up now and where she stands. The field goes on under it: it is a glance, not a pause.
+## up now, her own gravestone with the time it has left (FieldGrave) and where she stands. The field goes on under
+## it: it is a glance, not a pause.
 
 const W: float = 480.0
 const H: float = 270.0
@@ -24,10 +25,14 @@ const NODE_COLS: Array[Color] = [Color(1.0, 0.42, 0.12), Color(0.78, 0.7, 0.55),
 const CHEST_COLS: Array[Color] = [Color(0.75, 0.3, 0.95), Color(0.95, 0.2, 0.25), Color(0.45, 0.42, 0.48)]
 const HERO_COL: Color = Color(1.0, 0.92, 0.35)
 const RARE_COL: Color = Color(1.0, 0.45, 0.15)
+## A row of the key, in canvas px.
+const KEY_PITCH: float = 14.0
 
 var world: Dictionary = {}
 var hero_at: Vector2 = Vector2.ZERO
 var banked_at: int = -1
+## Her own gravestone (`FieldGrave.mine`; {} when none stands).
+var grave: Dictionary = {}
 var _tex: ImageTexture = null
 var _hash: int = 0
 
@@ -126,6 +131,12 @@ func _draw() -> void:
 		var pulse: float = 0.6 + 0.4 * sin(float(Time.get_ticks_msec()) / 180.0)
 		draw_arc(tp, 6.0, 0.0, TAU, 20, Color(RITE_COL.r, RITE_COL.g, RITE_COL.b, pulse), 2.0)
 		draw_circle(tp, 2.0, RITE_COL)
+	# Her gravestone, with its countdown beside it.
+	var here: bool = not grave.is_empty() and bool(grave["here"])
+	if here:
+		var gp: Vector2 = at(grave["at"] as Vector2)
+		FieldGrave.mark(self, gp, float(grave["secs"]))
+		_txt(gp + Vector2(6, -5), FieldGrave.clock(float(grave["secs"])), FieldGrave.LATE if float(grave["secs"]) < FieldGrave.LATE_S else FieldGrave.GOLD)
 	# Where she stands, blinking.
 	var me: Vector2 = at(hero_at)
 	var on: bool = int(Time.get_ticks_msec() / 300) % 2 == 0
@@ -139,8 +150,13 @@ func _draw() -> void:
 	var rows: Array = [["YOU", HERO_COL], ["WAYSTONE", WAY_COL], ["SHRINE", SHRINE_COL], ["ALTAR", ALTAR_COL],
 		["CURSED CHEST", CHEST_COLS[0]], ["  WAKING", CHEST_COLS[1]], ["  SPENT", CHEST_COLS[2]], ["NAMED RARE", RARE_COL], ["RITE", RITE_COL], ["CAMP", CAMP_COL],
 		["EMBER VEIN", NODE_COLS[0]], ["SEAM", NODE_COLS[1]], ["NIGHTSHADE", NODE_COLS[2]]]
+	# Her stone's row sits under her own; the rows close up by a pixel, so the key is no taller with it.
+	var pitch: float = KEY_PITCH
+	if here:
+		rows.insert(1, ["YOUR GRAVE", FieldGrave.MARK])
+		pitch = floorf(KEY_PITCH * (rows.size() - 1) / rows.size())
 	for j in rows.size():
-		var y: float = ly + 20.0 + j * 14.0
+		var y: float = ly + 20.0 + j * pitch
 		draw_rect(Rect2(lx, y + 2, 5, 5), rows[j][1])
 		_txt(Vector2(lx + 9, y), String(rows[j][0]), DIM)
-	_txt(Vector2(lx, ly + 20.0 + rows.size() * 14.0 + 8.0), "%s  CLOSE" % ShellSettings.key_label(ShellSettings.key("map")), DIM)
+	_txt(Vector2(lx, ly + 20.0 + rows.size() * pitch + 8.0), "%s  CLOSE" % ShellSettings.key_label(ShellSettings.key("map")), DIM)

@@ -52,7 +52,7 @@ fn holding_at_a_waystone_for_3_s_banks_and_a_second_hold_leaves() {
         assert_eq!(count(&f, BANK), 0);
     }
     f.step(&inp);
-    assert!(f.events().contains(&Event::Bank { hero: id, coin: 700, waystone: 2 }));
+    assert!(f.events().contains(&Event::Bank { hero: id, coin: 700, xp: 0, waystone: 2 }));
     assert_eq!(f.heroes()[id as usize].coin, 0);
     f.step(&inp);
     assert_eq!(count(&f, BANK), 0, "once");
@@ -109,7 +109,7 @@ fn the_second_hold_banks_what_was_picked_up_since_before_it_leaves() {
             break;
         }
     }
-    assert!(f.events().contains(&Event::Bank { hero: id, coin: 55, waystone: 1 }));
+    assert!(f.events().contains(&Event::Bank { hero: id, coin: 55, xp: 0, waystone: 1 }));
     assert!(f.events().contains(&Event::Leave { hero: id }));
 }
 
@@ -131,7 +131,7 @@ fn walking_south_out_of_the_gate_banks_and_leaves() {
     });
     let inp = input_for(&f, id, south.expect("a south input"));
     f.step(&inp);
-    assert!(f.events().contains(&Event::Bank { hero: id, coin: 33, waystone: NO_WAYSTONE }));
+    assert!(f.events().contains(&Event::Bank { hero: id, coin: 33, xp: 0, waystone: NO_WAYSTONE }));
     assert!(f.events().contains(&Event::Leave { hero: id }));
     assert!(!f.heroes()[id as usize].present);
 }
@@ -184,7 +184,7 @@ fn stepping_away_restarts_the_raise() {
 }
 
 #[test]
-fn a_downed_hero_not_raised_in_15_s_falls_loses_half_the_haul_and_wakes_at_her_waystone() {
+fn a_downed_hero_not_raised_in_15_s_falls_leaves_her_haul_where_she_fell_and_wakes_at_her_waystone() {
     let (mut f, id) = one(KNIGHT, 10);
     put_at_waystone(&mut f, id, 3);
     let inp = input_for(&f, id, IN_INTERACT);
@@ -193,15 +193,17 @@ fn a_downed_hero_not_raised_in_15_s_falls_loses_half_the_haul_and_wakes_at_her_w
     }
     f.hero_mut(id).x += px(200);
     f.hero_mut(id).coin = 901;
+    let fell = at(&f, id);
     down(&mut f, id);
     for _ in 0..DOWNED_TICKS - 1 {
         f.step::<u16>(&[]);
         assert_eq!(count(&f, FALLEN), 0);
     }
     f.step::<u16>(&[]);
-    assert!(f.events().contains(&Event::Fallen { hero: id, coin: 450 }));
+    assert!(f.events().contains(&Event::Fallen { hero: id, coin: 901, xp: 0 }));
     let h = &f.heroes()[id as usize];
-    assert_eq!((h.coin, h.health, (h.x, h.y)), (451, h.max_health, f.terrain().waystones[3]));
+    assert_eq!((h.coin, h.health, (h.x, h.y)), (0, h.max_health, f.terrain().waystones[3]));
+    assert_eq!(((h.grave.x, h.grave.y), h.grave.coin, h.grave.left), (fell, 901, GRAVE_TICKS), "all of it waits at the stone");
     f.step::<u16>(&[]);
     assert_eq!(count(&f, FALLEN), 0, "once");
 }

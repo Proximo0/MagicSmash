@@ -2,15 +2,17 @@
 //! wire when her copy closes, the queue, vaults and their keys, chests, the board, and heroes playing their own
 //! class, level, job and gear in the field.
 
-use realm_core::tables::{CLASSES, NOVICE, PRIEST, R_BOSS_CHEST, R_VAULT_CHEST, VAULTS};
+use realm_core::tables::{CLASSES, GRAVE_PX, GRAVE_TICKS, NOVICE, PRIEST, R_BOSS_CHEST, R_VAULT_CHEST, VAULTS, WAYSTONE_PX};
+use realm_core::{IN_DIR, IN_INTERACT, SUB};
 use realm_gateway::bot::{play_field, PlayOpts};
 use realm_gateway::client::GatewayClient;
 use realm_gateway::gateway::{Config, Gateway};
 use realm_gateway::proto::*;
 use realm_gateway::world::copies::CopyRules;
 use realm_gateway::world::week::{run_week, WeekOpts};
-use realm_gateway::world::wire::{WReq, WResp};
+use realm_gateway::world::wire::{WReq, WResp, GRAVE_ASKED, GRAVE_FELL, GRAVE_TAKEN};
 use realm_gateway::world::WorldConfig;
+use realm_server::bots::dir_toward;
 use realm_server::client::LockstepClient;
 use realm_server::host::{Credited, HostOpts, RewardBatch};
 use realm_server::realm_clock::RealmClock;
@@ -671,4 +673,190 @@ fn a_bounty_counts_the_rewards_that_fit_it_and_pays_once_when_done() {
     }
     let _ = c.call(Req::World(WReq::Recall { hero: h }));
     assert!(r.store.verify().unwrap().problems.is_empty());
+}
+
+/// A hero played by hand over the field's wire, as a client plays her: what the gravestone needs of one.
+struct Walker {
+    sock: UdpSocket,
+    c: LockstepClient,
+}
+
+impl Walker {
+    fn join(host: &str, port: u16, ticket: u64, key: realm_server::TicketKey) -> Walker {
+        let sock = UdpSocket::bind("0.0.0.0:0").unwrap();
+        sock.connect((host, port)).unwrap();
+        sock.set_nonblocking(true).unwrap();
+        let mut w = Walker { sock, c: LockstepClient::with_ticket(ticket, key, 1) };
+        assert!(w.play(STALL_SECS, |_| 0, |me| me.is_some()), "she never joined the field: {:?}", w.c.stats);
+        w
+    }
+
+    /// Rounds of play until `done` says so of her hero as she is now (None: she is not in the field), or `secs`
+    /// pass (false). Each round takes what the host sent, steps her copy of the field and answers with `word`'s
+    /// choice: two ticks of it and then the same without its direction, so she walks six px a round however many
+    /// ticks the host runs between two rounds, and never past what she walks to.
+    fn play(&mut self, secs: u64, mut word: impl FnMut(&realm_core::Player) -> u16, mut done: impl FnMut(Option<&realm_core::Player>) -> bool) -> bool {
+        let end = Instant::now() + Duration::from_secs(secs);
+        let mut buf = [0u8; 2048];
+        let mut round = 0u32;
+        while Instant::now() < end {
+            if !self.c.welcomed() && round % 20 == 0 {
+                let _ = self.sock.send(&self.c.hello());
+            }
+            round += 1;
+            // Bounded, as the bots' read is: a host that sends faster than she reads must not keep her from answering.
+            for _ in 0..64 {
+                match self.sock.recv(&mut buf) {
+                    Ok(n) => self.c.receive(&buf[..n]),
+                    Err(_) => break,
+                }
+            }
+            self.c.apply();
+            let (over, w) = {
+                let me = self.c.hero_player();
+                (done(me), me.map_or(0, &mut word))
+            };
+            if over {
+                return true;
+            }
+            if self.c.welcomed() {
+                for step in [w, w, w & !IN_DIR] {
+                    let _ = self.sock.send(&self.c.input_word(step));
+                }
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        false
+    }
+
+    fn at(&self) -> (i32, i32) {
+        self.c.hero_player().map_or((0, 0), |p| (p.x, p.y))
+    }
+}
+
+fn px_apart(a: (i32, i32), b: (i32, i32)) -> i64 {
+    (((a.0 - b.0) as i64).pow(2) + ((a.1 - b.1) as i64).pow(2)).isqrt() / SUB as i64
+}
+
+#[test]
+fn a_hero_who_flees_leaves_all_she_carries_at_a_gravestone_and_takes_it_back_by_walking_to_it() {
+    // Rules 7, from the client's side of both wires. Fleeing a field is dying where she stood: her whole bag and
+    // what she had not banked lie at a gravestone there for fifteen minutes, her bank is safe, and she is told. Back
+    // in that field she walks to the stone and holds interact: everything is hers again.
+    // Her field has no monsters: nothing can kill her on the way, however slowly a loaded box plays her. (What a
+    // stone holds of a haul's coin and XP is tested in the core and in `world/grave.rs`.)
+    let r = realm("grave", quick(CopyRules::default()), 0);
+    let sim = SimOpts { field: 0, seed: 3, monsters: 0, threads: 1, bots: 0, rally_permille: 0, level: 0, vault: None };
+    r.gw.add_host(HostOpts { sim, port: 0, ..HostOpts::default() }).unwrap();
+    let mut c = login(&r, "mourner");
+    let h = hero(&mut c, "Mourner", 1);
+    let account = r.store.hero(h).unwrap().unwrap().account;
+    level_up(&r, h, 12);
+    let sys = |n: u128| Meta::system(0x6AE5 << 64 | n, 1);
+    let spec = ItemSpec { base: 3, gear_slot: 1, item_level: 1, rarity: 1, lines: vec![(0, 2)], sockets: 0, plus: 0, bound: false };
+    let carried = r.store.mint(sys(1), Dest::bag(h), spec.clone(), "drop").unwrap().0;
+    let banked = r.store.mint(sys(2), Dest::bank(account, 0), spec, "drop").unwrap().0;
+    r.store.stack_credit(sys(3), Owner::bag(h), StackKind::COIN, 75, true, "drop").unwrap();
+    r.store.stack_credit(sys(4), Owner::bank(account), StackKind::COIN, 40, true, "drop").unwrap();
+    let pit = Owner { kind: PlaceKind::Grave, id: h };
+    let ids = |kind: PlaceKind, owner: i64| -> Vec<i64> { r.store.items_at(kind, owner).unwrap().iter().map(|i| i.id).collect() };
+    // (No host in a ticket: the field is where the gateway is.)
+    let ticket = |c: &mut GatewayClient| match c.call(Req::FieldTicket { hero: h, field: 0 }).unwrap() {
+        Resp::Ticket { host, port, ticket, key, .. } => (if host.is_empty() { c.peer_ip.clone() } else { host }, port, ticket, key),
+        other => panic!("{other:?}"),
+    };
+    let ended = |c: &mut GatewayClient| {
+        let told = c.wait_push(Duration::from_secs(STALL_SECS), |p| match p {
+            Resp::Outing { hero, coin, xp, left, .. } if *hero == h && *left != 255 => Some((*left, *coin, *xp)),
+            _ => None,
+        });
+        told.unwrap().expect("her outing never ended")
+    };
+
+    // The first outing: north from the waystone she wakes at (`level_up` claimed it), well out of a stone's reach
+    // of it, and FLEE (her client's BYE).
+    let (host, port, t1, key) = ticket(&mut c);
+    let mut w = Walker::join(&host, port, t1, key);
+    let (way, north) = (w.c.field().unwrap().terrain().waystones[0], dir_toward(0, -1) as u16);
+    let spawn = w.at();
+    assert!(px_apart(spawn, way) < WAYSTONE_PX as i64, "she wakes at her waystone: {spawn:?}, {way:?}");
+    // What she gathers on the way is in her bag at once, and is carried like the rest of it.
+    let cr = Credited { hero: h as u64, ticket: t1, slot: 0, luck: 0 };
+    for i in 0..6u32 {
+        r.gw.on_reward(RewardBatch { host: 1, field_seed: 5, tick: 900 + i, index: i, kind: realm_core::tables::R_GATHER, source: 0, level: 10, seals: 0, boss: 0, vault: 0, heroes: vec![(cr, 1)] });
+    }
+    let embers = r.store.stack(Owner::bag(h), StackKind::material(0)).unwrap();
+    assert!(embers > 0, "embers paid into her bag");
+    assert!(w.play(STALL_SECS, |_| north, |me| me.is_some_and(|p| px_apart((p.x, p.y), spawn) >= 200)), "she walks north from {spawn:?}: {:?}", w.at());
+    // Standing still (the host may still run a step she sent that her client has not seen yet).
+    let mut last = (0, 0);
+    assert!(w.play(STALL_SECS, |_| 0, |me| me.is_some_and(|p| std::mem::replace(&mut last, (p.x, p.y)) == (p.x, p.y))));
+    let fled_at = w.at();
+    let t_flee = realm_gateway::gateway::now_ms();
+    let _ = w.sock.send(&w.c.bye());
+    drop(w);
+    assert_eq!(ended(&mut c), (2, 0, 0), "a flee banks nothing (left 2: she fled)");
+    let st = r.store.grave(h).unwrap().expect("her stone stands in the store");
+    assert!(st.field == 0 && px_apart((st.x, st.y), fled_at) <= 12, "where she fled from: {:?}, she stood at {fled_at:?}", (st.x, st.y));
+    assert!(px_apart((st.x, st.y), spawn) > 2 * GRAVE_PX as i64, "out of reach of where she wakes");
+    let life = GRAVE_TICKS as i64 * 50;
+    assert!((t_flee + life - 5_000..=realm_gateway::gateway::now_ms() + life).contains(&st.expires), "fifteen minutes from the flee: {}", st.expires - t_flee);
+    assert!(ids(PlaceKind::Bag, h).is_empty() && coin(&r, h) == 0, "her bag is empty");
+    assert!(ids(PlaceKind::Grave, h).contains(&carried) && r.store.stack(pit, StackKind::COIN).unwrap() == 75, "it lies at the stone");
+    assert_eq!((r.store.stack(pit, StackKind::material(0)).unwrap(), r.store.stack(Owner::bag(h), StackKind::material(0)).unwrap()), (embers, 0), "with what she gathered");
+    assert!(ids(PlaceKind::Bank, account) == vec![banked] && r.store.stack(Owner::bank(account), StackKind::COIN).unwrap() == 40, "her bank is safe");
+    let fell = c.wait_push(Duration::from_secs(5), |p| match p {
+        Resp::WorldPush(WResp::Grave { why: GRAVE_FELL, field: 0, x, y, left, bag_coin: 75, .. }) => Some((*x, *y, *left)),
+        _ => None,
+    });
+    let (x, y) = ((st.x / SUB) as u16, (st.y / SUB) as u16);
+    assert!(matches!(fell.unwrap(), Some((fx, fy, 880..=900)) if (fx, fy) == (x, y)), "she is told where it stands and for how long");
+    match c.call(Req::World(WReq::Grave { hero: h })).unwrap() {
+        Resp::World(WResp::Grave { hero, why: GRAVE_ASKED, field: 0, x: gx, y: gy, left: 780..=900, coin, xp, bag_coin: 75, items, stacks }) => {
+            assert_eq!((hero, gx, gy, coin, xp), (h, x, y, st.coin, st.xp));
+            let others = r.store.stacks(pit).unwrap().iter().filter(|s| s.0 != StackKind::COIN && s.1 > 0).count();
+            assert_eq!((items as usize, stacks as usize), (ids(PlaceKind::Grave, h).len(), others));
+            assert!(items >= 1 && stacks >= 1, "her item and her embers");
+        }
+        other => panic!("{other:?}"),
+    }
+    // Her inventory shows what lies there, in the stone's own place (9), not in her bag (1).
+    match c.call(Req::Inventory { hero: h }).unwrap() {
+        Resp::Inventory(inv) => {
+            assert!(inv.stacks.contains(&(PlaceKind::Grave as u8, 1, 75)) && !inv.stacks.iter().any(|s| s.0 == PlaceKind::Bag as u8 && s.2 > 0), "{:?}", inv.stacks);
+        }
+        other => panic!("{other:?}"),
+    }
+
+    // The second outing, in the same field: the stone goes with her ticket, where it stood, with the time it has.
+    let (host, port, t2, key) = ticket(&mut c);
+    let mut w = Walker::join(&host, port, t2, key);
+    let g = w.c.hero_player().unwrap().grave;
+    assert_eq!((g.field, g.x, g.y, g.coin as u64, g.xp as u64), (0, st.x, st.y, st.coin, st.xp));
+    assert!(g.left <= GRAVE_TICKS && g.left > GRAVE_TICKS - 20 * 120, "{} ticks left", g.left);
+    assert!(px_apart(w.at(), (g.x, g.y)) > 2 * GRAVE_PX as i64, "she wakes at her waystone, out of its reach: {:?}", w.at());
+    // She walks to it and holds interact beside it for a second.
+    let near = |p: &realm_core::Player| px_apart((p.x, p.y), (g.x, g.y)) <= GRAVE_PX as i64 / 2;
+    let back = |p: &realm_core::Player| if near(p) { IN_INTERACT } else { dir_toward(g.x - p.x, g.y - p.y) as u16 };
+    assert!(w.play(STALL_SECS, back, |me| me.is_some_and(|p| !p.grave.stands())), "she never took it back: at {:?}, stone at {:?}", w.at(), (g.x, g.y));
+    let took = c.wait_push(Duration::from_secs(STALL_SECS), |p| match p {
+        Resp::WorldPush(WResp::Grave { why: GRAVE_TAKEN, left: 0, coin, bag_coin: 75, .. }) => Some(*coin),
+        _ => None,
+    });
+    assert_eq!(took.unwrap(), Some(st.coin), "she is told what she took back");
+    assert!(ids(PlaceKind::Bag, h).contains(&carried) && coin(&r, h) == 75, "her bag is hers again");
+    assert_eq!(r.store.stack(Owner::bag(h), StackKind::material(0)).unwrap(), embers);
+    assert!(r.store.grave(h).unwrap().is_none() && ids(PlaceKind::Grave, h).is_empty() && r.store.stack(pit, StackKind::COIN).unwrap() == 0);
+    // Home by her waystone (interact held there banks, held on it leaves): the coin the stone gave back to her haul
+    // is banked with the rest.
+    let home = |p: &realm_core::Player| if px_apart((p.x, p.y), way) <= WAYSTONE_PX as i64 / 2 { IN_INTERACT } else { dir_toward(way.0 - p.x, way.1 - p.y) as u16 };
+    assert!(w.play(STALL_SECS, home, |me| me.is_none()), "she never left by her waystone: {:?} (it stands at {way:?})", w.at());
+    let (left, banked_coin, _) = ended(&mut c);
+    assert_eq!(left, 1, "she left by a waystone");
+    assert!(banked_coin >= st.coin, "{banked_coin} banked, {} came from the stone", st.coin);
+    assert_eq!(coin(&r, h), 75 + banked_coin);
+    assert!(wait_until(STALL_SECS, || r.gw.ticket_count() == 0));
+    let s = r.gw.world.stats();
+    assert_eq!((s.graves_raised, s.graves_taken, s.graves_lost), (1, 1, 0), "{s:?}");
+    assert!(r.store.verify().unwrap().ok(), "{:?}", r.store.verify().unwrap().problems);
 }

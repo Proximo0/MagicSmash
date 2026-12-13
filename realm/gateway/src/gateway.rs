@@ -9,7 +9,7 @@
 
 use crate::proto::*;
 use crate::economy::Economy;
-use crate::loot::{delivery_id, fall_rng, FirstKills, RewardKind, TicketLoot};
+use crate::loot::{delivery_id, FirstKills, RewardKind, TicketLoot};
 use crate::sheet::{level_for_xp, sheet_of};
 use crate::town::Towns;
 use realm_core::tables::{CLASSES, FIELDS, JOBS, JOB_LEVEL, NO_WAYSTONE, P_NONE, RACES};
@@ -96,15 +96,18 @@ pub(crate) struct Ticket {
     /// The session that asked for it (a hero the host plays is recalled when it ends).
     pub(crate) conn: u64,
     pub(crate) driven: bool,
-    /// Moved from a closing copy and not yet in the new one: her last flush number and the haul's coin she carries,
-    /// banked (as a disconnect) if she never arrives.
-    pub(crate) moved: Option<(u32, u64)>,
+    /// Moved from a closing copy and not yet in the new one: her last flush number, and the haul's coin and the
+    /// unbanked class XP she carries, banked if she never arrives (the server took her out, not she).
+    pub(crate) moved: Option<(u32, u64, u64)>,
     /// The ticket's field key (`realm_server::host::Entry`): random, replaced by a fresh one at each move to another
     /// another copy admits her with the same ones.
     pub(crate) key: realm_server::TicketKey,
     /// Kicked or recalled (`Gateway::kick`): a move to another copy that the Kick missed banks her instead of
     /// admitting her there.
     pub(crate) kicked: bool,
+    /// The last flush whose gravestone news she was told (rules 7): a flush applied again changes nothing in the
+    /// store, and tells her nothing twice.
+    pub(crate) stone_seq: u32,
 }
 
 impl Ticket {
@@ -179,7 +182,7 @@ pub struct Gateway {
     pub(crate) msgs: Sender<HostMsg>,
     /// Copies, the queue, the clock, vaults.
     pub world: World,
-    loot: Mutex<HashMap<u64, TicketLoot>>,
+    pub(crate) loot: Mutex<HashMap<u64, TicketLoot>>,
     first_kills: Mutex<FirstKills>,
     ids: IdGen,
     pub(crate) stop: AtomicBool,
@@ -381,6 +384,11 @@ impl Gateway {
 
     fn meta(&self, actor: AccountId) -> Meta {
         Meta::new(self.ids.next(), actor, now_ms())
+    }
+
+    /// A fresh store request id of the gateway's own.
+    pub(crate) fn request_id(&self) -> RequestId {
+        self.ids.next()
     }
 
     /// A player's own change: the account is the actor and the store judges. Only commands `who_may` gives to an
@@ -713,6 +721,8 @@ impl Gateway {
         self.social.outing_mark(hero, &mut outing);
         let way = h.progress.waystones.get(field as usize).copied().unwrap_or(-1);
         outing.waystone = if way >= 0 { way as u8 } else { NO_WAYSTONE };
+        // Rules 7: her gravestone comes with her, wherever she goes, with the time it has left.
+        outing.grave = self.grave_outing(hero);
         let ticket = loop {
             let t = self.random();
             if t != 0 && !self.tickets.lock().unwrap().contains_key(&t) {
@@ -737,7 +747,7 @@ impl Gateway {
         self.social.party_set_copy(hero, field, slot.copy, now_ms());
         self.tickets.lock().unwrap().insert(
             ticket,
-            Ticket { hero, account, field, coin: 0, xp: 0, levels: 0, potions: 0, found: 0, gathered: 0, host: host_id, conn, driven: drive.is_some(), moved: None, key, kicked: false },
+            Ticket { hero, account, field, coin: 0, xp: 0, levels: 0, potions: 0, found: 0, gathered: 0, host: host_id, conn, driven: drive.is_some(), moved: None, key, kicked: false, stone_seq: 0 },
         );
         let mut e = Entry::new(ticket, hero as u64, sheet, outing);
         e.drive = drive;
@@ -863,10 +873,11 @@ impl Gateway {
     fn inventory(&self, account: i64, hero: i64) -> Result<Resp> {
         self.own_hero(account, hero)?;
         let mut inv = Inventory::default();
-        for (kind, owner) in [(PlaceKind::Bag, hero), (PlaceKind::Worn, hero), (PlaceKind::Mail, hero), (PlaceKind::Bank, account)] {
+        // Her gravestone's things are hers too, but out of reach until she takes it back (place 9).
+        for (kind, owner) in [(PlaceKind::Bag, hero), (PlaceKind::Worn, hero), (PlaceKind::Mail, hero), (PlaceKind::Bank, account), (PlaceKind::Grave, hero)] {
             inv.items.extend(self.store.items_at(kind, owner)?.iter().map(item_info));
         }
-        for o in [Owner::bag(hero), Owner { kind: PlaceKind::Mail, id: hero }, Owner::bank(account)] {
+        for o in [Owner::bag(hero), Owner { kind: PlaceKind::Mail, id: hero }, Owner::bank(account), Owner { kind: PlaceKind::Grave, id: hero }] {
             for (k, n) in self.store.stacks(o)? {
                 inv.stacks.push((o.kind as u8, k.0, n));
             }
@@ -1000,21 +1011,27 @@ impl Gateway {
         let mut done: Option<(u64, u64, u16, u32, u32)> = None;
         // Job R3b: what each plundered fall took from her haul, for the hero who downed her.
         let mut spoils: Vec<(realm_server::host::Plundered, Haul)> = Vec::new();
-        // The haul: halved by each fall (and by a disconnect), banked when the flush says it is safe.
+        // Rules 7: what the falls of this flush leave of her haul at her gravestone.
+        let mut buried = Haul::new();
+        // The haul: each fall takes all of it (to her gravestone, or to the hero who downed her), a flee from a vault
+        // loses it, and what is left is banked when the flush says it is safe.
         let haul = {
             let mut loot = self.loot.lock().unwrap();
             let tl = loot.entry(f.ticket).or_default();
-            let mut rng = fall_rng(self.cfg.secret, f.ticket, f.seq);
-            for k in 0..f.fell + (f.left == Some(Leave::Disconnect)) as u32 {
-                let mut lost = tl.haul.fall(&mut rng);
+            for k in 0..f.fell {
+                let mut lost = tl.haul.fall();
                 if let Some(p) = f.plunders.iter().find(|p| p.fall == k) {
-                    // A bound item is never plundered: it stays in her haul.
-                    for sp in lost.items.iter().filter(|sp| sp.bound) {
-                        tl.haul.add_item(sp.clone());
-                    }
+                    // A bound item is never plundered: it lies at her gravestone with the rest of what she carried.
+                    buried.items.extend(lost.items.iter().filter(|sp| sp.bound).cloned());
                     lost.items.retain(|sp| !sp.bound);
                     spoils.push((*p, lost));
+                } else {
+                    buried.merge(lost);
                 }
+            }
+            if f.left == Some(Leave::Disconnect) {
+                // She fled: in a field the fall above took it; a vault has no stone to keep it.
+                tl.haul = Haul::new();
             }
             let h = if f.banked { std::mem::take(&mut tl.haul) } else { Haul::new() };
             if f.left.is_some() {
@@ -1066,6 +1083,14 @@ impl Gateway {
         for (p, lost) in spoils {
             self.plunder(hero, f.ticket, f.seq, p, lost);
         }
+        // Rules 7, after the banking and the plunders: what a refused plunder gave back to her bag goes into the
+        // stone with it.
+        let fresh = self.tickets.lock().unwrap().get_mut(&f.ticket).is_some_and(|t| {
+            let was = t.stone_seq;
+            t.stone_seq = was.max(f.seq);
+            f.seq > was
+        });
+        self.grave_apply(hero, &f, buried, fresh);
         let mut out = None;
         {
             let mut tickets = self.tickets.lock().unwrap();
@@ -1301,12 +1326,13 @@ impl Gateway {
     }
 
     /// A ticket the host never used: the hero is free again. A hero moved from a closing copy who never arrived
-    /// in the other is banked as a disconnect (half the haul's coin).
+    /// in the other is banked whole, as a hero sent home is: the server took her out of the field, and she stood
+    /// nowhere a gravestone could be raised.
     fn unused(&self, hero: u64, ticket: u64) {
         let moved = self.tickets.lock().unwrap().get(&ticket).and_then(|t| t.moved);
-        if let Some((seq, coin)) = moved {
-            let lost = coin / 2;
-            self.apply(Flush { hero, ticket, seq: seq + 1, coin: coin - lost, lost_coin: lost, xp: 0, potions: [0; 6], waystone: None, fell: 0, banked: true, left: Some(Leave::Disconnect), mark: None, plunders: Vec::new(), plunder_coin: Vec::new() });
+        if let Some((seq, coin, xp)) = moved {
+            let o = realm_core::Outing { coin: coin.min(u32::MAX as u64) as u32, xp: xp.min(u32::MAX as u64) as u32, ..realm_core::Outing::new() };
+            self.apply(Flush { left: Some(Leave::Kicked), ..crate::world::carried(hero, ticket, seq + 1, &o) });
             self.world.count(|s| s.moved_lost += 1);
             return;
         }
@@ -1429,7 +1455,7 @@ mod plunder_tests {
         let (vt, wt) = (0x1111u64, 0x2222u64);
         let (tx, _rx) = channel();
         for (t, h, a) in [(vt, victim, va), (wt, winner, wa)] {
-            gw.tickets.lock().unwrap().insert(t, Ticket { hero: h, account: a, field: 0, coin: 0, xp: 0, levels: 0, potions: 0, found: 0, gathered: 0, host: 1, conn: 0, driven: false, moved: None, key: Default::default(), kicked: false });
+            gw.tickets.lock().unwrap().insert(t, Ticket { hero: h, account: a, field: 0, coin: 0, xp: 0, levels: 0, potions: 0, found: 0, gathered: 0, host: 1, conn: 0, driven: false, moved: None, key: Default::default(), kicked: false, stone_seq: 0 });
             gw.locs.lock().unwrap().insert(h, Loc::Field { ticket: t, out: tx.clone() });
         }
         {
@@ -1438,32 +1464,41 @@ mod plunder_tests {
             for l in 1..=6 {
                 tl.haul.add_item(spec(l));
             }
-            // Bound: never plundered, whatever the fall picks.
+            // Bound: never plundered.
             for l in 7..=8 {
                 tl.haul.add_item(ItemSpec { bound: true, ..spec(l) });
             }
             tl.haul.add_stack(StackKind::material(1), 10);
         }
+        // What she has in her bag is not his: it goes into her gravestone with the bound items of her haul.
+        let kept = store.mint(Meta::system(gw.ids.next(), 1), Dest::bag(victim), spec(3), "drop").unwrap().0;
+        store.stack_credit(Meta::system(gw.ids.next(), 1), Owner::bag(victim), StackKind::COIN, 75, true, "drop").unwrap();
         let p = Plundered { fall: 0, by_hero: winner as u64, by_ticket: wt, coin: 40 };
-        let f = Flush { hero: victim as u64, ticket: vt, seq: 1, coin: 0, lost_coin: 40, xp: 0, potions: [0; 6], waystone: None, fell: 1, banked: false, left: None, mark: None, plunders: vec![p], plunder_coin: Vec::new() };
+        let stone = realm_core::Grave { field: 0, x: 900 * realm_core::SUB, y: 700 * realm_core::SUB, left: realm_core::tables::GRAVE_TICKS, ..Default::default() };
+        let grave = realm_server::host::GraveNews { mark: Some(stone), ..Default::default() };
+        let f = Flush { hero: victim as u64, ticket: vt, seq: 1, coin: 0, lost_coin: 40, xp: 0, potions: [0; 6], waystone: None, fell: 1, banked: false, left: None, mark: None, plunders: vec![p], plunder_coin: Vec::new(), grave };
         gw.apply(f.clone());
         let got = store.items_at(PlaceKind::Bag, winner).unwrap();
-        assert!(!got.is_empty() && got.iter().all(|i| !i.spec.bound), "no bound item: {got:?}");
-        assert_eq!(gw.loot.lock().unwrap()[&vt].haul.items.iter().filter(|i| i.bound).count(), 2, "her bound items stay");
-        assert_eq!(got.len() + gw.loot.lock().unwrap()[&vt].haul.items.len(), 8, "nothing lost");
-        assert!(got.iter().all(|i| i.origin_hero == Some(victim) && i.origin_account == va), "she stays the origin");
-        assert_eq!(store.stack(Owner::bag(winner), StackKind::material(1)).unwrap(), 5);
-        let n = got.len();
-        // The same flush applied again moves nothing more (the plunder's request id is the flush's and the fall's).
+        assert_eq!(got.len(), 6, "all of her haul but the bound items: {got:?}");
+        assert!(got.iter().all(|i| !i.spec.bound), "no bound item: {got:?}");
+        assert!(gw.loot.lock().unwrap()[&vt].haul.is_empty(), "a fall leaves her no haul");
+        let hers = store.items_at(PlaceKind::Grave, victim).unwrap();
+        assert_eq!((hers.len(), hers.iter().filter(|i| i.spec.bound).count()), (3, 2), "her bag's item and her two bound ones lie at her stone");
+        assert!(hers.iter().any(|i| i.id == kept) && store.items_at(PlaceKind::Bag, victim).unwrap().is_empty());
+        assert_eq!(store.stack(Owner { kind: PlaceKind::Grave, id: victim }, StackKind::COIN).unwrap(), 75);
+        assert!(got.iter().chain(&hers).all(|i| i.origin_hero == Some(victim) && i.origin_account == va), "she stays the origin");
+        assert_eq!(store.stack(Owner::bag(winner), StackKind::material(1)).unwrap(), 10);
+        // The same flush applied again moves nothing more (each request id is the flush's and the fall's).
         gw.apply(f);
-        assert_eq!(store.items_at(PlaceKind::Bag, winner).unwrap().len(), n);
+        assert_eq!(store.items_at(PlaceKind::Bag, winner).unwrap().len(), 6);
+        assert_eq!(store.items_at(PlaceKind::Grave, victim).unwrap().len(), 3);
         // He banks 100 coin, 40 of it hers: banked as her coin moved to him, which her clawback plan reaches.
-        let wf = Flush { hero: winner as u64, ticket: wt, seq: 1, coin: 60, lost_coin: 0, xp: 0, potions: [0; 6], waystone: None, fell: 0, banked: true, left: None, mark: None, plunders: vec![], plunder_coin: vec![(victim as u64, 40)] };
+        let wf = Flush { hero: winner as u64, ticket: wt, seq: 1, coin: 60, lost_coin: 0, xp: 0, potions: [0; 6], waystone: None, fell: 0, banked: true, left: None, mark: None, plunders: vec![], plunder_coin: vec![(victim as u64, 40)], grave: Default::default() };
         gw.apply(wf);
         assert_eq!(store.stack(Owner::bag(winner), StackKind::COIN).unwrap(), 100);
         assert_eq!(gw.tickets.lock().unwrap()[&wt].coin, 100, "she is told all she banked");
-        assert_eq!(store.clawback_plan(va, 0).unwrap().stacks.iter().filter(|s| s.1 == StackKind::COIN).map(|s| s.2).sum::<u64>(), 40);
-        assert_eq!(store.stack(Owner::bag(winner), StackKind::material(1)).unwrap(), 5);
+        assert_eq!(store.clawback_plan(va, 0).unwrap().stacks.iter().filter(|s| s.1 == StackKind::COIN && s.0.kind != PlaceKind::Grave).map(|s| s.2).sum::<u64>(), 40);
+        assert_eq!(store.stack(Owner::bag(winner), StackKind::material(1)).unwrap(), 10);
         assert!(store.verify().unwrap().ok());
         gw.shutdown();
         for s in ["", "-wal", "-shm"] {

@@ -90,9 +90,23 @@ server (UDP) -> worker thread (realm/godot/src/worker.rs)          main thread (
   its seconds and progress (`FX_RAISE`), and the figure is faded.
 - **The way in and the fall** (`FieldScreens`, drawn by the HUD). Until her hero arrives: a dark veil, a turning
   seven-pointed sigil, the field's name (the shell passes it as `entering_field`), a line of its lore and a tip that
-  changes every 6 s with her own keys. When she falls (her own FALLEN event): "You have fallen", the coin lost and
-  half her unbanked items, and whether she wakes at her waystone or the gate, for 5 s, fading over the last one.
-  `--fake=enter` and `--fake=fall` for screenshots.
+  changes every 6 s with her own keys. When she falls (her own FALLEN event): "You have fallen", what she dropped
+  ("312 COIN, 1,240 XP AND YOUR BAG"), where her gravestone lies ("620 PX NORTH-EAST OF HERE", or the field's name
+  when she is elsewhere), how long she has to hold interact there, and whether she wakes at her waystone or the
+  gate, for 8 s (`FALL_SHOW_S`), fading over the last one. `--fake=enter` and `--fake=fall` for screenshots.
+- **The gravestone** (rules 7; `field/field_grave.gd`, `FieldGrave`, pure statics drawn by the others). Her own
+  stone comes from `hero_view()` (`grave_left` ticks, 0 none; `grave_field`, `grave_x`, `grave_y` px; `grave_coin`,
+  `grave_xp`; `grave_hold` ticks of interact held at it; `xp_carried` is the class XP she has not banked), other
+  heroes' stones in view from `world().graves` (x, y px, seconds left; three floats a stone) and
+  `world().graves_here` (false in a vault or a duel, where none can stand). `FieldWorld` draws them last, over the
+  heart and the waystones: a pixel-art slab with a cross, a mound and moss, drawn at twice its pixels; her own has
+  a candle, the 40 px ring of its reach, a gold arc while she holds interact, and her name and the countdown over
+  it (two screen px a pixel at least; red under two minutes); another hero's is darker and bare. `FieldHud` has
+  its box left of the corner map (the stone, the countdown, "620 NE" or the other field's name; it gives way to a
+  notice, the fall's words and being struck down) and the prompt "HOLD F  TAKE BACK ALL YOU LEFT HERE" with the
+  hold as a bar; `FieldMini` and `FieldMap` mark it (a pale headstone, held at the corner map's edge when it is
+  farther; the field map writes the countdown beside it and has the key row YOUR GRAVE). Taking it back or losing
+  it (her own GRAVE event) is a notice and a sound. `--fake=grave` puts a stone beside her for screenshots.
 - **The field:** the gate, the heart and its two rings (2,500 and 6,000 px), seven waystones with their 48 px banking
   circle, six war altars (`FieldWorld`, from the terrain).
 - **The terrain on screen** (12 Dec 2026; until then the walls the core blocks on were not drawn at all): the ground
@@ -124,8 +138,8 @@ server (UDP) -> worker thread (realm/godot/src/worker.rs)          main thread (
 ## Controls
 
 Arrows or WASD move; Space skill 1, E skill 2, R the ultimate (held); F interact (hold 3 s at a waystone); 4 5 6
-potions; Z X C V or a click pick the offered card; 1 2 3 zoom 1 2 4; F3 the numbers; Esc opens the field menu (RESUME, VOLUME, MUSIC, EFFECTS, AMBIENCE bars, FLEE: half the haul lost; `FieldMenu`, the field does not wait). Flags: `--server`,
-`--class=0..4`, `--race=0..3`, `--zoom=N` (to 32), `--bot`, `--window=WxH`, `--debug=0|1`, `--mute`, `--fake=tide,boss`,
+potions; Z X C V or a click pick the offered card; 1 2 3 zoom 1 2 4; F3 the numbers; Esc opens the field menu (RESUME, VOLUME, MUSIC, EFFECTS, AMBIENCE bars, FLEE; `FieldMenu`, the field does not wait). FLEE is dying where she stands (rules 7): the row says "FLEE: DIE HERE, DROP ALL", the line under the rows "YOUR GRAVE KEEPS IT 15 MINUTES", and it asks twice ("PRESS AGAIN TO FLEE"; moving off the row takes the question back); in a vault or a duel it says what is lost there instead ("FLEE: LOSE THIS RUN'S HAUL"). Flags: `--server`,
+`--class=0..4`, `--race=0..3`, `--zoom=N` (to 32), `--bot`, `--window=WxH`, `--debug=0|1`, `--mute`, `--fake=tide,boss` (also `grave`, `fall`, `enter`, `menu`, `bounty`),
 `--shots=DIR --secs=N [--zooms=1,2,4]`. The bot wanders, holds all three skills, picks the first card and drinks
 HEALING DRAUGHT under half health. A corner map under the coin box (`FieldMini`, `--mini=0` hides it) shows the
 terrain 4,800 px round her with the big map's marks near her; it hides while the big map (M) is open. Today's bounties

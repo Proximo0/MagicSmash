@@ -49,8 +49,11 @@ pub struct Hero {
     pub stats: [u16; 6],
     pub health: u32,
     pub max_health: u32,
-    /// Class XP credited this outing (rules 2; the server books it from `Event::Xp`, this is for the HUD).
+    /// The class XP she carries and has not banked (rules 2 and 7): a BANK makes it hers for good (it joins
+    /// `sheet.class_xp`), a fall leaves it at her gravestone.
     pub class_xp: u32,
+    /// Her gravestone (rules 7), if one stands.
+    pub grave: crate::grave::Grave,
     pub copies: [u8; NCARDS + 1],
     pub offers: Vec<[u8; DRAW_MAX as usize]>,
     pub owed: u16,
@@ -120,6 +123,7 @@ impl Default for Hero {
             health: 0,
             max_health: 0,
             class_xp: 0,
+            grave: crate::grave::Grave::default(),
             copies: [0; NCARDS + 1],
             offers: Vec::new(),
             owed: 0,
@@ -234,6 +238,8 @@ impl Hero {
             race: sheet.race % RACES.len() as u8,
             class_level: sheet.counted_level_top(top),
             stats: sheet.stats_top(top),
+            class_xp: outing.xp,
+            grave: if outing.grave.stands() { crate::grave::Grave { hold: 0, ..outing.grave } } else { crate::grave::Grave::default() },
             copies: outing.copies,
             offers: outing.offers.clone(),
             owed: outing.owed,
@@ -287,6 +293,8 @@ impl Hero {
             tide_contrib: self.tide_contrib,
             boss_contrib: self.boss_contrib,
             shrines: self.shrines,
+            xp: self.class_xp,
+            grave: crate::grave::Grave { hold: 0, ..self.grave },
         }
     }
 

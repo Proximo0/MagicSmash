@@ -26,6 +26,8 @@ pub mod limits {
 	pub const TRADE_SLOTS: u32 = 16;
 	/// A parcel (listing or letter) holds up to this many items.
 	pub const MARKET_SLOTS: u32 = 8;
+	/// A gravestone holds a whole bag, the haul with it, and what a second fall adds: no slot limit.
+	pub const GRAVE_SLOTS: u32 = u32::MAX;
 	/// A parcel holds at most this many entries (items plus stack kinds).
 	pub const PARCEL_ENTRIES: usize = 8;
 	pub const PARCEL_TEXT_MAX: usize = 200;
@@ -74,10 +76,12 @@ pub enum PlaceKind {
 	House = 7,
 	/// owner = guild, tab
 	Guild = 8,
+	/// owner = hero: what she carried when she fell, at her gravestone (`Cmd::Grave`; hers alone, for a set time)
+	Grave = 9,
 }
 
 impl PlaceKind {
-	pub const ALL: [PlaceKind; 8] = [
+	pub const ALL: [PlaceKind; 9] = [
 		PlaceKind::Bag,
 		PlaceKind::Worn,
 		PlaceKind::Bank,
@@ -86,6 +90,7 @@ impl PlaceKind {
 		PlaceKind::Trade,
 		PlaceKind::House,
 		PlaceKind::Guild,
+		PlaceKind::Grave,
 	];
 	pub fn from_i64(v: i64) -> Option<PlaceKind> {
 		PlaceKind::ALL.iter().copied().find(|k| *k as i64 == v)
@@ -100,6 +105,7 @@ impl PlaceKind {
 			PlaceKind::Trade => "trade",
 			PlaceKind::House => "house",
 			PlaceKind::Guild => "guild",
+			PlaceKind::Grave => "grave",
 		}
 	}
 	/// Slots per tab.
@@ -114,6 +120,7 @@ impl PlaceKind {
 			PlaceKind::Trade => TRADE_SLOTS,
 			PlaceKind::House => HOUSE_SLOTS,
 			PlaceKind::Guild => GUILD_SLOTS,
+			PlaceKind::Grave => GRAVE_SLOTS,
 		}
 	}
 	pub fn has_tabs(self) -> bool {
@@ -121,7 +128,7 @@ impl PlaceKind {
 	}
 	/// Is the owner a hero (else an account, guild, listing or session)?
 	pub fn hero_owned(self) -> bool {
-		matches!(self, PlaceKind::Bag | PlaceKind::Worn | PlaceKind::Mail)
+		matches!(self, PlaceKind::Bag | PlaceKind::Worn | PlaceKind::Mail | PlaceKind::Grave)
 	}
 }
 
@@ -417,6 +424,34 @@ pub struct TradeSide {
 	pub stacks: Vec<(StackKind, u64)>,
 }
 
+/// A fallen hero's gravestone (rules section 7): where it stands, when its time is up, and what the field keeps in it
+/// by number (the haul's coin, the class XP she had not banked, her belt's charges). What was in her bag lies in the
+/// GRAVE place, owner the hero.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Gravestone {
+	pub field: u8,
+	pub x: i32,
+	pub y: i32,
+	pub expires: Millis,
+	pub coin: u64,
+	pub xp: u64,
+	/// Each belt slot's (potion id, charges).
+	pub belt: [(u8, u8); limits::BELT],
+}
+
+/// What happens to a hero's gravestone (`Cmd::Grave`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum GraveAct {
+	/// She fell (or fled): everything in her bag goes into the stone, and the haul she carried with it (`items` are
+	/// minted there for her, `stacks` credited there: the haul was never in the store). `stone` is the stone as it
+	/// stands now: a stone already standing keeps its things and takes these in.
+	Bury { stone: Gravestone, items: Vec<ItemSpec>, stacks: Vec<(StackKind, u64)> },
+	/// She took it back: everything in it returns to her bag (her mail when the bag is full) and the stone is gone.
+	Take,
+	/// Its time ran out: everything in it is destroyed and the stone is gone.
+	End,
+}
+
 /// Every change the store makes. Each is one transaction, all or nothing.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Cmd {
@@ -450,6 +485,9 @@ pub enum Cmd {
 	/// (`OutingDelta::plundered`). Nothing is lost: bound items, and everything when the winner may not take it
 	/// (deleted, self-found on either side, a trade lock), stay with her (her bag, her mail when full).
 	Plunder { from: HeroId, to: HeroId, items: Vec<ItemSpec>, stacks: Vec<(StackKind, u64)>, coin: u64 },
+	/// A hero's gravestone is raised or added to, taken back or ended (rules section 7, the server only): the reply
+	/// counts the items that moved.
+	Grave { hero: HeroId, act: GraveAct },
 	Trade { a: TradeSide, b: TradeSide },
 	GrantEntitlement { account: AccountId, kind: EntitlementKind, count: u32, purchase: String },
 	/// A hero buys one more of an entitlement for coin (the server only; a coin sink, e.g. a bank tab): her
@@ -549,6 +587,7 @@ impl Cmd {
 			Cmd::StackTransfer { .. } => "stack_transfer",
 			Cmd::Outing { .. } => "outing",
 			Cmd::Plunder { .. } => "plunder",
+			Cmd::Grave { .. } => "grave",
 			Cmd::Trade { .. } => "trade",
 			Cmd::GrantEntitlement { .. } => "grant_entitlement",
 			Cmd::BuyEntitlement { .. } => "buy_entitlement",

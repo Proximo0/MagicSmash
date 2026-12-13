@@ -72,11 +72,18 @@ untouched (`Main` decides).
 - **Hand-off to the field** (`Shell.go_field`, `_open_field`): FIELD_TICKET, then `RealmClient` is added as a child
   with `embedded = true`, the ticket and the host (the gateway's address when the ticket names none; the port is the
   ticket's) and `RealmLink.connect_with_ticket`. Embedded, the field client does not size the window and Esc opens
-  the field menu (`FieldMenu`: RESUME, the four sound bars, FLEE); FLEE emits `fled` and the shell closes the link (the
-  host flushes: coin halved), walking out of the gate banks it all. The way back is the
-  gateway's `P_OUTING` push whose `left` is not 255 (255 is the host's XP flush every 10 s; ignoring it was a bug the
+  the field menu (`FieldMenu`: RESUME, the four sound bars, FLEE); FLEE asks twice, emits `fled` and the shell closes
+  the link (the host flushes a flee: she died where she stood, nothing is banked, a gravestone there holds all she
+  carried; rules 7), walking out of the gate banks it all. The way back is the
+  gateway's `P_OUTING` push whose `left` is not 255 (255 is a flush while she is still out; ignoring it was a bug the
   test caught under a slow renderer): the shell closes the field, reads the hero again, enters the town again and shows
   `OutingPanel` (coin, XP, levels, potions, how she left). A lost gateway connection returns to the title.
+- **Her gravestone in town** (`Shell.refresh_grave`, `WorldWire.grave`, the `K_GRAVE` reply and pushes). Entering
+  the town asks the gateway for her stone. While one stands: the outing panel adds three lines (YOUR GRAVESTONE
+  STANDS IN the field, what it holds, HOLD F AT IT WITHIN m:ss, OR IT IS GONE), the gate panel shows "YOUR
+  GRAVESTONE  m:ss" on that field's row, and a stone whose time runs out while she is in town says so and reads
+  her inventory again (its things were hers until then, listed in place 9). The panel's line for a flee is "FLED THE
+  FIELD: YOU DIED WHERE YOU STOOD".
 - **Townsfolk** (`TownFolk`): five figures walk the plaza from station to station (a pilgrim, the lamplighter, a
   mourner, a sellsword, an old scribe), stopping at each, drawn from the clock by each client alone. Hero pictures
   dimmed, a grey name and no level, so none is taken for a player; no route crosses the hearth (shell_test).

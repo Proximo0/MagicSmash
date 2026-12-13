@@ -73,8 +73,10 @@ heroes, so a field of unmarked heroes does no extra work.
   "Unmarked" is read as "not flagged": a war member or duellist is marked for that fight and may help.
 - **The haul.** A hero downed by a hero's blow is recorded (`downed_by`, cleared when she is up), and the event
   `Slain{hero, by}` goes out with the `Down`.
-  - If she then FALLS, the coin her haul loses goes to that hero's haul, with the event `Plunder{hero, by, coin}`
-    (coin 0 if he has left).
+  - If she then FALLS, the coin her haul loses (all of it since 12 Dec 2026, less a tenth a copy of QUEEN OF
+    PENTACLES) goes to that hero's haul, with the event `Plunder{hero, by, coin}` (coin 0 if he has left: then it
+    lies at her gravestone). Her unbanked class XP, her belt's charges and her bag lie at her gravestone as in any
+    fall (rules 7): a plunderer takes a haul, never a bag.
   - The server moves the haul's lost items by the same event (job R3b, "Plunder of items" below).
   - Monster downs, duels and vaults never plunder.
 - **Across leaving.** The core carries the mark and `struck_ago` in the outing. That already crossed copies;
@@ -155,8 +157,8 @@ heroes, so a field of unmarked heroes does no extra work.
 - **Host.** The core sends `Plunder{hero, by, coin}` right after her `Fallen`. The host's tally keeps a `Plundered`
   record: which fall of the flush it was, and the hero and ticket of `by`. It keeps one only when `by` is still in
   the field (as the core reads it) and has a ticket. It goes out in her flush (`Flush.plunders`).
-- **Gateway** (`Gateway::apply`). Each fall halves her haul (`Haul::fall`) as before. Bound items a plundered fall
-  picks go back into her haul: they are never plundered. The rest goes to `by` in **one store transaction**,
+- **Gateway** (`Gateway::apply`). Each fall takes her whole haul (`Haul::fall`). Bound items are never plundered:
+  those of a plundered fall go to her gravestone with her bag. The rest goes to `by` in **one store transaction**,
   `Cmd::Plunder{from, to, items, stacks, coin}`:
   - a `PLUNDER` row: her account to his, with the hero ids in its data and the fall's coin as its count, for the
     record only;

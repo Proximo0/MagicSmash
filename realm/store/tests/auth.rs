@@ -61,6 +61,7 @@ fn case_name(c: &Cmd) -> &'static str {
 		| Cmd::StackTransfer { .. }
 		| Cmd::Outing { .. }
 		| Cmd::Plunder { .. }
+		| Cmd::Grave { .. }
 		| Cmd::Trade { .. }
 		| Cmd::GrantEntitlement { .. }
 		| Cmd::BuyEntitlement { .. }
@@ -73,7 +74,7 @@ fn case_name(c: &Cmd) -> &'static str {
 	}
 }
 
-const VARIANTS: usize = 28;
+const VARIANTS: usize = 29;
 
 /// One command of every kind, each aimed at y's things.
 fn cases(w: &W) -> Vec<Cmd> {
@@ -110,6 +111,7 @@ fn cases(w: &W) -> Vec<Cmd> {
 		Cmd::StackTransfer { from: Owner::bag(w.hy), to: Owner::bank(w.y), kind: StackKind::COIN, count: 5 },
 		Cmd::Outing { hero: w.hy, delta: OutingDelta { coin: 10, ..Default::default() } },
 		Cmd::Plunder { from: w.hx, to: w.hy, items: vec![spec(1)], stacks: vec![(StackKind::material(1), 3)], coin: 10 },
+		Cmd::Grave { hero: w.hy, act: GraveAct::Bury { stone: Gravestone::default(), items: vec![], stacks: vec![] } },
 		Cmd::Trade {
 			a: TradeSide { hero: w.hx, items: vec![], stacks: vec![] },
 			b: TradeSide { hero: w.hy, items: vec![w.iy], stacks: vec![(StackKind::COIN, 500)] },

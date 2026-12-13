@@ -109,6 +109,20 @@ pub fn put_outing(w: &mut Vec<u8>, o: &Outing) {
     w.push(o.marked as u8);
     put_u32(w, o.struck_ago);
     w.push(o.shrines);
+    // Rules 7: the class XP she carries, and her gravestone when one stands (its ticks left first; 0: none).
+    put_u32(w, o.xp);
+    let g = &o.grave;
+    put_u32(w, g.left);
+    if g.stands() {
+        w.push(g.field);
+        for v in [g.x as u32, g.y as u32, g.coin, g.xp] {
+            put_u32(w, v);
+        }
+        for (p, n) in g.belt {
+            w.push(p);
+            w.push(n);
+        }
+    }
 }
 
 pub fn read_outing(r: &mut Rd) -> Option<Outing> {
@@ -149,6 +163,17 @@ pub fn read_outing(r: &mut Rd) -> Option<Outing> {
     o.marked = r.u8()? != 0;
     o.struck_ago = r.u32()?;
     o.shrines = r.u8()?;
+    o.xp = r.u32()?;
+    let left = r.u32()?;
+    if left > 0 {
+        let g = &mut o.grave;
+        g.left = left;
+        g.field = r.u8()?;
+        (g.x, g.y, g.coin, g.xp) = (r.u32()? as i32, r.u32()? as i32, r.u32()?, r.u32()?);
+        for s in g.belt.iter_mut() {
+            *s = (r.u8()?, r.u8()?);
+        }
+    }
     Some(o)
 }
 
@@ -180,6 +205,14 @@ mod tests {
         o.fx[2] = 40;
         o.waystone = 3;
         o.struck_ago = 12;
+        o.xp = 4_321;
+        w.clear();
+        put_outing(&mut w, &o);
+        let mut r = Rd::new(&w);
+        assert_eq!(read_outing(&mut r), Some(o.clone()));
+        assert_eq!(r.left(), 0);
+        // With her gravestone standing (rules 7).
+        o.grave = realm_core::Grave { field: 4, x: -3, y: 1_234_567, left: 17_000, coin: 90, xp: 30, belt: [(P_HEALING, 3), (0, 0), (P_VEIL, 1)], hold: 0 };
         w.clear();
         put_outing(&mut w, &o);
         let mut r = Rd::new(&w);
