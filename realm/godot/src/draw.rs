@@ -122,6 +122,8 @@ pub const ST_WALK: usize = 0;
 pub const ST_ATK: usize = 1;
 pub const ST_HIT: usize = 2;
 pub const ST_DIE: usize = 3;
+/// Emote 1..8 is state `ST_EMOTE + emote - 1`; its age is the strip's frame (`realm_core::emote::frame`).
+pub const ST_EMOTE: usize = 4;
 /// Ticks a hit strip plays (FieldAnim.HIT_S 0.15 s at 20 a second), an attack strip 6 (ATK_S 0.3), a die strip
 /// (DIE_S 0.6): the shader spreads the strip's frames over them.
 pub const HIT_TICKS: u32 = 3;
@@ -443,6 +445,11 @@ impl DrawState {
             let back = self.players.back(i, p.x, p.y);
             let sx = if p.facing_left { -1.0 } else { 1.0 };
             let bob = if p.moving && p.alive() { 1 + i % BOB_SEEDS } else { 0 };
+            if p.emote != 0 && p.alive() {
+                let age = realm_core::emote::frame(p.emote, p.emote_age);
+                put_state(&mut out, p.x, p.y, sx, 1.0, tint, back, hero_frame(p.class, p.race), ST_EMOTE + usize::from(p.emote) - 1, 0, age);
+                continue;
+            }
             put(&mut out, p.x, p.y, sx, 1.0, tint, back, hero_frame(p.class, p.race), bob);
         }
         out
@@ -505,6 +512,21 @@ mod tests {
         assert_eq!(ps.len() / 6, 6);
         assert!(ps.chunks(6).zip(ps.chunks(6).skip(1)).all(|(a, b)| a[0] < b[0]));
         assert_eq!(ps.chunks(6).filter(|p| p[5] & PLY_ME != 0).map(|p| p[0]).collect::<Vec<_>>(), vec![2]);
+    }
+
+    #[test]
+    fn an_emoting_hero_is_drawn_in_her_emote_strip_at_its_frame() {
+        let mut f = busy_field();
+        let wave = realm_core::emote::ask(0, 1);
+        f.step(&[wave, 0, 0, 0, 0, 0]);
+        f.step(&[wave, 0, 0, 0, 0, 0]);
+        let mut d = DrawState::default();
+        let buf = d.players(&f, ALL, Some(5));
+        let first = &buf[..STRIDE];
+        assert_eq!(first[14] as usize / STATE_STEP, ST_EMOTE, "WAVE is the first emote strip");
+        assert_eq!(first[14] as usize % STATE_STEP, hero_frame(f.players()[0].class, f.players()[0].race));
+        assert_eq!(first[15] as u32 / BOB_STEP as u32, realm_core::emote::frame(1, f.players()[0].emote_age));
+        assert!(buf.chunks(STRIDE).skip(1).all(|c| (c[14] as usize) < STATE_STEP), "the others stand as ever");
     }
 
     #[test]

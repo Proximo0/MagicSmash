@@ -52,6 +52,8 @@ const GRAVE_LOST: int = 2
 const MARK_WORDS: Array[String] = ["", "YOU TAKE THE BLOOD MARK: HEROES WHO CARRY IT CAN STRIKE YOU", "YOU PUT THE BLOOD MARK DOWN",
 	"THE BLOOD MARK IS FROM CLASS LEVEL 20", "YOU STRUCK A HERO: THE MARK STAYS FOR TEN MINUTES AFTER", "THIS REALM MARKS YOU FOR GOOD", "THE REALM MARKS YOU"]
 const KEY_ZOOMS: Array[int] = [1, 2, 4]
+## The emote keys in the field, one per TownEmotes.NAMES.
+const EMOTE_KEYS: Array[int] = [KEY_F5, KEY_F6, KEY_F7, KEY_F8, KEY_F9, KEY_F10, KEY_F11, KEY_F12]
 ## The gate's guard (the double load of 12 Dec 2026: the town's gates stood on the plaza's south rim then, so she
 ## came into the field still holding "down", and the core ends an outing on one step south within 48 px of the gate,
 ## about a second's walk from where she appears; the village's gatehouse is in its north wall, the guard stays). A step south inside this ring is not sent until she has said she
@@ -172,6 +174,8 @@ var _buttons: int = 0
 ## Presses that are sent once: potions (bits) and the card picked (1..4).
 var _potion_latch: int = 0
 var _pick_latch: int = 0
+## An emote to send (1..8, TownEmotes.NAMES' order; 0 none): one press, as a pick.
+var _emote_latch: int = 0
 var _bot_potion_at: float = -100.0
 var _hero_ready: bool = false
 var _hero_from: Vector2 = Vector2.ZERO
@@ -433,6 +437,9 @@ func _unhandled_input(e: InputEvent) -> void:
 				zoom_step(1)
 			KEY_EQUAL, KEY_PLUS, KEY_KP_ADD:
 				zoom_step(-1)
+			KEY_F5, KEY_F6, KEY_F7, KEY_F8, KEY_F9, KEY_F10, KEY_F11, KEY_F12:
+				# The emotes, F5 to F12 in TownEmotes.NAMES' order (WAVE .. WEEP), as /wave .. /weep in town.
+				emote(TownEmotes.NAMES[EMOTE_KEYS.find(e.physical_keycode)])
 			KEY_F3:
 				_debug = not _debug
 				_hud.show_debug = _debug
@@ -811,10 +818,21 @@ func _send_input(now: float, delta: float) -> void:
 	_read_keys(now)
 	while _input_acc >= TICK_S:
 		_input_acc -= TICK_S
-		link.send_input(_move, _buttons | (_potion_latch << BTN_POTION_SHIFT), _pick_latch)
+		link.send_input(_move, _buttons | (_potion_latch << BTN_POTION_SHIFT), -_emote_latch if _emote_latch > 0 else _pick_latch)
 		# A potion or a pick is one press: sent with the first input only.
 		_potion_latch = 0
 		_pick_latch = 0
+		_emote_latch = 0
+
+
+## Does an emote in the field ("wave" .. "weep", TownEmotes.NAMES): the next input asks the core for it, and every
+## player near sees it. Unknown names do nothing. Returns whether it was one.
+func emote(name: String) -> bool:
+	var k: int = TownEmotes.NAMES.find(name)
+	if k < 0:
+		return false
+	_emote_latch = k + 1
+	return true
 
 
 ## The hero between the last two predictions, over one input tick.
@@ -1039,6 +1057,9 @@ func _place(hero: Vector2) -> void:
 	_hero.px_scale = s
 	_hero.hero_alive = bool(_info.get("alive", true))
 	_hero.hero_moving = _move != 0
+	# Her emote, as the field has it (everyone sees the same: it went through the core).
+	_hero.hero_emote = int(_info.get("emote", 0))
+	_hero.hero_emote_frame = int(_info.get("emote_frame", 0))
 	if not _info.is_empty():
 		# Her pictures, composed in her look once (and again when her class changes).
 		var key: String = "%d:%d:%d" % [int(_info["class"]), int(_info["race"]), int(_info.get("look", 0))]

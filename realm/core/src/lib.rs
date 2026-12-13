@@ -14,6 +14,7 @@ mod chest;
 pub mod bots;
 mod combat;
 mod deck;
+pub mod emote;
 mod events;
 mod gather;
 mod flow;

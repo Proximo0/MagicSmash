@@ -35,7 +35,11 @@ in CAPITALS are on-screen names. The town, the bank, trade, the market, guilds a
   2,048 px square. The screen shows 480 x 270.
 - Input is two bytes a tick per hero. Byte 0: direction 0..8 in bits 0..3, bit 4 skill 1, bit 5 skill 2, bit 6 the
   job's ultimate, bit 7 interact (hold). Byte 1: card pick 0 (none) or 1..4 in bits 0..2, bit 3 potion slot 1,
-  bit 4 potion slot 2, bit 5 potion slot 3; bits 6 and 7 zero.
+  bit 4 potion slot 2, bit 5 potion slot 3; bit 6 the BLOOD MARK (section 14); bit 7 an **emote**: while it is set,
+  bits 0..2 name one (0..7: WAVE, BOW, CHEER, DANCE, LAUGH, KNEEL, SALUTE, WEEP, the town's order) and are no card
+  pick. An emote starts when it is newly asked for and ends when she moves, falls or its time is up (3, 2.5, 3, 8,
+  3, 8, 2.5 and 5 s; `realm_core::emote`). It is state (a joining copy sees it) but only a look: nothing reads it
+  but the drawing (13 Dec 2026).
 - The simulation returns a list of **events** each tick (section 12). Events are output, not state.
 
 ## 2. The saved hero and the field hero

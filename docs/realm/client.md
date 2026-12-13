@@ -63,7 +63,8 @@ server (UDP) -> worker thread (realm/godot/src/worker.rs)          main thread (
     column a turn of the head, a row the bare head, each hair, each face, each class's headgear);
     `hero_<race>_cloaks.png` its cloak tiles; `hero_palette.png` 8 tones a row (fixed materials, then skins by race,
     hair colours, dyes); the sidecar's `look` says where the head and the cloak go in every frame and how each is
-    turned. A new hair or dye is a row, not 24 new sprite sets: the heroes' atlas is 8,192 x 1,457 px.
+    turned. A new hair or dye is a row, not 35 new sprite sets (five races, seven classes with the HALFLING and the
+    HALBERDIER of 13 Dec 2026; each has the walk, the fight and eight emote strips).
   - **Composed two ways that must agree**: the bridge composes whole strips on the CPU (`RealmLooks.bake`, 5 to
     11 ms a hero, kept by `HeroLooks.entry`) for the town, the lists, the builder and the field's own hero; the
     field's other heroes are composed per pixel by `figures_hero.gdshader` out of one atlas, her look riding in the

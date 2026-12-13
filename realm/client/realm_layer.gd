@@ -37,6 +37,9 @@ var hero_moving: bool = false
 var hero_pos: Vector2 = Vector2.ZERO
 var hero_flip: bool = false
 var hero_alive: bool = true
+## Her emote (1..8, TownEmotes.NAMES' order; 0 none) and its strip's frame (the core's timeline).
+var hero_emote: int = 0
+var hero_emote_frame: int = 0
 ## Her name for the plate ("" in the bare client: no plate).
 var hero_name: String = ""
 ## Seconds (Time) of the last hit taken, attack started and death, for FieldAnim.
@@ -99,9 +102,20 @@ func _draw_hero() -> void:
 		elif state == FieldAnim.DIE:
 			n = int(hero_entry.get("die_n", FieldAnim.DIE_FRAMES))
 			t = now - died_at
+	if hero_emote > 0 and hero_alive and not hero_moving and state != FieldAnim.HIT:
+		# An emote: its own strip at the core's frame (the walk's still picture when she has none).
+		var em: Array = HeroLooks.emote(hero_entry, TownEmotes.NAMES[clampi(hero_emote - 1, 0, TownEmotes.NAMES.size() - 1)])
+		if not em.is_empty():
+			tex = em[0]
+			n = int(em[1])
+			strip = tex
+			state = FieldAnim.EMOTE
+			t = 0.0
 	var fw: float = float(tex.get_width()) / float(n)
 	var step: int = 0
-	if strip != null:
+	if state == FieldAnim.EMOTE:
+		step = clampi(hero_emote_frame, 0, n - 1)
+	elif strip != null:
 		step = FieldAnim.frame_at(t, FieldAnim.HIT_S if state == FieldAnim.HIT else (FieldAnim.ATK_S if state == FieldAnim.ATTACK else FieldAnim.DIE_S), n) if n > 1 else 0
 	elif anim > 1 and hero_moving and hero_alive:
 		step = int(fmod(now * float(hero_entry.get("fps", FieldArt.WALK_FPS)), float(anim)))

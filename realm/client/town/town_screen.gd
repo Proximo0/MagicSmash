@@ -464,8 +464,18 @@ func _hero(id: int, c: CanvasItem = self) -> void:
 	var col: Color = Color.WHITE
 	var flip: bool = d in [4, 5, 6]
 	var emote: String = emote_of(id)
-	if not emote.is_empty() and not moving:
-		# The emote's pose: lifted, squashed from the feet, or turned (a dance turns her back and forth).
+	var em: Array = HeroLooks.emote(e, emote) if not emote.is_empty() and not moving else []
+	if not em.is_empty():
+		# Her emote's own strip, at the frame the field would show.
+		tex = em[0]
+		n = int(em[1])
+		fw = float(tex.get_width()) / n
+		f = TownEmotes.frame(emote, _clock - float(m["emote_at"]), n)
+		region = Rect2(f * fw, 0, fw, tex.get_height())
+		sz = region.size * float(e["scale"]) * ZOOM
+		dst = Rect2(p.x - sz.x / 2.0, p.y + FOOT_DROP * ZOOM - sz.y, sz.x, sz.y)
+	elif not emote.is_empty() and not moving:
+		# No strip: the emote's pose: lifted, squashed from the feet, or turned (a dance turns her back and forth).
 		var pose: Array = TownEmotes.pose(emote, _clock - float(m["emote_at"]))
 		var h: float = sz.y * float(pose[1])
 		dst = Rect2(dst.position.x, p.y + FOOT_DROP * ZOOM - h - float(pose[0]) * ZOOM, sz.x, h)

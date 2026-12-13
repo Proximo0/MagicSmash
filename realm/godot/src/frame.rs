@@ -50,6 +50,9 @@ pub mod fx {
 #[derive(Clone, Debug, Default)]
 pub struct HeroView {
     pub id: i32,
+    /// The emote she is doing (1..8, 0 none) and its strip's frame now (`realm_core::emote::frame`).
+    pub emote: i32,
+    pub emote_frame: i32,
     pub class: i32,
     pub job: i32,
     pub race: i32,
@@ -173,6 +176,8 @@ fn hero_view(h: &Hero, id: u16) -> HeroView {
     let level = level.max(h.sheet.class_level);
     let mut v = HeroView {
         id: i32::from(id),
+        emote: i32::from(h.emote),
+        emote_frame: if h.emote == 0 { 0 } else { realm_core::emote::frame(h.emote, h.emote_age) as i32 },
         class: i32::from(h.class),
         job: if h.job == u8::MAX { -1 } else { i32::from(h.job) },
         race: i32::from(h.race),

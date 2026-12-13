@@ -442,6 +442,8 @@ func _run() -> void:
 	await town.send_chat("hello town")
 	_check(await _until(func() -> bool: return town.chat_log.size() > 0), "her chat line comes back from the room")
 	_check(town.chat_log.size() > 0 and String(town.chat_log[0]["text"]) == "hello town", "the chat line is what she said")
+	_check(TownEmotes.frame("wave", 1.0, 8) == 12 % 8 and TownEmotes.frame("kneel", 7.9, 6) == 5 and TownEmotes.frame("bow", 0.1, 8) == 0, "an emote strip loops or plays once as the core counts it")
+	_check(TownEmotes.frame("bow", 2.45, 8) == 7, "a bow plays to its end")
 	_check(TownEmotes.parse(" /WAVE! ") == "wave" and TownEmotes.parse("/t hi") == "" and TownEmotes.parse("wave") == "" and TownEmotes.line("mira", "bow") == "* MIRA BOWS", "emotes are read from the say line")
 	await town.send_chat("/dance")
 	_check(await _until(func() -> bool: return town.emote_of(town.me) == "dance"), "an emote comes back from the room and she dances")

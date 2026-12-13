@@ -127,6 +127,12 @@ func send(line: String) -> void:
 		else:
 			shell.act(GwWire.soc_talk(h, chan, "", t))
 		return
+	# An emote in the field (/wave .. /weep, TownEmotes): the hero does it there, and everyone near sees it.
+	var em: String = TownEmotes.parse(t)
+	if not em.is_empty() and shell.in_field and shell.field_client != null and shell.field_client.has_method("emote"):
+		shell.field_client.emote(em)
+		say("* %s" % String(TownEmotes.EMOTES[em][0]), false)
+		return
 	var parts: PackedStringArray = t.substr(1).split(" ", false, 2)
 	var cmd: String = parts[0].to_lower() if parts.size() > 0 else ""
 	var arg: String = parts[1] if parts.size() > 1 else ""

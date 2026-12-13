@@ -142,7 +142,11 @@ untouched (`Main` decides).
   and the shell test check both).
 - **Emotes** (`TownEmotes`): /wave /bow /cheer /dance /laugh /kneel /salute /weep typed in the town's say box. The
   line goes to the room unchanged, so every client reads it as an emote with no new message: the log shows
-  "* MIRA DANCES", the hero moves for a few seconds (`TownEmotes.pose`) and her name has the emote over it.
+  "* MIRA DANCES", the hero plays her emote strip for its time (every race and class has the eight, rendered by
+  `tools/char3d/build_looks.sh emotes`; `TownEmotes.frame` steps it as the core does) and her name has the emote
+  over it. A hero without the strip falls back to a pose (`TownEmotes.pose`). In the field the same emotes are
+  F5 to F12, or the chat's /wave .. /weep: they go through the core (rules 1, input byte 1 bit 7), so everyone near
+  sees them; the field's heroes draw the strip in the hero shader (states 4 to 11, `draw.rs` `ST_EMOTE`).
 - **Settings** (`ShellSettings`, `user://settings.cfg`): 17 rebindable keys (move x4, skill 1, skill 2, ultimate,
   interact, potions 4 5 6, card picks Z X C V, sheet H, bag I; the arrows always walk), volume (0 to 1 in steps of
   0.05, the master bus), window size (960x540 to 1920x1080) or fullscreen. A key given to a second action swaps, so two

@@ -13,7 +13,8 @@ pub const IN_SKILL1: u16 = 0x10;
 pub const IN_SKILL2: u16 = 0x20;
 pub const IN_ULT: u16 = 0x40;
 pub const IN_INTERACT: u16 = 0x80;
-/// Input byte 1 (bits 8..15): card pick 0 or 1..4, potion slots 1, 2, 3.
+/// Input byte 1 (bits 8..15): card pick 0 or 1..4, potion slots 1, 2, 3; bit 6 the BLOOD MARK (`pvp::IN_MARK`),
+/// bit 7 an emote named by the pick bits (`emote::IN_EMOTE`).
 pub const IN_PICK_SHIFT: u32 = 8;
 pub const IN_PICK: u16 = 0x0700;
 pub const IN_POTION1: u16 = 0x0800;
@@ -100,6 +101,9 @@ pub struct Hero {
     pub shrines: u8,
     /// A wailer was near at the end of the last tick.
     pub wailed: bool,
+    /// The emote she is doing (1..8, 0 none) and its age in ticks (`emote`).
+    pub emote: u8,
+    pub emote_age: u16,
     // ---- this tick only (output; not saved)
     pub hurt: bool,
     pub fired: bool,
@@ -156,6 +160,8 @@ impl Default for Hero {
             boss_contrib: 0,
             shrines: 0,
             wailed: false,
+            emote: 0,
+            emote_age: 0,
             hurt: false,
             fired: false,
             cast: 0,

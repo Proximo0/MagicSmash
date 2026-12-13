@@ -15,10 +15,10 @@ pub const fn word_of(byte0: u8, byte1: u8) -> u16 {
     realm_core::input(byte0, byte1)
 }
 
-/// Clears the bits rules section 1 says are zero (byte 1 bits 6 and 7), and a pick of 5..7.
+/// Clears the bit rules section 1 says is zero (byte 1 bit 6), and a pick of 5..7 (bit 7, an emote, names any of 0..7).
 pub fn clean_input(w: u16) -> u16 {
-    let mut w = w & 0x3FFF;
-    if (w & realm_core::IN_PICK) >> realm_core::IN_PICK_SHIFT > 4 {
+    let mut w = w & !0x4000;
+    if w & realm_core::emote::IN_EMOTE == 0 && (w & realm_core::IN_PICK) >> realm_core::IN_PICK_SHIFT > 4 {
         w &= !realm_core::IN_PICK;
     }
     w
@@ -228,7 +228,8 @@ mod tests {
         assert_eq!(w & realm_core::IN_DIR, 3);
         assert_ne!(w & realm_core::IN_SKILL2, 0);
         assert_eq!(clean_input(w), w);
-        assert_eq!(clean_input(0xC000 | 5), 5);
+        assert_eq!(clean_input(0x4000 | 5), 5);
+        assert_eq!(clean_input(0xC000 | 0x0700 | 5), 0x8000 | 0x0700 | 5, "an emote keeps its number");
         assert_eq!(clean_input(0x0700), 0, "a pick of 7 is no pick");
         assert_eq!(clean_input(0x0400), 0x0400);
     }

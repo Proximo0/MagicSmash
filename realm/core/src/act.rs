@@ -47,6 +47,7 @@ impl Field {
             let h = &mut self.heroes[i];
             let prev = h.input;
             h.input = inp;
+            crate::emote::start(h, inp, prev);
             h.fired = false;
             h.cast = 0;
             h.dash_from = None;
@@ -67,9 +68,9 @@ impl Field {
                 h.regen %= REGEN_DEN;
                 h.health = (h.health + add).min(h.max_health);
             }
-            // A card pick: byte 1 bits 0..2 when they change to 1..4.
-            let pick = ((inp & IN_PICK) >> IN_PICK_SHIFT) as u8;
-            let prev_pick = ((prev & IN_PICK) >> IN_PICK_SHIFT) as u8;
+            // A card pick: byte 1 bits 0..2 when they change to 1..4 (not while they name an emote).
+            let pick_of = |w: u16| if w & crate::emote::IN_EMOTE != 0 { 0 } else { ((w & IN_PICK) >> IN_PICK_SHIFT) as u8 };
+            let (pick, prev_pick) = (pick_of(inp), pick_of(prev));
             if pick != 0 && pick != prev_pick {
                 deck::pick(self, i, pick);
             }
@@ -101,6 +102,7 @@ impl Field {
                 }
                 (h.x, h.y) = walk_step(&self.terrain, m.move_pct, h.x, h.y, dir);
             }
+            crate::emote::age(h);
             // A shrine of a quiet zone (rules 6, quiet zones).
             self.touch_shrines(i);
             self.touch_chest(i, inp);

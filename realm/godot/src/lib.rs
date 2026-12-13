@@ -47,6 +47,10 @@ fn core_input(direction: i32, buttons: i32, pick: i32) -> u16 {
         | if buttons & BTN_INTERACT != 0 { 0x80 } else { 0 };
     let potions = ((buttons >> BTN_POTION_SHIFT) & 7) as u8;
     let mark = if buttons & BTN_MARK != 0 { (realm_core::IN_MARK >> 8) as u8 } else { 0 };
+    if pick < 0 {
+        // -1..-8: an emote, not a card.
+        return realm_core::emote::ask(input(b0, potions << 3 | mark), (-pick).min(8) as u8);
+    }
     input(b0, pick.clamp(0, 4) as u8 | potions << 3 | mark)
 }
 
@@ -133,7 +137,7 @@ impl RealmLink {
     /// Sends this tick's input: `direction` 0 none, 1 E, 2 SE, 3 S, 4 SW, 5 W, 6 NW, 7 N, 8 NE; `buttons`
     /// bit 0 skill 1, 1 skill 2, 2 the ultimate, 3 interact, 4 to 6 potion slots 1 to 3, 7 the BLOOD MARK's rite
     /// (with interact, at a waystone); `pick` a card 1..4
-    /// from the draw on offer (0 none). Call it 20 times a second; the worker predicts the hero at once.
+    /// from the draw on offer (0 none), or -1..-8 an emote (town_emotes.gd's order). Call it 20 times a second; the worker predicts the hero at once.
     #[func]
     fn send_input(&mut self, direction: i32, buttons: i32, pick: i32) {
         if let Some(w) = self.worker.as_ref() {
@@ -532,6 +536,8 @@ fn hero_dict(h: &HeroView) -> VarDictionary {
     let mut d = VarDictionary::new();
     let ints = [
         ("id", h.id),
+        ("emote", h.emote),
+        ("emote_frame", h.emote_frame),
         ("class", h.class),
         ("job", h.job),
         ("race", h.race),

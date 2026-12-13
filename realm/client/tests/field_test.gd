@@ -88,7 +88,7 @@ func _art() -> void:
 		_check(t != null and t.get_width() > 4 and t.get_height() > 4, "a picture or a stand-in with a size")
 		_check(int(e["anim"]) >= 1 and float(e["scale"]) > 0.0, "anim and scale are set")
 	var heroes: Array[Dictionary] = FieldArt.hero_entries()
-	_check(heroes.size() == 24, "24 hero entries, got %d" % heroes.size())
+	_check(heroes.size() == 35, "35 hero entries (five races, seven classes), got %d" % heroes.size())
 	var walk: Dictionary = FieldArt.hero_entry(1, 1)
 	_check(walk["art"] == "walk" and int(walk["anim"]) == 8 and float(walk["scale"]) < 0.5, "elf knight is the 8-frame walk strip from its sidecar")
 	_check((walk["tex"] as Texture2D).get_width() % 8 == 0, "a strip of eight whole frames")
@@ -98,7 +98,7 @@ func _art() -> void:
 	_sidecar()
 	var novice: Dictionary = FieldArt.hero_entry(0, 0)
 	_check(novice["art"] == "walk", "human novice is a walk strip")
-	_check(int(FieldArt.art_summary(heroes)["walk"]) == 24, "all 24 heroes have walk strips")
+	_check(int(FieldArt.art_summary(heroes)["walk"]) == 35, "all 35 heroes have walk strips")
 	var old_style: Dictionary = FieldArt.entry_for("ground_0a", "res://ground")
 	_check(not old_style.has("atk_n") and old_style["art"] == "still", "art without strips keeps the old defaults")
 	var scare: Dictionary = FieldArt.entry_for(FieldArt.kind_key("scarecrow"))
@@ -1030,6 +1030,15 @@ func _input() -> void:
 	_check(word & 0x4000 != 0 and word & 0x80 != 0, "the input word carries IN_MARK and interact: %x" % word)
 	var bank: int = RealmLink.input_word(0, RealmClient.held_buttons(func(a: String) -> bool: return a == "interact"), 0)
 	_check(bank & 0x80 != 0 and bank & 0x4000 == 0, "plain interact sends no mark: %x" % bank)
+	# Emotes in the field (13 Dec 2026): a negative pick names one; the word carries IN_EMOTE (0x8000) and its number
+	# in the pick bits, and no card pick.
+	var dance: int = RealmLink.input_word(3, 0, -4)
+	_check(dance & 0x8000 != 0 and (dance >> 8) & 7 == 3 and dance & 0x0F == 3, "DANCE is bit 15 and 3 in the pick bits, walking on: %x" % dance)
+	_check(RealmLink.input_word(0, 0, 2) & 0x8000 == 0, "a card pick is no emote")
+	var emoter := RealmClient.new()
+	_check(emoter.emote("weep") and emoter._emote_latch == 8 and not emoter.emote("sing"), "the field's emote keys latch WEEP as 8; no such emote does nothing")
+	emoter.free()
+	_check(RealmClient.EMOTE_KEYS.size() == TownEmotes.NAMES.size(), "a key for every emote")
 	_check(ShellSettings.key("mark") == KEY_G and ShellSettings.key("interact") == KEY_F, "the rite has its own rebindable key")
 	_check(ShellSettings.key("map") == KEY_M, "the field map has its own rebindable key")
 	var fm := FieldMap.new()
@@ -1105,8 +1114,8 @@ func _input() -> void:
 	var feet: Dictionary = {}
 	var mids: Dictionary = {}
 	var tallest: float = 0.0
-	for hc in range(1, 6):
-		for hr in 4:
+	for hc in range(1, FieldArt.CLASSES.size()):
+		for hr in FieldArt.RACES.size():
 			var pic: Array = UiArt.hero_picture(hc, hr)
 			var dst: Rect2 = UiArt.hero_rect(pic[1], at, 100.0)
 			feet[dst.end.y] = true
