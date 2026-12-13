@@ -8,7 +8,10 @@
 //! Units: positions handed to GDScript are px (floats).
 
 use godot::prelude::*;
-use realm_core::tables::{Act, BOSSES, DARK, KINDS, MIRE, POTIONS, QUIET, ROAD, SKILLS, WALL};
+use realm_core::tables::{
+    attribute_now, bonus_now, capped, class_note, gather_note, gem_effect, gem_lines, gem_name, job_note, skill_note, skill_rank, stat_amount, weapon_note, Act, GemStat, ATTRIBUTES, BONUSES,
+    BOSSES, B_COOLDOWN, B_GATHER_SPEED, DARK, GEM_ITEM_LEVEL, GEM_KINDS, GEM_TIERS, JOBS, KINDS, MIRE, NBONUS, POTIONS, QUIET, ROAD, SKILLS, WALL,
+};
 use realm_core::{input, CLASSES, FIELD_PX, SUB};
 use realm_server::client::LockstepClient;
 use realm_server::PROTO_BP;
@@ -476,6 +479,142 @@ impl RealmLink {
     fn class_name(id: i32) -> GString {
         GString::from(CLASSES.get(id.max(0) as usize).map_or("", |c| c.name))
     }
+
+    // ---- the stat sheet: the core's own rows and sentences (rules section 2), so the client writes none
+
+    /// The stat sheet's rows: the six attributes, then the eleven bonuses. Each is a dictionary with `name`,
+    /// `note` (what a point or a percent does, in numbers), `tenths` (kept in tenths of a percent) and `cap` (the
+    /// most that counts, 0 for none).
+    #[func]
+    fn stat_rows() -> VarArray {
+        let mut out = VarArray::new();
+        for r in ATTRIBUTES.iter().chain(BONUSES.iter()) {
+            let mut d = VarDictionary::new();
+            d.set("name", &GString::from(r.name).to_variant());
+            d.set("note", &GString::from(r.note).to_variant());
+            d.set("tenths", r.tenths);
+            d.set("cap", i32::from(r.cap));
+            out.push(&d.to_variant());
+        }
+        out
+    }
+
+    /// What an attribute's total comes to: "+68% damage" (0 POWER to 5 LUCK).
+    #[func]
+    fn attribute_now(attribute: i32, total: i32) -> GString {
+        GString::from(attribute_now(attribute.clamp(0, 5) as usize, total.max(0) as u32).as_str())
+    }
+
+    /// A bonus as the sheet writes it, under its cap: "12%", "1.5%" (0 CRIT CHANCE to 10 GATHER LUCK).
+    #[func]
+    fn bonus_now(bonus: i32, value: i32) -> GString {
+        GString::from(bonus_now(bonus.clamp(0, NBONUS as i32 - 1) as usize, value.max(0) as u32).as_str())
+    }
+
+    /// The percent a hero's skills are ready sooner: her class's own and her COOLDOWN bonus, under both caps.
+    #[func]
+    fn cooldown_cut(class: i32, cooldown_bonus: i32) -> i32 {
+        let own = CLASSES.get(class.max(0) as usize).map_or(0, |c| c.passive.cdr_pct);
+        (own + capped(B_COOLDOWN, cooldown_bonus.max(0) as u32)).min(realm_core::MAX_CDR_PCT) as i32
+    }
+
+    /// What a skill does at a class level, in numbers, its cooldown cut by `cdr_pct`: one or two sentences.
+    #[func]
+    fn skill_note(id: i32, class_level: i32, cdr_pct: i32) -> GString {
+        GString::from(skill_note(id.clamp(0, 255) as u8, class_level.clamp(1, 255) as u8, cdr_pct.max(0) as u32).as_str())
+    }
+
+    /// A skill's rank at a class level (0: not hers yet).
+    #[func]
+    fn skill_rank(id: i32, class_level: i32) -> i32 {
+        i32::from(skill_rank(id.clamp(0, 255) as u8, class_level.clamp(0, 255) as u8))
+    }
+
+    /// A class's weapon attack, in numbers.
+    #[func]
+    fn weapon_note(class: i32) -> GString {
+        GString::from(weapon_note(class.clamp(0, 255) as u8).as_str())
+    }
+
+    /// A class's passive, in numbers (empty for a class with none).
+    #[func]
+    fn class_note(class: i32) -> GString {
+        GString::from(class_note(class.clamp(0, 255) as u8).as_str())
+    }
+
+    /// A job's passive, in numbers (empty for no job).
+    #[func]
+    fn job_note(job: i32) -> GString {
+        GString::from(job_note(job.clamp(0, 255) as u8).as_str())
+    }
+
+    /// A job's `name`, its `ultimate` (a skill id) and its `note` (the passive, in numbers); empty for no job.
+    #[func]
+    fn job_info(job: i32) -> VarDictionary {
+        let mut d = VarDictionary::new();
+        if let Some(j) = JOBS.get(job.max(0) as usize).filter(|_| job >= 0) {
+            d.set("name", &GString::from(j.name).to_variant());
+            d.set("ultimate", i32::from(j.ultimate));
+            d.set("note", &GString::from(job_note(job as u8).as_str()).to_variant());
+        }
+        d
+    }
+
+    /// A gathering skill (0 MINING, 1 HARVESTING, 2 HERBLORE) at a level: what it works, how long a node takes
+    /// and how much more each gives.
+    #[func]
+    fn gather_note(skill: i32, level: i32) -> GString {
+        GString::from(gather_note(skill.clamp(0, 2) as usize, level.clamp(1, 99) as u8).as_str())
+    }
+
+    /// Seconds (in tenths) a hero of a gathering level with a GATHER SPEED bonus works a node of a kind.
+    #[func]
+    fn gather_tenths(skill: i32, level: i32, speed_bonus: i32) -> i32 {
+        let ticks = realm_core::tables::node_work_at(skill.clamp(0, 2) as u8, level.clamp(1, 99) as u8, capped(B_GATHER_SPEED, speed_bonus.max(0) as u32));
+        (ticks * 10 / realm_core::TICK_HZ) as i32
+    }
+
+    /// A gem by its stack kind (2000 + kind x 10 + quality): `name`, `gem` (0 RUBY to 6 SKULL), `quality` (1 CHIPPED
+    /// to 5 PERFECT), `level` (the lowest item level it fits) and `lines` (what it adds in a weapon, in armour and
+    /// in a charm, a line each). Empty for anything that is no gem.
+    #[func]
+    fn gem_info(stack_kind: i32) -> VarDictionary {
+        let mut d = VarDictionary::new();
+        let Some((gem, quality)) = gem_parts(stack_kind) else { return d };
+        d.set("name", &GString::from(gem_name(gem, quality).as_str()).to_variant());
+        d.set("gem", i32::from(gem));
+        d.set("quality", i32::from(quality));
+        d.set("level", i32::from(GEM_ITEM_LEVEL[quality as usize - 1]));
+        let lines: Vec<GString> = gem_lines(gem, quality).iter().map(|l| GString::from(l.as_str())).collect();
+        d.set("lines", &PackedStringArray::from(lines.as_slice()).to_variant());
+        d
+    }
+
+    /// What a gem adds in a piece worn in a gear slot (0 the weapon, 1 to 4 armour, 5 the charm): "+7 POWER",
+    /// "+3% CRIT CHANCE". Empty for anything that is no gem.
+    #[func]
+    fn gem_in(stack_kind: i32, gear_slot: i32) -> GString {
+        let text = gem_parts(stack_kind).and_then(|(gem, quality)| gem_effect(gem, quality, gear_slot.clamp(0, 5) as u8)).map(|(stat, n)| stat_amount(stat, n));
+        GString::from(text.unwrap_or_default().as_str())
+    }
+
+    /// What a gem adds in a gear slot as numbers: `[0, attribute, points]` or `[1, bonus, amount]`; empty for no gem.
+    #[func]
+    fn gem_adds(stack_kind: i32, gear_slot: i32) -> PackedInt32Array {
+        let v = match gem_parts(stack_kind).and_then(|(gem, quality)| gem_effect(gem, quality, gear_slot.clamp(0, 5) as u8)) {
+            Some((GemStat::Attribute(a), n)) => vec![0, a as i32, i32::from(n)],
+            Some((GemStat::Bonus(b), n)) => vec![1, b as i32, i32::from(n)],
+            None => Vec::new(),
+        };
+        PackedInt32Array::from(v.as_slice())
+    }
+}
+
+/// A gem's kind and quality from its stack kind (the store's `2000 + kind x 10 + quality`), or None.
+fn gem_parts(stack_kind: i32) -> Option<(u8, u8)> {
+    let v = stack_kind.checked_sub(2000).filter(|v| (0..1000).contains(v))?;
+    let (gem, quality) = ((v / 10) as usize, (v % 10) as usize);
+    (gem < GEM_KINDS && (1..=GEM_TIERS).contains(&quality)).then_some((gem as u8, quality as u8))
 }
 
 fn act_name(a: &Act) -> &'static str {
@@ -562,5 +701,14 @@ mod tests {
         let rite = core_input(0, BTN_INTERACT | BTN_MARK);
         assert_eq!(rite, input(0x80, 0) | realm_core::IN_MARK);
         assert_eq!(rite & realm_core::IN_INTERACT, realm_core::IN_INTERACT);
+    }
+
+    #[test]
+    fn a_gems_stack_kind_reads_as_its_kind_and_quality() {
+        assert_eq!(gem_parts(2001), Some((0, 1)));
+        assert_eq!(gem_parts(2065), Some((6, 5)));
+        for no in [0, 1, 105, 1999, 2000, 2006, 2070, 2071, 3000, 5003, -4] {
+            assert_eq!(gem_parts(no), None, "{no}");
+        }
     }
 }

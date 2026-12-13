@@ -3,14 +3,18 @@
 
 pub mod classes;
 pub mod fields;
+pub mod gems;
 pub mod kinds;
+pub mod notes;
 pub mod potions;
 pub mod realm;
 pub mod stats;
 
 pub use classes::*;
 pub use fields::*;
+pub use gems::*;
 pub use kinds::*;
+pub use notes::*;
 pub use potions::*;
 pub use realm::*;
 pub use stats::*;

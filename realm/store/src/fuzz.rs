@@ -113,7 +113,7 @@ fn fallback(h: HeroId) -> Cmd {
 fn rand_stack_kind(r: &mut Rng) -> StackKind {
 	match r.below(10) {
 		0..=3 => StackKind::material(r.below(7) as u32),
-		4..=5 => StackKind::rune(r.below(6) as u32, 1 + r.below(2) as u32),
+		4..=5 => StackKind::gem(r.below(6) as u32, 1 + r.below(2) as u32),
 		6 => StackKind::key(r.below(6) as u32),
 		// an old page of the deck that is gone: still a stack a bag may hold
 		7 => StackKind(4000 + 12 + r.below(18) as u32),
@@ -263,7 +263,7 @@ fn generate(seed: u64, idx: u64, w: &World, now: Millis, plunder: bool) -> Cmd {
 			let items: Vec<Item> = w.carried(h).into_iter().filter(|i| i.spec.sockets > 0 || r.chance(10)).collect();
 			let Some(it) = r.pick(&items) else { return fallback(h) };
 			let socketables: Vec<StackKind> = w.bag_stacks(h).into_iter().map(|x| x.0).filter(|k| k.socketable()).collect();
-			let kind = r.pick(&socketables).copied().unwrap_or(StackKind::rune(0, 1));
+			let kind = r.pick(&socketables).copied().unwrap_or(StackKind::gem(0, 1));
 			let empty = it.socketed.iter().position(|s| s.is_none()).unwrap_or(0) as u8;
 			Cmd::Socket { hero: h, item: it.id, socket: if r.chance(85) { empty } else { r.below(3) as u8 }, kind }
 		}
@@ -385,7 +385,7 @@ fn generate(seed: u64, idx: u64, w: &World, now: Millis, plunder: bool) -> Cmd {
 				Cmd::Clawback { items: plan.items.into_iter().take(6).collect(), stacks: plan.stacks.into_iter().take(6).collect(), reason: "fuzz plan".into() }
 			} else {
 				let items: Vec<ItemId> = w.kept(h, a).into_iter().take(2).map(|i| i.id).collect();
-				let k = *r.pick(&[StackKind::COIN, StackKind::material(1), StackKind::rune(0, 1)]).unwrap();
+				let k = *r.pick(&[StackKind::COIN, StackKind::material(1), StackKind::gem(0, 1)]).unwrap();
 				Cmd::Clawback { items, stacks: vec![(Owner::bag(h), k, 1 + r.below(50))], reason: "fuzz".into() }
 			}
 		}

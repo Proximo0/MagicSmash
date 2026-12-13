@@ -198,7 +198,7 @@ pub fn stats(c: &Connection) -> Result<Stats> {
 struct RItem {
 	place: (i64, i64, i64, i64),
 	spec: String,
-	socks: [Option<i64>; 2],
+	socks: [Option<i64>; 4],
 	origin_account: i64,
 	origin_hero: Option<i64>,
 	mint_seq: i64,
@@ -266,7 +266,7 @@ fn replay(c: &Connection, problems: &mut Vec<String>) -> Result<(BTreeMap<i64, R
 					let it = RItem {
 						place: to,
 						spec: row.data.clone(),
-						socks: [None, None],
+						socks: [None; 4],
 						origin_account: row.to_acct.unwrap_or(0),
 						origin_hero,
 						mint_seq: row.seq,
@@ -288,7 +288,7 @@ fn replay(c: &Connection, problems: &mut Vec<String>) -> Result<(BTreeMap<i64, R
 				"SOCKET" | "UNSOCKET" | "CLAWBACK" => {
 					let idx: usize = row.data.trim().parse().unwrap_or(9);
 					match items.get_mut(&id) {
-						Some(it) if idx < 2 => {
+						Some(it) if idx < 4 => {
 							let want_full = row.op == "SOCKET";
 							if it.socks[idx].is_some() == want_full {
 								bad(problems, format!("ledger {}: socket {idx} of item {id} in the wrong state", row.seq));
@@ -404,7 +404,9 @@ fn verify_inner(c: &Connection) -> Result<VerifyReport> {
 		c,
 		"SELECT count(*) FROM items WHERE (sock0 IS NOT NULL AND (sockets < 1 OR NOT ((sock0 BETWEEN 2000 AND 2999) OR \
 		(sock0 BETWEEN 5000 AND 9999)))) OR (sock1 IS NOT NULL AND (sockets < 2 OR NOT ((sock1 BETWEEN 2000 AND 2999) OR \
-		(sock1 BETWEEN 5000 AND 9999))))",
+		(sock1 BETWEEN 5000 AND 9999)))) OR (sock2 IS NOT NULL AND (sockets < 3 OR NOT ((sock2 BETWEEN 2000 AND 2999) OR \
+		(sock2 BETWEEN 5000 AND 9999)))) OR (sock3 IS NOT NULL AND (sockets < 4 OR NOT ((sock3 BETWEEN 2000 AND 2999) OR \
+		(sock3 BETWEEN 5000 AND 9999))))",
 	)?;
 	if badsock > 0 {
 		add(p, format!("bad socket contents: {badsock}"));
@@ -422,7 +424,7 @@ fn verify_inner(c: &Connection) -> Result<VerifyReport> {
 		let rows = st.query_map([], item_from_row)?;
 		for it in rows {
 			let it = it?;
-			let mut socks = [None, None];
+			let mut socks = [None; 4];
 			for (i, s) in it.socketed.iter().enumerate() {
 				socks[i] = s.map(|k| k.0 as i64);
 			}

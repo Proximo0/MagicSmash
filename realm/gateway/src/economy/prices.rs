@@ -12,20 +12,21 @@ pub const MS_DAY: i64 = 24 * MS_HOUR;
 /// (a kill pays about `3 + L / 3`), so the lowest rung is always "a few minutes of play".
 pub const VALUE_BASE: u64 = 5;
 pub const VALUE_PER_LEVEL: u64 = 3;
-/// Times the COMMON value by rarity, COMMON to RELIC. The drop odds are 60 / 30 / 8.5 / 1.4 / 0.1 percent, so
+/// Times the COMMON value by rarity, COMMON to PRISMATIC. The drop odds are 60 / 30 / 8.5 / 1.4 / 0.1 percent, so
 /// the multiples are shorter than the odds (a RELIC is 600 times rarer than a COMMON and worth 50 times more): the
-/// market, not the table, makes the very rare ones dear.
-pub const RARITY_VALUE_MUL: [u64; 5] = [1, 2, 5, 14, 50];
+/// market, not the table, makes the very rare ones dear. A PRISMATIC item (one kill in a hundred thousand) is
+/// 1,000 times a COMMON: the merchant's floor and the market's ceiling for it, never its worth.
+pub const RARITY_VALUE_MUL: [u64; 6] = [1, 2, 5, 14, 50, 1_000];
 /// Each `+` of the smith adds this percent of the value (the smith charges far more; a used item is cheaper
 /// than its making, which is what keeps upgrades a thing done for oneself).
 pub const PLUS_VALUE_PCT: u64 = 25;
-/// Each filled socket adds this many times the level-1 value of a rune (kept small: the smith's `unsocket` gets
-/// it back, so a socketed rune must not be sold for nothing, but it is not priced by the market either).
+/// Each filled socket adds this many times the level-1 value of a gem (kept small: the jeweller's `unsocket` gets
+/// it back, so a socketed gem must not be sold for nothing, but it is not priced by the market either).
 pub const SOCKET_VALUE_PER_LEVEL: u64 = 2;
 
 pub fn item_value(spec: &ItemSpec) -> u64 {
     let base = VALUE_BASE + VALUE_PER_LEVEL * spec.item_level as u64;
-    let v = base * RARITY_VALUE_MUL[spec.rarity.min(4) as usize] * (100 + PLUS_VALUE_PCT * spec.plus as u64) / 100;
+    let v = base * RARITY_VALUE_MUL[spec.rarity.min(5) as usize] * (100 + PLUS_VALUE_PCT * spec.plus as u64) / 100;
     v.max(1)
 }
 
@@ -44,6 +45,11 @@ pub const EMBER_LEVEL_DIV: u64 = 2;
 pub const EMBER_SELL: u64 = 2;
 pub const FIELD_MATERIAL_SELL: u64 = 3;
 pub const TROPHY_SELL: u64 = 150;
+/// What he pays for a gem, by quality (CHIPPED to PERFECT): about an eighth of its reference value (`GEM_REF`), so a
+/// gem is worth more to a player than to him at every quality.
+pub const GEM_SELL: [u64; 5] = [20, 80, 300, 1_200, 5_000];
+/// A gem's reference value by quality: each four times the last (three of one and the jeweller's coin make the next).
+pub const GEM_REF: [u64; 5] = [150, 600, 2_400, 9_600, 38_400];
 /// What he pays for an old page (stack kinds 4000 to 4099): the per-field deck is gone and a page teaches nothing
 /// now, so a page left in a bag is only worth its paper.
 pub const PAGE_SELL: u64 = 40;
@@ -130,7 +136,7 @@ pub fn item_price_cap(spec: &ItemSpec) -> u64 {
 /// A reference coin value of one piece of a stack kind (what the cap multiplies), or None for a kind that is
 /// not for sale (coin). The numbers are the merchant's own where it has them and guesses elsewhere (see the
 /// open questions in economy.md): potions at the top field's price, embers at the dearest merchant price,
-/// field material, trophies and old pages at the merchant's price x10 (x3 for a trophy), runes by grade, keys and
+/// field material, trophies and old pages at the merchant's price x10 (x3 for a trophy), gems by quality, keys and
 /// cards by rarity.
 pub fn stack_ref(kind: u32) -> Option<u64> {
     Some(match kind {
@@ -139,11 +145,7 @@ pub fn stack_ref(kind: u32) -> Option<u64> {
         1000 => ember_price(60),
         1001..=1006 => FIELD_MATERIAL_SELL * 10,
         1010..=1017 => TROPHY_SELL * 3,
-        2000..=2999 => match (kind - 2000) % 10 {
-            1 => 150,
-            2 => 600,
-            _ => 2_400,
-        },
+        2000..=2999 => GEM_REF[(((kind - 2000) % 10) as usize).clamp(1, GEM_REF.len()) - 1],
         3000..=3099 => 2_000,
         4000..=4099 => PAGE_SELL * 10,
         5000..=9999 => 5_000,

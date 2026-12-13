@@ -83,13 +83,12 @@ pub fn spec_data(sp: &ItemSpec) -> String {
 }
 
 pub const ITEM_COLS: &str = "id, base, gear_slot, item_level, rarity, lines, sockets, sock0, sock1, plus, bound, \
-	place_kind, place_owner, place_tab, place_slot, minted, origin_account, origin_hero, mint_seq";
+	place_kind, place_owner, place_tab, place_slot, minted, origin_account, origin_hero, mint_seq, sock2, sock3";
 
 pub fn item_from_row(r: &rusqlite::Row) -> rusqlite::Result<Item> {
 	let sockets: u8 = r.get(6)?;
-	let s0: Option<u32> = r.get(7)?;
-	let s1: Option<u32> = r.get(8)?;
-	let socketed = [s0, s1].iter().take(sockets as usize).map(|s| s.map(StackKind)).collect();
+	let socks: [Option<u32>; 4] = [r.get(7)?, r.get(8)?, r.get(19)?, r.get(20)?];
+	let socketed = socks.iter().take(sockets as usize).map(|s| s.map(StackKind)).collect();
 	let lines: String = r.get(5)?;
 	let kind: i64 = r.get(11)?;
 	Ok(Item {
@@ -564,7 +563,7 @@ impl<'c> Tx<'c> {
 		if sp.gear_slot >= WORN_SLOTS as u8 {
 			return Err(inv("gear slot"));
 		}
-		if sp.rarity > 4 {
+		if sp.rarity > MAX_RARITY {
 			return Err(inv("rarity"));
 		}
 		if sp.item_level == 0 || sp.item_level > MAX_LEVEL {
@@ -1518,16 +1517,18 @@ fn socket_holders(t: &Tx, o: &Owner, kind: StackKind) -> Result<Vec<(ItemId, u8)
 	for k in kinds {
 		crash::point(Site::Stmt);
 		let mut st = t.c.prepare_cached(
-			"SELECT id, sock0, sock1 FROM items WHERE place_kind = ?1 AND place_owner = ?2 AND (sock0 = ?3 OR sock1 = ?3) ORDER BY id",
+			"SELECT id, sock0, sock1, sock2, sock3 FROM items WHERE place_kind = ?1 AND place_owner = ?2 AND \
+			(sock0 = ?3 OR sock1 = ?3 OR sock2 = ?3 OR sock3 = ?3) ORDER BY id",
 		)?;
-		let rows = st.query_map(params![k, o.id, kind.0], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, Option<u32>>(1)?, r.get::<_, Option<u32>>(2)?)))?;
+		let rows = st.query_map(params![k, o.id, kind.0], |r| {
+			Ok((r.get::<_, i64>(0)?, [r.get::<_, Option<u32>>(1)?, r.get::<_, Option<u32>>(2)?, r.get::<_, Option<u32>>(3)?, r.get::<_, Option<u32>>(4)?]))
+		})?;
 		for r in rows {
-			let (id, s0, s1) = r?;
-			if s0 == Some(kind.0) {
-				out.push((id, 0));
-			}
-			if s1 == Some(kind.0) {
-				out.push((id, 1));
+			let (id, socks) = r?;
+			for (n, s) in socks.iter().enumerate() {
+				if *s == Some(kind.0) {
+					out.push((id, n as u8));
+				}
 			}
 		}
 	}

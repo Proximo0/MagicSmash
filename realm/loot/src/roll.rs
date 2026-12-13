@@ -2,10 +2,10 @@
 //! server's secret and the position of the event in the field's output, so a replay gives the same drops.
 
 use crate::cards::*;
-use crate::gear::roll_item;
+use crate::gear::{make_item, roll_item};
 use crate::rng::{mix, Rng};
 use crate::tables::*;
-use realm_core::tables::{FIELDS, KINDS};
+use realm_core::tables::{capped, B_GATHER_LUCK, B_GATHER_YIELD, FIELDS, KINDS, NBONUS};
 use realm_core::{CHAMPION, ELITE};
 use realm_store::{ItemSpec, StackKind};
 
@@ -51,8 +51,17 @@ pub enum Source {
 	/// The world boss's `REWARD`: `top` is for the hundred highest contributions.
 	WorldChest { level: u8, top: bool },
 	/// A gathered node (rules 6, gathering): its field, level and kind (vein, seam, nightshade).
-	/// `skill` is her level in the node's gathering skill (1..99): it grows the yield.
-	Gather { field: u8, level: u8, node: u8, skill: u8 },
+	/// `skill` is her level in the node's gathering skill (1..99): it grows the yield. `yield_pct` and `luck_pct`
+	/// are her GATHER YIELD and GATHER LUCK (the gems in her charm; `Source::gather`).
+	Gather { field: u8, level: u8, node: u8, skill: u8, yield_pct: u16, luck_pct: u16 },
+}
+
+impl Source {
+	/// A gathered node for a hero whose worn gear adds `bonus` (`gear::gear_bonus`, each under its cap).
+	pub fn gather(field: u8, level: u8, node: u8, skill: u8, bonus: &[u16; NBONUS]) -> Source {
+		let cap = |b: usize| capped(b, bonus[b] as u32) as u16;
+		Source::Gather { field, level, node, skill, yield_pct: cap(B_GATHER_YIELD), luck_pct: cap(B_GATHER_LUCK) }
+	}
 }
 
 /// Why a drop exists: the store's mint reason and the ledger text of its stacks.
@@ -76,7 +85,7 @@ impl Reason {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum What {
 	Item(ItemSpec),
-	/// A stack: coin, material, rune, key or monster card.
+	/// A stack: coin, material, gem, key or monster card.
 	Stack(StackKind, u64),
 }
 
@@ -137,7 +146,11 @@ impl Roller {
 	}
 	/// One in `n`, with luck.
 	fn lucky(&mut self, n: u32) -> bool {
-		self.pass() && self.rng.below(n as u64 * 100) < (100 + self.luck as u64 * LUCK_PCT_PER_POINT as u64)
+		self.luckier(n, 0)
+	}
+	/// One in `n`, with luck and `more` percent on top (GATHER LUCK).
+	fn luckier(&mut self, n: u32, more: u32) -> bool {
+		self.pass() && self.rng.below(n as u64 * 100) < (100 + self.luck as u64 * LUCK_PCT_PER_POINT as u64 + more as u64)
 	}
 	fn stack(&mut self, kind: StackKind, n: u64, kept: bool, reason: Reason) {
 		if n > 0 {
@@ -149,8 +162,10 @@ impl Roller {
 		let kept = !haul_ok || spec.rarity >= FIRST_KEPT_RARITY;
 		self.out.push(Found { what: What::Item(spec), kept, reason });
 	}
-	fn stat(&mut self) -> u32 {
-		self.rng.below(6) as u32
+	/// A gem of any kind, of the quality its level drops, `better` qualities up and `max` at most.
+	fn gem(&mut self, level: u8, better: u32, max: u32, reason: Reason) {
+		let kind = self.rng.below(GEM_KINDS as u64) as u32;
+		self.stack(StackKind::gem(kind, gem_tier(level, better, max)), 1, true, reason);
 	}
 	fn embers(&mut self, range: (u64, u64), level: u8, kept: bool, reason: Reason) {
 		let n = self.rng.between(range.0, range.1);
@@ -166,6 +181,35 @@ pub fn scaled(n: u64, level: u8) -> u64 {
 /// A gathered stack grown by her skill: `n x (100 + GATHER_SKILL_PCT x (skill - 1))%`.
 pub fn skilled(n: u64, skill: u8) -> u64 {
 	n * (100 + GATHER_SKILL_PCT as u64 * (skill.max(1) as u64 - 1)) / 100
+}
+
+/// A gathered stack grown by her skill and then by her GATHER YIELD percent.
+pub fn gathered(n: u64, skill: u8, yield_pct: u16) -> u64 {
+	skilled(n, skill) * (100 + yield_pct as u64) / 100
+}
+
+/// The quality (1 CHIPPED to 5 PERFECT) of a gem dropped at a level, `better` qualities up and `max` at most.
+pub fn gem_tier(level: u8, better: u32, max: u32) -> u32 {
+	(1 + GEM_DROP_LEVELS.iter().filter(|l| level >= **l).count() as u32 + better).min(max).clamp(1, GEM_TIERS as u32)
+}
+
+/// The salt of the prismatic roll: its own stream, so it shares no draw with anything else a kill rolls.
+pub const PRISMATIC_SALT: u64 = 0x7072_6973_6d61_7469;
+
+/// The prismatic roll of one kill for one credited hero: a PRISMATIC item one time in `PRISMATIC_ONE_IN`, of the
+/// monster's level and its field's bases. It reads the roll's place and nothing else of her: not her luck, not the
+/// item-roll cap, not what she has found or how long she has gone without. An account on reduced drops has that
+/// share of it, like every other drop.
+pub fn prismatic(secret: u64, key: &RollKey, credit: &Credit, kind: u8, level: u8) -> Option<ItemSpec> {
+	let mut rng = Rng::new(roll_seed(secret, key, PRISMATIC_SALT));
+	if rng.below(PRISMATIC_ONE_IN as u64) != 0 {
+		return None;
+	}
+	if credit.drops_percent < 100 && rng.below(100) >= credit.drops_percent as u64 {
+		return None;
+	}
+	let field = KINDS[kind as usize % KINDS.len()].field;
+	Some(make_item(&mut rng, field, level, PRISMATIC))
 }
 
 /// Coin of a cache or chest: `base x (100 + 12 x (level - 1))%`.
@@ -185,7 +229,12 @@ pub fn roll(secret: u64, key: &RollKey, credit: &Credit, src: &Source, gate: &mu
 	};
 	let mut r = Roller { rng: Rng::new(roll_seed(secret, key, salt)), pct: credit.drops_percent, luck: credit.luck, out: Vec::new() };
 	match *src {
-		Source::Kill { kind, level, flags } => kill(&mut r, key, gate, kind, level, flags),
+		Source::Kill { kind, level, flags } => {
+			kill(&mut r, key, gate, kind, level, flags);
+			if let Some(spec) = prismatic(secret, key, credit, kind, level) {
+				r.out.push(Found { what: What::Item(spec), kept: true, reason: Reason::Drop });
+			}
+		}
 		Source::TideCache { field, level } => {
 			for _ in 0..TIDE_ITEM_ROLLS {
 				if r.pass() {
@@ -207,15 +256,13 @@ pub fn roll(secret: u64, key: &RollKey, credit: &Credit, src: &Source, gate: &mu
 				r.stack(StackKind::card(KIND_CARDS + boss as u32), 1, true, Reason::Chest);
 			}
 			if r.pass() {
-				let stat = r.stat();
-				r.stack(StackKind::rune(stat, RUNE_BOSS_GRADE), 1, true, Reason::Chest);
+				r.gem(level, GEM_BOSS_BETTER, GEM_BOSS_MAX, Reason::Chest);
 			}
 			if r.one_in(TROPHY_ONE_IN) {
 				r.stack(StackKind::material(TROPHY_BASE + boss as u32), 1, true, Reason::Chest);
 			}
 			if first_kill {
-				let stat = r.stat();
-				r.stack(StackKind::rune(stat, RUNE_FIRST_KILL_GRADE), 1, true, Reason::Chest);
+				r.gem(level, GEM_FIRST_KILL_BETTER, GEM_FIRST_KILL_MAX, Reason::Chest);
 			}
 			r.embers(EMBER_BOSS, level, true, Reason::Chest);
 			r.stack(StackKind::material(FIELD_MATERIAL_BASE + b.field as u32), scaled(BOSS_FIELD_MATERIAL, level), true, Reason::Chest);
@@ -235,22 +282,22 @@ pub fn roll(secret: u64, key: &RollKey, credit: &Credit, src: &Source, gate: &mu
 			r.embers(EMBER_WORLD, level, true, Reason::Chest);
 			r.stack(StackKind::COIN, power_coin(WORLD_COIN, level), true, Reason::Chest);
 		}
-		// A vein gives embers and now and then a rune; a seam the field's own material; nightshade a potion and
+		// A vein gives embers and now and then a gem; a seam the field's own material; nightshade a potion and
 		// now and then a second.
-		// Her skill grows the yield: `GATHER_SKILL_PCT` more a level past the first.
-		Source::Gather { field, level, node, skill } => match node {
+		// Her skill grows the yield, `GATHER_SKILL_PCT` more a level past the first, and her GATHER YIELD grows it
+		// again; her GATHER LUCK makes the vein's gem and the second draught likelier.
+		Source::Gather { field, level, node, skill, yield_pct, luck_pct } => match node {
 			0 => {
 				let n = r.rng.between(EMBER_VEIN.0, EMBER_VEIN.1);
-				r.stack(StackKind::material(EMBERS), skilled(scaled(n, level), skill), true, Reason::Cache);
-				if r.lucky(RUNE_VEIN_ONE_IN) {
-					let stat = r.stat();
-					r.stack(StackKind::rune(stat, RUNE_ELITE_GRADE), 1, true, Reason::Cache);
+				r.stack(StackKind::material(EMBERS), gathered(scaled(n, level), skill, yield_pct), true, Reason::Cache);
+				if r.luckier(GEM_VEIN_ONE_IN, luck_pct as u32) {
+					r.gem(level, 0, GEM_DROP_MAX, Reason::Cache);
 				}
 			}
-			1 => r.stack(StackKind::material(FIELD_MATERIAL_BASE + field as u32), skilled(scaled(SEAM_FIELD_MATERIAL, level), skill), true, Reason::Cache),
+			1 => r.stack(StackKind::material(FIELD_MATERIAL_BASE + field as u32), gathered(scaled(SEAM_FIELD_MATERIAL, level), skill, yield_pct), true, Reason::Cache),
 			_ => {
 				// A second draught one in four, and about half the rest at level 99.
-				let extra = (r.lucky(HERB_SECOND_ONE_IN) || r.rng.below(200) < skill.saturating_sub(1) as u64) as u64;
+				let extra = (r.luckier(HERB_SECOND_ONE_IN, luck_pct as u32) || r.rng.below(200) < skill.saturating_sub(1) as u64) as u64;
 				r.stack(StackKind::potion(HERB_POTION), 1 + extra, true, Reason::Cache);
 			}
 		},
@@ -279,11 +326,11 @@ fn kill(r: &mut Roller, key: &RollKey, gate: &mut RollGate, kind: u8, level: u8,
 	if r.one_in(if champion { CARD_CHAMPION_ONE_IN } else { CARD_KIND_ONE_IN }) {
 		r.stack(StackKind::card(kind as u32), 1, true, Reason::Drop);
 	}
+	// a gem: now and then from anything, more often from an ELITE and a CHAMPION
+	if r.one_in(if champion { GEM_CHAMPION_ONE_IN } else if elite { GEM_ELITE_ONE_IN } else { GEM_MONSTER_ONE_IN }) {
+		r.gem(level, 0, GEM_DROP_MAX, Reason::Drop);
+	}
 	if elite {
-		if r.one_in(RUNE_ELITE_ONE_IN) {
-			let stat = r.stat();
-			r.stack(StackKind::rune(stat, RUNE_ELITE_GRADE), 1, true, Reason::Drop);
-		}
 		if FIELDS[field as usize].top >= KEY_MIN_FIELD_TOP && r.one_in(KEY_ELITE_ONE_IN) {
 			r.stack(StackKind::key(field as u32), 1, true, Reason::Drop);
 		}

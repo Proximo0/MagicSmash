@@ -27,9 +27,9 @@ fn world(name: &str) -> W {
 	let iy = t.mint_bag(hy, 1);
 	let sy = t.mint_bag(hy, 1);
 	t.credit(Owner::bag(hy), StackKind::COIN, 500);
-	t.credit(Owner::bag(hy), StackKind::rune(0, 1), 3);
+	t.credit(Owner::bag(hy), StackKind::gem(0, 1), 3);
 	let m = t.m();
-	t.s.socket(m, hy, sy, 0, StackKind::rune(0, 1)).unwrap();
+	t.s.socket(m, hy, sy, 0, StackKind::gem(0, 1)).unwrap();
 	// x has a listing (parcel 1) of an item for 40 coin
 	let lx = t.mint_bag(hx, 1);
 	let m = t.m();
@@ -100,7 +100,7 @@ fn cases(w: &W) -> Vec<Cmd> {
 		Cmd::Mint { to: Dest::bag(w.hy), spec: spec(1), reason: "drop".into() },
 		Cmd::MoveItem { item: w.iy, to: Dest::bank(w.y, 0) },
 		Cmd::SellItem { hero: w.hy, item: w.iy, price: 10 },
-		Cmd::Socket { hero: w.hy, item: w.iy, socket: 0, kind: StackKind::rune(0, 1) },
+		Cmd::Socket { hero: w.hy, item: w.iy, socket: 0, kind: StackKind::gem(0, 1) },
 		Cmd::Unsocket { hero: w.hy, item: w.sy, socket: 0 },
 		Cmd::StackCredit { to: Owner::bag(w.hy), kind: StackKind::COIN, count: 5, minted: true, reason: "drop".into() },
 		Cmd::StackDebit { from: Owner::bag(w.hy), kind: StackKind::COIN, count: 5, reason: "buy".into() },

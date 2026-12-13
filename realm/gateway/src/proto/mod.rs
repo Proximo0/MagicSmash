@@ -22,7 +22,7 @@ pub use base::{HeroInfo, Inventory, ItemInfo, Member, TownSnapshot};
 pub use base::{P_OUTING, P_TOWN_ARRIVE, P_TOWN_CHAT, P_TOWN_DEPART, P_TOWN_SNAPSHOT};
 pub use base::{R_ERR, R_HERO_CREATED, R_HEROES, R_INVENTORY, R_LOGIN, R_OK, R_PONG, R_SMITH, R_TICKET, R_TOWN};
 pub use base::{
-    T_BANK_DEPOSIT, T_BANK_WITHDRAW, T_BUY, T_CHAT, T_CHOOSE_JOB, T_CHOOSE_SKILL, T_CREATE_HERO, T_DELETE_HERO, T_ENTER_TOWN, T_EQUIP, T_FIELD_TICKET, T_FUSE,
+    T_BANK_DEPOSIT, T_BANK_WITHDRAW, T_BUY, T_CHAT, T_CHOOSE_JOB, T_CHOOSE_SKILL, T_CREATE_HERO, T_DELETE_HERO, T_ENTER_TOWN, T_EQUIP, T_COMBINE, T_FIELD_TICKET,
     T_INVENTORY, T_LEAVE_TOWN, T_LIST_HEROES, T_LOGIN_DEV, T_LOGIN_STEAM, T_MAIL_SEND, T_MAIL_TAKE, T_PING, T_RENAME_HERO, T_REROLL,
     T_SALVAGE, T_SELL, T_SET_BELT, T_SOCKET, T_SPEND_POINT, T_TOWN_INPUT, T_UNDELETE_HERO, T_UNEQUIP, T_UNSOCKET, T_UPGRADE,
 };
@@ -191,7 +191,9 @@ pub enum Req {
     Salvage { hero: i64, item: i64 },
     Upgrade { hero: i64, item: i64 },
     Reroll { hero: i64, item: i64 },
-    Fuse { hero: i64, stat: u8, grade: u8 },
+    /// The jeweller: three gems of a kind (`gem` 0 RUBY to 6 SKULL) and a quality (1 CHIPPED to 4 FLAWLESS) into
+    /// one of the next quality, for coin.
+    Combine { hero: i64, gem: u8, quality: u8 },
     /// A merchant sells `n` of a potion kind (a stack kind 100..106) for coin.
     Buy { hero: i64, kind: u32, n: u32 },
     /// A merchant buys an item from her bag for coin.
@@ -245,7 +247,7 @@ pub enum Resp {
     Inventory(Inventory),
     Pong,
     /// A smith's result: the item now (0 when none), its `+`, whether the step worked, and what it cost or gave:
-    /// embers for an upgrade's cost or a salvage's yield, coin for a socket, a rune's stack kind for a fuse.
+    /// embers for an upgrade's cost or a salvage's yield, coin for a socket, the new gem's stack kind for a combine.
     Smith { item: i64, plus: u8, success: bool, amount: u64 },
     /// An economy reply (`economy::wire`).
     Econ(crate::economy::wire::EResp),
@@ -377,7 +379,7 @@ mod tests {
             }
         }
         assert!(Req::decode(0x77, &[]).is_none());
-        let inv = Inventory { items: vec![], stacks: vec![(3, 100, 4)] };
+        let inv = Inventory { items: vec![], stacks: vec![(3, 100, 4)], ..Default::default() };
         assert_eq!(inv.stack(3, 100), 4);
         let f = resp_frame(9, &Resp::Pong);
         let (t, tag, body) = read_frame(&mut &f[..]).unwrap().unwrap();

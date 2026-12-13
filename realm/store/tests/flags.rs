@@ -139,7 +139,7 @@ fn clawback_from_socket_and_everywhere() {
 	let mut t = T::new("claw");
 	let a = t.account(1);
 	let h = t.hero(a, "Morwen");
-	let rune = StackKind::rune(4, 2);
+	let rune = StackKind::gem(4, 2);
 	t.credit(Owner::bag(h), rune, 2);
 	let i = t.mint_bag(h, 1);
 	let m = t.m();

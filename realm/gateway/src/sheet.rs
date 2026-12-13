@@ -6,8 +6,9 @@ use realm_store::{Hero, Owner, PlaceKind, Result, StackClass, StackKind, Store};
 
 /// The sheet of a hero: class, job, race and level from her row, spent points as points, gear from what she
 /// wears summed by the loot rules' own `realm_loot::gear::gear_stats` (item lines raised 3% a smith's plus, and
-/// the runes and monster cards in her sockets; the one sum for every field, duel and home), the weapon level from
-/// her best worn item, and her belt filled from her bag (a slot is empty when the bag holds none).
+/// the gems and monster cards in her sockets; the one sum for every field, duel and home), the bonuses of those
+/// gems by `realm_loot::gear::gear_bonus`, the weapon level from her best worn item, and her belt filled from her
+/// bag (a slot is empty when the bag holds none).
 pub fn sheet_of(store: &dyn Store, h: &Hero) -> Result<Sheet> {
     let p = &h.progress;
     let worn = store.items_at(PlaceKind::Worn, h.id)?;
@@ -39,7 +40,7 @@ pub fn sheet_of(store: &dyn Store, h: &Hero) -> Result<Sheet> {
         points,
         gear,
         gear_level: gear_level.clamp(1, CLASS_LEVEL_MAX as u16) as u8,
-        bonus: [0; NBONUS],
+        bonus: gear_bonus_of(&worn),
         belt,
         look: h.look,
         class_xp: p.class_xp,
@@ -52,6 +53,13 @@ pub fn sheet_of(store: &dyn Store, h: &Hero) -> Result<Sheet> {
 pub fn gear_stats_of(worn: &[realm_store::Item]) -> [u16; 6] {
     let pairs: Vec<_> = worn.iter().map(|it| (it.spec.clone(), it.socketed.clone())).collect();
     realm_loot::gear::gear_stats(&pairs)
+}
+
+/// What the gems in what she wears add beyond the six attributes (`realm_core::tables::BONUSES`), before the caps
+/// the core puts on each: `realm_loot::gear::gear_bonus` over her worn items and their sockets.
+pub fn gear_bonus_of(worn: &[realm_store::Item]) -> [u16; NBONUS] {
+    let pairs: Vec<_> = worn.iter().map(|it| (it.spec.clone(), it.socketed.clone())).collect();
+    realm_loot::gear::gear_bonus(&pairs)
 }
 
 /// Total class XP needed to reach `level` (1 needs none). `CLASS_XP[L - 1]` is the step from L to L + 1.

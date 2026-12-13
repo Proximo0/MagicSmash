@@ -321,7 +321,7 @@ fn sockets() {
 	let a = t.account(1);
 	let h = t.hero(a, "Morwen");
 	let i = t.mint_bag(h, 1);
-	let rune = StackKind::rune(0, 1);
+	let rune = StackKind::gem(0, 1);
 	let card = StackKind::card(7);
 	let m = t.m();
 	assert!(matches!(t.s.socket(m, h, i, 0, rune), Err(Error::Insufficient { .. })));
@@ -413,7 +413,7 @@ fn outing_delta() {
 		xp: 900,
 		levels: 2,
 		items: vec![spec(1), spec(2), spec(3), spec(4)],
-		stacks: vec![(StackKind::material(1), 40), (StackKind::key(2), 1), (StackKind::rune(1, 1), 1)],
+		stacks: vec![(StackKind::material(1), 40), (StackKind::key(2), 1), (StackKind::gem(1, 1), 1)],
 		potions_used: vec![(StackKind::potion(0), 3)],
 		waystone: Some((1, 4)),
 		plundered: Vec::new(),
@@ -465,9 +465,9 @@ fn trade() {
 	let i2 = t.mint_bag(ha, 1);
 	let j1 = t.mint_bag(hb, 1);
 	t.credit(Owner::bag(ha), StackKind::COIN, 500);
-	t.credit(Owner::bag(hb), StackKind::rune(2, 2), 3);
+	t.credit(Owner::bag(hb), StackKind::gem(2, 2), 3);
 	let sa = TradeSide { hero: ha, items: vec![i1, i2], stacks: vec![(StackKind::COIN, 200)] };
-	let sb = TradeSide { hero: hb, items: vec![j1], stacks: vec![(StackKind::rune(2, 2), 2)] };
+	let sb = TradeSide { hero: hb, items: vec![j1], stacks: vec![(StackKind::gem(2, 2), 2)] };
 	let rid = trade_request_id(&sa, &sb, 1);
 	assert_eq!(rid, trade_request_id(&sb, &sa, 1), "both parties derive the same id");
 	t.now += 1000;
@@ -478,7 +478,7 @@ fn trade() {
 	assert_eq!(t.s.item(j1).unwrap().unwrap().place.owner, ha);
 	assert_eq!(t.s.stack(Owner::bag(ha), StackKind::COIN).unwrap(), 300);
 	assert_eq!(t.s.stack(Owner::bag(hb), StackKind::COIN).unwrap(), 200);
-	assert_eq!(t.s.stack(Owner::bag(ha), StackKind::rune(2, 2)).unwrap(), 2);
+	assert_eq!(t.s.stack(Owner::bag(ha), StackKind::gem(2, 2)).unwrap(), 2);
 	assert_eq!(t.s.item(i1).unwrap().unwrap().origin_account, a, "origin survives a trade");
 	// bound
 	let m = t.m();

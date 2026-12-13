@@ -3,7 +3,7 @@
 
 use rusqlite::{Connection, OptionalExtension};
 
-pub const LATEST: i64 = 9;
+pub const LATEST: i64 = 10;
 
 pub const V1: &str = r#"
 CREATE TABLE schema_version (version INTEGER NOT NULL);
@@ -273,7 +273,47 @@ DROP TABLE owned_cards;
 UPDATE schema_version SET version = 9;
 "#;
 
-pub const STEPS: [&str; 9] = [V1, V2, V3, V4, V5, V6, V7, V8, V9];
+/// Version 10 (sockets and gems, the prismatic tier; rules section 9, 13 Dec 2026): an item has up to four sockets
+/// (it had two) and a sixth rarity, PRISMATIC (5). Both are checks on `items`, so the table is built again as in
+/// version 8 and every row copied as it is, its two sockets first; the id counter is carried over.
+pub const V10: &str = r#"
+CREATE TABLE items_v10 (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	base INTEGER NOT NULL,
+	gear_slot INTEGER NOT NULL CHECK (gear_slot BETWEEN 0 AND 5),
+	item_level INTEGER NOT NULL,
+	rarity INTEGER NOT NULL CHECK (rarity BETWEEN 0 AND 5),
+	lines TEXT NOT NULL,
+	sockets INTEGER NOT NULL CHECK (sockets BETWEEN 0 AND 4),
+	sock0 INTEGER,
+	sock1 INTEGER,
+	sock2 INTEGER,
+	sock3 INTEGER,
+	plus INTEGER NOT NULL DEFAULT 0,
+	bound INTEGER NOT NULL DEFAULT 0,
+	place_kind INTEGER NOT NULL CHECK (place_kind BETWEEN 1 AND 9),
+	place_owner INTEGER NOT NULL,
+	place_tab INTEGER NOT NULL,
+	place_slot INTEGER NOT NULL,
+	minted INTEGER NOT NULL,
+	origin_account INTEGER NOT NULL DEFAULT 0,
+	origin_hero INTEGER,
+	mint_seq INTEGER NOT NULL DEFAULT 0,
+	UNIQUE (place_kind, place_owner, place_tab, place_slot)
+);
+INSERT INTO items_v10 (id, base, gear_slot, item_level, rarity, lines, sockets, sock0, sock1, plus, bound, place_kind,
+	place_owner, place_tab, place_slot, minted, origin_account, origin_hero, mint_seq)
+	SELECT id, base, gear_slot, item_level, rarity, lines, sockets, sock0, sock1, plus, bound, place_kind,
+	place_owner, place_tab, place_slot, minted, origin_account, origin_hero, mint_seq FROM items;
+DELETE FROM sqlite_sequence WHERE name = 'items_v10';
+INSERT INTO sqlite_sequence (name, seq) SELECT 'items_v10', seq FROM sqlite_sequence WHERE name = 'items';
+DROP TABLE items;
+ALTER TABLE items_v10 RENAME TO items;
+CREATE INDEX items_origin ON items (origin_account);
+UPDATE schema_version SET version = 10;
+"#;
+
+pub const STEPS: [&str; 10] = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10];
 
 pub fn version(c: &Connection) -> rusqlite::Result<i64> {
 	let has: Option<String> = c

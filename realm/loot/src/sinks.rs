@@ -19,8 +19,8 @@ pub const INCOME_PER_HOUR: [u64; 6] = [1_500, 90_000, 90_000, 1_400_000, 3_200_0
 
 /// Repair of one worn item for an hour in a field, in hundredths of a percent of the income an hour of its level.
 pub const REPAIR_BP_PER_HOUR: u64 = 600;
-/// Repair by rarity: a finer item costs more to mend (COMMON to RELIC).
-pub const REPAIR_RARITY_PCT: [u64; 5] = [100, 110, 125, 150, 200];
+/// Repair by rarity: a finer item costs more to mend (COMMON to PRISMATIC).
+pub const REPAIR_RARITY_PCT: [u64; 6] = [100, 110, 125, 150, 200, 300];
 /// Each smith step (+1) adds this percent to the repair.
 pub const REPAIR_PLUS_PCT: u64 = 5;
 /// A fall wears every worn item as much as this many minutes in the field.
@@ -78,7 +78,7 @@ pub fn income_per_hour(level: u16) -> u64 {
 /// The repair of one worn item after `minutes` in a field with `falls` falls.
 pub fn repair_cost(spec: &ItemSpec, minutes: u64, falls: u64) -> u64 {
 	let hour = (income_per_hour(spec.item_level) * REPAIR_BP_PER_HOUR / 10_000).max(REPAIR_MIN_PER_HOUR);
-	let hour = hour * REPAIR_RARITY_PCT[spec.rarity.min(4) as usize] / 100 * (100 + REPAIR_PLUS_PCT * spec.plus as u64) / 100;
+	let hour = hour * REPAIR_RARITY_PCT[spec.rarity.min(5) as usize] / 100 * (100 + REPAIR_PLUS_PCT * spec.plus as u64) / 100;
 	hour * (minutes + falls * REPAIR_FALL_MINUTES) / 60
 }
 

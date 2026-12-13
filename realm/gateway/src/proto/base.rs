@@ -35,7 +35,8 @@ pub const T_RENAME_HERO: u8 = 0x1B;
 pub const T_SALVAGE: u8 = 0x1C;
 pub const T_UPGRADE: u8 = 0x1D;
 pub const T_REROLL: u8 = 0x1E;
-pub const T_FUSE: u8 = 0x1F;
+/// Three gems into one of the next quality (the same tag and shape as the runes' fuse it grew from).
+pub const T_COMBINE: u8 = 0x1F;
 /// The shell's additions (job C2): a merchant's buy and sell.
 /// Retired with the per-field deck (13 Dec 2026) and never used again: requests 0x12 (set the deck), 0x14 (learn a
 /// page) and 0x30 (the cards a hero owns), reply 0x8A (those cards).
@@ -145,7 +146,7 @@ pub struct ItemInfo {
     pub slot: u32,
     /// The smith's `+` (0 to 10).
     pub plus: u8,
-    /// What each socket holds (a stack kind: a rune or a monster card), 0 when empty; `sockets` entries.
+    /// What each socket holds (a stack kind: a gem or a monster card), 0 when empty; `sockets` entries (0 to 4).
     pub socketed: Vec<u32>,
 }
 
@@ -186,6 +187,12 @@ pub struct Inventory {
     pub items: Vec<ItemInfo>,
     /// (place kind, stack kind, count): bag, bank, mail, and what lies at her gravestone (place 9).
     pub stacks: Vec<(u8, u32, u64)>,
+    /// What everything she wears adds to the six attributes, as a field counts it (`sheet::sheet_of`): its lines,
+    /// the smith's plus, and the gems and monster cards in its sockets.
+    pub gear: [u16; 6],
+    /// What the gems in it add beyond the attributes (`realm_core::tables::BONUSES`, each in its own unit, before
+    /// its cap): the stat sheet shows the server's own sum.
+    pub bonus: Vec<u16>,
 }
 
 impl Inventory {
@@ -200,13 +207,26 @@ impl Inventory {
             put_u32(w, *k);
             put_u64(w, *n);
         }
+        for g in &self.gear {
+            put_u16(w, *g);
+        }
+        w.push(self.bonus.len().min(u8::MAX as usize) as u8);
+        for b in self.bonus.iter().take(u8::MAX as usize) {
+            put_u16(w, *b);
+        }
     }
     pub fn read(r: &mut Rd) -> Option<Inventory> {
         let n = r.count32()?;
         let items = (0..n).map(|_| ItemInfo::read(r)).collect::<Option<Vec<_>>>()?;
         let n = r.count32()?;
         let stacks = (0..n).map(|_| Some((r.u8()?, r.u32()?, r.u64()?))).collect::<Option<Vec<_>>>()?;
-        Some(Inventory { items, stacks })
+        let mut gear = [0u16; 6];
+        for g in gear.iter_mut() {
+            *g = r.u16()?;
+        }
+        let n = r.count8()?;
+        let bonus = (0..n).map(|_| r.u16()).collect::<Option<Vec<_>>>()?;
+        Some(Inventory { items, stacks, gear, bonus })
     }
     /// A stack count at a place kind (`PlaceKind as u8`), 0 when there is none.
     pub fn stack(&self, place: u8, kind: u32) -> u64 {
@@ -399,10 +419,10 @@ pub fn encode_req(q: &Req) -> Option<(u8, Vec<u8>)> {
                 _ => T_REROLL,
             }
         }
-        Req::Fuse { hero, stat, grade } => {
+        Req::Combine { hero, gem, quality } => {
             put_u64(&mut w, *hero as u64);
-            w.extend_from_slice(&[*stat, *grade]);
-            T_FUSE
+            w.extend_from_slice(&[*gem, *quality]);
+            T_COMBINE
         }
         Req::Buy { hero, kind, n } => {
             put_u64(&mut w, *hero as u64);
@@ -459,7 +479,7 @@ pub fn decode_req(t: u8, b: &[u8]) -> Option<Req> {
         T_SALVAGE => Req::Salvage { hero: hero(&mut r)?, item: hero(&mut r)? },
         T_UPGRADE => Req::Upgrade { hero: hero(&mut r)?, item: hero(&mut r)? },
         T_REROLL => Req::Reroll { hero: hero(&mut r)?, item: hero(&mut r)? },
-        T_FUSE => Req::Fuse { hero: hero(&mut r)?, stat: r.u8()?, grade: r.u8()? },
+        T_COMBINE => Req::Combine { hero: hero(&mut r)?, gem: r.u8()?, quality: r.u8()? },
         T_BUY => Req::Buy { hero: hero(&mut r)?, kind: r.u32()?, n: r.u32()? },
         T_SELL => Req::Sell { hero: hero(&mut r)?, item: hero(&mut r)? },
         T_PING => Req::Ping,
@@ -617,14 +637,19 @@ pub(super) fn examples() -> (Vec<Req>, Vec<Resp>) {
         Req::Salvage { hero: 4, item: 9 },
         Req::Upgrade { hero: 4, item: 9 },
         Req::Reroll { hero: 4, item: 9 },
-        Req::Fuse { hero: 4, stat: 2, grade: 1 },
+        Req::Combine { hero: 4, gem: 6, quality: 4 },
         Req::Buy { hero: 4, kind: 100, n: 3 },
         Req::Sell { hero: 4, item: 9 },
     ];
     let hero = HeroInfo { id: 3, name: "Mira".into(), race: 1, class: 2, look: 9, job: 0, class_level: 12, class_xp: 6000, unspent: 2, stats: [1, 2, 3, 4, 0, 0], belt: [100, 0, 105], waystones: [-1, 2, -1, -1, -1, -1], picks: 2, gather: [0, 140, 9_000], self_found: false, deleted: false };
     let inv = Inventory {
-        items: vec![ItemInfo { id: 5, base: 2, gear_slot: 1, level: 10, rarity: 2, lines: vec![(0, 3), (2, 1)], sockets: 1, kind: 1, tab: 0, slot: 4, plus: 2, socketed: vec![2011] }],
+        items: vec![
+            ItemInfo { id: 5, base: 2, gear_slot: 1, level: 10, rarity: 2, lines: vec![(0, 3), (2, 1)], sockets: 1, kind: 1, tab: 0, slot: 4, plus: 2, socketed: vec![2011] },
+            ItemInfo { id: 6, base: 53, gear_slot: 0, level: 60, rarity: 5, lines: (0..6).map(|a| (a, 48)).collect(), sockets: 4, kind: 2, tab: 0, slot: 0, plus: 0, socketed: vec![2065, 0, 5003, 2001] },
+        ],
         stacks: vec![(1, 1, 500), (3, 100, 4)],
+        gear: [51, 48, 48, 48, 48, 48],
+        bonus: vec![0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0],
     };
     let resps = vec![
         Resp::Ok,
