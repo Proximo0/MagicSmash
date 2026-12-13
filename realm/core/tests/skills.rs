@@ -778,7 +778,8 @@ fn reap_and_harvest_drag_the_horde_to_her_and_never_a_brute() {
     let m = g.monsters();
     let left = isqrt_px(m.x[close as usize] - gx, m.y[close as usize] - gy);
     assert!((PULL_STOP_PX - 2..=PULL_STOP_PX + 2).contains(&left), "nothing is dragged onto her spot: it stops {left} px short");
-    // Dragged toward a hero who stands on quiet ground, a monster stops at its border.
+    // A hero on quiet ground strikes nothing (the neutral ring, rules 6, quiet zones): HARVEST cast from there drags
+    // nothing, and a monster is never put onto quiet ground.
     let mut q = quiet(3);
     let z = q.terrain().quiet[0];
     let (hx, hy) = (z.x + ((z.r - 1) << CELL_SHIFT), z.y);
@@ -791,7 +792,7 @@ fn reap_and_harvest_drag_the_horde_to_her_and_never_a_brute() {
     hold(&mut q, &[IN_ULT]);
     let (mx, my) = (q.monsters().x[m as usize], q.monsters().y[m as usize]);
     assert!(!q.terrain().quiet(mx, my), "a monster is never dragged onto quiet ground");
-    assert!(dist(mx, my, hx, hy) + (px(16) as i64) < dist(ox, oy, hx, hy), "it is dragged as far as the border");
+    assert_eq!((mx, my), (ox, oy), "nothing is dragged from quiet ground");
 }
 
 fn isqrt_px(dx: i32, dy: i32) -> i32 {
