@@ -181,18 +181,31 @@ fn a_server_asked_to_stop_banks_every_haul_and_exits() {
     let mut gw = GatewayClient::connect_with(&addr, Some(&tls)).unwrap();
     assert!(matches!(gw.login("soak-bot-1").unwrap(), Resp::Login { .. }));
     let hero = gw.heroes().unwrap().into_iter().find(|h| !h.deleted).expect("her hero").id;
-    let before = held(&helper, hero);
-    let stone = helper.grave(hero).unwrap();
     let ticket = loop {
         match gw.call(Req::FieldTicket { hero, field: 0 }).unwrap() {
             Resp::Err { .. } => std::thread::sleep(Duration::from_millis(200)),
             r => break r,
         }
     };
+    // Read once the ticket is given: her first outing is over and settled in the store by then.
+    let before = held(&helper, hero);
+    let stone = helper.grave(hero).unwrap();
     let Resp::Ticket { host, port, ticket, key, .. } = ticket else { panic!("no ticket") };
-    let play = PlayOpts { bank: false, max_ticks: 20 * 120, ..PlayOpts::default() };
+    // The stop is asked once she carries coin and class XP, not after a fixed time: a slow join or a quiet road
+    // left her with nothing at twelve seconds on CI, and a stop with nothing to bank proves nothing.
+    let carrying = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let play = PlayOpts { bank: false, max_ticks: 20 * 120, carrying: Some(carrying.clone()), ..PlayOpts::default() };
     let bot = std::thread::spawn(move || play_field(&mut gw, &host, port, ticket, key, &play));
-    std::thread::sleep(Duration::from_secs(12));
+    let out_since = std::time::Instant::now();
+    while !carrying.load(std::sync::atomic::Ordering::Relaxed) {
+        if bot.is_finished() || out_since.elapsed() > Duration::from_secs(90) {
+            let _ = child.kill();
+            let _ = child.wait();
+            let o = bot.join().unwrap();
+            panic!("she never carried coin and class XP to bank in 90 s of her outing: {o:?}");
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
     std::fs::write(dir.join(realm_ops::runtime::GATEWAY_STOP), "").unwrap();
     let asked = std::time::Instant::now();
     let status = loop {
@@ -213,7 +226,7 @@ fn a_server_asked_to_stop_banks_every_haul_and_exits() {
     drop(helper);
     let store = SqliteStore::open(&db).unwrap();
     let after = held(&store, hero);
-    assert!(after.0 > before.0 && after.1 > before.1, "the haul and class XP of the stopped outing are banked: {before:?} -> {after:?}");
+    assert!(after.0 > before.0 && after.1 > before.1, "the haul and class XP of the stopped outing are banked: {before:?} -> {after:?} ({outcome:?})");
     // Her client must have been told how the outing ended: a session that broke instead is a failure too.
     let o = outcome.unwrap_or_else(|e| panic!("her session did not see the outing end: {e}"));
     assert_eq!(o.left, 4, "she left by the shutdown: {o:?}");

@@ -28,11 +28,14 @@ pub struct PlayOpts {
     pub seed: u64,
     /// When set, the bot disconnects as soon as it is true (the soak is ending).
     pub stop: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    /// When set, the bot makes it true once she carries both coin and class XP she has not banked (a test that
+    /// must catch her with a haul waits on it instead of on the clock).
+    pub carrying: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
 }
 
 impl Default for PlayOpts {
     fn default() -> Self {
-        PlayOpts { fight_ticks: 400, max_ticks: 20 * 240, bank: true, linger_ticks: 0, drop_after_bank: false, seed: 1, stop: None }
+        PlayOpts { fight_ticks: 400, max_ticks: 20 * 240, bank: true, linger_ticks: 0, drop_after_bank: false, seed: 1, stop: None, carrying: None }
     }
 }
 
@@ -126,6 +129,9 @@ pub fn play_field(gw: &mut GatewayClient, host: &str, port: u16, ticket: u64, ke
             }
             match c.hero_player() {
                 Some(p) => {
+                    if let Some(flag) = opts.carrying.as_ref() {
+                        flag.store(p.coin > 0 && p.class_xp > 0 && p.downed == 0, std::sync::atomic::Ordering::Relaxed);
+                    }
                     let age = tick - joined_at;
                     out.ticks = age;
                     let go_bank = opts.bank && (age >= opts.fight_ticks || banked_at.is_some());
