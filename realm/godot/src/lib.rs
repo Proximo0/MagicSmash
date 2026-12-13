@@ -74,10 +74,10 @@ pub struct RealmLink {
 #[godot_api]
 impl RealmLink {
     /// Opens a socket toward `host:port` and starts joining as a player of `class` (0..5) and `race`
-    /// (0..3). False (and an error printed) when the address does not resolve or the socket cannot open.
+    /// (0..4). False (and an error printed) when the address does not resolve or the socket cannot open.
     #[func]
     fn connect_to_host(&mut self, host: GString, port: i32, class: i32, race: i32) -> bool {
-        let client = LockstepClient::new(PROTO_BP, class.clamp(0, 4) as u8, race.clamp(0, 3) as u8, self.threads.max(1) as usize);
+        let client = LockstepClient::new(PROTO_BP, class.clamp(0, CLASSES.len() as i32 - 2) as u8, race.clamp(0, realm_core::tables::RACES.len() as i32 - 1) as u8, self.threads.max(1) as usize);
         self.open_link(host, port, client)
     }
 
