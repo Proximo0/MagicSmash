@@ -12,7 +12,7 @@ const CLASS_WEAPONS: Array[String] = ["DIRK", "CLEAVE", "FIREBALL", "LONGBOW", "
 const CLASS_NOTES: Array[String] = [
 	"Everyone starts here",
 	"Pushed half as far. Cleaves in a wide arc",
-	"Draws show four cards. Fireball bursts",
+	"Skills ready 15% sooner. Fireball bursts",
 	"Walks 8% faster. Arrows pierce four",
 	"Raises in half the time. Heals as she strikes",
 	"Allies within 100 px take 8% less. Smite drops from above"]
@@ -60,19 +60,6 @@ const SKILL1_LEVEL: int = 10
 const SKILL2_LEVEL: int = 15
 const JOB_LEVEL: int = 40
 const MAX_LEVEL: int = 60
-const DECK_SIZE: int = 20
-const DECK_CARDS: int = 30
-const NOVICE_CARDS: int = 12
-const MAX_COPIES: int = 5
-## Card effects per copy (rules section 5), the deck card 0..29 (the core's card id is this + 1).
-const CARD_TEXT: Array[String] = [
-	"+10% damage", "+6% move speed", "+8% attack speed", "+10% health, heals that much", "regains 0.5% health a second",
-	"+12% attack size", "+10% weapon reach", "skill cooldowns 8% shorter", "+10% coin", "+8% class XP",
-	"takes 5% less damage", "returns 20% of contact damage", "every 5th attack hits twice", "+25% damage under 30% health",
-	"+18% damage, takes 6% more", "5% of hits strike double", "allies within 100 px deal 3% more", "heals 1% of damage dealt",
-	"+15% damage to elites and bosses", "raises allies 25% faster", "+12% damage in a tide", "+1 pierce or target, else +8% damage",
-	"attacks push 6 px farther", "potions restore 20% more", "ultimate cooldown 10% shorter", "+20% damage with no ally near",
-	"+4% damage per ally near", "downed: bursts 160 px for 300", "the haul loses a tenth less", "+15% move speed after a kill"]
 const SOCKET_PLACES: Array[String] = ["", "BAG", "WORN", "BANK", "MAIL"]
 const PLACE_BAG: int = 1
 const PLACE_WORN: int = 2
@@ -149,12 +136,6 @@ static func base_name(base: int) -> String:
 	return "BASE %d" % base
 
 
-## The core's card id (1..30) is the deck card + 1.
-static func card_name(card: int) -> String:
-	var s: String = RealmLink.card_name(card + 1)
-	return s if not s.is_empty() else "CARD %d" % card
-
-
 static func monster_card_name(n: int) -> String:
 	if n < RealmLink.kind_count():
 		var nm: String = String(RealmLink.kind_info(n).get("name", "?")).to_upper()
@@ -164,7 +145,7 @@ static func monster_card_name(n: int) -> String:
 
 
 ## What a stack kind is called (store.md: coin 1, potion 100+p, material 1000+m, rune 2000+stat*10+grade,
-## key 3000+field, page 4000+card, monster card 5000+card).
+## key 3000+field, an old page 4000+card (the deck is gone: the merchant buys it), monster card 5000+card).
 static func stack_name(kind: int) -> String:
 	if kind == KIND_COIN:
 		return "COIN"
@@ -188,7 +169,7 @@ static func stack_name(kind: int) -> String:
 		var f: int = kind - 3000
 		return "VAULT KEY (%s)" % (FIELDS[f] if f < FIELDS.size() else str(f))
 	if kind >= 4000 and kind < 4100:
-		return "PAGE OF " + card_name(kind - 4000).trim_prefix("THE ")
+		return "OLD PAGE"
 	if kind >= 5000 and kind < 10000:
 		return monster_card_name(kind - 5000)
 	return "STACK %d" % kind

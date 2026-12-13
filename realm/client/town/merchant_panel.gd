@@ -13,10 +13,11 @@ const T_SELL: int = 1
 const T_BACK: int = 2
 const T_BELT: int = 3
 ## What the merchant pays for one of these stacks (realm/gateway economy prices.rs: EMBER_SELL, FIELD_MATERIAL_SELL,
-## TROPHY_SELL), and the share of an item's value (NPC_BUY_PCT); the reply says what was paid.
+## TROPHY_SELL, PAGE_SELL), and the share of an item's value (NPC_BUY_PCT); the reply says what was paid.
 const EMBER_SELL: int = 2
 const MATERIAL_SELL: int = 3
 const TROPHY_SELL: int = 150
+const PAGE_SELL: int = 40
 const NPC_BUY_PCT: int = 25
 
 var tab: int = T_BUY
@@ -61,6 +62,8 @@ static func pays_for_stack(kind: int) -> int:
 		return MATERIAL_SELL
 	if kind >= 1010 and kind <= 1017:
 		return TROPHY_SELL
+	if kind >= 4000 and kind <= 4099:
+		return PAGE_SELL
 	return 0
 
 

@@ -1,7 +1,7 @@
 class_name SheetPanel
 extends PanelBase
 ## The hero sheet: who she is, her six stats (points spent, her race's gift, what her gear and its sockets add),
-## her skills and her deck and belt at a glance. Points are spent at the trainer.
+## her skills and her belt at a glance. Points are spent at the trainer.
 
 func opened() -> void:
 	title = "THE HERO SHEET"
@@ -52,7 +52,7 @@ func paint_body(inner: Rect2) -> void:
 		for col in [[spent, 150], [bonus, 210], [gear[i], 270]]:
 			UiKit.text(self, Vector2(sx + int(col[1]) + 40, ry + 2), str(int(col[0])), 14, UiKit.BONE, HORIZONTAL_ALIGNMENT_RIGHT)
 		UiKit.text(self, Vector2(sx + 380, ry), str(spent + bonus + gear[i]), 18, UiKit.GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
-	# Skills, deck and belt.
+	# Skills and belt.
 	var kx: float = x + 620
 	UiKit.text(self, Vector2(kx, y), "SKILLS", 12, UiKit.GOLD)
 	var skills: Array = GameNames.class_skills(cls, int(h.get("job", GameNames.NO_JOB)), int(h.get("level", 1)), int(h.get("picks", 0)))
@@ -60,12 +60,11 @@ func paint_body(inner: Rect2) -> void:
 		var s: Array = skills[i]
 		UiKit.text(self, Vector2(kx, y + 20 + i * 20.0), "%s  %s" % [String(s[0]), ("RANK %d" % int(s[2])) if int(s[2]) > 0 else "LEVEL %d" % int(s[1])], 12, UiKit.BONE if int(s[2]) > 0 else Color(0.45, 0.4, 0.38))
 	var dy: float = y + 20 + skills.size() * 20.0 + 16
-	UiKit.text(self, Vector2(kx, dy), "DECK  %d CARDS" % (h.get("deck", []) as Array).size(), 12, UiKit.GOLD)
-	UiKit.text(self, Vector2(kx, dy + 26), "BELT", 12, UiKit.GOLD)
+	UiKit.text(self, Vector2(kx, dy), "BELT", 12, UiKit.GOLD)
 	var belt: Array = h.get("belt", [0, 0, 0])
 	for i in 3:
-		UiKit.text(self, Vector2(kx, dy + 46 + i * 18.0), GameNames.stack_name(int(belt[i])) if int(belt[i]) != 0 else "EMPTY", 12, UiKit.BONE if int(belt[i]) != 0 else Color(0.45, 0.4, 0.38))
-	var gy: float = dy + 112
+		UiKit.text(self, Vector2(kx, dy + 20 + i * 18.0), GameNames.stack_name(int(belt[i])) if int(belt[i]) != 0 else "EMPTY", 12, UiKit.BONE if int(belt[i]) != 0 else Color(0.45, 0.4, 0.38))
+	var gy: float = dy + 86
 	UiKit.text(self, Vector2(kx, gy), "GATHERING", 12, UiKit.GOLD)
 	var gather: Array = h.get("gather", [0, 0, 0])
 	for i in 3:

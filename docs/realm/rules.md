@@ -20,13 +20,13 @@ in CAPITALS are on-screen names. The town, the bank, trade, the market, guilds a
 2. **One simulation.** `realm/core` is whole numbers only: no clock, no floats, no containers with random order, no
    thread-dependent result. The server, the client, the bots and the tests run the same code; a field's hash after
    tick N is the same everywhere.
-3. **What is public is simulated; what is secret is not.** Movement, fights, health, class XP, card draws,
-   coin, tides and bosses are in the simulation, so every client computes them. Item drops are rolled by the
+3. **What is public is simulated; what is secret is not.** Movement, fights, health, class XP, shrine
+   blessings, coin, tides and bosses are in the simulation, so every client computes them. Item drops are rolled by the
    server from a stream no client holds and are sent only to their owner.
 4. **Nothing kept is decided by a client.** The saved hero, the bag and the bank change only on the server, from
    simulation events and its own rolls, each change written to the ledger.
-5. The world never pauses for anyone: no level-up, card draw, bag or chat stops the field.
-6. Content is data. A field, a monster, a boss, a class, a skill, a card and an item are table rows over a small
+5. The world never pauses for anyone: no level-up, bag or chat stops the field.
+6. Content is data. A field, a monster, a boss, a class, a skill, a gem and an item are table rows over a small
    set of behaviours the core implements once. Adding a seventh field must need no new logic.
 
 ## 1. Time, space, input
@@ -34,17 +34,19 @@ in CAPITALS are on-screen names. The town, the bank, trade, the market, guilds a
 - 20 ticks a second. Positions are 1/256 px. A field is 16,384 px square, 512 x 512 cells of 32 px; a vault is
   2,048 px square. The screen shows 480 x 270.
 - Input is two bytes a tick per hero. Byte 0: direction 0..8 in bits 0..3, bit 4 skill 1, bit 5 skill 2, bit 6 the
-  job's ultimate, bit 7 interact (hold). Byte 1: card pick 0 (none) or 1..4 in bits 0..2, bit 3 potion slot 1,
-  bit 4 potion slot 2, bit 5 potion slot 3; bits 6 and 7 zero.
+  job's ultimate, bit 7 interact (hold). Byte 1: bits 0..2 zero (they were the card pick until the per-field deck was
+  removed, 13 Dec 2026), bit 3 potion slot 1, bit 4 potion slot 2, bit 5 potion slot 3, bit 6 the BLOOD MARK's
+  rite (section 14); bit 7 zero.
 - The simulation returns a list of **events** each tick (section 12). Events are output, not state.
 
 ## 2. The saved hero and the field hero
 
 The server keeps a hero's sheet and turns it into the numbers the field needs when she enters (`Sheet`, passed to
 `Field::join`; built by the gateway's `sheet_of` for every field, vault, duel and home, its gear the loot crate's
-`gear_stats`: item lines raised 3% a smith step, plus the runes and monster cards in their sockets): class, job, race, class level, the six stats after race, points, gear, cards and runes, the deck
-(card ids), the belt (three potion ids with counts), the look, and her class XP in all (for the HUD's bar). The
-field keeps what lasts one outing: health, drawn cards and the draw queue, the haul's coin and the class XP she has not
+`gear_stats`: item lines raised 3% a smith step, plus the runes and monster cards in their sockets): class, job, race, class level, the six attributes after race, points and gear, the
+bonuses of the gems in her gear (below), the belt (three potion ids with counts), the look, her three gathering
+levels, and her class XP in all (for the HUD's bar). The
+field keeps what lasts one outing: health, the haul's coin and the class XP she has not
 banked, her gravestone (section 7), cooldowns, effects. `join` also takes that outing state, so a hero moved
 between two copies of a field (section 11) arrives as she left.
 
@@ -80,17 +82,17 @@ of a percent. In a field below her gear's level they count as her gear's lines d
 | GATHER YIELD | A node gives her that much more embers or material. At most 200%. |
 | GATHER LUCK | A node's rare find (a vein's gem, a second draught) is that much likelier. At most 100%. |
 
-**Races.** HUMAN +1 to all six, +5% class XP. ELF SWIFT +4, FOCUS +3. DWARF VIGOR +4, WARD +3, pushed half as far.
-ORC MIGHT +5, VIGOR +2, +10% damage under 30% health.
+**Races.** HUMAN +1 to all six, +5% class XP. ELF AGILITY +4, HASTE +3. DWARF VITALITY +4, ARMOUR +3, pushed half
+as far. ORC POWER +5, VITALITY +2, +10% damage under 30% health.
 
 **Class level** (kept for good): 1 to 60, the only level a hero has: Horde & Hearth is an MMO first, with the
-survivor horde and the deck as its survivor elements. There is no field level and no field XP (removed 27 Nov
-2026). XP to the next level is a table; targets to tune with bots: level 10 after about 25 minutes of field play,
+survivor horde as its survival element. There is no field level and no field XP (removed 27 Nov 2026) and no
+per-field deck (removed 13 Dec 2026, section 5). XP to the next level is a table; targets to tune with bots: level 10 after about 25 minutes of field play,
 20 after 4 hours, 40 after 25 hours, 60 after 80 hours. Each level pays one stat point, and each class level the
 field counts (its ceiling, the field's top level + 2) adds 2% damage (+118% at 60).
 
 **Class XP from kills.** A kill pays its XP (by kind and level, x `FIELD_KILL_XP_PCT` of its field: THE TOWER 800%,
-the rest 100%) x the hero's class XP percent (THE HERMIT, SCHOLAR'S INK) x her race's (HUMAN 105%) as class XP,
+the rest 100%) x the hero's class XP percent (XP GAIN, SCHOLAR'S INK, a shrine's blessing) x her race's (HUMAN 105%) as class XP,
 counted by the server as it is earned (event XP) and never lost. It is shared in full by every living hero within
 200 px who is **active** (dealt damage or healed in the last 10 seconds; being hit does not count). The level gap
 slopes it: a monster up to 2 levels below her class level pays in full, each level lower pays less on a straight
@@ -115,7 +117,7 @@ damage taken in percent, unhurt, cannot fall. Monster effects are three small ti
 |---|---|---|---|---|---|
 | NOVICE | none | 200, +20 | DIRK: arc 90 deg, 48 px, 14 damage, 12 ticks | 1.0 | none |
 | KNIGHT | tank | 360, +36 | CLEAVE: arc 110 deg, 72 px, 30 damage, 10 ticks, pushes back 12 px | 2.0 | pushed half as far |
-| MAGE | damage | 180, +18 | FIREBALL: bolt, reach 320 px, bursts 60 px for 40 damage, 16 ticks | 0.8 | draws show four cards |
+| MAGE | damage | 180, +18 | FIREBALL: bolt, reach 320 px, bursts 60 px for 40 damage, 16 ticks | 0.8 | skills ready 15% sooner |
 | ARCHER | ranged | 200, +20 | LONGBOW: bolt, reach 400 px, 40 damage, pierces 4, 10 ticks | 0.8 | walks 8% faster |
 | PRIEST | healer | 220, +22 | HOLY LIGHT: ring 96 px, 15 damage, 12 ticks; each attack also heals the most hurt ally within 160 px for 3% of her health | 0.7 | raises in half the time |
 | PALADIN | tank and support | 300, +30 | SMITE: drop, reach 200 px, 60 px circle, 36 damage, 12 ticks, lands after 6 ticks | 1.6 | allies within 100 px take 8% less |
@@ -126,7 +128,7 @@ damage button until then).
 
 | Class | Skill 1, with the class (cooldown) | Skill 2, level 15 (cooldown) |
 |---|---|---|
-| NOVICE | WHIRL, level 1: ring 90 px, 80 damage (8 s) | SECOND WIND, level 1: heals 30% (30 s) |
+| NOVICE | WHIRL, level 1: ring 90 px, 80 damage (8 s) | SECOND WIND, level 1: heals 40% (20 s) |
 | KNIGHT | CHARGE: dash 200 px, 80 damage and 1 s stun along it (14 s) | PROVOKE: for 5 s monsters within 200 px come for him and he takes half damage (20 s) |
 | MAGE | NOVA: ring 200 px, 160 damage (25 s) | METEOR: drop on the thickest cell within 400 px, 140 px, 400 damage, lands after 30 ticks (30 s) |
 | ARCHER | VOLLEY: 12 arrows in a 120 degree fan, each as LONGBOW (15 s) | TUMBLE: dash 120 px along her movement, 60 damage along it, leaves a zone 60 px that slows 50% for 4 s (10 s) |
@@ -158,8 +160,9 @@ bit 1 = slot 1, bit 2 = slot 2; gateway request CHOOSE SKILL 0x20). The novice h
 | TEMPLAR (paladin) | tank | his aura's 8% becomes 14% and reaches 140 px | MARTYR: for 8 s allies within 200 px cannot fall below 1 health (120 s) |
 | CRUSADER (paladin) | damage | +2% damage per ally within 100 px, at most 20% | CRUSADE: 10 s in which SMITE strikes three targets and he moves 30% faster (90 s) |
 
-Damage dealt = weapon damage x (100 + 2 x MIGHT)% x (100 + 2 x (class level - 1))% x cards x effects. Group effects (auras,
-BENEDICTION, THE SUN) do not stack with themselves: the strongest counts.
+Damage dealt = weapon damage x (100 + 2 x POWER)% x (100 + 2 x (class level - 1))% x effects, doubled on a CRIT
+CHANCE roll and raised by ELITE DAMAGE against an ELITE, CHAMPION or boss. Group effects (auras, BENEDICTION) do
+not stack with themselves: the strongest counts.
 
 **Threat.** Monsters follow one flow field toward the heroes (as in the crowd test). A hero's cell is seeded with a
 head start of `(2.6 - threat) x 2` cells, so with a KNIGHT and a MAGE equally near, the horde bends to the knight.
@@ -257,57 +260,24 @@ made; every other kind has a flat stand-in until its picture arrives.
 | World's Edge | flesh choir | wailer, drainer | 35 | 110 | 8 | 5 |
 | World's Edge | the unmade | brute, splitter into ash legionaries | 22 | 260 | 14 | 8 |
 
-## 5. The deck and its draws
+## 5. No deck: where an outing's power comes from
 
-The deck is the survivor element of an outing: picked cards last until she leaves. A hero is granted one **draw**
-(event GRANT, then DRAW while the queue has room) for each of:
-- **Entering** a field or a vault (or any place) with a fresh outing: her opening draw. A hero moved between two
-  copies of a field (section 11) brings her draws and gets none.
-- **An ELITE, CHAMPION or boss kill she shares in**: the class XP share rule of section 2 (living, within 200 px,
-  active), whether or not the kill pays her class XP.
-- **A shrine she touches**, once per shrine per outing (the shrines, quiet places in each field, are their own
-  job; the core's `Field::grant_draw(hero, GRANT_SHRINE)` is the hook).
+Until 13 Dec 2026 a hero drew tarot cards during an outing (an opening draw, one for every ELITE, CHAMPION or boss
+kill she shared in, one a shrine) and picked one of three; thirty cards, five copies each, gone when she left.
+Curtis, 12 Dec 2026: "i think we should remove the per field card system as we are gravitating toward more full on
+mmo with some survival aspects." It is removed whole: no deck on the saved hero, no draws, no picks, no pages to
+learn, no input bits, no events, nothing on the HUD. What she is in a field is what she is in town:
 
-A draw offers three cards (the MAGE four) from the hero's deck, never one already at five copies, chosen with the
-field's seed, the hero's id and her draw count. Draws queue (at most 9); the hero picks with byte 1 while she
-fights; an unpicked draw is never lost and never picked for her. A deck holds 20 cards chosen in town from the
-cards she owns. A NOVICE owns the first 12; each even class level to 24 adds one; later cards are found as pages
-(section 9). Each copy adds the card's effect again (5 copies at most).
+- **Class levels** (section 2): 2% damage a level, a stat point a level, skill ranks.
+- **Skills** (section 3). The MAGE's passive, which was "draws show four cards", is now "skills ready 15% sooner";
+  the novice's SECOND WIND heals 40% every 20 seconds (was 30% every 30).
+- **Gear** (section 9): its lines, and the gems in its sockets. What the cards did that the six attributes do not
+  (double hits, life steal, larger attacks, shorter cooldowns, damage to ELITES, thorns, health regained, class XP)
+  is now a gem's bonus (section 2), each with a cap.
+- **A shrine's blessing** (section 6.1) for the two minutes after she touches one.
 
-| # | Card | Effect per copy |
-|---|---|---|
-| 1 | STRENGTH | +10% damage |
-| 2 | THE CHARIOT | +6% move speed |
-| 3 | THE MAGICIAN | +8% attack speed |
-| 4 | THE EMPRESS | +10% health, and heals that much at once |
-| 5 | TEMPERANCE | regains 0.5% health a second |
-| 6 | THE WORLD | +12% attack size |
-| 7 | THE STAR | +10% weapon reach |
-| 8 | THE HIGH PRIESTESS | skill cooldowns 8% shorter |
-| 9 | WHEEL OF FORTUNE | +10% coin |
-| 10 | THE HERMIT | +8% class XP |
-| 11 | THE HIEROPHANT | takes 5% less damage |
-| 12 | JUSTICE | returns 20% of contact damage to the attacker |
-| 13 | THE TOWER | every 5th attack hits twice |
-| 14 | DEATH | +25% damage to monsters under 30% health |
-| 15 | THE DEVIL | +18% damage, takes 6% more |
-| 16 | THE MOON | 5% of hits strike for double |
-| 17 | THE SUN | allies within 100 px deal 3% more |
-| 18 | THE LOVERS | heals 1% of damage dealt, at most 2% of health a second |
-| 19 | THE EMPEROR | +15% damage to ELITES, CHAMPIONS and bosses |
-| 20 | THE HANGED MAN | raises allies 25% faster; rises with 15% more health |
-| 21 | JUDGEMENT | +12% damage during a tide |
-| 22 | THE FOOL | +1 pierce or +1 target (LONGBOW, FIREBALL, SMITE); other weapons +8% damage |
-| 23 | NINE OF SWORDS | attacks push 6 px farther |
-| 24 | THREE OF CUPS | potions restore 20% more and hold one more charge this outing |
-| 25 | ACE OF WANDS | the ultimate's cooldown 10% shorter (no job: +6% damage) |
-| 26 | FIVE OF PENTACLES | +20% damage while no ally is within 150 px |
-| 27 | SIX OF CUPS | +4% damage per ally within 150 px, at most 20% |
-| 28 | TEN OF SWORDS | on being downed, bursts 160 px for 300 damage |
-| 29 | QUEEN OF PENTACLES | the haul loses a tenth less on a fall |
-| 30 | KNIGHT OF WANDS | +15% move speed for 3 s after a kill |
-
-Random effects (THE MOON) use the field's seeded stream, so every client agrees.
+Stack kinds 4000 to 4099 were the deck's pages. Any still in a bag or a bank are OLD PAGES: they teach nothing and a
+merchant buys them for 40 coin each.
 
 ## 6. The six fields
 
@@ -348,9 +318,11 @@ Every field has QUIET zones, placed by its map generator from the seed (so every
 Each zone is cleared of walls 6 cells beyond its edge, so monsters walk round it. Inside a zone nothing is born, no
 monster walks in (its edge is a wall to monsters and to the flow field; a hero inside is not chased), no monster
 strikes a hero inside it (contact, bolts, lobbed and bursting circles), and a monster found inside walks out.
-The entrance and each intermission have a SHRINE at their centre: a hero up who comes within 28 px of one is given
-one card draw, once a shrine an outing (the touched shrines go with her to another copy of the field). The draw goes
-through the same queue as a level's draw (`touch_shrines` in the core's `quiet.rs`). Waystone wards have no shrine.
+The entrance and each intermission have a SHRINE at their centre. A hero up who comes within 28 px of one is
+BLESSED (`touch_shrines` in the core's `quiet.rs`, event SHRINE): her health is made whole and for two minutes she
+deals 10% more damage, takes 10% less and earns 10% more class XP (the effect SHRINE'S BLESSING; it does not stack
+with itself). A shrine blesses again whenever the blessing has run out, so a rest in a quiet zone is always worth
+the walk; standing on one keeps her blessed. Waystone wards have no shrine.
 
 **Level ceiling.** In a field, a hero counts as at most its top level + 2: class level for stat points and skill
 ranks, and gear above the ceiling scales down likewise, so a veteran helps without erasing the field.
@@ -374,7 +346,7 @@ of the field's kinds, `RARE | CHAMPION`, 60 times its kind's health, 3 levels ov
 recycled, named from its kind and ring (`rare_name`, e.g. CINDERWICK THE WOOD WOLF). It stands dormant on its ground
 until a hero comes within 450 px, then fights like any monster. Its death pays the heroes who shared in it a sure
 chest (`R_NAMED_RARE`: coin 600 at level 1, grown like the tide's cache, and a tide-cache roll at its level) on top
-of a champion's draw and loot. None in a vault, the yard, or with births off. State: `Realm::rares`
+of a champion's loot. None in a vault, the yard, or with births off. State: `Realm::rares`
 (`STATE_VERSION` 8). The client writes its name, level and health over it and marks it on the field map.
 
 ### 6.4 Rites (public events)
@@ -440,7 +412,7 @@ the gateway puts the three levels on the field sheet (`Sheet::gather`, `STATE_VE
 ## 7. The haul, falling and rising
 
 - **The haul** is what a hero carries and has not banked: coin and class XP (in the simulation) and common and
-  uncommon items and materials (on the server). RARE and better items, cards, pages and keys go into her bag the
+  uncommon items and materials (on the server). RARE and better items, gems, monster cards and keys go into her bag the
   moment they drop.
 - **Banking.** Standing within 48 px of a waystone and holding interact for 3 seconds, unhurt, banks the whole
   haul (event BANK) and marks that waystone as hers: its class XP is hers for good, its coin, items and materials
@@ -450,9 +422,8 @@ the gateway puts the three levels on the field sheet (`Sheet::gather`, `STATE_VE
 - **Fallen.** Not raised in time, she loses everything she carries (Curtis, 12 Dec 2026: "when you die you should
   lose all xp items and have it left at a timed gravestone"): the whole haul (coin, class XP, items, materials),
   the charges on her belt and everything in her bag, which holds what she banked at a waystone on this outing too.
-  It lies at her GRAVESTONE where she fell. She wakes at her waystone, or the gate, with full health and her picked
-  cards. What she wears, her deck, her bank, her house and her mail are never touched. (QUEEN OF PENTACLES keeps a
-  tenth of the haul's coin a copy in her hands.)
+  It lies at her GRAVESTONE where she fell. She wakes at her waystone, or the gate, with full health.
+  What she wears, her bank, her house and her mail are never touched.
 - **The gravestone** stands 15 minutes (`GRAVE_TICKS`) and is hers alone. Standing within 40 px of it and holding
   interact for 1 second (`GRAVE_PX`, `GRAVE_HOLD`; on her feet, without the BLOOD MARK's key) gives back all of it:
   the coin and the XP as unbanked as when she fell, the belt's charges, and the bag's things into her bag (her mail
@@ -531,10 +502,11 @@ the gateway puts the three levels on the field sheet (`Sheet::gather`, `STATE_VE
   its boss: about one card in a hundred outings, as Curtis asked.
 - **Runes**: six kinds, one per stat, grades I to III (2, 4 and 7 points); a socket holds a card or a rune; three
   of a kind and grade fuse into the next. Dropped by ELITES 1 in 30 (grade I) and bosses (grade II).
-- **Pages**: cards 13 to 30 of the deck are found as pages, 1 in 300 from an ELITE, one from each boss's first kill.
+- **Old pages** (stack kinds 4000 to 4099) no longer drop: the per-field deck is gone (section 5). A boss's first
+  kill now adds a grade III rune to her chest.
 - **Materials**: EMBERS from every field (the smith), a field's own material from its ELITES (furniture and
   trophies for houses), VAULT KEYS 1 in 150 from an ELITE of a field whose top level is 20 or more.
-- **Coin**: a kill pays its XP in coin to each credited hero, x FORTUNE.
+- **Coin**: a kill pays its XP in coin to each credited hero, x LUCK (3% a point).
 - Every item has an id minted by the server; minting, moving, selling and destroying are ledger rows.
 
 ## 10. Vaults
@@ -542,8 +514,7 @@ the gateway puts the three levels on the field sheet (`Sheet::gather`, `STATE_VE
 A vault is the Four of Wands run for a party of up to eight, on the same core with a `Vault` row instead of a
 field's: an arena of 2,048 px, 15 minutes, a timeline of what is born each minute, an act boss at minutes 5 and 10
 and THE ARCHLICH at 15. Entering costs the party leader a VAULT KEY. Five vaults by level (20, 30, 40, 50, 60), each
-with SEALS I to VIII: every seal adds 25% monster health and damage and one more reward roll. Heroes enter with
-their decks and an opening draw. There are no waystones: the downed are raised or the party fails when all eight are
+with SEALS I to VIII: every seal adds 25% monster health and damage and one more reward roll. There are no waystones: the downed are raised or the party fails when all eight are
 down. A win pays each hero a VAULT CHEST (rolls starting at RARE, the Archlich's card roll, a trophy roll); a loss
 pays coin for the minutes survived. The class trial is a vault row for one hero. A hero who leaves a vault before
 its end (FLEE, a lost connection) loses what the run gave her so far; her bag is not touched and no gravestone is
@@ -558,8 +529,8 @@ are per field, not per copy, so every copy surges together.
 
 ## 12. Events (output of a tick, in order)
 
-`GRANT(hero, source: enter, kill, shrine)`, `DRAW(hero, cards)`, `PICK(hero, card, copies)`, `SKILL(hero, which)`, `POTION(hero,
-slot, left)`, `DOWN(hero)`, `RAISE(hero, by)`, `FALLEN(hero, coin lost, XP lost)`, `BANK(hero, coin, XP, waystone)`,
+`SHRINE(hero, which)` (a shrine blessed her; ranks 1 and 2 were the deck's DRAW and PICK and are not used again),
+`SKILL(hero, which)`, `POTION(hero, slot, left)`, `DOWN(hero)`, `RAISE(hero, by)`, `FALLEN(hero, coin lost, XP lost)`, `BANK(hero, coin, XP, waystone)`,
 `LEAVE(hero)`, `KILL(kind, level, flags, x, y, credited heroes)`, `XP(hero, amount)` summed per tick, `TIDE(state)`,
 `ALTAR(index, state)`, `BOSS(which, state, health)`, `REWARD(kind, heroes past the floor, their contributions)`,
 `VAULT(state)`, `GRAVE(hero, taken back or lost, coin, XP)`. The server turns `KILL`, `BANK`, `FALLEN`, `GRAVE`,
@@ -569,7 +540,7 @@ turn events into sound, text and effects.
 ## 13. Gates
 
 - `realm/check.sh` green; a field's hash equal on 1, 2, 3 and 4 threads and on a lockstep follower for 2,000 ticks
-  of 1,000 bot heroes of mixed classes and jobs using skills, picks, potions and waystones, through a tide and a
+  of 1,000 bot heroes of mixed classes and jobs using skills, potions and waystones, through a tide and a
   boss, in each of the six fields.
 - State save and load mid-tide and mid-boss gives the same hash 200 ticks later.
 - Budget on the 4-core box, 4 threads, 1,000 heroes and 20,000 monsters, rallied (`--rally=0.3`): mean tick at most

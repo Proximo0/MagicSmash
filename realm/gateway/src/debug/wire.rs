@@ -13,7 +13,7 @@ pub const LEVELS: u8 = 0;
 pub const COIN: u8 = 1;
 /// `arg` = rarity << 8 | how many.
 pub const GEAR: u8 = 2;
-pub const PAGES: u8 = 3;
+// 3 was every page of the deck (the per-field deck is gone): not used again.
 pub const KIT: u8 = 4;
 /// Kinds from here on are the field's (heal, cannot die, spawn, teleport, the tide, bots): not built yet.
 pub const FIELD_FIRST: u8 = 32;

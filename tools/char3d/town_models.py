@@ -367,8 +367,9 @@ def merchants():
     return dict(res=(1500, 1250), cz=2.6, turn=34, amb=0.8)
 
 
-# ---------------------------------------------------------------- the card reader's tent
-def reader():
+# ---------------------------------------------------------------- the jeweller's tent (the card reader's, until
+# the deck left the game: the great crystal on its table is her showpiece)
+def jeweller():
     P = palette()
     rug = mat("rug", (50, 22, 54), (80, 40, 84), tex="stone", scale=1.6)
     cyl(rug, 0, 0, 0, 9.0, 0.1, seg=18)
@@ -403,7 +404,7 @@ def reader():
     for sz_, rot_ in ((1.1, 0), (1.1, 90), (0.8, 45), (0.8, -45)):
         box(P["gold"], bx, by - 0.1, 2.9, sz_ * 0.5 if sz_ < 1 else sz_, 0.05, 0.12, rot=(0, rot_, 0))
     box(P["gold"], bx, by - 0.1, 2.0, 1.1, 0.05, 0.08)
-    # candles and the crystal ball table
+    # candles and the crystal's table
     rr = random.Random(9)
     wax = mat("wax", (210, 200, 176))
     flm = mat("candle_f", (255, 190, 80), emit=1.4)
@@ -690,4 +691,4 @@ def brazier():
 
 
 BUILDERS = {"hearth": hearth, "gate": gate, "trainer": trainer, "bank": bank, "smith": smith, "merchants": merchants,
-            "reader": reader, "market": market, "post": post, "trade": trade, "board": board, "trial": trial, "brazier": brazier}
+            "jeweller": jeweller, "market": market, "post": post, "trade": trade, "board": board, "trial": trial, "brazier": brazier}

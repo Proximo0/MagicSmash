@@ -152,7 +152,7 @@ pub fn mods_of(f: &Field, id: usize) -> Mods {
     m.reflect_pct = bonus[B_THORNS] as u32;
     m.leech_tenths = bonus[B_LEECH] as u32;
     m.raise_pct = if pc.raise_pct > 0 { pc.raise_pct } else { 100 };
-    m.regen_tenths = HERO_REGEN_TENTHS + bonus[B_REGEN] as u32;
+    m.regen_tenths = bonus[B_REGEN] as u32;
     m
 }
 

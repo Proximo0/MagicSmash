@@ -5,7 +5,7 @@ extends PanelBase
 
 ## What each place holds, by place kind, shown beside the list for the row under the pointer (else where she is).
 const WORDS: Dictionary = {
-	HomeMap.PLAZA: ["THE PLAZA", "Where heroes arrive. The bank, the smith, the merchants, the card reader, the trainer, the market, the post, the trade table, the world board and the class trial stand round the hearth; the field gates are on the south rim. Two fires to sit at."],
+	HomeMap.PLAZA: ["THE PLAZA", "Where heroes arrive. The bank, the smith, the merchants, the jeweller, the trainer, the market, the post, the trade table, the world board and the class trial stand round the hearth; the field gates are on the south rim. Two fires to sit at."],
 	HomeMap.TAVERN: ["THE TAVERN", "A warm room and a hearth. Sit by the fire for a minute to be RESTED: more class XP from your next outings. Talk to whoever is in."],
 	HomeMap.MARKET: ["THE MARKET SQUARE", "The stalls of every hero with something listed: how many, and the cheapest. Buy here; list your own at the market by the plaza."],
 	HomeMap.YARD: ["THE TRAINING YARD", "The dummy: strike it to read your damage a second. The best rounds of five seconds or more go on the board. A fire to sit at."],

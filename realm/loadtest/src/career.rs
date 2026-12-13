@@ -3,7 +3,7 @@
 //! 40, spends her points, wears the better item, sells junk to the merchant, salvages the rest, buys gear on the
 //! market when hers falls behind, restocks her belt, repairs, pays the fare to her waystone and visits the smith.
 //! In the field she is a core class bot (`realm_core::bots`), alone or in a party of two to eight, at the ring
-//! whose monsters are her level; she kills, picks cards, drinks, banks, is downed, raised and sometimes falls.
+//! whose monsters are her level; she kills, drinks, banks, is downed, raised and sometimes falls.
 //!
 //! Every number of a career is a whole number and every choice is seeded, so a cohort is a pure function of its
 //! seed (instances of one round run on threads and are applied in order). Coin is booked as minted (kills,
@@ -302,7 +302,7 @@ impl Career {
             points,
             gear,
             gear_level,
-            deck: (1..=realm_core::owned_cards(self.level).min(DECK_SIZE as u8)).collect(),
+            bonus: [0; NBONUS],
             belt,
             look: 0,
             class_xp: self.xp,

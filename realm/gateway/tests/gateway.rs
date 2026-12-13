@@ -262,10 +262,6 @@ fn spends_and_the_smith_are_the_players_own() {
     assert_eq!(ann.call(Req::SpendPoint { hero: h, stat: 0, n: 2 }).unwrap(), Resp::Ok);
     let info = &ann.heroes().unwrap()[0];
     assert_eq!((info.stats[0], info.unspent, info.class_level), (2, 0, 3));
-    // The deck: cards she owns; one she does not is refused by the store.
-    assert_eq!(ann.call(Req::SetDeck { hero: h, cards: vec![0, 1, 2] }).unwrap(), Resp::Ok);
-    assert_eq!(ann.heroes().unwrap()[0].deck, vec![0, 1, 2]);
-    assert_eq!(code_of(ann.call(Req::SetDeck { hero: h, cards: vec![29] }).unwrap()), code::MISSING);
     assert_eq!(code_of(ann.call(Req::ChooseJob { hero: h, job: 0 }).unwrap()), code::BAD_REQUEST, "a job comes at class level 40");
     // The belt: potions only.
     w.store.stack_credit(sys(&w, 2), Owner::bag(h), StackKind::potion(0), 3, true, "grant").unwrap();
@@ -278,7 +274,6 @@ fn spends_and_the_smith_are_the_players_own() {
     let sheet = realm_gateway::sheet::sheet_of(&*w.store, &hero).unwrap();
     assert_eq!((sheet.class, sheet.race, sheet.class_level, sheet.points[0], sheet.gear[0], sheet.gear_level), (1, 1, 3, 2, 2, 2));
     assert_eq!(sheet.belt[0], (0, 3));
-    assert_eq!(sheet.deck, vec![1, 2, 3], "the store counts cards from 0, the core from 1");
     assert_eq!(ann.call(Req::Unequip { hero: h, item: sword }).unwrap(), Resp::Ok);
     // The smith: a salvage gives embers and removes the item.
     let junk = w.store.mint(sys(&w, 4), Dest::bag(h), spec(4), "grant").unwrap().0;
@@ -325,10 +320,10 @@ fn the_field_sheet_counts_the_smiths_plus_and_socketed_cards() {
     assert_ne!(bare_sheet.gear, sheet.gear);
 }
 
-/// What the shell (job C2) added to the gateway: the item list carries `+` and what the sockets hold, the deck cards
-/// a hero may use, a merchant's buy and sell, and the dev kit a new hero gets under `--dev-grant`.
+/// What the shell (job C2) added to the gateway: the item list carries `+` and what the sockets hold, a merchant's
+/// buy and sell, and the dev kit a new hero gets under `--dev-grant`.
 #[test]
-fn the_shells_calls_cards_merchants_and_the_dev_kit() {
+fn the_shells_calls_merchants_and_the_dev_kit() {
     let w = world_with("shell", Config { dev_login: true, dev_grant: true, secret: 77, ..Config::default() });
     let mut ann = login(&w, "ann");
     let h = make_hero(&mut ann, "Annie", 1);
@@ -350,15 +345,6 @@ fn the_shells_calls_cards_merchants_and_the_dev_kit() {
     assert_eq!(plus, 1);
     let it = ann.inventory(h).unwrap().items.into_iter().find(|i| i.id == up).unwrap();
     assert_eq!((it.plus, it.socketed.clone()), (1, vec![2001]));
-
-    // The deck cards: the novice twelve at level 1; a hero of level 5 has two more.
-    assert_eq!(ann.call(Req::Cards { hero: h }).unwrap(), Resp::Cards((0..12).collect()));
-    let mut cy = login(&w, "cy");
-    let hc = make_hero(&mut cy, "Cyrus", 2);
-    assert_eq!(code_of(ann.call(Req::Cards { hero: hc }).unwrap()), code::NOT_YOURS, "not her hero");
-    w.store.stack_credit(sys(&w, 90), Owner::bag(h), StackKind::page(25), 1, true, "grant").unwrap();
-    assert_eq!(ann.call(Req::LearnPage { hero: h, card: 25 }).unwrap(), Resp::Ok);
-    assert_eq!(ann.call(Req::Cards { hero: h }).unwrap(), Resp::Cards((0..12).chain([25]).collect()));
 
     // Buy: a draught is 20 coin; the price list is the merchant's; coin and bag judge the rest.
     let coin0 = ann.inventory(h).unwrap().stack(1, 1);
@@ -382,12 +368,12 @@ fn the_shells_calls_cards_merchants_and_the_dev_kit() {
 
 /// The debug menu (job D1): every cheat is the server's to allow. A server without `--dev-login` and
 /// `--dev-grant` refuses each kind, whatever the client sends; a test server gives levels (with their points),
-/// coin, gear, every page and the kit, each only to the account's own hero.
+/// coin, gear and the kit, each only to the account's own hero.
 #[test]
 fn a_release_server_refuses_every_cheat_and_a_test_server_serves_them() {
     use realm_gateway::debug::wire::*;
     let cheat = |hero: i64, kind: u8, arg: u32| Req::Debug(DReq::Cheat { hero, kind, arg });
-    let kinds = [LEVELS, COIN, GEAR, PAGES, KIT, HEAL, GOD, SPAWN, TELEPORT, TIDE, BOTS, 200];
+    let kinds = [LEVELS, COIN, GEAR, KIT, HEAL, GOD, SPAWN, TELEPORT, TIDE, BOTS, 200];
     // Dev login alone (a closed test with no grant) is not a test server for cheats, nor is the dev grant alone.
     for (name, dev_login, dev_grant) in [("cheat-login", true, false), ("cheat-grant", false, true), ("cheat-none", false, false)] {
         let w = world_with(name, Config { dev_login, dev_grant, secret: 77, ..Config::default() });
@@ -431,9 +417,8 @@ fn a_release_server_refuses_every_cheat_and_a_test_server_serves_them() {
     let inv = ann.inventory(h).unwrap();
     assert_eq!(inv.items.len(), items0 + 4);
     assert_eq!(inv.items.iter().filter(|i| i.rarity == 3 && i.level == 60).count(), 4);
-    // Every page: the deck may hold all thirty cards.
-    assert!(done(ann.call(cheat(h, PAGES, 0)).unwrap()).starts_with("18 pages"));
-    assert_eq!(ann.call(Req::Cards { hero: h }).unwrap(), Resp::Cards((0..30).collect()));
+    // Kind 3 gave every page of the deck until the deck left: it is no cheat now.
+    assert_eq!(code_of(ann.call(cheat(h, 3, 0)).unwrap()), code::BAD_REQUEST);
     // Field cheats are refused until they are built; a kind nobody knows is a bad request.
     assert_eq!(code_of(ann.call(cheat(h, HEAL, 0)).unwrap()), code::REFUSED);
     assert_eq!(code_of(ann.call(cheat(h, 200, 0)).unwrap()), code::BAD_REQUEST);

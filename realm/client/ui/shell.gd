@@ -3,7 +3,7 @@ extends Node
 ## Everything outside the field: the title, the login, the hero list and builder, the town with its stations, the
 ## sheet, the bag and the settings, and the hand-off to the field client (a ticket) and back (the outing's result).
 ## One Shell owns the gateway connection (GwLink), what the screens share (account, heroes, the chosen hero, her
-## inventory and cards, the town's roster) and the stack of screens: one base screen and the panels over it.
+## inventory, the town's roster) and the stack of screens: one base screen and the panels over it.
 ##   godot --path realm/client [-- --gateway=host:port] [--dev=NAME] [--dev-cert=PEM | --plain]
 ## The gateway connection is TLS, checked against Godot's trusted roots; a dev build (only) may trust one
 ## certificate file instead (--dev-cert, e.g. the gateway's DB.dev-cert.pem) or speak plain TCP (--plain, for a
@@ -35,9 +35,8 @@ var account: int = 0
 var dev_name: String = ""
 var heroes: Array[Dictionary] = []
 var hero: Dictionary = {}
-## The hero's things: {"items": [...], "stacks": [[place, kind, count], ...]}, and the deck cards she may use.
+## The hero's things: {"items": [...], "stacks": [[place, kind, count], ...]}.
 var inv: Dictionary = {"items": [], "stacks": []}
-var cards: Array[int] = []
 var town: Dictionary = {}
 ## Homes and the shared places (job H1): where she is as [kind, arg] (HomeMap: [0, 0] the plaza), the plots of the
 ## street she stands in, and her campfire rest ({} until asked).
@@ -335,9 +334,6 @@ func refresh_inventory() -> void:
 	var r: Dictionary = await link.call_req(GwWire.hero_only(GwWire.T_INVENTORY, int(hero["id"])))
 	if int(r["t"]) == GwWire.R_INVENTORY:
 		inv = {"items": r["items"], "stacks": r["stacks"]}
-	var c: Dictionary = await link.call_req(GwWire.hero_only(GwWire.T_CARDS, int(hero["id"])))
-	if int(c["t"]) == GwWire.R_CARDS:
-		cards = c["cards"]
 	data_changed.emit()
 
 

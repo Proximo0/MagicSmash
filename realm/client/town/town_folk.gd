@@ -9,10 +9,10 @@ extends RefCounted
 ## name, class, race, the stations in the order walked (ids of TownMap.STATIONS), pace (px a second).
 const FOLK: Array = [
 	["A PILGRIM", 4, 0, ["trainer", "post", "board", "trade", "bank"], 34.0],
-	["THE LAMPLIGHTER", 1, 2, ["smith", "reader", "gate", "merchants", "market"], 40.0],
-	["A MOURNER", 3, 1, ["reader", "board", "trial", "post"], 28.0],
-	["A SELLSWORD", 5, 3, ["merchants", "bank", "market", "trainer", "post", "smith", "reader", "board", "trade"], 46.0],
-	["AN OLD SCRIBE", 2, 0, ["post", "market", "bank", "merchants", "trade", "board", "reader", "smith"], 26.0],
+	["THE LAMPLIGHTER", 1, 2, ["smith", "jeweller", "gate", "merchants", "market"], 40.0],
+	["A MOURNER", 3, 1, ["jeweller", "board", "trial", "post"], 28.0],
+	["A SELLSWORD", 5, 3, ["merchants", "bank", "market", "trainer", "post", "smith", "jeweller", "board", "trade"], 46.0],
+	["AN OLD SCRIBE", 2, 0, ["post", "market", "bank", "merchants", "trade", "board", "jeweller", "smith"], 26.0],
 ]
 ## Seconds each stops at a station, and how far in front of it (px) the stop is.
 const STOP_S: float = 6.0

@@ -181,7 +181,7 @@ Code: `realm/client/tests/playbot.gd`, station job `tools/station/jobs/playbot.s
 - **Data** (`--out`): `summary.json` (per-screen secs, inputs, visits, frames and hitches; FPS and frame ms p50/p99/max;
   frames over 50 and 100 ms with the screen and time; engine and script errors counted by an `OS.add_logger` Logger,
   the first 20 kept; the field client's net and sim counters per outing with the field's sites; a 16 x 16 heat grid per
-  field; card picks, potions, banks, downs, outings as the gateway reported them, km walked at 32 px a metre; buttons
+  field; potions, banks, downs, outings as the gateway reported them, km walked at 32 px a metre; buttons
   another button covers and panels that did not close by the way tried) and PNGs (each screen change, each of the first
   three downs, one a minute, at most 40). One stdout line:
   `PLAYBOT ok|FAILED secs= screens= fields= outings= kills= deaths= coin= fps_p50= frame_ms_p99= hitches_50ms= errors= km_walked=`.

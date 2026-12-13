@@ -2,7 +2,7 @@
 //! that is not a test server (`--dev-login` and `--dev-grant`, `Gateway::cheats_on`) refuses every one of them,
 //! whatever the client sends. The client's panel is `realm/client/ui/debug_panel.gd`.
 //!
-//! What the gateway does itself (stored heroes, out of a field): class levels, coin, gear, every page, the dev
+//! What the gateway does itself (stored heroes, out of a field): class levels, coin, gear, the dev
 //! kit. The field cheats (heal, cannot die, spawn, teleport, the tide's clock, bots) are kinds 32 and up and go to
 //! the field's host with the next tick's record, as a guild war does; until that change they are refused as not
 //! built, so the wire and the panel do not change when they come.
@@ -13,7 +13,6 @@ pub mod wire;
 use crate::gateway::Gateway;
 use crate::proto::{code, Resp};
 use realm_core::tables::{CLASS_LEVEL_MAX, FIELDS};
-use realm_store::limits::{DECK_CARDS, NOVICE_CARDS};
 use realm_store::*;
 use wire::*;
 
@@ -64,17 +63,6 @@ pub fn cheat(gw: &Gateway, account: AccountId, q: &DReq) -> Result<Resp> {
                 gw.server(Cmd::Mint { to: Dest::bag(hero), spec, reason: "grant".into() })?;
             }
             done(format!("{n} items of level {level} in the bag"))
-        }
-        PAGES => {
-            // A page of every card, learned at once; a card she already owns leaves its page in the bag.
-            let mut learned = 0;
-            for c in NOVICE_CARDS..DECK_CARDS {
-                gw.server(Cmd::StackCredit { to: Owner::bag(hero), kind: StackKind::page(c as u32), count: 1, minted: true, reason: "grant".into() })?;
-                if gw.player_cmd(account, Cmd::LearnPage { hero, card: c }).is_ok() {
-                    learned += 1;
-                }
-            }
-            done(format!("{learned} pages learned"))
         }
         KIT => {
             gw.dev_kit(hero);

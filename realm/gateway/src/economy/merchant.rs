@@ -163,6 +163,7 @@ impl Economy {
                     1000 => EMBER_SELL,
                     1001..=1006 => FIELD_MATERIAL_SELL,
                     1010..=1017 => TROPHY_SELL,
+                    4000..=4099 => PAGE_SELL,
                     _ => return bad("the merchant does not buy that"),
                 };
                 if count == 0 {

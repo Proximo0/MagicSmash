@@ -129,6 +129,11 @@ fn the_merchant_sells_by_field_and_buys_at_a_quarter_and_caps_a_day() {
     w.ok(a, EReq::MerchantSell { hero: h, what: Thing::Stack(1000, 10) });
     assert_eq!(w.have(h), c0 + 20);
     assert_eq!(w.code(a, EReq::MerchantSell { hero: h, what: Thing::Stack(100, 1) }), code::BAD_REQUEST);
+    // an old page (the per-field deck is gone) is worth its paper to him
+    w.store.stack_credit(sys(), Owner::bag(h), StackKind(4012), 2, true, "drop").unwrap();
+    let c0 = w.have(h);
+    w.ok(a, EReq::MerchantSell { hero: h, what: Thing::Stack(4012, 2) });
+    assert_eq!(w.have(h), c0 + 2 * PAGE_SELL);
     // never below: buying an item and selling it back loses money
     w.ok(a, EReq::MerchantBuy { hero: h, offer: 8, count: 1 });
     w.verify();

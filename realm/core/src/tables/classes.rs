@@ -281,7 +281,7 @@ pub const RANK_MAX: u8 = 5;
 pub const RANK_PCT: u32 = 15;
 
 pub const SKILLS: [Skill; 32] = [
-    Skill { name: "SECOND WIND", level: NOVICE_SKILL2_LEVEL, cooldown: secs(30), act: Act::HealSelf { pct: 30 } },
+    Skill { name: "SECOND WIND", level: NOVICE_SKILL2_LEVEL, cooldown: secs(20), act: Act::HealSelf { pct: 40 } },
     Skill { name: "PROVOKE", level: SKILL2_LEVEL, cooldown: secs(20), act: Act::SelfEffect { fx: FX_PROVOKE } },
     Skill { name: "CHARGE", level: SKILL1_LEVEL, cooldown: secs(14), act: Act::Dash { len: 200, dmg: 80, stun: secs(1) as u8, along_move: false, zone: NONE } },
     Skill { name: "NOVA", level: SKILL1_LEVEL, cooldown: secs(25), act: Act::Ring { px: 200, dmg: 160, stun: 0 } },
@@ -471,8 +471,6 @@ pub const WARD_CAP_PCT: i32 = 60;
 /// field level, at most +160%) on 27 Nov 2026; 2 matches what that gave a lone hero over a 5-minute outing
 /// (rules_built.md, `measure pace`).
 pub const CLASS_LEVEL_DMG_PCT: u32 = 2;
-/// Every hero regains this many tenths of a percent of her health a second by herself (HEALTH REGEN adds to it).
-pub const HERO_REGEN_TENTHS: u32 = 0;
 /// A bolt hits monsters this close to its line.
 pub const BOLT_HALF_WIDTH_PX: i32 = 10;
 /// A weapon's damage grows with its item level (the gear the bench sheet wears): `155 + 4 x (level - 1)`

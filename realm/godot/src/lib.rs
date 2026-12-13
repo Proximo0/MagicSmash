@@ -8,7 +8,7 @@
 //! Units: positions handed to GDScript are px (floats).
 
 use godot::prelude::*;
-use realm_core::tables::{Act, BOSSES, CARDS, DARK, KINDS, MIRE, POTIONS, QUIET, ROAD, SKILLS, WALL};
+use realm_core::tables::{Act, BOSSES, DARK, KINDS, MIRE, POTIONS, QUIET, ROAD, SKILLS, WALL};
 use realm_core::{input, CLASSES, FIELD_PX, SUB};
 use realm_server::client::LockstepClient;
 use realm_server::PROTO_BP;
@@ -37,8 +37,8 @@ const BTN_POTION_SHIFT: i32 = 4;
 /// Bit 7: the BLOOD MARK's rite (`IN_MARK`, input byte 1 bit 6), held with interact at a waystone.
 const BTN_MARK: i32 = 128;
 
-/// The core's two-byte input from the GDScript form: direction 0..8, button bits, a card pick 0..4.
-fn core_input(direction: i32, buttons: i32, pick: i32) -> u16 {
+/// The core's two-byte input from the GDScript form: direction 0..8 and the button bits.
+fn core_input(direction: i32, buttons: i32) -> u16 {
     let b0 = direction.clamp(0, 8) as u8
         | if buttons & BTN_SKILL1 != 0 { 0x10 } else { 0 }
         | if buttons & BTN_SKILL2 != 0 { 0x20 } else { 0 }
@@ -46,7 +46,7 @@ fn core_input(direction: i32, buttons: i32, pick: i32) -> u16 {
         | if buttons & BTN_INTERACT != 0 { 0x80 } else { 0 };
     let potions = ((buttons >> BTN_POTION_SHIFT) & 7) as u8;
     let mark = if buttons & BTN_MARK != 0 { (realm_core::IN_MARK >> 8) as u8 } else { 0 };
-    input(b0, pick.clamp(0, 4) as u8 | potions << 3 | mark)
+    input(b0, potions << 3 | mark)
 }
 
 /// One lockstep player's connection to a realm server, for GDScript.
@@ -131,12 +131,11 @@ impl RealmLink {
 
     /// Sends this tick's input: `direction` 0 none, 1 E, 2 SE, 3 S, 4 SW, 5 W, 6 NW, 7 N, 8 NE; `buttons`
     /// bit 0 skill 1, 1 skill 2, 2 the ultimate, 3 interact, 4 to 6 potion slots 1 to 3, 7 the BLOOD MARK's rite
-    /// (with interact, at a waystone); `pick` a card 1..4
-    /// from the draw on offer (0 none). Call it 20 times a second; the worker predicts the hero at once.
+    /// (with interact, at a waystone). Call it 20 times a second; the worker predicts the hero at once.
     #[func]
-    fn send_input(&mut self, direction: i32, buttons: i32, pick: i32) {
+    fn send_input(&mut self, direction: i32, buttons: i32) {
         if let Some(w) = self.worker.as_ref() {
-            w.send(core_input(direction, buttons, pick));
+            w.send(core_input(direction, buttons));
         }
     }
 
@@ -224,11 +223,11 @@ impl RealmLink {
 
     /// The hero at the frame's tick, for the HUD; empty before joining. Keys: `id class job race
     /// class_level health max_health level xp xp_need alive downed raise_pct coin x y facing_left moving
-    /// fx_mask hold waystone banked phoenix_used owed xp_carried` (the class XP she has not banked); her gravestone
+    /// fx_mask blessed hold waystone banked phoenix_used xp_carried` (`blessed`: ticks left of a shrine's
+    /// blessing; `xp_carried`: the class XP she has not banked); her gravestone
     /// (rules 7) `grave_left` (ticks, 0: none) `grave_field grave_x grave_y` (px) `grave_coin grave_xp grave_hold`
     /// (ticks of interact held at it); `skills` (3 x `[id, cooldown left, cooldown, rank %]`,
-    /// id -1 for none), `belt` (3 x `[potion, charges, rest left]`), `offer` (4 card ids, 0 for none) and
-    /// `copies` (card id to copies, index 0 unused). Ticks are 20 a second.
+    /// id -1 for none) and `belt` (3 x `[potion, charges, rest left]`). Ticks are 20 a second.
     #[func]
     fn hero_view(&self) -> VarDictionary {
         self.frame.hero.as_ref().map_or_else(VarDictionary::new, hero_dict)
@@ -270,7 +269,7 @@ impl RealmLink {
     }
 
     /// Event rows of this tick, 8 ints each: `[rank, hero or -1, a, b, c, x px, y px, 0]`; rank is the
-    /// contract's order: 0 level, 1 draw, 2 pick, 3 skill, 4 potion, 5 down, 6 raise, 7 fallen (a coin, b class
+    /// contract's order: 0 a shrine's blessing (a the shrine), 3 skill, 4 potion, 5 down, 6 raise, 7 fallen (a coin, b class
     /// XP left at her gravestone), 8 bank (a coin, b waystone, c class XP), 9 leave, 10 kill, 11 xp, 27 her
     /// gravestone (a 1 taken back or 2 lost, b coin, c class XP).
     #[func]
@@ -420,8 +419,8 @@ impl RealmLink {
     /// Monster kinds the core has (42).
     /// The core's two-byte input word `send_input` sends for these arguments (for the client's checks).
     #[func]
-    fn input_word(direction: i32, buttons: i32, pick: i32) -> i32 {
-        i32::from(core_input(direction, buttons, pick))
+    fn input_word(direction: i32, buttons: i32) -> i32 {
+        i32::from(core_input(direction, buttons))
     }
 
     #[func]
@@ -468,11 +467,6 @@ impl RealmLink {
     }
 
     #[func]
-    fn card_name(id: i32) -> GString {
-        GString::from(CARDS.get(id.max(0) as usize).map_or("", |c| c.name))
-    }
-
-    #[func]
     fn potion_name(id: i32) -> GString {
         GString::from(POTIONS.get(id.max(0) as usize).map_or("", |p| p.name))
     }
@@ -515,8 +509,8 @@ fn hero_dict(h: &HeroView) -> VarDictionary {
         ("downed", h.downed),
         ("raise_pct", h.raise_pct),
         ("coin", h.coin),
-        ("owed", h.owed),
         ("fx_mask", h.fx_mask),
+        ("blessed", h.blessed),
         ("hold", h.hold),
         ("waystone", h.waystone),
         ("xp_carried", h.xp_carried),
@@ -540,8 +534,6 @@ fn hero_dict(h: &HeroView) -> VarDictionary {
     let belt: Vec<i32> = h.belt.iter().flatten().copied().collect();
     d.set("skills", &(PackedInt32Array::from(skills.as_slice())).to_variant());
     d.set("belt", &(PackedInt32Array::from(belt.as_slice())).to_variant());
-    d.set("offer", &(PackedInt32Array::from(&h.offer[..])).to_variant());
-    d.set("copies", &(PackedInt32Array::from(h.copies.as_slice())).to_variant());
     d
 }
 
@@ -562,12 +554,12 @@ mod tests {
 
     #[test]
     fn the_gdscript_buttons_become_the_cores_two_bytes() {
-        assert_eq!(core_input(3, 0, 0), input(3, 0));
-        assert_eq!(core_input(8, BTN_SKILL1 | BTN_SKILL2 | BTN_ULT | BTN_INTERACT, 0), input(8 | 0xF0, 0));
-        assert_eq!(core_input(0, 2 << BTN_POTION_SHIFT, 4), input(0, 4 | 2 << 3));
-        assert_eq!(core_input(99, 0, 99), input(8, 4));
+        assert_eq!(core_input(3, 0), input(3, 0));
+        assert_eq!(core_input(8, BTN_SKILL1 | BTN_SKILL2 | BTN_ULT | BTN_INTERACT), input(8 | 0xF0, 0));
+        assert_eq!(core_input(0, 2 << BTN_POTION_SHIFT), input(0, 2 << 3));
+        assert_eq!(core_input(99, 0), input(8, 0));
         // The BLOOD MARK's rite: interact and IN_MARK together, nothing else changed.
-        let rite = core_input(0, BTN_INTERACT | BTN_MARK, 0);
+        let rite = core_input(0, BTN_INTERACT | BTN_MARK);
         assert_eq!(rite, input(0x80, 0) | realm_core::IN_MARK);
         assert_eq!(rite & realm_core::IN_INTERACT, realm_core::IN_INTERACT);
     }

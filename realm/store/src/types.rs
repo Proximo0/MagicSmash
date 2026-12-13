@@ -40,9 +40,6 @@ pub mod limits {
 	pub const GATHER_XP_MAX: u64 = 100_000_000;
 	/// The most a bounty's count can hold.
 	pub const BOUNTY_COUNT_MAX: u32 = 255;
-	pub const DECK_SIZE: usize = 20;
-	pub const DECK_CARDS: u16 = 30;
-	pub const NOVICE_CARDS: u16 = 12;
 	pub const BELT: usize = 3;
 	/// Bank tabs an account may own at most (the free one and those bought).
 	pub const BANK_TABS_MAX: u32 = 8;
@@ -188,7 +185,8 @@ impl Owner {
 }
 
 /// A countable thing. Ranges: coin 1; potion 100+p; material 1000+m; rune 2000+stat*10+grade; vault key 3000+field;
-/// page 4000+card; monster card 5000+card.
+/// old page 4000+card (the per-field deck is gone: a page left in a bag is only sold to the merchant); monster card
+/// 5000+card.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct StackKind(pub u32);
 
@@ -221,10 +219,6 @@ impl StackKind {
 	pub fn key(field: u32) -> StackKind {
 		assert!(field < 100);
 		StackKind(3000 + field)
-	}
-	pub fn page(card: u32) -> StackKind {
-		assert!(card < 100);
-		StackKind(4000 + card)
 	}
 	pub fn card(card: u32) -> StackKind {
 		assert!(card < 5000);
@@ -363,7 +357,6 @@ pub struct Progress {
 	/// points spent in MIGHT, FOCUS, SWIFT, VIGOR, WARD, FORTUNE
 	pub stats: [u16; 6],
 	pub unspent: u16,
-	pub deck: Vec<u16>,
 	/// potion stack kinds, 0 = empty
 	pub belt: [u32; 3],
 	/// waystone per field, -1 = none
@@ -401,7 +394,7 @@ pub struct OutingDelta {
 	pub levels: u16,
 	/// items to mint into the bag (overflow goes to the hero's mail)
 	pub items: Vec<ItemSpec>,
-	/// materials, keys, pages, runes, cards banked
+	/// materials, keys, runes, cards banked
 	pub stacks: Vec<(StackKind, u64)>,
 	/// potions drunk (debited from the bag)
 	pub potions_used: Vec<(StackKind, u64)>,
@@ -466,7 +459,6 @@ pub enum Cmd {
 	HeroDelete { hero: HeroId },
 	HeroUndelete { hero: HeroId },
 	HeroSave { hero: HeroId, progress: Progress },
-	LearnPage { hero: HeroId, card: u16 },
 	Mint { to: Dest, spec: ItemSpec, reason: String },
 	MoveItem { item: ItemId, to: Dest },
 	SellItem { hero: HeroId, item: ItemId, price: u64 },
@@ -576,7 +568,6 @@ impl Cmd {
 			Cmd::HeroDelete { .. } => "hero_delete",
 			Cmd::HeroUndelete { .. } => "hero_undelete",
 			Cmd::HeroSave { .. } => "hero_save",
-			Cmd::LearnPage { .. } => "learn_page",
 			Cmd::Mint { .. } => "mint",
 			Cmd::MoveItem { .. } => "move_item",
 			Cmd::SellItem { .. } => "sell_item",

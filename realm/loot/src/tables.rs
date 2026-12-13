@@ -41,7 +41,9 @@ pub const BASE_VARIANTS: [&[&str]; 6] = [
 ];
 /// The base's name prefix by the field it drops in (its tier of base).
 pub const BASE_TIER_NAMES: [&str; 6] = ["PILGRIM'S", "HANGED", "BOG", "HERMIT'S", "GILDED", "ASHEN"];
-pub const STAT_NAMES: [&str; 6] = ["MIGHT", "FOCUS", "SWIFT", "VIGOR", "WARD", "FORTUNE"];
+/// The six attributes a line, a rune or a card adds points to (the core's names: POWER, HASTE, AGILITY, VITALITY,
+/// ARMOUR, LUCK).
+pub use realm_core::tables::STAT_NAMES;
 
 /// An item's `plus` adds this percent to each line a step.
 pub const PLUS_PCT: u32 = 3;
@@ -62,7 +64,6 @@ pub const CARD_KIND_ONE_IN: u32 = 20_000;
 pub const CARD_CHAMPION_ONE_IN: u32 = 200;
 pub const CARD_BOSS_ONE_IN: u32 = 100;
 pub const RUNE_ELITE_ONE_IN: u32 = 30;
-pub const PAGE_ELITE_ONE_IN: u32 = 300;
 pub const KEY_ELITE_ONE_IN: u32 = 150;
 /// Vault keys drop in fields whose top level is at least this.
 pub const KEY_MIN_FIELD_TOP: u8 = 20;
@@ -74,6 +75,8 @@ pub const FIELD_MATERIAL_CHAMPION: u64 = 3;
 pub const RUNE_POINTS: [u16; 3] = [2, 4, 7];
 pub const RUNE_ELITE_GRADE: u32 = 1;
 pub const RUNE_BOSS_GRADE: u32 = 2;
+/// A hero's first kill of a boss adds a rune of this grade to her chest.
+pub const RUNE_FIRST_KILL_GRADE: u32 = 3;
 /// Three runes of a grade fuse into one of the next.
 pub const FUSE_COUNT: u64 = 3;
 /// Coin to fuse into grade II and III.

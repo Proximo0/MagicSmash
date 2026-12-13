@@ -61,7 +61,6 @@ struct Tier {
 	embers: u64,
 	material: u64,
 	runes: u64,
-	pages: u64,
 	keys: u64,
 	cards: u64,
 	kept_items: u64,
@@ -118,11 +117,6 @@ fn a_million_kills_match_the_contract() {
 						assert_eq!(k.0 % 10, 1, "elite runes are grade I");
 						assert!(d.kept);
 					}
-					realm_store::StackClass::Page => {
-						t[tier].pages += 1;
-						assert!((4000 + PAGE_FIRST..=4000 + PAGE_LAST).contains(&k.0));
-						assert!(d.kept);
-					}
 					realm_store::StackClass::Key => {
 						t[tier].keys += 1;
 						keys_by_field[field] += 1;
@@ -145,10 +139,9 @@ fn a_million_kills_match_the_contract() {
 	near("elite item", e.items, e.kills, 1.0 / 20.0);
 	assert_eq!(c.items, c.kills, "a champion always rolls an item");
 	// the extra rolls belong to elites only
-	assert_eq!(m.runes + m.pages + m.keys + m.material, 0);
-	assert_eq!(c.runes + c.pages + c.keys, 0);
+	assert_eq!(m.runes + m.keys + m.material, 0);
+	assert_eq!(c.runes + c.keys, 0);
 	near("elite rune", e.runes, e.kills, 1.0 / 30.0);
-	near("elite page", e.pages, e.kills, 1.0 / 300.0);
 	near("elite material", e.material, e.kills, 0.5);
 	near("monster embers", m.embers, m.kills, 1.0 / 8.0);
 	assert_eq!(e.embers, e.kills);
@@ -303,8 +296,8 @@ fn chests_hold_what_the_contract_says() {
 			assert!(stacks.iter().any(|(k, _)| *k == StackKind::rune(0, 2) || (0..6).any(|s| *k == StackKind::rune(s, 2))), "a grade II rune");
 			assert!(stacks.iter().any(|(k, n)| *k == StackKind::COIN && *n >= power_coin(BOSS_COIN, level)));
 			assert!(stacks.iter().any(|(k, _)| k.0 == 1000));
-			let page = StackKind::page(b.page as u32);
-			assert_eq!(stacks.iter().any(|(k, _)| *k == page), i == 0, "the page comes with the first kill only");
+			let third = stacks.iter().any(|(k, _)| (0..6).any(|s| *k == StackKind::rune(s, RUNE_FIRST_KILL_GRADE)));
+			assert_eq!(third, i == 0, "the grade III rune comes with the first kill only");
 		}
 	}
 	for i in 0..200 {

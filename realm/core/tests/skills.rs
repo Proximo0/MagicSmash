@@ -186,13 +186,13 @@ fn dash_moves_her_along_a_line_unhurt() {
 // ---- skills
 
 #[test]
-fn second_wind_heals_30_percent() {
+fn second_wind_heals_40_percent_every_20_seconds() {
     let (mut f, id, _, _) = arena(2, NOVICE, 1);
     let max = f.heroes()[id as usize].max_health;
     f.hero_mut(id).health = max / 4;
     hold(&mut f, &[IN_SKILL2]);
-    assert_eq!(f.heroes()[id as usize].health, max / 4 + max * 30 / 100);
-    assert_eq!(f.heroes()[id as usize].cooldowns[1], secs(30));
+    assert_eq!(f.heroes()[id as usize].health, max / 4 + max * 40 / 100);
+    assert_eq!(f.heroes()[id as usize].cooldowns[1], secs(20));
     assert!(f.events().contains(&Event::Skill { hero: id, which: 2 }));
 }
 

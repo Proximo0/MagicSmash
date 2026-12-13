@@ -15,7 +15,7 @@ measured rates by `--example million`.
 2. The result is a list of `Found { what, kept, reason }`. `Haul::take` keeps the ones with `kept == false`
    (COMMON and UNCOMMON items, EMBERS and field materials, in the haul until banked, half lost to a fall with
    `Haul::fall`, banked with `Haul::into_delta` into `apply_outing` which mints them as `haul`). The rest
-   (`kept == true`: RARE and better, cards, pages, runes, keys, every cache and chest) go to `deliver`, which writes
+   (`kept == true`: RARE and better, cards, runes, keys, every cache and chest) go to `deliver`, which writes
    them to the store at once as the server: one transaction, a request id per part (`sub_id`), overflow into the
    hero's mail when the bag is full, and a repeated call repeats nothing.
 3. The store gives every item an origin (account, hero) and a `MINT` ledger row; every stack credit is a `CREDIT`
@@ -36,7 +36,7 @@ measured rates by `--example million`.
 | sockets | RARE+ one, RELIC two | the same |
 | monster card | 1 in 20,000 of its kind; CHAMPION 1 in 200; boss 1 in 100 | the same, no luck |
 | rune | ELITE 1 in 30 grade I; bosses grade II | the same; every boss chest holds one grade II (random stat) |
-| page | ELITE 1 in 300; each boss's first kill | ELITE 1 in 300, one of the 18 pages at random; the first kill gives the boss's page |
+| page | none since 13 Dec 2026 (the per-field deck is gone, rules section 5) | no roll; a boss's first kill adds a grade III rune instead |
 | vault key | ELITE 1 in 150, field top level 20+ | the same (fields 2 to 6 of the table: HANGED WOOD to WORLD'S EDGE) |
 | EMBERS | "from every field" | below |
 | field material | ELITES | ELITE 1 in 2, one piece (x level scale) |
@@ -114,17 +114,16 @@ and strong below it; a boss's is a line and a half at the field's top.
 ## Bosses, caches and chests
 
 The core has no boss table yet (R2). This crate holds the tier list in `cards.rs` (`BOSSES`, 0 to 7 in the contract's
-order, 7 the world boss) and the page of each first kill; when R2's table exists, the index must be the same.
+order, 7 the world boss) ; when R2's table exists, the index must be the same.
 
 | Source | Contents |
 |---|---|
 | TIDE CACHE | 3 item rolls from UNCOMMON; 10 to 20 EMBERS; 3 field material; coin `60 x power%` (`100 + 12 x (level - 1)`) |
-| BOSS CHEST | 2 item rolls from RARE; the boss's card 1 in 100; one grade II rune; the trophy (`material(10 + boss)`) 1 in 4; the page on the hero's first kill of that boss; 30 to 50 EMBERS; 10 field material; coin `400 x power%` |
+| BOSS CHEST | 2 item rolls from RARE; the boss's card 1 in 100; one grade II rune; the trophy (`material(10 + boss)`) 1 in 4; a grade III rune on the hero's first kill of that boss; 30 to 50 EMBERS; 10 field material; coin `400 x power%` |
 | WORLD CHEST | one RELIC item (top 100 contributions) or one EPIC or better (everyone past the floor); DEATH's card 1 in 100; trophy 1 in 4; 100 to 150 EMBERS; coin `4,000 x power%` |
 
-Pages by boss (deck card, the contract's numbering): HARVESTER 14 DEATH, HANGING TREE 20 THE HANGED MAN, MOTHER OF
-LEECHES 18 THE LOVERS, GOAT PROPHET 15 THE DEVIL, CHANDELIER 13 THE TOWER, GHOSTWRITER 16 THE MOON, UNMADE KING 19 THE
-EMPEROR, DEATH 21 JUDGEMENT. Their stack kind is `page(card - 1)` (the store counts cards from 0).
+Until 13 Dec 2026 each boss's first kill gave a page of the per-field deck. The deck is gone; an old page (stack
+kinds 4000 to 4099) left in a bag is bought by any merchant for 40 coin (`PAGE_SELL`).
 Chest and cache items are kept at once (they are not in the haul), at the level given by the caller. EMBERS and field
 materials from a chest or cache scale with level like a kill's.
 
@@ -171,7 +170,7 @@ same slot" in one transaction (a new item id), because the store cannot rewrite 
 
 | Faucet (value in) | Sink (value out) |
 |---|---|
-| kills: items, EMBERS, materials, runes, pages, cards, keys (the roll tables above) | salvage destroys items; upgrade, reroll and fuse destroy embers, coin and runes |
+| kills: items, EMBERS, materials, runes, cards, keys (the roll tables above) | salvage destroys items; upgrade, reroll and fuse destroy embers, coin and runes |
 | caches and chests (tide, boss, world) | a failed upgrade destroys embers |
 | coin: kills pay their XP in coin (the core); chests pay coin | socket and unsocket coin; the smith's coin |
 | the account's drop percent (DROPS_REDUCED) cuts every roll | a gravestone nobody came back to destroys all it held: the haul and the whole bag of a fall or a flee (rules 7) |
@@ -188,13 +187,9 @@ simulation must measure what the markets do with 4 to 20 an hour typical (1 in 4
   the hero's own (else upgrading would rewrite a traded item's origin and defeat clawback by origin). So a bought item
   can be salvaged, socketed and unsocketed but not upgraded or rerolled until the call exists.
 - **First kill of a boss** needs a kept record per account or hero (`boss_kills`). `Source::BossChest.first_kill`
-  is passed by the caller; W1 or the store must remember it, or heroes get the page every time they ask.
+  is passed by the caller; W1 or the store must remember it, or heroes get the first kill's rune every time they ask.
 - **Boss tiers**: this crate defines them (above); R2 should keep the order or give a table to replace `BOSSES`.
-- **Pages**: the store unlocks cards 12 to 23 (0-based) at even class levels 2 to 24 and a page is also accepted for
-  them; a page for a card the account already owns is refused by `LearnPage`. Elite pages are drawn from all 18
-  pages evenly, so below level 24 about two thirds are already (or soon) owned. A better draw would skip owned
-  cards; it needs the account's cards passed in (`Credit`). Left as the contract says.
-- **A CHAMPION** gets embers and field material but none of an ELITE's rune, page or key rolls (the contract lists
+- **A CHAMPION** gets embers and field material but none of an ELITE's rune or key rolls (the contract lists
   them for ELITES only).
 - **Gear slot weights** are even and line stats uniform; slot or class bias (a weapon leaning to MIGHT) is a table
   change, as is a base's own numbers. The core does not yet scale the weapon by a base, only by item level.
@@ -330,7 +325,7 @@ purchases, 4.4M listing fees, 0.64M sale tax. See the open questions.
   smith cost, repair, house, listing fees that grow with the number of open listings), or less haul coin at high levels. The
   sim's bots do not hoard for a purpose a player has, so the real glut may be smaller; measure on the station (`economy` job).
 - Prices fall to the 40 to 60% band on oversupplied classes; 79% of listings expire unsold. Is a larger fee on a relist wanted?
-- `stack_ref` (the cap reference of potions, runes, keys, pages, cards) is a guess: the merchant has a price for only some.
+- `stack_ref` (the cap reference of potions, runes, keys, cards) is a guess: the merchant has a price for only some.
 - Self-found heroes and the shared bank: a self-found hero may still reach the account's bank by a path other than trade
   (store.md); settle with the bank's rules.
 - Buyback and the daily caps are in memory (lost on restart; buyback re-mints under a new id). Move them to the store when

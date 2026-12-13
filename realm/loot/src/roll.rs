@@ -76,7 +76,7 @@ impl Reason {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum What {
 	Item(ItemSpec),
-	/// A stack: coin, material, rune, page, key or monster card.
+	/// A stack: coin, material, rune, key or monster card.
 	Stack(StackKind, u64),
 }
 
@@ -214,7 +214,8 @@ pub fn roll(secret: u64, key: &RollKey, credit: &Credit, src: &Source, gate: &mu
 				r.stack(StackKind::material(TROPHY_BASE + boss as u32), 1, true, Reason::Chest);
 			}
 			if first_kill {
-				r.stack(StackKind::page(b.page as u32), 1, true, Reason::Chest);
+				let stat = r.stat();
+				r.stack(StackKind::rune(stat, RUNE_FIRST_KILL_GRADE), 1, true, Reason::Chest);
 			}
 			r.embers(EMBER_BOSS, level, true, Reason::Chest);
 			r.stack(StackKind::material(FIELD_MATERIAL_BASE + b.field as u32), scaled(BOSS_FIELD_MATERIAL, level), true, Reason::Chest);
@@ -282,10 +283,6 @@ fn kill(r: &mut Roller, key: &RollKey, gate: &mut RollGate, kind: u8, level: u8,
 		if r.one_in(RUNE_ELITE_ONE_IN) {
 			let stat = r.stat();
 			r.stack(StackKind::rune(stat, RUNE_ELITE_GRADE), 1, true, Reason::Drop);
-		}
-		if r.one_in(PAGE_ELITE_ONE_IN) {
-			let card = PAGE_FIRST + r.rng.below((PAGE_LAST - PAGE_FIRST + 1) as u64) as u32;
-			r.stack(StackKind::page(card), 1, true, Reason::Drop);
 		}
 		if FIELDS[field as usize].top >= KEY_MIN_FIELD_TOP && r.one_in(KEY_ELITE_ONE_IN) {
 			r.stack(StackKind::key(field as u32), 1, true, Reason::Drop);

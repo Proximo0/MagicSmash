@@ -69,8 +69,9 @@ server (UDP) -> worker thread (realm/godot/src/worker.rs)          main thread (
 - **HUD** (`FieldHud`, drawn in the 480 x 270 canvas, 3 screen px a canvas px at 1440 x 810; faces under "Type"):
   bottom left the vitals (the job, or the class, and "LV n"; health and XP bars with their numbers), the three skills
   (the name, "RANK n" or "SEALED" and "LEVEL n", a cooldown sweep and seconds, the key) and the three potions with
-  their charges; top right the haul ("COIN n", then "SAFE AT STONE n" or "NOT YET BANKED"); the draw on offer as
-  cards (key and copies owned; "A DRAW AWAITS (n)" when one is queued), the banking and blood-mark rite bars, a
+  their charges; top right the haul ("COIN n", then "SAFE AT STONE n" or "NOT YET BANKED"); BLESSED with its time
+  left over the vitals while a shrine's blessing lasts (rules 6.1; the card offer left with the per-field deck,
+  13 Dec 2026), the banking and blood-mark rite bars, a
   notice line (wrapped to two lines) for the shell's warnings. The numbers panel (frame, ticks, counts) is a
   developer's view and is off in normal play: F3 (or `--debug=1`) shows it together with the ground's 64 px grid
   (`RealmLayer.show_grid`); the field's edge line is always drawn.
@@ -124,7 +125,7 @@ server (UDP) -> worker thread (realm/godot/src/worker.rs)          main thread (
 - **Tides and bosses.** "THE TIDE m:ss" top centre with a red border round the screen, the altars lit and their
   150 px rings while `Field::tide()` is on; "TIDE IN m:ss" otherwise; under it the boss box (its name in Jacquard12
   and its bar) from `world().boss`. See "Waiting for R2".
-- **Sound hooks** (`FieldSound`): hit (own health fell), kill, skill, level, down, raise, potion, bank, pick, tide, bad,
+- **Sound hooks** (`FieldSound`): hit (own health fell), kill, skill, level, down, raise, potion, bank, bless (a shrine), tide, bad,
   each rate limited per hook (0.07 to 1 s), plus boss roar and death and the field portal. They play WAVs from
   `realm/client/audio/sfx/` (32 sounds, made by our own seeded generator `tools/sfx/sfx.py`, numpy only; rerun it to
   change them) through the `SfxBus` autoload (`audio/sfx.gd`): 24 voices, 1 to 3 plays per group per 100 ms, random
@@ -144,7 +145,7 @@ server (UDP) -> worker thread (realm/godot/src/worker.rs)          main thread (
 ## Controls
 
 Arrows or WASD move; Space skill 1, E skill 2, R the ultimate (held); F interact (hold 3 s at a waystone); 4 5 6
-potions; Z X C V or a click pick the offered card; 1 2 3 zoom 1 2 4, the mouse wheel and + - step through 1 2 3 4 6 8 (`ShellSettings.ZOOMS`; the zoom is kept for
+potions; 1 2 3 zoom 1 2 4, the mouse wheel and + - step through 1 2 3 4 6 8 (`ShellSettings.ZOOMS`; the zoom is kept for
 the next outing); F3 the numbers; Esc opens the settings (the shell's own `SettingsPanel`, on a layer at half size:
 tabs GAME, SOUND, KEYS, DISPLAY, and FLEE; the field does not wait). FLEE is dying where she stands (rules 7): its
 button says "FLEE: DIE HERE, DROP ALL", two red lines over the buttons say the rest while the pointer or the keys are
@@ -163,7 +164,7 @@ third line says so ("YOUR GRAVESTONE STAYS HERE: 14:05 LEFT", `FieldHud.gate_lin
 stone the gate neither asks nor takes a yes, because there the interact key takes back what she left
 (`RealmClient.by_grave`). Flags: `--server`,
 `--class=0..4`, `--race=0..3`, `--zoom=N` (to 32), `--bot`, `--window=WxH`, `--debug=0|1`, `--mute`, `--fake=tide,boss` (also `grave`, `fall`, `enter`, `menu`, `map`, `gate`, `bounty`),
-`--shots=DIR --secs=N [--zooms=1,2,4]`. The bot wanders, holds all three skills, picks the first card and drinks
+`--shots=DIR --secs=N [--zooms=1,2,4]`. The bot wanders, holds all three skills and drinks
 HEALING DRAUGHT under half health. A corner map under the coin box (`FieldMini`, `--mini=0` hides it) shows the
 terrain 4,800 px round her with the big map's marks near her; it hides while the big map (M) is open. Today's bounties
 show under it (`FieldHud._draw_bounties`, short names in `BOUNTY_SHORT`; the shell asks for them at the gate and passes
@@ -177,17 +178,17 @@ setting turns it off.
 
 ## The API between the module and GDScript
 
-`RealmLink`: `connect_to_host`, `close`, `poll`, `send_input(direction, buttons, pick)` (buttons: 1 skill 1, 2 skill 2, 4
+`RealmLink`: `connect_to_host`, `close`, `poll`, `send_input(direction, buttons)` (buttons: 1 skill 1, 2 skill 2, 4
 ultimate, 8 interact, 16 32 64 potion slots 1 to 3), `set_view(rect)`, `hero_view()` (a Dictionary), `monster_buffer`,
 `player_buffer`, `fx_rows`, `event_rows`, `world()`, counters, and static lookups (`kind_info`, `skill_info`,
-`card_name`, `potion_name`, `class_name`). The old `monsters_in` and `players_in` plain reads are gone from the module
+`potion_name`, `class_name`). The old `monsters_in` and `players_in` plain reads are gone from the module
 (they remain as test helpers in `draw.rs`). All of it reads the server's `client.rs` through `LockstepClient`'s public
 functions only (`hello`, `receive`, `apply`, `input`, `field`, `hero`, `hero_player`, `predictor`, `stats`).
 
 ### For the merge with W1 (the two-byte input)
 
 The only place that knows the wire is `worker::wire_byte(input: u16) -> u8`, used once in `worker.rs`. Today it keeps
-the direction and skill 1 (bit 7) and drops skill 2, the ultimate, interact, potions and the pick, so those keys are
+the direction and skill 1 (bit 7) and drops skill 2, the ultimate, interact and the potions, so those keys are
 sent and predicted by nothing yet. When `LockstepClient::input` takes the two bytes, `wire_byte` is replaced by passing
 `realm_core::input(b0, b1)`'s bytes through; `core_input` in `lib.rs` already builds exactly the core's two-byte
 input from the GDScript form, with a test.
@@ -274,7 +275,7 @@ is the card's. Curtis's number comes from the Windows export and the stations' `
 
 ## Open questions
 
-1. Wire: until W1's two-byte input lands, skill 2, the ultimate, interact (banking), potions and card picks are not
+1. Wire: until W1's two-byte input lands, skill 2, the ultimate, interact (banking) and potions are not
    sent. The HUD shows them and the keys are mapped.
 2. Tide and boss: the clock and the lit altars are placeholders (above).
 3. Events lost in a catch-up batch (above): if a stall must still show every kill, `LockstepClient::apply` would need

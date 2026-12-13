@@ -296,7 +296,7 @@ static func glow(ci: CanvasItem, r: Rect2, t: float) -> void:
 	ci.draw_rect(r.grow(8.0 + 5.0 * k), Color(GOLD, 0.12 + 0.2 * k), false, 1.0)
 
 
-## A flickering candle, for the title and the card reader.
+## A flickering candle, for the title.
 static func candle(ci: CanvasItem, at: Vector2, t: float, seed_: float = 0.0) -> void:
 	var fl: float = 0.85 + 0.15 * sin(t * 9.0 + seed_) * sin(t * 5.3 + seed_ * 2.0)
 	ci.draw_rect(Rect2(at + Vector2(-3, 0), Vector2(6, 22)), Color(0.8, 0.76, 0.62))

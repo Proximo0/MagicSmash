@@ -4,6 +4,7 @@
 //! puts its tags in its own `wire.rs`, adds a `gate.rs` (`proto::WireModule`) and one line to `proto::MODULES`.
 //!
 //! Free today: replies 0x92..=0x9F, pushes 0xAD..=0xAF and 0xB2..=0xBF (requests 0x01..=0x7F are all spoken for).
+//! Retired, never used again: requests 0x12, 0x14 and 0x30 and reply 0x8A (the per-field deck, gone 13 Dec 2026).
 //! 0xC0..=0xEF are unused; 0xF0..=0xFF never go on the wire (the client's own markers, e.g. `R_LOST` 0xFF).
 //! The Godot client mirrors this table in a comment in `realm/client/ui/gw_wire.gd`.
 
@@ -93,11 +94,11 @@ mod tests {
         let core = [
             T_LOGIN_DEV, T_LOGIN_STEAM, T_LIST_HEROES, T_CREATE_HERO, T_DELETE_HERO, T_UNDELETE_HERO, T_ENTER_TOWN, T_LEAVE_TOWN,
             T_TOWN_INPUT, T_CHAT, T_FIELD_TICKET, T_INVENTORY, T_BANK_DEPOSIT, T_BANK_WITHDRAW, T_MAIL_SEND, T_MAIL_TAKE,
-            T_SPEND_POINT, T_SET_DECK, T_SET_BELT, T_LEARN_PAGE, T_EQUIP, T_UNEQUIP, T_SOCKET, T_UNSOCKET, T_CHOOSE_JOB, T_CHOOSE_SKILL,
-            T_PING, T_RENAME_HERO, T_SALVAGE, T_UPGRADE, T_REROLL, T_FUSE, T_CARDS, T_BUY, T_SELL,
+            T_SPEND_POINT, T_SET_BELT, T_EQUIP, T_UNEQUIP, T_SOCKET, T_UNSOCKET, T_CHOOSE_JOB, T_CHOOSE_SKILL,
+            T_PING, T_RENAME_HERO, T_SALVAGE, T_UPGRADE, T_REROLL, T_FUSE, T_BUY, T_SELL,
         ];
         assert!(core.iter().all(|t| CORE.req.has(*t)));
-        let core = [R_OK, R_ERR, R_LOGIN, R_HEROES, R_HERO_CREATED, R_TOWN, R_TICKET, R_INVENTORY, R_PONG, R_SMITH, R_CARDS];
+        let core = [R_OK, R_ERR, R_LOGIN, R_HEROES, R_HERO_CREATED, R_TOWN, R_TICKET, R_INVENTORY, R_PONG, R_SMITH];
         assert!(core.iter().all(|t| CORE.reply.has(*t)));
         let core = [P_TOWN_SNAPSHOT, P_TOWN_CHAT, P_TOWN_ARRIVE, P_TOWN_DEPART, P_OUTING];
         assert!(core.iter().all(|t| CORE.push.has(*t)));

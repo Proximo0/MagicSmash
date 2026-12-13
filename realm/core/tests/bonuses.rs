@@ -167,7 +167,7 @@ fn thorns_return_a_share_of_a_contact_blow() {
 fn health_regen_regains_tenths_of_a_percent_a_second() {
     let (mut f, id, b, m) = with(10, B_REGEN, 5);
     assert_eq!(m.regen_tenths - b.regen_tenths, 5);
-    assert_eq!(b.regen_tenths, HERO_REGEN_TENTHS, "every hero's own regen");
+    assert_eq!(b.regen_tenths, 0, "a hero regains nothing by herself: it comes from her gear");
     let max = f.heroes()[id as usize].max_health;
     f.hero_mut(id).health = max / 2;
     f.hero_mut(id).regen = 0;
@@ -236,7 +236,7 @@ fn every_bonus_stops_at_its_cap_and_scales_down_with_gear_above_the_ceiling() {
     idle(&mut f, 1);
     let m = f.mods(id).unwrap();
     assert_eq!((m.crit_chance, m.leech_tenths, m.size_pct, m.reflect_pct), (50, 50, 200, 300));
-    assert_eq!(m.regen_tenths, HERO_REGEN_TENTHS + 30);
+    assert_eq!(m.regen_tenths, 30);
     assert_eq!(m.cdr_pct, 50u32.min(MAX_CDR_PCT));
     // A level-60 hero in level-60 gear on THE FOOL'S ROAD (ceiling 12): her gems count as her gear's lines do,
     // `1 + 12 / 4` of `1 + 60 / 4`.

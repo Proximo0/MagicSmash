@@ -84,7 +84,7 @@ PR1.2	town_smithy	ui_town_smith	yes
 PR1.3	town_merchant	ui_town_merchants	yes
 PR1.4	town_apothecary	town_apothecary	no
 PR1.5	town_trainer	ui_town_trainer	yes
-PR1.6	town_card_table	ui_town_reader	yes
+PR1.6	town_card_table	ui_town_jeweller	yes
 PR3.1	town_mailbox	town_mailbox	no
 PR3.2	town_fountain	town_fountain	no
 PR3.3	town_house_door	town_house_door	no

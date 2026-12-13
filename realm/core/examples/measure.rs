@@ -3,6 +3,7 @@
 //!   measure killtime                                ticks for a hero of a walker's level to kill it, per class
 //!   measure kite CLASS_LEVEL SEEDS MINUTES          a kiting bot of each class alone at the edge of field 0
 //!   measure pace SEEDS MINUTES                      kills of a class bot alone at each field's bottom and middle
+//!   measure gates [SEEDS] [WHICH]                   the bot gates of tests/gates.rs: the lone novice, the parties
 use realm_core::tables::*;
 use realm_core::*;
 use std::time::Instant;
@@ -404,12 +405,24 @@ fn pace() {
 
 // ---- gates: the bot gates of rules 13 (the tests' own runs), seed by seed
 
-/// `gates [SEEDS]`: the lone novice (ten minutes at the edge of THE FOOL'S ROAD) and the party of four in every
-/// field's middle ring through a tide, as `core/tests/gates.rs` runs them.
+/// `gates [SEEDS] [WHICH]`: the lone novice (ten minutes at the edge of THE FOOL'S ROAD) and the party of four in
+/// every field's middle ring through a tide, as `core/tests/gates.rs` runs them. WHICH 1 runs the novice only, 2 the
+/// parties only. Two seeds run at a time (each run is a pure function of its seed).
 fn gates() {
-    let seeds = arg(2, 10);
-    let runs: Vec<_> = (0..seeds).map(|s| realm_core::gates::alone(0, 1, s, 10)).collect();
-    let line = |name: &str, runs: &[realm_core::gates::Outcome]| {
+    use realm_core::gates::{alone, party, Outcome};
+    let (seeds, which) = (arg(2, 10), arg(3, 0));
+    fn both(seeds: u64, run: impl Fn(u64) -> Outcome + Sync) -> Vec<Outcome> {
+        let mut out = vec![None; seeds as usize];
+        std::thread::scope(|sc| {
+            let (a, b) = out.split_at_mut(seeds as usize / 2);
+            let run = &run;
+            sc.spawn(move || a.iter_mut().enumerate().for_each(|(i, o)| *o = Some(run(i as u64))));
+            let half = seeds / 2;
+            b.iter_mut().enumerate().for_each(|(i, o)| *o = Some(run(half + i as u64)));
+        });
+        out.into_iter().map(|o| o.unwrap()).collect()
+    }
+    let line = |name: &str, runs: &[Outcome]| {
         let n = runs.len() as u64;
         println!(
             "{name:<18} never downed {}/{n}  never fallen {}/{n}  kills/run {}  first downs (s) {:?}",
@@ -419,10 +432,13 @@ fn gates() {
             runs.iter().filter_map(|o| o.first_down.map(|t| t / TICK_HZ)).collect::<Vec<_>>()
         );
     };
-    line("lone NOVICE", &runs);
-    for field in 0..6u8 {
-        let runs: Vec<_> = (0..seeds).map(|s| realm_core::gates::party(field, s, 6_000, 100)).collect();
-        line(FIELDS[field as usize].name, &runs);
+    if which != 2 {
+        line("lone NOVICE", &both(seeds, |s| alone(0, 1, s, 10)));
+    }
+    if which != 1 {
+        for field in 0..6u8 {
+            line(FIELDS[field as usize].name, &both(seeds, |s| party(field, s, 6_000, 100)));
+        }
     }
 }
 
@@ -433,6 +449,6 @@ fn main() {
         Some("kite") => kite(),
         Some("pace") => pace(),
         Some("gates") => gates(),
-        _ => eprintln!("measure phases FIELD THREADS [TICKS] [WARMUP] | killtime | kite CLASS_LEVEL SEEDS MINUTES | pace SEEDS MINUTES | gates [SEEDS]"),
+        _ => eprintln!("measure phases FIELD THREADS [TICKS] [WARMUP] | killtime | kite CLASS_LEVEL SEEDS MINUTES | pace SEEDS MINUTES | gates [SEEDS] [WHICH]"),
     }
 }

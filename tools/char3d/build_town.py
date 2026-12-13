@@ -1,6 +1,6 @@
 """The town's buildings, modelled from primitives and rendered as ONE still each, like the sprites.
 
-    python3 -I build_town.py -- <outdir> <art dir> [id ...]      (ids: hearth trainer bank smith merchants reader market
+    python3 -I build_town.py -- <outdir> <art dir> [id ...]      (ids: hearth trainer bank smith merchants jeweller market
                                                                post trade board trial gate; none = all)
 
 Same camera as build_hero.py / build_beast.py (orthographic, ELEV 20, 125.5 px per metre at render, 4x shrink by post.py

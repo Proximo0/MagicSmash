@@ -115,7 +115,8 @@ fn rand_stack_kind(r: &mut Rng) -> StackKind {
 		0..=3 => StackKind::material(r.below(7) as u32),
 		4..=5 => StackKind::rune(r.below(6) as u32, 1 + r.below(2) as u32),
 		6 => StackKind::key(r.below(6) as u32),
-		7 => StackKind::page(12 + r.below(18) as u32),
+		// an old page of the deck that is gone: still a stack a bag may hold
+		7 => StackKind(4000 + 12 + r.below(18) as u32),
 		8 => StackKind::card(r.below(48) as u32),
 		_ => StackKind::potion(r.below(6) as u32),
 	}
@@ -340,7 +341,10 @@ fn generate(seed: u64, idx: u64, w: &World, now: Millis, plunder: bool) -> Cmd {
 			if r.chance(5) {
 				p.unspent += 1; // a bad save
 			}
-			p.deck = (0..12).filter(|_| r.chance(80)).collect();
+			// The deck's twelve draws: the deck is gone, the draws stay so the stream of every seed is as it was.
+			for _ in 0..12 {
+				r.chance(80);
+			}
 			p.belt = [StackKind::potion(r.below(6) as u32).0, 0, 0];
 			p.waystones[r.below(6) as usize] = r.below(8) as i32;
 			Cmd::HeroSave { hero: h, progress: p }
@@ -386,6 +390,8 @@ fn generate(seed: u64, idx: u64, w: &World, now: Millis, plunder: bool) -> Cmd {
 			}
 		}
 		885..=899 => {
+			// An old page of the deck that is gone, sold to the merchant (the page was learned here once; the draws
+			// are the same so the stream of every seed is as it was).
 			let pages: Vec<u16> = w
 				.bag_stacks(h)
 				.into_iter()
@@ -393,7 +399,8 @@ fn generate(seed: u64, idx: u64, w: &World, now: Millis, plunder: bool) -> Cmd {
 				.map(|(k, _)| (k.0 - 4000) as u16)
 				.collect();
 			let card = if r.chance(80) { r.pick(&pages).copied() } else { None };
-			Cmd::LearnPage { hero: h, card: card.unwrap_or(12 + r.below(18) as u16) }
+			let card = card.unwrap_or(12 + r.below(18) as u16);
+			Cmd::StackDebit { from: Owner::bag(h), kind: StackKind(4000 + card as u32), count: 1, reason: "sell".into() }
 		}
 		900..=929 if plunder => {
 			// a plundered fall (job R3b): h's lost haul goes to another hero, sometimes herself (refused)
@@ -448,7 +455,7 @@ fn actor_for(seed: u64, idx: u64, cmd: &Cmd, w: &World) -> (AccountId, bool) {
 			_ => None,
 		},
 		Cmd::Socket { hero, .. } | Cmd::Unsocket { hero, .. } | Cmd::HeroSave { hero, .. } => hero_acct(*hero),
-		Cmd::HeroRename { hero, .. } | Cmd::HeroDelete { hero } | Cmd::HeroUndelete { hero } | Cmd::LearnPage { hero, .. } => {
+		Cmd::HeroRename { hero, .. } | Cmd::HeroDelete { hero } | Cmd::HeroUndelete { hero } => {
 			hero_acct(*hero).or_else(|| w.c.query_row("SELECT account FROM heroes WHERE id = ?1", [hero], |r| r.get(0)).ok())
 		}
 		Cmd::HeroCreate { account, .. } => Some(*account),

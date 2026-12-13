@@ -57,8 +57,8 @@ fn main() {
 		println!("| {} | {} | {:.0} | {} |", f.name, f.top, one * 1000.0, power_coin(BOSS_COIN, f.top));
 	}
 	println!();
-	println!("| boss | field | page (card) | card stat |\n|---|---|---|---|");
+	println!("| boss | field | card stat |\n|---|---|---|");
 	for (i, b) in BOSSES.iter().enumerate() {
-		println!("| {} | {} | {} | {} |", b.name, FIELDS[b.field as usize].name, b.page + 1, STAT_NAMES[BOSS_CARD_STAT[i] as usize]);
+		println!("| {} | {} | {} |", b.name, FIELDS[b.field as usize].name, STAT_NAMES[BOSS_CARD_STAT[i] as usize]);
 	}
 }

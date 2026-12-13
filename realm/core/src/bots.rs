@@ -115,6 +115,8 @@ const NEAR_MAX: usize = 96;
 const PARTY_MAX: usize = 8;
 /// A hero in a party stands and fights when this many monsters are within 60 px: running from a crowd that fast does not work.
 const STAND_CROWD: u32 = 1_000;
+/// A bot presses a heal of her own (SECOND WIND) under this share of her health (percent).
+const HEAL_SELF_UNDER_PCT: u32 = 60;
 /// A hero raises a downed ally when at most this many monsters are within 60 px of her.
 const RAISE_CROWD: u32 = 3;
 /// A melee hero walks into a crowd of at most this many within 400 px.
@@ -578,6 +580,15 @@ impl Bot {
             // A short ring on herself (WHIRL) waits until they are on her: early kills refill the field around her.
             let early = h.skill(0).is_some_and(|s| matches!(SKILLS[s as usize].act, Act::Ring { px, .. } if px < 150)) && n60 < 3 && !boss_near;
             press |= if early { IN_SKILL2 } else { IN_SKILL1 | IN_SKILL2 };
+        }
+        // A heal of her own (SECOND WIND) is kept for when she is hurt: pressed at full health it is thrown away.
+        for (slot, bit) in [(0, IN_SKILL1), (1, IN_SKILL2)] {
+            if h.skill(slot).is_some_and(|s| matches!(SKILLS[s as usize].act, Act::HealSelf { .. })) {
+                press &= !bit;
+                if h.health * 100 < h.max_health * HEAL_SELF_UNDER_PCT {
+                    press |= bit;
+                }
+            }
         }
         if n150 >= 5 || boss_near || (role == Role::Healer && hurt_ally && n150 > 2) {
             press |= IN_ULT;

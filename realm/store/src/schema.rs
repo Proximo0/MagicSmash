@@ -3,7 +3,7 @@
 
 use rusqlite::{Connection, OptionalExtension};
 
-pub const LATEST: i64 = 8;
+pub const LATEST: i64 = 9;
 
 pub const V1: &str = r#"
 CREATE TABLE schema_version (version INTEGER NOT NULL);
@@ -265,7 +265,15 @@ CREATE INDEX graves_expires ON graves (expires);
 UPDATE schema_version SET version = 8;
 "#;
 
-pub const STEPS: [&str; 8] = [V1, V2, V3, V4, V5, V6, V7, V8];
+/// Version 9 (the per-field deck is gone, 13 Dec 2026): a hero keeps no deck and an account no learned cards. A
+/// page still in a bag, a bank or a letter stays where it is as a stack (kinds 4000 to 4099): the merchant buys it.
+pub const V9: &str = r#"
+ALTER TABLE heroes DROP COLUMN deck;
+DROP TABLE owned_cards;
+UPDATE schema_version SET version = 9;
+"#;
+
+pub const STEPS: [&str; 9] = [V1, V2, V3, V4, V5, V6, V7, V8, V9];
 
 pub fn version(c: &Connection) -> rusqlite::Result<i64> {
 	let has: Option<String> = c

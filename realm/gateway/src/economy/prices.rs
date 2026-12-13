@@ -44,6 +44,9 @@ pub const EMBER_LEVEL_DIV: u64 = 2;
 pub const EMBER_SELL: u64 = 2;
 pub const FIELD_MATERIAL_SELL: u64 = 3;
 pub const TROPHY_SELL: u64 = 150;
+/// What he pays for an old page (stack kinds 4000 to 4099): the per-field deck is gone and a page teaches nothing
+/// now, so a page left in a bag is only worth its paper.
+pub const PAGE_SELL: u64 = 40;
 /// What one hero may buy of each line in a day (the merchant restocks at dawn): potions, embers, gear pieces.
 pub const DAILY_POTIONS: u32 = 20;
 pub const DAILY_EMBERS: u32 = 100;
@@ -127,7 +130,8 @@ pub fn item_price_cap(spec: &ItemSpec) -> u64 {
 /// A reference coin value of one piece of a stack kind (what the cap multiplies), or None for a kind that is
 /// not for sale (coin). The numbers are the merchant's own where it has them and guesses elsewhere (see the
 /// open questions in economy.md): potions at the top field's price, embers at the dearest merchant price,
-/// field material and trophies at the merchant's price x10, runes by grade, keys, pages and cards by rarity.
+/// field material, trophies and old pages at the merchant's price x10 (x3 for a trophy), runes by grade, keys and
+/// cards by rarity.
 pub fn stack_ref(kind: u32) -> Option<u64> {
     Some(match kind {
         1 => return None,
@@ -141,7 +145,7 @@ pub fn stack_ref(kind: u32) -> Option<u64> {
             _ => 2_400,
         },
         3000..=3099 => 2_000,
-        4000..=4099 => 3_000,
+        4000..=4099 => PAGE_SELL * 10,
         5000..=9999 => 5_000,
         _ => return None,
     })

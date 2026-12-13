@@ -252,7 +252,6 @@ fn hero_info(h: &Hero) -> HeroInfo {
         class_xp: p.class_xp,
         unspent: p.unspent,
         stats: p.stats,
-        deck: p.deck.clone(),
         belt: p.belt,
         waystones: p.waystones,
         picks: p.picks,
@@ -399,11 +398,6 @@ impl Gateway {
         self.cfg.dev_login && self.cfg.dev_grant
     }
 
-    /// A player's own command, for the modules (`debug`).
-    pub(crate) fn player_cmd(&self, account: AccountId, cmd: Cmd) -> Result<Reply> {
-        self.player(account, cmd)
-    }
-
     fn player(&self, account: AccountId, cmd: Cmd) -> Result<Reply> {
         if who_may(&cmd) != Who::Owner {
             return Err(Error::Invalid(format!("{} is not a player's to run", cmd.name())));
@@ -531,12 +525,6 @@ impl Gateway {
                 p.unspent -= n;
                 self.player(account, Cmd::HeroSave { hero, progress: p }).map(|_| Resp::Ok)
             }
-            Req::SetDeck { hero, cards } => {
-                let h = self.own_hero(account, hero)?;
-                let mut p = h.progress;
-                p.deck = cards;
-                self.player(account, Cmd::HeroSave { hero, progress: p }).map(|_| Resp::Ok)
-            }
             Req::SetBelt { hero, kinds } => {
                 let h = self.own_hero(account, hero)?;
                 let mut p = h.progress;
@@ -545,10 +533,6 @@ impl Gateway {
             }
             Req::ChooseJob { hero, job } => self.choose_job(account, hero, job),
             Req::ChooseSkill { hero, slot, second } => self.choose_skill(account, hero, slot, second),
-            Req::LearnPage { hero, card } => {
-                self.own_hero(account, hero)?;
-                self.player(account, Cmd::LearnPage { hero, card }).map(|_| Resp::Ok)
-            }
             Req::Equip { hero, item } => {
                 self.own_hero(account, hero)?;
                 let it = self.store.item(item)?.ok_or_else(|| Error::Missing(format!("item {item}")))?;
@@ -593,7 +577,6 @@ impl Gateway {
                 let k = self.smith().fuse(self.meta(0), hero, stat as u32, grade as u32)?;
                 Ok(Resp::Smith { item: 0, plus: 0, success: true, amount: k.0 as u64 })
             }
-            Req::Cards { hero } => self.cards(account, hero),
             Req::Buy { hero, kind, n } => self.buy(account, hero, kind, n),
             Req::Sell { hero, item } => self.sell(account, hero, item),
             // Ping and the logins were answered above; every module's requests by the module.
@@ -804,21 +787,6 @@ impl Gateway {
         let mut p = h.progress;
         p.picks = if second { p.picks | bit } else { p.picks & !bit };
         self.player(account, Cmd::HeroSave { hero, progress: p }).map(|_| Resp::Ok)
-    }
-
-    /// The deck cards the hero may use: the novice twelve, one more at each even class level to 24 (the store's
-    /// `card_owned`), and the pages the account has learned.
-    fn cards(&self, account: i64, hero: i64) -> Result<Resp> {
-        let h = self.own_hero(account, hero)?;
-        let level = h.progress.class_level;
-        let mut v: Vec<u16> = (0..limits::DECK_CARDS).filter(|&c| c < limits::NOVICE_CARDS || (c < limits::NOVICE_CARDS + 12 && level >= 2 * (c - limits::NOVICE_CARDS + 1))).collect();
-        for c in self.store.owned_cards(account)? {
-            if !v.contains(&c) {
-                v.push(c);
-            }
-        }
-        v.sort_unstable();
-        Ok(Resp::Cards(v))
     }
 
     /// A merchant sells potions: coin first, then the potion, the coin given back if the bag cannot take it.

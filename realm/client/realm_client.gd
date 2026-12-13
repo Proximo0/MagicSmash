@@ -15,7 +15,7 @@ extends Node2D
 ## if it never joined or a hash check failed). --zoom=8 at 1440x810 shows 3 840 x 2 160 px of the field: a
 ## whole rally's horde.
 ## Keys: arrows or WASD move; Space skill 1, E skill 2, R the ultimate (held); F interact (hold to bank);
-## 4 5 6 potions; Z X C V or a click pick the offered card; 1 / 2 / 3 zoom 1 / 2 / 4; F3 the numbers; Esc quits.
+## 4 5 6 potions; 1 / 2 / 3 zoom 1 / 2 / 4; F3 the numbers; Esc quits.
 
 ## The shell's hand-off (realm/client/ui/shell.gd): a field joined with a gateway ticket instead of a class and race.
 ## `embedded` skips the window and quits: Esc emits `escaped` and the shell decides. `script_move` (0..8) overrides
@@ -165,9 +165,8 @@ var _t0_us: int = 0
 var _input_acc: float = 0.0
 var _move: int = 0
 var _buttons: int = 0
-## Presses that are sent once: potions (bits) and the card picked (1..4).
+## Presses that are sent once: potions (bits).
 var _potion_latch: int = 0
-var _pick_latch: int = 0
 var _bot_potion_at: float = -100.0
 var _hero_ready: bool = false
 var _hero_from: Vector2 = Vector2.ZERO
@@ -402,13 +401,10 @@ func _unhandled_input(e: InputEvent) -> void:
 		_settings_input(e)
 		return
 	if e is InputEventKey and e.pressed and not e.echo:
-		# Potions and card picks are the settings screen's keys (4 5 6 and Z X C V by default).
+		# Potions are the settings screen's keys (4 5 6 by default).
 		for i in 3:
 			if e.physical_keycode == ShellSettings.key("potion%d" % (i + 1)):
 				_potion_latch |= 1 << i
-		for i in 4:
-			if e.physical_keycode == ShellSettings.key("pick%d" % (i + 1)):
-				_pick_latch = i + 1
 		if e.physical_keycode == ShellSettings.key("map"):
 			_map.visible = not _map.visible
 			_map.reset_view()
@@ -435,10 +431,6 @@ func _unhandled_input(e: InputEvent) -> void:
 				else:
 					open_settings()
 				get_viewport().set_input_as_handled()
-	elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-		var i: int = _hud.card_at(_canvas_point(e.position))
-		if i >= 0:
-			_pick_latch = _offer_slot(i)
 	elif e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 		# The wheel away from her zooms in, toward her zooms out: the map under the pointer, else the field.
 		var dir: int = -1 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1
@@ -502,18 +494,6 @@ func flee() -> void:
 		fled.emit()
 		return
 	_quit(0)
-
-
-## The offer's slot (1..4) of the i-th card drawn (empty slots are skipped when drawing).
-func _offer_slot(i: int) -> int:
-	var offer: PackedInt32Array = _info.get("offer", PackedInt32Array())
-	var n: int = -1
-	for s in offer.size():
-		if offer[s] > 0:
-			n += 1
-			if n == i:
-				return s + 1
-	return 0
 
 
 func _quit(code: int) -> void:
@@ -790,10 +770,9 @@ func _send_input(now: float, delta: float) -> void:
 	_read_keys(now)
 	while _input_acc >= TICK_S:
 		_input_acc -= TICK_S
-		link.send_input(_move, _buttons | (_potion_latch << BTN_POTION_SHIFT), _pick_latch)
-		# A potion or a pick is one press: sent with the first input only.
+		link.send_input(_move, _buttons | (_potion_latch << BTN_POTION_SHIFT))
+		# A potion is one press: sent with the first input only.
 		_potion_latch = 0
-		_pick_latch = 0
 
 
 ## The hero between the last two predictions, over one input tick.
@@ -805,8 +784,8 @@ func _hero_at(now: float) -> Vector2:
 
 func _read_keys(now: float) -> void:
 	if _bot:
-		# A slow wander: eight headings, each held a few seconds; every skill whenever it is ready, the first
-		# card offered, a healing potion when hurt.
+		# A slow wander: eight headings, each held a few seconds; every skill whenever it is ready, a healing
+		# potion when hurt.
 		_move = 1 + (int(now / 3.0) * 3) % 8
 		_buttons = BTN_SKILL1 | BTN_SKILL2 | BTN_ULT
 		_bot_choices(now)
@@ -915,11 +894,6 @@ static func stone_near(sites: PackedFloat32Array, at: Vector2) -> int:
 func _bot_choices(now: float) -> void:
 	if _info.is_empty():
 		return
-	var offer: PackedInt32Array = _info["offer"]
-	for s in offer.size():
-		if offer[s] > 0:
-			_pick_latch = s + 1
-			break
 	var frac: float = float(_info["health"]) / maxf(float(_info["max_health"]), 1.0)
 	if frac < BOT_POTION_UNDER and now - _bot_potion_at > BOT_POTION_GAP_S:
 		var belt: PackedInt32Array = _info["belt"]

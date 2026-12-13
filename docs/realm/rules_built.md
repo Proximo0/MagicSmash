@@ -391,3 +391,60 @@ built.
   waystone; the town's bank is the safe place for things); a fled vault or duel loses that run's haul and XP only;
   the bots never walk back to a stone, and the balance sims (`balance.md`: XP an hour, coin an hour) were fitted
   before this rule and are not measured again here.
+
+## The per-field deck is removed (13 Dec 2026, Curtis)
+
+Curtis, 12 Dec 2026: "i think we should remove the per field card system as we are gravitating toward more full on
+mmo with some survival aspects." The sections above that speak of draws, picks, pages and the deck are history.
+
+- **Core** (`STATE_VERSION` 14): `deck.rs` and `tests/cards.rs` are gone, with the thirty cards (`tables/cards.rs`
+  is now `tables/potions.rs`), `Sheet::deck`, the outing's copies, offers, owed draws and touched shrines, the
+  pick bits of input byte 1 and the events GRANT, DRAW and PICK (ranks 1 and 2 are not used again; rank 0 is
+  `SHRINE(hero, which)`). `Mods` is built from the class, the job, the attributes and `Sheet::bonus`, eleven
+  capped numbers a hero's gems add (`tables/stats.rs`: CRIT CHANCE, LIFE STEAL, AREA, COOLDOWN, ELITE DAMAGE,
+  THORNS, HEALTH REGEN, XP GAIN and the three gathering bonuses; `tests/bonuses.rs`, 11 tests).
+- **Shrines** bless instead of dealing a card (`quiet.rs`, effect `FX_BLESSED`): full health at once, and for two
+  minutes +10% damage, 10% less damage taken and +10% class XP. A shrine blesses again when the blessing has run
+  out, so there is no once-an-outing list to keep or to carry between copies of a field.
+- **Where the cards' power went.** The MAGE's passive is "skills ready 15% sooner" (it was "draws show four
+  cards"). SECOND WIND heals 40% every 20 s (30% every 30 s) and the class bots keep a heal of their own for when
+  they are under 60% health (they pressed it in any thick fight and threw it away at full health). Everything
+  else is gear: the gems of rules section 9 carry the effects the cards had. `CLASS_LEVEL_DMG_PCT` stays 2: at 3
+  the short jobs gate reads PALADIN 51% (bound 45), because monsters that die sooner strike the TEMPLAR less
+  and half of what she draws is her contribution.
+- **Store** (schema 9): `heroes.deck` and `owned_cards` are dropped, `Cmd::LearnPage` is gone; a save written
+  before still decodes (its deck numbers are read past). Stack kinds 4000 to 4099 stay valid as OLD PAGES.
+- **Gateway**: requests 0x12 (set the deck), 0x14 (learn a page) and 0x30 (cards) and reply 0x8A are retired and
+  never used again; the debug grant kind 3 (every page) is retired; a merchant buys an old page for 40 coin.
+- **Loot**: ELITES drop no page; a boss's first kill adds a grade III rune to her chest where its page was.
+- **Client**: no card offer, no pick keys, no DECK line; the HUD shows BLESSED with its time left; the card
+  reader's tent in town is THE JEWELLER (sockets and fusing moved there from the smith).
+
+**Measured, `measure pace 3 5`** (one class bot alone on the ring of her level, five classes, 3 seeds, 5 minutes;
+mean kills a run), in bench gear with no gems:
+
+| field, class level | with the deck | without |
+|---|---|---|
+| FOOL'S ROAD 10 | 728 | 786 |
+| HANGED WOOD 10 / 15 | 800 / 872 | 625 / 668 |
+| MOON MARSH 20 / 25 | 548 / 489 | 551 / 438 |
+| HERMIT'S PEAKS 30 / 35 | 562 / 479 | 437 / 436 |
+| THE TOWER 40 / 45 | 294 / 881 | 293 / 893 |
+| WORLD'S EDGE 50 / 55 | 1,914 / 1,792 | 1,250 / 1,126 |
+
+A hero with empty sockets kills about a fifth fewer at 10 to 35 and a third fewer at 50 and 55, where an outing
+used to draw twenty cards and more. That gap is what gems are for.
+
+**The gates, `measure gates 10`** (never fallen, of 10 seeds): with the deck lone NOVICE 8, FOOL'S ROAD 7, HANGED
+WOOD 2, MOON MARSH 8, HERMIT'S PEAKS 10, THE TOWER 10, WORLD'S EDGE 10; without it lone NOVICE 8, FOOL'S ROAD 8,
+HANGED WOOD 0, MOON MARSH 0, HERMIT'S PEAKS 10, THE TOWER 10, WORLD'S EDGE 9. The tests hold the lone novice and
+the last three fields, as before.
+
+**What the lone novice gate measures.** Over 40 seeds the lone novice is never fallen in 29 (with the deck: 23 of
+40, the old build). In 12 of the 40 the kiting bot never leaves the waystone's quiet ward (1 to 18 kills in ten
+minutes) and in every seed where she falls she is wedged against a wall or the rim on the west side of the ring,
+150 to 200 s in, and stands there until the horde has her. 20% more health, 1% of her health a second, a shorter
+rest between draughts and the stronger SECOND WIND each move that moment by a few seconds and change no seed's
+end. The gate passes at 8 of 10 as it did with the deck, and it says more about the bot's path than about a
+novice's strength. Open: teach the lone bot to walk out of a corner (`bots.rs`, the direction choice next to walls),
+then read the gate again.

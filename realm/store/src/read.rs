@@ -7,30 +7,29 @@ use crate::types::*;
 use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-pub const HERO_COLS: &str = "id, account, name, race, class, look, job, class_level, class_xp, stats, unspent, deck, \
+pub const HERO_COLS: &str = "id, account, name, race, class, look, job, class_level, class_xp, stats, unspent, \
 	belt, waystones, self_found, created, deleted_at, picks, gather, bounty";
 
 pub fn hero_from_row(r: &rusqlite::Row) -> rusqlite::Result<Hero> {
 	let stats: Vec<u16> = split_nums(&r.get::<_, String>(9)?);
-	let belt: Vec<u32> = split_nums(&r.get::<_, String>(12)?);
-	let ways: Vec<i32> = split_nums(&r.get::<_, String>(13)?);
+	let belt: Vec<u32> = split_nums(&r.get::<_, String>(11)?);
+	let ways: Vec<i32> = split_nums(&r.get::<_, String>(12)?);
 	let mut p = Progress {
 		job: r.get(6)?,
 		class_level: r.get(7)?,
 		class_xp: r.get::<_, i64>(8)? as u64,
 		stats: [0; 6],
 		unspent: r.get(10)?,
-		deck: split_nums(&r.get::<_, String>(11)?),
 		belt: [0; 3],
 		waystones: [-1; 6],
-		picks: r.get(17)?,
+		picks: r.get(16)?,
 		gather: [0; 3],
 		bounty: [0; 4],
 	};
-	for (i, g) in split_nums::<u64>(&r.get::<_, String>(18)?).iter().take(3).enumerate() {
+	for (i, g) in split_nums::<u64>(&r.get::<_, String>(17)?).iter().take(3).enumerate() {
 		p.gather[i] = *g;
 	}
-	for (i, b) in split_nums::<u32>(&r.get::<_, String>(19)?).iter().take(4).enumerate() {
+	for (i, b) in split_nums::<u32>(&r.get::<_, String>(18)?).iter().take(4).enumerate() {
 		p.bounty[i] = *b;
 	}
 	for (i, s) in stats.iter().take(6).enumerate() {
@@ -50,9 +49,9 @@ pub fn hero_from_row(r: &rusqlite::Row) -> rusqlite::Result<Hero> {
 		class: r.get(4)?,
 		look: r.get(5)?,
 		progress: p,
-		self_found: r.get::<_, i64>(14)? != 0,
-		created: r.get(15)?,
-		deleted_at: r.get(16)?,
+		self_found: r.get::<_, i64>(13)? != 0,
+		created: r.get(14)?,
+		deleted_at: r.get(15)?,
 	})
 }
 
@@ -132,12 +131,6 @@ pub fn stacks(c: &Connection, o: &Owner) -> Result<Vec<(StackKind, u64)>> {
 		.query_map(params![o.kind as i64, o.id], |r| Ok((StackKind(r.get(0)?), r.get::<_, i64>(1)? as u64)))?
 		.collect::<rusqlite::Result<Vec<_>>>()?;
 	Ok(v)
-}
-
-/// The cards an account has learned from pages (the deck cards 12 to 29 it owns beyond its level's), ascending.
-pub fn owned_cards(c: &Connection, account: AccountId) -> Result<Vec<u16>> {
-	let mut st = c.prepare_cached("SELECT card FROM owned_cards WHERE account = ?1 ORDER BY card")?;
-	Ok(st.query_map([account], |r| r.get::<_, u16>(0))?.collect::<rusqlite::Result<Vec<_>>>()?)
 }
 
 /// The feats a hero has earned (`types::feats`), ascending.

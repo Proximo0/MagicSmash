@@ -1,6 +1,6 @@
 extends SceneTree
 ## The shell against a real realm-gateway: title -> dev login -> new hero (the builder) -> town (walk, chat) -> bank
-## deposit -> smith salvage (and upgrade, reroll, socket, fuse) -> merchants -> card reader -> trainer -> sheet and
+## deposit -> smith salvage (and upgrade, reroll) -> merchants -> jeweller (socket, fuse) -> trainer -> sheet and
 ## bag -> settings -> a field gate (ticket) -> the field client -> out of the gate -> back in town. Every click is a
 ## press of a registered button, as a mouse makes it. Needs a gateway started with --dev-login --dev-grant:
 ##   godot --path realm/client -s res://tests/shell_test.gd -- --gateway=127.0.0.1:PORT [--shots=DIR]
@@ -197,7 +197,6 @@ func _unit() -> void:
 	var pick_req: Array = GwWire.choose_skill(7, 1, true)
 	var pick_bytes: PackedByteArray = pick_req[1]
 	_check(int(pick_req[0]) == 0x20 and pick_bytes.size() == 10 and pick_bytes[8] == 1 and pick_bytes[9] == 1, "choose skill on the wire")
-	_check(GameNames.card_name(0) == "STRENGTH" and GameNames.card_name(29) == "KNIGHT OF WANDS", "card names are the core's")
 	# The ouija board.
 	var o := OuijaBoard.new()
 	o.upper = true
@@ -515,18 +514,9 @@ func _run() -> void:
 	await _press("do")
 	_check(await _until(func() -> bool: return smith.last_result.ends_with("NOW +1")), "an upgrade made the rare +1: " + smith.last_result)
 	_check(int(_shell.item_by_id(smith.sel_item).get("plus", 0)) == 1, "the item reads +1 afterwards")
-	await _press("tab:3")
-	await _frames(2)
-	await _press("rune:%d" % GameNames.rune_kind(0, 1))
-	await _press("fill:0")
-	_check(await _until(func() -> bool: return int(_shell.item_by_id(smith.sel_item)["socketed"][0]) == GameNames.rune_kind(0, 1)), "a rune is set in the socket: " + _shell.top().toast_text)
-	await _shot("10_smith_socket")
-	await _press("tab:4")
-	await _frames(2)
-	await _shot("11_smith_fuse")
-	await _press("fuse:0:1")
-	_check(await _until(func() -> bool: return _shell.stack_count(GameNames.PLACE_BAG, GameNames.rune_kind(0, 2)) == 1), "three runes fused into one of grade II")
 	await _press("tab:2")
+	await _frames(2)
+	await _shot("10_smith_reroll")
 	await _press("do")
 	_check(await _until(func() -> bool: return smith.last_result.ends_with("NEW LINES")), "a reroll gives new lines")
 	await _press("close")
@@ -574,19 +564,26 @@ func _run() -> void:
 	await _press("close")
 	await _frames(2)
 
-	# Card reader.
-	await town.open_station("reader")
+	# The jeweller (where the card reader's tent stood): a rune set in a socket, three fused into one.
+	await town.open_station("jeweller")
 	await _frames(3)
-	var reader: ReaderPanel = _shell.panel_of("ReaderPanel") as ReaderPanel
-	var before: int = reader.deck.size()
-	_check(before == 12 and _shell.cards.size() == 12, "a new hero has the novice twelve in her deck: %d" % before)
-	await _press("slot:0")
-	await _press("card:5")
-	await _press("card:5")
-	_check(reader.deck.size() == before - 1 and not reader.deck.has(0) and reader.deck.has(5), "a card is taken out by its slot, another taken out and put back by its tile")
-	await _shot("15_reader")
-	await _press("save")
-	_check(await _until(func() -> bool: return (_shell.hero["deck"] as Array).size() == before - 1), "the deck is saved: " + _shell.top().toast_text)
+	var jeweller: JewellerPanel = _shell.panel_of("JewellerPanel") as JewellerPanel
+	_check(jeweller != null and jeweller.title == "THE JEWELLER", "the jeweller opens")
+	# The smith's reroll made the rare item anew (a new id): find it in the bag again.
+	for it in _shell.items_at(GameNames.PLACE_BAG):
+		if int(it["rarity"]) == 2:
+			rare = it
+	await _press("it:%d" % int(rare["id"]))
+	await _press("rune:%d" % GameNames.rune_kind(0, 1))
+	await _press("fill:0")
+	_check(await _until(func() -> bool: return int(_shell.item_by_id(jeweller.sel_item)["socketed"][0]) == GameNames.rune_kind(0, 1)), "a rune is set in the socket: " + _shell.top().toast_text)
+	await _shot("11_jeweller_socket")
+	await _press("tab:1")
+	await _frames(2)
+	await _shot("15_jeweller_fuse")
+	await _press("fuse:0:1")
+	_check(await _until(func() -> bool: return _shell.stack_count(GameNames.PLACE_BAG, GameNames.rune_kind(0, 2)) == 1), "three runes fused into one of grade II")
+	_check(Sfx.inst != null and int(Sfx.inst.started.get("card", 0)) > 0, "the jeweller's work has its own sound")
 	await _press("close")
 	await _frames(2)
 
