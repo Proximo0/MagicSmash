@@ -129,7 +129,7 @@ pub(crate) fn i64_of(v: u64, what: &str) -> Result<i64> {
 /// The holder of value at a place: the account for hero and account containers.
 pub fn party_of(c: &Connection, kind: PlaceKind, owner: i64) -> Result<Party> {
 	Ok(match kind {
-		PlaceKind::Bag | PlaceKind::Worn | PlaceKind::Mail => {
+		PlaceKind::Bag | PlaceKind::Worn | PlaceKind::Mail | PlaceKind::Grave => {
 			let acct: Option<i64> =
 				c.prepare_cached("SELECT account FROM heroes WHERE id = ?1")?.query_row([owner], |r| r.get(0)).optional()?;
 			Party::Account(acct.ok_or_else(|| Error::Missing(format!("hero {owner}")))?)
@@ -345,7 +345,7 @@ impl<'c> Tx<'c> {
 	/// Checks the container exists, the tab is open and the actor may use it. Returns the party.
 	fn container(&self, kind: PlaceKind, owner: i64, tab: u32) -> Result<Party> {
 		match kind {
-			PlaceKind::Bag | PlaceKind::Worn | PlaceKind::Mail => {
+			PlaceKind::Bag | PlaceKind::Worn | PlaceKind::Mail | PlaceKind::Grave => {
 				self.live_hero(owner)?;
 			}
 			PlaceKind::Bank | PlaceKind::House => {
@@ -478,6 +478,7 @@ impl<'c> Tx<'c> {
 	pub(crate) fn stack_owner(&self, o: &Owner) -> Result<Party> {
 		match o.kind {
 			PlaceKind::Worn => Err(inv("worn holds no stacks")),
+			PlaceKind::Grave => Err(inv("a gravestone's stacks move only with it")),
 			_ => self.container(o.kind, o.id, 0),
 		}
 	}
@@ -582,7 +583,7 @@ impl<'c> Tx<'c> {
 	}
 
 	/// Inserts a new item at a resolved place and writes its MINT row.
-	fn mint_at(&mut self, p: &Place, party: Party, sp: &ItemSpec, reason: &str) -> Result<ItemId> {
+	pub(crate) fn mint_at(&mut self, p: &Place, party: Party, sp: &ItemSpec, reason: &str) -> Result<ItemId> {
 		let origin_hero = if p.kind.hero_owned() { Some(p.owner) } else { None };
 		let origin_account = acct_of(party).unwrap_or(0);
 		let mint_seq = self.seq;
@@ -638,7 +639,7 @@ impl<'c> Tx<'c> {
 		Ok(())
 	}
 
-	fn destroy(&mut self, it: &Item, party: Party, op: &str, reason: &str) -> Result<()> {
+	pub(crate) fn destroy(&mut self, it: &Item, party: Party, op: &str, reason: &str) -> Result<()> {
 		self.exec("DELETE FROM items WHERE id = ?1", [it.id])?;
 		let mut data = String::new();
 		for (i, s) in it.socketed.iter().enumerate() {
@@ -730,6 +731,7 @@ pub fn who_may(c: &Cmd) -> Who {
 		Cmd::StackDebit { .. } => Who::Server,
 		Cmd::Outing { .. } => Who::Server,
 		Cmd::Plunder { .. } => Who::Server,
+		Cmd::Grave { .. } => Who::Server,
 		Cmd::SellItem { .. } => Who::Server,
 		Cmd::Trade { .. } => Who::Server,
 		Cmd::HeroCreate { .. } => Who::Owner,
@@ -974,8 +976,8 @@ pub fn apply(t: &mut Tx) -> Result<Reply> {
 				return Err(inv(format!("mint reason {reason}")));
 			}
 			Tx::check_spec(spec)?;
-			if matches!(to.kind, PlaceKind::Market | PlaceKind::Trade) {
-				return Err(inv("cannot mint into a market listing or trade"));
+			if matches!(to.kind, PlaceKind::Market | PlaceKind::Trade | PlaceKind::Grave) {
+				return Err(inv("cannot mint into a market listing, a trade or a gravestone"));
 			}
 			let (p, party) = t.resolve(to, spec, false)?;
 			t.may_touch(party, "destination")?;
@@ -984,12 +986,12 @@ pub fn apply(t: &mut Tx) -> Result<Reply> {
 		}
 		Cmd::MoveItem { item, to } => {
 			let it = t.load_item(*item)?;
-			let movable = |k: PlaceKind| !matches!(k, PlaceKind::Market | PlaceKind::Trade);
+			let movable = |k: PlaceKind| !matches!(k, PlaceKind::Market | PlaceKind::Trade | PlaceKind::Grave);
 			if !movable(it.place.kind) {
 				return Err(inv(format!("item {item} is in a {}", it.place.kind.name())));
 			}
 			if !movable(to.kind) {
-				return Err(inv("items reach a market or trade only through those operations"));
+				return Err(inv("items reach a market, a trade or a gravestone only through those operations"));
 			}
 			if it.place.kind.hero_owned() && it.place.kind != PlaceKind::Mail {
 				t.live_hero(it.place.owner)?;
@@ -1138,6 +1140,7 @@ pub fn apply(t: &mut Tx) -> Result<Reply> {
 		}
 		Cmd::Outing { hero, delta: d } => outing(t, *hero, d),
 		Cmd::Plunder { from, to, items, stacks, coin } => plunder(t, *from, *to, items, stacks, *coin),
+		Cmd::Grave { hero, act } => crate::graves::apply(t, *hero, act),
 		Cmd::Trade { a, b } => trade(t, a, b),
 		Cmd::GrantEntitlement { account, kind, count, purchase } => {
 			t.account_row(*account)?;

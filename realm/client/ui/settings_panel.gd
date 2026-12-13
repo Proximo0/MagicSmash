@@ -7,6 +7,10 @@ extends PanelBase
 ## FLEE and QUIT GAME; the ones that mean nothing where she stands are grey (FLEE outside a field, LEAVE TOWN and LOG
 ## OUT inside one) and a line says why. In the field the field client hosts it (`field` is set, there may be no
 ## shell) on a layer at half size, so it is the town's panel pixel for pixel.
+## FLEE is dying where she stands (rules 7): all she carries stays at her gravestone there, as at a fall (the gate and
+## a waystone keep it all). So is QUIT GAME in a field: a lost connection is a flee. Each says what it costs in red
+## over the buttons while the pointer or the keys are on it, and asks twice: the first press arms it (its button says
+## PRESS AGAIN), the second does it; moving off it or pressing anything else takes the question back.
 
 const COLS: int = 2
 ## Ten rows a column (19 keys and RESET KEYS).
@@ -15,6 +19,9 @@ const ROW_H: float = 26.0
 const SHAKES: Array[float] = [0.0, 0.5, 1.0]
 const SHAKE_NAMES: Array[String] = ["NO SHAKE", "LOW", "FULL"]
 const TABS: Array[String] = ["GAME", "SOUND", "KEYS", "DISPLAY"]
+## How wide FLEE's and QUIT GAME's buttons are: their longest words must fit (tests/field_test.gd).
+const FLEE_W: float = 190.0
+const QUIT_W: float = 130.0
 enum { TAB_GAME, TAB_SOUND, TAB_KEYS, TAB_DISPLAY }
 ## The tab last looked at: the panel opens on it again, in town or in the field.
 static var last_tab: int = TAB_GAME
@@ -23,6 +30,11 @@ var tab: int = TAB_GAME
 var awaiting: String = ""
 ## The field client that opened it (RealmClient), or null in the shell's screens.
 var field: Node = null
+## Gravestones are raised where she is (a field; the field client keeps it: `RealmLink.world().graves_here`). A vault
+## and the duel yard raise none: fleeing there loses what the run brought and her bag is not touched.
+var stones: bool = true
+## The button that asks twice and was pressed once ("flee", or "quit" in a field; "" none): its next press acts.
+var armed: String = ""
 ## Where each volume bar was drawn this frame, for clicks.
 var _level_bars: Dictionary = {}
 
@@ -69,6 +81,42 @@ func grey_line() -> String:
 	return "LEAVE TOWN, LOG OUT AND FLEE ARE FOR A HERO WHO IS OUT IN THE WORLD."
 
 
+## Does this bottom button ask twice where she stands? FLEE, and QUIT GAME in a field (quitting there is fleeing).
+func asks_twice(id: String) -> bool:
+	return applies(id) and (id == "flee" or (id == "quit" and where() == "field"))
+
+
+## FLEE's button: what fleeing costs where she stands, in a few words.
+func flee_label() -> String:
+	return "FLEE: DIE HERE, DROP ALL" if stones else "FLEE: LOSE THIS RUN'S HAUL"
+
+
+## What a button that asks twice costs where she stands (rules 7), in full: the lines drawn in red over the buttons
+## while it is picked or armed.
+func cost_of(id: String) -> PackedStringArray:
+	if not asks_twice(id):
+		return PackedStringArray()
+	var quitting: bool = id == "quit"
+	if not stones:
+		return PackedStringArray(["QUITTING HERE IS FLEEING: NOTHING IS BANKED, WHAT THIS RUN BROUGHT IS LOST.   YOUR BAG IS NOT TOUCHED." if quitting
+			else "NOTHING IS BANKED WHEN YOU FLEE: WHAT THIS RUN BROUGHT IS LOST.   YOUR BAG IS NOT TOUCHED."])
+	return PackedStringArray(["QUITTING HERE IS FLEEING: YOU DIE WHERE YOU STAND, AND ALL YOU CARRY STAYS AT YOUR GRAVESTONE." if quitting
+		else "FLEEING IS DYING WHERE YOU STAND: ALL YOU CARRY STAYS AT YOUR GRAVESTONE HERE.",
+		"TAKE IT BACK WITHIN %d MINUTES, OR IT IS GONE.   THE GATE AND A WAYSTONE KEEP IT ALL." % roundi(FieldGrave.STANDS_S / 60.0)])
+
+
+## The lines over the buttons now: what the armed button costs, else the one the pointer or the keys are on; none
+## when that one costs nothing (the grey line stands there then).
+func cost_lines() -> PackedStringArray:
+	return cost_of(armed if not armed.is_empty() else hover_id)
+
+
+## Picks a button as the keys would (the field client's --fake=menu: a screenshot of what FLEE costs).
+func pick(id: String) -> void:
+	hover_id = id
+	nav_focus = true
+
+
 func paint_body(inner: Rect2) -> void:
 	var x: float = inner.position.x
 	var y: float = inner.position.y - 8
@@ -84,14 +132,19 @@ func paint_body(inner: Rect2) -> void:
 			_paint_keys(body)
 		TAB_DISPLAY:
 			_paint_display(body)
-	# Leaving: the same five buttons everywhere, grey where they mean nothing.
+	# Leaving: the same five buttons everywhere, grey where they mean nothing. Over them a line says why, or, in
+	# red, what the picked button costs (its last line where the grey line stands, the others above it).
 	var by: float = inner.end.y - 40
-	UiKit.text(self, Vector2(x, by - 20), grey_line(), 11, UiKit.BONE_DIM)
+	var cost: PackedStringArray = cost_lines()
+	if cost.is_empty():
+		UiKit.text(self, Vector2(x, by - 20), grey_line(), 11, UiKit.BONE_DIM)
+	for i in cost.size():
+		UiKit.text(self, Vector2(x, by - 20 - (cost.size() - 1 - i) * UiKit.line_height(11)), cost[i], 11, UiKit.BAD)
 	button("resume", Rect2(x, by, 120, 34), "RESUME", true, false, 14)
 	button("heroes", Rect2(x + 128, by, 130, 34), "LEAVE TOWN", applies("heroes"), false, 14)
 	button("logout", Rect2(x + 266, by, 110, 34), "LOG OUT", applies("logout"), false, 14)
-	button("flee", Rect2(x + 384, by, 190, 34), "FLEE: LOSE HALF THE HAUL", applies("flee"), false, 12)
-	button("quit", Rect2(inner.end.x - 130, by, 130, 34), "QUIT GAME", true, false, 14)
+	button("flee", Rect2(x + 384, by, FLEE_W, 34), "PRESS AGAIN TO FLEE" if armed == "flee" else flee_label(), applies("flee"), armed == "flee", 12)
+	button("quit", Rect2(inner.end.x - QUIT_W, by, QUIT_W, 34), "PRESS AGAIN: QUIT" if armed == "quit" else "QUIT GAME", true, armed == "quit", 14)
 
 
 func _head(at: Vector2, s: String, note: String = "") -> void:
@@ -179,6 +232,12 @@ func _paint_display(b: Rect2) -> void:
 
 
 func press_body(id: String) -> void:
+	# A button that asks twice is armed by its first press; a press on anything else takes the question back.
+	var again: bool = armed == id
+	armed = ""
+	if asks_twice(id) and not again:
+		armed = id
+		return
 	if id.begins_with("tab:"):
 		tab = clampi(int(id.trim_prefix("tab:")), 0, TABS.size() - 1)
 		last_tab = tab
@@ -244,6 +303,13 @@ func press_body(id: String) -> void:
 func _apply() -> void:
 	ShellSettings.apply(get_window())
 	ShellSettings.save_file()
+
+
+## The pointer or the keys moved: off the armed button, its question is taken back.
+func on_hover(id: String, pos: Vector2) -> void:
+	super(id, pos)
+	if id != armed:
+		armed = ""
 
 
 func on_key(e: InputEventKey) -> bool:

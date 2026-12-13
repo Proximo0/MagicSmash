@@ -46,7 +46,11 @@ fn a_cohort_of_careers_is_a_pure_function_of_its_seed_and_books_every_coin() {
     };
     let a = run();
     assert_eq!(a, run(), "same seed, same careers");
-    assert!(a.iter().all(|x| x.1 > 0 && x.4 > 0), "every career killed and earned XP: {a:?}");
+    // Rules 7 (12 Dec 2026): a fall leaves the class XP she had not banked at her gravestone, and a career never
+    // walks back for it. A novice that falls at the end of both of these one-minute rounds has killed and kept
+    // nothing; nearly every career keeps some.
+    assert!(a.iter().all(|x| x.4 > 0), "every career killed: {a:?}");
+    assert!(a.iter().filter(|x| x.1 > 0).count() * 10 >= a.len() * 9, "nearly every career kept XP: {a:?}");
     assert!(a.iter().any(|x| x.0 > 1), "someone levelled");
 }
 

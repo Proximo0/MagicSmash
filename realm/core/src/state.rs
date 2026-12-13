@@ -17,7 +17,7 @@ use crate::vault::VaultRun;
 use crate::{Config, Drop, Field, Shot, Zone, terrain};
 
 /// Format version of `to_bytes`.
-pub const STATE_VERSION: u32 = 13;
+pub const STATE_VERSION: u32 = 14;
 /// The vault byte of a field (not a vault).
 const NO_VAULT: u8 = u8::MAX;
 
@@ -365,6 +365,7 @@ impl W {
         self.u32(h.tide_contrib);
         self.u32(h.boss_contrib);
         self.u8(h.shrines);
+        crate::grave::put(h, self);
     }
     fn realm(&mut self, s: &Realm) {
         self.u64(s.clock);
@@ -554,6 +555,7 @@ impl R<'_> {
         h.tide_contrib = self.u32()?;
         h.boss_contrib = self.u32()?;
         h.shrines = self.u8()?;
+        crate::grave::get(&mut h, self)?;
         Some(h)
     }
     fn realm(&mut self) -> Option<Realm> {

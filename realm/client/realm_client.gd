@@ -8,7 +8,7 @@ extends Node2D
 ## a slow tick never stalls a frame. The field's pieces are in field/: FieldArt (pictures by file name, with
 ## stand-ins), FieldHud, FieldFx (skills and effects), FieldWorld, FieldSound.
 ## godot --path realm/client -- [--server=127.0.0.1:7777] [--class=0..4] [--race=0..3] [--zoom=N] [--bot]
-##   [--window=1440x810] [--shots=DIR --secs=N [--zooms=1,2,4]] [--debug=0|1] [--mute] [--air=0] [--mini=0] [--fake=tide,boss,rite,camp,gather,enter,fall,bounty,levelup,splats,casts,arms,night]
+##   [--window=1440x810] [--shots=DIR --secs=N [--zooms=1,2,4]] [--debug=0|1] [--mute] [--air=0] [--mini=0] [--fake=tide,boss,rite,camp,gather,enter,fall,grave,menu,map,gate,bounty,levelup,splats,casts,arms,night]
 ##   [--bars=1|0|all] (monster health bars: the hurt and the ranked near her, none, or every drawn monster (bench))
 ## A scripted run (--shots) plays as the bot, records each zoom (--zooms, by default 1, 2, 4 and --zoom) for
 ## --secs seconds, saves DIR/zoom<N>.png and DIR/stats.json, prints one CLIENT_FRAMES line and quits (exit 1
@@ -21,7 +21,8 @@ extends Node2D
 ## `embedded` skips the window and quits: Esc emits `escaped` and the shell decides. `script_move` (0..8) overrides
 ## the keys, for a scripted walk to the gate; -1 leaves them alone. `warn(text)` shows a line on the HUD.
 signal escaped
-## FLEE chosen in the field menu: the shell leaves the field now (half the haul is lost).
+## FLEE chosen in the field's settings: the shell leaves the field now (rules 7: she dies where she stands, and all
+## she carries stays at her gravestone there).
 signal fled
 
 const TICK_S: float = 0.05
@@ -44,6 +45,10 @@ const WAYSTONE_PX: float = 48.0
 ## The rite's outcomes (realm/core pvp.rs MARK_*), the Mark event's `a`.
 const EV_MARK: int = 17
 const EV_FALLEN: int = 7
+## Her gravestone (rules 7): `a` 1 taken back or 2 lost, `b` the coin and `c` the class XP it held.
+const EV_GRAVE: int = 27
+const GRAVE_TAKEN: int = 1
+const GRAVE_LOST: int = 2
 const MARK_WORDS: Array[String] = ["", "YOU TAKE THE BLOOD MARK: HEROES WHO CARRY IT CAN STRIKE YOU", "YOU PUT THE BLOOD MARK DOWN",
 	"THE BLOOD MARK IS FROM CLASS LEVEL 20", "YOU STRUCK A HERO: THE MARK STAYS FOR TEN MINUTES AFTER", "THIS REALM MARKS YOU FOR GOOD", "THE REALM MARKS YOU"]
 const KEY_ZOOMS: Array[int] = [1, 2, 4]
@@ -80,6 +85,8 @@ var link: RealmLink = RealmLink.new()
 var embedded: bool = false
 ## The field the shell sent her to (-1 not known), for the way-in screen.
 var entering_field: int = -1
+## Her name, cut over her gravestone (the shell's; the bare client has none).
+var hero_name: String = ""
 var ticket_host: String = ""
 var ticket_port: int = 0
 var ticket: int = 0
@@ -349,6 +356,12 @@ func _build_hud() -> void:
 	# Her own zoom from the last outing (the shell's field only: a station's run keeps its flags).
 	if embedded and not _zoom_flag:
 		_zoom = ShellSettings.nearest_zoom(ShellSettings.zoom)
+	if _fake.has("menu"):
+		# The settings open with FLEE picked from the start (for screenshots of what fleeing costs).
+		open_settings().pick("flee")
+	if _fake.has("map"):
+		# The field map open from the start (for screenshots of its marks).
+		_map.visible = true
 
 
 func _now() -> float:
@@ -459,6 +472,7 @@ func open_settings() -> SettingsPanel:
 		return _settings
 	var p := SettingsPanel.new()
 	p.field = self
+	p.stones = graves_here()
 	if embedded and get_parent() is Shell:
 		p.shell = get_parent()
 	p.closed.connect(close_settings)
@@ -466,6 +480,12 @@ func open_settings() -> SettingsPanel:
 	_settings_layer.add_child(p)
 	Sfx.play("ui_open")
 	return p
+
+
+## Are gravestones raised where she is (rules 7)? In a field, yes; a vault and the duel yard have none
+## (`RealmLink.world().graves_here`; a field until the world's first word).
+func graves_here() -> bool:
+	return bool(_world_info.get("graves_here", true))
 
 
 func close_settings() -> void:
@@ -484,7 +504,8 @@ func _settings_input(e: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-## Leaves the field now: the shell closes the link (the host keeps half the haul); alone, the client quits.
+## Leaves the field now: the shell closes the link (the host buries all she carries where she stands); alone, the
+## client quits.
 func flee() -> void:
 	if embedded:
 		fled.emit()
@@ -512,7 +533,7 @@ func _quit(code: int) -> void:
 	get_tree().quit(code)
 
 
-## Her own rite's outcome, in words on the HUD; her own fall, on its screen.
+## Her own rite's outcome, in words on the HUD; her own fall, on its screen; her gravestone taken back or lost.
 func _mark_events(ev: PackedInt32Array) -> void:
 	var me: int = link.hero_id()
 	for i in range(0, ev.size() - 7, 8):
@@ -523,7 +544,18 @@ func _mark_events(ev: PackedInt32Array) -> void:
 		elif ev[i] == EV_FALLEN and ev[i + 1] == me:
 			_hud.fallen_at = Time.get_ticks_msec() / 1000.0
 			_hud.fallen_coin = ev[i + 2]
+			_hud.fallen_xp = ev[i + 3]
 			_hud.fallen_banked = int(_info.get("waystone", 7)) if bool(_info.get("banked", false)) else 7
+		elif ev[i] == EV_GRAVE and ev[i + 1] == me:
+			warn(grave_said(ev[i + 2], ev[i + 3], ev[i + 4]))
+			_sound.hook("bank" if ev[i + 2] == GRAVE_TAKEN else "down")
+
+
+## The line told when her gravestone is taken back or its time runs out.
+static func grave_said(state: int, coin: int, xp: int) -> String:
+	if state == GRAVE_TAKEN:
+		return "YOU TOOK BACK %s" % FieldGrave.holds(coin, xp)
+	return "YOUR GRAVESTONE CRUMBLED. LOST FOR GOOD: %s" % FieldGrave.holds(coin, xp)
 
 
 ## A line on the HUD for a few seconds (the shell's warning before leaving by Esc).
@@ -572,10 +604,17 @@ func _process(delta: float) -> void:
 	_hud.gate_asking = _gate_asking
 	_hud.gate_ready = can_leave(now)
 	_hud.gate_yes = now < _gate_yes_until
+	if _fake.has("gate"):
+		# Screenshots: the gate's question (with `grave`, her stone stands off and the question says it stays).
+		_hud.gate_asking = true
+		_hud.gate_ready = true
 	# Screenshots: the way-in screen (no hero yet) and the fall's screen.
 	if _fake.has("fall"):
 		_hud.fallen_at = Time.get_ticks_msec() / 1000.0 - 1.0
 		_hud.fallen_coin = 312
+		_hud.fallen_xp = 1240
+	if _settings != null:
+		_settings.stones = graves_here()
 	_hud.set_state({} if _fake.has("enter") else _info, _world_info, _debug_text)
 	if _rec:
 		_rec_frames.append(delta * 1000.0)
@@ -663,6 +702,21 @@ func _on_frame() -> void:
 			_fx_over.level_up(_hero_at(_now()), lvl)
 			Sfx.play("level_up")
 		_last_level = maxi(lvl, _last_level) if _fake.has("levelup") else lvl
+	if (_fake.has("grave") or _fake.has("fall")) and not _info.is_empty() and not _world_info.is_empty() and _hero_ready:
+		# Screenshots: her gravestone beside her with 14 minutes left (it follows her, so the prompt shows), or, for
+		# the fall's screen and the gate's question, 620 px north-east of where she is; and another hero's stone near.
+		var gh: Vector2 = _hero_at(_now()).round()
+		var gp: Vector2 = gh + (Vector2(30, 14) if _fake.has("grave") and not _fake.has("gate") else Vector2(440, -440))
+		_info["grave_left"] = maxi(int((862.0 - _now()) * 20.0), 1)
+		_info["grave_field"] = int(_world_info.get("field", 0))
+		_info["grave_x"] = gp.x
+		_info["grave_y"] = gp.y
+		_info["grave_coin"] = 312
+		_info["grave_xp"] = 1240
+		_info["grave_hold"] = 0
+		_world_info["graves"] = PackedFloat32Array([gh.x - 96.0, gh.y + 34.0, 300.0])
+		if hero_name.is_empty():
+			hero_name = "ISOLDE"
 	if _fake.has("tide") and not _world_info.is_empty():
 		_world_info["tide"] = true
 	if _fake.has("rite") and not _world_info.is_empty() and _hero_ready and (_world_info.get("rite", PackedFloat32Array()) as PackedFloat32Array).is_empty():
@@ -839,10 +893,18 @@ func can_leave(now: float) -> bool:
 	return _gate_armed and _gate_since >= 0.0 and now - _gate_since >= GATE_COOLDOWN_S
 
 
+## Is her own gravestone within reach (rules 7)? There the interact key takes back what she left, and the gate
+## does not ask until it has (the HUD shows the stone's line in the question's place).
+func by_grave() -> bool:
+	return FieldGrave.near(FieldGrave.mine(_info, int(_world_info.get("field", -1))), _hud.hero_at)
+
+
 ## Her yes to the HUD's question at the gate: the next GATE_YES_S a step south goes through and the core lets her
-## out. False (and a line why) when it is too soon.
+## out. False (and a line why) when it is too soon; false beside her own gravestone, where the key is the stone's.
 func confirm_leave() -> bool:
 	var now: float = _now()
+	if by_grave():
+		return false
 	if not can_leave(now):
 		warn("STEP AWAY FROM THE GATE FIRST: YOU HAVE ONLY JUST COME THROUGH")
 		return false
@@ -949,6 +1011,10 @@ func _place(hero: Vector2) -> void:
 	_sites.rare_names = _world_info.get("rare_names", PackedStringArray())
 	_sites.tide = bool(_world_info.get("tide", false))
 	_sites.banked_at = int(_info.get("waystone", 7)) if bool(_info.get("banked", false)) else -1
+	var grave: Dictionary = FieldGrave.mine(_info, int(_world_info.get("field", -1)))
+	_sites.grave = grave
+	_sites.graves = _world_info.get("graves", PackedFloat32Array())
+	_sites.hero_name = hero_name.to_upper()
 	var mh: int = int(_world_info.get("terrain_hash", 0))
 	# The corner map waits for the terrain's hash; the big map asks as it always did.
 	if (_map.visible or (_mini_on and mh != 0)) and _map.needs_terrain(mh):
@@ -958,11 +1024,13 @@ func _place(hero: Vector2) -> void:
 		_mini.world = _world_info
 		_mini.hero_at = hero
 		_mini.banked_at = _sites.banked_at
+		_mini.grave = grave
 		_mini.queue_redraw()
 	if _map.visible:
 		_map.world = _world_info
 		_map.hero_at = hero
 		_map.banked_at = _sites.banked_at
+		_map.grave = grave
 		_map.queue_redraw()
 	_sites.queue_redraw()
 	_fx_under.px_scale = s

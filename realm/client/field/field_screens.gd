@@ -2,11 +2,12 @@ class_name FieldScreens
 extends RefCounted
 ## The field's two whole-screen moments, drawn by FieldHud in its 480 x 270 canvas: the way in (before her hero
 ## arrives: the field's name, a line of its lore and a tip, over a dark veil with a pulsing sigil) and the fall (her
-## own FALLEN event: what she lost and where she wakes, for FALL_SHOW_S, fading out).
+## own FALLEN event: what she left at her gravestone, where it stands and for how long, and where she wakes, for
+## FALL_SHOW_S, fading out).
 
 const W: float = 480.0
 const H: float = 270.0
-const FALL_SHOW_S: float = 5.0
+const FALL_SHOW_S: float = 8.0
 const FALL_FADE_S: float = 1.0
 const VEIL: Color = Color(0.03, 0.02, 0.04, 0.94)
 const BLOOD: Color = Color(0.85, 0.16, 0.14)
@@ -22,7 +23,7 @@ const LORE: Array[String] = [
 	"THE TOWER WAS STRUCK FOR A LIE IT TOLD. IT IS STILL TELLING IT.",
 	"PAST THE EDGE THE WORLD IS NOT DARK. IT IS UNFINISHED."]
 const TIPS: Array[String] = [
-	"HOLD %s AT A WAYSTONE TO BANK YOUR HAUL. WHAT IS NOT BANKED CAN BE LOST.",
+	"HOLD %s AT A WAYSTONE TO BANK YOUR HAUL. IF YOU FALL, ALL YOU CARRY STAYS AT YOUR GRAVESTONE.",
 	"A RING OF CANDLES IS A RITE: STEP IN AND KILL INSIDE IT FOR A CHEST.",
 	"HOLD %s BY AN EMBER VEIN, A SEAM OR NIGHTSHADE TO GATHER IT.",
 	"A SLEEPING CAMP WAKES WHEN YOU COME NEAR. ITS CAPTAIN PAYS A CHEST.",
@@ -54,11 +55,14 @@ static func wrap(s: String, n: int) -> PackedStringArray:
 	return out
 
 
-## The fall's three lines: lost, how much; where she wakes.
-static func fall_lines(coin: int, banked_at: int) -> PackedStringArray:
-	var lost: String = "YOU LOST %d COIN AND HALF YOUR UNBANKED ITEMS" % coin if coin > 0 else "YOUR HAUL WAS EMPTY. NOTHING WAS LOST"
-	var wake: String = "YOU WAKE AT YOUR WAYSTONE" if banked_at >= 0 and banked_at < 7 else "YOU WAKE AT THE GATE"
-	return PackedStringArray(["You have fallen", lost, wake])
+## The fall's lines (rules 7): the title, what she dropped (`coin` and `xp` she had not banked, and her bag), where
+## her gravestone stands and how long she has (`grave`: FieldGrave.fall_lines, none when no stone was raised), and
+## where she wakes.
+static func fall_lines(coin: int, xp: int, banked_at: int, grave: PackedStringArray = PackedStringArray()) -> PackedStringArray:
+	var out := PackedStringArray(["You have fallen", "YOU DROPPED %s" % FieldGrave.holds(coin, xp)])
+	out.append_array(grave)
+	out.append("YOU WAKE AT YOUR WAYSTONE" if banked_at >= 0 and banked_at < 7 else "YOU WAKE AT THE GATE")
+	return out
 
 
 ## The fall's opacity `secs` after it (1 until the fade, then down to 0).

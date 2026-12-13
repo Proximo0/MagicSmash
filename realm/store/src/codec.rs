@@ -183,6 +183,24 @@ impl Enc {
 				}
 				self.stacks(stacks).u(*coin)
 			}
+			Cmd::Grave { hero, act } => {
+				self.i(*hero);
+				match act {
+					GraveAct::Bury { stone, items, stacks } => {
+						self.w("bury").u(stone.field as u64).i(stone.x as i64).i(stone.y as i64).i(stone.expires).u(stone.coin).u(stone.xp);
+						for b in stone.belt {
+							self.u(b.0 as u64).u(b.1 as u64);
+						}
+						self.u(items.len() as u64);
+						for sp in items {
+							self.spec(sp);
+						}
+						self.stacks(stacks)
+					}
+					GraveAct::Take => self.w("take"),
+					GraveAct::End => self.w("end"),
+				}
+			}
 			Cmd::Trade { a, b } => self.side(a).side(b),
 			Cmd::GrantEntitlement { account, kind, count, purchase } => {
 				self.i(*account).u(*kind as u64).u(*count as u64).s(purchase)
@@ -554,6 +572,31 @@ impl<'a> Dec<'a> {
 					items.push(self.spec()?);
 				}
 				Cmd::Plunder { from, to, items, stacks: self.stacks()?, coin: self.u()? }
+			}
+			"grave" => {
+				let hero = self.i()?;
+				let act = match self.word()? {
+					"bury" => {
+						let field = self.u8()?;
+						let x = i32::try_from(self.i()?).map_err(|_| bad("gravestone"))?;
+						let y = i32::try_from(self.i()?).map_err(|_| bad("gravestone"))?;
+						let (expires, coin, xp) = (self.i()?, self.u()?, self.u()?);
+						let mut belt = [(0u8, 0u8); limits::BELT];
+						for b in belt.iter_mut() {
+							*b = (self.u8()?, self.u8()?);
+						}
+						let n = self.count()?;
+						let mut items = Vec::with_capacity(n);
+						for _ in 0..n {
+							items.push(self.spec()?);
+						}
+						GraveAct::Bury { stone: Gravestone { field, x, y, expires, coin, xp, belt }, items, stacks: self.stacks()? }
+					}
+					"take" => GraveAct::Take,
+					"end" => GraveAct::End,
+					_ => return Err(bad("grave act")),
+				};
+				Cmd::Grave { hero, act }
 			}
 			"trade" => Cmd::Trade { a: self.side()?, b: self.side()? },
 			"grant_entitlement" => Cmd::GrantEntitlement {

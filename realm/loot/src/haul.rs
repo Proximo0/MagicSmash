@@ -1,6 +1,5 @@
 //! The loot half of a hero's haul: COMMON and UNCOMMON items and materials not yet banked (rules section 7).
 
-use crate::rng::Rng;
 use crate::roll::{Found, What};
 use realm_store::{ItemSpec, OutingDelta, StackKind};
 use std::collections::BTreeMap;
@@ -36,24 +35,17 @@ impl Haul {
 	pub fn is_empty(&self) -> bool {
 		self.items.is_empty() && self.stacks.is_empty()
 	}
-	/// A fall: half the items (rounded down, the server picks which) and half of each material (rounded down)
-	/// are lost. Returns what was lost.
-	pub fn fall(&mut self, rng: &mut Rng) -> Haul {
-		let mut lost = Haul::new();
-		let n = self.items.len() / 2;
-		for _ in 0..n {
-			let i = rng.below(self.items.len() as u64) as usize;
-			lost.items.push(self.items.remove(i));
+	/// A fall (rules section 7): all of it leaves her hands, for her gravestone or for the hero who downed her.
+	/// Returns it.
+	pub fn fall(&mut self) -> Haul {
+		std::mem::take(self)
+	}
+	/// Takes another haul in.
+	pub fn merge(&mut self, other: Haul) {
+		self.items.extend(other.items);
+		for (k, v) in other.stacks {
+			self.add_stack(StackKind(k), v);
 		}
-		for (k, v) in self.stacks.iter_mut() {
-			let half = *v / 2;
-			*v -= half;
-			if half > 0 {
-				lost.stacks.insert(*k, half);
-			}
-		}
-		self.stacks.retain(|_, v| *v > 0);
-		lost
 	}
 	/// Adds the haul to an outing's delta (the store mints the items and credits the stacks as `haul`).
 	pub fn into_delta(self, mut d: OutingDelta) -> OutingDelta {

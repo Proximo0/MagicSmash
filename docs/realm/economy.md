@@ -179,7 +179,7 @@ same slot" in one transaction (a new item id), because the store cannot rewrite 
 | kills: items, EMBERS, materials, runes, pages, cards, keys (the roll tables above) | salvage destroys items; upgrade, reroll and fuse destroy embers, coin and runes |
 | caches and chests (tide, boss, world) | a failed upgrade destroys embers |
 | coin: kills pay their XP in coin (the core); chests pay coin | socket and unsocket coin; the smith's coin |
-| the account's drop percent (DROPS_REDUCED) cuts every roll | a fall loses half the haul (items and materials) |
+| the account's drop percent (DROPS_REDUCED) cuts every roll | a gravestone nobody came back to destroys all it held: the haul and the whole bag of a fall or a flee (rules 7) |
 
 Gold sinks at the smith are the main coin sink (46k to 92k a fully upgraded item at the top). The faucet that can run
 away is the item roll rate: capped at 12 non-boss rolls a minute a hero, so at most 720 an hour; E1's 90-day bot
@@ -203,7 +203,10 @@ simulation must measure what the markets do with 4 to 20 an hour typical (1 in 4
   them for ELITES only).
 - **Gear slot weights** are even and line stats uniform; slot or class bias (a weapon leaning to MIGHT) is a table
   change, as is a base's own numbers. The core does not yet scale the weapon by a base, only by item level.
-- **Fall**: half the haul's items and half of each material, rounded down, which the server picks (`Haul::fall`).
+- **Fall**: the whole haul, items and materials (`Haul::fall`), to her gravestone with her bag (`Cmd::Grave`), or to
+  the hero who downed her (bound items stay hers). It is destroyed only when the stone's 15 minutes run out; taken
+  back, nothing left the economy. The ledger has each thing's way in, back or out (reason `grave`), so a trace and a
+  clawback follow it, and `Store::graves_ended` adds up what stones destroyed.
 - **Replays**: the seed uses the hero's field slot. Slots are reused after a leave, which is harmless (the tick and
   event index differ), but a gateway that replays a field must replay joins in the same order.
 - **Coin of a kill** is the core's (the haul); this crate only gives the coin of caches and chests.

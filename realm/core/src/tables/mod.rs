@@ -118,5 +118,14 @@ pub const ACTIVE_TICKS: u32 = secs(10);
 pub const XP_SHARE_PX: i32 = 200;
 /// No waystone yet.
 pub const NO_WAYSTONE: u8 = u8::MAX;
+// ---- the gravestone (rules 7): everything a fallen hero carried waits at it, for her alone
+/// A gravestone stands 15 minutes.
+pub const GRAVE_TICKS: u32 = secs(15 * 60);
+/// She takes her things back by holding interact this long, within this many px of it.
+pub const GRAVE_HOLD: u8 = secs(1) as u8;
+pub const GRAVE_PX: i32 = 40;
+/// `Event::Grave` states: she took it all back, or its time ran out and what it held is gone.
+pub const GRAVE_TAKEN: u8 = 1;
+pub const GRAVE_LOST: u8 = 2;
 /// The last-struck tick when she never struck a hero (section 14).
 pub const NEVER: u32 = u32::MAX;

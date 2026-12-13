@@ -224,7 +224,9 @@ impl RealmLink {
 
     /// The hero at the frame's tick, for the HUD; empty before joining. Keys: `id class job race
     /// class_level health max_health level xp xp_need alive downed raise_pct coin x y facing_left moving
-    /// fx_mask hold waystone banked phoenix_used owed`; `skills` (3 x `[id, cooldown left, cooldown, rank %]`,
+    /// fx_mask hold waystone banked phoenix_used owed xp_carried` (the class XP she has not banked); her gravestone
+    /// (rules 7) `grave_left` (ticks, 0: none) `grave_field grave_x grave_y` (px) `grave_coin grave_xp grave_hold`
+    /// (ticks of interact held at it); `skills` (3 x `[id, cooldown left, cooldown, rank %]`,
     /// id -1 for none), `belt` (3 x `[potion, charges, rest left]`), `offer` (4 card ids, 0 for none) and
     /// `copies` (card id to copies, index 0 unused). Ticks are 20 a second.
     #[func]
@@ -275,8 +277,9 @@ impl RealmLink {
     }
 
     /// Event rows of this tick, 8 ints each: `[rank, hero or -1, a, b, c, x px, y px, 0]`; rank is the
-    /// contract's order: 0 level, 1 draw, 2 pick, 3 skill, 4 potion, 5 down, 6 raise, 7 fallen, 8 bank,
-    /// 9 leave, 10 kill, 11 xp.
+    /// contract's order: 0 level, 1 draw, 2 pick, 3 skill, 4 potion, 5 down, 6 raise, 7 fallen (a coin, b class
+    /// XP left at her gravestone), 8 bank (a coin, b waystone, c class XP), 9 leave, 10 kill, 11 xp, 27 her
+    /// gravestone (a 1 taken back or 2 lost, b coin, c class XP).
     #[func]
     fn event_rows(&self) -> PackedInt32Array {
         PackedInt32Array::from(self.frame.events.as_slice())
@@ -288,6 +291,8 @@ impl RealmLink {
     /// posted 2 running, seconds left, kills, goal; empty while none is posted), `camps` (8 floats a camp: x, y px,
     /// state 0 waiting 1 asleep 2 awake, the captain's x, y px, health, max health and level), `nodes` (6 floats a
     /// gathering node: x, y px, kind 0 vein 1 seam 2 nightshade, state 0 ready 1 spent, work done 0..1, hero or -1),
+    /// `graves` (3 floats a gravestone of another hero standing here: x, y px, seconds left), `graves_here`
+    /// (gravestones are raised here: a field, not a vault or a duel yard),
     /// `zones`, `drops`, `shots`; the realm clock's `clock`, `tide_in` and
     /// `tide_left` (ticks), `altars` (state, held, health per altar), `next_boss` and `next_boss_in`, `world_field`
     /// and `world_in`, and `boss` (`name`, `health`, `max_health`, `x`, `y` px, `world`, `leaves_in`) while one is up.
@@ -308,6 +313,8 @@ impl RealmLink {
         d.set("rite", &(PackedFloat32Array::from(w.rite.as_slice())).to_variant());
         d.set("camps", &(PackedFloat32Array::from(w.camps.as_slice())).to_variant());
         d.set("nodes", &(PackedFloat32Array::from(w.nodes.as_slice())).to_variant());
+        d.set("graves", &(PackedFloat32Array::from(w.graves.as_slice())).to_variant());
+        d.set("graves_here", w.graves_here);
         d.set("zones", w.zones);
         d.set("drops", w.drops);
         d.set("shots", w.shots);
@@ -538,6 +545,12 @@ fn hero_dict(h: &HeroView) -> VarDictionary {
         ("fx_mask", h.fx_mask),
         ("hold", h.hold),
         ("waystone", h.waystone),
+        ("xp_carried", h.xp_carried),
+        ("grave_left", h.grave_left),
+        ("grave_field", h.grave_field),
+        ("grave_coin", h.grave_coin),
+        ("grave_xp", h.grave_xp),
+        ("grave_hold", h.grave_hold),
     ];
     for (k, v) in ints {
         d.set(k, v);
@@ -547,6 +560,8 @@ fn hero_dict(h: &HeroView) -> VarDictionary {
     }
     d.set("x", h.x);
     d.set("y", h.y);
+    d.set("grave_x", h.grave_x);
+    d.set("grave_y", h.grave_y);
     let skills: Vec<i32> = h.skills.iter().flatten().copied().collect();
     let belt: Vec<i32> = h.belt.iter().flatten().copied().collect();
     d.set("skills", &(PackedInt32Array::from(skills.as_slice())).to_variant());

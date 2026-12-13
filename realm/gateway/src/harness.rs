@@ -6,6 +6,7 @@ use crate::client::GatewayClient;
 use crate::gateway::{Config, Gateway};
 use crate::proto::*;
 use crate::tls::rustls::ClientConfig;
+use crate::world::wire::{WReq, WResp, GRAVE_LOST};
 use realm_core::tables::{FIELDS, STAT_NAMES};
 use realm_server::host::HostOpts;
 use realm_server::sim::SimOpts;
@@ -144,8 +145,9 @@ pub fn cycle(addr: &str, tls: Option<&Arc<ClientConfig>>, bot: u64, field: u8, p
         }
     }
     expect_ok(gw.call(Req::LeaveTown).map_err(io)?, "leave town")?;
-    // What the store holds before she goes out.
+    // What the store holds before she goes out, and how long a gravestone of hers still stands (rules 7).
     let before = gw.inventory(hero.id).map_err(io)?;
+    let stone_before = stone_left(&mut gw, hero.id)?;
     let info_before = gw.heroes().map_err(io)?.into_iter().find(|h| h.id == hero.id).ok_or("hero vanished")?;
     // A ticket (the previous outing's result may still be being applied: wait for the hero to be free).
     let mut ticket = None;
@@ -177,22 +179,31 @@ pub fn cycle(addr: &str, tls: Option<&Arc<ClientConfig>>, bot: u64, field: u8, p
         255 => stats.timeouts += 1,
         _ => {}
     }
-    // Home again: the store holds exactly what was reported.
+    // Home again: the store holds exactly what was reported. What a fall, or a connection that dropped in the
+    // field, left at her gravestone is still hers there (the store's GRAVE place, 9) until the stone's time is up.
     let after = gw.inventory(hero.id).map_err(io)?;
     let info_after = gw.heroes().map_err(io)?.into_iter().find(|h| h.id == hero.id).ok_or("hero vanished")?;
-    let coin = |i: &Inventory| i.stack(1, 1);
+    let stone_after = stone_left(&mut gw, hero.id)?;
+    // A stone's time only runs down: one that is gone, or has more time than before, ended on the way (no bot
+    // walks back to hers) and took what lay in it.
+    let stone_lost = gw.pushes.iter().any(|r| matches!(r, Resp::WorldPush(WResp::Grave { why: GRAVE_LOST, .. })))
+        || (stone_before > 0 && (stone_after == 0 || stone_after > stone_before));
+    let coin = |i: &Inventory| i.stack(1, 1) + i.stack(9, 1);
+    let potions = |i: &Inventory| -> u64 { i.stacks.iter().filter(|s| (s.0 == 1 || s.0 == 9) && (100..106).contains(&s.1)).map(|s| s.2).sum() };
     if out.left != 255 {
         let drank: u64 = out.potions as u64;
-        let potions_before: u64 = before.stacks.iter().filter(|s| s.0 == 1 && (100..106).contains(&s.1)).map(|s| s.2).sum();
-        let potions_after: u64 = after.stacks.iter().filter(|s| s.0 == 1 && (100..106).contains(&s.1)).map(|s| s.2).sum();
-        let ok = coin(&after) == coin(&before) + out.coin
-            && info_after.class_xp == info_before.class_xp + out.xp
-            && info_after.class_level == info_before.class_level + out.levels
-            && potions_after + drank == potions_before;
+        let (potions_before, potions_after) = (potions(&before), potions(&after));
+        // With a stone lost on the way nothing adds up exactly, but no more than she had and banked can be left.
+        let carried = if stone_lost {
+            coin(&after) <= coin(&before) + out.coin && potions_after + drank <= potions_before
+        } else {
+            coin(&after) == coin(&before) + out.coin && potions_after + drank == potions_before
+        };
+        let ok = carried && info_after.class_xp == info_before.class_xp + out.xp && info_after.class_level == info_before.class_level + out.levels;
         if !ok {
             stats.mismatches += 1;
             stats.errors.push(format!(
-                "hero {} coin {}+{} -> {}, xp {}+{} -> {}, level {}+{} -> {}, potions {}-{} -> {}",
+                "hero {} coin {}+{} -> {}, xp {}+{} -> {}, level {}+{} -> {}, potions {}-{} -> {} (gravestone {} s -> {} s{})",
                 hero.id,
                 coin(&before),
                 out.coin,
@@ -205,12 +216,15 @@ pub fn cycle(addr: &str, tls: Option<&Arc<ClientConfig>>, bot: u64, field: u8, p
                 info_after.class_level,
                 potions_before,
                 drank,
-                potions_after
+                potions_after,
+                stone_before,
+                stone_after,
+                if stone_lost { ", one lost" } else { "" }
             ));
         }
     }
     // Bank the coin she carries in her bag, and spend what she earned.
-    let bag_coin = coin(&after);
+    let bag_coin = after.stack(1, 1);
     if bag_coin > 0 {
         expect_ok(gw.call(Req::BankDeposit { hero: hero.id, what: Thing::Stack(1, bag_coin), tab: 0 }).map_err(io)?, "bank deposit")?;
         stats.deposits += 1;
@@ -228,6 +242,14 @@ pub fn cycle(addr: &str, tls: Option<&Arc<ClientConfig>>, bot: u64, field: u8, p
     stats.cycles += 1;
     stats.rtts_us.extend(gw.rtts_us.iter().copied());
     Ok(())
+}
+
+/// Seconds her gravestone still stands (0: she has none).
+fn stone_left(gw: &mut GatewayClient, hero: i64) -> Result<u32, String> {
+    match gw.call(Req::World(WReq::Grave { hero })).map_err(io)? {
+        Resp::World(WResp::Grave { left, .. }) => Ok(left),
+        r => Err(format!("gravestone: {r:?}")),
+    }
 }
 
 /// What a soak runs on.
