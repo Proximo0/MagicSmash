@@ -37,6 +37,7 @@ GOLD, BONE = (0.72, 0.52, 0.16), (0.78, 0.74, 0.62)
 OXBLOOD, TGOLD, IVORY = (0.2, 0.025, 0.03), (0.55, 0.4, 0.13), (0.66, 0.63, 0.54)   # hero gear: oxblood, tarnished gold, bone-white plate
 RACE = E("RACE", "human")                        # race = body + skin colour + a head feature that reads at 56 px
 SKIN = {"orc": (0.13, 0.25, 0.07), "elf": (0.56, 0.42, 0.35), "dwarf": (0.5, 0.3, 0.22)}.get(RACE, (0.55, 0.36, 0.27))
+PARTS = E("PARTS", "")                           # the looks route for heroes (look_parts.py): "body", "heads" or "cloaks"; "" the whole figure in one picture, as ever
 
 # kit: skin colours by region (default first), shells (regions, thickness m, colour, metallic, optional filter),
 # extras built in code, weapons {object in the pack: (hand bone, scale)}
@@ -57,6 +58,7 @@ KITS = {
         extras=["pauldrons", "helm", "cape", "knees", "gauntlets", "boots", "skirt", "buckle", "gear_knight"],
         boot=STEEL_D, gauntlet=STEEL_D, skirt=OXBLOOD, crest=OXBLOOD,
         cape=OXBLOOD, pauldron=(STEEL_L, 0.115, False),
+        dye=dict(a=["shell3", "skirt", "sigil_bar"], b=["crest", "plume"]),      # looks: her first colour is the surcoat, her second the plume
         weapons={"1H_Sword": ("hand_r", (0.42, 0.6, 0.74)), "Rectangle_Shield": ("hand_l", (0.52, 0.52, 0.56))},
     ),
     "novice": dict(
@@ -68,6 +70,7 @@ KITS = {
             (["calf"], 0.026, LEATHER, 0.0, None),
         ],
         extras=["hair", "boots", "buckle", "gear_novice"], boot=LEATHER, hair=(0.12, 0.07, 0.04),
+        dye=dict(a=["shell0", "quilt*"], b=["shell2"]),                          # the gambeson; the hose
         weapons={"Knife": ("hand_r", (0.5, 0.5, 0.6))},
     ),
     "mage": dict(
@@ -78,6 +81,7 @@ KITS = {
             (["chest", "belly"], 0.045, (0.2, 0.12, 0.36), 0.0, "tabard"),
         ],
         extras=["hood", "skirt", "boots", "gear_mage"], boot=LEATHER_D, hood=(0.07, 0.04, 0.17), skirt=(0.07, 0.04, 0.17), skirt_to=0.12,
+        dye=dict(a=["shell0", "hood*", "skirt", "skin2"], b=["shell2", "mantle"]),   # the robe and hood; the stole and mantle
         weapons={"2H_Staff": ("hand_r", (0.65, 0.65, 0.7), "crystalstaff")},
     ),
     "archer": dict(
@@ -91,6 +95,7 @@ KITS = {
             (["calf"], 0.028, LEATHER_D, 0.0, None),
         ],
         extras=["hood", "cape", "boots", "quiver", "gear_archer"], boot=LEATHER_D, hood=(0.1, 0.2, 0.1), cape=(0.1, 0.2, 0.1), cape_len=0.6,
+        dye=dict(a=["shell2", "hood*"], b=["shell0"]),                           # the sleeves and hood; the jerkin
         weapons={"2H_Crossbow": ("hand_r", (0.55, 0.55, 0.55))},
     ),
     "priest": dict(
@@ -101,6 +106,7 @@ KITS = {
             (["belly"], 0.052, TGOLD, 1.0, "belt"),
         ],
         extras=["hair", "skirt", "boots", "gear_priest"], boot=LEATHER, hair=(0.5, 0.5, 0.5), skirt=(0.58, 0.55, 0.47), skirt_to=0.12,
+        dye=dict(a=["shell0", "skirt", "skin2"], b=["shell1", "mantle"]),        # the robe; the stole and mantle
         weapons={"2H_Staff": ("hand_r", (0.65, 0.65, 0.7), "censerstaff")},
     ),
     "paladin": dict(
@@ -118,6 +124,7 @@ KITS = {
         ],
         extras=["pauldrons", "helm", "cape", "knees", "gauntlets", "boots", "skirt", "cross", "gear_paladin"],
         cape=(0.6, 0.57, 0.47), pauldron=(GOLD, 0.115, False), boot=TGOLD, gauntlet=TGOLD, skirt=(0.7, 0.67, 0.58), crest=GOLD,
+        dye=dict(a=["shell3", "skirt"], b=["crest"]),                            # the surcoat; the helm's crest
         weapons={"1H_Sword": ("hand_r", (0.65, 0.65, 0.8), "mace"), "Round_Shield": ("hand_l", (0.5, 0.5, 0.5))},
     ),
     # ---- monsters on the same bodies (road field) ----
@@ -756,10 +763,12 @@ def trs(loc, rot=(0, 0, 0), scale=(1, 1, 1)):
 
 S = marks["w"] * kit.get("size", 1.0)           # the body's size against a 1.79 m human (a giant: kit size)
 ex = list(kit["extras"])
+if PARTS:                                         # her hair, beard and cloak are her look's: tiles the game lays on (look_parts.py)
+    ex = [e for e in ex if e not in ("hair", "cape")]
 if RACE == "orc" and kit_name != "orc":           # an orc in any class kit: bald, its face and tusks when the head shows
-    ex = [e for e in ex if e != "hair"] + ([] if "helm" in ex else ["face", "tusks"])
+    ex = [e for e in ex if e != "hair"] + ([] if "helm" in ex and not PARTS else ["face", "tusks"])
     kit = dict(kit, bulk=dict(kit.get("bulk", {}), spine_02=1.3))
-if RACE == "elf" and "helm" not in ex:           # elves go bare-headed with long pale hair, so the race reads at 56 px
+if RACE == "elf" and "helm" not in ex and not PARTS:   # elves go bare-headed with long pale hair, so the race reads at 56 px
     ex = [e for e in ex if e != "hood"] + ([] if "hair" in ex else ["hair"])
     kit = dict(kit, hair=(0.75, 0.66, 0.38))
 if "pauldrons" in ex:
@@ -851,13 +860,13 @@ if "tusks" in ex:
     for sg in (1, -1):
         o = prim("cone", "tusk%d" % sg, BONE)
         hang(o, "head", trs(Vector((sg * half.x * 0.7, lo.y - half.y * 0.02, c.z - half.z * 0.2)), (-6, 0, 0), (half.x * 0.17, half.x * 0.17, half.z * 0.26)))
-if RACE == "elf" and "helm" not in ex:           # long ears swept back and up, past the hood or hair
+if RACE == "elf" and ("helm" not in ex or PARTS):   # long ears swept back and up, past the hood or hair
     lo, hi = bbox(["head"])
     c, half = (lo + hi) / 2, (hi - lo) / 2
     for sg in (1, -1):
         e = prim("cone", "elfear%d" % sg, SKIN)
         hang(e, "head", trs(Vector((sg * half.x * 1.3, c.y + half.y * 0.75, c.z + half.z * 0.45)), (-60, sg * 20, 0), (half.x * 0.22, half.y * 0.16, half.z * 0.8)))
-if RACE == "dwarf":                              # a full beard down to the chest
+if RACE == "dwarf" and not PARTS:                # a full beard down to the chest (with PARTS it is a face of her look)
     lo, hi = bbox(["head"])
     c, half = (lo + hi) / 2, (hi - lo) / 2
     o = prim("cone", "beard", (0.36, 0.13, 0.04))
@@ -1427,6 +1436,8 @@ if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), "boss
     exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "boss_extras.py")).read(), "boss_extras.py", "exec"), globals())
 if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), "night_extras.py")):
     exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "night_extras.py")).read(), "night_extras.py", "exec"), globals())
+if PARTS:                                        # heroes by look: the body without its head, or the head or cloak tiles
+    exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "look_parts.py")).read(), "look_parts.py", "exec"), globals())
 
 # ---- poses from the pack's rig; weapons re-hung on the body's hands
 ret = rt.Retarget(src, dst, rt.KAYKIT_TO_GAME)
@@ -1677,6 +1688,9 @@ res = int(E("RES", "576"))
 sc.render.engine = "CYCLES"
 sc.cycles.samples = int(E("SAMPLES", "32"))
 sc.cycles.use_denoising = False
+if E("THREADS"):                                  # a shared machine: leave cores to others
+    sc.render.threads_mode = "FIXED"
+    sc.render.threads = int(E("THREADS"))
 sc.render.film_transparent = True
 sc.render.resolution_x = sc.render.resolution_y = res
 sc.render.image_settings.file_format = "PNG"
@@ -1749,6 +1763,11 @@ def id_mode(on):
 
 os.makedirs(out, exist_ok=True)
 src.hide_render = True
+if PARTS:
+    mats_json()
+if PARTS in ("heads", "cloaks"):
+    parts_tiles()
+    sys.exit(0)
 if E("STILL"):
     place_weapons()
     sc.render.resolution_x = sc.render.resolution_y = 900
@@ -1818,5 +1837,9 @@ for spec in acts.split(","):
         sc.render.filepath = os.path.join(out, "%s_%02d_id.png" % (name, i))
         bpy.ops.render.render(write_still=True)
         id_mode(False)
+        if PARTS == "body":
+            parts_frame(name, i)
     meta[name] = n
 json.dump(meta, open(os.path.join(out, "meta.json"), "w"))
+if PARTS == "body":
+    json.dump(ANCH, open(os.path.join(out, "anchors.json"), "w"))

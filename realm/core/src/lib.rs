@@ -21,6 +21,7 @@ pub mod gates;
 mod geo;
 mod grave;
 mod hero;
+pub mod looks;
 mod mods;
 mod monster;
 mod night;
