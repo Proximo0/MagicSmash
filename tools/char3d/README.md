@@ -36,6 +36,10 @@ looks"). The heroes' files in `realm/client/art` are made by this route only; `i
    with the head cut off and capped and no cloak, three passes a frame (colour, material ids, and which body pixels
    the head hides), and `anchors.json`: where the head and the chest are in every frame and how each is turned.
    About 50 s a hero on two cores.
+1b. `build_looks.sh emotes ...` (13 Dec 2026): the town's eight emotes (`EMOTE_ACTS`: wave, bow, cheer, dance, laugh,
+   kneel, salute, weep) for every race x class into `emote_<race>_<class>`, bodies as in 1; `build_hero.py`'s
+   `EMOTES` bends bones and aims limbs frame by frame over the pack's Idle, Cheer, Jump and Sit clips. Their frame
+   counts are the core's (`realm_core::emote::EMOTES`). Run `tiles` after it: the emotes turn heads the walk never did.
 2. `build_looks.sh tiles ...`: `looks_post.py buckets` groups every frame's head turn and chest turn into a few
    buckets (13 and 15 degrees apart; `buckets.json` only ever grows), then `PARTS=heads` renders, per race, the bare
    head in each bucket with each hair, each face (`look_parts.py`) and each class's headgear as its own picture, and
