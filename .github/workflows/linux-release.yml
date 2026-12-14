@@ -1,0 +1,54 @@
+# Publishes a Linux build of Four of Wands as a GitHub release (fow-v<version>), for the Linux app store.
+# Run by hand from the Actions tab. The store's own "package-game" job then turns the zip into a Flatpak:
+# it needs the address and SHA-256 this job prints at the end. Version = G.VERSION in game/autoload/g.gd.
+name: linux-release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: linux-release
+  cancel-in-progress: false
+
+env:
+  GODOT: godot
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-godot
+      - name: Install xvfb and zip
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb zip
+      - name: Export Linux (release preset)
+        run: tools/export_linux.sh
+      - name: Smoke the build
+        run: tools/smoke_build.sh build/linux/Four-of-Wands.x86_64
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          ver=$(sed -n 's/^const VERSION := "\(.*\)"$/\1/p' game/autoload/g.gd)
+          [ -n "$ver" ] || { echo "::error::no VERSION in game/autoload/g.gd"; exit 1; }
+          tag="fow-v${ver}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "::error::release $tag already exists: raise G.VERSION first"; exit 1
+          fi
+          zip=build/Four-of-Wands-linux.zip
+          sha=$(sha256sum "$zip" | cut -d' ' -f1)
+          gh release create "$tag" "$zip" --title "Four of Wands ${ver} (Linux)" --target "$GITHUB_SHA" \
+            --notes "Linux build of Four of Wands ${ver}. SHA-256 of the zip: ${sha}" --latest=false
+          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${tag}/Four-of-Wands-linux.zip"
+          {
+            echo "### Four of Wands ${ver} for Linux"
+            echo "For the store's package-game job:"
+            echo "- version: \`${ver}\`"
+            echo "- build_url: \`${url}\`"
+            echo "- build_sha256: \`${sha}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
