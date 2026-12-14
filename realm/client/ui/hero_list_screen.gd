@@ -1,13 +1,11 @@
 class_name HeroListScreen
 extends UiScreen
-## The hero list as tarot cards: one card a hero, a card back for each free slot (click it to make a hero).
+## The hero list: one portrait panel a hero, an empty panel for each free slot (click it to make a hero).
 ## Click a card to choose her; ENTER TOWN walks her in. A deleted hero can be raised again for a week.
 
 const FREE_SLOTS: int = 3
 const CARD_W: float = 190.0
 const CARD_H: float = 300.0
-const ROMAN: Array[String] = ["0", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"]
-const TITLES: Array[String] = ["THE FOOL", "THE KNIGHT", "THE MAGUS", "THE HUNTRESS", "THE PRIESTESS", "THE PALADIN"]
 
 var live: Array[Dictionary] = []
 var gone: Array[Dictionary] = []
@@ -71,12 +69,13 @@ func _paint_hero(i: int, r: Rect2, h: Dictionary) -> void:
 	UiKit.frame(self, r, UiKit.GOLD if picked else UiKit.GOLD_DIM, Color(0.08, 0.06, 0.07, 1.0))
 	UiKit.frame(self, r.grow(-9), Color(UiKit.GOLD_DIM, 0.5), Color(0.1, 0.04, 0.05, 1.0) if picked else Color(0.06, 0.05, 0.065, 1.0))
 	var cls: int = int(h["class"])
-	UiKit.text(self, r.position + Vector2(r.size.x / 2.0, 14), ROMAN[clampi(i + 1, 0, 10)], 16, UiKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	var pic := Rect2(r.position + Vector2(24, 40), Vector2(r.size.x - 48, 128))
 	draw_rect(pic, Color(0.03, 0.025, 0.035))
-	draw_arc(pic.get_center(), 54.0, 0.0, TAU, 40, Color(UiKit.GOLD_DIM, 0.6), 1.0)
-	UiKit.rune(self, pic.position + Vector2(6, 6), i + cls, 12.0, UiKit.GOLD_DIM, 1.0)
-	UiKit.rune(self, pic.end - Vector2(18, 18), i + cls + 3, 12.0, UiKit.GOLD_DIM, 1.0)
+	# A lit floor under her and a soft light from above: a portrait, not a card.
+	for k in 4:
+		draw_rect(Rect2(pic.position + Vector2(0, k * 8.0), Vector2(pic.size.x, 8)), Color(0.85, 0.68, 0.3, 0.035 * (4 - k)))
+	draw_rect(pic, Color(UiKit.GOLD_DIM, 0.6), false, 1.0)
+	_floor_shadow(pic)
 	# Her feet on the same line in every card, a little above the picture's bottom edge.
 	UiArt.draw_hero(self, cls, int(h["race"]), pic.get_center() + Vector2(0, -2), 120.0, int(h["look"]))
 	UiKit.text(self, r.position + Vector2(r.size.x / 2.0, 178), String(h["name"]), 20, UiKit.BONE, HORIZONTAL_ALIGNMENT_CENTER)
@@ -86,7 +85,17 @@ func _paint_hero(i: int, r: Rect2, h: Dictionary) -> void:
 	UiKit.text(self, r.position + Vector2(r.size.x / 2.0, 224), line, 12, UiKit.BONE_DIM, HORIZONTAL_ALIGNMENT_CENTER)
 	if int(h["unspent"]) > 0:
 		UiKit.text(self, r.position + Vector2(r.size.x / 2.0, 244), "%d POINTS TO SPEND" % int(h["unspent"]), 12, UiKit.GOOD, HORIZONTAL_ALIGNMENT_CENTER)
-	UiKit.text(self, r.position + Vector2(r.size.x / 2.0, r.size.y - 26), TITLES[clampi(cls, 0, 5)], 12, UiKit.BLOOD_BRIGHT, HORIZONTAL_ALIGNMENT_CENTER)
+	UiKit.text(self, r.position + Vector2(r.size.x / 2.0, r.size.y - 26), GameNames.CLASS_ROLES[clampi(cls, 0, GameNames.CLASS_ROLES.size() - 1)].to_upper() if cls != 0 else "NO CLASS YET", 11, UiKit.GOLD_DIM, HORIZONTAL_ALIGNMENT_CENTER)
+
+
+## A soft dark ellipse on the portrait's floor, under her feet.
+func _floor_shadow(pic: Rect2) -> void:
+	var c := Vector2(pic.get_center().x, pic.end.y - 8.0)
+	for k in 3:
+		var pts := PackedVector2Array()
+		for j in 24:
+			pts.append(c + Vector2(cos(j * TAU / 24.0) * (34.0 - k * 8.0), sin(j * TAU / 24.0) * (6.0 - k * 1.5)))
+		draw_colored_polygon(pts, Color(0, 0, 0, 0.25))
 
 
 func _paint_back(i: int, r: Rect2) -> void:
@@ -96,11 +105,7 @@ func _paint_back(i: int, r: Rect2) -> void:
 	UiKit.frame(self, r, UiKit.GOLD if hot else UiKit.GOLD_DIM, Color(0.07, 0.03, 0.04, 1.0))
 	UiKit.frame(self, r.grow(-9), Color(UiKit.GOLD_DIM, 0.4), Color(0.05, 0.03, 0.04, 1.0))
 	var c: Vector2 = r.get_center()
-	for k in 3:
-		draw_arc(c, 24.0 + k * 20.0, 0.0, TAU, 40, Color(UiKit.GOLD_DIM, 0.5 - k * 0.12), 1.0)
-	for k in 12:
-		var a: float = float(k) / 12.0 * TAU
-		UiKit.rune(self, c + Vector2.from_angle(a) * 52.0 - Vector2(4, 6), k, 8.0, Color(UiKit.GOLD_DIM, 0.7), 1.0)
+	draw_arc(c, 30.0, 0.0, TAU, 48, Color(UiKit.GOLD_DIM, 0.55 if i == live.size() else 0.25), 1.0)
 	if i == live.size():
 		UiKit.text(self, c + Vector2(0, -16), "+", 36, UiKit.GOLD if hot else UiKit.BONE_DIM, HORIZONTAL_ALIGNMENT_CENTER)
 		UiKit.text(self, c + Vector2(0, 100), "A NEW HERO", 14, UiKit.GOLD if hot else UiKit.BONE_DIM, HORIZONTAL_ALIGNMENT_CENTER)

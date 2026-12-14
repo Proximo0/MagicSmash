@@ -120,7 +120,8 @@ func pick(id: String) -> void:
 func paint_body(inner: Rect2) -> void:
 	var x: float = inner.position.x
 	var y: float = inner.position.y - 8
-	tabs(TABS, tab, Vector2(x, y), 120.0)
+	var marks: Array[Texture2D] = [UiArt.glyph("game"), UiArt.glyph("sound"), UiArt.glyph("keys"), UiArt.glyph("display")]
+	tabs(TABS, tab, Vector2(x, y), 120.0, marks)
 	draw_line(Vector2(x, y + 34), Vector2(inner.end.x, y + 34), Color(UiKit.GOLD_DIM, 0.5), 1.0)
 	var body := Rect2(x, y + 48, inner.size.x, inner.size.y - 48 - 62)
 	match tab:

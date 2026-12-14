@@ -2,12 +2,14 @@ class_name UiArt
 extends RefCounted
 ## The shell's pictures, loaded by file name from realm/client/art/ like the field's (field_art.gd): drop
 ## `ui_<name>.png` in and it replaces the flat stand-in drawn here. Names in use:
-##   ui_card_<class>.png   a hero's tarot card face
+##   ui_card_<class>.png   a hero's card face (no caller asks for it now)
 ##   ui_town_board.png, ui_town_brazier.png   the street's board and a fire to sit at, in the flat places
 ##   ui_village_<id>.png   the first town's buildings and things (VillageView draws them where Village says)
 ##   ui_item_<slot>_<variant>.png  an item's icon by gear slot and kind (item_weapon_mace, item_head_helm ...), 32 px;
 ##                         ui_item_<slot>.png is the fallback. Rebuild: tools/char3d/icons.txt
 ##   ui_stack_<kind>.png   a stack's icon: coin, embers, potion[_0..5], gem[_<kind>_<quality 1..5>], material[_1..6], trophy, page, card, key
+##   ui_slot_<slot>.png, ui_stat_<stat>.png, ui_life_<skill>.png  an empty slot, an attribute, a life skill (32 px);
+##   ui_glyph_<name>.png   a button's or a tab's mark (16 px). Rebuild both: tools/char3d/ui_glyphs.py
 ##   ui_ground.png         the town's ground tile
 ## Heroes in town use the field's hero pictures, composed in each one's look (FieldArt.hero_entry, HeroLooks).
 
@@ -86,28 +88,80 @@ static func item_icon(gear_slot: int, rarity: int, size: int = 32, base: int = -
 	return texture(names[names.size() - 1], size, col.darkened(0.35))
 
 
-## A picture file drawn at `size` px (Lanczos from the file's 32 px), over a rarity-tinted tile with a 1 px border
-## when `frame.a` is not 0.
+## A picture file as an icon on the shell's pixel grid, over a rarity-tinted tile with a 1 px border when `frame.a` is
+## not 0. Never resampled between grids (12 Dec 2026, Curtis: icons looked blurry; a 32 px picture Lanczos-shrunk
+## to 22 or 30 px smears its pixels): a box of 28 px or more gets the 32 px picture as drawn, a smaller box a 16 px
+## half (each 2 x 2 block its opaque pixels' mean). Draw it with `draw_icon`, which keeps whole pixels.
 static func _icon(name: String, size: int, frame: Color) -> Texture2D:
-	var key: String = "ico/%s/%d/%s" % [name, size, frame.to_html()]
+	var n: int = 32 if size >= 28 else 16
+	var key: String = "ico/%s/%d/%s" % [name, n, frame.to_html()]
 	if _cache.has(key):
 		return _cache[key]
 	var img: Image = (load("%sui_%s.png" % [DIR, name]) as Texture2D).get_image()
+	img.decompress()
 	img.convert(Image.FORMAT_RGBA8)
-	if img.get_width() != size:
-		img.resize(size, size, Image.INTERPOLATE_LANCZOS)
+	if img.get_width() != 32:
+		img.resize(32, 32, Image.INTERPOLATE_NEAREST)
+	if n == 16:
+		img = half(img)
 	if frame.a > 0.0:
-		var bg := Image.create(size, size, false, Image.FORMAT_RGBA8)
-		bg.fill(frame.darkened(0.7))
-		for i in size:
-			for e in [0, size - 1]:
+		var bg := Image.create(n, n, false, Image.FORMAT_RGBA8)
+		bg.fill(frame.darkened(0.72))
+		# A soft light from the top left on the tile, as the pictures are lit.
+		for i in n:
+			bg.set_pixel(i, 1, frame.darkened(0.55))
+			bg.set_pixel(1, i, frame.darkened(0.55))
+		for i in n:
+			for e in [0, n - 1]:
 				bg.set_pixel(i, e, frame)
 				bg.set_pixel(e, i, frame)
-		bg.blend_rect(img, Rect2i(0, 0, size, size), Vector2i.ZERO)
+		bg.blend_rect(img, Rect2i(0, 0, n, n), Vector2i.ZERO)
 		img = bg
 	var t: Texture2D = ImageTexture.create_from_image(img)
 	_cache[key] = t
 	return t
+
+
+## A picture at half its size on whole pixels: a 2 x 2 block is drawn when two or more of its pixels are, in the
+## mean colour of those.
+static func half(img: Image) -> Image:
+	var w: int = img.get_width() / 2
+	var h: int = img.get_height() / 2
+	var out := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	for y in h:
+		for x in w:
+			var sum := Color(0, 0, 0, 0)
+			var n: int = 0
+			for d in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
+				var c: Color = img.get_pixel(x * 2 + d.x, y * 2 + d.y)
+				if c.a > 0.5:
+					sum += c
+					n += 1
+			if n >= 2:
+				out.set_pixel(x, y, Color(sum.r / n, sum.g / n, sum.b / n, 1.0))
+	return out
+
+
+## Draws an icon in `r` on whole pixels: at the largest whole multiple of its own size that fits (at least 1),
+## centred. Every icon goes through here, so none is ever stretched between pixel grids.
+static func draw_icon(ci: CanvasItem, tex: Texture2D, r: Rect2, modulate: Color = Color.WHITE) -> void:
+	if tex == null:
+		return
+	var side: float = tex.get_size().x
+	var k: int = maxi(1, int(floorf(minf(r.size.x, r.size.y) / side)))
+	var sz: Vector2 = tex.get_size() * k
+	ci.draw_texture_rect(tex, Rect2((r.position + (r.size - sz) / 2.0).round(), sz), false, modulate)
+
+
+## A small mark of the shell's own (ui_glyph_<name>.png, 16 px, tools/char3d/ui_glyphs.py): buttons and tabs.
+static func glyph(name: String) -> Texture2D:
+	return texture("glyph_" + name, 16) if has_file("glyph_" + name) else null
+
+
+## An empty slot's shape (ui_slot_<weapon|head|body|hands|feet|charm|belt>.png), a stat's or a life skill's icon
+## (ui_stat_<stat>.png, ui_life_<skill>.png), at 32 or as the 16 px half for a box under 28 px.
+static func named_icon(name: String, size: int = 32) -> Texture2D:
+	return _icon(name, size, Color(0, 0, 0, 0)) if has_file(name) else null
 
 
 ## An icon for a stack kind: by kind where there is a picture (potion, field material, trophy, a gem by its kind and

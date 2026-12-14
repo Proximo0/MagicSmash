@@ -13,13 +13,13 @@ const COOKING: int = 5
 const SMITHING: int = 6
 ## What each skill is for, as its panel's line.
 const SKILL_NOTES: Array[String] = [
-	"Ember veins give embers, and the field's ore to a miner of its level",
-	"Seams give the field's own material, for a home's crafts",
-	"Nightshade gives healing draughts",
-	"Fish from the village river and the ponds of the glades",
-	"Essence from the cairns of the dead, bound into runes at the stone",
-	"Raw fish cooked at the hearth heal on the belt",
-	"Ore smelted to bars at the furnace, bars made into gear at the anvil"]
+	"Mine ember veins for embers, and a field's ore once your level allows",
+	"Cut seams for each field's own material, used to furnish a house",
+	"Pick nightshade to brew healing draughts",
+	"Fish the village river and the ponds in the glades",
+	"Gather essence at bone cairns and bind it into runes at the stone",
+	"Cook raw fish at the hearth: cooked fish heals from the belt",
+	"Smelt ore into bars at the furnace, then forge gear at the anvil"]
 const SKILL_COLOURS: Array[Color] = [Color(1.0, 0.55, 0.2), Color(0.78, 0.7, 0.55), Color(0.62, 0.4, 0.85), Color(0.5, 0.8, 0.95),
 	Color(0.75, 0.68, 0.95), Color(0.95, 0.7, 0.4), Color(0.8, 0.82, 0.86)]
 

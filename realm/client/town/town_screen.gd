@@ -599,14 +599,14 @@ func _hud() -> void:
 	UiKit.text(self, r.position + Vector2(10, 48), "%s COIN   %s EMBERS" % [GameNames.commas(shell.coin()), GameNames.commas(shell.stack_count(GameNames.PLACE_BAG, GameNames.KIND_EMBERS))], 12, UiKit.BONE_DIM)
 	if int(h.get("unspent", 0)) > 0:
 		UiKit.text(self, Vector2(r.end.x + 8, r.position.y + 27), ("%d POINT TO SPEND" if int(h["unspent"]) == 1 else "%d POINTS TO SPEND") % int(h["unspent"]), 12, UiKit.GOOD)
-	button("sheet", Rect2(UiKit.W - 330, 10, 76, 30), "SHEET", true, false, 13)
-	button("bag", Rect2(UiKit.W - 250, 10, 76, 30), "BAG", true, false, 13)
-	button("settings", Rect2(UiKit.W - 170, 10, 76, 30), "MENU", true, false, 13)
-	button("leave", Rect2(UiKit.W - 90, 10, 80, 30), "HEROES", true, false, 13)
+	button("sheet", Rect2(UiKit.W - 330, 10, 76, 30), "SHEET", true, false, 13, UiArt.glyph("sheet"))
+	button("bag", Rect2(UiKit.W - 250, 10, 76, 30), "BAG", true, false, 13, UiArt.glyph("bag"))
+	button("settings", Rect2(UiKit.W - 170, 10, 76, 30), "MENU", true, false, 13, UiArt.glyph("menu"))
+	button("leave", Rect2(UiKit.W - 90, 10, 80, 30), "HEROES", true, false, 13, UiArt.glyph("heroes"))
 	# Living together (job T1): the party, the guild and the channels past say.
-	button("party", Rect2(UiKit.W - 250, 44, 76, 26), "PARTY" + (" %d" % shell.party["members"].size() if not shell.party.is_empty() else ""), true, false, 12)
-	button("guild", Rect2(UiKit.W - 170, 44, 76, 26), "GUILD", true, false, 12)
-	button("social", Rect2(UiKit.W - 90, 44, 80, 26), "CHAT" + (" *" if not shell.invites.is_empty() else ""), true, false, 12)
+	button("party", Rect2(UiKit.W - 250, 44, 76, 26), "PARTY" + (" %d" % shell.party["members"].size() if not shell.party.is_empty() else ""), true, false, 12, UiArt.glyph("party"))
+	button("guild", Rect2(UiKit.W - 170, 44, 76, 26), "GUILD", true, false, 12, UiArt.glyph("guild"))
+	button("social", Rect2(UiKit.W - 90, 44, 80, 26), "CHAT" + (" *" if not shell.invites.is_empty() else ""), true, false, 12, UiArt.glyph("chat"))
 	_place_hud()
 	_duel_hud()
 	_gate_arrow()
@@ -915,7 +915,7 @@ func _place_hud() -> void:
 	var pw: float = UiKit.text_width(pname, 16) + 28.0
 	UiKit.frame(self, Rect2(UiKit.W / 2.0 - pw / 2.0, 6, pw, 26), Color(UiKit.GOLD_DIM, 0.6), Color(0.05, 0.042, 0.05, 0.8))
 	UiKit.text(self, Vector2(UiKit.W / 2.0, 12), pname, 16, UiKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-	button("places", Rect2(10, 84, 86, 26), "PLACES", true, false, 12)
+	button("places", Rect2(10, 84, 86, 26), "PLACES", true, false, 12, UiArt.glyph("places"))
 	var fires: Array[Vector2] = HomeMap.fires_here(shell.place, shell.house.get("items", []))
 	var at_fire: bool = false
 	var at_bed: bool = false
@@ -928,14 +928,14 @@ func _place_hud() -> void:
 				at_bed = true
 	var sitting: bool = bool(shell.rest.get("sitting", false))
 	var lie: String = "WAKE" if bool(shell.rest.get("bed", false)) else "STAND"
-	button("sit", Rect2(102, 84, 70, 26), lie if sitting else ("SLEEP" if at_bed else "SIT"), at_fire or at_bed or sitting, sitting, 12)
+	button("sit", Rect2(102, 84, 70, 26), lie if sitting else ("SLEEP" if at_bed else "SIT"), at_fire or at_bed or sitting, sitting, 12, UiArt.glyph("sit"))
 	if kind == HomeMap.HOUSE:
-		button("house", Rect2(178, 84, 86, 26), "HOUSE", true, false, 12)
-		button("stairs", Rect2(270, 84, 96, 26), "UPSTAIRS" if floor_no == 0 else "DOWNSTAIRS", true, false, 12)
+		button("house", Rect2(178, 84, 86, 26), "HOUSE", true, false, 12, UiArt.glyph("house"))
+		button("stairs", Rect2(270, 84, 112, 26), "UPSTAIRS" if floor_no == 0 else "DOWNSTAIRS", true, false, 12, UiArt.glyph("stairs"))
 	elif kind == HomeMap.STREET:
-		button("street", Rect2(178, 84, 86, 26), "STREET", true, false, 12)
+		button("street", Rect2(178, 84, 86, 26), "STREET", true, false, 12, UiArt.glyph("street"))
 	elif kind == HomeMap.PLAZA:
-		button("life", Rect2(178, 84, 86, 26), "SKILLS", true, false, 12)
+		button("life", Rect2(178, 84, 86, 26), "SKILLS", true, false, 12, UiArt.glyph("skills"))
 	if bool(shell.rest.get("sitting", false)) or int(shell.rest.get("rested_ms", 0)) > 0:
 		var ms: int = int(shell.rest.get("rested_ms", 0))
 		var doing: String = "ASLEEP" if bool(shell.rest.get("bed", false)) else "SITTING"

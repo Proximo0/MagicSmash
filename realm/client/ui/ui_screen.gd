@@ -104,9 +104,9 @@ func hit(id: String, r: Rect2, enabled: bool = true) -> void:
 	_hits.append({"id": id, "rect": r, "enabled": enabled})
 
 
-func button(id: String, r: Rect2, label: String, enabled: bool = true, selected: bool = false, size: int = 14) -> void:
+func button(id: String, r: Rect2, label: String, enabled: bool = true, selected: bool = false, size: int = 14, icon: Texture2D = null) -> void:
 	hit(id, r, enabled)
-	UiKit.button_box(self, r, label, hover_id == id and enabled, enabled, selected, size)
+	UiKit.button_box(self, r, label, hover_id == id and enabled, enabled, selected, size, icon)
 
 
 func has_hit(id: String) -> bool:

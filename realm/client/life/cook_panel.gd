@@ -46,7 +46,7 @@ func _detail(r: Rect2) -> void:
 	var gate: int = int(f["gate"])
 	var raw: int = LifeNames.raw_fish_kind(sel)
 	var have: int = shell.stack_count(GameNames.PLACE_BAG, raw)
-	draw_texture_rect(UiArt.stack_icon(LifeNames.cooked_kind(sel), 48), Rect2(x, y, 48, 48), false)
+	UiArt.draw_icon(self, UiArt.stack_icon(LifeNames.cooked_kind(sel), 48), Rect2(x, y, 48, 48))
 	UiKit.text(self, Vector2(x + 58, y + 2), String(f["cooked"]), 15, UiKit.BONE)
 	UiKit.text(self, Vector2(x + 58, y + 24), "HEALS %d%% OF HER HEALTH" % int(f["heal"]), 12, UiKit.GOOD)
 	y += 60.0

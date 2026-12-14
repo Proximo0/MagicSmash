@@ -74,27 +74,32 @@ func _side(h: Dictionary, x: float, y: float) -> void:
 			item_cell(it, r)
 		else:
 			draw_rect(r, Color(UiKit.GOLD_DIM, 0.35), false, 1.0)
-			UiKit.text(self, r.get_center() - Vector2(0, 7), GameNames.SLOTS[s], 10, DIM, HORIZONTAL_ALIGNMENT_CENTER)
+			# The slot's shape, pressed into it: nothing worn there.
+			UiArt.draw_icon(self, UiArt.named_icon("slot_" + GameNames.SLOTS[s].to_lower()), r)
+			hit("slot:%d" % s, r)
+			tip("slot:%d" % s, GameNames.SLOTS[s], "Nothing worn here. Wear a piece from the bag.")
 	# Her belt.
 	UiKit.text(self, Vector2(x + 4, y + 324), "BELT", 12, UiKit.GOLD)
 	var belt: Array = h.get("belt", [0, 0, 0])
 	for i in 3:
-		var r := Rect2(mid - 66.0 + i * 44.0, y + 342, 42, 30)
+		var r := Rect2(mid - 66.0 + i * 44.0, y + 342, 42, 42)
 		draw_rect(r, Color(0.06, 0.05, 0.06))
 		draw_rect(r, Color(UiKit.GOLD_DIM, 0.35), false, 1.0)
 		var k: int = int(belt[i]) if i < belt.size() else 0
 		if k != 0:
 			hit("belt:%d" % i, r)
 			tip_stack("belt:%d" % i, k)
-			draw_texture_rect(UiArt.stack_icon(k, 24), Rect2(r.position + Vector2(9, 3), Vector2(24, 24)), false)
+			UiArt.draw_icon(self, UiArt.stack_icon(k, 32), r)
 		else:
-			UiKit.text(self, r.get_center() - Vector2(0, 7), "EMPTY", 10, DIM, HORIZONTAL_ALIGNMENT_CENTER)
+			UiArt.draw_icon(self, UiArt.named_icon("slot_belt"), r)
+			hit("belt:%d" % i, r)
+			tip("belt:%d" % i, "BELT", "Empty. Put a potion or cooked fish on the belt at the merchant.")
 
 
 ## An attribute's total: the points she spent, her race's gift and what her worn gear adds.
 func attribute_total(h: Dictionary, attribute: int) -> int:
 	var stats: Array = h.get("stats", [0, 0, 0, 0, 0, 0])
-	return int(stats[attribute]) + int((GameNames.RACE_BONUS[clampi(int(h.get("race", 0)), 0, 3)] as Array)[attribute]) + shell.gear_points(attribute)
+	return int(stats[attribute]) + int((GameNames.RACE_BONUS[clampi(int(h.get("race", 0)), 0, GameNames.RACE_BONUS.size() - 1)] as Array)[attribute]) + shell.gear_points(attribute)
 
 
 func _attributes(h: Dictionary, px: float, y: float) -> void:
@@ -102,17 +107,18 @@ func _attributes(h: Dictionary, px: float, y: float) -> void:
 		UiKit.text(self, Vector2(px + int(col[1]), y), String(col[0]), 11, UiKit.BONE_DIM, HORIZONTAL_ALIGNMENT_RIGHT)
 	UiKit.text(self, Vector2(px + 430, y), "WHAT IT COMES TO", 11, UiKit.BONE_DIM)
 	var stats: Array = h.get("stats", [0, 0, 0, 0, 0, 0])
-	var race: int = clampi(int(h.get("race", 0)), 0, 3)
+	var race: int = clampi(int(h.get("race", 0)), 0, GameNames.RACE_BONUS.size() - 1)
 	for i in 6:
 		var ry: float = y + 18 + i * 56.0
 		draw_rect(Rect2(px - 6, ry - 3, PAGE_W + 6, 52), Color(0.065, 0.055, 0.065) if i % 2 == 0 else Color(0.05, 0.043, 0.05))
 		var total: int = attribute_total(h, i)
-		UiKit.text(self, Vector2(px, ry), GameNames.STATS[i], 16, UiKit.BONE)
+		UiArt.draw_icon(self, UiArt.named_icon("stat_" + GameNames.STATS[i].to_lower()), Rect2(px - 2, ry + 7, 32, 32))
+		UiKit.text(self, Vector2(px + 38, ry), GameNames.STATS[i], 16, UiKit.BONE)
 		for col in [[int(stats[i]), 250], [int((GameNames.RACE_BONUS[race] as Array)[i]), 300], [shell.gear_points(i), 350]]:
 			UiKit.text(self, Vector2(px + int(col[1]), ry + 2), str(int(col[0])), 14, UiKit.BONE if int(col[0]) > 0 else DIM, HORIZONTAL_ALIGNMENT_RIGHT)
 		UiKit.text(self, Vector2(px + 412, ry - 1), str(total), 18, UiKit.GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
 		UiKit.text(self, Vector2(px + 430, ry + 2), String(RealmLink.attribute_now(i, total)), 13, UiKit.GOOD if total > 0 else DIM)
-		UiKit.paragraph(self, Vector2(px, ry + 24), GameNames.stat_note(i), PAGE_W - 12.0, 11, UiKit.BONE_DIM)
+		UiKit.paragraph(self, Vector2(px + 38, ry + 24), GameNames.stat_note(i), PAGE_W - 50.0, 11, UiKit.BONE_DIM)
 
 
 func _bonuses(px: float, y: float) -> void:
@@ -182,14 +188,15 @@ func _gathering(h: Dictionary, px: float, y: float) -> void:
 		draw_rect(Rect2(px - 6, ry - 3, PAGE_W + 6, 72), Color(0.065, 0.055, 0.065) if i % 2 == 0 else Color(0.05, 0.043, 0.05))
 		var xp: int = int(gather[i]) if i < gather.size() else 0
 		var lv: int = GameNames.gather_level(xp)
-		UiKit.text(self, Vector2(px, ry), GameNames.GATHER_SKILLS[i], 16, UiKit.BONE)
-		UiKit.text(self, Vector2(px + 130, ry + 2), "LEVEL %d" % lv, 14, UiKit.GOLD)
+		UiArt.draw_icon(self, UiArt.named_icon("life_" + GameNames.GATHER_SKILLS[i].to_lower()), Rect2(px - 2, ry + 2, 32, 32))
+		UiKit.text(self, Vector2(px + 38, ry), GameNames.GATHER_SKILLS[i], 16, UiKit.BONE)
+		UiKit.text(self, Vector2(px + 160, ry + 2), "LEVEL %d" % lv, 14, UiKit.GOLD)
 		if lv < GameNames.GATHER_LEVEL_MAX:
 			var from: int = GameNames.gather_xp_to_reach(lv)
 			var to: int = GameNames.gather_xp_to_reach(lv + 1)
-			UiKit.bar(self, Rect2(px + 220, ry + 6, 200, 8), float(xp - from) / float(maxi(to - from, 1)), UiKit.GOLD_DIM)
+			UiKit.bar(self, Rect2(px + 240, ry + 6, 180, 8), float(xp - from) / float(maxi(to - from, 1)), UiKit.GOLD_DIM)
 			UiKit.text(self, Vector2(px + 430, ry + 2), "%s / %s XP TO LEVEL %d" % [GameNames.commas(xp - from), GameNames.commas(to - from), lv + 1], 11, UiKit.BONE_DIM)
-		UiKit.paragraph(self, Vector2(px, ry + 22), String(RealmLink.gather_note(i, lv)), PAGE_W - 12.0, 11, UiKit.BONE_DIM)
+		UiKit.paragraph(self, Vector2(px + 38, ry + 22), String(RealmLink.gather_note(i, lv)), PAGE_W - 50.0, 11, UiKit.BONE_DIM)
 		# With what she wears, when her gems add to it: the time her GATHER SPEED leaves a node, and what her
 		# GATHER YIELD makes of her level's share.
 		if speed > 0 or (yield_pct > 0 and i < 2):
@@ -197,7 +204,7 @@ func _gathering(h: Dictionary, px: float, y: float) -> void:
 			var with: String = "WITH HER GEAR: %s s a node" % (str(tenths / 10) if tenths % 10 == 0 else "%d.%d" % [tenths / 10, tenths % 10])
 			if i < 2:
 				with += ", %d%% more from each" % GameNames.gather_more(lv, yield_pct)
-			UiKit.text(self, Vector2(px, ry + 52), with, 11, UiKit.GOOD)
+			UiKit.text(self, Vector2(px + 38, ry + 52), with, 11, UiKit.GOOD)
 	var by: float = y + 3 * 76.0 + 8.0
 	UiKit.text(self, Vector2(px, by), "WHAT HER GEMS ADD TO GATHERING (A TOPAZ, AN EMERALD OR AN AMBER IN A CHARM)", 12, UiKit.GOLD)
 	for j in 3:

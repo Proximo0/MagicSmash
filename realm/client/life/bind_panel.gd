@@ -27,7 +27,7 @@ func paint_body(inner: Rect2) -> void:
 		var locked: String = "ASKS RUNECRAFT %d" % int(b["gate"]) if lv < int(b["gate"]) else ""
 		recipe_row("rune:%d" % i, r, LifeNames.bound_kind(i), String(b["name"]), String(b["note"]).to_upper(), "x%d" % have if have > 0 else "", locked, i == sel)
 	var ey: float = y + rows.size() * ROW_H + 4.0
-	draw_texture_rect(UiArt.stack_icon(LifeNames.essence_kind(), 20), Rect2(x, ey - 2.0, 20, 20), false)
+	UiArt.draw_icon(self, UiArt.stack_icon(LifeNames.essence_kind(), 20), Rect2(x, ey - 2.0, 20, 20))
 	UiKit.text(self, Vector2(x + 26, ey), "%s ESSENCE OF THE DEAD   %s EMBERS" % [GameNames.commas(shell.stack_count(GameNames.PLACE_BAG, LifeNames.essence_kind())), GameNames.commas(shell.stack_count(GameNames.PLACE_BAG, GameNames.KIND_EMBERS))], 13, UiKit.GOLD)
 	UiKit.text(self, Vector2(x, ey + 22.0), "Essence is drawn from the bone cairns out in the fields.", 11, UiKit.BONE_DIM)
 	_detail(Rect2(x + LIST_W + 14.0, y, inner.end.x - (x + LIST_W + 14.0), inner.end.y - y - 24.0))
@@ -44,7 +44,7 @@ func _detail(r: Rect2) -> void:
 	var y: float = r.position.y + 10.0
 	var lv: int = level_of(LifeNames.RUNECRAFT)
 	var gate: int = int(b["gate"])
-	draw_texture_rect(UiArt.stack_icon(LifeNames.bound_kind(sel), 48), Rect2(x, y, 48, 48), false)
+	UiArt.draw_icon(self, UiArt.stack_icon(LifeNames.bound_kind(sel), 48), Rect2(x, y, 48, 48))
 	UiKit.text(self, Vector2(x + 58, y + 2), String(b["name"]), 16, UiKit.BONE)
 	UiKit.text(self, Vector2(x + 58, y + 26), String(b["note"]).to_upper(), 12, UiKit.GOOD)
 	y += 62.0

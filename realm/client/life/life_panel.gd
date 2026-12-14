@@ -82,7 +82,7 @@ func recipe_row(id: String, r: Rect2, icon_kind: int, name: String, sub: String,
 	draw_rect(r, UiKit.GOLD if selected else Color(UiKit.GOLD_DIM, 0.3), false, 1.0)
 	var is_locked: bool = not locked.is_empty()
 	var side: float = minf(32.0, r.size.y - 6.0)
-	draw_texture_rect(UiArt.stack_icon(icon_kind, 32), Rect2(r.position + Vector2(6, (r.size.y - side) / 2.0), Vector2(side, side)), false, Color(1, 1, 1, 0.4) if is_locked else Color.WHITE)
+	UiArt.draw_icon(self, UiArt.stack_icon(icon_kind, 32), Rect2(r.position + Vector2(6, (r.size.y - side) / 2.0), Vector2(side, side)), Color(1, 1, 1, 0.4) if is_locked else Color.WHITE)
 	UiKit.text(self, r.position + Vector2(side + 14.0, r.size.y / 2.0 - 17.0), name, 14, LOCKED if is_locked else UiKit.BONE)
 	UiKit.text(self, r.position + Vector2(side + 14.0, r.size.y / 2.0 + 1.0), locked if is_locked else sub, 11, UiKit.BAD.darkened(0.15) if is_locked else UiKit.BONE_DIM)
 	if not right.is_empty():
@@ -92,7 +92,7 @@ func recipe_row(id: String, r: Rect2, icon_kind: int, name: String, sub: String,
 ## "HAVE / NEED" of a stack kind in her bag, as a line at `at`, red when she is short. Returns whether she has it.
 func need_line(at: Vector2, kind: int, need: int) -> bool:
 	var have: int = shell.coin() if kind == GameNames.KIND_COIN else shell.stack_count(GameNames.PLACE_BAG, kind)
-	draw_texture_rect(UiArt.stack_icon(kind, 20), Rect2(at + Vector2(0, -2), Vector2(20, 20)), false)
+	UiArt.draw_icon(self, UiArt.stack_icon(kind, 20), Rect2(at + Vector2(0, -2), Vector2(20, 20)))
 	UiKit.text(self, at + Vector2(26, 0), "%s %s" % [GameNames.commas(need), GameNames.stack_name(kind)], 13, UiKit.BONE if have >= need else UiKit.BAD)
 	UiKit.text(self, at + Vector2(300, 0), "YOU HAVE %s" % GameNames.commas(have), 12, UiKit.BONE_DIM if have >= need else UiKit.BAD, HORIZONTAL_ALIGNMENT_RIGHT)
 	return have >= need
