@@ -17,6 +17,7 @@ func _initialize() -> void:
 	_anim()
 	_sound()
 	_sfx()
+	_feel()
 	_music()
 	_fx()
 	_casts()
@@ -592,6 +593,87 @@ func _sound() -> void:
 	for h in FieldSound.NIGHT_HOOKS:
 		_check(FieldSound.HOOKS.has(h) and Sfx.GROUPS.has(String(FieldSound.HOOKS[h][0])) and float(FieldSound.HOOKS[h][1]) >= 5.0, "%s is a sound with a long rest" % h)
 	s.free()
+
+
+## The feel (FieldFeel): the hit-stop's asks and ration, the runs' climbing pitch, her kill streak's marks, the
+## damage numbers' crits and grouping.
+func _feel() -> void:
+	var f := FieldFeel.new()
+	# A boss slain anywhere, an elite she is credited with, a dozen of her kills, a crit that killed.
+	var boss := PackedInt32Array([FieldFx.EV_KILL, -1, 3, 9, FieldFeel.BOSS_FLAG, 0, 0, 0])
+	var elite := PackedInt32Array([FieldFx.EV_KILL, -1, 3, 9, FieldFx.ELITE, 0, 0, 1])
+	var not_hers := PackedInt32Array([FieldFx.EV_KILL, -1, 3, 9, FieldFx.ELITE, 0, 0, 0])
+	_check(is_equal_approx(FieldFeel.stop_of_events(boss), FieldFeel.STOP_BOSS_S), "a boss slain stops the field")
+	_check(is_equal_approx(FieldFeel.stop_of_events(elite), FieldFeel.STOP_BIG_S), "an elite she is credited with stops it")
+	_check(FieldFeel.stop_of_events(not_hers) == 0.0, "another's elite does not")
+	var crowd := PackedInt32Array()
+	for i in FieldFeel.CROWD_KILLS:
+		crowd.append_array(PackedInt32Array([FieldFx.EV_KILL, -1, 3, 1, 0, i, 0, 1]))
+	_check(is_equal_approx(FieldFeel.stop_of_events(crowd), FieldFeel.STOP_CROWD_S), "a dozen of her kills in a tick stop it")
+	_check(FieldFeel.stop_of_events(crowd.slice(0, FieldFx.EV_STRIDE * 3)) == 0.0, "three plain kills do not")
+	_check(is_equal_approx(FieldFeel.stop_of_damage(PackedInt32Array([1, 1, 40, 12])), FieldFeel.STOP_CRIT_S), "her crit that killed stops it")
+	_check(FieldFeel.stop_of_damage(PackedInt32Array([1, 1, 40, 8, 1, 1, 40, 4])) == 0.0, "a crit that did not kill, or a plain kill, does not")
+	# The ration: one stop, none inside the gap, and a horde asking every tick for ten seconds stops the field for
+	# no more than the budget plus its refill.
+	_check(f.ask_stop(10.0, FieldFeel.STOP_BIG_S) and f.stopped(10.03) and not f.stopped(10.08), "a stop holds for its length")
+	_check(not f.ask_stop(10.1, FieldFeel.STOP_BIG_S), "none again inside the gap")
+	_check(f.ask_stop(10.02, FieldFeel.STOP_BOSS_S) and f.stopped(10.15), "a longer stop asked during one stretches it")
+	var g := FieldFeel.new()
+	var held: float = 0.0
+	var t: float = 0.0
+	while t < 10.0:
+		if g.ask_stop(t, FieldFeel.STOP_CRIT_S):
+			held += FieldFeel.STOP_CRIT_S
+		t += 0.05
+	_check(held <= FieldFeel.STOP_BUDGET_S + 10.0 * FieldFeel.STOP_SHARE + 0.001, "a horde never freezes the field: %.2f s of 10" % held)
+	_check(g.stops >= 3 and g.refused > 50, "it still stops now and then (%d granted, %d refused)" % [g.stops, g.refused])
+	# Runs: each quick play a step higher, a pause starts low again, the top holds.
+	_check(f.run_step("kill_tick", 1.0, 0.5) == 0 and f.run_step("kill_tick", 1.3, 0.5) == 1 and f.run_step("kill_tick", 1.6, 0.5) == 2, "a quick run climbs")
+	_check(f.run_step("kill_tick", 2.5, 0.5) == 0, "a pause starts it again")
+	_check(FieldFeel.pitch_of(0) == 1.0 and FieldFeel.pitch_of(1) > 1.0 and is_equal_approx(FieldFeel.pitch_of(99), 4.0), "the root, a step up, two octaves at the top")
+	var s := FieldSound.new()
+	s.muted = true
+	s.hook("melee")
+	var p0: float = float(s.pitched["melee"])
+	s._last["melee"] = -1000.0
+	s.hook("melee")
+	_check(float(s.pitched["melee"]) > p0, "a second blow soon after is heard higher")
+	_check(FieldSound.RUNS.has("pickup") and FieldSound.HOOKS.has("pickup") and Sfx.GROUPS.has("pickup"), "coin picked up is a run")
+	for h in ["kill_tick", "streak", "found_magic", "found_epic", "found_prismatic"]:
+		_check(FieldSound.HOOKS.has(h) and Sfx.GROUPS.has(String(FieldSound.HOOKS[h][0])), "%s is a sound" % h)
+	# Her kill streak: credited kills only, marks crossed once, a pause ends it.
+	var mine := PackedInt32Array()
+	for i in 30:
+		mine.append_array(PackedInt32Array([FieldFx.EV_KILL, -1, 3, 1, 0, i, 0, 1 if i < 26 else 0]))
+	_check(FieldFeel.mine_of(mine) == 26, "her credited kills are counted, another's not")
+	_check(f.add_kills(24, 1.0) == 0 and f.add_kills(2, 1.5) == 25 and f.add_kills(10, 2.0) == 0, "25 is a mark, crossed once")
+	_check(f.add_kills(70, 3.0) == 100, "a big tick crossing two marks says the higher")
+	_check(f.add_kills(30, 9.0) == 25 and f.streak == 30, "a pause starts a new streak")
+	s.from_events(mine, 5)
+	_check(s.streak_mark == 25 and int(s.played.get("streak", 0)) == 1, "the sound marks her streak's 25")
+	s.free()
+	# Damage numbers: plain ones in a cell are summed, crits, kills and the big ones stand alone.
+	var rows := PackedInt32Array([100, 100, 5, 0, 104, 102, 7, 0, 300, 100, 9, 0, 101, 101, 30, 8, 102, 99, 11, 4, 103, 100, 4, 1])
+	var grouped: Array[PackedInt32Array] = FieldFx.group_damage(rows)
+	_check(grouped.size() == 5 and grouped[0][2] == 12, "two plain numbers in a cell become one of 12, the rest stand: %s" % str(grouped))
+	var fx := FieldFx.new()
+	fx.damage(rows)
+	var crit_word: String = ""
+	for it in fx._items:
+		if float(it["b"]) > 0.0:
+			crit_word = String(it["c"])
+	_check(crit_word == "30!", "her crit is marked: %s" % crit_word)
+	var before: int = fx._items.size()
+	fx.damage(PackedInt32Array([101, 103, 6, 0]))
+	_check(fx._items.size() == before and String(fx._items[0]["c"]) == "18", "a plain number landing on a fresh one adds to it")
+	var flood := PackedInt32Array()
+	for i in 200:
+		flood.append_array(PackedInt32Array([i * 40, 2000, 3, 0]))
+	fx.damage(flood)
+	_check(fx._items.size() <= FieldFx.DMG_LIVE_MAX + 6, "a horde's numbers are capped: %d" % fx._items.size())
+	fx.damage(PackedInt32Array([5000, 5000, 99, 8]))
+	_check(String(fx._items[fx._items.size() - 1]["c"]) == "99!", "a crit shows past the cap")
+	fx.free()
 
 
 func _music() -> void:

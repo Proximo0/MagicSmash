@@ -134,6 +134,12 @@ var _camera: Camera2D = Camera2D.new()
 ## Screen shake: trauma 0..1 from heavy blows and big kills, decaying; the camera's offset is trauma squared
 ## times SHAKE_PX (field px) times ShellSettings.shake, on screen only (the simulation never shakes).
 var _trauma: float = 0.0
+## The hit-stop (FieldFeel, shared with the sound's runs): while it holds, the figures keep the blend they had and
+## she and the camera keep their place; the effects and the HUD run on.
+var _stop_blend: float = 0.0
+var _stop_hero: Vector2 = Vector2.ZERO
+## The coin her haul held at the last frame (-1: not read yet): a rise is a pickup, heard as a climbing run.
+var _last_coin: int = -1
 var _soil: FieldGround = FieldGround.new()
 ## The stains the dead leave on the ground (--splats=0 and the settings' STAINS switch turn them off).
 var _splats: FieldSplats = FieldSplats.new()
@@ -596,6 +602,8 @@ func _process(delta: float) -> void:
 	_send_input(now, delta)
 	var t2 := Time.get_ticks_usec()
 	var hero := _hero_at(now)
+	if _sound.feel.stopped(now):
+		hero = _stop_hero
 	_set_view(hero)
 	if applied > 0:
 		_on_frame()
@@ -604,6 +612,8 @@ func _process(delta: float) -> void:
 	_poll_ms = (t1 - t0) / 1000.0
 	_read_ms = (t3 - t2) / 1000.0
 	var blend: float = clampf((now - _fill_t) / TICK_S, 0.0, 1.0)
+	if _sound.feel.stopped(now):
+		blend = _stop_blend
 	_monsters.set_blend(blend)
 	_players.set_blend(blend)
 	_place(hero)
@@ -686,9 +696,11 @@ func _on_frame() -> void:
 	_fx_over.ingest(rows)
 	_fx_over.events(ev)
 	_splats.kills(ev)
+	var dmg: PackedInt32Array = link.damage_rows()
 	if ShellSettings.numbers:
-		_fx_over.damage(link.damage_rows())
+		_fx_over.damage(dmg)
 	_shake_from(ev)
+	hit_stop(maxf(FieldFeel.stop_of_events(ev), FieldFeel.stop_of_damage(dmg)))
 	_sound.from_events(ev, link.hero_id())
 	_sound.from_rows(rows, int(_world_info.get("tick", 0)))
 	_sound.from_night(link.night_seen())
@@ -707,6 +719,8 @@ func _on_frame() -> void:
 			var part: float = float(_last_health - hp) / maxh
 			if part > 1.0 / 12.0:
 				_trauma = minf(_trauma + part * 1.5, 1.0)
+			if part > 1.0 / 8.0:
+				hit_stop(FieldFeel.STOP_HURT_S)
 		var cds: PackedInt32Array = _info["skills"]
 		for slot in 3:
 			var cd: int = cds[slot * 4 + 1]
@@ -719,6 +733,14 @@ func _on_frame() -> void:
 			Music.sting("death")
 		_last_alive = alive
 		_last_health = hp
+		# Coin into her haul is picked up; a fall or a bank empties it, which is not a pickup.
+		var coin: int = int(_info.get("coin", 0))
+		if _last_coin >= 0 and coin > _last_coin:
+			_sound.hook("pickup")
+		_last_coin = coin
+		if _sound.streak_mark > 0:
+			_fx_over.say(_hero_at(_now()) + Vector2(0, -40), "%d KILL STREAK" % _sound.streak_mark, Color(1.0, 0.62, 0.22), true)
+			_sound.streak_mark = 0
 		var lvl: int = int(_info.get("level", 0))
 		# Screenshots: a level-up every 1.5 s.
 		if _fake.has("levelup") and _last_level > 0 and _now() - _fake_levelled_at > 1.5:
@@ -785,6 +807,7 @@ func _world_sounds() -> void:
 	if not boss.is_empty():
 		if not _was_boss:
 			_sound.hook("boss")
+			_trauma = minf(_trauma + 0.5, 1.0)
 		_boss_low = int(boss["health"]) * 20 < int(boss["max_health"])
 	elif _was_boss and _boss_low:
 		_sound.hook("boss_down")
@@ -1009,6 +1032,22 @@ func _bot_choices(now: float) -> void:
 static func _dir_code(dx: int, dy: int) -> int:
 	const TABLE: Array[int] = [6, 7, 8, 5, 0, 1, 4, 3, 2]
 	return TABLE[(dy + 1) * 3 + dx + 1]
+
+
+## A hit-stop of `secs` (0 none), when the settings allow it and FieldFeel's ration grants it: the figures hold the
+## place they were last shown at and she holds hers. True when it began or grew.
+func hit_stop(secs: float) -> bool:
+	if secs <= 0.0 or not ShellSettings.hit_stop:
+		return false
+	var now: float = _now()
+	var was: bool = _sound.feel.stopped(now)
+	if not _sound.feel.ask_stop(now, secs):
+		return false
+	if not was:
+		# Asked as a tick's frame is applied: blend 0 of the new frame is where the figures stood a moment ago.
+		_stop_blend = 0.0
+		_stop_hero = _hero_at(now)
+	return true
 
 
 ## Trauma from this tick's kills: an elite or champion near her a little, a boss a lot.

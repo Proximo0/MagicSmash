@@ -58,6 +58,13 @@ const LEVEL_COL: Color = Color(1.0, 0.84, 0.36)
 ## How long a damage number floats (s), and its colour by the monster's rank: common, elite, champion, boss.
 const DMG_LIFE_S: float = 0.6
 const DMG_COL: Array[Color] = [Color(0.95, 0.92, 0.85), Color(1.0, 0.82, 0.3), Color(0.85, 0.55, 1.0), Color(1.0, 0.55, 0.2)]
+## Her critical hit's number.
+const DMG_CRIT_COL: Color = Color(1.0, 0.93, 0.25)
+## Common monsters' numbers in one cell of this many px are summed; one landing on a live one this new adds to it.
+const DMG_CELL_PX: float = 24.0
+const DMG_MERGE_S: float = 0.18
+## Damage numbers alive at most before plain common ones are left out.
+const DMG_LIVE_MAX: int = 40
 ## Rows taken from one frame, transient effects alive at once and particles alive at once.
 const MAX_ROWS: int = 500
 const MAX_ITEMS: int = 900
@@ -229,23 +236,74 @@ func events(ev: PackedInt32Array) -> void:
 
 
 ## Damage numbers (RealmLink.damage_rows: `[x px, y px, amount, rank]`, rank 0 common, 1 elite, 2 champion,
-## 3 boss, +4 for the killing blow): each floats up from the struck monster and fades. A killing blow is drawn
-## brighter and lasts a little longer; a boss's numbers are orange, an elite's gold, a champion's violet.
+## 3 boss, +4 for the killing blow, +8 when it was her own critical hit): each floats up from the struck monster and
+## fades. A killing blow is drawn brighter and lasts a little longer; a boss's numbers are orange, an elite's gold, a
+## champion's violet; her crit is larger, hot yellow with a "!", and pops before it rises. A horde must not bury the
+## screen: common monsters' numbers in one DMG_CELL_PX cell of a frame are summed into one, and a number landing on
+## a live one of the same cell within DMG_MERGE_S adds to it; past DMG_LIVE_MAX numbers alive, plain common ones are
+## left out (crits, kills and the big monsters' always show).
 func damage(rows: PackedInt32Array) -> void:
 	if under_figures:
 		return
 	var now: float = Time.get_ticks_usec() / 1000000.0
-	for i in rows.size() / 4:
-		var o: int = i * 4
-		var rank: int = rows[o + 3]
-		var kill: bool = rank >= 4
+	var live: int = 0
+	var recent: Dictionary = {}
+	for it in _items:
+		if int(it["k"]) == 22 and now - float(it["t"]) < float(it["life"]):
+			live += 1
+			if now - float(it["t"]) < DMG_MERGE_S and it.has("cell"):
+				recent[it["cell"]] = it
+	for row in group_damage(rows):
+		var rank: int = row[3]
+		var kill: bool = rank & 4 != 0
+		var crit: bool = rank & 8 != 0
+		var plain: bool = rank % 4 == 0 and not kill and not crit
+		var cell: Vector2i = Vector2i(floori(row[0] / DMG_CELL_PX), floori(row[1] / DMG_CELL_PX))
+		if plain and recent.has(cell):
+			var it: Dictionary = recent[cell]
+			it["n"] = int(it["n"]) + row[2]
+			it["c"] = str(it["n"])
+			continue
+		if plain and live >= DMG_LIVE_MAX:
+			continue
 		var col: Color = DMG_COL[rank % 4]
-		if kill:
+		if crit:
+			col = DMG_CRIT_COL
+		elif kill:
 			col = col.lightened(0.35)
 		# A small sideways drift from the position, so numbers on one monster do not stack exactly.
-		var drift: float = float((rows[o] * 7 + rows[o + 1] * 13) % 9 - 4)
-		_add({"k": 22, "x": float(rows[o]), "y": float(rows[o + 1]), "a": drift, "b": 0.0, "c": str(rows[o + 2]), "d": col,
-			"t": now, "life": DMG_LIFE_S * (1.3 if kill else 1.0)})
+		var drift: float = float((row[0] * 7 + row[1] * 13) % 9 - 4)
+		var it: Dictionary = {"k": 22, "x": float(row[0]), "y": float(row[1]), "a": drift, "b": 1.0 if crit else 0.0,
+			"c": str(row[2]) + ("!" if crit else ""), "d": col, "t": now, "n": row[2],
+			"life": DMG_LIFE_S * (1.6 if crit else (1.3 if kill else 1.0))}
+		if plain:
+			it["cell"] = cell
+			recent[cell] = it
+		_add(it)
+		live += 1
+
+
+## A frame's damage rows with the common monsters' plain numbers in one DMG_CELL_PX cell summed into one row (at the
+## first's place); every other row as it came. Rows of 4 ints in, an Array of PackedInt32Array(4) out.
+static func group_damage(rows: PackedInt32Array) -> Array[PackedInt32Array]:
+	var out: Array[PackedInt32Array] = []
+	var cells: Dictionary = {}
+	for i in rows.size() / 4:
+		var o: int = i * 4
+		var row := PackedInt32Array([rows[o], rows[o + 1], rows[o + 2], rows[o + 3]])
+		if row[3] != 0:
+			out.append(row)
+			continue
+		var cell: Vector2i = Vector2i(floori(row[0] / DMG_CELL_PX), floori(row[1] / DMG_CELL_PX))
+		if cells.has(cell):
+			var k: int = int(cells[cell])
+			var sum: PackedInt32Array = out[k]
+			sum[2] += row[2]
+			out[k] = sum
+		else:
+			cells[cell] = out.size()
+			out.append(row)
+	return out
 
 
 ## Her class level went up: a pillar of gold light over her, sparks rising round it, a wide ring and the new level
@@ -442,17 +500,22 @@ func _draw_item(it: Dictionary, f: float, w: float) -> void:
 			var word: String = String(it["c"])
 			_word(p + Vector2(0, -26.0 - rise), word, Color(col4.r, col4.g, col4.b, minf(fade * 2.0, 1.0)), 0.6 * fade)
 		22:
-			# A damage number: a quick hop up, then a slow rise while it fades.
-			var hop: float = 10.0 * minf(f * 4.0, 1.0) + 6.0 * f
+			# A damage number: a quick hop up, then a slow rise while it fades. Her crit is drawn larger, flashes
+			# white for its first moment and hops higher.
+			var crit: bool = float(it["b"]) > 0.0
+			var hop: float = (14.0 if crit else 10.0) * minf(f * 4.0, 1.0) + 6.0 * f
 			var col5: Color = it["d"]
-			_word(p + Vector2(float(it["a"]) * f, -14.0 - hop), String(it["c"]), Color(col5.r, col5.g, col5.b, minf(fade * 2.5, 1.0)), 0.7 * fade)
+			if crit and f < 0.08:
+				col5 = Color(1, 1, 1)
+			_word(p + Vector2(float(it["a"]) * f, -14.0 - hop), String(it["c"]), Color(col5.r, col5.g, col5.b, minf(fade * 2.5, 1.0)), 0.7 * fade, crit)
 
 
 ## A word centred on `at` (its baseline), in the body face with a one-design-pixel shadow (no outline: a pixel
 ## face's outline would be smoothed).
-func _word(at: Vector2, word: String, col: Color, shadow: float = 0.8) -> void:
+func _word(at: Vector2, word: String, col: Color, shadow: float = 0.8, big: bool = false) -> void:
 	var f: Font = UiKit.font()
-	var fs: int = _fs()
+	# Big: half as large again, in whole steps of the face's crisp size (twice at the smallest step).
+	var fs: int = UiKit.crisp("jersey10", _fk() + maxi(_fk() / 2, 1)) if big else _fs()
 	var one: float = float(_fk())
 	var x: float = roundf((at.x - f.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x / 2.0) / one) * one
 	var y: float = roundf(at.y / one) * one

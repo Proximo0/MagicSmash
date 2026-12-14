@@ -227,6 +227,8 @@ pub struct Field {
     pub(crate) live: Vec<u16>,
     pub(crate) spawned: Vec<u32>,
     pub(crate) dealt: Vec<u32>,
+    /// This tick's critical blows on monsters, (monster, hero): drawn by the clients, not state.
+    pub(crate) crits: Vec<(u32, u16)>,
     pub(crate) cxp: Vec<u32>,
     /// The stones of the heroes who left this tick by the gate or a waystone (`Field::grave_left`).
     pub(crate) left_graves: Vec<(u16, grave::Grave)>,
@@ -297,6 +299,7 @@ impl Field {
             live: Vec::new(),
             spawned: Vec::new(),
             dealt: Vec::new(),
+            crits: Vec::new(),
             cxp: Vec::new(),
             left_graves: Vec::new(),
         }
@@ -390,6 +393,10 @@ impl Field {
     /// Monster ids born in the last step (births and splitters' children).
     pub fn last_spawns(&self) -> &[u32] {
         &self.spawned
+    }
+    /// This tick's critical blows on monsters, (monster, hero), in hero order (not state).
+    pub fn crits(&self) -> &[(u32, u16)] {
+        &self.crits
     }
     /// (kills, births, heroes downed).
     pub fn counters(&self) -> (u64, u64, u64) {

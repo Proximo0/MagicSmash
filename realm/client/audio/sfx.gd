@@ -64,12 +64,20 @@ const GROUPS: Dictionary = {
 	"bind": [["bind"], 1, -5.0, false],
 	"cairn": [["cairn"], 1, -6.0, false],
 	"skill_up": [["skill_up"], 1, -3.0, true],
+	"kill_tick": [["kill_tick_1", "kill_tick_2"], 2, -12.0, false],
+	"pickup": [["pickup_1", "pickup_2"], 2, -10.0, false],
+	"streak": [["streak_1", "streak_2", "streak_3"], 1, -4.0, true],
+	"drop_magic": [["drop_magic"], 1, -6.0, false],
+	"drop_epic": [["drop_epic"], 1, -4.0, true],
+	"drop_prismatic": [["drop_prismatic"], 1, -1.0, true],
 }
 
 static var inst: Sfx = null
 ## Plays started and requests refused, by group (the tests read them).
 var started: Dictionary = {}
 var refused: int = 0
+## The pitch asked of each group's last start (the tests read it).
+var last_pitch: Dictionary = {}
 var _streams: Dictionary = {}
 var _voices: Array[AudioStreamPlayer] = []
 var _began: PackedFloat64Array = PackedFloat64Array()
@@ -106,14 +114,15 @@ static func files() -> PackedStringArray:
 	return out
 
 
-## Starts a sound of the group `group` (`gain_db` is added). True when it was started.
-static func play(group: String, gain_db: float = 0.0) -> bool:
-	return inst != null and inst.request(group, gain_db)
+## Starts a sound of the group `group` (`gain_db` is added; `pitch` scales its pitch, under the jitter: the runs of
+## FieldFeel climb with it). True when it was started.
+static func play(group: String, gain_db: float = 0.0, pitch: float = 1.0) -> bool:
+	return inst != null and inst.request(group, gain_db, -1.0, pitch)
 
 
 ## `at` (seconds, tests only) stands in for the clock, so a test of the rate window does not depend on how fast the
 ## machine runs its loop (a busy station took longer than the window for 1000 requests, 24 Nov).
-func request(group: String, gain_db: float = 0.0, at: float = -1.0) -> bool:
+func request(group: String, gain_db: float = 0.0, at: float = -1.0, pitch: float = 1.0) -> bool:
 	if not GROUPS.has(group):
 		return false
 	var spec: Array = GROUPS[group]
@@ -137,13 +146,16 @@ func request(group: String, gain_db: float = 0.0, at: float = -1.0) -> bool:
 	var files: Array = spec[0]
 	var file: String = String(files[_rng.randi() % files.size()])
 	started[group] = int(started.get(group, 0)) + 1
+	last_pitch[group] = pitch
 	_began[v] = now
 	if silent or not _streams.has(file) or ShellSettings.effects < 0.001:
 		return true
 	var p: AudioStreamPlayer = _voices[v]
 	p.stream = _streams[file]
 	p.volume_db = float(spec[2]) + gain_db + linear_to_db(ShellSettings.effects)
-	p.pitch_scale = 1.0 + _rng.randf_range(-PITCH_JITTER, PITCH_JITTER)
+	# A climbing run keeps its steps clean: the jitter is a third as wide under a raised pitch.
+	var jitter: float = PITCH_JITTER if is_equal_approx(pitch, 1.0) else PITCH_JITTER / 3.0
+	p.pitch_scale = pitch * (1.0 + _rng.randf_range(-jitter, jitter))
 	p.play()
 	return true
 

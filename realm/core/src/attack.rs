@@ -38,6 +38,8 @@ pub struct Strikes {
     pub pulls: Vec<(u32, i32, i32)>,
     /// Blows on heroes (section 14).
     pub phits: Vec<crate::pvp::PHit>,
+    /// Critical blows on monsters, (monster, hero): the clients draw them.
+    pub crits: Vec<(u32, u16)>,
 }
 
 /// CRIT CHANCE's draw for a hero's n-th hit this tick.
@@ -226,6 +228,7 @@ impl Ctx<'_> {
             let r = mix(f.seed ^ STREAM_CRIT, f.tick as u64, self.id as u64, self.n);
             if (r % 100) < self.m.crit_chance as u64 {
                 d *= 2;
+                out.crits.push((i as u32, self.id as u16));
             }
         }
         self.n += 1;

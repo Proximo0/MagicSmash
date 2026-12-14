@@ -12,6 +12,9 @@ extends Node
 ## The night kinds call as they come into view: night_howl, night_moan, night_hiss.
 ## The glades: wings (a flock rises as she comes near). The life skills: fish_cast (her line goes out), fish_catch,
 ## cairn_draw (she begins on a cairn), skill_up (a life skill gained a level).
+## Runs (FieldFeel): kill_tick (kills near her), melee (her blows) and pickup (coin into her haul) climb in pitch while
+## they come quickly and start low again after a pause (`run`); streak marks her kill streak (25, 50, 100 ...);
+## found_magic, found_epic and found_prismatic a piece found by its rarity.
 
 ## Each hook: the Sfx group it plays, least gap s.
 const HOOKS: Dictionary = {
@@ -64,7 +67,15 @@ const HOOKS: Dictionary = {
 	"night_hiss": ["vampire_hiss", 8.0],
 	"rite_failed": ["ui_error", 1.0],
 	"wings": ["wings", 3.0],
+	"kill_tick": ["kill_tick", 0.07],
+	"pickup": ["pickup", 0.08],
+	"streak": ["streak", 0.5],
+	"found_magic": ["drop_magic", 0.25],
+	"found_epic": ["drop_epic", 0.6],
+	"found_prismatic": ["drop_prismatic", 1.0],
 }
+## Runs: a hook whose pitch climbs, and the most seconds between its plays that keep the run going.
+const RUNS: Dictionary = {"kill_tick": 0.9, "melee": 0.8, "pickup": 1.2}
 ## Chests and rites sound only this near the listener (px).
 const SITE_PX: float = 2000.0
 ## Monster shots and globs sound only this near the listener (px).
@@ -77,6 +88,12 @@ const NIGHT_HOOKS: Array[String] = ["night_howl", "night_moan", "night_hiss"]
 const NEAR_PX: float = 900.0
 
 var muted: bool = false
+## The runs' and the kill streak's counts (the field client shares it for the hit-stop).
+var feel: FieldFeel = FieldFeel.new()
+## The last pitch each hook played at (the tests read it).
+var pitched: Dictionary = {}
+## Set when her kill streak crosses a mark (the field client shows it, then clears it).
+var streak_mark: int = 0
 ## Where the hero is (set by the field client each frame).
 var listener: Vector2 = Vector2.ZERO
 ## Hooks played, by name (the tests read it).
@@ -89,7 +106,7 @@ var _near_shots: int = 0
 var _night_seen: PackedInt32Array = PackedInt32Array()
 
 
-func hook(name: String) -> void:
+func hook(name: String, pitch: float = 1.0) -> void:
 	if not HOOKS.has(name):
 		return
 	var now: float = Time.get_ticks_usec() / 1000000.0
@@ -98,8 +115,12 @@ func hook(name: String) -> void:
 		return
 	_last[name] = now
 	played[name] = int(played.get(name, 0)) + 1
+	# A run climbs a step each time it is heard, so the steps are what the ear gets.
+	if RUNS.has(name):
+		pitch *= FieldFeel.pitch_of(feel.run_step(name, now, float(RUNS[name])))
+	pitched[name] = pitch
 	if not muted:
-		Sfx.play(String(HOOKS[name][0]))
+		Sfx.play(String(HOOKS[name][0]), 0.0, pitch)
 
 
 ## Plays the hooks the event rows of one frame call for. `me` is this hero's id.
@@ -169,6 +190,13 @@ func from_events(ev: PackedInt32Array, me: int) -> void:
 		hook("bigkill")
 	elif kills > 0:
 		hook("kill")
+	if kills > 0:
+		hook("kill_tick")
+	# Her kill streak: a mark crossed sounds, higher for each mark up the list.
+	var mark: int = feel.add_kills(FieldFeel.mine_of(ev), Time.get_ticks_usec() / 1000000.0)
+	if mark > 0:
+		streak_mark = mark
+		hook("streak", 1.0 + 0.04 * FieldFeel.STREAK_MARKS.find(mark))
 
 
 ## The night kinds in view (RealmLink.night_seen, a count each): a kind that was out of view and now is in it

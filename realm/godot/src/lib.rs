@@ -269,7 +269,8 @@ impl RealmLink {
     }
 
     /// Damage numbers of this frame, 4 ints a row: `[x px, y px, amount, rank]`, rank 0 common, 1 elite,
-    /// 2 champion, 3 boss, +4 when the blow killed; at most `draw::DAMAGE_ROWS_MAX`, nearest the view's centre.
+    /// 2 champion, 3 boss, +4 when the blow killed, +8 when her own blow on it was a critical hit; at most
+    /// `draw::DAMAGE_ROWS_MAX`, nearest the view's centre.
     #[func]
     fn damage_rows(&self) -> PackedInt32Array {
         PackedInt32Array::from(self.frame.damage.as_slice())
@@ -289,7 +290,8 @@ impl RealmLink {
         PackedFloat32Array::from(self.frame.fx.as_slice())
     }
 
-    /// Event rows of this tick, 8 ints each: `[rank, hero or -1, a, b, c, x px, y px, 0]`; rank is the
+    /// Event rows of this tick, 8 ints each: `[rank, hero or -1, a, b, c, x px, y px, mine]` (`mine` 1 for a kill
+    /// that credits this hero, which comes wherever it fell; else 0); rank is the
     /// contract's order: 0 a shrine's blessing (a the shrine), 3 skill, 4 potion, 5 down, 6 raise, 7 fallen (a coin, b class
     /// XP left at her gravestone), 8 bank (a coin, b waystone, c class XP), 9 leave, 10 kill, 11 xp, 27 her
     /// gravestone (a 1 taken back or 2 lost, b coin, c class XP).
