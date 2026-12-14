@@ -6,7 +6,7 @@ extends RefCounted
 
 const CLASSES: Array[String] = ["NOVICE", "KNIGHT", "MAGE", "ARCHER", "PRIEST", "PALADIN", "HALBERDIER"]
 const RACES: Array[String] = ["HUMAN", "ELF", "DWARF", "ORC", "HALFLING"]
-const RACE_NOTES: Array[String] = ["+1 to all six, +5% class XP", "AGILITY +4, HASTE +3", "VITALITY +4, ARMOUR +3, pushed half as far", "POWER +5, VITALITY +2, +10% damage under 30% health", "LUCK +4, AGILITY +3"]
+const RACE_NOTES: Array[String] = ["+1 to every attribute, +5% class XP", "AGILITY +4, HASTE +3", "VITALITY +4, ARMOUR +3, pushed half as far", "POWER +5, VITALITY +2, +10% damage under 30% health", "LUCK +4, AGILITY +3"]
 const CLASS_ROLES: Array[String] = ["none", "tank", "damage", "ranged", "healer", "tank and support", "line holder"]
 const CLASS_WEAPONS: Array[String] = ["DIRK", "CLEAVE", "FIREBALL", "LONGBOW", "HOLY LIGHT", "SMITE", "HALBERD"]
 const CLASS_NOTES: Array[String] = [

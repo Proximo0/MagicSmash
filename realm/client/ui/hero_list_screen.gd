@@ -86,7 +86,15 @@ func _paint_hero(i: int, r: Rect2, h: Dictionary) -> void:
 	UiKit.text(self, r.position + Vector2(r.size.x / 2.0, 224), line, 12, UiKit.BONE_DIM, HORIZONTAL_ALIGNMENT_CENTER)
 	if int(h["unspent"]) > 0:
 		UiKit.text(self, r.position + Vector2(r.size.x / 2.0, 244), "%d POINTS TO SPEND" % int(h["unspent"]), 12, UiKit.GOOD, HORIZONTAL_ALIGNMENT_CENTER)
-	UiKit.text(self, r.position + Vector2(r.size.x / 2.0, r.size.y - 26), GameNames.CLASS_ROLES[clampi(cls, 0, GameNames.CLASS_ROLES.size() - 1)].to_upper() if cls != 0 else "NO CLASS YET", 11, UiKit.GOLD_DIM, HORIZONTAL_ALIGNMENT_CENTER)
+	# Her class's mark and its role, at the foot of the panel.
+	var role: String = GameNames.CLASS_ROLES[clampi(cls, 0, GameNames.CLASS_ROLES.size() - 1)].to_upper() if cls != 0 else "NO CLASS YET"
+	var mark: Texture2D = UiArt.glyph("class_" + GameNames.class_name_of(cls).to_lower())
+	var rw: float = UiKit.text_width(role, 11) + (21.0 if mark != null else 0.0)
+	var rx: float = roundf(r.position.x + (r.size.x - rw) / 2.0)
+	if mark != null:
+		draw_texture_rect(mark, Rect2(rx, r.end.y - 26, 16, 16), false)
+		rx += 21.0
+	UiKit.text(self, Vector2(rx, r.end.y - 26), role, 11, UiKit.GOLD_DIM)
 
 
 ## A soft dark ellipse on the portrait's floor, under her feet.

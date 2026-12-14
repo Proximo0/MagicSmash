@@ -855,6 +855,72 @@ def _():
     return c
 
 
+# ---- the classes' marks (16): each class by its weapon or its calling
+@icon("glyph_class_novice", 16)
+def _():
+    c = g16()
+    gshape(c, p8([(12, 2), (14, 2), (14, 4), (7, 11), (5, 9)]), "steel")
+    gshape(c, s8([(4, 8), (8, 12)], 1.4), "leather")
+    gshape(c, s8([(5, 11), (2.5, 13.5)], 1.6), "wood")
+    return c
+
+
+@icon("glyph_class_knight", 16)
+def _():
+    c = g16()
+    gshape(c, p8([(2, 2), (14, 2), (13.5, 9), (8, 15), (2.5, 9)]), "steel")
+    gshape(c, p8([(4, 4), (12, 4), (11.6, 8.6), (8, 12.6), (4.4, 8.6)]), "red")
+    gshape(c, many(r8(7, 4, 9, 12), r8(4, 6, 12, 8)), "gold", flat=True)
+    return c
+
+
+@icon("glyph_class_mage", 16)
+def _():
+    c = g16()
+    gshape(c, s8([(3, 15), (11, 5)], 1.4), "wood")
+    gshape(c, e8(12, 4, 3), "glass")
+    gshape(c, e8(11.4, 3.4, 1), "white", flat=True)
+    return c
+
+
+@icon("glyph_class_archer", 16)
+def _():
+    c = g16()
+    gshape(c, a8(4, 8, 8, 7, -80, 80, 1.6), "wood")
+    gline(c, [(5.4, 1.2), (5.4, 14.8)], R["bone"][2], 1.0)
+    gshape(c, s8([(4, 8), (13, 8)], 1.0), "wood", flat=True)
+    gshape(c, p8([(15, 8), (12, 6), (12, 10)]), "steel", flat=True)
+    return c
+
+
+@icon("glyph_class_priest", 16)
+def _():
+    c = g16()
+    for k in range(8):
+        a = math.radians(k * 45)
+        gshape(c, s8([(8 + 4.5 * math.cos(a), 8 + 4.5 * math.sin(a)), (8 + 7 * math.cos(a), 8 + 7 * math.sin(a))], 1.2), "light", flat=True)
+    gshape(c, e8(8, 8, 3.6), "light")
+    return c
+
+
+@icon("glyph_class_paladin", 16)
+def _():
+    c = g16()
+    gshape(c, s8([(3, 14), (9, 7)], 1.6), "wood")
+    gshape(c, p8([(7, 5), (11, 1), (15, 5), (11, 9)]), "steel")
+    gshape(c, r8(10, 3, 12, 7), "gold", flat=True)
+    return c
+
+
+@icon("glyph_class_halberdier", 16)
+def _():
+    c = g16()
+    gshape(c, s8([(3, 15), (12, 3)], 1.3), "wood")
+    gshape(c, p8([(9, 3), (13, 1), (15, 4), (12, 8), (10, 7)]), "steel")
+    gshape(c, p8([(12, 3), (15, 0.5), (14, 3.5)]), "steel", flat=True)
+    return c
+
+
 def make(name):
     size, f = ICONS[name]
     cv = f()
