@@ -3,7 +3,7 @@
 
 use rusqlite::{Connection, OptionalExtension};
 
-pub const LATEST: i64 = 13;
+pub const LATEST: i64 = 14;
 
 pub const V1: &str = r#"
 CREATE TABLE schema_version (version INTEGER NOT NULL);
@@ -368,7 +368,18 @@ CREATE INDEX items_origin ON items (origin_account);
 UPDATE schema_version SET version = 13;
 "#;
 
-pub const STEPS: [&str; 13] = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13];
+/// Version 14 (additive): the bestiary, how many of each monster kind a hero has slain (`Cmd::HeroKills`).
+pub const V14: &str = r#"
+CREATE TABLE hero_kills (
+	hero INTEGER NOT NULL REFERENCES heroes(id),
+	kind INTEGER NOT NULL,
+	count INTEGER NOT NULL CHECK (count >= 0),
+	PRIMARY KEY (hero, kind)
+) WITHOUT ROWID;
+UPDATE schema_version SET version = 14;
+"#;
+
+pub const STEPS: [&str; 14] = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14];
 
 pub fn version(c: &Connection) -> rusqlite::Result<i64> {
 	let has: Option<String> = c

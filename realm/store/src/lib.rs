@@ -67,6 +67,8 @@ pub trait Store: Send + Sync {
 	fn entitlements(&self, account: AccountId) -> Result<Vec<(EntitlementKind, u32)>>;
 	/// The feats a hero has earned (`types::feats`: 1 THE CLASS TRIAL), ascending.
 	fn feats(&self, hero: HeroId) -> Result<Vec<u8>>;
+	/// Her bestiary (`Cmd::HeroKills`): `(kind, count)` of every monster kind she has slain, by kind.
+	fn kills(&self, hero: HeroId) -> Result<Vec<(u8, u64)>>;
 	/// Everything the account minted and where it is, and per stack kind minted, spent, sent, received, held.
 	fn trace(&self, account: AccountId) -> Result<Trace>;
 	/// What the account sent, and what its receivers sent onward of it, to `depth` hops.
@@ -258,6 +260,10 @@ pub trait Store: Send + Sync {
 	}
 	fn hero_feat(&self, m: Meta, hero: HeroId, feat: u8) -> Result<()> {
 		self.run(m, Cmd::HeroFeat { hero, feat }).map(|_| ())
+	}
+	/// Adds an outing's kills to her bestiary.
+	fn hero_kills(&self, m: Meta, hero: HeroId, kills: Vec<(u8, u32)>) -> Result<()> {
+		self.run(m, Cmd::HeroKills { hero, kills }).map(|_| ())
 	}
 	/// Debits `price` coin from her bag and sets her job, in one transaction.
 	fn take_job(&self, m: Meta, hero: HeroId, job: u8, price: u64) -> Result<()> {
