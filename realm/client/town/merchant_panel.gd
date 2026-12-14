@@ -190,7 +190,7 @@ func _back(inner: Rect2) -> void:
 		var r := Rect2(x, ry, inner.size.x, 40)
 		draw_rect(r, Color(0.07, 0.058, 0.066))
 		draw_rect(r, Color(UiKit.GOLD_DIM, 0.4), false, 1.0)
-		draw_texture_rect(UiArt.item_icon(int(it["gear_slot"]), int(it["rarity"]), 30, int(it.get("base", -1))), Rect2(x + 6, ry + 5, 30, 30), false)
+		UiArt.draw_icon(self, UiArt.item_icon(int(it["gear_slot"]), int(it["rarity"]), 30, int(it.get("base", -1))), Rect2(x + 6, ry + 5, 30, 30))
 		UiKit.item_title(self, Vector2(x + 44, ry + 4), it, 14, time)
 		UiKit.text(self, Vector2(x + 44, ry + 22), "%s LEFT" % NodePanel.span_text(int(b["secs_left"])), 11, UiKit.BONE_DIM)
 		UiKit.text(self, Vector2(r.end.x - 150, ry + 12), "%s COIN" % GameNames.commas(int(b["price"])), 14, UiKit.GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
@@ -211,7 +211,7 @@ func _belt(inner: Rect2) -> void:
 		if k == 0:
 			UiKit.text(self, r.position + Vector2(10, 28), "EMPTY", 15, UiKit.BONE_DIM)
 		else:
-			draw_texture_rect(UiArt.stack_icon(k, 32), Rect2(r.position + Vector2(10, 24), Vector2(32, 32)), false)
+			UiArt.draw_icon(self, UiArt.stack_icon(k, 32), Rect2(r.position + Vector2(10, 24), Vector2(32, 32)))
 			UiKit.text(self, r.position + Vector2(50, 26), GameNames.stack_name(k), 14, UiKit.BONE)
 			UiKit.text(self, r.position + Vector2(50, 44), "CARRY %d" % shell.stack_count(GameNames.PLACE_BAG, k), 11, UiKit.BONE_DIM)
 	var py: float = y + 112

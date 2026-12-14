@@ -21,7 +21,9 @@ func opened() -> void:
 	body.size = frame_rect.size - Vector2(28, 70)
 	add_child(body)
 	_close = Button.new()
-	_close.text = "X"
+	_close.text = "" if UiArt.has_file("glyph_close") else "X"
+	_close.icon = UiArt.glyph("close")
+	_close.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_close.position = Vector2(frame_rect.end.x - 40, frame_rect.position.y + 8)
 	_close.size = Vector2(30, 28)
 	_close.focus_mode = Control.FOCUS_ALL
@@ -173,7 +175,9 @@ func item_list(at: Vector2, sz: Vector2, parent: Control = null) -> ItemList:
 ## metadata is the item's id. Returns nothing.
 func fill_items(list: ItemList, items: Array, icon: int = 28) -> void:
 	list.clear()
-	list.fixed_icon_size = Vector2i(icon, icon)
+	# The icon is drawn at its own size (32, or the 16 px half under 28): never stretched between pixel grids.
+	var side: int = 32 if icon >= 28 else 16
+	list.fixed_icon_size = Vector2i(side, side)
 	for it in items:
 		var i: int = list.add_item(item_label(it), UiArt.item_icon(int(it["gear_slot"]), int(it["rarity"]), icon, int(it.get("base", -1))))
 		list.set_item_metadata(i, int(it["id"]))
@@ -183,7 +187,8 @@ func fill_items(list: ItemList, items: Array, icon: int = 28) -> void:
 
 func fill_stacks(list: ItemList, stacks: Array, icon: int = 22) -> void:
 	list.clear()
-	list.fixed_icon_size = Vector2i(icon, icon)
+	var side: int = 32 if icon >= 28 else 16
+	list.fixed_icon_size = Vector2i(side, side)
 	for s in stacks:
 		var kind: int = int(s[1]) if s.size() > 2 else int(s[0])
 		var n: int = int(s[2]) if s.size() > 2 else int(s[1])
@@ -198,7 +203,7 @@ func fill_stacks(list: ItemList, stacks: Array, icon: int = 22) -> void:
 
 
 static func item_label(it: Dictionary) -> String:
-	return "%s  L%d" % [GameNames.item_name(it), int(it["level"])]
+	return "%s  LV %d" % [GameNames.item_name(it), int(it["level"])]
 
 
 static func item_tip_text(it: Dictionary) -> String:

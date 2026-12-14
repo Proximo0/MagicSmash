@@ -130,3 +130,11 @@ The title screen's village is the same models built smaller into scratch folders
 line is still one px wide) and composed into layers by `tools/town/title.py` (its first lines give the two commands).
 `tools/town/plan.py` is the village's plan (the one place a building, lane, light or creature is moved); the bake's
 optional third argument is a picture of the whole village as the client lights it at night.
+
+## The shell's icons (no Blender)
+
+`build_icons.py` (items and stacks, `icons.txt`), `life_icons.py` (what the life skills make) and `ui_glyphs.py`
+(empty slots, attributes, life skills, skill tiles, the 16 px marks of buttons and tabs) draw every icon with
+Pillow and numpy in one palette and one light: `python3 tools/char3d/ui_glyphs.py realm/client/art [sheet.png]`.
+`realm/client/ui/ui_art.gd` says which file each screen asks for. Only `build_icons.py` reads outside art: three
+weapons from the KayKit Adventurers pack (CC0); the rest is drawn here.

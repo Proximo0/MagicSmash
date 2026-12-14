@@ -131,7 +131,7 @@ func _carried_cell(kind: int, r: Rect2, it: Dictionary) -> void:
 	elif have > 0 and not fits:
 		edge = Color(UiKit.BAD, 0.6)
 	draw_rect(r, edge, false, 1.0)
-	draw_texture_rect(UiArt.stack_icon(kind, 24), Rect2(r.position + Vector2(3, 0), Vector2(24, 24)), false, Color(1, 1, 1, 1.0 if have > 0 else 0.22))
+	UiArt.draw_icon(self, UiArt.stack_icon(kind, 24), Rect2(r.position + Vector2(3, 0), Vector2(24, 24)), Color(1, 1, 1, 1.0 if have > 0 else 0.22))
 	if have == 0:
 		return
 	hit(id, r)
@@ -173,7 +173,7 @@ func _combine_table(inner: Rect2) -> void:
 			var cell := Rect2(cx, ry + 2, 62, STEP_H - 8)
 			hit("have:%d" % kind, cell)
 			tip_stack("have:%d" % kind, kind)
-			draw_texture_rect(UiArt.stack_icon(kind, 28), Rect2(cx, ry + 3, 28, 28), false, Color(1, 1, 1, 1.0 if have > 0 else 0.35))
+			UiArt.draw_icon(self, UiArt.stack_icon(kind, 28), Rect2(cx, ry + 3, 28, 28), Color(1, 1, 1, 1.0 if have > 0 else 0.35))
 			UiKit.text(self, Vector2(cx + 32, ry + 9), "x%d" % have, 13, UiKit.GOLD if have >= GameNames.COMBINE_COUNT else (UiKit.BONE if have > 0 else Color(0.4, 0.38, 0.34)))
 			if q < GameNames.COMBINE_COIN.size():
 				var can: bool = have >= GameNames.COMBINE_COUNT and shell.coin() >= GameNames.COMBINE_COIN[q] and not busy

@@ -117,7 +117,7 @@ func paint() -> void:
 	# Every class but the novice's (class 0: what a hero is before her first skill).
 	for c in range(1, FieldArt.CLASSES.size()):
 		var cr := Rect2(710, PICK_Y + (c - 1) * PICK_STEP, 220, PICK_H)
-		button("class:%d" % c, cr, GameNames.CLASSES[c], true, cls == c, 16)
+		button("class:%d" % c, cr, GameNames.CLASSES[c], true, cls == c, 16, UiArt.glyph("class_" + GameNames.CLASSES[c].to_lower()))
 
 	# The hero, on a plinth of rings.
 	var c0 := Vector2(352, 128)
@@ -146,7 +146,7 @@ func paint() -> void:
 			var sw := Rect2(ROW_X + SWATCH_X, y + 4, 12, 12)
 			draw_rect(sw, HeroLooks.swatch(which, race, v))
 			draw_rect(sw, Color(0, 0, 0, 0.7), false, 1.0)
-	UiKit.text(self, Vector2(UiKit.W / 2.0, 272), "%s, %s. %s" % [GameNames.CLASS_WEAPONS[cls], GameNames.CLASS_ROLES[cls], GameNames.CLASS_NOTES[cls]], 12, UiKit.BONE_DIM, HORIZONTAL_ALIGNMENT_CENTER)
+	UiKit.text(self, Vector2(UiKit.W / 2.0, 272), "%s  ·  %s  ·  %s." % [GameNames.CLASS_WEAPONS[cls], GameNames.CLASS_ROLES[cls].to_upper(), GameNames.CLASS_NOTES[cls]], 12, UiKit.BONE_DIM, HORIZONTAL_ALIGNMENT_CENTER)
 	board.paint(self, Rect2(130, 296, 700, 215))
 	button("back", Rect2(20, UiKit.H - 52, 100, 34), "BACK")
 	var ok: bool = _name_ok() and not busy

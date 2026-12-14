@@ -38,7 +38,12 @@ func paint_body(inner: Rect2) -> void:
 		var r := Rect2(x, ry, inner.size.x, 56)
 		draw_rect(r, Color(0.07, 0.058, 0.066))
 		draw_rect(r, Color(UiKit.GOLD_DIM, 0.45), false, 1.0)
-		UiKit.rune(self, Vector2(x + 12, ry + 14), f + 1, 28.0, UiKit.GOLD_DIM, 1.5)
+		# The field's number on a small shield.
+		var sh := Vector2(x + 26, ry + 6)
+		var shield := PackedVector2Array([sh + Vector2(-15, 0), sh + Vector2(15, 0), sh + Vector2(15, 26), sh + Vector2(0, 44), sh + Vector2(-15, 26)])
+		draw_colored_polygon(shield, Color(0.16, 0.05, 0.05) if level >= GameNames.FIELD_LEVELS[f].x else Color(0.08, 0.07, 0.08))
+		draw_polyline(PackedVector2Array(Array(shield) + [shield[0]]), UiKit.GOLD_DIM, 1.0)
+		UiKit.text(self, sh + Vector2(0, 6), str(f + 1), 20, UiKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 		UiKit.text(self, Vector2(x + 60, ry + 6), GameNames.FIELDS[f], 18, UiKit.BONE)
 		var lv: Vector2i = GameNames.FIELD_LEVELS[f]
 		UiKit.text(self, Vector2(x + 60, ry + 32), "LEVELS %d TO %d    BOSS: %s" % [lv.x, lv.y, GameNames.FIELD_BOSSES[f]], 12, UiKit.BONE_DIM)

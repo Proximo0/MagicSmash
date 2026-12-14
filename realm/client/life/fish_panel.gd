@@ -38,7 +38,7 @@ func paint() -> void:
 	UiKit.frame(self, frame_rect, UiKit.GOLD, Color(0.045, 0.036, 0.045, 0.97))
 	UiKit.title(self, Vector2(frame_rect.get_center().x, frame_rect.position.y + 10), title, UiKit.title_size(title, frame_rect.size.x - 100.0))
 	hit("swallow", frame_rect)
-	button("close", Rect2(frame_rect.end.x - 40, frame_rect.position.y + 8, 30, 28), "X", true, false, 14)
+	button("close", Rect2(frame_rect.end.x - 40, frame_rect.position.y + 8, 30, 28), "", true, false, 14, UiArt.glyph("close"))
 	paint_body(Rect2(frame_rect.position + Vector2(14, 56), frame_rect.size - Vector2(28, 70)))
 
 

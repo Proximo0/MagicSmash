@@ -68,7 +68,7 @@ func _smelt(r: Rect2) -> void:
 	var x: float = r.position.x + 14.0
 	var y: float = r.position.y + 12.0
 	var lv: int = level_of(LifeNames.SMITHING)
-	draw_texture_rect(UiArt.stack_icon(LifeNames.bar_kind(metal), 48), Rect2(x, y, 48, 48), false)
+	UiArt.draw_icon(self, UiArt.stack_icon(LifeNames.bar_kind(metal), 48), Rect2(x, y, 48, 48))
 	UiKit.text(self, Vector2(x + 60, y + 2), "%s BAR" % String(m["name"]), 16, UiKit.BONE)
 	UiKit.text(self, Vector2(x + 60, y + 26), "FOR GEAR OF LEVELS %d TO %d AT THE ANVIL" % [metal * 10 + 1, metal * 10 + 10], 12, UiKit.BONE_DIM)
 	y += 64.0
@@ -118,7 +118,7 @@ func _pieces(at: Vector2) -> void:
 		hit(id, r)
 		draw_rect(r, ROW_BG_SEL if s == piece else (ROW_BG_HOVER if hover_id == id else ROW_BG))
 		draw_rect(r, UiKit.GOLD if s == piece else Color(UiKit.GOLD_DIM, 0.3), false, 1.0)
-		draw_texture_rect(UiArt.item_icon(s, RARITY_UNCOMMON, 32, base_of(s)), Rect2(r.position + Vector2(6, 5), Vector2(32, 32)), false, Color(1, 1, 1, 0.4) if locked else Color.WHITE)
+		UiArt.draw_icon(self, UiArt.item_icon(s, RARITY_UNCOMMON, 32, base_of(s)), Rect2(r.position + Vector2(6, 5), Vector2(32, 32)), Color(1, 1, 1, 0.4) if locked else Color.WHITE)
 		UiKit.text(self, r.position + Vector2(46, 4), GameNames.base_name(base_of(s)), 14, LOCKED if locked else UiKit.BONE)
 		if locked:
 			UiKit.text(self, r.position + Vector2(46, 22), "ASKS SMITHING %d" % gate, 11, UiKit.BAD.darkened(0.15))
@@ -136,7 +136,7 @@ func _forge(r: Rect2) -> void:
 	var gate: int = LifeNames.forge_gate(metal, piece)
 	var base: int = base_of(piece)
 	var il: int = item_level()
-	draw_texture_rect(UiArt.item_icon(piece, RARITY_UNCOMMON, 48, base), Rect2(x, y, 48, 48), false)
+	UiArt.draw_icon(self, UiArt.item_icon(piece, RARITY_UNCOMMON, 48, base), Rect2(x, y, 48, 48))
 	UiKit.text(self, Vector2(x + 58, y + 2), GameNames.base_name(base), 15, GameNames.rarity_colour(RARITY_UNCOMMON))
 	UiKit.text(self, Vector2(x + 58, y + 24), "ITEM LEVEL %d  %s" % [il, GameNames.SLOTS[piece]], 12, UiKit.BONE_DIM)
 	y += 58.0
@@ -155,11 +155,11 @@ func _forge(r: Rect2) -> void:
 	var bars: int = LifeNames.forge_bars(piece)
 	var coin: int = LifeNames.forge_coin(il)
 	var have_bars: int = shell.stack_count(GameNames.PLACE_BAG, LifeNames.bar_kind(metal))
-	draw_texture_rect(UiArt.stack_icon(LifeNames.bar_kind(metal), 20), Rect2(x, y - 2.0, 20, 20), false)
+	UiArt.draw_icon(self, UiArt.stack_icon(LifeNames.bar_kind(metal), 20), Rect2(x, y - 2.0, 20, 20))
 	UiKit.text(self, Vector2(x + 26, y), "%d BARS" % bars, 13, UiKit.BONE if have_bars >= bars else UiKit.BAD)
 	UiKit.text(self, Vector2(x + w, y), "YOU HAVE %d" % have_bars, 12, UiKit.BONE_DIM if have_bars >= bars else UiKit.BAD, HORIZONTAL_ALIGNMENT_RIGHT)
 	y += 22.0
-	draw_texture_rect(UiArt.stack_icon(GameNames.KIND_COIN, 20), Rect2(x, y - 2.0, 20, 20), false)
+	UiArt.draw_icon(self, UiArt.stack_icon(GameNames.KIND_COIN, 20), Rect2(x, y - 2.0, 20, 20))
 	UiKit.text(self, Vector2(x + 26, y), "%s COIN" % GameNames.commas(coin), 13, UiKit.BONE if shell.coin() >= coin else UiKit.BAD)
 	UiKit.text(self, Vector2(x + w, y), "+%d XP" % (int(m["forge_xp"]) * bars), 12, UiKit.BONE_DIM, HORIZONTAL_ALIGNMENT_RIGHT)
 	y += 28.0

@@ -272,24 +272,34 @@ static func rune(ci: CanvasItem, at: Vector2, idx: int, size: float, col: Color 
 		ci.draw_line(at + Vector2(float(s[0]), float(s[1])) * size, at + Vector2(float(s[2]), float(s[3])) * size, col, width)
 
 
-## The size a panel's title is drawn at: the big title face when it fits in `room` px with its runes, else the small.
+## The size a panel's title is drawn at: the big title face when it fits in `room` px with its flourishes, else the small.
 static func title_size(s: String, room: float) -> int:
-	return 22 if text_width(s, 22, display_font()) + 80.0 <= room else 20
+	return 22 if text_width(s, 22, display_font()) + 120.0 <= room else 20
 
 
-## A rune each side of a title, and a rule under it.
+## A gold flourish each side of a title (a tapered bar ending in a lozenge, mirrored), and a rule under it. Plain
+## heraldic ornament, no runes (14 Dec 2026, Curtis: a dark fantasy MMO, nothing occult).
 static func title(ci: CanvasItem, centre: Vector2, s: String, size: int = 26, col: Color = BONE) -> void:
 	var f: Font = display_font()
 	text(ci, centre, s, size, col, HORIZONTAL_ALIGNMENT_CENTER, true, f)
 	var w: float = text_width(s, size, f)
 	var p: Array = pick(size, true)
 	var ch: float = float(_pad(String(p[0]), int(p[1])) + cap(String(p[0]), int(p[1])))
-	var rs: float = ch * 0.7
-	var y: float = centre.y + ch - rs
-	rune(ci, Vector2(centre.x - w / 2.0 - rs - 14.0, y), 0, rs, GOLD, 2.0)
-	rune(ci, Vector2(centre.x + w / 2.0 + 14.0, y), 3, rs, GOLD, 2.0)
+	var y: float = roundf(centre.y + ch * 0.72)
+	flourish(ci, Vector2(roundf(centre.x - w / 2.0 - 12.0), y), -1.0)
+	flourish(ci, Vector2(roundf(centre.x + w / 2.0 + 12.0), y), 1.0)
 	var ry: float = centre.y + ch + float(descent(String(p[0]), int(p[1]))) + 4.0
 	ci.draw_line(Vector2(centre.x - w / 2.0, ry), Vector2(centre.x + w / 2.0, ry), GOLD_DIM, 2.0)
+
+
+## A title's ornament from `at` outwards (`dir` -1 left, 1 right): a lozenge, a bar thinning away, a dot.
+static func flourish(ci: CanvasItem, at: Vector2, dir: float) -> void:
+	var d := Vector2(dir, 0)
+	ci.draw_colored_polygon(PackedVector2Array([at, at + d * 5.0 + Vector2(0, -5), at + d * 10.0, at + d * 5.0 + Vector2(0, 5)]), GOLD)
+	ci.draw_colored_polygon(PackedVector2Array([at + d * 2.0 + Vector2(0, 0), at + d * 5.0 + Vector2(0, -2), at + d * 8.0, at + d * 5.0 + Vector2(0, 2)]), GOLD_DIM.darkened(0.3))
+	ci.draw_rect(Rect2(at + d * 12.0 + Vector2(minf(dir, 0.0) * 22.0, -1), Vector2(22, 2)), GOLD)
+	ci.draw_rect(Rect2(at + d * 34.0 + Vector2(minf(dir, 0.0) * 10.0, -0.5), Vector2(10, 1)), GOLD_DIM)
+	ci.draw_rect(Rect2(at + d * 46.0 + Vector2(-1.5, -1.5), Vector2(3, 3)), GOLD_DIM)
 
 
 static func bar(ci: CanvasItem, r: Rect2, frac: float, col: Color = BLOOD_BRIGHT) -> void:
@@ -298,17 +308,33 @@ static func bar(ci: CanvasItem, r: Rect2, frac: float, col: Color = BLOOD_BRIGHT
 	ci.draw_rect(r, GOLD_DIM, false, 1.0)
 
 
-static func button_box(ci: CanvasItem, r: Rect2, label: String, hover: bool, enabled: bool, selected: bool, size: int = 14) -> void:
+## A button: a frame (gold edge when hovered or chosen, dried blood when chosen, dimmed when it cannot be pressed),
+## its label centred, and with `icon` a 16 px mark before the label (the pair centred together).
+static func button_box(ci: CanvasItem, r: Rect2, label: String, hover: bool, enabled: bool, selected: bool, size: int = 14, icon: Texture2D = null) -> void:
 	var edge: Color = GOLD if (hover or selected) else GOLD_DIM
 	var body: Color = Color(0.16, 0.05, 0.05, 0.96) if selected else (Color(0.12, 0.09, 0.09, 0.96) if hover else Color(0.07, 0.058, 0.066, 0.96))
 	if not enabled:
 		edge = Color(0.3, 0.28, 0.25)
 		body = Color(0.05, 0.045, 0.05, 0.9)
 	frame(ci, r, edge, body)
+	# A lit top edge, as the icons are lit: the button stands out of the panel.
+	if enabled:
+		ci.draw_line(r.position + Vector2(6, 2.5), Vector2(r.end.x - 6, r.position.y + 2.5), Color(1, 0.9, 0.7, 0.07 if not hover else 0.12), 1.0)
 	var col: Color = (BONE if enabled else Color(0.4, 0.38, 0.34))
 	if hover and enabled:
 		col = GOLD
-	text(ci, Vector2(r.position.x + r.size.x / 2.0, r.position.y + (r.size.y - line_height(size)) / 2.0), label, size, col, HORIZONTAL_ALIGNMENT_CENTER)
+	var ty: float = r.position.y + (r.size.y - line_height(size)) / 2.0
+	if icon == null or label.is_empty():
+		if icon != null:
+			ci.draw_texture_rect(icon, Rect2((r.get_center() - icon.get_size() / 2.0).round(), icon.get_size()), false, Color(1, 1, 1, 1.0 if enabled else 0.4))
+		else:
+			text(ci, Vector2(r.position.x + r.size.x / 2.0, ty), label, size, col, HORIZONTAL_ALIGNMENT_CENTER)
+		return
+	var tw: float = text_width(label, size)
+	var total: float = icon.get_size().x + 5.0 + tw
+	var x0: float = roundf(r.position.x + (r.size.x - total) / 2.0)
+	ci.draw_texture_rect(icon, Rect2(Vector2(x0, roundf(r.get_center().y - icon.get_size().y / 2.0)), icon.get_size()), false, Color(1, 1, 1, 1.0 if enabled else 0.4))
+	text(ci, Vector2(x0 + icon.get_size().x + 5.0, ty), label, size, col)
 
 
 ## A slow gold pulse round a rectangle: the thing to do next (the way out of town, the field to enter).

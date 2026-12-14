@@ -22,7 +22,7 @@ func paint() -> void:
 	UiKit.title(self, Vector2(frame_rect.get_center().x, frame_rect.position.y + 10), title, UiKit.title_size(title, frame_rect.size.x - 100.0))
 	# The swallow: nothing behind the frame is clickable. Registered before the X so the X (the later hit) wins.
 	hit("swallow", frame_rect)
-	button("close", Rect2(frame_rect.end.x - 40, frame_rect.position.y + 8, 30, 28), "X", true, false, 14)
+	button("close", Rect2(frame_rect.end.x - 40, frame_rect.position.y + 8, 30, 28), "", true, false, 14, UiArt.glyph("close"))
 	paint_body(Rect2(frame_rect.position + Vector2(14, 56), frame_rect.size - Vector2(28, 70)))
 	_tooltip()
 
@@ -92,7 +92,7 @@ func item_grid(prefix: String, items: Array[Dictionary], origin: Vector2, cols: 
 ## One item in a square: its picture on its rarity's tile, the smith's plus, its sockets.
 func item_cell(it: Dictionary, r: Rect2, selected: bool = false) -> void:
 	var rarity: int = int(it["rarity"])
-	draw_texture_rect(UiArt.item_icon(int(it["gear_slot"]), rarity, 32, int(it.get("base", -1))), r.grow(-2), false)
+	UiArt.draw_icon(self, UiArt.item_icon(int(it["gear_slot"]), rarity, 32, int(it.get("base", -1))), r.grow(-2))
 	if rarity >= GameNames.PRISMATIC:
 		draw_rect(r.grow(-1), GameNames.prismatic_colour(time, 0.33), false, 1.0)
 		draw_rect(r, GameNames.prismatic_colour(time), false, 1.0)
@@ -158,7 +158,7 @@ func stack_rows(prefix: String, stacks: Array[Array], origin: Vector2, width: fl
 		_tips[id] = kind
 		draw_rect(r, Color(0.1, 0.06, 0.06) if kind == selected else (Color(0.1, 0.085, 0.09) if hover_id == id else Color(0.065, 0.055, 0.065)))
 		draw_rect(r, UiKit.GOLD if kind == selected else Color(UiKit.GOLD_DIM, 0.3), false, 1.0)
-		draw_texture_rect(UiArt.stack_icon(kind, 20), Rect2(r.position + Vector2(3, 1), Vector2(row_h - 6, row_h - 6)), false)
+		UiArt.draw_icon(self, UiArt.stack_icon(kind, 20), Rect2(r.position + Vector2(3, 1), Vector2(row_h - 6, row_h - 6)))
 		UiKit.text(self, r.position + Vector2(row_h + 2, (row_h - 15) / 2.0 - 1), GameNames.stack_name(kind), 12, UiKit.BONE)
 		UiKit.text(self, Vector2(r.end.x - 6, r.position.y + (row_h - 15) / 2.0 - 1), GameNames.commas(int(s[2])), 12, UiKit.GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
 		y += row_h
@@ -210,30 +210,47 @@ func _tooltip() -> void:
 			tip_box(lines, at, GameNames.socket_colour(int(v)) if GameNames.is_socketable(int(v)) else UiKit.GOLD_DIM)
 	else:
 		var words: Array = v
-		tip_box(GameNames.note_lines(String(words[0]), String(words[1]), String(words[2])), at, UiKit.GOLD_DIM)
+		tip_box(GameNames.note_lines(String(words[0]), String(words[1]), String(words[2])), at, UiKit.GOLD_DIM, 1)
 
 
 func item_tip(it: Dictionary, at: Vector2) -> void:
 	tip_box(GameNames.item_lines(it), at, GameNames.rarity_colour(int(it["rarity"]), time))
 
 
-## A tooltip: rows of [text, size, colour, GameNames.LINE_*] in a frame, kept on the canvas.
-func tip_box(lines: Array[Array], at: Vector2, edge: Color) -> void:
+## A tooltip: rows of [text, size, colour, GameNames.LINE_*] in a frame, kept on the canvas. The first `head`
+## rows are its header (a name, and what kind of thing it is) on a lit band, a rule under them.
+func tip_box(lines: Array[Array], at: Vector2, edge: Color, head: int = 2) -> void:
 	const PIP: float = 12.0
-	var w: float = 150.0
+	const RULE: float = 7.0
+	var w: float = 170.0
 	var h: float = 12.0
+	head = mini(head, lines.size())
 	for l in lines:
-		w = maxf(w, UiKit.text_width(String(l[0]), int(l[1])) + 20.0 + (PIP if int(l[3]) >= GameNames.LINE_SOCKET else 0.0))
+		w = maxf(w, UiKit.text_width(String(l[0]), int(l[1])) + 24.0 + (PIP if int(l[3]) >= GameNames.LINE_SOCKET else 0.0))
 		h += int(l[1]) + 5.0
+	var ruled: bool = head > 0 and head < lines.size()
+	if ruled:
+		h += RULE
 	var r := Rect2(at, Vector2(w, h))
 	if r.end.x > UiKit.W - 4:
 		r.position.x = UiKit.W - 4 - w
 	if r.end.y > UiKit.H - 4:
 		r.position.y = UiKit.H - 4 - h
 	r.position = r.position.max(Vector2(4, 4)).round()
+	# A soft shadow, so the tip stands over whatever is under it.
+	draw_rect(Rect2(r.position + Vector2(3, 3), r.size), Color(0, 0, 0, 0.45))
 	UiKit.frame(self, r, edge, Color(0.03, 0.025, 0.03, 0.98))
 	var y: float = r.position.y + 6.0
-	for l in lines:
+	if head > 0:
+		var hh: float = 0.0
+		for i in head:
+			hh += int(lines[i][1]) + 5.0
+		draw_rect(Rect2(r.position + Vector2(3, 3), Vector2(r.size.x - 6, hh + 2.0)), Color(edge, 0.1))
+	for i in lines.size():
+		var l: Array = lines[i]
+		if ruled and i == head:
+			draw_line(Vector2(r.position.x + 8, roundf(y + 1) + 0.5), Vector2(r.end.x - 8, roundf(y + 1) + 0.5), Color(edge, 0.55), 1.0)
+			y += RULE
 		var x: float = r.position.x + 10.0
 		var size: int = int(l[1])
 		match int(l[3]):
@@ -254,6 +271,7 @@ func tip_box(lines: Array[Array], at: Vector2, edge: Color) -> void:
 
 
 ## The button row of tabs: ids "tab:<i>".
-func tabs(names: Array[String], current: int, origin: Vector2, w: float = 110.0) -> void:
+## With `icons`, each tab wears its 16 px mark before its name.
+func tabs(names: Array[String], current: int, origin: Vector2, w: float = 110.0, icons: Array[Texture2D] = []) -> void:
 	for i in names.size():
-		button("tab:%d" % i, Rect2(origin + Vector2(i * (w + 6.0), 0), Vector2(w, 28)), names[i], true, i == current, 13)
+		button("tab:%d" % i, Rect2(origin + Vector2(i * (w + 6.0), 0), Vector2(w, 28)), names[i], true, i == current, 13, icons[i] if i < icons.size() else null)

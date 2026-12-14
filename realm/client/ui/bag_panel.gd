@@ -36,17 +36,21 @@ func paint_body(inner: Rect2) -> void:
 		if worn.has(s):
 			var it: Dictionary = worn[s]
 			hit("wornit:%d" % int(it["id"]), Rect2(r.position + Vector2(70, 0), Vector2(250, 36)))
-			draw_texture_rect(UiArt.item_icon(s, int(it["rarity"]), 28, int(it.get("base", -1))), Rect2(r.position + Vector2(72, 4), Vector2(28, 28)), false)
+			UiArt.draw_icon(self, UiArt.item_icon(s, int(it["rarity"]), 32, int(it.get("base", -1))), Rect2(r.position + Vector2(70, 2), Vector2(32, 32)))
 			if int(it["rarity"]) >= GameNames.PRISMATIC:
-				draw_rect(Rect2(r.position + Vector2(72, 4), Vector2(28, 28)), GameNames.prismatic_colour(time), false, 1.0)
+				draw_rect(Rect2(r.position + Vector2(70, 2), Vector2(32, 32)), GameNames.prismatic_colour(time), false, 1.0)
 			UiKit.item_title(self, r.position + Vector2(108, 3), it, 13, time)
 			# Her sockets under the name: what is set in each, by its colour.
 			socket_pips(it, r.position + Vector2(113, 27), 3.0, 9.0)
 			if int(it.get("sockets", 0)) == 0:
-				UiKit.text(self, r.position + Vector2(108, 20), "no sockets", 10, Color(0.4, 0.38, 0.34))
+				UiKit.text(self, r.position + Vector2(108, 20), "NO SOCKETS", 10, Color(0.4, 0.38, 0.34))
 			button("off:%d" % int(it["id"]), Rect2(r.end.x - 90, r.position.y + 4, 84, 28), "TAKE OFF", not busy, false, 11)
 		else:
-			UiKit.text(self, r.position + Vector2(108, 9), "Nothing", 12, Color(0.4, 0.38, 0.34))
+			var ghost := Rect2(r.position + Vector2(70, 2), Vector2(32, 32))
+			draw_rect(ghost, Color(0.045, 0.038, 0.045))
+			draw_rect(ghost, Color(UiKit.GOLD_DIM, 0.3), false, 1.0)
+			UiArt.draw_icon(self, UiArt.named_icon("slot_" + GameNames.SLOTS[s].to_lower()), ghost)
+			UiKit.text(self, r.position + Vector2(108, 9), "NOTHING WORN", 12, Color(0.45, 0.42, 0.38))
 	var it2: Dictionary = shell.item_by_id(sel_item)
 	var by: float = y + 22 + 6 * 40.0 + 6
 	if not it2.is_empty() and int(it2["place"]) == GameNames.PLACE_BAG:

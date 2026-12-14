@@ -24,6 +24,10 @@ var toast_until: float = 0.0
 var toast_bad: bool = false
 ## A toast in the prismatic colours (a PRISMATIC item was found somewhere in the realm).
 var toast_prismatic: bool = false
+## The button last pressed and until when it shows pressed (a short dip, so a click is seen as well as heard).
+var _pressed_id: String = ""
+var _pressed_until: float = 0.0
+const PRESS_SHOW_S: float = 0.12
 
 
 func _ready() -> void:
@@ -104,9 +108,12 @@ func hit(id: String, r: Rect2, enabled: bool = true) -> void:
 	_hits.append({"id": id, "rect": r, "enabled": enabled})
 
 
-func button(id: String, r: Rect2, label: String, enabled: bool = true, selected: bool = false, size: int = 14) -> void:
+func button(id: String, r: Rect2, label: String, enabled: bool = true, selected: bool = false, size: int = 14, icon: Texture2D = null) -> void:
 	hit(id, r, enabled)
-	UiKit.button_box(self, r, label, hover_id == id and enabled, enabled, selected, size)
+	UiKit.button_box(self, r, label, hover_id == id and enabled, enabled, selected, size, icon)
+	if id == _pressed_id and time < _pressed_until:
+		draw_rect(r.grow(-2.0), Color(0, 0, 0, 0.3))
+		draw_rect(r.grow(-2.0), Color(UiKit.GOLD, 0.6), false, 1.0)
 
 
 func has_hit(id: String) -> bool:
@@ -130,6 +137,8 @@ func press(id: String) -> bool:
 		if h["id"] == id:
 			if not bool(h["enabled"]):
 				return false
+			_pressed_id = id
+			_pressed_until = time + PRESS_SHOW_S
 			on_press(id)
 			return true
 	return false
@@ -161,6 +170,8 @@ func _gui_input(e: InputEvent) -> void:
 			var h: Dictionary = _hit_at(e.position)
 			if not h.is_empty() and bool(h["enabled"]):
 				Sfx.play("ui_click")
+				_pressed_id = String(h["id"])
+				_pressed_until = time + PRESS_SHOW_S
 				on_press(String(h["id"]))
 			else:
 				on_click_empty(e.position)

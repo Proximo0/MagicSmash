@@ -72,12 +72,13 @@ static func fall_alpha(secs: float) -> float:
 	return clampf((FALL_SHOW_S - secs) / FALL_FADE_S, 0.0, 1.0)
 
 
-## A seven-pointed sigil, turning slowly, at `c`.
+## A compass rose turning slowly at `c`: four long points, four short, the way into the field (14 Dec 2026: was a
+## seven-pointed sigil; Curtis wants nothing occult).
 static func sigil(ci: CanvasItem, c: Vector2, r: float, t: float, col: Color) -> void:
-	var pts := PackedVector2Array()
-	for k in 7:
-		var a: float = t * 0.25 + TAU * float(k * 3 % 7) / 7.0 - PI / 2.0
-		pts.append(c + Vector2(cos(a), sin(a)) * r)
-	pts.append(pts[0])
-	ci.draw_polyline(pts, col, 1.0)
+	for k in 8:
+		var a: float = t * 0.25 + TAU * float(k) / 8.0 - PI / 2.0
+		var long: float = r if k % 2 == 0 else r * 0.55
+		var tip: Vector2 = c + Vector2(cos(a), sin(a)) * long
+		var side: Vector2 = Vector2(cos(a + PI / 2.0), sin(a + PI / 2.0)) * r * 0.14
+		ci.draw_polyline(PackedVector2Array([c + side, tip, c - side]), col, 1.0)
 	ci.draw_arc(c, r + 3.0, 0.0, TAU, 48, Color(col.r, col.g, col.b, col.a * 0.6), 1.0)

@@ -57,12 +57,14 @@ static func point(from: Vector2, to: Vector2) -> int:
 	return posmod(roundi((to - from).angle() / (PI / 4.0)), 8)
 
 
-## How far and which way: "620 PX NORTH-EAST" (to the nearest ten), or "620 NE" in short.
+## How far and which way, in yards (GameNames.PX_PER_YARD): "39 YARDS NORTH-EAST" (620 px, to the nearest ten
+## px first), or "39 NE" in short.
 static func bearing(from: Vector2, to: Vector2, short: bool = false) -> String:
 	var px: int = snappedi(roundi(from.distance_to(to)), 10)
+	var yd: int = maxi(1, roundi(float(px) / float(GameNames.PX_PER_YARD)))
 	if short:
-		return "%d %s" % [px, COMPASS_SHORT[point(from, to)]]
-	return "%d PX %s" % [px, COMPASS[point(from, to)]]
+		return "%d %s" % [yd, COMPASS_SHORT[point(from, to)]]
+	return "%d %s %s" % [yd, "YARD" if yd == 1 else "YARDS", COMPASS[point(from, to)]]
 
 
 ## Is she within reach of her own stone (`g` from `mine`)?

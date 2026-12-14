@@ -410,15 +410,14 @@ def _():
 
 
 # ---- charms
-@icon("item_charm_talisman", "draw: bone disc on cord, red eye rune")
+@icon("item_charm_talisman", "draw: bronze medallion on a cord, an engraved star")
 def _():
     c = Canvas()
     c.line([(8, 2), (16, 9), (24, 2)], R["leather"][1], 1.0)
-    c.shape(ell(16, 19, 9.5), "bone")
-    c.shape(ell(16, 19, 6.5), "ink", flat=True)
-    c.line([(16, 14), (16, 24)], R["red"][2], 1.2)
-    c.line([(16, 17), (20, 14)], R["red"][2], 1.0)
-    c.line([(16, 20), (20, 17)], R["red"][2], 1.0)
+    c.shape(rect(14, 8, 18, 11), "gold")
+    c.shape(ell(16, 19, 9.5), "amber")
+    c.shape(ell(16, 19, 6.8), (R["amber"][0], R["amber"][1], R["amber"][1]), flat=True)
+    c.shape(poly([(16, 13), (17.6, 17.4), (22, 19), (17.6, 20.6), (16, 25), (14.4, 20.6), (10, 19), (14.4, 17.4)]), (R["amber"][0], R["wood"][0], R["gold"][2]))
     return c
 
 
@@ -734,13 +733,14 @@ def _():
     return c
 
 
-@icon("stack_card", "draw: tarot-style monster card, plum back with gold sigil")
+@icon("stack_card", "draw: a hunter's trophy card, parchment with a claw mark and a wax seal")
 def _():
     c = Canvas()
-    c.shape(poly([(7, 3), (25, 3), (25, 29), (7, 29)]), "plum")
-    c.line([(9, 5), (23, 5), (23, 27), (9, 27), (9, 5)], R["gold"][1], 0.7)
-    c.shape(poly([(16, 9), (20, 16), (16, 23), (12, 16)]), "gold")
-    c.shape(ell(16, 16, 1.8), "ink", flat=True)
+    c.shape(poly([(7, 3), (25, 3), (25, 29), (7, 29)]), "cream")
+    c.line([(9, 5), (23, 5), (23, 27), (9, 27), (9, 5)], R["leather"][1], 0.7)
+    for dx in (-3.5, 0, 3.5):
+        c.line([(13 + dx, 8), (19 + dx, 20)], R["blood"][1], 1.3)
+    c.shape(ell(16, 24, 3), "red")
     return c
 
 

@@ -24,7 +24,7 @@ func paint_body(inner: Rect2) -> void:
 	var x: float = inner.position.x
 	var y: float = inner.position.y - 6
 	UiKit.text(self, Vector2(x, y), "SELLER", 12, UiKit.GOLD)
-	UiKit.text(self, Vector2(x + 300, y), "THINGS", 12, UiKit.GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
+	UiKit.text(self, Vector2(x + 300, y), "ITEMS", 12, UiKit.GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
 	UiKit.text(self, Vector2(inner.end.x, y), "CHEAPEST", 12, UiKit.GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
 	for i in mini(stalls.size(), 14):
 		var s: Dictionary = stalls[i]

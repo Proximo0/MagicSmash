@@ -596,18 +596,24 @@ func _hud() -> void:
 	UiKit.frame(self, r)
 	UiKit.text(self, r.position + Vector2(10, 6), String(h.get("name", "?")), 17, UiKit.BONE)
 	UiKit.text(self, r.position + Vector2(10, 27), "LEVEL %d %s" % [int(h.get("level", 1)), GameNames.class_name_of(int(h.get("class", 0)))], 13, UiKit.GOLD)
-	UiKit.text(self, r.position + Vector2(10, 48), "%s COIN   %s EMBERS" % [GameNames.commas(shell.coin()), GameNames.commas(shell.stack_count(GameNames.PLACE_BAG, GameNames.KIND_EMBERS))], 12, UiKit.BONE_DIM)
+	# Coin and embers, each after its picture.
+	var coin_s: String = "%s COIN" % GameNames.commas(shell.coin())
+	draw_texture_rect(UiArt.stack_icon(GameNames.KIND_COIN, 16), Rect2(r.position + Vector2(10, 50), Vector2(16, 16)), false)
+	UiKit.text(self, r.position + Vector2(30, 48), coin_s, 12, UiKit.BONE_DIM)
+	var ex: float = r.position.x + 30.0 + UiKit.text_width(coin_s, 12) + 14.0
+	draw_texture_rect(UiArt.stack_icon(GameNames.KIND_EMBERS, 16), Rect2(Vector2(ex, r.position.y + 50), Vector2(16, 16)), false)
+	UiKit.text(self, Vector2(ex + 20.0, r.position.y + 48), "%s EMBERS" % GameNames.commas(shell.stack_count(GameNames.PLACE_BAG, GameNames.KIND_EMBERS)), 12, UiKit.BONE_DIM)
 	if int(h.get("unspent", 0)) > 0:
 		UiKit.text(self, Vector2(r.end.x + 8, r.position.y + 27), ("%d POINT TO SPEND" if int(h["unspent"]) == 1 else "%d POINTS TO SPEND") % int(h["unspent"]), 12, UiKit.GOOD)
-	button("bestiary", Rect2(UiKit.W - 330, 44, 76, 26), "BEASTS", true, false, 12)
-	button("sheet", Rect2(UiKit.W - 330, 10, 76, 30), "SHEET", true, false, 13)
-	button("bag", Rect2(UiKit.W - 250, 10, 76, 30), "BAG", true, false, 13)
-	button("settings", Rect2(UiKit.W - 170, 10, 76, 30), "MENU", true, false, 13)
-	button("leave", Rect2(UiKit.W - 90, 10, 80, 30), "HEROES", true, false, 13)
+	button("bestiary", Rect2(UiKit.W - 330, 44, 76, 26), "BEASTS", true, false, 12, UiArt.glyph("beasts"))
+	button("sheet", Rect2(UiKit.W - 330, 10, 76, 30), "SHEET", true, false, 13, UiArt.glyph("sheet"))
+	button("bag", Rect2(UiKit.W - 250, 10, 76, 30), "BAG", true, false, 13, UiArt.glyph("bag"))
+	button("settings", Rect2(UiKit.W - 170, 10, 76, 30), "MENU", true, false, 13, UiArt.glyph("menu"))
+	button("leave", Rect2(UiKit.W - 90, 10, 80, 30), "HEROES", true, false, 13, UiArt.glyph("heroes"))
 	# Living together (job T1): the party, the guild and the channels past say.
-	button("party", Rect2(UiKit.W - 250, 44, 76, 26), "PARTY" + (" %d" % shell.party["members"].size() if not shell.party.is_empty() else ""), true, false, 12)
-	button("guild", Rect2(UiKit.W - 170, 44, 76, 26), "GUILD", true, false, 12)
-	button("social", Rect2(UiKit.W - 90, 44, 80, 26), "CHAT" + (" *" if not shell.invites.is_empty() else ""), true, false, 12)
+	button("party", Rect2(UiKit.W - 250, 44, 76, 26), "PARTY" + (" %d" % shell.party["members"].size() if not shell.party.is_empty() else ""), true, false, 12, UiArt.glyph("party"))
+	button("guild", Rect2(UiKit.W - 170, 44, 76, 26), "GUILD", true, false, 12, UiArt.glyph("guild"))
+	button("social", Rect2(UiKit.W - 90, 44, 80, 26), "CHAT" + (" *" if not shell.invites.is_empty() else ""), true, false, 12, UiArt.glyph("chat"))
 	_place_hud()
 	_duel_hud()
 	_gate_arrow()
@@ -749,11 +755,30 @@ func _minimap() -> void:
 			draw_polyline(river, Color(0.16, 0.28, 0.42), 5.0)
 		for f in HomeMap.fires_here(shell.place):
 			draw_rect(Rect2(o + f * k - Vector2(2, 2), Vector2(5, 5)), Color(0.95, 0.5, 0.15))
+	# Markers, each on a dark rim so it reads over the river and the fires: a station a gold lozenge, the way out
+	# to the fields a red one, the other heroes bone dots, her own a larger green one with a light ring.
 	for s in stations:
-		draw_rect(Rect2(o + (s["at"] as Vector2) * k - Vector2(2, 2), Vector2(4, 4)), UiKit.GOLD)
+		var c: Vector2 = (o + (s["at"] as Vector2) * k).round()
+		var gate: bool = String(s["id"]) == "gate"
+		_map_mark(c, 4.0 if gate else 3.0, UiKit.BLOOD_BRIGHT if gate else UiKit.GOLD)
 	for id in members:
-		var p: Vector2 = o + shown(id) * k
-		draw_rect(Rect2(p - Vector2(1, 1), Vector2(3, 3)), UiKit.GOOD if id == me else UiKit.BONE)
+		if id == me:
+			continue
+		var p: Vector2 = (o + shown(id) * k).round()
+		draw_rect(Rect2(p - Vector2(2, 2), Vector2(4, 4)), Color(0, 0, 0, 0.8))
+		draw_rect(Rect2(p - Vector2(1, 1), Vector2(2, 2)), UiKit.BONE)
+	if members.has(me):
+		var mp: Vector2 = (o + shown(me) * k).round()
+		draw_rect(Rect2(mp - Vector2(4, 4), Vector2(8, 8)), Color(0, 0, 0, 0.85))
+		draw_rect(Rect2(mp - Vector2(3, 3), Vector2(6, 6)), Color(0.9, 1.0, 0.85))
+		draw_rect(Rect2(mp - Vector2(2, 2), Vector2(4, 4)), UiKit.GOOD)
+
+
+## A map marker: a lozenge of `r` px in `col` on a dark rim.
+func _map_mark(c: Vector2, r: float, col: Color) -> void:
+	var rim := PackedVector2Array([c + Vector2(0, -r - 1.5), c + Vector2(r + 1.5, 0), c + Vector2(0, r + 1.5), c + Vector2(-r - 1.5, 0)])
+	draw_colored_polygon(rim, Color(0, 0, 0, 0.85))
+	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r), c + Vector2(r, 0), c + Vector2(0, r), c + Vector2(-r, 0)]), col)
 
 
 # ---- input
@@ -924,7 +949,7 @@ func _place_hud() -> void:
 	var pw: float = UiKit.text_width(pname, 16) + 28.0
 	UiKit.frame(self, Rect2(UiKit.W / 2.0 - pw / 2.0, 6, pw, 26), Color(UiKit.GOLD_DIM, 0.6), Color(0.05, 0.042, 0.05, 0.8))
 	UiKit.text(self, Vector2(UiKit.W / 2.0, 12), pname, 16, UiKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-	button("places", Rect2(10, 84, 86, 26), "PLACES", true, false, 12)
+	button("places", Rect2(10, 84, 86, 26), "PLACES", true, false, 12, UiArt.glyph("places"))
 	var fires: Array[Vector2] = HomeMap.fires_here(shell.place, shell.house.get("items", []))
 	var at_fire: bool = false
 	var at_bed: bool = false
@@ -937,14 +962,14 @@ func _place_hud() -> void:
 				at_bed = true
 	var sitting: bool = bool(shell.rest.get("sitting", false))
 	var lie: String = "WAKE" if bool(shell.rest.get("bed", false)) else "STAND"
-	button("sit", Rect2(102, 84, 70, 26), lie if sitting else ("SLEEP" if at_bed else "SIT"), at_fire or at_bed or sitting, sitting, 12)
+	button("sit", Rect2(102, 84, 70, 26), lie if sitting else ("SLEEP" if at_bed else "SIT"), at_fire or at_bed or sitting, sitting, 12, UiArt.glyph("sit"))
 	if kind == HomeMap.HOUSE:
-		button("house", Rect2(178, 84, 86, 26), "HOUSE", true, false, 12)
-		button("stairs", Rect2(270, 84, 96, 26), "UPSTAIRS" if floor_no == 0 else "DOWNSTAIRS", true, false, 12)
+		button("house", Rect2(178, 84, 86, 26), "HOUSE", true, false, 12, UiArt.glyph("house"))
+		button("stairs", Rect2(270, 84, 112, 26), "UPSTAIRS" if floor_no == 0 else "DOWNSTAIRS", true, false, 12, UiArt.glyph("stairs"))
 	elif kind == HomeMap.STREET:
-		button("street", Rect2(178, 84, 86, 26), "STREET", true, false, 12)
+		button("street", Rect2(178, 84, 86, 26), "STREET", true, false, 12, UiArt.glyph("street"))
 	elif kind == HomeMap.PLAZA:
-		button("life", Rect2(178, 84, 86, 26), "SKILLS", true, false, 12)
+		button("life", Rect2(178, 84, 86, 26), "SKILLS", true, false, 12, UiArt.glyph("skills"))
 	if bool(shell.rest.get("sitting", false)) or int(shell.rest.get("rested_ms", 0)) > 0:
 		var ms: int = int(shell.rest.get("rested_ms", 0))
 		var doing: String = "ASLEEP" if bool(shell.rest.get("bed", false)) else "SITTING"
