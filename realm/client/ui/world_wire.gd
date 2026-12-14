@@ -37,6 +37,11 @@ const K_BOUNTIES := 9
 ## or its time runs out (GRAVE_LOST). `left` is the seconds it still stands (0: none stands); `field`, `x`, `y` (px)
 ## where; `coin` and `xp` what she had not banked, `bag_coin`, `items` and `stacks` what her bag held.
 const K_GRAVE := 10
+## Her bestiary: `rows`, [monster kind, how many she has slain] for every kind she has slain (K_KILLS).
+const K_KILLS := 11
+## Pushed to her field when a kill drops items for her: the best `rarity` and its `gear_slot`, `count` items in all.
+const K_FOUND := 12
+const Q_KILLS := 10
 const GRAVE_ASKED := 0
 const GRAVE_FELL := 1
 const GRAVE_TAKEN := 2
@@ -58,6 +63,15 @@ static func bounties(hero: int) -> Array:
 	var b := StreamPeerBuffer.new()
 	b.big_endian = false
 	b.put_u8(Q_BOUNTIES)
+	b.put_u64(hero)
+	return [T_WORLD, b.data_array]
+
+
+## Her bestiary (K_KILLS).
+static func kills(hero: int) -> Array:
+	var b := StreamPeerBuffer.new()
+	b.big_endian = false
+	b.put_u8(Q_KILLS)
 	b.put_u64(hero)
 	return [T_WORLD, b.data_array]
 
@@ -171,6 +185,16 @@ static func decode_body(b: StreamPeerBuffer, d: Dictionary) -> void:
 			d["bag_coin"] = b.get_64()
 			d["items"] = b.get_u16()
 			d["stacks"] = b.get_u16()
+		K_KILLS:
+			d["hero"] = b.get_64()
+			var kill_rows: Array = []
+			for i in b.get_u16():
+				kill_rows.append([b.get_u8(), b.get_64()])
+			d["rows"] = kill_rows
+		K_FOUND:
+			d["rarity"] = b.get_u8()
+			d["gear_slot"] = b.get_u8()
+			d["count"] = b.get_u8()
 		K_TRIAL:
 			d["hero"] = b.get_64()
 			d["level"] = b.get_u16()

@@ -18,6 +18,7 @@ const W_VAULT_JOIN: u8 = 6;
 const W_TRIAL: u8 = 7;
 const W_BOUNTIES: u8 = 8;
 const W_GRAVE: u8 = 9;
+const W_KILLS: u8 = 10;
 
 const WR_BOARD: u8 = 1;
 const WR_QUEUED: u8 = 2;
@@ -29,6 +30,8 @@ const WR_FEAT: u8 = 7;
 const WR_SKILL: u8 = 8;
 const WR_BOUNTIES: u8 = 9;
 const WR_GRAVE: u8 = 10;
+const WR_KILLS: u8 = 11;
+const WR_FOUND: u8 = 12;
 
 /// `WResp::Grave::why`: asked for, she fell (or fled), she took it back, its time ran out.
 pub const GRAVE_ASKED: u8 = 0;
@@ -65,6 +68,8 @@ pub enum WReq {
     Bounties { hero: i64 },
     /// Her gravestone, if one stands (`WResp::Grave`).
     Grave { hero: i64 },
+    /// Her bestiary (`WResp::Kills`).
+    Kills { hero: i64 },
 }
 
 /// One field's line on the board.
@@ -108,6 +113,12 @@ pub enum WResp {
     /// and stacks of it. `why` is `GRAVE_*`: the answer to `WReq::Grave`, or pushed to her when she falls or flees,
     /// takes it back, or its time runs out (then the numbers say what was taken or lost).
     Grave { hero: i64, why: u8, field: u8, x: u16, y: u16, left: u32, coin: u64, xp: u64, bag_coin: u64, items: u16, stacks: u16 },
+    /// Her bestiary: `(monster kind, how many she has slain)` for every kind she has slain, by kind (what the store
+    /// holds: the outing she is on is added at its flushes).
+    Kills { hero: i64, rows: Vec<(u8, u64)> },
+    /// Pushed to her field when a kill drops an item for her: the best `rarity` of that tick's finds (0 COMMON ..
+    /// 5 PRISMATIC), its `gear_slot`, and how many items she found in all that tick.
+    Found { rarity: u8, gear_slot: u8, count: u8 },
 }
 
 impl WReq {
@@ -152,6 +163,10 @@ impl WReq {
                 w.push(W_GRAVE);
                 put_u64(w, *hero as u64);
             }
+            WReq::Kills { hero } => {
+                w.push(W_KILLS);
+                put_u64(w, *hero as u64);
+            }
         }
     }
 
@@ -167,6 +182,7 @@ impl WReq {
             W_TRIAL => WReq::Trial { hero: hero(r)? },
             W_BOUNTIES => WReq::Bounties { hero: hero(r)? },
             W_GRAVE => WReq::Grave { hero: hero(r)? },
+            W_KILLS => WReq::Kills { hero: hero(r)? },
             _ => return None,
         })
     }
@@ -268,6 +284,19 @@ impl WResp {
                 put_u16(w, *items);
                 put_u16(w, *stacks);
             }
+            WResp::Kills { hero, rows } => {
+                w.push(WR_KILLS);
+                put_u64(w, *hero as u64);
+                put_u16(w, rows.len().min(u16::MAX as usize) as u16);
+                for &(kind, n) in rows.iter().take(u16::MAX as usize) {
+                    w.push(kind);
+                    put_u64(w, n);
+                }
+            }
+            WResp::Found { rarity, gear_slot, count } => {
+                w.push(WR_FOUND);
+                w.extend_from_slice(&[*rarity, *gear_slot, *count]);
+            }
         }
     }
 
@@ -310,6 +339,13 @@ impl WResp {
                 items: r.u16()?,
                 stacks: r.u16()?,
             },
+            WR_KILLS => {
+                let hero = r.u64()? as i64;
+                let n = r.count16()?;
+                let rows = (0..n).map(|_| Some((r.u8()?, r.u64()?))).collect::<Option<Vec<_>>>()?;
+                WResp::Kills { hero, rows }
+            }
+            WR_FOUND => WResp::Found { rarity: r.u8()?, gear_slot: r.u8()?, count: r.u8()? },
             _ => return None,
         })
     }
@@ -331,6 +367,7 @@ mod tests {
             WReq::Trial { hero: 10 },
             WReq::Bounties { hero: 11 },
             WReq::Grave { hero: 12 },
+            WReq::Kills { hero: 13 },
         ];
         for q in reqs {
             let mut w = Vec::new();
@@ -358,6 +395,9 @@ mod tests {
             WResp::Skill { skill: 2, level: 14 },
             WResp::Bounties { day: 20_434, rows: vec![(0, 1, 1), (4, 2, 4), (7, 0, 8)], coin: 450, xp: 1_200, changed: 1 },
             WResp::Grave { hero: 3, why: GRAVE_FELL, field: 2, x: 4_100, y: 7_950, left: 900, coin: 300, xp: 120, bag_coin: 5_000, items: 12, stacks: 4 },
+            WResp::Kills { hero: 3, rows: vec![(0, 12), (7, 1_000_001), (44, 3)] },
+            WResp::Kills { hero: 4, rows: vec![] },
+            WResp::Found { rarity: 5, gear_slot: 2, count: 3 },
         ];
         for p in resps {
             let mut w = Vec::new();

@@ -931,6 +931,16 @@ def _():
     return c
 
 
+@icon("glyph_beasts", 16)
+def _():
+    # A beast's paw print: the bestiary.
+    c = g16()
+    gshape(c, e8(8, 11.6, 4, 3.2), "bone")
+    for x, y in ((2.6, 7), (6, 3.6), (10, 3.6), (13.4, 7)):
+        gshape(c, e8(x, y, 1.5, 1.9), "bone")
+    return c
+
+
 def make(name):
     size, f = ICONS[name]
     cv = f()

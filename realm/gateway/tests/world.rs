@@ -831,8 +831,10 @@ fn a_hero_who_flees_leaves_all_she_carries_at_a_gravestone_and_takes_it_back_by_
     let spawn = w.at();
     assert!(px_apart(spawn, way) < WAYSTONE_PX as i64, "she wakes at her waystone: {spawn:?}, {way:?}");
     // What she gathers on the way is in her bag at once, and is carried like the rest of it.
+    // Three: no gathering bounty asks fewer than four, so none of today's (the board is the day's and the hero's)
+    // is finished and paid into the outing (six did, on 14 Dec 2026).
     let cr = Credited { hero: h as u64, ticket: t1, slot: 0, luck: 0 };
-    for i in 0..6u32 {
+    for i in 0..3u32 {
         r.gw.on_reward(RewardBatch { host: 1, field_seed: 5, tick: 900 + i, index: i, kind: realm_core::tables::R_GATHER, source: 0, level: 10, seals: 0, boss: 0, vault: 0, heroes: vec![(cr, 1)] });
     }
     let embers = r.store.stack(Owner::bag(h), StackKind::material(0)).unwrap();

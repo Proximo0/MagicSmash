@@ -342,6 +342,10 @@ pub struct FlagChange {
 	pub banned_until: Option<Millis>,
 }
 
+/// The bestiary's bounds (`Cmd::HeroKills`): the highest monster kind and the most rows in one request.
+pub const MAX_KILL_KIND: u8 = 200;
+pub const MAX_KILL_ROWS: usize = 256;
+
 /// Feats a hero earns for good (`Cmd::HeroFeat`, `Store::feats`).
 pub mod feats {
 	/// She passed THE CLASS TRIAL (vault row 5): the trainer may give her a job.
@@ -513,6 +517,10 @@ pub enum Cmd {
 	/// A hero earns a feat (the server only): a fact about her kept for good, such as passing THE CLASS TRIAL
 	/// (`feats::CLASS_TRIAL`). Earning one she has is a no-op. A FEAT row records it.
 	HeroFeat { hero: HeroId, feat: u8 },
+	/// Monsters a hero slew, added to her bestiary (the server only, from an outing's kills): `(kind, count)` each
+	/// added to what she has; kinds over `MAX_KILL_KIND` or more than `MAX_KILL_ROWS` rows are refused. Not value:
+	/// no ledger row (the request id still makes a repeat a no-op).
+	HeroKills { hero: HeroId, kills: Vec<(u8, u32)> },
 	/// A hero takes a job (the server only, after its checks): `price` coin is debited from her bag and destroyed
 	/// (a DEBIT row, reason "job") and her job set, in one transaction. `price` 0 debits nothing.
 	TakeJob { hero: HeroId, job: u8, price: u64 },
@@ -612,6 +620,7 @@ impl Cmd {
 			Cmd::GrantEntitlement { .. } => "grant_entitlement",
 			Cmd::BuyEntitlement { .. } => "buy_entitlement",
 			Cmd::HeroFeat { .. } => "hero_feat",
+			Cmd::HeroKills { .. } => "hero_kills",
 			Cmd::TakeJob { .. } => "take_job",
 			Cmd::Craft { .. } => "craft",
 			Cmd::ParcelPut { .. } => "parcel_put",

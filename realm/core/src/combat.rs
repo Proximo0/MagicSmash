@@ -42,8 +42,10 @@ impl Field {
             all.curses.extend(s.curses);
             all.pulls.extend(s.pulls);
             all.phits.extend(s.phits);
+            all.crits.extend(s.crits);
             contact.extend(c);
         }
+        self.crits = std::mem::take(&mut all.crits);
         self.apply_strikes(all, &mut killed);
         self.act_zones(&mut killed);
         // Heroes struck: contact (with THORNS and drainers) and monster shots.

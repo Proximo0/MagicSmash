@@ -9,7 +9,7 @@
 //! connection has fallen where she stood.
 
 use realm_loot::{Haul, RollGate};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -21,11 +21,14 @@ pub struct TicketLoot {
     pub pct: Option<u8>,
     /// Counts the deliveries, so each has its own request id.
     pub n: u32,
+    /// The monsters she was credited with since the last flush, by kind: her bestiary's (`Store::kills`), written at
+    /// each flush whatever became of her haul (a fall does not unmake a kill).
+    pub kills: BTreeMap<u8, u32>,
 }
 
 impl TicketLoot {
     pub fn new() -> TicketLoot {
-        TicketLoot { haul: Haul::new(), gate: RollGate::new(), pct: None, n: 0 }
+        TicketLoot { haul: Haul::new(), gate: RollGate::new(), pct: None, n: 0, kills: BTreeMap::new() }
     }
 }
 
@@ -39,6 +42,12 @@ impl Default for TicketLoot {
 /// bits 40 and up) can equal it, since bit 31 is set.
 pub fn delivery_id(ticket: u64, n: u32) -> u128 {
     ((ticket as u128) << 64) | 0x8000_0000u128 | n as u128
+}
+
+/// The request id of the bestiary's write at flush `seq` of an outing: bit 60, which no flush (low bits and the
+/// attempt at bit 40), delivery (bit 31), bounty (61), grave (62) or plunder (63) id has.
+pub fn kills_id(ticket: u64, seq: u32) -> u128 {
+    ((ticket as u128) << 64) | (1u128 << 60) | seq as u128
 }
 
 /// Which hero has made her first kill of which boss. The first kill of a boss gives its page, so a hero must
@@ -121,7 +130,9 @@ mod tests {
             for seq in 0..1000u32 {
                 for attempt in 0..8u128 {
                     assert_ne!(delivery_id(t, n), ((t as u128) << 64) | seq as u128 | (attempt << 40));
+                    assert_ne!(kills_id(t, seq), ((t as u128) << 64) | seq as u128 | (attempt << 40));
                 }
+                assert_ne!(kills_id(t, seq), delivery_id(t, n));
             }
         }
     }
