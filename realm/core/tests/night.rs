@@ -27,10 +27,10 @@ fn walk(f: &mut Field, still: Option<u16>) {
     f.step(&inputs);
 }
 
-/// The living monsters of the night kinds, as slots.
+/// The living monsters of the night kinds, as slots (the bands, which come the same way, are `bands.rs`'s).
 fn night(f: &Field) -> Vec<usize> {
     let m = f.monsters();
-    (0..m.len()).filter(|&i| m.hp[i] > 0 && m.kind[i] >= NIGHT_FIRST).collect()
+    (0..m.len()).filter(|&i| m.hp[i] > 0 && m.kind[i] >= NIGHT_FIRST && m.kind[i] < BAND_FIRST).collect()
 }
 
 /// The first tick hero slot `q` is hunted by a kind that comes every `every` ticks.
@@ -45,7 +45,8 @@ fn the_night_table_matches_the_contract() {
     let at = lines.iter().position(|l| l.starts_with("| Field | Night kind | Behaviour")).expect("the night table");
     let rows: Vec<Vec<&str>> = lines[at + 2..].iter().take_while(|l| l.starts_with('|')).map(|l| l.trim_matches('|').split('|').map(str::trim).collect()).collect();
     assert_eq!(rows.len(), NIGHTS.len());
-    assert_eq!(KINDS.len(), NIGHT_FIRST as usize + NIGHTS.len(), "every kind after the fields' own has a row");
+    assert_eq!(KINDS.len(), NIGHT_FIRST as usize + NIGHTS.len() + BANDS.len(), "every kind after the fields' own has a row");
+    assert_eq!(BAND_FIRST as usize, NIGHT_FIRST as usize + NIGHTS.len(), "the bands follow the night kinds");
     assert_eq!(FIELDS.iter().map(|f| f.kind_count as usize).sum::<usize>(), NIGHT_FIRST as usize, "they come after every field's run");
     for (k, (r, n)) in rows.iter().zip(NIGHTS.iter()).enumerate() {
         assert_eq!(n.kind as usize, NIGHT_FIRST as usize + k);
@@ -94,7 +95,8 @@ fn a_pack_comes_for_each_hero_on_her_beat_out_of_sight_and_over_the_horde() {
         let now = night(&f);
         let born: Vec<usize> = now.iter().copied().filter(|i| f.born().contains(&(*i as u32))).collect();
         let m = f.monsters();
-        let horde = f.monster_count() as usize - now.len();
+        // The horde: every living monster but the night kinds and the bands (both over its target).
+        let horde = f.monster_count() as usize - (0..m.len()).filter(|&i| m.hp[i] > 0 && m.kind[i] >= NIGHT_FIRST).count();
         let horde_before = *hordes.last().unwrap();
         hordes.push(horde);
         nights.push(now.len());
@@ -113,8 +115,9 @@ fn a_pack_comes_for_each_hero_on_her_beat_out_of_sight_and_over_the_horde() {
                     assert!((p.x - m.x[i]).abs() >= VIEW_W / 2 * SUB || (p.y - m.y[i]).abs() >= VIEW_H / 2 * SUB, "born on a hero's screen");
                 }
             }
-            // The pack is on top of the horde, which is what it was a tick ago.
-            assert!(!born.is_empty() && horde == horde_before, "tick {t}: horde {horde_before} then {horde} with {} born", born.len());
+            // The pack is on top of the horde, which is no smaller than it was a tick ago (it may be larger: the
+            // heroes kill, and a horde short of its target fills on any tick, a beat's too).
+            assert!(!born.is_empty() && horde >= horde_before, "tick {t}: horde {horde_before} then {horde} with {} born", born.len());
         } else {
             assert!(born.is_empty(), "tick {t}: a night kind born off the beat");
         }

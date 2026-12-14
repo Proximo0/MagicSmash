@@ -1,6 +1,7 @@
 //! Every number of the rules, as table rows and named constants. Content is data: a field, kind, class,
 //! skill, job, stat or potion is a row over the shapes and behaviours the core implements once.
 
+pub mod bands;
 pub mod classes;
 pub mod fields;
 pub mod gems;
@@ -12,6 +13,7 @@ pub mod realm;
 pub mod stats;
 pub mod tales;
 
+pub use bands::*;
 pub use classes::*;
 pub use fields::*;
 pub use gems::*;

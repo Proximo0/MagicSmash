@@ -7,6 +7,8 @@
 
 mod act;
 mod attack;
+mod band;
+mod band_cast;
 mod boss;
 mod camp;
 mod cast;
@@ -53,6 +55,8 @@ pub use act::walk_step;
 pub use attack::Hit;
 pub use boss::{Boss, Cast, Mire};
 pub use camp::Camp;
+pub use band::band_row;
+pub use band_cast::{S_ARROW, S_AXE, S_BOMB, S_BOOM, S_CALL, S_DRAW, S_FLAME, S_FLINE, S_FUSE, S_LAST, S_STUCK, S_THUD, S_WISP};
 pub use cast::{S_AIM, S_BLAST, S_BOLT, S_GLOB, S_POOL, S_RUNE, S_SPARK, Spell};
 pub use chest::Chest;
 pub use gather::Node;
@@ -490,7 +494,9 @@ impl Field {
         self.build_monster_grid();
         self.build_hero_grid();
         mark(Phase::Grid);
+        let bands = self.bands_before();
         self.phase_move();
+        self.bands_hold(bands);
         self.spells_hold();
         mark(Phase::Move);
         self.phase_fight();

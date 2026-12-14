@@ -611,6 +611,82 @@ KITS = {
         nolegs=True, glow=0.1,
         weapons={},
     ),
+    # ---- the bands (14 Dec 2026): ranged, ambusher, charger, swarmer, summoner, tank; their own parts in band_extras.py ----
+    "skeleton_archer": dict(
+        skin={"*": (0.6, 0.56, 0.45), "chest": (0.03, 0.025, 0.03), "belly": (0.05, 0.04, 0.035), "head": (0.66, 0.62, 0.5)},
+        bulk={"head": 1.22, "spine_01": (0.55, 1, 0.6), "spine_02": (0.88, 1, 0.9), "upperarm_l": (0.5, 1, 0.5), "upperarm_r": (0.5, 1, 0.5),
+              "lowerarm_l": (0.5, 1, 0.5), "lowerarm_r": (0.5, 1, 0.5), "thigh_l": (0.5, 1, 0.5), "thigh_r": (0.5, 1, 0.5),
+              "calf_l": (0.55, 1, 0.55), "calf_r": (0.55, 1, 0.55)},
+        shells=[
+            (["hips"], 0.03, (0.24, 0.07, 0.05), 0.0, "kilt"),
+            (["belly"], 0.04, LEATHER_D, 0.0, "belt"),
+        ],
+        extras=["skull", "ribs", "hood", "quiver", "bonejoints", "tatters"], hood=(0.22, 0.06, 0.05), skirt=(0.22, 0.06, 0.05), skirt_to=0.42, bonec=(0.66, 0.62, 0.5), bonec2=(0.5, 0.46, 0.36), teeth=(0.8, 0.76, 0.62),
+        rib_w=0.7, eye=(1.0, 0.35, 0.12),
+        weapons={"2H_Crossbow": ("hand_r", (0.55, 0.55, 0.55))},
+    ),
+    "brigand": dict(
+        skin={"*": (0.09, 0.08, 0.06), "head": SKIN, "neck": SKIN, "hand": LEATHER_D},
+        shells=[
+            (["chest", "belly", "hips"], 0.026, (0.2, 0.15, 0.09), 0.0, None),
+            (["belly"], 0.044, LEATHER_D, 0.0, "belt"),
+            (["upperarm"], 0.018, (0.12, 0.16, 0.08), 0.0, None),
+            (["lowerarm"], 0.024, LEATHER_D, 0.0, None),
+            (["thigh"], 0.018, (0.1, 0.1, 0.08), 0.0, None),
+            (["calf"], 0.028, LEATHER_D, 0.0, None),
+        ],
+        extras=["hood", "cape", "boots", "quiver", "mask", "buckle"], boot=LEATHER_D, hood=(0.12, 0.16, 0.08), cape=(0.12, 0.16, 0.08), cape_len=0.7,
+        mask=(0.05, 0.045, 0.04),
+        weapons={"1H_Crossbow": ("hand_r", (0.6, 0.6, 0.6))},
+    ),
+    "bog_reaver": dict(
+        skin={"*": (0.27, 0.32, 0.24), "head": (0.3, 0.35, 0.26)},
+        bulk={"spine_02": 1.2},
+        shells=[
+            (["hips", "thigh"], 0.05, (0.13, 0.12, 0.06), 0.0, "kilt"),
+            (["belly"], 0.03, LEATHER_D, 0.0, "belt"),
+            (["chest"], 0.028, (0.16, 0.1, 0.05), 0.0, "strap"),
+            (["calf"], 0.04, (0.14, 0.13, 0.07), 0.0, None),
+        ],
+        extras=["hair", "face", "boots", "reeds", "axebelt"], hair=(0.08, 0.12, 0.05), boot=(0.1, 0.09, 0.05), brow=(0.12, 0.15, 0.09), jaw=(0.2, 0.24, 0.17),
+        weapons={"1H_Axe": ("hand_r", (0.55, 0.55, 0.6)), "1H_Axe_Offhand": ("hand_l", (0.5, 0.5, 0.55))},
+    ),
+    "goblin_sapper": dict(
+        size=0.7,
+        skin={"*": (0.2, 0.3, 0.08), "head": (0.24, 0.36, 0.1)},
+        bulk={"head": 1.35, "spine_01": 1.1, "hand_l": 1.25, "hand_r": 1.25},
+        shells=[
+            (["hips", "thigh"], 0.04, (0.22, 0.13, 0.06), 0.0, "kilt"),
+            (["chest", "belly"], 0.03, (0.3, 0.2, 0.1), 0.0, "strap"),
+            (["belly"], 0.045, LEATHER_D, 0.0, "belt"),
+        ],
+        extras=["face", "goggles", "bombs", "boots"], boot=LEATHER_D, brow=(0.1, 0.16, 0.04), jaw=(0.16, 0.26, 0.06),
+        weapons={"Throwable": ("hand_r", (1.4, 1.4, 1.4))},
+    ),
+    "lantern_monk": dict(
+        skin={"*": (0.16, 0.14, 0.12), "head": (0.02, 0.02, 0.02), "hand": (0.4, 0.38, 0.34)},
+        shells=[
+            (["chest", "belly", "hips", "upperarm", "lowerarm"], 0.032, (0.2, 0.18, 0.15), 0.0, None),
+            (["belly"], 0.05, (0.36, 0.3, 0.16), 0.0, "belt"),
+        ],
+        extras=["cowl", "lanterns", "lantern_pole", "skirt", "tatters", "wisps"], hood=(0.2, 0.18, 0.15), lantern=(0.55, 1.0, 0.85),
+        skirt=(0.2, 0.18, 0.15), skirt_to=0.04, skirt_w=1.05,
+        weapons={},
+    ),
+    "ash_colossus": dict(
+        size=1.32,
+        skin={"*": (0.07, 0.055, 0.05), "head": (0.06, 0.05, 0.045)},
+        bulk={"spine_02": 1.4, "spine_01": 1.2, "upperarm_l": 1.35, "upperarm_r": 1.35, "lowerarm_l": 1.3, "lowerarm_r": 1.3, "thigh_l": 1.25, "thigh_r": 1.25},
+        shells=[
+            (["chest", "belly"], 0.04, (0.16, 0.15, 0.15), 1.0, None),
+            (["hips"], 0.035, (0.12, 0.11, 0.11), 1.0, None),
+            (["belly"], 0.06, (0.3, 0.12, 0.04), 0.0, "belt"),
+            (["lowerarm", "calf"], 0.03, (0.16, 0.15, 0.15), 1.0, None),
+        ],
+        extras=["pauldrons", "helm", "gauntlets", "boots", "embers"], pauldron=((0.2, 0.18, 0.18), 0.14, True), boot=(0.1, 0.09, 0.09),
+        gauntlet=(0.12, 0.11, 0.11), crest=(0.9, 0.35, 0.05), ember=(1.0, 0.45, 0.08),
+        weapons={"2H_Axe": ("hand_r", (0.62, 0.62, 0.7))},
+    ),
     "orc": dict(
         skin={"*": (0.1, 0.2, 0.06), "head": (0.13, 0.25, 0.07)},
         bulk={"spine_02": 1.3, "head": 1.0},
@@ -1473,6 +1549,8 @@ if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), "boss
     exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "boss_extras.py")).read(), "boss_extras.py", "exec"), globals())
 if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), "night_extras.py")):
     exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "night_extras.py")).read(), "night_extras.py", "exec"), globals())
+if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), "band_extras.py")):
+    exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "band_extras.py")).read(), "band_extras.py", "exec"), globals())
 if PARTS:                                        # heroes by look: the body without its head, or the head or cloak tiles
     exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "look_parts.py")).read(), "look_parts.py", "exec"), globals())
 

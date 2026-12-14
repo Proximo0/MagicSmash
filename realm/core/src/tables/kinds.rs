@@ -1,5 +1,5 @@
-//! The monster kinds (rules section 4: the 42 of the six fields, then the night kinds), the numbers of the 14
-//! behaviours and of the three spells.
+//! The monster kinds (rules section 4: the 42 of the six fields, then the night kinds, then the bands), the numbers
+//! of the 14 behaviours and of the spells (the bands' own numbers are in `bands.rs`).
 
 use super::secs;
 
@@ -98,7 +98,7 @@ pub const DROWNED: u8 = 13;
 pub const CINDERLING: u8 = 28;
 pub const ASH_LEGIONARY: u8 = 35;
 
-pub const KINDS: [Kind; 45] = [
+pub const KINDS: [Kind; 51] = [
     // 0 THE FOOL'S ROAD
     k("plague rat", 0, SWARM, 55, 18, 3, 1),
     k("carrion crow", 0, RUNNER, 70, 22, 4, 1),
@@ -151,20 +151,36 @@ pub const KINDS: [Kind; 45] = [
     twice(k("werewolf", 1, RUNNER, 80, 120, 7, 7)),
     k("ghost", 2, WAILER, 55, 40, 5, 3),
     casts(k("vampire", 4, DRAINER, 50, 150, 11, 9), CAST_BOLT),
+    // 45 the bands (14 Dec 2026, `bands.rs`): no part of the horde either, after the night kinds for the same reason
+    casts(k("skeleton archer", 0, WALKER, 40, 40, 6, 3), CAST_ARROW),
+    casts(k("brigand", 1, RUNNER, 55, 50, 7, 4), CAST_VOLLEY),
+    casts(k("bog reaver", 2, RUNNER, 60, 80, 9, 5), CAST_AXE),
+    casts(clutch(k("goblin sapper", 3, SWARM, 55, 26, 5, 2), 4), CAST_BOMB),
+    casts(k("lantern monk", 4, WALKER, 35, 80, 6, 6), CAST_WISP),
+    casts(k("ash colossus", 5, BRUTE | SHIELDED, 22, 360, 15, 12), CAST_FIRE),
 ];
 
 // ---- the night kinds (rules 4, the night kinds)
 /// `KINDS[NIGHT_FIRST..]`: no part of a field's horde. `night.rs` sends a pack of `pack` for each hero of the
 /// kind's field every `every` ticks.
 pub const NIGHT_FIRST: u8 = 42;
+/// A band (`bands.rs`) is a night row with a level floor, a distance it keeps and a distance it waits for.
 #[derive(Clone, Copy, Debug)]
 pub struct NightRow {
     pub kind: u8,
     pub pack: u8,
     pub every: u32,
+    /// Born only where the ground and the hero's ground are at least this level (0: anywhere).
+    pub level_min: u8,
+    /// It stands still when its hero is this near (px; 0 never): it shoots from there.
+    pub stand_px: i32,
+    /// It lies in wait, born ahead of her way and still until a hero is this near (px; 0 never).
+    pub wake_px: i32,
 }
-pub const NIGHTS: [NightRow; 3] =
-    [NightRow { kind: 42, pack: 2, every: secs(150) }, NightRow { kind: 43, pack: 3, every: secs(120) }, NightRow { kind: 44, pack: 1, every: secs(150) }];
+const fn night(kind: u8, pack: u8, every: u32) -> NightRow {
+    NightRow { kind, pack, every, level_min: 0, stand_px: 0, wake_px: 0 }
+}
+pub const NIGHTS: [NightRow; 3] = [night(42, 2, secs(150)), night(43, 3, secs(120)), night(44, 1, secs(150))];
 /// Heroes in neighbouring slots are hunted this far apart, so a party's packs do not all come at once; no pack is
 /// born while this many packs of its kind for every living hero are still about; a place for one is tried this
 /// many times.
@@ -249,6 +265,13 @@ pub const CAST_NONE: u8 = 0;
 pub const CAST_ACID: u8 = 1;
 pub const CAST_BOLT: u8 = 2;
 pub const CAST_RUNE: u8 = 3;
+/// The bands' spells (rules 4, the bands; their own numbers are in `bands.rs`).
+pub const CAST_ARROW: u8 = 4;
+pub const CAST_VOLLEY: u8 = 5;
+pub const CAST_AXE: u8 = 6;
+pub const CAST_BOMB: u8 = 7;
+pub const CAST_WISP: u8 = 8;
+pub const CAST_FIRE: u8 = 9;
 /// A spell's numbers. A caster casts on its beat (every `every` ticks, by its slot) at the hero it is coming for,
 /// when she is `min_px` to `near_px` away; `warn` ticks later it strikes within `px` for `dmg_pct` of the caster's
 /// contact damage. The warning is the glob's flight, the aim, the rune's charge.
@@ -262,11 +285,17 @@ pub struct SpellRow {
     pub px: i32,
     pub dmg_pct: u32,
 }
-pub const SPELLS: [SpellRow; 4] = [
+pub const SPELLS: [SpellRow; 10] = [
     SpellRow { name: "none", every: 1, near_px: 0, min_px: 0, warn: 0, px: 0, dmg_pct: 0 },
     SpellRow { name: "acid", every: secs(5), near_px: 190, min_px: 40, warn: 24, px: 26, dmg_pct: 100 },
     SpellRow { name: "bolt", every: secs(4), near_px: 210, min_px: 50, warn: 16, px: 10, dmg_pct: 160 },
     SpellRow { name: "rune", every: secs(6), near_px: 260, min_px: 0, warn: 30, px: 44, dmg_pct: 220 },
+    SpellRow { name: "arrow", every: secs(3), near_px: 250, min_px: 40, warn: 14, px: 9, dmg_pct: 130 },
+    SpellRow { name: "volley", every: secs(4), near_px: 220, min_px: 40, warn: 18, px: 9, dmg_pct: 90 },
+    SpellRow { name: "axe", every: secs(3), near_px: 220, min_px: 60, warn: 22, px: 16, dmg_pct: 150 },
+    SpellRow { name: "bomb", every: secs(5), near_px: 200, min_px: 50, warn: 20, px: 38, dmg_pct: 200 },
+    SpellRow { name: "wisp", every: secs(6), near_px: 280, min_px: 0, warn: 20, px: 9, dmg_pct: 110 },
+    SpellRow { name: "fire", every: secs(5), near_px: 240, min_px: 0, warn: 22, px: 13, dmg_pct: 140 },
 ];
 /// Acid lies as a pool this long and bites every `ACID_BITE_EVERY` ticks for this percent of its splash.
 pub const ACID_POOL_TICKS: u16 = secs(4) as u16;

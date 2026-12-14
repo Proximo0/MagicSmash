@@ -248,6 +248,12 @@ hero who looks can step out of it.
 | acid | 5 s | 40 to 190 px | 24 ticks | within 26 px | 100% |
 | bolt | 4 s | 50 to 210 px | 16 ticks | within 10 px | 160% |
 | rune | 6 s | 260 px | 30 ticks | within 44 px | 220% |
+| arrow | 3 s | 40 to 250 px | 14 ticks | within 9 px | 130% |
+| volley | 4 s | 40 to 220 px | 18 ticks | within 9 px | 90% |
+| axe | 3 s | 60 to 220 px | 22 ticks | within 16 px | 150% |
+| bomb | 5 s | 50 to 200 px | 20 ticks | within 38 px | 200% |
+| wisp | 6 s | 280 px | 20 ticks | within 9 px | 110% |
+| fire | 5 s | 240 px | 22 ticks | within 13 px | 140% |
 
 Damage is a share of the caster's contact damage, fixed when it casts. **Acid** is spat in an arc at where the
 hero stands; where it lands it splashes, then lies 4 s as a pool that bites every 10 ticks for 35% of the splash.
@@ -261,7 +267,7 @@ of the last one cast at her, so at most one a second is thrown at her however la
 2,048 spells at most; a caster with no room walks on. Nothing below level 4 casts (the outer ring
 of THE FOOL'S ROAD, where a new hero learns to walk and strike), nor a boss, a monster held still (a sleeping
 camp, a dormant rare) or one in a quiet zone. The class bots step out of a glob's landing spot, a pool and a
-charging rune as they do out of a lobbed circle. The spells on their way are field state (`STATE_VERSION` 14):
+charging rune as they do out of a lobbed circle. The spells on their way are field state (`STATE_VERSION` 19):
 the client draws every stage from it, and after a rune erupts or a bolt ends the spell stays a few ticks more
 (8 and 5, no damage) so its end can be shown.
 
@@ -343,6 +349,39 @@ time stalks THE TOWER. THE FOOL'S ROAD, THE HERMIT'S PEAKS and THE WORLD'S EDGE 
 - **Their numbers.** They follow the 42 kinds of the table above (42 werewolf, 43 ghost, 44 vampire), so no kind's
   number has moved. A kind's monster card is its number for the 42; the night kinds' cards come after the eight
   bosses' (50, 51, 52), so no card has moved either (`economy.md`).
+
+**The bands** (14 Dec 2026, Curtis: "More monster, more enemy projectile variety lets get some arrows in there")
+come as the night kinds do, one band to a field, each with a role and a missile of its own. They follow the same
+rules as the night kinds (her beat, where they are born, over the horde, their own draws, never ELITE or CHAMPION
+by birth), with three more: a band is born only where the ground she stands on and the ground it is born on are of
+its level or over it (so the outer ring of THE FOOL'S ROAD never sees one); one that keeps a distance stands still
+while its hero is that near and shoots from there; and one that lies in wait is born ahead of the way she is going,
+in the near half of the ring, and stands still until a hero is that near.
+
+| Field | Band kind | Behaviour | Speed | Health | Damage | XP | Pack | Every (s) | Level | Keeps (px) | Waits (px) |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Fool's Road | skeleton archer | walker, casts arrow | 40 | 40 | 6 | 3 | 3 | 75 | 5 | 170 | 0 |
+| Hanged Wood | brigand | runner, casts volley | 55 | 50 | 7 | 4 | 3 | 90 | 0 | 150 | 230 |
+| Moon Marsh | bog reaver | runner, casts axe | 60 | 80 | 9 | 5 | 2 | 80 | 0 | 0 | 0 |
+| Hermit's Peaks | goblin sapper | swarm, clutches of 4, casts bomb | 55 | 26 | 5 | 2 | 2 | 85 | 0 | 0 | 0 |
+| The Tower | lantern monk | walker, casts wisp | 35 | 80 | 6 | 6 | 1 | 90 | 0 | 200 | 0 |
+| World's Edge | ash colossus | brute, shielded, casts fire | 22 | 360 | 15 | 12 | 1 | 120 | 0 | 0 | 0 |
+
+A pack of goblin sappers is two clutches of four. The missiles, each warned before it strikes:
+- **Arrow**: the archer stands and draws along a line through the hero, then looses an arrow down it (330 px/s,
+  320 px far); it hits the first hero it meets, and one that misses sticks in the ground (or a wall) a moment.
+- **Volley**: a brigand draws the same way and looses 3 arrows 14 degrees apart (5 for an elite, champion or rare).
+- **Axe**: thrown in an arc at where the hero stood, marked on the ground; it strikes within 16 px as it lands.
+- **Bomb**: lobbed in an arc at a marked spot, where it lies 14 ticks with its fuse burning, then bursts within
+  38 px.
+- **Wisp**: a lantern monk calls two wisps in a ring, then sends them out to either side; each flies 80 px/s,
+  turns at most 4 degrees a tick toward the hero it was sent at, passes through walls and fades after 6 s.
+- **Fire**: an ash colossus raises a line of fire along the ground from itself through the hero, 300 px long,
+  glowing for the warning; then it bursts point by point, 26 px apart, a point every 2 ticks, and stops at a
+  wall.
+An archer, a brigand, a lantern monk and an ash colossus stand still while they draw, call or raise the fire, and
+a blow that stuns them or moves them breaks it as it breaks an aim. Their numbers are 45 to 50, after the night
+kinds; their monster cards come after the night kinds' (53 to 58).
 
 ## 5. No deck: where an outing's power comes from
 
