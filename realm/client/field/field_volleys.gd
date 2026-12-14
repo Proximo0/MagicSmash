@@ -97,8 +97,7 @@ static func ground(fx: FieldFx, rows: PackedFloat32Array, o: int, sub: float, wa
 			# The strip of ground that will burn, glowing up as the warning runs.
 			var dir: Vector2 = (q - p).normalized()
 			var side: Vector2 = dir.orthogonal() * FieldCasts.spell_px(S_FIRE)
-			FieldCasts._shape(fx, PackedVector2Array([p + side, q + side, q - side, p - side]), PackedColorArray([Color(1.0, 0.3, 0.05, 0.03 + 0.08 * t)]))
-			FieldCasts._shape(fx, PackedVector2Array([p + side * 0.35, q + side * 0.35, q - side * 0.35, p - side * 0.35]), PackedColorArray([Color(1.0, 0.55, 0.15, 0.04 + 0.12 * t)]))
+			FieldCasts._shape(fx, PackedVector2Array([p + side * 0.3, q + side * 0.3, q - side * 0.3, p - side * 0.3]), PackedColorArray([Color(1.0, 0.45, 0.1, 0.03 + 0.1 * t)]))
 		FLAME:
 			# Scorch where the fire has passed.
 			var run: float = rows[o + 5] - rows[o + 4] + sub

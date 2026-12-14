@@ -276,7 +276,7 @@ fn put(out: &mut Vec<f32>, x: i32, y: i32, sx: f32, sy: f32, tint: [f32; 4], bac
     put_state(out, x, y, sx, sy, tint, back, frame, ST_WALK, bob, 0);
 }
 
-/// How many of each night kind (`KINDS[NIGHT_FIRST..]`, in that order) a monster buffer draws alive (not on its
+/// How many of each night kind (`NIGHTS`, kinds 42 to 44, in that order; never the bands after them) a monster buffer draws alive (not on its
 /// death strip): the client sounds a pack as it comes into view.
 pub fn night_seen(buf: &[f32]) -> Vec<i32> {
     let first = usize::from(realm_core::tables::NIGHT_FIRST);
@@ -497,7 +497,11 @@ mod tests {
         // A boss's frame comes after the kinds' and is none of them.
         put(&mut buf, 0, 0, 1.0, 1.0, white, (0.0, 0.0), MONSTER_FRAMES, 0);
         assert_eq!(night_seen(&buf), vec![2, 0, 1], "two werewolves, a dying ghost that no longer counts, a vampire");
-        assert_eq!(night_seen(&[]), vec![0; MONSTER_FRAMES - first]);
+        assert_eq!(night_seen(&[]), vec![0; realm_core::tables::NIGHTS.len()]);
+        // The bands come after the night kinds and are none of them.
+        let mut bands = Vec::new();
+        put(&mut bands, 0, 0, 1.0, 1.0, white, (0.0, 0.0), usize::from(realm_core::tables::BAND_FIRST), 0);
+        assert_eq!(night_seen(&bands), vec![0, 0, 0]);
         assert_eq!(realm_core::KINDS[first].name, "werewolf");
     }
 
