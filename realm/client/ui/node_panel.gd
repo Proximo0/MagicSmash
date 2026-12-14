@@ -203,7 +203,7 @@ func fill_stacks(list: ItemList, stacks: Array, icon: int = 22) -> void:
 
 
 static func item_label(it: Dictionary) -> String:
-	return "%s  L%d" % [GameNames.item_name(it), int(it["level"])]
+	return "%s  LV %d" % [GameNames.item_name(it), int(it["level"])]
 
 
 static func item_tip_text(it: Dictionary) -> String:

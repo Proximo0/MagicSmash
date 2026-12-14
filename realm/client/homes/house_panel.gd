@@ -227,7 +227,7 @@ func _box_side(rx: float, y: float, rw: float) -> void:
 	UiKit.text(self, Vector2(rx, y), "THE STRONGBOX  %d/%d  ·  SAFE IF YOU FALL" % [box.size(), HomeMap.CHEST_SLOTS], 12, UiKit.GOLD)
 	item_grid("take:", box, Vector2(rx, y + 18), BOX_COLS, HomeMap.CHEST_SLOTS / BOX_COLS, BOX_CELL)
 	var by: float = y + 18 + 4 * BOX_CELL + 8
-	UiKit.text(self, Vector2(rx, by), "YOUR BAG  (CLICK A THING TO STOW IT)", 12, UiKit.GOLD)
+	UiKit.text(self, Vector2(rx, by), "YOUR BAG  (CLICK AN ITEM TO STOW IT)", 12, UiKit.GOLD)
 	item_grid("stow:", shell.items_at(GameNames.PLACE_BAG), Vector2(rx, by + 18), BAG_COLS, 4, BOX_CELL)
 	var sy: float = by + 18 + 4 * BOX_CELL + 6
 	var bw: float = rw / 3.0 - 4.0

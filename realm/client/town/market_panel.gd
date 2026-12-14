@@ -119,7 +119,7 @@ func _build_browse(p: Control) -> void:
 	max_price = _spin(p, Vector2(510, 0), Vector2(130, 30), 0, 100000000000)
 	add_button("SEARCH", "search", func() -> void: offset = 0; search(), p, Vector2(660, 0), Vector2(80, 30))
 	add_button("MORE", "more", func() -> void: offset += 40; search(), p, Vector2(748, 0), Vector2(80, 30))
-	results = _tree(p, Vector2(0, 40), Vector2(832, 250), ["THING", "SELLER", "PRICE", "LEFT"], [360, 150, 150, 110])
+	results = _tree(p, Vector2(0, 40), Vector2(832, 250), ["ITEM", "SELLER", "PRICE", "TIME LEFT"], [360, 150, 150, 110])
 	results.item_selected.connect(func() -> void: _picked(results, true))
 	buy_btn = add_button("BUY", "buy", func() -> void: buy(), p, Vector2(0, 300), Vector2(150, 34))
 	buy_btn.disabled = true
@@ -151,7 +151,7 @@ func _build_sell(p: Control) -> void:
 
 
 func _build_mine(p: Control) -> void:
-	mine_tree = _tree(p, Vector2(0, 0), Vector2(832, 290), ["THING", "SELLER", "PRICE", "LEFT"], [360, 150, 150, 110])
+	mine_tree = _tree(p, Vector2(0, 0), Vector2(832, 290), ["ITEM", "SELLER", "PRICE", "TIME LEFT"], [360, 150, 150, 110])
 	mine_tree.item_selected.connect(func() -> void: _picked(mine_tree, false))
 	cancel_btn = add_button("TAKE IT DOWN", "cancel", func() -> void: cancel(), p, Vector2(0, 300), Vector2(170, 34))
 	cancel_btn.disabled = true
@@ -189,7 +189,7 @@ func _show_page(t: int) -> void:
 func _refill() -> void:
 	if not is_instance_valid(sell_items):
 		return
-	coin_label.text = "%s COIN carried" % GameNames.commas(shell.coin())
+	coin_label.text = "%s COIN CARRIED" % GameNames.commas(shell.coin())
 	var items: Array = shell.items_at(GameNames.PLACE_BAG)
 	fill_items(sell_items, items)
 	var stacks: Array = []
@@ -323,7 +323,7 @@ func refresh_mine() -> void:
 	sel_mine = -1
 	cancel_btn.disabled = true
 	_fill_tree(mine_tree, mine, "mine:")
-	mine_note.text = "NOTHING OF YOURS IS LISTED" if mine.is_empty() else "%d OF YOURS ARE LISTED: A TAKEN-DOWN THING WAITS AT THE POST" % mine.size()
+	mine_note.text = "NOTHING OF YOURS IS LISTED" if mine.is_empty() else "%d OF YOURS ARE LISTED: AN ITEM TAKEN DOWN WAITS AT THE POST" % mine.size()
 
 
 func cancel() -> void:

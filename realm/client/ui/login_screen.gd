@@ -25,12 +25,12 @@ func opened() -> void:
 
 func paint() -> void:
 	UiKit.backdrop(self, time)
-	UiKit.title(self, Vector2(UiKit.W / 2.0, 36), "WHO KNOCKS?", 30)
-	UiKit.text(self, Vector2(UiKit.W / 2.0, 96), "Spell the name your account goes by.", 14, UiKit.BONE_DIM, HORIZONTAL_ALIGNMENT_CENTER)
+	UiKit.title(self, Vector2(UiKit.W / 2.0, 36), "SIGN IN", 30)
+	UiKit.text(self, Vector2(UiKit.W / 2.0, 96), "Type the name of your account.", 14, UiKit.BONE_DIM, HORIZONTAL_ALIGNMENT_CENTER)
 	board.paint(self, Rect2(130, 150, 700, 215))
 	button("back", Rect2(20, UiKit.H - 56, 110, 36), "BACK")
 	var ready: bool = board.text.length() >= NAME_MIN and not busy
-	button("go", Rect2(UiKit.W - 150, UiKit.H - 56, 130, 36), "KNOCK" if not busy else "...", ready, false, 16)
+	button("go", Rect2(UiKit.W - 150, UiKit.H - 56, 130, 36), "SIGN IN" if not busy else "...", ready, false, 16)
 	if ready:
 		UiKit.glow(self, Rect2(UiKit.W - 150, UiKit.H - 56, 130, 36), time)
 	UiKit.text(self, Vector2(UiKit.W / 2.0, 384), "%d to %d letters or digits" % [NAME_MIN, NAME_MAX], 12, UiKit.BONE_DIM, HORIZONTAL_ALIGNMENT_CENTER)

@@ -256,7 +256,13 @@ func _draw_skills() -> void:
 		else:
 			var info: Dictionary = RealmLink.skill_info(id)
 			var whole: String = String(info["name"])
-			var word: String = whole if _width(whole) <= 80.0 else _fit(whole.split(" ")[0], 80.0)
+			# Its action tile on the left (the 16 px half), the words centred in the rest.
+			var tile: Texture2D = UiArt.skill_icon(whole, 16)
+			if tile != null:
+				draw_texture_rect(tile, Rect2(r.position.x + 3, r.position.y + 4, 16, 16), false)
+				cx += 9.0
+			var room: float = 80.0 if tile == null else 62.0
+			var word: String = whole if _width(whole) <= room else _fit(whole.split(" ")[0], room)
 			var rank: int = (skills[slot * 4 + 3] - 100) / 15 + 1
 			var left: int = skills[slot * 4 + 1]
 			var full: int = maxi(skills[slot * 4 + 2], 1)
@@ -270,7 +276,7 @@ func _draw_skills() -> void:
 				draw_rect(r.grow(-1.0), Color(0.9, 0.8, 0.4, 0.1))
 				_ctxt(cx, r.position.y + 4, word, TEXT)
 				_ctxt(cx, r.position.y + 19, "RANK %d" % rank, DIM)
-		_ctxt(cx, r.position.y + 37, SKILL_KEYS[slot], Color(0.75, 0.65, 0.45))
+		_ctxt(r.position.x + 42.0, r.position.y + 37, SKILL_KEYS[slot], Color(0.75, 0.65, 0.45))
 
 
 func _draw_potions() -> void:
@@ -284,8 +290,12 @@ func _draw_potions() -> void:
 		if id < 0:
 			_ctxt(cx, r.position.y + 12, "-", DIM)
 		else:
-			var name: String = String(RealmLink.potion_name(id))
-			_ctxt(cx, r.position.y + 4, name.left(1), TEXT, MID)
+			# Its picture (a potion, a cooked fish, a bound rune: stack kind 100 + id), else its first letter.
+			var pic: Texture2D = UiArt.stack_icon(100 + id, 16)
+			if pic != null and pic.get_width() == 16:
+				draw_texture_rect(pic, Rect2(r.position.x + 4, r.position.y + 4, 16, 16), false)
+			else:
+				_ctxt(cx, r.position.y + 4, String(RealmLink.potion_name(id)).left(1), TEXT, MID)
 			_ctxt(cx, r.position.y + 23, "x%d" % belt[slot * 3 + 1], Color(0.8, 0.9, 1.0))
 			var rest: int = belt[slot * 3 + 2]
 			if rest > 0:

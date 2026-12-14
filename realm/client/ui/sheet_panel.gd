@@ -158,8 +158,8 @@ func _skills(h: Dictionary, px: float, y: float) -> void:
 	var job: int = int(h.get("job", GameNames.NO_JOB))
 	var level: int = int(h.get("level", 1))
 	var cooldown: int = shell.gear_bonus(GameNames.B_COOLDOWN)
-	y = _said(px, y, "WEAPON", String(RealmLink.weapon_note(cls)), UiKit.BONE)
-	var own: String = String(RealmLink.class_note(cls))
+	y = _said(px, y, "WEAPON", GameNames.plain(String(RealmLink.weapon_note(cls))), UiKit.BONE)
+	var own: String = GameNames.plain(String(RealmLink.class_note(cls)))
 	y = _said(px, y, "THE %s" % GameNames.class_name_of(cls), own if not own.is_empty() else "No passive of her own: the trainer's classes each have one.", UiKit.BONE if not own.is_empty() else UiKit.BONE_DIM)
 	if cls != 0:
 		var jn: String = GameNames.job_note(job)
@@ -167,13 +167,14 @@ func _skills(h: Dictionary, px: float, y: float) -> void:
 	for s in GameNames.class_skills(cls, job, level, int(h.get("picks", 0))):
 		var row: Array = s
 		var rank: int = int(row[2])
-		UiKit.text(self, Vector2(px, y), String(row[0]), 14, UiKit.BONE if rank > 0 else UiKit.BONE_DIM)
+		UiArt.draw_icon(self, UiArt.skill_icon(String(row[0])), Rect2(px, y + 2, 32, 32), Color.WHITE if rank > 0 else Color(0.55, 0.5, 0.5, 0.8))
+		UiKit.text(self, Vector2(px + 40, y), String(row[0]), 14, UiKit.BONE if rank > 0 else UiKit.BONE_DIM)
 		var state: String = "RANK %d OF 5" % rank if rank > 0 else "AT LEVEL %d" % int(row[1])
-		UiKit.text(self, Vector2(px + UiKit.text_width(String(row[0]), 14) + 12.0, y + 2), state, 11, UiKit.GOLD if rank > 0 else Color(0.6, 0.4, 0.4))
+		UiKit.text(self, Vector2(px + 40 + UiKit.text_width(String(row[0]), 14) + 12.0, y + 2), state, 11, UiKit.GOLD if rank > 0 else Color(0.6, 0.4, 0.4))
 		var words: String = GameNames.skill_words(int(row[6]), cls, level, cooldown)
 		if words.is_empty():
 			words = String(row[3]) + "."
-		y += 18.0 + UiKit.paragraph(self, Vector2(px, y + 18), words, PAGE_W - 12.0, 12, UiKit.BONE if rank > 0 else UiKit.BONE_DIM) + 6.0
+		y += 18.0 + maxf(18.0, UiKit.paragraph(self, Vector2(px + 40, y + 18), words, PAGE_W - 52.0, 12, UiKit.BONE if rank > 0 else UiKit.BONE_DIM)) + 6.0
 	var cut: int = RealmLink.cooldown_cut(cls, cooldown)
 	if cut > 0:
 		UiKit.text(self, Vector2(px, y + 2), "Her skills are ready %d%% sooner (her class and her COOLDOWN bonus): the times above count it." % cut, 11, UiKit.GOOD)

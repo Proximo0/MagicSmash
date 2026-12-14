@@ -256,6 +256,346 @@ def _():
     return c
 
 
+# ---------------------------------------------------------------- skills (32): an action tile each
+# Every skill is a square tile in its kind's colour (fire, frost, holy, blood, steel, nature), lit from the top
+# left, with its sign on it in bright tones: the look of an MMO's action bar.
+R["t_fire"] = ((40, 14, 10), (70, 26, 14), (104, 44, 20))
+R["t_frost"] = ((12, 26, 44), (22, 46, 74), (40, 76, 112))
+R["t_holy"] = ((44, 36, 14), (78, 64, 24), (116, 98, 40))
+R["t_blood"] = ((36, 8, 12), (64, 14, 20), (96, 24, 28))
+R["t_steel"] = ((22, 24, 32), (40, 44, 58), (62, 68, 86))
+R["t_nature"] = ((14, 32, 18), (26, 56, 30), (44, 84, 46))
+R["ice"] = ((90, 140, 190), (160, 210, 240), (232, 250, 255))
+R["light"] = ((180, 140, 50), (240, 210, 110), (255, 248, 210))
+R["sick"] = ((50, 80, 20), (110, 160, 40), (190, 226, 100))
+B.PAL = np.array([c for r in R.values() for c in r] + [B.OUT], np.uint8)
+
+
+def tile(kind):
+    c = Canvas()
+    c.shape(rect(1, 1, 31, 31), "t_" + kind, bevel=2.0)
+    return c
+
+
+def skill(name, kind):
+    def deco(f):
+        def make():
+            c = tile(kind)
+            f(c)
+            return c
+        ICONS["skill_" + name] = (32, make)
+        return f
+    return deco
+
+
+def arrow(c, a, b, ramp="wood", head="steel", w=1.3):
+    c.shape(stroke([a, b], w), ramp, flat=True)
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    n = math.hypot(dx, dy)
+    ux, uy = dx / n, dy / n
+    px, py = -uy, ux
+    tip = (b[0] + ux * 3, b[1] + uy * 3)
+    c.shape(poly([tip, (b[0] + px * 2.4, b[1] + py * 2.4), (b[0] - px * 2.4, b[1] - py * 2.4)]), head, flat=True)
+
+
+def flame(c, cx, by, h, w, ramp="ember", core="gold"):
+    c.shape(poly([(cx, by - h), (cx + w * 0.55, by - h * 0.45), (cx + w * 0.5, by), (cx - w * 0.5, by), (cx - w * 0.55, by - h * 0.45)]), ramp)
+    c.shape(poly([(cx, by - h * 0.55), (cx + w * 0.28, by - h * 0.2), (cx + w * 0.22, by), (cx - w * 0.22, by), (cx - w * 0.28, by - h * 0.2)]), core, flat=True)
+
+
+def sword(c, a, b, w=2.2):
+    c.shape(stroke([a, b], w), "steel")
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    n = math.hypot(dx, dy)
+    ux, uy = dx / n, dy / n
+    gx, gy = a[0] + ux * 4, a[1] + uy * 4
+    c.shape(stroke([(gx - uy * 4, gy + ux * 4), (gx + uy * 4, gy - ux * 4)], 1.8), "gold", flat=True)
+    c.shape(stroke([a, (a[0] - ux * 4, a[1] - uy * 4)], 1.8), "leather", flat=True)
+
+
+def ring(c, cx, cy, r, w, ramp):
+    c.shape(arc(cx, cy, r, r, 0, 360, w), ramp, flat=True)
+
+
+def burst(c, cx, cy, r0, r1, n, ramp, w=1.2):
+    for k in range(n):
+        a = math.radians(k * 360 / n - 90)
+        c.shape(stroke([(cx + r0 * math.cos(a), cy + r0 * math.sin(a)), (cx + r1 * math.cos(a), cy + r1 * math.sin(a))], w), ramp, flat=True)
+
+
+@skill("second_wind", "nature")
+def _(c):
+    c.shape(arc(16, 16, 9, 9, 200, 520, 2.0), "white", flat=True)
+    c.shape(arc(16, 16, 4.5, 4.5, 20, 300, 1.6), "glass", flat=True)
+    c.shape(many(rect(14.6, 21, 17.4, 29), rect(12, 23.6, 20, 26.4)), "red", flat=True)
+
+
+@skill("provoke", "blood")
+def _(c):
+    c.shape(poly([(9, 5), (23, 5), (19, 20), (13, 20)]), "light")
+    c.shape(ell(16, 25.5, 2.8), "light")
+    for a, b in (((4, 8), (7, 12)), ((28, 8), (25, 12))):
+        c.line([a, b], R["red"][2], 1.0)
+
+
+@skill("charge", "steel")
+def _(c):
+    c.shape(poly([(6, 13), (20, 13), (20, 8), (28, 16), (20, 24), (20, 19), (6, 19)]), "steel")
+    for y in (10, 16, 22):
+        c.line([(2, y), (6, y)], R["white"][1], 0.9)
+
+
+@skill("nova", "frost")
+def _(c):
+    burst(c, 16, 16, 6, 13, 8, "ice")
+    c.shape(ell(16, 16, 5), "white")
+
+
+@skill("meteor", "fire")
+def _(c):
+    for k, d in enumerate((0, 3, 6)):
+        c.line([(4 + d, 4 + d * 0.3), (15 + d * 0.5, 15)], R["ember"][2 - k % 2], 1.4)
+    c.shape(ell(20, 20, 7), "ember")
+    c.shape(ell(21, 21, 3.5), (R["gold"][2],) * 3, flat=True)
+
+
+@skill("volley", "nature")
+def _(c):
+    for dx in (-7, 0, 7):
+        arrow(c, (10 + dx, 27), (20 + dx, 7), "wood", "steel", 1.1)
+
+
+@skill("tumble", "nature")
+def _(c):
+    c.shape(arc(16, 18, 10, 9, 180, 360, 2.2), "white", flat=True)
+    c.shape(poly([(26, 18), (29, 13), (22, 14)]), "white", flat=True)
+    c.shape(rect(4, 25, 28, 27), "gold", flat=True)
+
+
+@skill("sanctuary", "holy")
+def _(c):
+    c.shape(arc(16, 23, 12, 14, 180, 360, 1.6), "light", flat=True)
+    c.shape(many(rect(14.5, 9, 17.5, 21), rect(10.5, 13, 21.5, 16)), "white")
+    c.shape(rect(3, 23, 29, 25), "light", flat=True)
+
+
+@skill("consecrate", "holy")
+def _(c):
+    c.shape(ell(16, 23, 12, 4.5), "light")
+    c.shape(ell(16, 23, 8, 2.6), (R["white"][2],) * 3, flat=True)
+    for x in (8, 16, 24):
+        c.line([(x, 20), (x, 8 if x == 16 else 12)], R["light"][2], 1.0)
+
+
+@skill("aegis", "holy")
+def _(c):
+    ring(c, 16, 16, 12, 1.0, "light")
+    c.shape(poly([(9, 8), (16, 6), (23, 8), (22, 17), (16, 25), (10, 17)]), "steel")
+    c.shape(rect(15, 8, 17, 23), "gold", flat=True)
+
+
+@skill("hammerfall", "steel")
+def _(c):
+    c.shape(stroke([(9, 5), (18, 16)], 2.0), "wood")
+    c.shape(poly([(13, 13), (21, 7), (27, 14), (19, 20)]), "steel")
+    c.shape(rect(4, 26, 28, 28), "rock", flat=True)
+    for a, b in (((8, 24), (5, 20)), ((24, 24), (28, 20)), ((16, 24), (16, 21))):
+        c.line([a, b], R["gold"][2], 1.0)
+
+
+@skill("rampart", "steel")
+def _(c):
+    c.shape(many(rect(4, 13, 28, 28), rect(4, 8, 8, 13), rect(11, 8, 15, 13), rect(18, 8, 22, 13), rect(25, 8, 28, 13)), "rock")
+    for y in (18, 23):
+        c.line([(4, y), (28, y)], R["rock"][0], 0.8)
+    c.line([(12, 13), (12, 18)], R["rock"][0], 0.8)
+    c.line([(20, 18), (20, 23)], R["rock"][0], 0.8)
+
+
+@skill("blood_rage", "blood")
+def _(c):
+    c.shape(poly([(16, 4), (23, 16), (23, 21), (16, 28), (9, 21), (9, 16)]), "red")
+    c.dots([(13, 17)], R["red"][2], 1.4)
+    for x in (6, 26):
+        c.line([(x, 6), (x, 12)], R["ember"][2], 1.0)
+
+
+@skill("cataclysm", "fire")
+def _(c):
+    flame(c, 16, 28, 20, 18)
+    c.shape(many(ell(8, 7, 3.5), ell(24, 9, 2.6)), "rock")
+
+
+@skill("plague", "nature")
+def _(c):
+    for x, y, r in ((11, 18, 7), (20, 14, 7), (19, 23, 6)):
+        c.shape(ell(x, y, r), "sick")
+    c.dots([(10, 16), (21, 12), (18, 22)], R["sick"][0], 1.1)
+
+
+@skill("hail", "frost")
+def _(c):
+    for x, y in ((8, 8), (16, 5), (24, 9), (11, 18), (21, 19)):
+        c.shape(poly([(x, y), (x + 2.6, y + 4), (x, y + 8), (x - 2.6, y + 4)]), "ice")
+    c.shape(rect(3, 27, 29, 29), "ice", flat=True)
+
+
+@skill("deadeye", "nature")
+def _(c):
+    ring(c, 16, 16, 10, 1.4, "red")
+    for a, b in (((16, 2), (16, 10)), ((16, 22), (16, 30)), ((2, 16), (10, 16)), ((22, 16), (30, 16))):
+        c.line([a, b], R["red"][2], 1.3)
+    c.shape(ell(16, 16, 2.2), "white", flat=True)
+
+
+@skill("benediction", "holy")
+def _(c):
+    burst(c, 16, 14, 7, 13, 10, "light", 1.0)
+    c.shape(ell(16, 14, 5.5), "white")
+    c.shape(rect(6, 25, 26, 27), "light", flat=True)
+
+
+@skill("pyre", "fire")
+def _(c):
+    c.shape(many(stroke([(5, 28), (27, 24)], 2.2), stroke([(5, 24), (27, 28)], 2.2)), "wood")
+    flame(c, 16, 25, 20, 14)
+
+
+@skill("martyr", "blood")
+def _(c):
+    c.shape(many(rect(14, 4, 18, 28), rect(7, 10, 25, 14)), "bone")
+    c.shape(ell(16, 12, 3), "red", flat=True)
+    c.dots([(16, 20), (16, 24)], R["red"][1], 1.0)
+
+
+@skill("crusade", "holy")
+def _(c):
+    c.shape(rect(6, 3, 8.5, 29), "wood")
+    c.shape(poly([(8.5, 5), (26, 5), (22, 11), (26, 17), (8.5, 17)]), "red")
+    c.shape(many(rect(14.5, 7, 16.5, 15), rect(11.5, 10, 19.5, 12)), "light", flat=True)
+
+
+@skill("whirl", "steel")
+def _(c):
+    c.shape(arc(16, 16, 11, 11, -60, 230, 1.4), "white", flat=True)
+    sword(c, (12, 20), (26, 6), 2.0)
+
+
+@skill("sweep", "steel")
+def _(c):
+    c.shape(arc(10, 22, 18, 16, 280, 355, 2.8), "white", flat=True)
+    sword(c, (7, 26), (20, 8), 2.0)
+
+
+@skill("rally", "holy")
+def _(c):
+    c.shape(poly([(4, 14), (10, 14), (24, 6), (24, 26), (10, 18), (4, 18)]), "gold")
+    c.shape(ell(24, 16, 2, 10), "gold")
+    for a, b in (((27, 9), (30, 7)), ((27, 23), (30, 25))):
+        c.line([a, b], R["light"][2], 1.0)
+
+
+@skill("firestorm", "fire")
+def _(c):
+    flame(c, 10, 28, 14, 9)
+    flame(c, 22, 28, 16, 10)
+    flame(c, 16, 22, 14, 9)
+
+
+@skill("frost_ring", "frost")
+def _(c):
+    ring(c, 16, 16, 10, 2.2, "ice")
+    for k in range(6):
+        a = math.radians(k * 60)
+        x, y = 16 + 10 * math.cos(a), 16 + 10 * math.sin(a)
+        c.shape(poly([(x, y - 3.5), (x + 2, y), (x, y + 3.5), (x - 2, y)]), "white", flat=True)
+
+
+@skill("pin", "nature")
+def _(c):
+    arrow(c, (8, 4), (17, 20), "wood", "steel", 1.3)
+    c.shape(rect(3, 24, 29, 27), "leather", flat=True)
+    c.line([(13, 22), (21, 22)], R["bone"][1], 0.8)
+
+
+@skill("snare", "nature")
+def _(c):
+    c.shape(arc(16, 18, 10, 7, 0, 360, 1.4), "steel", flat=True)
+    for k in range(8):
+        a = math.radians(k * 45)
+        c.line([(16 + 10 * math.cos(a), 18 + 7 * math.sin(a)), (16 + 6 * math.cos(a), 18 + 4 * math.sin(a))], R["steel"][2], 1.0)
+    c.shape(stroke([(16, 4), (16, 11)], 1.0), "wood", flat=True)
+
+
+@skill("holy_burst", "holy")
+def _(c):
+    burst(c, 16, 16, 4, 14, 12, "light", 1.3)
+    c.shape(ell(16, 16, 4.5), "white")
+
+
+@skill("penance", "blood")
+def _(c):
+    for k in range(4):
+        c.shape(arc(8 + k * 5.5, 10 + k * 4, 3.6, 2.4, 0, 360, 1.2), "steel", flat=True)
+    c.shape(rect(5, 26, 27, 28), "red", flat=True)
+
+
+@skill("judgment", "holy")
+def _(c):
+    burst(c, 16, 26, 2, 6, 5, "light", 1.0)
+    sword(c, (16, 3), (16, 24), 2.6)
+
+
+@skill("hallowed_ground", "holy")
+def _(c):
+    c.shape(poly([(2, 26), (16, 20), (30, 26), (16, 31)]), "light")
+    for x in (10, 16, 22):
+        c.line([(x, 23), (x, 8 + abs(x - 16))], R["light"][2], 1.2)
+    c.shape(many(rect(15, 4, 17, 11), rect(12.5, 6, 19.5, 8)), "white", flat=True)
+
+
+@skill("reap", "blood")
+def _(c):
+    c.shape(stroke([(8, 29), (20, 5)], 1.8), "wood")
+    c.shape(arc(10, 9, 12, 7, 275, 360, 2.6), "steel")
+
+
+@skill("stakes", "nature")
+def _(c):
+    for x, h in ((8, 14), (16, 20), (24, 12)):
+        c.shape(poly([(x - 3, 28), (x + 3, 28), (x + 3, 28 - h + 4), (x, 28 - h), (x - 3, 28 - h + 4)]), "wood")
+
+
+@skill("impale", "steel")
+def _(c):
+    c.shape(stroke([(4, 28), (22, 10)], 1.8), "wood")
+    c.shape(poly([(20, 8), (29, 3), (24, 12)]), "steel")
+    c.shape(rect(18, 10.5, 21, 13.5), "gold", flat=True)
+
+
+@skill("stand_fast", "steel")
+def _(c):
+    c.shape(stroke([(16, 4), (16, 28)], 1.8), "wood")
+    c.shape(poly([(16, 2), (19, 7), (16, 10), (13, 7)]), "steel")
+    c.shape(poly([(16, 8), (25, 11), (16, 14)]), "steel")
+    c.shape(rect(5, 27, 27, 29), "rock", flat=True)
+
+
+@skill("harvest", "nature")
+def _(c):
+    c.shape(arc(16, 16, 10, 10, 200, 340, 2.6), "steel")
+    c.shape(stroke([(25, 19), (28, 27)], 2.2), "wood")
+    for x in (10, 14, 18):
+        c.shape(stroke([(x, 28), (x, 18)], 1.0), "gold", flat=True)
+
+
+@skill("behead", "blood")
+def _(c):
+    c.shape(stroke([(6, 28), (20, 8)], 2.0), "wood")
+    c.shape(poly([(15, 6), (24, 2), (29, 11), (21, 15)]), "steel")
+    c.dots([(9, 12), (6, 16)], R["red"][2], 1.2)
+
+
 # ---------------------------------------------------------------- glyphs (16): drawn in 16 units, 8x supersampled
 class G(Canvas):
     """A 16 px canvas: coordinates 0..16."""

@@ -130,7 +130,7 @@ func refill() -> void:
 			else:
 				bag_list.select(i, false))
 	coin_box.max_value = maxi(0, shell.coin())
-	coin_label.text = "%s COIN carried" % GameNames.commas(shell.coin())
+	coin_label.text = "%s COIN CARRIED" % GameNames.commas(shell.coin())
 
 
 func _show_side(list: ItemList, items: Array, stacks: Array) -> void:

@@ -38,9 +38,10 @@ func paint_body(inner: Rect2) -> void:
 		if int(s[6]) >= 0:
 			hit("skill:%d" % i, r)
 			tip("skill:%d" % i, String(s[0]), GameNames.skill_words(int(s[6]), cls, level, cooldown), "RANK %d OF 5" % rank if rank > 0 else "HERS AT LEVEL %d" % int(s[1]))
-		UiKit.text(self, r.position + Vector2(10, 4), String(s[0]), 15, UiKit.BONE if rank > 0 else Color(0.4, 0.38, 0.34))
+		UiArt.draw_icon(self, UiArt.skill_icon(String(s[0])), Rect2(r.position + Vector2(7, 7), Vector2(32, 32)), Color.WHITE if rank > 0 else Color(0.55, 0.5, 0.5, 0.8))
+		UiKit.text(self, r.position + Vector2(48, 4), String(s[0]), 15, UiKit.BONE if rank > 0 else Color(0.4, 0.38, 0.34))
 		var other: String = String(s[5])
-		UiKit.text(self, r.position + Vector2(10, 26), String(s[3]) + ("" if other == "" else "  ·  or " + other), 11, UiKit.BONE_DIM)
+		UiKit.text(self, r.position + Vector2(48, 26), String(s[3]) + ("" if other == "" else "  ·  or " + other), 11, UiKit.BONE_DIM)
 		if other != "":
 			var slot: int = int(s[4])
 			var second: bool = int(h.get("picks", 0)) & (1 << slot) == 0

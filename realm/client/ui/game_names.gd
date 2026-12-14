@@ -15,7 +15,7 @@ const CLASS_NOTES: Array[String] = [
 	"Skills ready 15% sooner. Fireball bursts",
 	"Walks 8% faster. Arrows pierce four",
 	"Raises in half the time. Heals as she strikes",
-	"Allies within 100 px take 8% less. Smite drops from above",
+	"Allies near her take 8% less damage. Smite drops from above",
 	"+15% damage to elites and champions. The halberd slows"]
 ## Stat points a race gives (rules section 2), in the order of STATS.
 const RACE_BONUS: Array = [[1, 1, 1, 1, 1, 1], [0, 3, 4, 0, 0, 0], [0, 0, 0, 4, 3, 0], [5, 0, 0, 2, 0, 0], [0, 0, 3, 0, 0, 4]]
@@ -429,7 +429,7 @@ static func job_ultimate(job: int) -> int:
 
 ## What a job does, in numbers (the core's sentence); "" for no job.
 static func job_note(job: int) -> String:
-	return String(RealmLink.job_note(job)) if job >= 0 and job < JOBS.size() else ""
+	return plain(String(RealmLink.job_note(job))) if job >= 0 and job < JOBS.size() else ""
 
 
 ## What the hero has at her class level: [name, level needed, rank (0 = locked), note, slot (-1 = ultimate),
@@ -464,7 +464,7 @@ static func skill_words(id: int, cls: int, level: int, cooldown: int = 0) -> Str
 	if id < 0:
 		return ""
 	var at: int = int(RealmLink.skill_info(id).get("level", 1))
-	return String(RealmLink.skill_note(id, maxi(level, at), RealmLink.cooldown_cut(cls, cooldown)))
+	return plain(String(RealmLink.skill_note(id, maxi(level, at), RealmLink.cooldown_cut(cls, cooldown))))
 
 
 ## The two jobs of a class (indexes into JOBS): knights 0 1, mages 2 3, archers 4 5, priests 6 7, paladins 8 9, halberdiers 10 11.
@@ -534,3 +534,24 @@ static func themed_name(rng: RandomNumberGenerator) -> String:
 ## A themed account name for the dev login: a head, a tail and four digits ("ASHWICK4821"), at most 16 characters.
 static func themed_account(rng: RandomNumberGenerator) -> String:
 	return themed_name(rng) + str(1000 + rng.randi() % 9000)
+
+
+## World distances in yards, as a player reads them (a yard is `PX_PER_YARD` world px: a hero is about two yards
+## tall), and the threat rule in plain words. The core's sentences count in px, the unit of its rules; the screens
+## show them through here (13 Dec 2026, Curtis: "polished text"; "40 px" read as a programmer's note).
+const PX_PER_YARD: int = 16
+
+
+static func plain(s: String) -> String:
+	var re := RegEx.create_from_string("(\\d+) px")
+	var out: String = s
+	for m in re.search_all(s):
+		var px: int = int(m.get_string(1))
+		var yd: int = maxi(1, roundi(float(px) / float(PX_PER_YARD)))
+		out = out.replace(m.get_string(0), "%d %s" % [yd, "yard" if yd == 1 else "yards"])
+	var threat := RegEx.create_from_string("Threat (\\d+\\.\\d+): monsters choose her (first|less)\\.")
+	var t: RegExMatch = threat.search(out)
+	if t != null:
+		var says: String = "Monsters go for her first" if t.get_string(2) == "first" else "Monsters go for her less"
+		out = out.replace(t.get_string(0), "%s (threat x%s)." % [says, t.get_string(1)])
+	return out

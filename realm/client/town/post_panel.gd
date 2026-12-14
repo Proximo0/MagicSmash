@@ -111,7 +111,7 @@ func _build_sent(p: Control) -> void:
 
 
 func _build_shelf(p: Control) -> void:
-	label("THINGS THAT CAME BACK TO YOU", Vector2(0, 0), 13, UiKit.GOLD, 0, p)
+	label("ITEMS RETURNED TO YOU", Vector2(0, 0), 13, UiKit.GOLD, 0, p)
 	shelf_items = item_list(Vector2(0, 24), Vector2(400, 220), p)
 	shelf_stacks = item_list(Vector2(420, 24), Vector2(412, 220), p)
 	shelf_btn = add_button("TAKE INTO THE BAG", "shelf_take", func() -> void: shelf_take(), p, Vector2(0, 256), Vector2(240, 36))
@@ -158,7 +158,7 @@ func _tab_changed(t: int) -> void:
 func _refill() -> void:
 	if not is_instance_valid(attach):
 		return
-	coin_label.text = "%s COIN carried" % GameNames.commas(shell.coin())
+	coin_label.text = "%s COIN CARRIED" % GameNames.commas(shell.coin())
 	fill_items(attach, shell.items_at(GameNames.PLACE_BAG))
 	unreg_prefix("att:")
 	for i in attach.item_count:

@@ -73,7 +73,7 @@ func build() -> void:
 		var b: Button = add_button("ALL" if q == 0 else str(q), "qty:%d" % q, _set_qty.bind(q), body, Vector2(76 + i * 60, 322), Vector2(54, 32))
 		b.toggle_mode = true
 		qty_btns.append(b)
-	move_btn = add_button("CHOOSE A THING", "move", func() -> void: move_selected(), body, Vector2(330, 322), Vector2(180, 32))
+	move_btn = add_button("CHOOSE AN ITEM", "move", func() -> void: move_selected(), body, Vector2(330, 322), Vector2(180, 32))
 	info = label("", Vector2(0, 366), 14, UiKit.BONE, 520)
 	coin_label = label("", Vector2(520, 366), 12, UiKit.BONE_DIM, 312)
 	coin_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -212,7 +212,7 @@ func _tab_changed(t: int) -> void:
 func _update_bar() -> void:
 	var has_sel: bool = sel_item != 0 or sel_kind >= 0
 	var dir: String = "DEPOSIT" if sel_place == GameNames.PLACE_BAG else "WITHDRAW"
-	move_btn.text = dir if has_sel else "CHOOSE A THING"
+	move_btn.text = dir if has_sel else "CHOOSE AN ITEM"
 	move_btn.disabled = not has_sel or busy
 	for b in qty_btns:
 		b.disabled = sel_kind < 0
@@ -223,9 +223,9 @@ func _update_bar() -> void:
 		info.text = GameNames.item_name(it) if not it.is_empty() else ""
 		info.add_theme_color_override("font_color", GameNames.rarity_colour(int(it.get("rarity", 0))))
 	else:
-		info.text = ("%s: %s" % [GameNames.stack_name(sel_kind), "CHOOSE HOW MANY"]) if sel_kind >= 0 else "BAG ON THE LEFT, CHEST TAB %d ON THE RIGHT" % (tab + 1)
+		info.text = ("%s: %s" % [GameNames.stack_name(sel_kind), "CHOOSE HOW MANY"]) if sel_kind >= 0 else "YOUR BAG ON THE LEFT, BANK TAB %d ON THE RIGHT" % (tab + 1)
 		info.add_theme_color_override("font_color", UiKit.BONE_DIM)
-	coin_label.text = "%s COIN carried" % GameNames.commas(shell.coin())
+	coin_label.text = "%s COIN CARRIED" % GameNames.commas(shell.coin())
 	if tab_price > 0 and tabs_owned < tabs_max:
 		buy_btn.text = "BUY TAB %d: %s COIN" % [tabs_owned + 1, GameNames.commas(tab_price)]
 		buy_btn.disabled = busy

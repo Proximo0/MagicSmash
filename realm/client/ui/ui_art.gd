@@ -9,6 +9,7 @@ extends RefCounted
 ##                         ui_item_<slot>.png is the fallback. Rebuild: tools/char3d/icons.txt
 ##   ui_stack_<kind>.png   a stack's icon: coin, embers, potion[_0..5], gem[_<kind>_<quality 1..5>], material[_1..6], trophy, page, card, key
 ##   ui_slot_<slot>.png, ui_stat_<stat>.png, ui_life_<skill>.png  an empty slot, an attribute, a life skill (32 px);
+##   ui_skill_<name>.png   a skill's action tile (32 px);
 ##   ui_glyph_<name>.png   a button's or a tab's mark (16 px). Rebuild both: tools/char3d/ui_glyphs.py
 ##   ui_ground.png         the town's ground tile
 ## Heroes in town use the field's hero pictures, composed in each one's look (FieldArt.hero_entry, HeroLooks).
@@ -151,6 +152,11 @@ static func draw_icon(ci: CanvasItem, tex: Texture2D, r: Rect2, modulate: Color 
 	var k: int = maxi(1, int(floorf(minf(r.size.x, r.size.y) / side)))
 	var sz: Vector2 = tex.get_size() * k
 	ci.draw_texture_rect(tex, Rect2((r.position + (r.size - sz) / 2.0).round(), sz), false, modulate)
+
+
+## A skill's action tile (ui_skill_<name>.png: "HOLY BURST" is skill_holy_burst), at 32 or the 16 px half.
+static func skill_icon(name: String, size: int = 32) -> Texture2D:
+	return named_icon("skill_" + name.to_lower().replace(" ", "_"), size)
 
 
 ## A small mark of the shell's own (ui_glyph_<name>.png, 16 px, tools/char3d/ui_glyphs.py): buttons and tabs.
