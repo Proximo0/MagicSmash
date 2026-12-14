@@ -13,7 +13,7 @@ const fn band(kind: u8, pack: u8, every: u32, level_min: u8, stand_px: i32, wake
 }
 /// Skeleton archers (ranged), brigands (ambushers), bog reavers (chargers), goblin sappers (a swarm, a pack of 2
 /// clutches of 4), lantern monks (summoners of wisps), the ash colossus (a tank).
-pub const BANDS: [NightRow; 6] = [
+pub const BAND_ROWS: [NightRow; 6] = [
     band(45, 3, secs(75), 5, 170, 0),
     band(46, 3, secs(90), 0, 150, 230),
     band(47, 2, secs(80), 0, 0, 0),

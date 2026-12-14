@@ -45,7 +45,7 @@ fn the_night_table_matches_the_contract() {
     let at = lines.iter().position(|l| l.starts_with("| Field | Night kind | Behaviour")).expect("the night table");
     let rows: Vec<Vec<&str>> = lines[at + 2..].iter().take_while(|l| l.starts_with('|')).map(|l| l.trim_matches('|').split('|').map(str::trim).collect()).collect();
     assert_eq!(rows.len(), NIGHTS.len());
-    assert_eq!(KINDS.len(), NIGHT_FIRST as usize + NIGHTS.len() + BANDS.len(), "every kind after the fields' own has a row");
+    assert_eq!(KINDS.len(), NIGHT_FIRST as usize + NIGHTS.len() + BAND_ROWS.len(), "every kind after the fields' own has a row");
     assert_eq!(BAND_FIRST as usize, NIGHT_FIRST as usize + NIGHTS.len(), "the bands follow the night kinds");
     assert_eq!(FIELDS.iter().map(|f| f.kind_count as usize).sum::<usize>(), NIGHT_FIRST as usize, "they come after every field's run");
     for (k, (r, n)) in rows.iter().zip(NIGHTS.iter()).enumerate() {

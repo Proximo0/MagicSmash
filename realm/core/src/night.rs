@@ -15,7 +15,7 @@ const STREAM_NIGHT: u64 = 0x4E49_4748_5400_0000;
 
 /// The night rows and band rows of a field.
 fn night_rows(field: u8) -> impl Iterator<Item = &'static NightRow> {
-    NIGHTS.iter().chain(BANDS.iter()).filter(move |n| KINDS[n.kind as usize].field == field)
+    NIGHTS.iter().chain(BAND_ROWS.iter()).filter(move |n| KINDS[n.kind as usize].field == field)
 }
 
 impl Field {

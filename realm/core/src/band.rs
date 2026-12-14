@@ -1,5 +1,5 @@
 //! The bands (rules 4, the bands): six kinds that come for a hero as the night kinds do (`night.rs` births them from
-//! `BANDS` as from `NIGHTS`), each with a missile (`band_cast.rs`). Here what they do in the move phase: an archer,
+//! `BAND_ROWS` as from `NIGHTS`), each with a missile (`band_cast.rs`). Here what they do in the move phase: an archer,
 //! a brigand and a lantern monk keep their distance and shoot from it, and a brigand lies in wait until a hero
 //! comes near. Every rule reads the band's row and the heroes; nothing draws from the field's stream.
 
@@ -9,7 +9,7 @@ use crate::{Field, SUB, cell_of, flow::UNREACHED};
 
 /// The band row of a kind, if it is a band's.
 pub fn band_row(kind: u8) -> Option<&'static NightRow> {
-    BANDS.get(kind.checked_sub(BAND_FIRST)? as usize)
+    BAND_ROWS.get(kind.checked_sub(BAND_FIRST)? as usize)
 }
 
 impl Field {

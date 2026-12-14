@@ -32,7 +32,7 @@ const FIRE_STEP_TICKS: float = 2.0
 const FIRE_TAIL_TICKS: float = 10.0
 
 # ---- sizes (field px)
-const ARROW_LEN: float = 13.0
+const ARROW_LEN: float = 15.0
 const ARROW_TRAIL: float = 26.0
 const AXE_RISE: float = 34.0          # how high an axe climbs, plus RISE_PER_PX of its way
 const BOMB_RISE: float = 46.0
@@ -41,7 +41,7 @@ const AXE_SPIN: float = 4.0           # turns over its whole flight
 const BOMB_R: float = 3.4
 const WISP_R: float = 3.2
 const CALL_R: float = 18.0
-const FLAME_H: float = 18.0
+const FLAME_H: float = 26.0
 
 const IRON := Color(0.32, 0.33, 0.36)
 const WOOD := Color(0.45, 0.3, 0.16)
@@ -97,7 +97,8 @@ static func ground(fx: FieldFx, rows: PackedFloat32Array, o: int, sub: float, wa
 			# The strip of ground that will burn, glowing up as the warning runs.
 			var dir: Vector2 = (q - p).normalized()
 			var side: Vector2 = dir.orthogonal() * FieldCasts.spell_px(S_FIRE)
-			FieldCasts._shape(fx, PackedVector2Array([p + side, q + side, q - side, p - side]), PackedColorArray([Color(1.0, 0.35, 0.08, 0.05 + 0.13 * t)]))
+			FieldCasts._shape(fx, PackedVector2Array([p + side, q + side, q - side, p - side]), PackedColorArray([Color(1.0, 0.3, 0.05, 0.03 + 0.08 * t)]))
+			FieldCasts._shape(fx, PackedVector2Array([p + side * 0.35, q + side * 0.35, q - side * 0.35, p - side * 0.35]), PackedColorArray([Color(1.0, 0.55, 0.15, 0.04 + 0.12 * t)]))
 		FLAME:
 			# Scorch where the fire has passed.
 			var run: float = rows[o + 5] - rows[o + 4] + sub
@@ -261,7 +262,10 @@ static func _boom(fx: FieldFx, p: Vector2, col: Color, t: float, w: float) -> vo
 	var fade: float = 1.0 - t
 	if t < 0.3:
 		fx.draw_circle(p, r * (0.4 + 1.5 * t), Color(1.0, 0.95, 0.75, 0.85 * (1.0 - t / 0.3)))
-	fx.draw_circle(p + Vector2(0.0, -6.0 * t), r * (0.5 + 0.3 * t), Color(1.0, 0.45 + 0.3 * fade, 0.1, 0.7 * fade))
+	fx.draw_circle(p + Vector2(0.0, -6.0 * t), r * (0.5 + 0.3 * t), Color(1.0, 0.45 + 0.3 * fade, 0.1, 0.5 * fade))
+	for k in 5:
+		var a2: float = TAU * float(k) / 5.0 + 0.6
+		fx.draw_circle(p + Vector2(cos(a2), sin(a2) * 0.6) * r * (0.35 + 0.4 * t) + Vector2(0.0, -10.0 * t), r * (0.2 + 0.15 * t), Color(0.28, 0.25, 0.24, 0.6 * fade))
 	fx.draw_arc(p, r * (0.6 + 0.5 * t), 0.0, TAU, 32, Color(0.35, 0.32, 0.3, 0.8 * fade), (4.0 * fade + 1.0) * w, true)
 	for k in 8:
 		var a: float = TAU * (float(k) + FieldCasts._hash01(p, k)) / 8.0
@@ -334,12 +338,16 @@ static func _flames(fx: FieldFx, from: Vector2, to: Vector2, run: float, wall: f
 		var pk: Vector2 = fire_point(from, to, k)
 		var a: float = age / FIRE_TAIL_TICKS
 		var h: float = FLAME_H * sin(minf(a * 2.4, 1.0) * PI * 0.5) * (1.0 - a * 0.6)
-		for j in 3:
-			var off: float = (float(j) - 1.0) * 4.0
-			var hj: float = h * (0.7 + 0.3 * FieldCasts._hash01(pk, j)) * (0.85 + 0.15 * sin(wall * 30.0 + float(j) * 2.0))
-			var base: Vector2 = pk + Vector2(off, 0.0)
-			FieldCasts._shape(fx, PackedVector2Array([base + Vector2(-3.0, 0.0), base + Vector2(0.0, -hj), base + Vector2(3.0, 0.0)]),
-				PackedColorArray([Color(1.0, 0.35, 0.05, 0.9 * (1.0 - a)), Color(1.0, 0.9, 0.4, 0.95 * (1.0 - a)), Color(1.0, 0.35, 0.05, 0.9 * (1.0 - a))]))
+		fx.draw_circle(pk, 7.0 * (1.0 - a * 0.5), Color(1.0, 0.4, 0.08, 0.55 * (1.0 - a)))
+		for j in 4:
+			var off: float = (float(j) - 1.5) * 4.5
+			var hj: float = h * (0.6 + 0.4 * FieldCasts._hash01(pk, j)) * (0.8 + 0.2 * sin(wall * 30.0 + float(j) * 2.0))
+			var base: Vector2 = pk + Vector2(off, 1.0)
+			var sway: float = sin(wall * 12.0 + float(j)) * 2.0
+			FieldCasts._shape(fx, PackedVector2Array([base + Vector2(-4.5, 0.0), base + Vector2(sway, -hj), base + Vector2(4.5, 0.0)]),
+				PackedColorArray([Color(0.95, 0.25, 0.04, 0.95 * (1.0 - a)), Color(1.0, 0.95, 0.55, 1.0 - a), Color(0.95, 0.25, 0.04, 0.95 * (1.0 - a))]))
+		# Sparks thrown up off the top.
+		fx.draw_circle(pk + Vector2(sin(wall * 7.0 + float(k)) * 4.0, -h - 6.0 * a), 1.0, Color(1.0, 0.85, 0.4, 1.0 - a))
 		fx.glow(pk + Vector2(0.0, -h * 0.4), 10.0 + h * 0.5, Color(1.0, 0.5, 0.1, 0.7 * (1.0 - a)))
 
 

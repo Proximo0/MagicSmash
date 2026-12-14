@@ -609,3 +609,18 @@ XP-an-hour fits of the sections above were measured with the deck and have not b
   runes (16 and 17), so every hero's effect list is one longer.
 - **No marks**: the rings under elites, champions and your own hero are gone (`client.md`, "Heroes in their
   looks"); nothing in the core changed for that, they were drawn from the tint.
+
+## The bands (14 Dec 2026)
+
+Curtis, after playing: "More monster, more enemy projectile variety lets get some arrows in there." Six kinds
+(numbers 45 to 50, cards 53 to 58), one to a field, born by the night kinds' rule from their own rows (`BAND_ROWS` in
+`core/src/tables/bands.rs`, `night.rs` reads both tables), each with a missile of its own (`core/src/band_cast.rs`,
+stages 8 to 19 of `Spell`), and what they do in the move phase in `core/src/band.rs` (keep a distance, lie in wait).
+- Determinism: a band's place and beat are stateless draws (the night's stream); casting is on the caster's beat;
+  wisps steer by integer turns. Nothing draws from `Field::rng`. Bands are over the horde's target as the night
+  kinds are. The archers of THE FOOL'S ROAD come only where the hero's ground and their birth ground are level 5
+  or over, so the lone novice's outer ring never sees one.
+- Wire: `STATE_VERSION` 19 (new spell stages; no new field in the state). The bridge's spell row packs stage +
+  32 x kind (was 8 x kind: 19 stages no longer fit three bits).
+- `core/tests/night.rs`: the horde on a pack's beat tick is now asserted no smaller than the tick before (it was
+  asserted equal; with bands about, a horde short after kills can fill on that tick too).

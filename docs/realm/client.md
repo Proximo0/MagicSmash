@@ -217,6 +217,20 @@ server (UDP) -> worker thread (realm/godot/src/worker.rs)          main thread (
   view comes into it (rests of 12, 10 and 8 s; `tools/sfx/sfx.py` `wolf_howl`, `ghost_moan`, `vampire_hiss`). The
   werewolf leaves blood on the floor, the ghost and the vampire ash; the vampire's bolt is blood red.
   `--fake=night` stands a pair of werewolves, three ghosts and a vampire by the hero (`FieldArt.night_card`).
+- **The bands and their missiles** (14 Dec 2026; `FieldVolleys`, `field/field_volleys.gd`, handed every spell row of
+  stage 8 and up by `FieldCasts`; a row's fourth float is now stage + 32 x kind). Six kinds with full sprite sets
+  from `tools/char3d` (`monsters.txt`, kits in `build_hero.py`, parts in `band_extras.py`: a skeleton's ribs and lit
+  sockets, a brigand's mask, a reaver's weeds and spare axes, a sapper's goggles and bombs, a monk's wisps, a
+  colossus's cracks of fire). Each missile warns and has its own shape, trail, colour (the caster's, `KIND_TINT`)
+  and sound: an archer's draw is a taut dashed line with the arrow nocked at the string (`bow_draw`), arrows are
+  shafts with steel heads, fletching and a streak (`arrow_loose`), one that misses sticks quivering in the ground
+  (`arrow_thud`); a thrown axe spins on its arc to a marked spot with a cross on it (`axe_throw`) and stays bitten
+  into the ground (`axe_land`); a bomb trails fuse smoke to a marked circle, lies with its ring quickening
+  (`bomb_fuse`) and bursts in fire, smoke and thrown earth (`bomb_boom`, an ash mark on the floor); a monk's call is
+  a ring of lights and two orbs gathering (`wisp_call`), its wisps pale lights with wavering tails and a dark eye;
+  a fire line glows as a dashed strip with embers rising (`bomb_fuse`'s hiss) and then flames leap point by point
+  (`fire_roar`). `--fake=volleys` shows every stage round the hero (`FieldVolleys.card`), `--fake=bands` stands the
+  six kinds by her (`FieldVolleys.band_card`).
 - **Cursed chests** (`FieldWorld`, `world().chests`): shut, waking (its 420 px reach ring), spent; the HUD says how to
   wake one and counts the curse down.
 - **The field map** (`FieldMap`, M, rebindable): the terrain a cell a pixel (`RealmLink.terrain_map`), the heart's

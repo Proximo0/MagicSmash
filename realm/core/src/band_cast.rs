@@ -10,7 +10,7 @@
 use crate::cast::{S_SPARK, Spell};
 use crate::monster::{CHAMPION, ELITE, RARE};
 use crate::tables::*;
-use crate::util::{d2, grid_box, isqrt, rotate};
+use crate::util::{Q14, d2, grid_box, isqrt, rotate, sin_q14};
 use crate::{FIELD, Field, PCELL_SHIFT, PCELLS_W, SUB};
 
 pub const S_DRAW: u8 = 8;
@@ -130,7 +130,11 @@ impl Field {
                         let (want_x, want_y) = step_along((h.x - s.x) as i64, (h.y - s.y) as i64, WISP_SPEED_PX_S);
                         let cross = s.tx as i64 * want_y as i64 - s.ty as i64 * want_x as i64;
                         let dot = s.tx as i64 * want_x as i64 + s.ty as i64 * want_y as i64;
-                        if cross != 0 || dot < 0 {
+                        // Within a turn of her way: straight at her (no swaying either side of it).
+                        let norm = isqrt(s.tx as i64 * s.tx as i64 + s.ty as i64 * s.ty as i64) * isqrt(want_x as i64 * want_x as i64 + want_y as i64 * want_y as i64);
+                        if dot > 0 && cross.abs() * Q14 <= sin_q14(WISP_TURN_DEG) * norm {
+                            (s.tx, s.ty) = (want_x, want_y);
+                        } else if cross != 0 || dot < 0 {
                             let (rx, ry) = rotate(s.tx, s.ty, if cross >= 0 { WISP_TURN_DEG } else { -WISP_TURN_DEG });
                             (s.tx, s.ty) = step_along(rx as i64, ry as i64, WISP_SPEED_PX_S);
                         }
