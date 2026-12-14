@@ -879,11 +879,19 @@ def sheet(out, path):
     im.save(path)
 
 
+def small(name):
+    """A 32 px icon drawn again at 16 (the same shapes, shrunk 8 x 8 instead of 4 x 4): for the field's skill bar,
+    where a halved picture would smear."""
+    return glyph_finish(ICONS[name][1]())
+
+
 def main():
     out = sys.argv[1]
     os.makedirs(out, exist_ok=True)
     for n in ICONS:
         make(n).save(os.path.join(out, "ui_%s.png" % n))
+        if n.startswith("skill_"):
+            small(n).save(os.path.join(out, "ui_%s.png" % n.replace("skill_", "skill16_")))
     if len(sys.argv) > 2:
         sheet(out, sys.argv[2])
     print("ui glyphs", len(ICONS), "->", out)

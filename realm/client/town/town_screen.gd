@@ -596,7 +596,13 @@ func _hud() -> void:
 	UiKit.frame(self, r)
 	UiKit.text(self, r.position + Vector2(10, 6), String(h.get("name", "?")), 17, UiKit.BONE)
 	UiKit.text(self, r.position + Vector2(10, 27), "LEVEL %d %s" % [int(h.get("level", 1)), GameNames.class_name_of(int(h.get("class", 0)))], 13, UiKit.GOLD)
-	UiKit.text(self, r.position + Vector2(10, 48), "%s COIN   %s EMBERS" % [GameNames.commas(shell.coin()), GameNames.commas(shell.stack_count(GameNames.PLACE_BAG, GameNames.KIND_EMBERS))], 12, UiKit.BONE_DIM)
+	# Coin and embers, each after its picture.
+	var coin_s: String = "%s COIN" % GameNames.commas(shell.coin())
+	draw_texture_rect(UiArt.stack_icon(GameNames.KIND_COIN, 16), Rect2(r.position + Vector2(10, 50), Vector2(16, 16)), false)
+	UiKit.text(self, r.position + Vector2(30, 48), coin_s, 12, UiKit.BONE_DIM)
+	var ex: float = r.position.x + 30.0 + UiKit.text_width(coin_s, 12) + 14.0
+	draw_texture_rect(UiArt.stack_icon(GameNames.KIND_EMBERS, 16), Rect2(Vector2(ex, r.position.y + 50), Vector2(16, 16)), false)
+	UiKit.text(self, Vector2(ex + 20.0, r.position.y + 48), "%s EMBERS" % GameNames.commas(shell.stack_count(GameNames.PLACE_BAG, GameNames.KIND_EMBERS)), 12, UiKit.BONE_DIM)
 	if int(h.get("unspent", 0)) > 0:
 		UiKit.text(self, Vector2(r.end.x + 8, r.position.y + 27), ("%d POINT TO SPEND" if int(h["unspent"]) == 1 else "%d POINTS TO SPEND") % int(h["unspent"]), 12, UiKit.GOOD)
 	button("sheet", Rect2(UiKit.W - 330, 10, 76, 30), "SHEET", true, false, 13, UiArt.glyph("sheet"))
@@ -748,11 +754,30 @@ func _minimap() -> void:
 			draw_polyline(river, Color(0.16, 0.28, 0.42), 5.0)
 		for f in HomeMap.fires_here(shell.place):
 			draw_rect(Rect2(o + f * k - Vector2(2, 2), Vector2(5, 5)), Color(0.95, 0.5, 0.15))
+	# Markers, each on a dark rim so it reads over the river and the fires: a station a gold lozenge, the way out
+	# to the fields a red one, the other heroes bone dots, her own a larger green one with a light ring.
 	for s in stations:
-		draw_rect(Rect2(o + (s["at"] as Vector2) * k - Vector2(2, 2), Vector2(4, 4)), UiKit.GOLD)
+		var c: Vector2 = (o + (s["at"] as Vector2) * k).round()
+		var gate: bool = String(s["id"]) == "gate"
+		_map_mark(c, 4.0 if gate else 3.0, UiKit.BLOOD_BRIGHT if gate else UiKit.GOLD)
 	for id in members:
-		var p: Vector2 = o + shown(id) * k
-		draw_rect(Rect2(p - Vector2(1, 1), Vector2(3, 3)), UiKit.GOOD if id == me else UiKit.BONE)
+		if id == me:
+			continue
+		var p: Vector2 = (o + shown(id) * k).round()
+		draw_rect(Rect2(p - Vector2(2, 2), Vector2(4, 4)), Color(0, 0, 0, 0.8))
+		draw_rect(Rect2(p - Vector2(1, 1), Vector2(2, 2)), UiKit.BONE)
+	if members.has(me):
+		var mp: Vector2 = (o + shown(me) * k).round()
+		draw_rect(Rect2(mp - Vector2(4, 4), Vector2(8, 8)), Color(0, 0, 0, 0.85))
+		draw_rect(Rect2(mp - Vector2(3, 3), Vector2(6, 6)), Color(0.9, 1.0, 0.85))
+		draw_rect(Rect2(mp - Vector2(2, 2), Vector2(4, 4)), UiKit.GOOD)
+
+
+## A map marker: a lozenge of `r` px in `col` on a dark rim.
+func _map_mark(c: Vector2, r: float, col: Color) -> void:
+	var rim := PackedVector2Array([c + Vector2(0, -r - 1.5), c + Vector2(r + 1.5, 0), c + Vector2(0, r + 1.5), c + Vector2(-r - 1.5, 0)])
+	draw_colored_polygon(rim, Color(0, 0, 0, 0.85))
+	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r), c + Vector2(r, 0), c + Vector2(0, r), c + Vector2(-r, 0)]), col)
 
 
 # ---- input

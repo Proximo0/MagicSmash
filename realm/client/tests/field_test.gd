@@ -1004,12 +1004,12 @@ func _grave() -> void:
 	_check(FieldGrave.STANDS_S == 900.0 and FieldGrave.TAKE_PX == 40.0 and FieldGrave.HOLD_TICKS == 20.0, "fifteen minutes, 40 px, a second's hold (the core's GRAVE_TICKS, GRAVE_PX, GRAVE_HOLD)")
 	_check(FieldGrave.clock(845.0) == "14:05" and FieldGrave.clock(59.2) == "1:00" and FieldGrave.clock(-3.0) == "0:00", "the countdown reads minutes and seconds")
 	var woke := Vector2(4000, 4000)
-	_check(FieldGrave.bearing(woke, g["at"]) == "620 PX NORTH-EAST" and FieldGrave.bearing(woke, g["at"], true) == "620 NE", "which way her stone lies: %s" % FieldGrave.bearing(woke, g["at"]))
-	_check(FieldGrave.bearing(woke, Vector2(4000, 4300)) == "300 PX SOUTH" and FieldGrave.bearing(woke, Vector2(3000, 4000), true) == "1000 W", "south is down the field, west to its left")
+	_check(FieldGrave.bearing(woke, g["at"]) == "39 YARDS NORTH-EAST" and FieldGrave.bearing(woke, g["at"], true) == "39 NE", "which way her stone lies: %s" % FieldGrave.bearing(woke, g["at"]))
+	_check(FieldGrave.bearing(woke, Vector2(4000, 4300)) == "19 YARDS SOUTH" and FieldGrave.bearing(woke, Vector2(3000, 4000), true) == "63 W", "south is down the field, west to its left")
 	_check(FieldGrave.holds(312, 1240) == "312 COIN, 1,240 XP AND YOUR BAG" and FieldGrave.holds(0, 0) == "YOUR BAG" and FieldGrave.holds(0, 7) == "7 XP AND YOUR BAG", "what a stone holds, in words")
 	# The fall's screen: what she dropped, where it lies, how long she has, where she wakes.
 	var fl: PackedStringArray = FieldScreens.fall_lines(312, 1240, 3, FieldGrave.fall_lines(g, woke, "F"))
-	_check(fl.size() == 5 and fl[1] == "YOU DROPPED 312 COIN, 1,240 XP AND YOUR BAG" and fl[2] == "IT LIES AT YOUR GRAVESTONE, 620 PX NORTH-EAST OF HERE"
+	_check(fl.size() == 5 and fl[1] == "YOU DROPPED 312 COIN, 1,240 XP AND YOUR BAG" and fl[2] == "IT LIES AT YOUR GRAVESTONE, 39 YARDS NORTH-EAST OF HERE"
 		and fl[3] == "HOLD F THERE WITHIN 14:05, OR IT IS GONE" and fl[4] == "YOU WAKE AT YOUR WAYSTONE", "the fall says what was dropped, where the grave is and for how long: %s" % fl)
 	var away: PackedStringArray = FieldGrave.fall_lines(FieldGrave.mine(view, 0), woke, "F")
 	_check(away[0] == "IT LIES AT YOUR GRAVESTONE IN THE MOON MARSH", "a stone in another field is named by its field: %s" % away)

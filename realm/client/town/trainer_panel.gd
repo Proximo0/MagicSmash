@@ -90,7 +90,8 @@ func paint_body(inner: Rect2) -> void:
 		tip("stat:%d" % i, GameNames.STATS[i], GameNames.stat_note(i), "NOW: " + now)
 		UiArt.draw_icon(self, UiArt.named_icon("stat_" + GameNames.STATS[i].to_lower()), Rect2(px - 2, ry + 4, 32, 32))
 		UiKit.text(self, Vector2(px + 36, ry + 2), GameNames.STATS[i], 15, UiKit.BONE)
-		UiKit.text(self, Vector2(px + 36 + UiKit.text_width(GameNames.STATS[i], 15) + 10.0, ry + 6), "SPENT %d  RACE %d  GEAR %d" % [spent, bonus, gear], 10, UiKit.BONE_DIM)
+		# Where the total comes from, right-aligned before it, so a long total never runs into it.
+		UiKit.text(self, Vector2(px + 248, ry + 6), "SPENT %d  RACE %d  GEAR %d" % [spent, bonus, gear], 10, UiKit.BONE_DIM, HORIZONTAL_ALIGNMENT_RIGHT)
 		UiKit.text(self, Vector2(px + 36, ry + 24), now, 11, UiKit.GOOD if spent + bonus + gear > 0 else UiKit.BONE_DIM)
 		UiKit.text(self, Vector2(px + 280, ry + 4), "%d" % (spent + bonus + gear), 18, UiKit.GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
 		button("pt:%d:1" % i, Rect2(px + 290, ry + 4, 46, 30), "+1", unspent >= 1 and not busy, false, 13)

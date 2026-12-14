@@ -595,7 +595,7 @@ func _draw_rite() -> void:
 		line = "THE RITE  %d / %d  %d S  KILL INSIDE THE CIRCLE" % [int(r[4]), int(r[5]), int(r[3])]
 	elif int(r[2]) == 1 and to.length() <= RITE_POINT_PX:
 		var dir: String = COMPASS[posmod(roundi(to.angle() / (PI / 4.0)), 8)]
-		line = "A RITE WAITS %d PX %s  STEP INTO ITS CIRCLE" % [snappedi(roundi(to.length()), 10), dir]
+		line = "A RITE WAITS %d YARDS %s: STEP INTO ITS CIRCLE" % [maxi(1, roundi(to.length() / float(GameNames.PX_PER_YARD))), dir]
 	if line == "":
 		return
 	var bw: float = _width(line) + 14.0

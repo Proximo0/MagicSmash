@@ -101,9 +101,10 @@ static func _icon(name: String, size: int, frame: Color) -> Texture2D:
 	var img: Image = (load("%sui_%s.png" % [DIR, name]) as Texture2D).get_image()
 	img.decompress()
 	img.convert(Image.FORMAT_RGBA8)
-	if img.get_width() != 32:
+	# A picture drawn at 16 already (ui_skill16_*) is used as it is; any other is a 32 px picture.
+	if img.get_width() != 32 and img.get_width() != n:
 		img.resize(32, 32, Image.INTERPOLATE_NEAREST)
-	if n == 16:
+	if n == 16 and img.get_width() == 32:
 		img = half(img)
 	if frame.a > 0.0:
 		var bg := Image.create(n, n, false, Image.FORMAT_RGBA8)
@@ -156,7 +157,11 @@ static func draw_icon(ci: CanvasItem, tex: Texture2D, r: Rect2, modulate: Color 
 
 ## A skill's action tile (ui_skill_<name>.png: "HOLY BURST" is skill_holy_burst), at 32 or the 16 px half.
 static func skill_icon(name: String, size: int = 32) -> Texture2D:
-	return named_icon("skill_" + name.to_lower().replace(" ", "_"), size)
+	var n: String = name.to_lower().replace(" ", "_")
+	# Under 28 px: the tile drawn again at 16 (tools/char3d/ui_glyphs.py), crisper than a halved one.
+	if size < 28 and has_file("skill16_" + n):
+		return named_icon("skill16_" + n, size)
+	return named_icon("skill_" + n, size)
 
 
 ## A small mark of the shell's own (ui_glyph_<name>.png, 16 px, tools/char3d/ui_glyphs.py): buttons and tabs.

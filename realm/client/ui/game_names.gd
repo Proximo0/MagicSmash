@@ -309,6 +309,8 @@ const LINE_PRISMATIC: int = 1
 const LINE_SOCKET: int = 2
 ## The row is an empty socket.
 const LINE_EMPTY: int = 3
+## What an item adds, in its tooltip: a cold blue, apart from the bone of the words around it.
+const STAT_LINE: Color = Color(0.62, 0.76, 1.0)
 ## The widest a tooltip's sentence runs before it wraps (canvas px).
 const TIP_WIDTH: float = 250.0
 
@@ -323,7 +325,7 @@ static func item_lines(it: Dictionary) -> Array[Array]:
 		["ITEM LEVEL %d  %s  %s" % [int(it["level"]), RARITIES[rarity], SLOTS[gear_slot]], 11, UiKit.BONE_DIM, LINE_PLAIN]]
 	var plus: int = int(it.get("plus", 0))
 	for l in it["lines"]:
-		out.append(["+%d %s" % [int(l[1]) * (100 + 3 * plus) / 100, STATS[clampi(int(l[0]), 0, 5)]], 13, UiKit.BONE, LINE_PLAIN])
+		out.append(["+%d %s" % [int(l[1]) * (100 + 3 * plus) / 100, STATS[clampi(int(l[0]), 0, 5)]], 13, STAT_LINE, LINE_PLAIN])
 	var socketed: Array = it.get("socketed", [])
 	for i in int(it.get("sockets", 0)):
 		var k: int = int(socketed[i]) if i < socketed.size() else 0
