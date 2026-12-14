@@ -20,6 +20,7 @@ func _initialize() -> void:
 	_music()
 	_fx()
 	_casts()
+	_volleys()
 	_arms()
 	_splats()
 	_hud()
@@ -179,17 +180,17 @@ func _glades() -> void:
 
 
 func _art() -> void:
-	_check(RealmLink.kind_count() == 45, "the core has 45 kinds (42 and the three of the night), got %d" % RealmLink.kind_count())
+	_check(RealmLink.kind_count() == 51, "the core has 51 kinds (42, the three of the night, the six bands), got %d" % RealmLink.kind_count())
 	_check(FieldArt.kind_key("plague rat") == "enemy_plague_rat", "kind key of a two-word name")
 	_check(FieldArt.boss_key("THE GOAT PROPHET") == "boss_goat_prophet" and FieldArt.boss_key("MOTHER OF LEECHES") == "boss_mother_of_leeches", "a boss's art key is its slug")
 	var kinds: Array[Dictionary] = FieldArt.monster_entries()
 	var bosses: Array[Dictionary] = FieldArt.boss_entries(kinds)
 	_check(bosses.size() == FieldArt.BOSS_ART and int(bosses[0]["anim"]) == 8 and bosses[0]["art"] == "walk", "each of the first bosses has art: its own or its carrier's")
-	_check(kinds.size() == 45, "45 monster entries, got %d" % kinds.size())
+	_check(kinds.size() == 51, "51 monster entries, got %d" % kinds.size())
 	var sum: Dictionary = FieldArt.art_summary(kinds)
 	# The Tower's eight are drawn; every other kind has a stand-in until its picture arrives.
 	_check(int(sum["still"]) + int(sum["walk"]) >= 8, "the Tower's eight pictures are found by name: %s" % sum)
-	_check(int(sum["stand-in"]) + int(sum["still"]) + int(sum["walk"]) == 45, "every kind has a picture")
+	_check(int(sum["stand-in"]) + int(sum["still"]) + int(sum["walk"]) == 51, "every kind has a picture")
 	for e in kinds:
 		var t: Texture2D = e["tex"]
 		_check(t != null and t.get_width() > 4 and t.get_height() > 4, "a picture or a stand-in with a size")
@@ -578,7 +579,7 @@ func _sound() -> void:
 	s.from_rows(PackedFloat32Array([FieldFx.FX_SHOT, 120, 110, 40, 1, 0, 0, 0]), 3)
 	_check(int(s.played.get("mon_splat", 0)) == 1, "a circle landing near her splats")
 	# The night kinds call as they come into view (RealmLink.night_seen: werewolves, ghosts, vampires drawn alive).
-	_check(RealmLink.kind_info(RealmLink.kind_count() - 3).get("name", "") == "werewolf" and RealmLink.kind_info(RealmLink.kind_count() - 1).get("name", "") == "vampire",
+	_check(RealmLink.kind_info(42).get("name", "") == "werewolf" and RealmLink.kind_info(44).get("name", "") == "vampire",
 		"the night kinds are the core's last three, in the order of the hooks")
 	s.from_night(PackedInt32Array([0, 0, 0]))
 	_check(not s.played.has("night_howl") and not s.played.has("night_moan") and not s.played.has("night_hiss"), "none in view, no call")
@@ -677,6 +678,57 @@ func _fx() -> void:
 
 ## Monster attacks (FieldCasts): what a spell's row says, the colour of each caster, the test card, the sound of a
 ## stage as it begins, the light list, and the marks a pool and an eruption leave on the floor.
+## The bands (rules 4, the bands): their pictures, the missiles' rows, card, shapes and sounds.
+func _volleys() -> void:
+	var kinds: Array[Dictionary] = FieldArt.monster_entries()
+	for band in ["skeleton archer", "brigand", "bog reaver", "goblin sapper", "lantern monk", "ash colossus"]:
+		var k: int = FieldCasts.kind_named(band)
+		_check(k >= 45, "%s is a band kind: %d" % [band, k])
+		if k < 0:
+			continue
+		var e: Dictionary = kinds[k]
+		_check(e.get("art", "") == "walk" and int(e.get("anim", 0)) == 8, "%s walks on its own 8-frame strip" % band)
+		_check(int(e.get("atk_n", 0)) == 8 and int(e.get("hit_n", 0)) == 4 and int(e.get("die_n", 0)) == 8, "%s has its attack, hit and death strips" % band)
+		_check(FieldCasts.KIND_TINT.has(band), "%s has its missiles' colour" % band)
+	var last: int = RealmLink.kind_count() - 1
+	var r: PackedFloat32Array = FieldCasts.row(FieldVolleys.FLAME, last, Vector2(1, 2), Vector2(3, 4), 5.0, 9.0)
+	_check(FieldCasts.stage_of(r, 0) == FieldVolleys.FLAME and FieldCasts.kind_of(r, 0) == last, "the last stage and the last kind are read back")
+	var info: Dictionary = RealmLink.spell_info(9)
+	_check(info.get("name", "") == "fire" and is_equal_approx(float(info.get("fire_gap_px", 0)), FieldVolleys.FIRE_GAP_PX)
+		and is_equal_approx(float(info.get("fire_step_ticks", 0)), FieldVolleys.FIRE_STEP_TICKS) and is_equal_approx(float(info.get("fire_tail_ticks", 0)), FieldVolleys.FIRE_TAIL_TICKS),
+		"the fire line's numbers are the core's: %s" % info)
+	for s in range(4, 10):
+		_check(is_equal_approx(FieldCasts.spell_px(s), float(RealmLink.spell_info(s).get("px", -1))), "spell %d's radius is the core's" % s)
+	var from := Vector2(0, 0)
+	var to := Vector2(300, 0)
+	_check(FieldVolleys.fire_points(from, to) == 11 and FieldVolleys.fire_point(from, to, 1).is_equal_approx(Vector2(26, 0)), "a 300 px fire line bursts at 11 points, the first 26 px out")
+	_check(FieldVolleys.arc_at(from, to, 0.0, FieldVolleys.AXE_RISE).is_equal_approx(from) and FieldVolleys.arc_at(from, to, 1.0, FieldVolleys.AXE_RISE).is_equal_approx(to)
+		and FieldVolleys.arc_at(from, to, 0.5, FieldVolleys.AXE_RISE).y < -FieldVolleys.AXE_RISE, "a throw leaves the hand, lands on its mark and is highest half way")
+	var card: PackedFloat32Array = FieldVolleys.card(Vector2(1000, 1000))
+	var stages: Dictionary = {}
+	var real: bool = card.size() % FieldFx.STRIDE == 0
+	for o in range(0, card.size(), FieldFx.STRIDE):
+		stages[FieldCasts.stage_of(card, o)] = true
+		real = real and FieldCasts.kind_of(card, o) >= 45 and card[o + 4] > 0.0 and card[o + 4] <= card[o + 5]
+	_check(real and stages.size() == 12, "the card shows all twelve stages of the bands' missiles: %s" % str(stages.keys()))
+	var figs: PackedFloat32Array = FieldVolleys.band_card(Vector2(500, 500))
+	_check(figs.size() == FieldVolleys.BAND_CARD.size() * RealmBatch.STRIDE, "every band stands on its card")
+	# Each missile sounds as its stage begins, near her.
+	var snd := FieldSound.new()
+	snd.muted = true
+	snd.listener = Vector2(100, 100)
+	snd.from_rows(PackedFloat32Array(), 10)
+	var each := PackedFloat32Array()
+	for stage in [FieldVolleys.DRAW, FieldVolleys.ARROW, FieldVolleys.THUD, FieldVolleys.AXE, FieldVolleys.STUCK, FieldVolleys.FUSE, FieldVolleys.BOOM, FieldVolleys.CALL, FieldVolleys.FLAME]:
+		each.append_array(FieldCasts.row(stage, last, Vector2(110, 100), Vector2(300, 100), 8.0, 8.0))
+	snd.from_rows(each, 11)
+	var heard: bool = true
+	for hook in ["bow_draw", "arrow_loose", "arrow_thud", "axe_throw", "axe_land", "bomb_fuse", "bomb_boom", "wisp_call", "fire_roar"]:
+		heard = heard and int(snd.played.get(hook, 0)) == 1
+	_check(heard, "a draw, a loosed arrow, a thud, an axe thrown and landing, a fuse, a burst, a call and fire each have their sound: %s" % str(snd.played))
+	snd.free()
+
+
 func _casts() -> void:
 	var pilgrim: int = FieldCasts.kind_named("bloated pilgrim")
 	_check(pilgrim >= 0 and FieldCasts.kind_named("no such kind") == -1, "a kind is found by its name")

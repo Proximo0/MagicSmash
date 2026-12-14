@@ -613,7 +613,7 @@ KITS = {
     ),
     # ---- the bands (14 Dec 2026): ranged, ambusher, charger, swarmer, summoner, tank; their own parts in band_extras.py ----
     "skeleton_archer": dict(
-        skin={"*": (0.6, 0.56, 0.45), "chest": (0.03, 0.025, 0.03), "belly": (0.05, 0.04, 0.035), "head": (0.66, 0.62, 0.5)},
+        skin={"*": (0.6, 0.56, 0.45), "chest": (0.62, 0.58, 0.47), "belly": (0.08, 0.06, 0.05), "head": (0.68, 0.64, 0.52)},
         bulk={"head": 1.22, "spine_01": (0.55, 1, 0.6), "spine_02": (0.88, 1, 0.9), "upperarm_l": (0.5, 1, 0.5), "upperarm_r": (0.5, 1, 0.5),
               "lowerarm_l": (0.5, 1, 0.5), "lowerarm_r": (0.5, 1, 0.5), "thigh_l": (0.5, 1, 0.5), "thigh_r": (0.5, 1, 0.5),
               "calf_l": (0.55, 1, 0.55), "calf_r": (0.55, 1, 0.55)},
@@ -621,8 +621,8 @@ KITS = {
             (["hips"], 0.03, (0.24, 0.07, 0.05), 0.0, "kilt"),
             (["belly"], 0.04, LEATHER_D, 0.0, "belt"),
         ],
-        extras=["skull", "ribs", "hood", "quiver", "bonejoints", "tatters"], hood=(0.22, 0.06, 0.05), skirt=(0.22, 0.06, 0.05), skirt_to=0.42, bonec=(0.66, 0.62, 0.5), bonec2=(0.5, 0.46, 0.36), teeth=(0.8, 0.76, 0.62),
-        rib_w=0.7, eye=(1.0, 0.35, 0.12),
+        extras=["skull", "ribcage", "quiver", "bonejoints"], ribgap=(0.04, 0.03, 0.03), bonec=(0.72, 0.68, 0.55), bonec2=(0.5, 0.46, 0.36), teeth=(0.8, 0.76, 0.62),
+        rib_w=0.95, eye=(1.0, 0.35, 0.12),
         weapons={"2H_Crossbow": ("hand_r", (0.55, 0.55, 0.55))},
     ),
     "brigand": dict(
@@ -664,13 +664,14 @@ KITS = {
         weapons={"Throwable": ("hand_r", (1.4, 1.4, 1.4))},
     ),
     "lantern_monk": dict(
-        skin={"*": (0.16, 0.14, 0.12), "head": (0.02, 0.02, 0.02), "hand": (0.4, 0.38, 0.34)},
+        skin={"*": (0.16, 0.12, 0.08), "head": (0.03, 0.025, 0.02), "hand": (0.4, 0.38, 0.34)},
         shells=[
-            (["chest", "belly", "hips", "upperarm", "lowerarm"], 0.032, (0.2, 0.18, 0.15), 0.0, None),
+            (["chest", "belly", "hips", "upperarm", "lowerarm"], 0.032, (0.16, 0.12, 0.08), 0.0, None),
+            (["thigh", "calf"], 0.05, (0.16, 0.12, 0.08), 0.0, None),
             (["belly"], 0.05, (0.36, 0.3, 0.16), 0.0, "belt"),
         ],
-        extras=["cowl", "lanterns", "lantern_pole", "skirt", "tatters", "wisps"], hood=(0.2, 0.18, 0.15), lantern=(0.55, 1.0, 0.85),
-        skirt=(0.2, 0.18, 0.15), skirt_to=0.04, skirt_w=1.05,
+        extras=["hood", "lanterns", "lantern_pole", "skirt", "tatters", "wisps"], hood=(0.16, 0.12, 0.08), lantern=(0.55, 1.0, 0.85),
+        skirt=(0.16, 0.12, 0.08), skirt_to=0.0, skirt_w=1.15,
         weapons={},
     ),
     "ash_colossus": dict(
@@ -683,8 +684,8 @@ KITS = {
             (["belly"], 0.06, (0.3, 0.12, 0.04), 0.0, "belt"),
             (["lowerarm", "calf"], 0.03, (0.16, 0.15, 0.15), 1.0, None),
         ],
-        extras=["pauldrons", "helm", "gauntlets", "boots", "embers"], pauldron=((0.2, 0.18, 0.18), 0.14, True), boot=(0.1, 0.09, 0.09),
-        gauntlet=(0.12, 0.11, 0.11), crest=(0.9, 0.35, 0.05), ember=(1.0, 0.45, 0.08),
+        extras=["pauldrons", "helm", "boots", "embers"], pauldron=((0.2, 0.18, 0.18), 0.14, True), boot=(0.1, 0.09, 0.09),
+        crest=(0.1, 0.09, 0.09), ember=(1.0, 0.45, 0.08),
         weapons={"2H_Axe": ("hand_r", (0.62, 0.62, 0.7))},
     ),
     "orc": dict(

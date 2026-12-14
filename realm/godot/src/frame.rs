@@ -40,7 +40,7 @@ pub mod fx {
     pub const STATUS: f32 = 8.0;
     /// A downed hero: raise progress 0..1 in `a`, seconds left `b`.
     pub const RAISE: f32 = 9.0;
-    /// A monster's spell (the core's `Spell`): its stage plus 8 times the caster's kind in `a`, the ticks left of
+    /// A monster's spell (the core's `Spell`): its stage plus 32 times the caster's kind in `a`, the ticks left of
     /// the stage `b` and the ticks it began with `c`, and in (`d`, `e`) a glob's landing point, an aim's far end,
     /// a bolt's step a tick, else the caster's spot. (x, y) is a glob's start, a bolt's place, else where it lies.
     pub const SPELL: f32 = 10.0;
@@ -369,9 +369,12 @@ fn drop_row(f: &Field, d: &realm_core::Drop) -> [f32; FX_STRIDE] {
     [fx::DROP, px(d.x), px(d.y), d.px as f32, f32::from(d.left), class, 0.0, 0.0]
 }
 
+/// A spell row's stage and kind share one float: stage + this x kind (stages 1 to 31).
+pub const SPELL_KIND_STEP: u16 = 32;
+
 /// A spell as an effect row (`fx::SPELL`).
 fn spell_row(s: &realm_core::Spell) -> [f32; FX_STRIDE] {
-    let what = f32::from(u16::from(s.what) + 8 * u16::from(s.kind));
+    let what = f32::from(u16::from(s.what) + SPELL_KIND_STEP * u16::from(s.kind));
     [fx::SPELL, px(s.x), px(s.y), what, f32::from(s.left), f32::from(s.total), px(s.tx), px(s.ty)]
 }
 
@@ -547,7 +550,10 @@ pub fn build(c: &LockstepClient, view: SubRect, draw: &mut DrawState) -> Frame {
     }
     for s in f.spells() {
         // A glob and an aim are in view when either end is.
-        let two_ends = matches!(s.what, realm_core::S_GLOB | realm_core::S_AIM);
+        let two_ends = matches!(
+            s.what,
+            realm_core::S_GLOB | realm_core::S_AIM | realm_core::S_DRAW | realm_core::S_AXE | realm_core::S_BOMB | realm_core::S_CALL | realm_core::S_FLINE | realm_core::S_FLAME
+        );
         if view.contains(s.x, s.y) || (two_ends && view.contains(s.tx, s.ty)) {
             rows.push(spell_row(s));
         }
@@ -670,8 +676,13 @@ mod tests {
     fn a_spell_is_a_row_with_its_stage_its_casters_kind_and_both_ends() {
         let s = realm_core::Spell { what: realm_core::S_GLOB, kind: 3, x: 10 * SUB, y: 20 * SUB, tx: 30 * SUB, ty: 40 * SUB, left: 7, total: 24, dmg: 5, who: 9, hero: 0 };
         let r = spell_row(&s);
-        assert_eq!(r, [fx::SPELL, 10.0, 20.0, f32::from(realm_core::S_GLOB) + 24.0, 7.0, 24.0, 30.0, 40.0]);
-        assert_eq!((r[3] as i32 & 7, r[3] as i32 >> 3), (i32::from(realm_core::S_GLOB), 3), "as the client reads it");
+        assert_eq!(r, [fx::SPELL, 10.0, 20.0, f32::from(realm_core::S_GLOB) + 96.0, 7.0, 24.0, 30.0, 40.0]);
+        assert_eq!((r[3] as i32 & 31, r[3] as i32 >> 5), (i32::from(realm_core::S_GLOB), 3), "as the client reads it");
+        // The bands' stages and kinds fit the same float.
+        let b = realm_core::Spell { what: realm_core::S_LAST, kind: (realm_core::KINDS.len() - 1) as u8, ..s };
+        let r = spell_row(&b);
+        assert_eq!((r[3] as i32 & 31, r[3] as i32 >> 5), (i32::from(realm_core::S_LAST), realm_core::KINDS.len() as i32 - 1));
+        assert!(realm_core::S_LAST < 32);
     }
 
     #[test]

@@ -85,3 +85,20 @@ if "embers" in ex:                               # a colossus of ash: cracks of 
     lo, hi = bbox(["head"])
     c, half = (lo + hi) / 2, (hi - lo) / 2
     lit("slitglow", "head", kit["ember"], Vector((c.x, lo.y - half.y * 0.12, c.z + half.z * 0.05)), (half.x * 0.7, half.y * 0.06, half.z * 0.07), 9.0)
+
+if "ribcage" in ex:                              # a skeleton's ribs, thick enough to read at the game's size: pale hoops over a dark chest, a spine
+    clo, chi = bbox(["chest"])
+    cx_, cy_ = (clo.x + chi.x) / 2, (clo.y + chi.y) / 2
+    wx, wy = (chi.x - clo.x) / 2 * 1.02, (chi.y - clo.y) / 2 * 1.04
+    zt = marks["chest"] + 0.08 * S - (0.035 * S if "ribgap" in kit else 0.0)
+    for k in range(4):
+        z_ = zt - k * 0.075 * S
+        sc_ = 1.0 - 0.08 * k
+        for sg_ in (1, -1):
+            ang = [10, 45, 80, 115, 150]
+            ps = [Vector((cx_ + sg_ * wx * sc_ * math.sin(math.radians(a_)), cy_ - wy * sc_ * math.cos(math.radians(a_)), z_ - 0.03 * S * (a_ / 150.0))) for a_ in ang]
+            for j in range(len(ps) - 1):
+                seg("rcage%d_%d_%d" % (k, sg_ > 0, j), "spine_03", ps[j], ps[j + 1], 0.026 * S, 0.024 * S, kit.get("ribgap", kit["bonec"]))
+    seg("rsternum", "spine_03", Vector((cx_, cy_ - wy - 0.01 * S, zt + 0.03 * S)), Vector((cx_, cy_ - wy * 0.9, zt - 0.24 * S)), 0.028 * S, 0.02 * S, kit["bonec"])
+    blo, bhi = bbox(["belly"])
+    seg("rspine", "spine_01", Vector((cx_, (blo.y + bhi.y) / 2, bhi.z)), Vector((cx_, (blo.y + bhi.y) / 2, blo.z)), 0.035 * S, 0.035 * S, kit["bonec"])

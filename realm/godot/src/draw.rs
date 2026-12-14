@@ -155,8 +155,8 @@ struct Seen {
 fn cast_pose(s: &realm_core::Spell) -> Option<(u32, u32)> {
     let age = u32::from(s.total.saturating_sub(s.left));
     match s.what {
-        realm_core::S_AIM => Some((s.who, ATK_PERIOD.saturating_sub(u32::from(s.left)))),
-        realm_core::S_GLOB | realm_core::S_RUNE if age < ATK_PERIOD => Some((s.who, age)),
+        realm_core::S_AIM | realm_core::S_DRAW | realm_core::S_CALL | realm_core::S_FLINE => Some((s.who, ATK_PERIOD.saturating_sub(u32::from(s.left)))),
+        realm_core::S_GLOB | realm_core::S_RUNE | realm_core::S_AXE | realm_core::S_BOMB if age < ATK_PERIOD => Some((s.who, age)),
         _ => None,
     }
 }
@@ -280,10 +280,10 @@ fn put(out: &mut Vec<f32>, x: i32, y: i32, sx: f32, sy: f32, tint: [f32; 4], bac
 /// death strip): the client sounds a pack as it comes into view.
 pub fn night_seen(buf: &[f32]) -> Vec<i32> {
     let first = usize::from(realm_core::tables::NIGHT_FIRST);
-    let mut out = vec![0; MONSTER_FRAMES - first];
+    let mut out = vec![0; realm_core::tables::NIGHTS.len()];
     for c in buf.chunks_exact(STRIDE) {
         let (state, entry) = (c[14] as usize / STATE_STEP, c[14] as usize % STATE_STEP);
-        if state != ST_DIE && (first..MONSTER_FRAMES).contains(&entry) {
+        if state != ST_DIE && (first..first + out.len()).contains(&entry) {
             out[entry - first] += 1;
         }
     }

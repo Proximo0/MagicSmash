@@ -452,7 +452,7 @@ impl RealmLink {
         i32::from(core_input(direction, buttons))
     }
 
-    /// Monster kinds the core has (45: the six fields' 42, then the three night kinds).
+    /// Monster kinds the core has (51: the six fields' 42, then the three night kinds, then the six bands).
     #[func]
     fn kind_count() -> i32 {
         KINDS.len() as i32
@@ -474,7 +474,7 @@ impl RealmLink {
         d
     }
 
-    /// A spell row's numbers (1 acid, 2 bolt, 3 rune): `name`, `px` (the strike's radius), `warn` (ticks of
+    /// A spell row's numbers (1 acid, 2 bolt, 3 rune, then the bands' 4 arrow to 9 fire): `name`, `px` (the strike's radius), `warn` (ticks of
     /// warning), `near_px`, and the shared `pool_ticks`, `reach_px` (a bolt's) and `bolt_px_s`.
     #[func]
     fn spell_info(spell: i32) -> VarDictionary {
@@ -487,6 +487,9 @@ impl RealmLink {
             d.set("pool_ticks", i32::from(realm_core::tables::ACID_POOL_TICKS));
             d.set("reach_px", realm_core::tables::BOLT_REACH_PX);
             d.set("bolt_px_s", realm_core::tables::BOLT_SPEED_PX_S);
+            d.set("fire_gap_px", realm_core::tables::FIRE_GAP_PX);
+            d.set("fire_step_ticks", i32::from(realm_core::tables::FIRE_STEP_TICKS));
+            d.set("fire_tail_ticks", i32::from(realm_core::tables::FIRE_TAIL_TICKS));
         }
         d
     }

@@ -6,7 +6,8 @@ extends RefCounted
 ## on it. What lies on the ground (a pool's body, a rune's fill, a scorch) is drawn by the instance under the
 ## figures; warnings are thin lines over them, so a crowd never hides where a strike will land.
 ##
-## A spell's row (`FieldFx.FX_SPELL`): `[10, x, y, stage + 8 x caster kind, ticks left, ticks at start, tx, ty]`.
+## A spell's row (`FieldFx.FX_SPELL`): `[10, x, y, stage + 32 x caster kind, ticks left, ticks at start, tx, ty]`.
+## The bands' missiles (arrows, axes, bombs, wisps, fire lines: stages 8 and up) are drawn by FieldVolleys.
 ## Rows arrive once a tick; `sub` is the part of a tick since they came (0..1), so flight is smooth between two.
 
 ## Stages (the core's `S_` numbers).
@@ -17,11 +18,13 @@ const BOLT: int = 4
 const RUNE: int = 5
 const BLAST: int = 6
 const SPARK: int = 7
+## Stage + KIND_STEP x kind is a spell row's fourth float (the bridge's SPELL_KIND_STEP).
+const KIND_STEP: int = 32
 ## Spells (the core's `CAST_` numbers) and the spell of each stage.
 const ACID: int = 1
 const DART: int = 2
 const SIGIL: int = 3
-const SPELL_OF: Array[int] = [0, ACID, ACID, DART, DART, SIGIL, SIGIL, DART]
+const SPELL_OF: Array[int] = [0, ACID, ACID, DART, DART, SIGIL, SIGIL, DART, 4, 4, 4, 6, 6, 7, 7, 7, 8, 8, 9, 9]
 
 ## The colour of a spell by its caster's kind (its name in the core), and of a spell whose caster has no row here.
 const KIND_TINT: Dictionary = {
@@ -31,8 +34,11 @@ const KIND_TINT: Dictionary = {
 	"censor": Color(1.0, 0.56, 0.16), "void eye": Color(0.78, 0.42, 1.0), "vampire": Color(0.95, 0.12, 0.2),
 	"wood witch": Color(0.56, 0.92, 0.42), "bog hag": Color(0.72, 0.46, 0.95), "rune carver": Color(0.5, 0.92, 1.0),
 	"blood priest": Color(1.0, 0.26, 0.2), "ghost": Color(0.7, 0.95, 1.0),
+	"skeleton archer": Color(0.95, 0.88, 0.7), "brigand": Color(0.62, 0.95, 0.35), "bog reaver": Color(0.78, 0.8, 0.86),
+	"goblin sapper": Color(1.0, 0.62, 0.18), "lantern monk": Color(0.55, 1.0, 0.86), "ash colossus": Color(1.0, 0.45, 0.1),
 }
-const SPELL_TINT: Array[Color] = [Color(1, 1, 1), Color(0.6, 0.9, 0.3), Color(1.0, 0.7, 0.3), Color(0.7, 0.5, 1.0)]
+const SPELL_TINT: Array[Color] = [Color(1, 1, 1), Color(0.6, 0.9, 0.3), Color(1.0, 0.7, 0.3), Color(0.7, 0.5, 1.0),
+	Color(0.95, 0.88, 0.7), Color(0.62, 0.95, 0.35), Color(0.78, 0.8, 0.86), Color(1.0, 0.62, 0.18), Color(0.55, 1.0, 0.86), Color(1.0, 0.45, 0.1)]
 ## A spitter's bolt and a lobber's throw by field (the six fields, then a spare).
 const SHOT_TINT: Array[Color] = [
 	Color(0.86, 0.78, 1.0), Color(0.62, 0.9, 0.45), Color(0.66, 0.74, 0.36), Color(0.55, 0.9, 1.0),
@@ -57,13 +63,13 @@ const LOB_FALL: float = 72.0          # a lobber's throw comes down from this hi
 const LOB_TICKS: float = 20.0
 const BURST_TICKS: float = 10.0
 ## The core's radii when its table cannot be asked (a test without the bridge's class).
-const PX_DEFAULT: Array[float] = [0.0, 26.0, 10.0, 44.0]
+const PX_DEFAULT: Array[float] = [0.0, 26.0, 10.0, 44.0, 9.0, 9.0, 16.0, 38.0, 9.0, 13.0]
 
 static var _px: PackedFloat32Array = PackedFloat32Array()
 static var _tint: Array[Color] = []
 
 
-## The strike's radius of a spell (1 acid, 2 bolt, 3 rune), from the core's table.
+## The strike's radius of a spell (1 acid, 2 bolt, 3 rune, then the bands' 4 arrow to 9 fire), from the core's table.
 static func spell_px(spell: int) -> float:
 	if _px.is_empty():
 		for s in PX_DEFAULT.size():
@@ -77,7 +83,7 @@ static func tint(kind: int, stage: int) -> Color:
 	if _tint.is_empty():
 		for k in RealmLink.kind_count():
 			var info: Dictionary = RealmLink.kind_info(k)
-			_tint.append(KIND_TINT.get(String(info.get("name", "")), SPELL_TINT[clampi(int(info.get("cast", 0)), 0, 3)]))
+			_tint.append(KIND_TINT.get(String(info.get("name", "")), SPELL_TINT[clampi(int(info.get("cast", 0)), 0, SPELL_TINT.size() - 1)]))
 	if kind >= 0 and kind < _tint.size():
 		return _tint[kind]
 	return SPELL_TINT[SPELL_OF[clampi(stage, 0, SPELL_OF.size() - 1)]]
@@ -85,11 +91,11 @@ static func tint(kind: int, stage: int) -> Color:
 
 ## The stage and the caster's kind of a spell row.
 static func stage_of(rows: PackedFloat32Array, o: int) -> int:
-	return int(rows[o + 3]) & 7
+	return int(rows[o + 3]) % KIND_STEP
 
 
 static func kind_of(rows: PackedFloat32Array, o: int) -> int:
-	return int(rows[o + 3]) >> 3
+	return int(rows[o + 3]) / KIND_STEP
 
 
 ## How far through its stage a row is (0 at its start, 1 at its end).
@@ -126,6 +132,9 @@ static func ground(fx: FieldFx, rows: PackedFloat32Array, o: int, sub: float, wa
 	var p := Vector2(rows[o + 1], rows[o + 2])
 	var col: Color = tint(kind_of(rows, o), stage)
 	var t: float = progress(rows, o, sub)
+	if stage > SPARK:
+		FieldVolleys.ground(fx, rows, o, sub, wall)
+		return
 	match stage:
 		GLOB:
 			# Its shadow runs along the ground to where it will land.
@@ -172,6 +181,9 @@ static func over(fx: FieldFx, rows: PackedFloat32Array, o: int, sub: float, wall
 	var q := Vector2(rows[o + 6], rows[o + 7])
 	var col: Color = tint(kind_of(rows, o), stage)
 	var t: float = progress(rows, o, sub)
+	if stage > SPARK:
+		FieldVolleys.over(fx, rows, o, sub, wall, w)
+		return
 	match stage:
 		GLOB:
 			_glob(fx, p, q, col, t, w)
@@ -381,7 +393,7 @@ static func _swell(fx: FieldFx, p: Vector2, r: float, left: float, wall: float, 
 
 ## One spell row.
 static func row(stage: int, kind: int, p: Vector2, q: Vector2, left: float, total: float) -> PackedFloat32Array:
-	return PackedFloat32Array([FieldFx.FX_SPELL, p.x, p.y, float(stage + 8 * kind), left, total, q.x, q.y])
+	return PackedFloat32Array([FieldFx.FX_SPELL, p.x, p.y, float(stage + KIND_STEP * kind), left, total, q.x, q.y])
 
 
 ## The kind with this name in the core's table, or -1.

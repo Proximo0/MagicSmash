@@ -8,7 +8,8 @@ extends Node
 ## rite_failed, rare_spot (a named rare first comes into sight), tale_found, tale_met, tale_end (a story encounter),
 ## camp_wake, camp_broken, gather_strike, gather_rustle (her own work on a node), gather_done, gather_woke (a node woke a pack),
 ## mon_shot (monster shots loosed near her), mon_splat (a lobbed or bursting circle landing near her),
-## and the casters' spells near her: acid_spit, acid_land, bolt_charge, bolt_fire, rune_hum, rune_blast.
+## and the casters' spells near her: acid_spit, acid_land, bolt_charge, bolt_fire, rune_hum, rune_blast, and the bands'
+## bow_draw, arrow_loose, arrow_thud, axe_throw, axe_land, bomb_fuse, bomb_boom, wisp_call, fire_roar.
 ## The night kinds call as they come into view: night_howl, night_moan, night_hiss.
 ## The glades: wings (a flock rises as she comes near). The life skills: fish_cast (her line goes out), fish_catch,
 ## cairn_draw (she begins on a cairn), skill_up (a life skill gained a level).
@@ -59,6 +60,15 @@ const HOOKS: Dictionary = {
 	"bolt_fire": ["bolt_fire", 0.1],
 	"rune_hum": ["rune_hum", 0.4],
 	"rune_blast": ["rune_blast", 0.2],
+	"bow_draw": ["bow_draw", 0.25],
+	"arrow_loose": ["arrow_loose", 0.08],
+	"arrow_thud": ["arrow_thud", 0.12],
+	"axe_throw": ["axe_throw", 0.2],
+	"axe_land": ["axe_land", 0.15],
+	"bomb_fuse": ["bomb_fuse", 0.3],
+	"bomb_boom": ["bomb_boom", 0.15],
+	"wisp_call": ["wisp_call", 0.5],
+	"fire_roar": ["fire_roar", 0.3],
 	"night_howl": ["wolf_howl", 12.0],
 	"night_moan": ["ghost_moan", 10.0],
 	"night_hiss": ["vampire_hiss", 8.0],
@@ -69,8 +79,10 @@ const HOOKS: Dictionary = {
 const SITE_PX: float = 2000.0
 ## Monster shots and globs sound only this near the listener (px).
 const ATTACK_PX: float = 420.0
-## The hook a spell's stage plays as it begins (FieldCasts' stages: glob, pool, aim, bolt, rune, blast, spark).
-const SPELL_HOOKS: Array[String] = ["", "acid_spit", "acid_land", "bolt_charge", "bolt_fire", "rune_hum", "rune_blast", ""]
+## The hook a spell's stage plays as it begins (FieldCasts' stages: glob, pool, aim, bolt, rune, blast, spark, then
+## FieldVolleys': draw, arrow, thud, axe, stuck, bomb, fuse, boom, call, wisp, fire line, flame).
+const SPELL_HOOKS: Array[String] = ["", "acid_spit", "acid_land", "bolt_charge", "bolt_fire", "rune_hum", "rune_blast", "",
+	"bow_draw", "arrow_loose", "arrow_thud", "axe_throw", "axe_land", "axe_throw", "bomb_fuse", "bomb_boom", "wisp_call", "", "bomb_fuse", "fire_roar"]
 ## The call of each night kind as it comes into view (RealmLink.night_seen's order: werewolf, ghost, vampire).
 const NIGHT_HOOKS: Array[String] = ["night_howl", "night_moan", "night_hiss"]
 ## Kills farther than this from the listener are silent (px).
