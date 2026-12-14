@@ -921,6 +921,16 @@ def _():
     return c
 
 
+@icon("glyph_lock", 16)
+def _():
+    # A padlock: a sealed skill, a locked thing.
+    c = g16()
+    gshape(c, a8(8, 7, 3.6, 4, 180, 360, 1.6), "steel", flat=True)
+    gshape(c, r8(3, 7, 13, 15), "gold")
+    gshape(c, r8(7, 9, 9, 13), "ink", flat=True)
+    return c
+
+
 def make(name):
     size, f = ICONS[name]
     cv = f()

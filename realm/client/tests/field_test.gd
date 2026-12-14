@@ -1087,9 +1087,9 @@ func _grave() -> void:
 	probe.free()
 	sp.free()
 	# The gate's question: the gate keeps what she carries, but a stone of hers in this field stays behind on its clock.
-	_check(FieldHud.gate_lines(false, true, {}, "F") == PackedStringArray(["LEAVE THE FIELD BY THE GATE?", "PRESS F  LEAVE, THE WHOLE HAUL KEPT"]), "no stone: the gate asks in two lines")
+	_check(FieldHud.gate_lines(false, true, {}, "F") == PackedStringArray(["LEAVE THE FIELD BY THE GATE?", "PRESS F TO LEAVE, KEEPING ALL YOU CARRY"]), "no stone: the gate asks in two lines")
 	var gl: PackedStringArray = FieldHud.gate_lines(false, true, g, "F")
-	_check(gl.size() == 3 and gl[1] == "PRESS F  LEAVE, THE WHOLE HAUL KEPT" and gl[2] == "YOUR GRAVESTONE STAYS HERE: 14:05 LEFT", "her stone in this field: the gate says it stays, and for how long: %s" % gl)
+	_check(gl.size() == 3 and gl[1] == "PRESS F TO LEAVE, KEEPING ALL YOU CARRY" and gl[2] == "YOUR GRAVESTONE STAYS HERE: 14:05 LEFT", "her stone in this field: the gate says it stays, and for how long: %s" % gl)
 	_check(FieldHud.gate_lines(false, true, FieldGrave.mine(view, 0), "F").size() == 2, "a stone in another field is not this gate's to tell")
 	_check(FieldHud.gate_lines(true, true, g, "F") == PackedStringArray(["THE GATE IS OPEN", "WALK SOUTH THROUGH IT", "YOUR GRAVESTONE STAYS HERE: 14:05 LEFT"]), "after her yes the stone's line stays")
 	_check(FieldHud.gate_lines(false, false, g, "F")[1] == "YOU HAVE ONLY JUST COME THROUGH: STEP AWAY FIRST", "too soon is still said first")

@@ -251,6 +251,10 @@ func _draw_skills() -> void:
 		_box(r)
 		var cx: float = r.position.x + 42.0
 		if id < 0:
+			var lock: Texture2D = UiArt.glyph("lock")
+			if lock != null:
+				draw_texture_rect(lock, Rect2(r.position.x + 3, r.position.y + 4, 16, 16), false, Color(1, 1, 1, 0.55))
+				cx += 9.0
 			_ctxt(cx, r.position.y + 4, "SEALED", DIM)
 			_ctxt(cx, r.position.y + 19, "LEVEL %d" % SKILL_LEVELS[slot], DIM)
 		else:
@@ -288,7 +292,12 @@ func _draw_potions() -> void:
 		_box(r)
 		var cx: float = r.position.x + 12.0
 		if id < 0:
-			_ctxt(cx, r.position.y + 12, "-", DIM)
+			# An empty belt slot: its flask's shape, pressed in.
+			var ghost: Texture2D = UiArt.named_icon("slot_belt", 16)
+			if ghost != null:
+				draw_texture_rect(ghost, Rect2(r.position.x + 4, r.position.y + 4, 16, 16), false)
+			else:
+				_ctxt(cx, r.position.y + 12, "-", DIM)
 		else:
 			# Its picture (a potion, a cooked fish, a bound rune: stack kind 100 + id), else its first letter.
 			var pic: Texture2D = UiArt.stack_icon(100 + id, 16)
@@ -358,6 +367,8 @@ func _draw_gate() -> void:
 	for l in lines:
 		bw = maxf(bw, _width(l) + 14.0)
 	_gate_box = Rect2(roundf(W / 2.0 - bw / 2.0), y - 4, roundf(bw), 4 + lines.size() * LINE)
+	# Solid under its frame: the question stands over whatever it meets (the bounties' box at the right).
+	draw_rect(_gate_box, Color(0.04, 0.035, 0.045, 0.94))
 	_box(_gate_box)
 	_ctxt(W / 2.0, y, lines[0], Color(1.0, 0.85, 0.3))
 	_ctxt(W / 2.0, y + LINE, lines[1], TEXT if gate_ready or gate_yes else DIM)
@@ -369,7 +380,7 @@ func _draw_gate() -> void:
 ## yet (after her yes: that the gate is open), and a third line while her own gravestone (`g`, FieldGrave.mine)
 ## stands in this field: the gate keeps what she carries, the stone stays behind with the time it has left.
 static func gate_lines(yes: bool, ready: bool, g: Dictionary, key: String) -> PackedStringArray:
-	var out := PackedStringArray(["LEAVE THE FIELD BY THE GATE?", "PRESS %s  LEAVE, THE WHOLE HAUL KEPT" % key])
+	var out := PackedStringArray(["LEAVE THE FIELD BY THE GATE?", "PRESS %s TO LEAVE, KEEPING ALL YOU CARRY" % key])
 	if yes:
 		out = PackedStringArray(["THE GATE IS OPEN", "WALK SOUTH THROUGH IT"])
 	elif not ready:

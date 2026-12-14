@@ -191,13 +191,19 @@ func _mine_side(rx: float, y: float, rw: float) -> void:
 	var tx: float = rx
 	for i in RECIPE_TABS.size():
 		var tw: float = 40.0 if i < 6 else 76.0
-		button("tab:%d" % i, Rect2(tx, y + 98, tw, 22), RECIPE_TABS[i], true, i == tab, 11)
+		if i < 6:
+			# A field's tab wears that field's material (PLAGUE LINEN ... ASH GLASS), named in its tooltip.
+			var mat: int = GameNames.KIND_EMBERS + 1 + i
+			button("tab:%d" % i, Rect2(tx, y + 98, tw, 22), "", true, i == tab, 11, UiArt.stack_icon(mat, 16))
+			tip("tab:%d" % i, GameNames.stack_name(mat), "What the carpenter makes from the material of field %d." % (i + 1))
+		else:
+			button("tab:%d" % i, Rect2(tx, y + 98, tw, 22), RECIPE_TABS[i], true, i == tab, 11)
 		tx += tw + 4.0
 	if tab == COIN_TAB:
 		for i in mini(pieces.size(), 8):
 			var pc: Dictionary = pieces[i]
 			var r3 := Rect2(rx + (i % 2) * (rw / 2.0), y + 126 + (i / 2) * 26.0, rw / 2.0 - 4, 24)
-			button("buy:%d" % int(pc["kind"]), r3, "%s  %dc" % [HomeMap.FURNITURE[int(pc["kind"])], int(pc["coin"])], shell.coin() >= int(pc["coin"]) and not busy, false, 10)
+			button("buy:%d" % int(pc["kind"]), r3, "%s  ·  %s COIN" % [HomeMap.FURNITURE[int(pc["kind"])], GameNames.commas(int(pc["coin"]))], shell.coin() >= int(pc["coin"]) and not busy, false, 10)
 		UiKit.text(self, Vector2(rx, y + 236), "Plain pieces, no materials. Made from the fields' cloth and wood they cost far less.", 10, UiKit.BONE_DIM)
 		return
 	var shown: Array[Dictionary] = _tab_recipes()
@@ -205,7 +211,7 @@ func _mine_side(rx: float, y: float, rw: float) -> void:
 		var rc: Dictionary = shown[i]
 		var r2 := Rect2(rx + (i % 2) * (rw / 2.0), y + 126 + (i / 2) * 26.0, rw / 2.0 - 4, 24)
 		var afford: bool = shell.stack_count(GameNames.PLACE_BAG, int(rc["material"])) >= int(rc["count"]) and shell.coin() >= int(rc["coin"])
-		var label: String = "%s  %d %s %dc" % [_recipe_name(int(rc["kind"])), int(rc["count"]), GameNames.stack_name(int(rc["material"])).split(" ")[-1], int(rc["coin"])]
+		var label: String = "%s  ·  %d %s, %s COIN" % [_recipe_name(int(rc["kind"])), int(rc["count"]), GameNames.stack_name(int(rc["material"])).split(" ")[-1], GameNames.commas(int(rc["coin"]))]
 		button("craft:%d" % int(rc["kind"]), r2, label, afford and not busy, false, 10)
 
 
