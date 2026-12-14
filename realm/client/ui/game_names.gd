@@ -540,7 +540,7 @@ static func themed_account(rng: RandomNumberGenerator) -> String:
 
 ## World distances in yards, as a player reads them (a yard is `PX_PER_YARD` world px: a hero is about two yards
 ## tall), and the threat rule in plain words. The core's sentences count in px, the unit of its rules; the screens
-## show them through here (13 Dec 2026, Curtis: "polished text"; "40 px" read as a programmer's note).
+## show them through here (14 Dec 2026, Curtis asked for polished text; "40 px" read as a programmer's note).
 const PX_PER_YARD: int = 16
 
 

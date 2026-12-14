@@ -46,9 +46,25 @@ untouched (`Main` decides).
   is a mouse click. `PanelBase` is a framed panel over the town (a dim backdrop, a title, a close button, an item
   grid, a stack list, an item tooltip). Right-click is `on_alt_press` (the bank moves at once).
 - **Look** (`UiKit`): black ground, bone text, dried-blood red for what is chosen, tallow gold for frames and
-  numbers; thin double frames with notched corners; eight rune glyphs drawn from line segments; candles; drifting
-  motes. Text is a serif from the system (`SystemFont`: Georgia, Palatino, DejaVu Serif, Liberation Serif ...) with
+  numbers; thin double frames with notched corners; a gold flourish (a lozenge and a tapering bar) each side of a
+  panel's title; buttons may wear a 16 px mark before their label (`button(..., icon)`, the town's HUD and the
+  settings tabs); tooltips have a lit header band and a rule under it, an item's lines in a cold blue
+  (`GameNames.STAT_LINE`). Nothing occult (Curtis, 14 Dec 2026: a dark fantasy MMO, RuneScape x Diablo 2): no
+  runes by titles, no tarot cards for heroes (portrait panels), no ouija board for names (`OuijaBoard` keeps its
+  name and ids but draws a name field over three rows of key caps). Candles; drifting motes. Text is a serif from the system (`SystemFont`: Georgia, Palatino, DejaVu Serif, Liberation Serif ...) with
   the engine's font as the fall-back.
+- **Icons** (`UiArt`, 14 Dec 2026): one set on one grid, lit from the top left with a 1 px dark outline, in the item
+  icons' palette (`tools/char3d/build_icons.py`): items and stacks (`build_icons.py`, `life_icons.py`), and the
+  shell's own from `tools/char3d/ui_glyphs.py` (no outside art): `ui_slot_<slot>` (an empty gear or belt slot's
+  shape), `ui_stat_<attribute>`, `ui_life_<skill>`, `ui_skill_<skill>` (an action tile per skill, its kind's colour:
+  fire, frost, holy, blood, steel, nature; `ui_skill16_<skill>` the same drawn again at 16 for the field's skill
+  bar) and `ui_glyph_<name>` (16 px marks for buttons and tabs). An icon is never resampled between pixel grids:
+  `UiArt._icon` gives the 32 px picture for a box of 28 px or more and a 16 px half under it, and
+  `UiArt.draw_icon` draws it at a whole multiple of its size, centred (a 32 px picture Lanczos-shrunk to 22 or
+  30 px smeared). An `ItemList`'s `fixed_icon_size` is 32 or 16 to match.
+- **Words**: distances in the core's sentences are px (the unit of its rules); the screens show yards
+  (`GameNames.plain`, `PX_PER_YARD` 16: a hero is about two yards tall), the threat rule in plain words, the
+  grave's and the rite's bearings in yards too.
 - **Pictures** (`UiArt`): every picture is loaded by file name from `realm/client/art/` and has a flat stand-in drawn
   in code: `ui_card_<class>.png`, `ui_town_board.png` and `ui_town_brazier.png` (the street's board, a fire to sit at),
   `ui_item_<slot>.png`, `ui_stack_<coin|embers|potion|rune|page|card|key|material>.png`. Heroes in town and on the

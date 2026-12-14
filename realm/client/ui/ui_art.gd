@@ -90,7 +90,7 @@ static func item_icon(gear_slot: int, rarity: int, size: int = 32, base: int = -
 
 
 ## A picture file as an icon on the shell's pixel grid, over a rarity-tinted tile with a 1 px border when `frame.a` is
-## not 0. Never resampled between grids (12 Dec 2026, Curtis: icons looked blurry; a 32 px picture Lanczos-shrunk
+## not 0. Never resampled between grids (14 Dec 2026, Curtis asked for crisp icons; a 32 px picture Lanczos-shrunk
 ## to 22 or 30 px smears its pixels): a box of 28 px or more gets the 32 px picture as drawn, a smaller box a 16 px
 ## half (each 2 x 2 block its opaque pixels' mean). Draw it with `draw_icon`, which keeps whole pixels.
 static func _icon(name: String, size: int, frame: Color) -> Texture2D:

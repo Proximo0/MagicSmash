@@ -72,8 +72,9 @@ func _paint_hero(i: int, r: Rect2, h: Dictionary) -> void:
 	var pic := Rect2(r.position + Vector2(24, 40), Vector2(r.size.x - 48, 128))
 	draw_rect(pic, Color(0.03, 0.025, 0.035))
 	# A lit floor under her and a soft light from above: a portrait, not a card.
-	for k in 4:
-		draw_rect(Rect2(pic.position + Vector2(0, k * 8.0), Vector2(pic.size.x, 8)), Color(0.85, 0.68, 0.3, 0.035 * (4 - k)))
+	# A warm light on the floor she stands on, fading upwards.
+	for k in 6:
+		draw_rect(Rect2(Vector2(pic.position.x, pic.end.y - (k + 1) * 10.0), Vector2(pic.size.x, 10)), Color(0.85, 0.6, 0.3, 0.028 * (6 - k)))
 	draw_rect(pic, Color(UiKit.GOLD_DIM, 0.6), false, 1.0)
 	_floor_shadow(pic)
 	# Her feet on the same line in every card, a little above the picture's bottom edge.

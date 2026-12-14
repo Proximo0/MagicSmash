@@ -40,7 +40,7 @@ func build() -> void:
 	bag_items = item_list(Vector2(0, 24), Vector2(400, 150))
 	bag_items.max_columns = 1
 	bag_stacks = item_list(Vector2(0, 182), Vector2(400, 128))
-	label("THE BANK: TAB", Vector2(420, 0), 14, UiKit.GOLD)
+	label("BANK TABS", Vector2(420, 0), 14, UiKit.GOLD)
 	tab_bar = TabBar.new()
 	tab_bar.position = Vector2(540, 0)
 	tab_bar.focus_mode = Control.FOCUS_ALL

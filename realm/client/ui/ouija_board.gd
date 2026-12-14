@@ -3,7 +3,7 @@ extends RefCounted
 ## Text entry on screen keys (the name of an account or a hero): a name field over three rows of key caps (the
 ## letters in two, the digits and the two marks a name may hold, ' and -, in the third), ERASE and DONE. The
 ## keyboard types as well. A screen owns one, calls `paint(screen, rect)` from its paint(), and passes presses
-## ("ouija:<char>", "ouija:no", "ouija:yes") to `press`. (Once a ouija board, 13 Dec 2026: Curtis wants nothing
+## ("ouija:<char>", "ouija:no", "ouija:yes") to `press`. (Once a ouija board; 14 Dec 2026: Curtis wants nothing
 ## occult; the class name and the ids stay, so the tests and the screens are unchanged.)
 
 signal entered(text: String)

@@ -278,7 +278,7 @@ static func title_size(s: String, room: float) -> int:
 
 
 ## A gold flourish each side of a title (a tapered bar ending in a lozenge, mirrored), and a rule under it. Plain
-## heraldic ornament, no runes (13 Dec 2026, Curtis: a dark fantasy MMO, nothing occult).
+## heraldic ornament, no runes (14 Dec 2026, Curtis: a dark fantasy MMO, nothing occult).
 static func title(ci: CanvasItem, centre: Vector2, s: String, size: int = 26, col: Color = BONE) -> void:
 	var f: Font = display_font()
 	text(ci, centre, s, size, col, HORIZONTAL_ALIGNMENT_CENTER, true, f)
