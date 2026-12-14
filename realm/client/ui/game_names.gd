@@ -364,9 +364,20 @@ static func stack_lines(kind: int) -> Array[Array]:
 		out.append([stack_name(kind), 15, socket_colour(kind), LINE_PLAIN])
 		out.append(["MONSTER CARD  FOR ANY SOCKET", 11, UiKit.BONE_DIM, LINE_PLAIN])
 		out.append(["+%d %s" % [int(sp[1]), STATS[clampi(int(sp[0]), 0, 5)]], 12, UiKit.BONE, LINE_PLAIN])
-	elif kind >= 100 and kind < 100 + POTIONS.size():
+	elif kind >= 100 and kind < 200:
+		# A belt good: a potion, a cooked fish or a bound rune, and what it does in the core's own words.
+		var p: int = kind - 100
+		var note: String = LifeNames.belt_note(p)
+		if p >= POTIONS.size() and note.is_empty():
+			return out
+		var what: String = "POTION  FOR THE BELT"
+		if p >= int(LifeNames.tables().get("food_base", 8)):
+			what = "COOKED FISH  FOR THE BELT" if p < int(LifeNames.tables().get("bound_base", 24)) else "BOUND RUNE  FOR THE BELT"
 		out.append([stack_name(kind), 15, UiKit.BONE, LINE_PLAIN])
-		out.append(["POTION  " + POTION_NOTES[kind - 100], 12, UiKit.BONE_DIM, LINE_PLAIN])
+		out.append([what, 11, UiKit.BONE_DIM, LINE_PLAIN])
+		var says: String = plain(note) if not note.is_empty() else POTION_NOTES[p].capitalize()
+		for l in UiKit.fit_lines(says, 12, TIP_WIDTH):
+			out.append([l, 12, UiKit.BONE, LINE_PLAIN])
 	return out
 
 
