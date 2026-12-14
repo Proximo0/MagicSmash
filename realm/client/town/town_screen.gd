@@ -599,6 +599,7 @@ func _hud() -> void:
 	UiKit.text(self, r.position + Vector2(10, 48), "%s COIN   %s EMBERS" % [GameNames.commas(shell.coin()), GameNames.commas(shell.stack_count(GameNames.PLACE_BAG, GameNames.KIND_EMBERS))], 12, UiKit.BONE_DIM)
 	if int(h.get("unspent", 0)) > 0:
 		UiKit.text(self, Vector2(r.end.x + 8, r.position.y + 27), ("%d POINT TO SPEND" if int(h["unspent"]) == 1 else "%d POINTS TO SPEND") % int(h["unspent"]), 12, UiKit.GOOD)
+	button("bestiary", Rect2(UiKit.W - 330, 44, 76, 26), "BEASTS", true, false, 12)
 	button("sheet", Rect2(UiKit.W - 330, 10, 76, 30), "SHEET", true, false, 13)
 	button("bag", Rect2(UiKit.W - 250, 10, 76, 30), "BAG", true, false, 13)
 	button("settings", Rect2(UiKit.W - 170, 10, 76, 30), "MENU", true, false, 13)
@@ -778,6 +779,8 @@ func on_press(id: String) -> void:
 				open_station(String(_prompt["id"]))
 		"sheet":
 			open_sheet()
+		"bestiary":
+			open_bestiary()
 		"bag":
 			open_bag()
 		"party":
@@ -830,6 +833,12 @@ func _open_social(cls_name: String, cls: GDScript) -> void:
 func open_sheet() -> void:
 	if shell.panel_of("SheetPanel") == null:
 		shell.open_panel(SheetPanel.new())
+
+
+## The bestiary (B, or BEASTS under SHEET).
+func open_bestiary() -> void:
+	if shell.panel_of("BestiaryPanel") == null:
+		shell.open_panel(BestiaryPanel.new())
 
 
 func open_bag() -> void:
@@ -1004,6 +1013,9 @@ func on_key(e: InputEventKey) -> bool:
 		return true
 	if ShellSettings.matches("bag", e):
 		open_bag()
+		return true
+	if e.keycode == KEY_B:
+		open_bestiary()
 		return true
 	# The debug menu (job D1): test builds only; the server refuses every cheat on a release realm anyway.
 	if e.keycode == KEY_F10 and OS.is_debug_build():

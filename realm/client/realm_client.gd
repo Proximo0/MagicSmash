@@ -176,6 +176,8 @@ var _tale: FieldTale = FieldTale.new()
 ## 480 x 270 canvas), or null while it is shut. Esc opens it; the field goes on under it.
 var _settings: SettingsPanel = null
 var _settings_layer: CanvasLayer = CanvasLayer.new()
+## The bestiary over the field (B), on the settings' layer; null while shut.
+var _beasts: BestiaryPanel = null
 ## The gate's guard: true once she has stood outside the ring since she appeared, when she appeared, whether a step
 ## south is being held back now (the HUD asks), and until when her yes lets it through.
 var _gate_armed: bool = false
@@ -448,6 +450,11 @@ func _unhandled_input(e: InputEvent) -> void:
 	if settings_open():
 		_settings_input(e)
 		return
+	if _beasts != null:
+		if e is InputEventKey and e.pressed and not e.echo:
+			_beasts.handle_key(e)
+			get_viewport().set_input_as_handled()
+		return
 	if e is InputEventKey and e.pressed and not e.echo:
 		# Potions are the settings screen's keys (4 5 6 by default).
 		for i in 3:
@@ -456,6 +463,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		if e.physical_keycode == ShellSettings.key("map"):
 			_map.visible = not _map.visible
 			_map.reset_view()
+		if e.keycode == KEY_B:
+			open_bestiary()
 		if e.physical_keycode == ShellSettings.key("interact") and _gate_asking:
 			confirm_leave()
 		match e.physical_keycode:
@@ -514,6 +523,47 @@ func open_settings() -> SettingsPanel:
 	_settings_layer.add_child(p)
 	Sfx.play("ui_open")
 	return p
+
+
+## Opens the bestiary over the field (B): she keeps fighting under it, as under the settings.
+func open_bestiary() -> BestiaryPanel:
+	if _beasts != null:
+		return _beasts
+	var p := BestiaryPanel.new()
+	if embedded and get_parent() is Shell:
+		p.shell = get_parent()
+	p.closed.connect(close_bestiary)
+	_beasts = p
+	_settings_layer.add_child(p)
+	Sfx.play("ui_open")
+	return p
+
+
+func close_bestiary() -> void:
+	if _beasts != null:
+		_beasts.queue_free()
+		_beasts = null
+
+
+## Items a kill dropped for her (the gateway's WorldWire.K_FOUND, through the shell): the best one's rarity is
+## heard (a PRISMATIC piece has its own fanfare) and said over her, with how many came.
+func found(rarity: int, gear_slot: int, count: int) -> void:
+	if rarity >= GameNames.PRISMATIC:
+		_sound.hook("found_prismatic")
+		hit_stop(FieldFeel.STOP_BOSS_S)
+	elif rarity >= 3:
+		_sound.hook("found_epic")
+	elif rarity >= 1:
+		_sound.hook("found_magic")
+	else:
+		_sound.hook("pickup")
+	if not _hero_ready:
+		return
+	var what: String = "%s %s" % [GameNames.RARITIES[clampi(rarity, 0, GameNames.RARITIES.size() - 1)], GameNames.SLOTS[clampi(gear_slot, 0, GameNames.SLOTS.size() - 1)]]
+	if count > 1:
+		what += "  +%d MORE" % (count - 1)
+	var col: Color = GameNames.rarity_colour(rarity, _now()) if rarity < GameNames.PRISMATIC else Color(1, 1, 1)
+	_fx_over.say(_hero_at(_now()) + Vector2(0, -52), what, col, rarity >= 2)
 
 
 ## Are gravestones raised where she is (rules 7)? In a field, yes; a vault and the duel yard have none
@@ -696,6 +746,7 @@ func _on_frame() -> void:
 	_fx_over.ingest(rows)
 	_fx_over.events(ev)
 	_splats.kills(ev)
+	Bestiary.count_events(ev)
 	var dmg: PackedInt32Array = link.damage_rows()
 	if ShellSettings.numbers:
 		_fx_over.damage(dmg)

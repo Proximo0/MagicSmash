@@ -460,7 +460,8 @@ impl RealmLink {
         KINDS.len() as i32
     }
 
-    /// One kind's `name`, `field`, `beh` (behaviour bits), `health` and `speed`.
+    /// One kind's `name`, `field`, `beh` (behaviour bits), `health`, `speed`, `cast`, `cast_elites`, `damage` (contact),
+    /// `xp`, `clutch` (how many are born at once) and `night` (one of the night kinds).
     #[func]
     fn kind_info(kind: i32) -> VarDictionary {
         let mut d = VarDictionary::new();
@@ -472,6 +473,10 @@ impl RealmLink {
             d.set("speed", k.speed as i32);
             d.set("cast", i32::from(k.cast));
             d.set("cast_elites", k.cast_elites);
+            d.set("damage", k.damage as i32);
+            d.set("xp", k.xp as i32);
+            d.set("clutch", i32::from(k.clutch));
+            d.set("night", realm_core::tables::NIGHTS.iter().any(|n| i32::from(n.kind) == kind));
         }
         d
     }

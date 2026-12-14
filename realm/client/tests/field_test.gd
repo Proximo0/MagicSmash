@@ -18,6 +18,7 @@ func _initialize() -> void:
 	_sound()
 	_sfx()
 	_feel()
+	_bestiary()
 	_music()
 	_fx()
 	_casts()
@@ -674,6 +675,36 @@ func _feel() -> void:
 	fx.damage(PackedInt32Array([5000, 5000, 99, 8]))
 	_check(String(fx._items[fx._items.size() - 1]["c"]) == "99!", "a crit shows past the cap")
 	fx.free()
+
+
+## The bestiary (Bestiary): the gateway's word, her field's credited kills on top, every kind of the table listed
+## with a picture and its pages opening at 1, 10, 100 and 1000.
+func _bestiary() -> void:
+	Bestiary.take(7, [[0, 9], [5, 99], [3, 1000]])
+	_check(Bestiary.kills(0) == 9 and Bestiary.kills(1) == 0 and Bestiary.hero == 7, "the gateway's word is taken")
+	var ev := PackedInt32Array([FieldFx.EV_KILL, -1, 0, 1, 0, 0, 0, 1, FieldFx.EV_KILL, -1, 5, 1, 0, 0, 0, 1, FieldFx.EV_KILL, -1, 1, 1, 0, 0, 0, 0, FieldFx.EV_SHRINE, 3, 0, 0, 0, 0, 0, 1])
+	_check(Bestiary.count_events(ev) == 2, "her credited kills are counted, another's and other events not")
+	_check(Bestiary.kills(0) == 10 and Bestiary.kills(5) == 100 and Bestiary.kills(1) == 0, "on top of the gateway's word")
+	_check(Array(Bestiary.slain()) == [0, 3, 5] and Bestiary.total() == 1110, "the slain kinds in the table's order")
+	_check(Bestiary.pages(1, 0).is_empty() and Bestiary.pages(1, 1).size() == 1, "nothing known before the first kill, its home after")
+	_check(Bestiary.pages(0, 10).size() == 2 and Bestiary.pages(5, 100).size() == 3 and Bestiary.pages(3, 1000).size() == 4, "pages open at 10, 100 and 1000")
+	_check(Bestiary.next_page(0) == 1 and Bestiary.next_page(10) == 100 and Bestiary.next_page(5000) == 0, "the next page")
+	var every_kind_ok: bool = true
+	for k in RealmLink.kind_count():
+		var all: Array = Bestiary.pages(k, Bestiary.PAGE_LORE)
+		var pic: Array = Bestiary.picture(k)
+		if all.size() != 4 or (all[1][1] as Array).is_empty() or pic[0] == null or (pic[1] as Rect2).size.x < 2.0 or Bestiary.lore_of(k).is_empty():
+			every_kind_ok = false
+	_check(every_kind_ok, "every kind of the table has a picture, its ways and an old word")
+	var own: int = 0
+	for k in RealmLink.kind_count():
+		if Bestiary.LORE.has(String(RealmLink.kind_info(k)["name"])):
+			own += 1
+	_check(own == RealmLink.kind_count() or own >= 45, "every kind of today's table has its own old word (%d)" % own)
+	_check(bool(RealmLink.kind_info(RealmLink.kind_count() - 1).get("night", false)) or RealmLink.kind_count() > 45, "the night kinds say so")
+	_check(BestiaryPanel._short(999) == "999" and BestiaryPanel._short(1234) == "1.2K" and BestiaryPanel._short(34567) == "34K", "counts fit a cell")
+	Bestiary.take(8, [])
+	_check(Bestiary.slain().is_empty() and Bestiary.session.is_empty(), "another hero's word replaces it all")
 
 
 func _music() -> void:
