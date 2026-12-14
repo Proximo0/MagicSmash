@@ -600,7 +600,7 @@ func _sound() -> void:
 ## damage numbers' crits and grouping.
 func _feel() -> void:
 	var f := FieldFeel.new()
-	# A boss slain anywhere, an elite she is credited with, a dozen of her kills, a crit that killed.
+	# A boss slain anywhere, an elite she is credited with, twenty of her kills, a crit that killed.
 	var boss := PackedInt32Array([FieldFx.EV_KILL, -1, 3, 9, FieldFeel.BOSS_FLAG, 0, 0, 0])
 	var elite := PackedInt32Array([FieldFx.EV_KILL, -1, 3, 9, FieldFx.ELITE, 0, 0, 1])
 	var not_hers := PackedInt32Array([FieldFx.EV_KILL, -1, 3, 9, FieldFx.ELITE, 0, 0, 0])
@@ -610,7 +610,7 @@ func _feel() -> void:
 	var crowd := PackedInt32Array()
 	for i in FieldFeel.CROWD_KILLS:
 		crowd.append_array(PackedInt32Array([FieldFx.EV_KILL, -1, 3, 1, 0, i, 0, 1]))
-	_check(is_equal_approx(FieldFeel.stop_of_events(crowd), FieldFeel.STOP_CROWD_S), "a dozen of her kills in a tick stop it")
+	_check(is_equal_approx(FieldFeel.stop_of_events(crowd), FieldFeel.STOP_CROWD_S), "twenty of her kills in a tick stop it")
 	_check(FieldFeel.stop_of_events(crowd.slice(0, FieldFx.EV_STRIDE * 3)) == 0.0, "three plain kills do not")
 	_check(is_equal_approx(FieldFeel.stop_of_damage(PackedInt32Array([1, 1, 40, 12])), FieldFeel.STOP_CRIT_S), "her crit that killed stops it")
 	_check(FieldFeel.stop_of_damage(PackedInt32Array([1, 1, 40, 8, 1, 1, 40, 4])) == 0.0, "a crit that did not kill, or a plain kill, does not")

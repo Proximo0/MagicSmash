@@ -5,7 +5,7 @@ extends RefCounted
 ## kill streak. Pure: every time comes in as `now` (seconds), so a test can drive it.
 ##
 ## Hit-stop: a boss slain, an elite or a champion she is credited with, a crit that kills, a heavy blow on her, or
-## a dozen of her kills in one tick each ask for a stop of a few frames. A horde must not freeze the screen, so
+## twenty of her kills in one tick each ask for a stop of a few frames. A horde must not freeze the screen, so
 ## stops are rationed twice: never two within STOP_GAP_S, and a budget that refills at STOP_SHARE of a second a
 ## second (at most STOP_BUDGET_S banked) pays for each one; a stop the budget cannot pay is skipped, not shortened.
 
@@ -16,9 +16,9 @@ const STOP_CRIT_S: float = 0.045
 const STOP_HURT_S: float = 0.06
 const STOP_CROWD_S: float = 0.05
 ## Her kills in one tick that make a crowd's stop.
-const CROWD_KILLS: int = 12
-const STOP_GAP_S: float = 0.35
-const STOP_SHARE: float = 0.08
+const CROWD_KILLS: int = 20
+const STOP_GAP_S: float = 0.5
+const STOP_SHARE: float = 0.05
 const STOP_BUDGET_S: float = 0.2
 ## Kill flags (FieldFx.ELITE 1, CHAMPION 2) and the boss's.
 const BOSS_FLAG: int = 4

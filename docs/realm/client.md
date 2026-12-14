@@ -244,10 +244,10 @@ server (UDP) -> worker thread (realm/godot/src/worker.rs)          main thread (
   four volumes: master, MUSIC, EFFECTS (the SfxBus) and AMBIENCE. Gathering: a pick's strike or a rustle as she
   begins a node, the item sound when it is gathered.
 - **Feel** (`FieldFeel`, 14 Dec 2026). *Hit-stop*: a boss slain, an elite or a champion that credits her, her crit
-  that kills, a blow on her of more than an eighth of her health, or a dozen of her kills in one tick hold the
+  that kills, a blow on her of more than an eighth of her health, or twenty of her kills in one tick hold the
   figures still for 45 to 140 ms (they keep the place they were last shown at, she and the camera hers; the effects
-  and the HUD run on; the game itself never stops). Rationed so a horde never freezes the screen: none within 0.35 s
-  of the last, and a budget refilling at 0.08 s a second (0.2 s banked at most) pays for each; the settings' HIT
+  and the HUD run on; the game itself never stops). Rationed so a horde never freezes the screen: none within 0.5 s
+  of the last, and a budget refilling at 0.05 s a second (0.2 s banked at most) pays for each; the settings' HIT
   PAUSE turns it off. *Damage numbers*: her own critical hits (the core lists each tick's crits, not state; the
   bridge adds 8 to the rank) are half as large again, hot yellow with a "!", flash white and hop higher; common
   monsters' plain numbers in one 24 px cell of a frame are summed, one landing within 0.18 s on a live number of
