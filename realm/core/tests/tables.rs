@@ -24,6 +24,7 @@ fn every_monster_row_matches_the_contract() {
     let mut rows = table(&contract(), "| Field | Kind | Behaviour");
     assert_eq!(rows.len(), NIGHT_FIRST as usize);
     rows.extend(table(&contract(), "| Field | Night kind | Behaviour"));
+    rows.extend(table(&contract(), "| Field | Band kind | Behaviour"));
     assert_eq!(rows.len(), KINDS.len());
     let words = [
         ("walker", WALKER),

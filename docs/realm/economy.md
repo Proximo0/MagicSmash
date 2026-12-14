@@ -154,10 +154,11 @@ kind do not run away: four PERFECT EMERALDS in a weapon are 24% CRIT CHANCE of a
 - The first six kinds were the six runes (store schema 10 turns a rune of grade I, II or III into its attribute's
   gem, CHIPPED, FLAWED or plain; a rune in a weapon gave the attribute the gem gives there).
 
-## Monster cards (42 kinds, 8 bosses and the 3 night kinds)
+## Monster cards (42 kinds, 8 bosses, the 3 night kinds and the 6 bands)
 
 One card per kind and per boss; stack kind `card(id)` with id 0 to 41 for the kinds in the order of the monster
-table, 42 to 49 for the bosses, and 50 to 52 for the night kinds (werewolf, ghost, vampire: `kind_card` in loot
+table, 42 to 49 for the bosses, 50 to 52 for the night kinds (werewolf, ghost, vampire) and 53 to 58 for the bands
+(14 Dec 2026: skeleton archer, brigand, bog reaver, goblin sapper, lantern monk, ash colossus; `kind_card` in loot
 `cards.rs`). A card's number never moves: the night kinds follow the 42 in the kinds table (kinds 42 to 44), and
 their cards follow the bosses', so no card a hero holds changed when they came. A socketed card gives points of one stat, like one more line, and has a percent
 against its own kind that the core does not read yet (R2/B1: damage to it, damage from it).
@@ -178,6 +179,12 @@ against its own kind that the core does not read yet (R2/B1: damage to it, damag
 | 50 | WEREWOLF (Hanged Wood) | swift | 5 |
 | 51 | GHOST (Moon Marsh) | ward | 7 |
 | 52 | VAMPIRE (Tower) | vigor | 11 |
+| 53 | SKELETON ARCHER (Fool's Road) | might | 3 |
+| 54 | BRIGAND (Hanged Wood) | swift | 5 |
+| 55 | BOG REAVER (Moon Marsh) | swift | 7 |
+| 56 | GOBLIN SAPPER (Hermit's Peaks) | swift | 9 |
+| 57 | LANTERN MONK (Tower) | might | 11 |
+| 58 | ASH COLOSSUS (World's Edge) | vigor | 13 |
 | 42 THE HARVESTER | might | | 16 |
 | 43 THE HANGING TREE | vigor | | 20 |
 | 44 MOTHER OF LEECHES | vigor | | 24 |

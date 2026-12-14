@@ -81,6 +81,12 @@ const LORE: Dictionary = {
 	"werewolf": "By day a woodsman of the hanged wood. He does not remember the nights.",
 	"ghost": "The marsh keeps its dead close. On some nights it lets them up for air.",
 	"vampire": "A lord of the tower who would not die with it. He is still hungry.",
+	"skeleton archer": "The road's old watch still keeps its posts. Their bows outlived the strings, so they strung them again with gut.",
+	"brigand": "They robbed the travellers of the hanged wood until the hangmen came. Now they rob the hangmen's ghosts.",
+	"bog reaver": "Raiders came up the marsh in long boats. The boats sank. The raiders kept coming.",
+	"goblin sapper": "They tunnel the peaks for powder and gold. What they cannot carry home, they blow up.",
+	"lantern monk": "The tower's monks kept a light in every window. Their lanterns still look for someone to guide.",
+	"ash colossus": "Built at the world's edge to hold the line. It is still holding it, and burning everything across it.",
 }
 ## A field's word for a kind with no line of its own.
 const FIELD_LORE: Array[String] = [

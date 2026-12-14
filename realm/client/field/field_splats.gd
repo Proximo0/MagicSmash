@@ -265,6 +265,8 @@ func spells(rows: PackedFloat32Array, tick: int) -> void:
 				splat(p, ICHOR, FieldCasts.spell_px(FieldCasts.ACID) * ACID_MARK, 4)
 			FieldCasts.BLAST:
 				splat(p, ASH, FieldCasts.spell_px(FieldCasts.SIGIL) * RUNE_MARK, 6)
+			FieldVolleys.BOOM:
+				splat(p, ASH, FieldCasts.spell_px(FieldVolleys.S_BOMB) * RUNE_MARK, 6)
 
 
 ## One death at `p`: its pool, and drops flung one way from it; wider for an elite, a champion, a boss.

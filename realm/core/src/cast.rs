@@ -5,7 +5,10 @@
 //! A spell is state and goes through stages: GLOB then POOL; AIM then BOLT then SPARK; RUNE then BLAST. Who casts
 //! is the kind's row (`cast`, `cast_elites`); when is a beat from the tick and the monster's slot, never a draw
 //! from the field's stream, so a field without casters keeps its hash. Spells run in the fight phase, in order.
+//! The bands' missiles (arrows, axes, bombs, wisps, fire lines) are spells too, with stages of their own
+//! (`band_cast.rs`).
 
+use crate::band_cast::{S_LAST, band_begin, band_danger, band_fresh, band_holds};
 use crate::monster::{BOSS, CHAMPION, ELITE, RARE};
 use crate::state::{R, W};
 use crate::tables::*;
@@ -50,7 +53,7 @@ impl Spell {
             S_GLOB => Some((self.tx, self.ty, SPELLS[CAST_ACID as usize].px)),
             S_POOL => Some((self.x, self.y, SPELLS[CAST_ACID as usize].px)),
             S_RUNE => Some((self.x, self.y, SPELLS[CAST_RUNE as usize].px)),
-            _ => None,
+            _ => band_danger(self),
         }
     }
     /// Cast less than `CAST_GAP` ticks ago. Every warning is at least as long as the gap but an aim's, and a bolt
@@ -60,7 +63,7 @@ impl Spell {
         match self.what {
             S_GLOB | S_RUNE | S_AIM => run < CAST_GAP,
             S_BOLT => run + SPELLS[CAST_BOLT as usize].warn < CAST_GAP,
-            _ => false,
+            _ => band_fresh(self),
         }
     }
 }
@@ -101,7 +104,7 @@ pub(crate) fn get_spells(r: &mut R, slots: usize) -> Option<Vec<Spell>> {
             hero: r.u16()?,
         };
         let inside = |v: i32| (0..FIELD).contains(&v);
-        let ok = (S_GLOB..=S_SPARK).contains(&s.what) && (s.kind as usize) < KINDS.len() && inside(s.x) && inside(s.y);
+        let ok = (S_GLOB..=S_LAST).contains(&s.what) && (s.kind as usize) < KINDS.len() && inside(s.x) && inside(s.y);
         if !ok || s.tx.abs() > 2 * FIELD || s.ty.abs() > 2 * FIELD || s.who as usize >= slots || s.left == 0 {
             return None;
         }
@@ -122,7 +125,7 @@ impl Field {
         let slip = (AIM_SLIP_PX * SUB) as i64;
         let m = &mut self.m;
         self.spells.retain(|s| {
-            if s.what != S_AIM {
+            if s.what != S_AIM && !band_holds(s.what) {
                 return true;
             }
             let i = s.who as usize;
@@ -139,6 +142,7 @@ impl Field {
     /// heroes struck (hero, raw damage), in spell order.
     pub(crate) fn spells_step(&mut self) -> Vec<(u16, u32)> {
         let mut out = Vec::new();
+        let mut born = Vec::new();
         let high = FIELDS[self.field as usize].high_ground;
         let (acid, bolt, rune) = (&SPELLS[CAST_ACID as usize], &SPELLS[CAST_BOLT as usize], &SPELLS[CAST_RUNE as usize]);
         for k in 0..self.spells.len() {
@@ -186,10 +190,14 @@ impl Field {
                     self.circle_on_heroes(s.x, s.y, rune.px, s.dmg, &mut out);
                     s = Spell { what: S_BLAST, left: BLAST_TICKS, total: BLAST_TICKS, ..s };
                 }
+                _ if s.what > S_SPARK => s = self.band_step(s, high, &mut born, &mut out),
                 _ => {}
             }
             self.spells[k] = s;
         }
+        // The rest of a volley and the second wisp, after the spells that were on their way, while there is room.
+        let room = SPELL_POOL.saturating_sub(self.spells.len());
+        self.spells.extend(born.into_iter().take(room));
         self.spells.retain(|s| s.left > 0);
         self.spells_begin(high);
         out
@@ -208,7 +216,7 @@ impl Field {
             }
         }
         let n = self.m.hp.len();
-        for spell in [CAST_ACID, CAST_BOLT, CAST_RUNE] {
+        for spell in [CAST_ACID, CAST_BOLT, CAST_RUNE, CAST_ARROW, CAST_VOLLEY, CAST_AXE, CAST_BOMB, CAST_WISP, CAST_FIRE] {
             let row = &SPELLS[spell as usize];
             let first = ((row.every - self.tick % row.every) % row.every) as usize;
             for i in (first..n).step_by(row.every as usize) {
@@ -247,7 +255,11 @@ impl Field {
                         let len = far.max(1);
                         Spell { what: S_AIM, tx: x + (dx * reach / len) as i32, ty: y + (dy * reach / len) as i32, ..s }
                     }
-                    _ => Spell { what: S_RUNE, x: h.x, y: h.y, tx: x, ty: y, ..s },
+                    CAST_RUNE => Spell { what: S_RUNE, x: h.x, y: h.y, tx: x, ty: y, ..s },
+                    _ => match band_begin(self, spell, s, h.x, h.y, far, high) {
+                        Some(b) => b,
+                        None => continue,
+                    },
                 };
                 busy[q] = true;
                 self.spells.push(s);

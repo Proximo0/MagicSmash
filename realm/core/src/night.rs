@@ -8,14 +8,14 @@ use crate::monster::{BOSS, RARE, clutch_offset};
 use crate::tables::*;
 use crate::terrain::level_at;
 use crate::util::{at_angle, mix};
-use crate::{CLUTCH_PX, Field, SUB};
+use crate::{CLUTCH_PX, DIRS, Field, SUB};
 
 /// The stream of the night's draws.
 const STREAM_NIGHT: u64 = 0x4E49_4748_5400_0000;
 
-/// The night rows of a field.
+/// The night rows and band rows of a field.
 fn night_rows(field: u8) -> impl Iterator<Item = &'static NightRow> {
-    NIGHTS.iter().filter(move |n| KINDS[n.kind as usize].field == field)
+    NIGHTS.iter().chain(BAND_ROWS.iter()).filter(move |n| KINDS[n.kind as usize].field == field)
 }
 
 impl Field {
@@ -46,11 +46,15 @@ impl Field {
                     continue;
                 }
                 let about = self.m.hp.iter().zip(self.m.kind.iter()).filter(|&(&hp, &kind)| hp > 0 && kind == row.kind).count() as u32;
-                if about >= row.pack as u32 * NIGHT_CAP_PACKS * self.live.len() as u32 {
+                let pack = row.pack as u32 * KINDS[row.kind as usize].clutch as u32;
+                if about >= pack * NIGHT_CAP_PACKS * self.live.len() as u32 {
                     continue;
                 }
-                if let Some((x, y)) = self.night_place(q) {
-                    self.night_room(row.pack as u32, q);
+                if row.level_min > 0 && level_at(self.field, h.x, h.y) < row.level_min {
+                    continue;
+                }
+                if let Some((x, y)) = self.night_place(q, row) {
+                    self.night_room(pack, q);
                     self.night_pack(row, x, y);
                 }
             }
@@ -58,14 +62,20 @@ impl Field {
     }
 
     /// Where a pack for hero `q` is born: as far from her as the horde's births, out of every hero's screen.
-    fn night_place(&self, q: u16) -> Option<(i32, i32)> {
+    fn night_place(&self, q: u16, row: &NightRow) -> Option<(i32, i32)> {
         let p = &self.heroes[q as usize];
         let (lo, hi) = if self.terrain.at(p.x, p.y) & DARK != 0 { (DARK_BIRTH_MIN_PX, DARK_BIRTH_MAX_PX) } else { (BIRTH_MIN_PX, BIRTH_MAX_PX) };
+        // One that lies in wait: ahead of her way (within a quarter turn of it), in the near half of the ring.
+        let ahead = (row.wake_px > 0 && (p.dir as usize) < DIRS.len() && p.dir > 0).then(|| (p.dir as i32 - 1) * 45);
         for t in 0..NIGHT_TRIES {
             // Any way round her, any distance of the ring.
             let r = mix(self.seed ^ STREAM_NIGHT, self.tick as u64, q as u64, t);
-            let (dx, dy) = at_angle((r % 360) as i32, (lo + ((r >> 32) % (hi - lo + 1) as u64) as i32) * SUB);
-            if self.birth_ok(p.x + dx, p.y + dy) {
+            let (deg, far) = match ahead {
+                Some(a) => (a + (r % 91) as i32 - 45, lo + ((r >> 32) % ((hi - lo) / 2 + 1) as u64) as i32),
+                None => ((r % 360) as i32, lo + ((r >> 32) % (hi - lo + 1) as u64) as i32),
+            };
+            let (dx, dy) = at_angle(deg, far * SUB);
+            if self.birth_ok(p.x + dx, p.y + dy) && (row.level_min == 0 || level_at(self.field, p.x + dx, p.y + dy) >= row.level_min) {
                 return Some((p.x + dx, p.y + dy));
             }
         }
@@ -97,7 +107,7 @@ impl Field {
     /// A pack of `row` round (`x`, `y`), at the ground's level; never ELITE or CHAMPION.
     fn night_pack(&mut self, row: &NightRow, x: i32, y: i32) {
         let level = level_at(self.field, x, y);
-        for member in 0..row.pack as i32 {
+        for member in 0..row.pack as i32 * KINDS[row.kind as usize].clutch as i32 {
             let (ox, oy) = clutch_offset(member);
             let (mx, my) = (x + ox * CLUTCH_PX * SUB, y + oy * CLUTCH_PX * SUB);
             if (member > 0 && !self.birth_ok(mx, my)) || self.alive >= self.cfg.monsters {
