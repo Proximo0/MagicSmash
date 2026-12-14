@@ -189,6 +189,9 @@ u16 m, m x (u8 field, u8 copy, u32 heroes), u32 vaults), 2 Queued (u64 hero, u8 
 (u64 code, u8 vault, u8 seals, str host, u16 port, u64 ticket), 4 Moved (u64 hero, u8 field, u8 copy, str host, u16
 port, u64 ticket), 5 News (u8 kind 1 field boss 2 world boss, u8 field, u8 boss, u32 in_ticks). A tick record's
 last byte is now flags (bit 0 hash, bit 1 clock) followed by the hash and the clock.
+The bestiary (14 Dec 2026): request 10 Kills (u64 hero) answers 11 Kills (u64 hero, u16 n, n x (u8 kind, u64
+count)); push 12 Found (u8 rarity, u8 gear slot, u8 count) goes to a hero's field when a tick's kills drop items
+for her.
 
 `realm-gateway` flags: `--realm-cap --copy-cap --open-at --merge-under --max-copies --vault-max --vault-monsters
 --dev-bots --clock-speed`. New copies the world opens take free ports (the client is told the port).

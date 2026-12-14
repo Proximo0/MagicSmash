@@ -74,13 +74,13 @@ func _detail(k: int, r: Rect2) -> void:
 		UiKit.text(self, Vector2(r.position.x, y), "%s  (%s)" % [PAGE_NAMES[Bestiary.PAGES.find(next)], GameNames.commas(next)], 12, DIM)
 
 
-## A kind's picture, its painted part fitted into `r` at a whole-number scale where it can be (pixel art stays crisp).
+## A kind's picture, its painted part fitted into `r`: at a whole-number scale from twice up (pixel art stays crisp).
 func _picture(k: int, r: Rect2) -> void:
 	var p: Array = Bestiary.picture(k)
 	var tex: Texture2D = p[0]
 	var src: Rect2 = p[1]
 	var s: float = minf(r.size.x / src.size.x, r.size.y / src.size.y)
-	if s >= 1.0:
+	if s >= 2.0:
 		s = floorf(s)
 	var sz: Vector2 = (src.size * s).round()
 	draw_texture_rect_region(tex, Rect2((r.get_center() - sz / 2.0).round(), sz), src)

@@ -7,7 +7,7 @@ extends RefCounted
 ## so the panel is right in the field too. A new word from the gateway replaces both (it has the outing's flushes).
 ##
 ## Pages open as she slays more: at 1 the kind's name and home, at PAGE_HABITS (10) its ways, at PAGE_NUMBERS
-## (100) its numbers, at PAGE_LORE (1000) the old word on it (a line of its own, or one from its field for a kind
+## (100) its numbers (at its first level), at PAGE_LORE (1000) the old word on it (a line of its own, or one from its field for a kind
 ## with none yet).
 
 const PAGE_HABITS: int = 10
@@ -32,7 +32,7 @@ const HABITS: Array = [
 	[1 << 12, "Its wail drags at your feet: within a few steps you move a fifth slower."],
 	[1 << 13, "It heals itself with every wound it gives."],
 ]
-const SPELLS: Array[String] = ["", "ACID", "BOLTS", "RUNES"]
+const SPELLS: Array[String] = ["", "acid", "bolts", "runes"]
 
 ## The old word on each kind, by its name in the core's table (a kind with none takes its field's).
 const LORE: Dictionary = {
@@ -97,6 +97,7 @@ static var stored: Dictionary = {}
 static var session: Dictionary = {}
 ## The hero whose bestiary this is (a new hero's starts empty).
 static var hero: int = -1
+static var _pictures: Dictionary = {}
 
 
 ## Takes the gateway's word (WorldWire.K_KILLS) for hero `of`: it replaces what was kept and counted.
@@ -170,7 +171,7 @@ static func pages(kind: int, n: int) -> Array:
 			ways.append(("Its elites, champions and named rares cast %s." if bool(info.get("cast_elites", false)) else "It casts %s.") % SPELLS[cast])
 		out.append([PAGE_HABITS, ways])
 	if n >= PAGE_NUMBERS:
-		var nums: Array[String] = ["HEALTH %d   SPEED %d   BITE %d   XP %d (at level 1)" % [int(info.get("health", 0)), int(info.get("speed", 0)), int(info.get("damage", 0)), int(info.get("xp", 0))]]
+		var nums: Array[String] = ["HEALTH %d   SPEED %d   BITE %d   XP %d" % [int(info.get("health", 0)), int(info.get("speed", 0)), int(info.get("damage", 0)), int(info.get("xp", 0))]]
 		if int(info.get("clutch", 1)) > 1:
 			nums.append("Born in clutches of %d." % int(info["clutch"]))
 		out.append([PAGE_NUMBERS, nums])
@@ -193,13 +194,24 @@ static func name_of(kind: int) -> String:
 	return String(RealmLink.kind_info(kind).get("name", "?")).to_upper()
 
 
-## A kind's picture: its art's first frame and the painted part of it ([texture, region]); a stand-in when it has
-## no art.
+## A kind's picture: the painted part of its art's first frame, as a texture of its own ([texture, its whole rect]),
+## made once a kind; a stand-in when it has no art. (Its own texture, not a region of the strip: a strip's imported
+## texture drew as a white box on the compatibility renderer under llvmpipe, 14 Dec 2026; the field's batches read
+## the images too.)
 static func picture(kind: int) -> Array:
+	if _pictures.has(kind):
+		return _pictures[kind]
 	var info: Dictionary = RealmLink.kind_info(kind)
 	var e: Dictionary = FieldArt.entry_for(FieldArt.kind_key(String(info.get("name", ""))))
 	var tex: Texture2D = e.get("tex", null)
 	if tex == null:
 		tex = FieldArt.stand_in(kind, info)
 	var frame := Rect2(0, 0, tex.get_width() / maxi(int(e.get("anim", 1)), 1), tex.get_height())
-	return [tex, UiArt.figure_rect(tex, frame)]
+	var used: Rect2 = UiArt.figure_rect(tex, frame)
+	var img: Image = tex.get_image()
+	var out: Array = [tex, used]
+	if img != null and not img.is_empty() and (not img.is_compressed() or img.decompress() == OK):
+		var own := ImageTexture.create_from_image(img.get_region(Rect2i(used)))
+		out = [own, Rect2(Vector2.ZERO, used.size)]
+	_pictures[kind] = out
+	return out

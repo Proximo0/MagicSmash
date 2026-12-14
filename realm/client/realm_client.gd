@@ -562,7 +562,7 @@ func found(rarity: int, gear_slot: int, count: int) -> void:
 	var what: String = "%s %s" % [GameNames.RARITIES[clampi(rarity, 0, GameNames.RARITIES.size() - 1)], GameNames.SLOTS[clampi(gear_slot, 0, GameNames.SLOTS.size() - 1)]]
 	if count > 1:
 		what += "  +%d MORE" % (count - 1)
-	var col: Color = GameNames.rarity_colour(rarity, _now()) if rarity < GameNames.PRISMATIC else Color(1, 1, 1)
+	var col: Color = GameNames.rarity_colour(rarity, _now()) if rarity < GameNames.PRISMATIC else GameNames.prismatic_colour(_now())
 	_fx_over.say(_hero_at(_now()) + Vector2(0, -52), what, col, rarity >= 2)
 
 
@@ -748,6 +748,8 @@ func _on_frame() -> void:
 	_splats.kills(ev)
 	Bestiary.count_events(ev)
 	var dmg: PackedInt32Array = link.damage_rows()
+	if _fake.has("feel"):
+		_fake_feel(dmg)
 	if ShellSettings.numbers:
 		_fx_over.damage(dmg)
 	_shake_from(ev)
@@ -1083,6 +1085,28 @@ func _bot_choices(now: float) -> void:
 static func _dir_code(dx: int, dy: int) -> int:
 	const TABLE: Array[int] = [6, 7, 8, 5, 0, 1, 4, 3, 2]
 	return TABLE[(dy + 1) * 3 + dx + 1]
+
+
+## Screenshots (--fake=feel): every third damage number her crit, a find of each rarity and a kill streak in turn
+## every two seconds. With `bestiary`, the bestiary open over the field with a count for every kind.
+func _fake_feel(dmg: PackedInt32Array) -> void:
+	for i in dmg.size() / 4:
+		if i % 3 == 0:
+			dmg[i * 4 + 3] |= 8
+	if _now() - _fake_levelled_at > 2.0 and _hero_ready:
+		_fake_levelled_at = _now()
+		var turn: int = int(_now() / 2.0) % 4
+		if turn == 3:
+			_fx_over.say(_hero_at(_now()) + Vector2(0, -40), "100 KILL STREAK", Color(1.0, 0.62, 0.22), true)
+		else:
+			found([1, 3, 5][turn], turn * 2, turn + 1)
+	if _fake.has("bestiary") and _beasts == null and _hero_ready:
+		var rows: Array = []
+		for k in RealmLink.kind_count():
+			if k % 5 != 4:
+				rows.append([k, [3, 27, 140, 1200, 56, 9, 4800][k % 7]])
+		Bestiary.take(-1, rows)
+		open_bestiary().picked = 3
 
 
 ## A hit-stop of `secs` (0 none), when the settings allow it and FieldFeel's ration grants it: the figures hold the

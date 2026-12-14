@@ -44,6 +44,9 @@ Version 12 (13 Dec 2026, looks) clears an old palette look in `heroes.look`.
 Version 13 (13 Dec 2026, player houses; docs/realm/homes.md "The strongbox") adds the place kind CHEST 10, a
 house's strongbox, by building `items` again as version 8 did; every row (all four sockets) and the id counter are
 carried over.
+Version 14 (14 Dec 2026, the bestiary) adds `hero_kills (hero, kind, count)`: how many of each monster kind a hero
+has slain. `Cmd::HeroKills` (the server only) adds an outing's kills to it at each flush, under its own request id
+(`gateway/src/loot.rs` `kills_id`), so a repeat adds nothing; it is not value, so it writes no ledger row.
 
 | Table | Columns | Rules |
 |---|---|---|
