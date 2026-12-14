@@ -212,9 +212,12 @@ pub struct DrawState {
     /// a figure as the monster buffer (figures_bar.gdshader reads them), in the same order.
     pub bars: Vec<f32>,
     /// The last `monsters` call's damage numbers: 4 ints a row, `[x px, y px, amount, rank]` (rank 0 common,
-    /// 1 elite, 2 champion, 3 boss; +4 when the blow killed), at most `DAMAGE_ROWS_MAX`, nearest the view's
-    /// centre first kept. The client floats them up and fades them (field_fx.gd).
+    /// 1 elite, 2 champion, 3 boss; +4 when the blow killed; +8 when a blow of `me` on it was a critical hit
+    /// this tick), at most `DAMAGE_ROWS_MAX`, nearest the view's centre first kept. The client floats them up and
+    /// fades them (field_fx.gd).
     pub damage: Vec<i32>,
+    /// This client's hero (her own critical hits mark the damage numbers), set before each `monsters` call.
+    pub me: Option<u16>,
     /// The field's terrain cells, shared by every frame until the terrain changes (its hash and its bytes).
     pub terrain: (u64, std::sync::Arc<Vec<u8>>),
 }
@@ -314,6 +317,10 @@ impl DrawState {
             self.boss_at = None; // the slot was taken by an ordinary monster
         }
         let mut dmg: Vec<(i32, i32, u32, i32)> = Vec::new();
+        // Her own critical hits of the last tick (the field's list is short: crits are a share of her blows).
+        let mut crits: Vec<u32> = f.crits().iter().filter(|c| Some(c.1) == self.me).map(|c| c.0).collect();
+        crits.sort_unstable();
+        let crit = |i: usize| if crits.binary_search(&(i as u32)).is_ok() { 8 } else { 0 };
         // Deaths since the last call, from where they stood.
         for i in 0..n {
             if m.hp[i] == 0 && self.monsters.call[i] != 0 && self.monsters.call[i] + 1 == now {
@@ -326,7 +333,7 @@ impl DrawState {
                 self.ghosts.push(Ghost { x, y, frame, scale: s, face: self.monsters.face[i], born: now });
                 let last = self.monsters.hp[i];
                 if last > 0 && r.contains(x, y) {
-                    dmg.push((x, y, last, rank_of(m, i) + 4));
+                    dmg.push((x, y, last, rank_of(m, i) + 4 + crit(i)));
                 }
             }
         }
@@ -381,7 +388,7 @@ impl DrawState {
             let tint = with_bar(tint, m.hp[i], m.max_hp(i), elite || champ || m.is_boss(i));
             let seen_last = self.monsters.call[i] != 0 && self.monsters.call[i] + 1 == now;
             if seen_last && m.hp[i] < self.monsters.hp[i] {
-                dmg.push((m.x[i], m.y[i], self.monsters.hp[i] - m.hp[i], rank_of(m, i)));
+                dmg.push((m.x[i], m.y[i], self.monsters.hp[i] - m.hp[i], rank_of(m, i) + crit(i)));
             }
             self.monsters.hp[i] = m.hp[i];
             let back = self.monsters.back(i, m.x[i], m.y[i]);

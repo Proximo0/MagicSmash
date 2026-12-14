@@ -710,6 +710,7 @@ pub fn who_may(c: &Cmd) -> Who {
 		Cmd::GrantEntitlement { .. } => Who::Server,
 		Cmd::BuyEntitlement { .. } => Who::Server,
 		Cmd::HeroFeat { .. } => Who::Server,
+		Cmd::HeroKills { .. } => Who::Server,
 		Cmd::TakeJob { .. } => Who::Server,
 		Cmd::Craft { .. } => Who::Server,
 		Cmd::Mint { .. } => Who::Server,
@@ -1173,6 +1174,19 @@ pub fn apply(t: &mut Tx) -> Result<Reply> {
 			if t.one("SELECT 1 FROM feats WHERE hero = ?1 AND feat = ?2", params![hero, feat], |r| r.get::<_, i64>(0))?.is_none() {
 				t.exec("INSERT INTO feats (hero, feat, time) VALUES (?1, ?2, ?3)", params![hero, feat, now])?;
 				t.ledger(Row { op: "FEAT", to_acct: Some(h.account), data: format!("hero {hero} feat {feat}"), ..Default::default() })?;
+			}
+			Ok(Reply::Done)
+		}
+		Cmd::HeroKills { hero, kills } => {
+			t.live_hero(*hero)?;
+			if kills.len() > MAX_KILL_ROWS || kills.iter().any(|&(k, _)| k > MAX_KILL_KIND) {
+				return Err(inv("kills"));
+			}
+			for &(kind, n) in kills.iter().filter(|k| k.1 > 0) {
+				t.exec(
+					"INSERT INTO hero_kills (hero, kind, count) VALUES (?1, ?2, ?3) ON CONFLICT (hero, kind) DO UPDATE SET count = count + excluded.count",
+					params![hero, kind, n],
+				)?;
 			}
 			Ok(Reply::Done)
 		}

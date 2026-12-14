@@ -134,6 +134,12 @@ var _camera: Camera2D = Camera2D.new()
 ## Screen shake: trauma 0..1 from heavy blows and big kills, decaying; the camera's offset is trauma squared
 ## times SHAKE_PX (field px) times ShellSettings.shake, on screen only (the simulation never shakes).
 var _trauma: float = 0.0
+## The hit-stop (FieldFeel, shared with the sound's runs): while it holds, the figures keep the blend they had and
+## she and the camera keep their place; the effects and the HUD run on.
+var _stop_blend: float = 0.0
+var _stop_hero: Vector2 = Vector2.ZERO
+## The coin her haul held at the last frame (-1: not read yet): a rise is a pickup, heard as a climbing run.
+var _last_coin: int = -1
 var _soil: FieldGround = FieldGround.new()
 ## The stains the dead leave on the ground (--splats=0 and the settings' STAINS switch turn them off).
 var _splats: FieldSplats = FieldSplats.new()
@@ -170,6 +176,8 @@ var _tale: FieldTale = FieldTale.new()
 ## 480 x 270 canvas), or null while it is shut. Esc opens it; the field goes on under it.
 var _settings: SettingsPanel = null
 var _settings_layer: CanvasLayer = CanvasLayer.new()
+## The bestiary over the field (B), on the settings' layer; null while shut.
+var _beasts: BestiaryPanel = null
 ## The gate's guard: true once she has stood outside the ring since she appeared, when she appeared, whether a step
 ## south is being held back now (the HUD asks), and until when her yes lets it through.
 var _gate_armed: bool = false
@@ -442,6 +450,11 @@ func _unhandled_input(e: InputEvent) -> void:
 	if settings_open():
 		_settings_input(e)
 		return
+	if _beasts != null:
+		if e is InputEventKey and e.pressed and not e.echo:
+			_beasts.handle_key(e)
+			get_viewport().set_input_as_handled()
+		return
 	if e is InputEventKey and e.pressed and not e.echo:
 		# Potions are the settings screen's keys (4 5 6 by default).
 		for i in 3:
@@ -450,6 +463,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		if e.physical_keycode == ShellSettings.key("map"):
 			_map.visible = not _map.visible
 			_map.reset_view()
+		if e.keycode == KEY_B:
+			open_bestiary()
 		if e.physical_keycode == ShellSettings.key("interact") and _gate_asking:
 			confirm_leave()
 		match e.physical_keycode:
@@ -508,6 +523,47 @@ func open_settings() -> SettingsPanel:
 	_settings_layer.add_child(p)
 	Sfx.play("ui_open")
 	return p
+
+
+## Opens the bestiary over the field (B): she keeps fighting under it, as under the settings.
+func open_bestiary() -> BestiaryPanel:
+	if _beasts != null:
+		return _beasts
+	var p := BestiaryPanel.new()
+	if embedded and get_parent() is Shell:
+		p.shell = get_parent()
+	p.closed.connect(close_bestiary)
+	_beasts = p
+	_settings_layer.add_child(p)
+	Sfx.play("ui_open")
+	return p
+
+
+func close_bestiary() -> void:
+	if _beasts != null:
+		_beasts.queue_free()
+		_beasts = null
+
+
+## Items a kill dropped for her (the gateway's WorldWire.K_FOUND, through the shell): the best one's rarity is
+## heard (a PRISMATIC piece has its own fanfare) and said over her, with how many came.
+func found(rarity: int, gear_slot: int, count: int) -> void:
+	if rarity >= GameNames.PRISMATIC:
+		_sound.hook("found_prismatic")
+		hit_stop(FieldFeel.STOP_BOSS_S)
+	elif rarity >= 3:
+		_sound.hook("found_epic")
+	elif rarity >= 1:
+		_sound.hook("found_magic")
+	else:
+		_sound.hook("pickup")
+	if not _hero_ready:
+		return
+	var what: String = "%s %s" % [GameNames.RARITIES[clampi(rarity, 0, GameNames.RARITIES.size() - 1)], GameNames.SLOTS[clampi(gear_slot, 0, GameNames.SLOTS.size() - 1)]]
+	if count > 1:
+		what += "  +%d MORE" % (count - 1)
+	var col: Color = GameNames.rarity_colour(rarity, _now()) if rarity < GameNames.PRISMATIC else GameNames.prismatic_colour(_now())
+	_fx_over.say(_hero_at(_now()) + Vector2(0, -52), what, col, rarity >= 2)
 
 
 ## Are gravestones raised where she is (rules 7)? In a field, yes; a vault and the duel yard have none
@@ -596,6 +652,8 @@ func _process(delta: float) -> void:
 	_send_input(now, delta)
 	var t2 := Time.get_ticks_usec()
 	var hero := _hero_at(now)
+	if _sound.feel.stopped(now):
+		hero = _stop_hero
 	_set_view(hero)
 	if applied > 0:
 		_on_frame()
@@ -604,6 +662,8 @@ func _process(delta: float) -> void:
 	_poll_ms = (t1 - t0) / 1000.0
 	_read_ms = (t3 - t2) / 1000.0
 	var blend: float = clampf((now - _fill_t) / TICK_S, 0.0, 1.0)
+	if _sound.feel.stopped(now):
+		blend = _stop_blend
 	_monsters.set_blend(blend)
 	_players.set_blend(blend)
 	_place(hero)
@@ -692,9 +752,14 @@ func _on_frame() -> void:
 	_fx_over.ingest(rows)
 	_fx_over.events(ev)
 	_splats.kills(ev)
+	Bestiary.count_events(ev)
+	var dmg: PackedInt32Array = link.damage_rows()
+	if _fake.has("feel"):
+		_fake_feel(dmg)
 	if ShellSettings.numbers:
-		_fx_over.damage(link.damage_rows())
+		_fx_over.damage(dmg)
 	_shake_from(ev)
+	hit_stop(maxf(FieldFeel.stop_of_events(ev), FieldFeel.stop_of_damage(dmg)))
 	_sound.from_events(ev, link.hero_id())
 	_sound.from_rows(rows, int(_world_info.get("tick", 0)))
 	_sound.from_night(link.night_seen())
@@ -713,6 +778,8 @@ func _on_frame() -> void:
 			var part: float = float(_last_health - hp) / maxh
 			if part > 1.0 / 12.0:
 				_trauma = minf(_trauma + part * 1.5, 1.0)
+			if part > 1.0 / 8.0:
+				hit_stop(FieldFeel.STOP_HURT_S)
 		var cds: PackedInt32Array = _info["skills"]
 		for slot in 3:
 			var cd: int = cds[slot * 4 + 1]
@@ -725,6 +792,14 @@ func _on_frame() -> void:
 			Music.sting("death")
 		_last_alive = alive
 		_last_health = hp
+		# Coin into her haul is picked up; a fall or a bank empties it, which is not a pickup.
+		var coin: int = int(_info.get("coin", 0))
+		if _last_coin >= 0 and coin > _last_coin:
+			_sound.hook("pickup")
+		_last_coin = coin
+		if _sound.streak_mark > 0:
+			_fx_over.say(_hero_at(_now()) + Vector2(0, -40), "%d KILL STREAK" % _sound.streak_mark, Color(1.0, 0.62, 0.22), true)
+			_sound.streak_mark = 0
 		var lvl: int = int(_info.get("level", 0))
 		# Screenshots: a level-up every 1.5 s.
 		if _fake.has("levelup") and _last_level > 0 and _now() - _fake_levelled_at > 1.5:
@@ -791,6 +866,7 @@ func _world_sounds() -> void:
 	if not boss.is_empty():
 		if not _was_boss:
 			_sound.hook("boss")
+			_trauma = minf(_trauma + 0.5, 1.0)
 		_boss_low = int(boss["health"]) * 20 < int(boss["max_health"])
 	elif _was_boss and _boss_low:
 		_sound.hook("boss_down")
@@ -1015,6 +1091,44 @@ func _bot_choices(now: float) -> void:
 static func _dir_code(dx: int, dy: int) -> int:
 	const TABLE: Array[int] = [6, 7, 8, 5, 0, 1, 4, 3, 2]
 	return TABLE[(dy + 1) * 3 + dx + 1]
+
+
+## Screenshots (--fake=feel): every third damage number her crit, a find of each rarity and a kill streak in turn
+## every two seconds. With `bestiary`, the bestiary open over the field with a count for every kind.
+func _fake_feel(dmg: PackedInt32Array) -> void:
+	for i in dmg.size() / 4:
+		if i % 3 == 0:
+			dmg[i * 4 + 3] |= 8
+	if _now() - _fake_levelled_at > 2.0 and _hero_ready:
+		_fake_levelled_at = _now()
+		var turn: int = int(_now() / 2.0) % 4
+		if turn == 3:
+			_fx_over.say(_hero_at(_now()) + Vector2(0, -40), "100 KILL STREAK", Color(1.0, 0.62, 0.22), true)
+		else:
+			found([1, 3, 5][turn], turn * 2, turn + 1)
+	if _fake.has("bestiary") and _beasts == null and _hero_ready:
+		var rows: Array = []
+		for k in RealmLink.kind_count():
+			if k % 5 != 4:
+				rows.append([k, [3, 27, 140, 1200, 56, 9, 4800][k % 7]])
+		Bestiary.take(-1, rows)
+		open_bestiary().picked = 3
+
+
+## A hit-stop of `secs` (0 none), when the settings allow it and FieldFeel's ration grants it: the figures hold the
+## place they were last shown at and she holds hers. True when it began or grew.
+func hit_stop(secs: float) -> bool:
+	if secs <= 0.0 or not ShellSettings.hit_stop:
+		return false
+	var now: float = _now()
+	var was: bool = _sound.feel.stopped(now)
+	if not _sound.feel.ask_stop(now, secs):
+		return false
+	if not was:
+		# Asked as a tick's frame is applied: blend 0 of the new frame is where the figures stood a moment ago.
+		_stop_blend = 0.0
+		_stop_hero = _hero_at(now)
+	return true
 
 
 ## Trauma from this tick's kills: an elite or champion near her a little, a boss a lot.

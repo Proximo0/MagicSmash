@@ -391,6 +391,11 @@ impl Gateway {
                 self.own_hero(account, hero)?;
                 Ok(Resp::World(self.grave_asked(hero)))
             }
+            WReq::Kills { hero } => {
+                self.own_hero(account, hero)?;
+                let rows = self.store.kills(hero)?;
+                Ok(Resp::World(crate::world::wire::WResp::Kills { hero, rows }))
+            }
         }
     }
 

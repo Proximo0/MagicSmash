@@ -209,6 +209,13 @@ impl Enc {
 				self.i(*hero).u(*kind as u64).u(*have as u64).u(*price).s(reason)
 			}
 			Cmd::HeroFeat { hero, feat } => self.i(*hero).u(*feat as u64),
+			Cmd::HeroKills { hero, kills } => {
+				self.i(*hero).u(kills.len() as u64);
+				for &(k, n) in kills {
+					self.u(k as u64).u(n as u64);
+				}
+				self
+			}
 			Cmd::TakeJob { hero, job, price } => self.i(*hero).u(*job as u64).u(*price),
 			Cmd::Craft { hero, takes, gives, item, life, reason } => {
 				self.i(*hero).stacks(takes).stacks(gives);
@@ -630,6 +637,18 @@ impl<'a> Dec<'a> {
 				reason: self.s()?,
 			},
 			"hero_feat" => Cmd::HeroFeat { hero: self.i()?, feat: self.u8()? },
+			"hero_kills" => {
+				let hero = self.i()?;
+				let n = self.u()? as usize;
+				if n > MAX_KILL_ROWS {
+					return Err(bad("kills"));
+				}
+				let mut kills = Vec::with_capacity(n);
+				for _ in 0..n {
+					kills.push((self.u8()?, self.u32()?));
+				}
+				Cmd::HeroKills { hero, kills }
+			}
 			"take_job" => Cmd::TakeJob { hero: self.i()?, job: self.u8()?, price: self.u()? },
 			"craft" => {
 				let hero = self.i()?;

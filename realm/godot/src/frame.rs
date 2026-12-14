@@ -448,7 +448,10 @@ pub fn build(c: &LockstepClient, view: SubRect, draw: &mut DrawState) -> Frame {
         hero_id: me.map_or(-1, i32::from),
         players: f.player_count() as i32,
         monsters: f.monster_count() as i32,
-        monster_buf: draw.monsters(f, view),
+        monster_buf: {
+            draw.me = me;
+            draw.monsters(f, view)
+        },
         bar_buf: std::mem::take(&mut draw.bars),
         damage: std::mem::take(&mut draw.damage),
         player_buf: draw.players(f, view, me),
@@ -568,8 +571,11 @@ pub fn build(c: &LockstepClient, view: SubRect, draw: &mut DrawState) -> Frame {
     }
     frame.fx = rows.out;
     for e in f.events() {
-        let row = event_row(f, e);
-        let mine = me.is_some_and(|m| row[1] == i32::from(m));
+        let mut row = event_row(f, e);
+        // A kill that credits this hero says so in its last int (the bestiary counts it, wherever it fell).
+        let credited = matches!(*e, Event::Kill { first, count, .. } if me.is_some_and(|m| f.credited(first, count).contains(&m)));
+        row[7] = i32::from(credited);
+        let mine = credited || me.is_some_and(|m| row[1] == i32::from(m));
         if mine || view.contains(row[5] * SUB, row[6] * SUB) {
             frame.events.extend_from_slice(&row);
         }

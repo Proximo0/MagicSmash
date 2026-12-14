@@ -572,6 +572,30 @@ fn a_bank_tab_is_bought_for_coin_once_per_count() {
 	t.ok();
 }
 
+/// The bestiary (schema 14): an outing's kills add to what she has slain of each kind, a repeated request adds
+/// nothing, a kind past the table or another hero's rows stay apart, and only the server may write it.
+#[test]
+fn kills_add_up_in_her_bestiary() {
+	let mut t = T::new("kills");
+	let a = t.account(1);
+	let h = t.hero(a, "Slayer");
+	let g = t.hero(a, "Other");
+	assert!(t.s.kills(h).unwrap().is_empty());
+	let m = t.m();
+	t.s.hero_kills(m, h, vec![(3, 10), (0, 2), (7, 0)]).unwrap();
+	t.s.hero_kills(m, h, vec![(3, 10), (0, 2), (7, 0)]).unwrap();
+	assert_eq!(t.s.kills(h).unwrap(), vec![(0, 2), (3, 10)], "a repeated request adds nothing; a zero row is no row");
+	let m = t.m();
+	t.s.hero_kills(m, h, vec![(3, 990)]).unwrap();
+	assert_eq!(t.s.kills(h).unwrap(), vec![(0, 2), (3, 1000)]);
+	assert!(t.s.kills(g).unwrap().is_empty(), "her kills are hers");
+	let m = t.m();
+	assert!(t.s.hero_kills(m, h, vec![(MAX_KILL_KIND + 1, 1)]).is_err(), "a kind past the table is refused");
+	let m = t.m();
+	assert!(t.s.hero_kills(m, h, vec![(1, 1); MAX_KILL_ROWS + 1]).is_err(), "too many rows are refused");
+	assert_eq!(who_may(&Cmd::HeroKills { hero: h, kills: vec![] }), Who::Server);
+}
+
 #[test]
 fn a_feat_is_kept_and_a_job_is_taken_for_coin() {
 	let mut t = T::new("feat");
