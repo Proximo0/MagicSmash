@@ -1,0 +1,553 @@
+"""The shell's own icons (Horde & Hearth), in build_icons.py's style and palette: lit from the top left, a 1 px dark
+outline, colours snapped to the same ramps. Two sets:
+
+  32 x 32  ui_slot_<slot>.png   an empty gear or belt slot: the slot's shape in dim iron, nothing worn there
+           ui_stat_<stat>.png   the six attributes (POWER HASTE AGILITY VITALITY ARMOUR LUCK)
+           ui_life_<skill>.png  the seven life skills (mining harvesting herblore fishing runecraft cooking smithing)
+  16 x 16  ui_glyph_<name>.png  small marks for buttons and tabs (sheet, bag, menu, heroes ...), drawn whole
+           pixel by pixel at 16 so they stay crisp beside the 10 px capitals of the text
+
+  python3 tools/char3d/ui_glyphs.py <out dir> [sheet.png]
+
+Needs only Pillow and numpy. Every picture is made here: no outside art, nothing to credit.
+"""
+import math
+import os
+import sys
+
+import numpy as np
+from PIL import Image, ImageDraw
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import build_icons as B  # noqa: E402
+from build_icons import Canvas, R, arc, ell, many, poly, rect, stroke  # noqa: E402
+
+# Ramps the shell's icons add to the palette the shrink snaps to.
+R["ghost"] = ((30, 27, 34), (48, 44, 54), (66, 61, 72))      # an empty slot's shape: just over the cell's ink
+R["copper"] = ((92, 44, 26), (172, 92, 50), (230, 150, 96))
+R["herb"] = ((30, 62, 30), (64, 124, 54), (132, 186, 96))
+R["water"] = ((24, 52, 84), (52, 104, 150), (120, 176, 214))
+R["rock"] = ((38, 36, 42), (74, 70, 76), (112, 106, 110))
+R["sky"] = ((40, 80, 120), (90, 150, 200), (170, 214, 240))
+B.PAL = np.array([c for r in R.values() for c in r] + [B.OUT], np.uint8)
+
+ICONS = {}
+
+
+def icon(name, size=32):
+    def deco(f):
+        ICONS[name] = (size, f)
+        return f
+    return deco
+
+
+# ---------------------------------------------------------------- empty slots (32)
+# Flat shapes in the ghost ramp, a light rim on the top left: a shape pressed into the slot, never a thing in it.
+def ghost(c, fn):
+    c.shape(fn, "ghost", bevel=1.2)
+
+
+@icon("slot_weapon")
+def _():
+    c = Canvas()
+    ghost(c, many(poly([(25, 4), (28, 4), (28, 7), (13, 22), (10, 19)]), rect(8, 18, 10, 26), poly([(6, 19), (14, 27), (12, 29), (4, 21)]), stroke([(8, 24), (4, 28)], 2.6)))
+    return c
+
+
+@icon("slot_head")
+def _():
+    c = Canvas()
+    ghost(c, poly([(7, 28), (7, 14), (10, 7), (16, 4), (22, 7), (25, 14), (25, 28), (19, 28), (19, 21), (13, 21), (13, 28)]))
+    return c
+
+
+@icon("slot_body")
+def _():
+    c = Canvas()
+    ghost(c, poly([(11, 4), (21, 4), (27, 7), (29, 15), (24, 16), (23, 28), (9, 28), (8, 16), (3, 15), (5, 7)]))
+    return c
+
+
+@icon("slot_hands")
+def _():
+    c = Canvas()
+    ghost(c, many(rect(9, 9, 22, 25), poly([(9, 15), (4, 11), (6, 9), (11, 13)]), rect(9, 4, 11.4, 11), rect(12, 3, 14.4, 11), rect(15, 3, 17.4, 11), rect(18, 4, 20.4, 11), rect(8, 24, 23, 29)))
+    return c
+
+
+@icon("slot_feet")
+def _():
+    c = Canvas()
+    ghost(c, poly([(9, 4), (19, 4), (19, 20), (27, 22), (29, 28), (8, 28)]))
+    return c
+
+
+@icon("slot_charm")
+def _():
+    c = Canvas()
+    c.shape(arc(16, 9, 9, 8, 200, 340, 1.6), "ghost", flat=True)
+    ghost(c, poly([(16, 12), (23, 19), (16, 29), (9, 19)]))
+    return c
+
+
+@icon("slot_belt")
+def _():
+    c = Canvas()
+    ghost(c, many(rect(13, 4, 19, 8), rect(14, 7, 18, 12), ell(16, 20, 9, 9)))
+    return c
+
+
+# ---------------------------------------------------------------- the six attributes (32)
+@icon("stat_power")
+def _():
+    # A broadsword striking, sparks at its point: what POWER adds to every blow.
+    c = Canvas()
+    c.shape(poly([(22, 3), (28, 2), (27, 8), (12, 23), (7, 18)]), "steel")
+    c.line([(25.5, 4.5), (11, 19)], R["steel"][2], 0.8)
+    c.shape(poly([(4, 15), (7, 12), (20, 25), (17, 28)]), "gold")
+    c.shape(stroke([(9, 23), (5, 27)], 2.6), "leather")
+    c.shape(ell(4, 28, 2.2), "red")
+    for a, b in (((29, 11), (31, 13)), ((24, 13), (25, 16)), ((19, 1), (17, 0))):
+        c.line([a, b], R["ember"][2], 1.0)
+    return c
+
+
+@icon("stat_haste")
+def _():
+    # An hourglass with wings of speed lines: quicker blows.
+    c = Canvas()
+    c.shape(many(rect(9, 3, 23, 6), rect(9, 26, 23, 29)), "wood")
+    c.shape(many(poly([(11, 6), (21, 6), (17, 16), (21, 26), (11, 26), (15, 16)])), "glass")
+    c.shape(many(poly([(13, 21), (19, 21), (20, 26), (12, 26)]), poly([(14, 8), (18, 8), (16.5, 12), (15.5, 12)])), "amber", flat=True)
+    c.line([(16, 12), (16, 21)], R["amber"][2], 0.6)
+    for y, x0 in ((9, 2), (16, 1), (23, 2)):
+        c.line([(x0, y), (x0 + 5, y)], R["gold"][2], 1.0)
+    return c
+
+
+@icon("stat_agility")
+def _():
+    # A winged boot: quicker feet.
+    c = Canvas()
+    c.shape(poly([(10, 8), (18, 8), (18, 20), (26, 23), (27, 28), (9, 28)]), "leather")
+    c.shape(rect(9, 27, 27, 29.5), "iron", flat=True)
+    c.shape(rect(9, 7, 19, 10), "bone")
+    c.shape(poly([(18, 12), (30, 5), (29, 9), (31, 10), (26, 14), (27, 16), (19, 17)]), "white")
+    c.line([(20, 13), (28, 8)], R["white"][0], 0.5)
+    return c
+
+
+@icon("stat_vitality")
+def _():
+    # A heart: more health.
+    c = Canvas()
+    c.shape(many(ell(11, 12, 6.5), ell(21, 12, 6.5), poly([(4.8, 14), (27.2, 14), (16, 28)])), "red")
+    c.dots([(9, 10)], R["red"][2], 1.6)
+    c.line([(6, 17), (11, 17), (13, 13), (16, 21), (18, 16), (26, 16)], R["cream"][2], 0.9)
+    return c
+
+
+@icon("stat_armour")
+def _():
+    # A kite shield with a boss: blows land softer.
+    c = Canvas()
+    c.shape(poly([(5, 5), (16, 2), (27, 5), (26, 17), (16, 30), (6, 17)]), "steel")
+    c.shape(poly([(8, 7), (16, 5), (24, 7), (23.5, 16), (16, 26.5), (8.5, 16)]), "slate")
+    c.shape(rect(15, 5, 17, 26), "steel", flat=True)
+    c.shape(rect(8, 13, 24, 15), "steel", flat=True)
+    c.shape(ell(16, 14, 3), "gold")
+    return c
+
+
+@icon("stat_luck")
+def _():
+    # A four-leaf clover on a gold coin: more coin and finds.
+    c = Canvas()
+    c.shape(ell(16, 16, 13), "gold")
+    c.shape(ell(16, 16, 10.5), (R["gold"][0], R["gold"][1], R["gold"][1]), flat=True)
+    c.shape(many(ell(12.5, 12.5, 3.8), ell(19.5, 12.5, 3.8), ell(12.5, 19.5, 3.8), ell(19.5, 19.5, 3.8)), "herb")
+    c.shape(stroke([(16, 16), (20, 26)], 1.2), "herb", flat=True)
+    return c
+
+
+# ---------------------------------------------------------------- the seven life skills (32)
+@icon("life_mining")
+def _():
+    c = Canvas()
+    c.shape(many(ell(19, 24, 11, 6), ell(12, 25, 7, 4.5)), "rock")
+    c.dots([(18, 23), (23, 25), (13, 26)], R["ember"][1], 1.3)
+    c.shape(stroke([(6, 26), (20, 6)], 2.2), "wood")
+    c.shape(arc(19, 15, 12, 10, 215, 320, 2.8), "steel")
+    return c
+
+
+@icon("life_harvesting")
+def _():
+    # A sickle over a sheaf.
+    c = Canvas()
+    for x in (11, 15, 19):
+        c.shape(stroke([(x, 29), (x + (x - 15) * 0.3, 13)], 1.6), "gold", flat=True)
+    c.shape(many(ell(10, 11, 2.5, 4), ell(15, 9, 2.5, 4), ell(20, 11, 2.5, 4)), "gold")
+    c.shape(rect(9, 21, 21, 23.5), "leather", flat=True)
+    c.shape(arc(18, 13, 10, 10, 190, 330, 2.4), "steel")
+    c.shape(stroke([(27, 16), (29, 22)], 2.4), "wood")
+    return c
+
+
+@icon("life_herblore")
+def _():
+    # Three leaves on a stem and a small flask.
+    c = Canvas()
+    c.shape(stroke([(12, 29), (12, 8)], 1.2), "herb", flat=True)
+    c.shape(many(poly([(12, 9), (6, 4), (5, 10)]), poly([(12, 15), (19, 9), (20, 15)]), poly([(12, 21), (5, 16), (5, 22)])), "herb")
+    c.shape(rect(21, 17, 25, 20), "wood")
+    c.shape(many(ell(23, 25, 5, 4.6), rect(21.5, 19, 24.5, 22)), "glass")
+    c.shape(ell(23, 26, 3.6, 3), "violet", flat=True)
+    return c
+
+
+@icon("life_fishing")
+def _():
+    # A rod bent over water, the line taut on a fish.
+    c = Canvas()
+    c.shape(arc(30, 26, 24, 22, 185, 260, 1.6), "wood")
+    c.line([(6, 25), (6.5, 23.5)], R["wood"][1], 1.2)
+    c.line([(25.8, 4.3), (24, 18)], R["bone"][2], 0.6)
+    c.shape(many(ell(22, 21, 5.5, 3), poly([(16, 21), (12, 18), (12, 24)])), "water")
+    c.dots([(25, 20)], B.OUT, 0.6)
+    c.shape(rect(2, 28, 30, 30), "water", flat=True)
+    return c
+
+
+@icon("life_runecraft")
+def _():
+    # A carved stone with a plain mark, a chisel against it.
+    c = Canvas()
+    c.shape(poly([(7, 6), (20, 4), (24, 9), (23, 27), (8, 28), (5, 18)]), "slate")
+    c.line([(14, 9), (14, 23)], R["glass"][2], 1.4)
+    c.line([(14, 12), (19, 16)], R["glass"][2], 1.2)
+    c.line([(14, 20), (19, 16)], R["glass"][2], 1.2)
+    c.shape(stroke([(30, 3), (23, 13)], 2.2), "wood")
+    c.shape(stroke([(23, 13), (21, 16)], 1.6), "steel")
+    return c
+
+
+@icon("life_cooking")
+def _():
+    # A pot over flames.
+    c = Canvas()
+    c.shape(poly([(9, 30), (12, 23), (14, 26), (16, 21), (18, 26), (20, 23), (23, 30)]), "ember")
+    c.shape(many(ell(16, 15, 10, 7), rect(6, 9, 26, 15)), "iron")
+    c.shape(ell(16, 9, 10, 2.5), (R["iron"][2], R["iron"][2], R["iron"][1]), flat=True)
+    c.shape(many(rect(3, 9, 7, 11), rect(25, 9, 29, 11)), "iron", flat=True)
+    c.shape(stroke([(13, 6), (11, 3)], 1.2), "ash", flat=True)
+    c.shape(stroke([(19, 6), (21, 2)], 1.2), "ash", flat=True)
+    return c
+
+
+@icon("life_smithing")
+def _():
+    # A hammer over an anvil.
+    c = Canvas()
+    c.shape(many(poly([(4, 15), (26, 15), (28, 18), (22, 20), (20, 25), (12, 25), (10, 20), (6, 19)]), rect(9, 25, 23, 29)), "iron")
+    c.shape(stroke([(12, 12), (24, 2)], 2.0), "wood")
+    c.shape(poly([(6, 9), (12, 3), (17, 8), (11, 14)]), "steel")
+    c.dots([(26, 11), (29, 13), (27, 8)], R["ember"][2], 0.8)
+    return c
+
+
+# ---------------------------------------------------------------- glyphs (16): drawn in 16 units, 8x supersampled
+class G(Canvas):
+    """A 16 px canvas: coordinates 0..16."""
+
+
+def glyph_finish(cv):
+    old = (B.N, B.S, B.W)
+    B.N, B.S, B.W = 16, 8, 128
+    try:
+        return B.finish(cv)
+    finally:
+        B.N, B.S, B.W = old
+
+
+def g16():
+    old = (B.N, B.S, B.W)
+    B.N, B.S, B.W = 16, 8, 128
+    c = Canvas()
+    B.N, B.S, B.W = old
+    return c
+
+
+def gshape(c, fn, ramp, flat=False):
+    old = (B.N, B.S, B.W)
+    B.N, B.S, B.W = 16, 8, 128
+    try:
+        c.shape(fn, ramp, bevel=1.0, flat=flat)
+    finally:
+        B.N, B.S, B.W = old
+
+
+def gline(c, pts, col, w=1.0):
+    old = (B.N, B.S, B.W)
+    B.N, B.S, B.W = 16, 8, 128
+    try:
+        c.line(pts, col, w)
+    finally:
+        B.N, B.S, B.W = old
+
+
+def u8(pts):
+    return [(x * 8, y * 8) for x, y in pts]
+
+
+def p8(pts):
+    return lambda d: d.polygon(u8(pts), fill=255)
+
+
+def e8(cx, cy, rx, ry=None):
+    ry = rx if ry is None else ry
+    return lambda d: d.ellipse([(cx - rx) * 8, (cy - ry) * 8, (cx + rx) * 8, (cy + ry) * 8], fill=255)
+
+
+def r8(x0, y0, x1, y1):
+    return lambda d: d.rectangle([x0 * 8, y0 * 8, x1 * 8 - 1, y1 * 8 - 1], fill=255)
+
+
+def s8(pts, w):
+    def f(d):
+        d.line(u8(pts), fill=255, width=max(1, int(w * 8)), joint="curve")
+        for x, y in pts:
+            d.ellipse([(x - w / 2) * 8, (y - w / 2) * 8, (x + w / 2) * 8, (y + w / 2) * 8], fill=255)
+    return f
+
+
+def a8(cx, cy, rx, ry, a0, a1, w):
+    pts = [(cx + rx * math.cos(math.radians(a)), cy + ry * math.sin(math.radians(a))) for a in np.linspace(a0, a1, 20)]
+    return s8(pts, w)
+
+
+@icon("glyph_sheet", 16)
+def _():
+    # A scroll: the hero's sheet.
+    c = g16()
+    gshape(c, r8(3, 2, 13, 14), "cream")
+    gshape(c, many(r8(2, 1, 14, 3), r8(2, 13, 14, 15)), "wood")
+    for y in (5, 7, 9, 11):
+        gline(c, [(5, y + 0.5), (11, y + 0.5)], R["cream"][0], 1.0)
+    return c
+
+
+@icon("glyph_bag", 16)
+def _():
+    c = g16()
+    gshape(c, many(e8(8, 10, 6, 5), p8([(5, 4), (11, 4), (12, 8), (4, 8)])), "leather")
+    gshape(c, r8(5, 3, 11, 5), "gold", flat=True)
+    gshape(c, r8(6, 1, 10, 3), "leather")
+    return c
+
+
+@icon("glyph_menu", 16)
+def _():
+    # A cog: the menu and settings.
+    c = g16()
+    teeth = []
+    for k in range(8):
+        a = math.radians(k * 45)
+        teeth.append(p8([(8 + 7 * math.cos(a - 0.25), 8 + 7 * math.sin(a - 0.25)), (8 + 7 * math.cos(a + 0.25), 8 + 7 * math.sin(a + 0.25)),
+                         (8 + 4 * math.cos(a + 0.4), 8 + 4 * math.sin(a + 0.4)), (8 + 4 * math.cos(a - 0.4), 8 + 4 * math.sin(a - 0.4))]))
+    gshape(c, many(e8(8, 8, 5.2), *teeth), "steel")
+    gshape(c, e8(8, 8, 2), "ink", flat=True)
+    return c
+
+
+@icon("glyph_heroes", 16)
+def _():
+    # A face in a helm: the heroes list.
+    c = g16()
+    gshape(c, p8([(3, 15), (3, 6), (5, 2), (8, 1), (11, 2), (13, 6), (13, 15)]), "steel")
+    gshape(c, r8(4, 7, 12, 9), "ink", flat=True)
+    gshape(c, r8(7, 9, 9, 14), "ink", flat=True)
+    return c
+
+
+@icon("glyph_party", 16)
+def _():
+    # Two heads side by side.
+    c = g16()
+    gshape(c, many(e8(5, 5, 2.6), p8([(1, 15), (2, 9), (8, 9), (9, 15)])), "slate")
+    gshape(c, many(e8(11, 6, 2.6), p8([(7, 15), (8, 10), (14, 10), (15, 15)])), "bone")
+    return c
+
+
+@icon("glyph_guild", 16)
+def _():
+    # A banner on a pole.
+    c = g16()
+    gshape(c, r8(2, 1, 4, 16), "wood")
+    gshape(c, p8([(4, 2), (14, 2), (14, 11), (9, 9), (4, 11)]), "red")
+    gshape(c, p8([(9, 4), (11, 6), (9, 8), (7, 6)]), "gold", flat=True)
+    return c
+
+
+@icon("glyph_chat", 16)
+def _():
+    # A speech bubble.
+    c = g16()
+    gshape(c, many(r8(1, 2, 15, 11), p8([(4, 10), (8, 10), (3, 15)])), "cream")
+    for x in (5, 8, 11):
+        gshape(c, r8(x - 0.5, 6, x + 1.5, 8), "ink", flat=True)
+    return c
+
+
+@icon("glyph_places", 16)
+def _():
+    # A signpost.
+    c = g16()
+    gshape(c, r8(7, 2, 9, 16), "wood")
+    gshape(c, p8([(2, 3), (12, 3), (14, 5), (12, 7), (2, 7)]), "cream")
+    gshape(c, p8([(14, 8), (4, 8), (2, 10), (4, 12), (14, 12)]), "cream")
+    return c
+
+
+@icon("glyph_sit", 16)
+def _():
+    # A campfire: sit and rest.
+    c = g16()
+    gshape(c, many(s8([(2, 14), (14, 11)], 2), s8([(2, 11), (14, 14)], 2)), "wood")
+    gshape(c, p8([(8, 1), (12, 7), (11, 11), (5, 11), (4, 7)]), "ember")
+    gshape(c, p8([(8, 6), (10, 9), (9, 11), (7, 11), (6, 9)]), "gold", flat=True)
+    return c
+
+
+@icon("glyph_skills", 16)
+def _():
+    # Hammer and pick crossed: the life skills.
+    c = g16()
+    gshape(c, s8([(3, 14), (12, 3)], 1.6), "wood")
+    gshape(c, s8([(13, 14), (4, 3)], 1.6), "wood")
+    gshape(c, a8(8, 9, 7, 6, 220, 300, 2.0), "steel")
+    gshape(c, p8([(10, 1), (15, 2), (14, 5), (11, 5)]), "steel")
+    return c
+
+
+@icon("glyph_house", 16)
+def _():
+    c = g16()
+    gshape(c, r8(3, 7, 13, 15), "wood")
+    gshape(c, p8([(1, 8), (8, 1), (15, 8)]), "red")
+    gshape(c, r8(7, 10, 10, 15), "ink", flat=True)
+    return c
+
+
+@icon("glyph_stairs", 16)
+def _():
+    c = g16()
+    gshape(c, many(r8(1, 12, 15, 15), r8(5, 8, 15, 12), r8(9, 4, 15, 8), r8(12, 1, 15, 4)), "rock")
+    return c
+
+
+@icon("glyph_street", 16)
+def _():
+    # A lantern on a post: the street.
+    c = g16()
+    gshape(c, r8(7, 6, 9, 16), "iron")
+    gshape(c, p8([(4, 3), (12, 3), (11, 9), (5, 9)]), "iron")
+    gshape(c, r8(6, 4, 10, 8), "gold", flat=True)
+    gshape(c, r8(5, 1, 11, 3), "iron", flat=True)
+    return c
+
+
+@icon("glyph_game", 16)
+def _():
+    # A die: the game's own rules and choices.
+    c = g16()
+    gshape(c, r8(2, 2, 14, 14), "cream")
+    for x, y in ((5, 5), (11, 5), (8, 8), (5, 11), (11, 11)):
+        gshape(c, r8(x - 1, y - 1, x + 1, y + 1), "red", flat=True)
+    return c
+
+
+@icon("glyph_sound", 16)
+def _():
+    # A horn with sound waves.
+    c = g16()
+    gshape(c, p8([(1, 6), (5, 6), (10, 2), (10, 14), (5, 10), (1, 10)]), "gold")
+    gshape(c, a8(9, 8, 4, 4, -50, 50, 1.2), "cream", flat=True)
+    gshape(c, a8(9, 8, 6.5, 6.5, -50, 50, 1.2), "cream", flat=True)
+    return c
+
+
+@icon("glyph_keys", 16)
+def _():
+    # A key cap with a letter.
+    c = g16()
+    gshape(c, r8(1, 3, 15, 14), "ash")
+    gshape(c, r8(3, 4, 13, 11), (R["ash"][2], R["ash"][2], R["ash"][1]), flat=True)
+    gline(c, [(6, 9.5), (8, 5.5), (10, 9.5)], R["ink"][0], 1.2)
+    gline(c, [(7, 8), (9, 8)], R["ink"][0], 1.0)
+    return c
+
+
+@icon("glyph_display", 16)
+def _():
+    # A framed window: the screen.
+    c = g16()
+    gshape(c, r8(1, 2, 15, 13), "wood")
+    gshape(c, r8(3, 4, 13, 11), "sky", flat=True)
+    gshape(c, p8([(3, 11), (7, 7), (10, 10), (11, 9), (13, 11)]), "herb", flat=True)
+    gshape(c, r8(6, 13, 10, 15), "wood", flat=True)
+    return c
+
+
+@icon("glyph_coin", 16)
+def _():
+    c = g16()
+    gshape(c, e8(8, 8, 6.5), "gold")
+    gshape(c, e8(8, 8, 4), (R["gold"][0], R["gold"][1], R["gold"][1]), flat=True)
+    gshape(c, r8(7, 5, 9, 11), "gold", flat=True)
+    return c
+
+
+@icon("glyph_close", 16)
+def _():
+    c = g16()
+    gshape(c, many(s8([(3.5, 3.5), (12.5, 12.5)], 2.4), s8([(12.5, 3.5), (3.5, 12.5)], 2.4)), "cream")
+    return c
+
+
+def make(name):
+    size, f = ICONS[name]
+    cv = f()
+    return glyph_finish(cv) if size == 16 else B.finish(cv)
+
+
+def sheet(out, path):
+    names = list(ICONS)
+    k = 4
+    cell = 32 * k + 10
+    cols = 10
+    rows = (len(names) + cols - 1) // cols
+    im = Image.new("RGBA", (cols * cell, rows * (cell + 14)), (14, 12, 16, 255))
+    d = ImageDraw.Draw(im)
+    for i, n in enumerate(names):
+        p = Image.open(os.path.join(out, "ui_%s.png" % n))
+        kk = (32 * k) // p.width
+        p = p.resize((p.width * kk, p.height * kk), Image.NEAREST)
+        x, y = (i % cols) * cell + 5, (i // cols) * (cell + 14) + 5
+        im.alpha_composite(p, (x, y))
+        d.text((x, y + 32 * k + 2), n, fill=(210, 200, 170, 255))
+    im.save(path)
+
+
+def main():
+    out = sys.argv[1]
+    os.makedirs(out, exist_ok=True)
+    for n in ICONS:
+        make(n).save(os.path.join(out, "ui_%s.png" % n))
+    if len(sys.argv) > 2:
+        sheet(out, sys.argv[2])
+    print("ui glyphs", len(ICONS), "->", out)
+
+
+if __name__ == "__main__":
+    main()
