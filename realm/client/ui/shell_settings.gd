@@ -36,6 +36,8 @@ static var persist: bool = true
 ## Field feel: damage numbers over struck monsters, and screen shake's strength (0 off, 0.5 low, 1 full).
 static var numbers: bool = true
 static var shake: float = 1.0
+## The hit-stop: the field holds still for a few frames on a big blow or kill (FieldFeel rations it in a horde).
+static var hit_stop: bool = true
 ## The picture waits for the screen's refresh (no tearing, less heat on laptops). Off lets the frame rate run free.
 static var vsync: bool = true
 ## The fields' mist, motes and vignette (FieldAir); off for weak graphics chips.
@@ -70,6 +72,7 @@ static func load_file() -> void:
 	window_index = clampi(int(cf.get_value("window", "size", window_index)), 0, WINDOW_SIZES.size() - 1)
 	numbers = bool(cf.get_value("feel", "numbers", true))
 	shake = clampf(float(cf.get_value("feel", "shake", 1.0)), 0.0, 1.0)
+	hit_stop = bool(cf.get_value("feel", "hit_stop", true))
 	vsync = bool(cf.get_value("window", "vsync", true))
 	weather = bool(cf.get_value("feel", "weather", true))
 	stains = bool(cf.get_value("feel", "stains", true))
@@ -90,6 +93,7 @@ static func save_file() -> void:
 	cf.set_value("window", "size", window_index)
 	cf.set_value("feel", "numbers", numbers)
 	cf.set_value("feel", "shake", shake)
+	cf.set_value("feel", "hit_stop", hit_stop)
 	cf.set_value("window", "vsync", vsync)
 	cf.set_value("feel", "weather", weather)
 	cf.set_value("feel", "stains", stains)

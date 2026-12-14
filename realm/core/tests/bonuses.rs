@@ -40,16 +40,23 @@ fn crit_chance_doubles_that_share_of_hits() {
     let (x, y) = at(&f, id);
     let k = mon(&mut f, DROWNED_K, 60, x + px(30), y);
     let mut lost = Vec::new();
+    let mut crits = Vec::new();
     for _ in 0..1000 {
         pin(&mut f, k, x + px(30), y);
         f.hero_mut(id).charge = 1_000_000;
         f.step::<u16>(&[]);
         lost.push(1_000_000 - f.monsters().hp[k as usize]);
+        crits.push(f.crits().to_vec());
     }
     let base = *lost.iter().min().unwrap();
     let doubles = lost.iter().filter(|&&l| l == base * 2).count();
     assert!(lost.iter().all(|&l| l == base || l == base * 2), "a hit is plain or double");
     assert!((60..=140).contains(&doubles), "{doubles} doubles of 1000 at 10%");
+    // The clients are told which blows were doubled (their damage numbers), and by whom.
+    for (l, c) in lost.iter().zip(&crits) {
+        let told = if *l == base * 2 { vec![(k, id)] } else { Vec::new() };
+        assert_eq!(*c, told, "a doubled blow is listed as a crit, a plain one is not");
+    }
 }
 
 #[test]

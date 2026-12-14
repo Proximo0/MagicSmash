@@ -143,6 +143,12 @@ pub fn feats(c: &Connection, hero: HeroId) -> Result<Vec<u8>> {
 	Ok(st.query_map([hero], |r| r.get::<_, u8>(0))?.collect::<rusqlite::Result<Vec<_>>>()?)
 }
 
+/// Her bestiary: `(kind, count)` of every monster kind she has slain, by kind.
+pub fn kills(c: &Connection, hero: HeroId) -> Result<Vec<(u8, u64)>> {
+	let mut st = c.prepare_cached("SELECT kind, count FROM hero_kills WHERE hero = ?1 ORDER BY kind")?;
+	Ok(st.query_map([hero], |r| Ok((r.get::<_, u8>(0)?, r.get::<_, i64>(1)?.max(0) as u64)))?.collect::<rusqlite::Result<Vec<_>>>()?)
+}
+
 pub fn entitlements(c: &Connection, account: AccountId) -> Result<Vec<(EntitlementKind, u32)>> {
 	let mut st = c.prepare_cached("SELECT kind, count FROM entitlements WHERE account = ?1 ORDER BY kind")?;
 	let v = st

@@ -423,6 +423,7 @@ func enter_town() -> String:
 	await refresh_inventory()
 	await refresh_social()
 	await refresh_grave()
+	await refresh_kills()
 	var s := TownScreen.new()
 	show_base(s, "town")
 	return ""
@@ -433,6 +434,15 @@ func refresh_grave() -> void:
 	var g: Dictionary = await link.call_req(WorldWire.grave(hero_id()))
 	if int(g.get("t", -1)) == WorldWire.R_WORLD and int(g.get("k", -1)) == WorldWire.K_GRAVE:
 		set_grave(g)
+
+
+## Asks the gateway for her bestiary (Bestiary.take: it replaces what the field counted, the outing's flushes
+## being in it).
+func refresh_kills() -> void:
+	var of: int = hero_id()
+	var k: Dictionary = await link.call_req(WorldWire.kills(of))
+	if int(k.get("t", -1)) == WorldWire.R_WORLD and int(k.get("k", -1)) == WorldWire.K_KILLS and int(k["hero"]) == hero_id():
+		Bestiary.take(of, k["rows"])
 
 
 func set_grave(g: Dictionary) -> void:
@@ -596,6 +606,10 @@ func _on_world(m: Dictionary) -> void:
 		if bool(m["passed"]) and in_field and field_client != null and field_client.has_method("warn"):
 			field_client.warn("THE CLASS TRIAL IS PASSED: THE TRAINER WILL GIVE YOU A JOB AT LEVEL %d" % int(m["job_level"]))
 		data_changed.emit()
+		return
+	if int(m.get("k", -1)) == WorldWire.K_FOUND:
+		if in_field and field_client != null and field_client.has_method("found"):
+			field_client.found(int(m["rarity"]), int(m["gear_slot"]), int(m["count"]))
 		return
 	if int(m.get("k", -1)) == WorldWire.K_FEAT:
 		var line: String = feat_line(m)

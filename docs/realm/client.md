@@ -243,6 +243,30 @@ server (UDP) -> worker thread (realm/godot/src/worker.rs)          main thread (
   in town; the town's bed sits 4 dB under the others), looped by `Music.ambience`. The settings screen has
   four volumes: master, MUSIC, EFFECTS (the SfxBus) and AMBIENCE. Gathering: a pick's strike or a rustle as she
   begins a node, the item sound when it is gathered.
+- **Feel** (`FieldFeel`, 14 Dec 2026). *Hit-stop*: a boss slain, an elite or a champion that credits her, her crit
+  that kills, a blow on her of more than an eighth of her health, or twenty of her kills in one tick hold the
+  figures still for 45 to 140 ms (they keep the place they were last shown at, she and the camera hers; the effects
+  and the HUD run on; the game itself never stops). Rationed so a horde never freezes the screen: none within 0.5 s
+  of the last, and a budget refilling at 0.05 s a second (0.2 s banked at most) pays for each; the settings' HIT
+  PAUSE turns it off. *Damage numbers*: her own critical hits (the core lists each tick's crits, not state; the
+  bridge adds 8 to the rank) are half as large again, hot yellow with a "!", flash white and hop higher; common
+  monsters' plain numbers in one 24 px cell of a frame are summed, one landing within 0.18 s on a live number of
+  its cell adds to it, and past 40 live numbers plain ones are left out (crits, kills, elites, champions and
+  bosses always show). *Runs of sound*: kill_tick (kills near her), melee (her blows) and pickup (coin into her
+  haul) climb a minor pentatonic a step each time they are heard within 0.8 to 1.2 s of the last, holding two
+  octaves up, and start at the root after a pause. *Kill streak*: her credited kills with no gap over 2.5 s; at 25,
+  50, 100, 250 ... a drum-and-brass call and "N KILL STREAK" over her. *Finds*: the gateway pushes `Found` (the best
+  rarity of a tick's item drops for her, its slot, how many) and she hears it by rarity (UNCOMMON and RARE two
+  chimes, EPIC and RELIC a gong under bells, PRISMATIC its own fanfare with a hit-stop) and reads it over her head.
+  A boss rising shakes the screen. Tests: `tests/field_test.gd` `_feel`.
+- **The bestiary** (`Bestiary`, `BestiaryPanel`; B in town and in the field, BEASTS under SHEET in town). Every kind
+  she has slain, from the core's table (`RealmLink.kind_count`, `kind_info`: a kind added to the table is listed
+  when she first slays one), with its picture (its art's first frame), how many she has slain, and pages that open
+  at 1 (its home), 10 (its ways, from its behaviour bits and spell), 100 (its numbers) and 1000 (the old word on it:
+  a line of its own in `Bestiary.LORE`, else its field's). Kept by the gateway (store schema 14, `Store::kills`):
+  it counts every kill a `KillBatch` credits to her and writes them at each flush; the shell asks for them in town
+  (`WorldWire.kills`) and the field client adds the kills that credit her (the event row's last int) on top.
+  Tests: `tests/field_test.gd` `_bestiary`, `store/tests/ops.rs`, the gateway's `her_kills_are_kept_at_the_flush`.
 
 ## Controls
 

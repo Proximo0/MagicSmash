@@ -1023,9 +1023,11 @@ impl Gateway {
         let mut buried = Haul::new();
         // The haul: each fall takes all of it (to her gravestone, or to the hero who downed her), a flee from a vault
         // loses it, and what is left is banked when the flush says it is safe.
+        let mut kills: Vec<(u8, u32)> = Vec::new();
         let haul = {
             let mut loot = self.loot.lock().unwrap();
             let tl = loot.entry(f.ticket).or_default();
+            kills.extend(std::mem::take(&mut tl.kills));
             for k in 0..f.fell {
                 let mut lost = tl.haul.fall();
                 if let Some(p) = f.plunders.iter().find(|p| p.fall == k) {
@@ -1090,6 +1092,12 @@ impl Gateway {
         }
         for (p, lost) in spoils {
             self.plunder(hero, f.ticket, f.seq, p, lost);
+        }
+        // Her bestiary: the kills since the last flush, however the flush went for her haul.
+        if !kills.is_empty() {
+            if let Err(e) = self.store.hero_kills(Meta::new(crate::loot::kills_id(f.ticket, f.seq), 0, now_ms()), hero, kills) {
+                eprintln!("realm-gateway: kills of hero {hero} not kept: {e}");
+            }
         }
         // Rules 7, after the banking and the plunders: what a refused plunder gave back to her bag goes into the
         // stone with it.
@@ -1189,15 +1197,25 @@ impl Gateway {
         let mut loot = self.loot.lock().unwrap();
         let mut kept: HashMap<u64, Vec<realm_loot::Found>> = HashMap::new();
         let mut prismatic: Vec<(i64, ItemSpec)> = Vec::new();
+        // Each hero's finds of this tick for her field's sound: the best (rarity, gear slot) and how many items.
+        let mut finds: HashMap<u64, (u8, u8, u8)> = HashMap::new();
         for k in &b.kills {
             let src = Source::Kill { kind: k.kind, level: k.level, flags: k.flags };
             for c in &k.credited {
                 let Some(&(account, _)) = accounts.get(&c.ticket) else { continue };
                 let tl = loot.entry(c.ticket).or_default();
                 let pct = *tl.pct.get_or_insert_with(|| drops_percent_of(&*self.store, account).unwrap_or(100));
+                *tl.kills.entry(k.kind).or_insert(0) += 1;
                 let key = RollKey { field_seed: crate::world::roll_seed(b.field_seed, b.host), tick: b.tick, index: k.index, slot: c.slot };
                 let credit = Credit { luck: c.luck.max(0) as u32, drops_percent: pct };
                 for found in roll(self.cfg.secret, &key, &credit, &src, &mut tl.gate) {
+                    if let realm_loot::What::Item(spec) = &found.what {
+                        let e = finds.entry(c.ticket).or_insert((0, spec.gear_slot, 0));
+                        if e.2 == 0 || spec.rarity > e.0 {
+                            (e.0, e.1) = (spec.rarity, spec.gear_slot);
+                        }
+                        e.2 = e.2.saturating_add(1);
+                    }
                     if let Some(now) = tl.haul.take(found) {
                         kept.entry(c.ticket).or_default().push(now);
                     }
@@ -1227,6 +1245,16 @@ impl Gateway {
         drop(loot);
         for (hero, spec) in prismatic {
             self.prismatic_found(hero, &spec);
+        }
+        for (ticket, (rarity, gear_slot, count)) in finds {
+            let Some(&(_, hero)) = accounts.get(&ticket) else { continue };
+            let tx = match self.locs.lock().unwrap().get(&hero) {
+                Some(Loc::Field { ticket: t, out }) if *t == ticket => Some(out.clone()),
+                _ => None,
+            };
+            if let Some(tx) = tx {
+                let _ = tx.send(crate::proto::resp_frame(0, &Resp::WorldPush(crate::world::wire::WResp::Found { rarity, gear_slot, count })));
+            }
         }
     }
 
@@ -1619,6 +1647,47 @@ mod prismatic_tests {
         assert_eq!(Resp::decode(t, &body), Some(Resp::WorldPush(crate::world::wire::WResp::Feat { kind: crate::world::wire::FEAT_PRISMATIC, field, heroes: spec.base as u16, name: "Lucky".into() })));
         assert!(heard.try_recv().is_err(), "told once");
         assert!(store.verify().unwrap().ok());
+        gw.shutdown();
+        for s in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{s}", db.display()));
+        }
+    }
+
+    /// The bestiary: every kill she is credited with is counted by kind and kept at the next flush, whatever the
+    /// flush did with her haul, once (a flush sent twice adds nothing); an item found is told to her field.
+    #[test]
+    fn her_kills_are_kept_at_the_flush_and_her_finds_are_told() {
+        let db = std::env::temp_dir().join(format!("realm-bestiary-{}.db", std::process::id()));
+        for s in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{s}", db.display()));
+        }
+        let store = Arc::new(SqliteStore::open(&db).unwrap());
+        let gw = Gateway::start(store.clone(), Config { dev_login: true, secret: 5, ..Config::default() });
+        let account = store.account_by_dev_name(Meta::system(gw.ids.next(), 1), "hunter").unwrap();
+        let hero = store.hero_create(Meta::system(gw.ids.next(), 1), account, "Hunter", 0, 1, 0, false).unwrap();
+        let ticket = 0x8888u64;
+        let (tx, rx) = channel();
+        gw.tickets.lock().unwrap().insert(ticket, Ticket { hero, account, field: 0, coin: 0, xp: 0, levels: 0, potions: 0, found: 0, gathered: 0, host: 1, conn: 0, driven: false, moved: None, key: Default::default(), kicked: false, stone_seq: 0 });
+        gw.locs.lock().unwrap().insert(hero, Loc::Field { ticket, out: tx });
+        let roll = |kind: u8| KillRoll { index: 0, kind, level: 5, flags: 0, credited: vec![Credited { hero: hero as u64, ticket, slot: 4, luck: 0 }] };
+        for tick in 0..400u32 {
+            gw.roll_kills(KillBatch { host: 1, field_seed: 3, tick, kills: vec![roll(2), roll(if tick % 4 == 0 { 5 } else { 2 })] });
+        }
+        assert!(store.kills(hero).unwrap().is_empty(), "kept at the flush, not at each kill");
+        let flush = Flush { hero: hero as u64, ticket, seq: 1, coin: 0, lost_coin: 0, xp: 0, potions: [0; realm_core::tables::POTION_IDS], waystone: None, fell: 1, banked: false, left: None, mark: None, plunders: vec![], plunder_coin: Vec::new(), grave: Default::default() };
+        gw.apply(flush.clone());
+        assert_eq!(store.kills(hero).unwrap(), vec![(2, 700), (5, 100)], "a fall loses the haul, not the kills");
+        gw.apply(flush);
+        assert_eq!(store.kills(hero).unwrap(), vec![(2, 700), (5, 100)], "the same flush again adds nothing");
+        let mut told = 0;
+        while let Ok(frame) = rx.try_recv() {
+            let (t, _, body) = read_frame(&mut &frame[..]).unwrap().unwrap();
+            if let Some(Resp::WorldPush(crate::world::wire::WResp::Found { count, .. })) = Resp::decode(t, &body) {
+                assert!(count >= 1);
+                told += 1;
+            }
+        }
+        assert!(told > 0, "800 kills found her an item or more, and her field was told");
         gw.shutdown();
         for s in ["", "-wal", "-shm"] {
             let _ = std::fs::remove_file(format!("{}{s}", db.display()));

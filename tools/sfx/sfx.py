@@ -760,6 +760,73 @@ def skill_up(ctx, v):
     return finish(reverb(out, 0.28, 1.1, 0.45), 0.6, 0.08)
 
 
+def kill_tick(ctx, v):
+    """A kill in a quick run (the game raises its pitch as the run goes on): a short glassy pluck over a soft knock."""
+    n = 0.16
+    pl = metal(ctx, [1046.5, 1174.7][v], n, 0.05, (1.0, 2.0, 3.0)) * 0.6
+    knock = thump(300, 120, n, 0.02) * 0.5
+    tick = biquad(ctx.noise(0.01), "hp", 4500) * env(int(0.01 * SR), 0.0003, 0.003) * 0.4
+    return finish(pl + knock + at(tick, 0, int(n * SR)), 0.6)
+
+
+def pickup(ctx, v):
+    """Coin picked up in a run (its pitch rises as the run goes on): one bright clink and a tiny sparkle."""
+    n = 0.18
+    a = metal(ctx, [2350, 2640][v], n, 0.045, (1.0, 1.5, 2.4))
+    sp = at(metal(ctx, 4700, 0.08, 0.02, (1.0, 1.33)), 0.03, int(n * SR)) * 0.3
+    return finish(a * 0.7 + sp, 0.55)
+
+
+def streak(ctx, v):
+    """A long kill streak (25, 50, 100 ... kills without a pause): a war drum, then a dark rising call on brass and bell."""
+    n = 1.3
+    out = np.zeros(int(n * SR))
+    out += at(thump(110, 40, 0.5, 0.18), 0, len(out))
+    roots = [(146.83, 220.0, 293.66), (164.81, 246.94, 329.63), (174.61, 261.63, 349.23)][v]
+    for k, fr in enumerate(roots):
+        b = drive(osc(fr, "saw"), 1.8) * env(int(0.6 * SR), 0.01, 0.3, 3.0)
+        out += at(lp_sweep(b, 600, 2600, 1.2, 8) * 0.35, 0.06 + 0.09 * k, len(out))
+        out += at(metal(ctx, fr * 4, 0.7, 0.25, (1.0, 2.0, 3.01)) * 0.3, 0.06 + 0.09 * k, len(out))
+    return finish(reverb(out, 0.25, 1.1, 0.4), 0.75, 0.1)
+
+
+def drop_magic(ctx, v):
+    """An UNCOMMON or RARE piece found: two soft chimes a fourth apart over a cloth flop."""
+    n = 0.7
+    out = np.zeros(int(n * SR))
+    out += at(item(ctx, 0) * 0.4, 0, len(out))
+    out += at(metal(ctx, 880, 0.5, 0.18, (1.0, 2.0, 3.01)) * 0.5, 0.03, len(out))
+    out += at(metal(ctx, 1174.7, 0.5, 0.2, (1.0, 2.0, 3.01)) * 0.5, 0.12, len(out))
+    return finish(reverb(out, 0.22, 0.9, 0.3), 0.6, 0.05)
+
+
+def drop_epic(ctx, v):
+    """An EPIC or RELIC piece found: a low gong under three rising bells and a breath of choir."""
+    n = 1.4
+    out = np.zeros(int(n * SR))
+    out += metal(ctx, 110, n, 0.6, (1.0, 2.4, 3.9)) * 0.45
+    for k, fr in enumerate((587.33, 739.99, 880.0)):
+        out += at(metal(ctx, fr, 0.9, 0.35, (1.0, 2.0, 3.01)) * 0.5, 0.05 + 0.1 * k, len(out))
+    out += at(choir(220.0, 1.0, 4, 0.01, ctx) * env(int(1.0 * SR), 0.1, 0.5, 3.0) * 0.25, 0.1, len(out))
+    return finish(reverb(out, 0.3, 1.3, 0.5), 0.72, 0.1)
+
+
+def drop_prismatic(ctx, v):
+    """A PRISMATIC piece (one kill in a hundred thousand): a thunder-low swell, then a shimmering arpeggio that climbs
+    two octaves through bells and glass, and a choir chord that hangs over it."""
+    n = 2.3
+    out = np.zeros(int(n * SR))
+    t = tt(n)
+    swell = lp_sweep(ctx.noise(n), 120, 900, 1.0, 12) * np.sin(np.pi * np.minimum(1, t / 0.6) / 2) * np.exp(-1.2 * np.maximum(0, t - 0.6)) * 0.4
+    out += swell + at(thump(70, 30, 0.8, 0.35), 0.0, len(out)) * 0.8
+    notes = (293.66, 369.99, 440.0, 554.37, 587.33, 739.99, 880.0, 1108.73, 1174.66)
+    for k, fr in enumerate(notes):
+        out += at(metal(ctx, fr * 2, 0.9, 0.3, (1.0, 2.0, 3.01, 4.2)) * (0.32 + 0.03 * k), 0.25 + 0.075 * k, len(out))
+    for fr in (293.66, 369.99, 440.0):
+        out += at(choir(fr, 1.4, 4, 0.01, ctx) * env(int(1.4 * SR), 0.2, 0.9, 2.5) * 0.18, 0.8, len(out))
+    return finish(reverb(out, 0.35, 1.6, 0.6), 0.8, 0.2)
+
+
 SOUNDS = [
     ("hit", hit, 3), ("spell", spell, 2), ("crit", crit, 1), ("hurt", hurt, 2), ("hero_death", hero_death, 1),
     ("mon_small", mon_small, 3), ("mon_big", mon_big, 2), ("gold", gold, 1), ("item", item, 1),
@@ -776,6 +843,8 @@ SOUNDS = [
     ("wings", wings, 2),
     ("cast", cast, 2), ("fish_catch", fish_catch, 2), ("sizzle", sizzle, 2), ("smelt", smelt, 1), ("bind", bind, 1),
     ("cairn", cairn, 1), ("skill_up", skill_up, 1),
+    ("kill_tick", kill_tick, 2), ("pickup", pickup, 2), ("streak", streak, 3),
+    ("drop_magic", drop_magic, 1), ("drop_epic", drop_epic, 1), ("drop_prismatic", drop_prismatic, 1),
 ]
 
 

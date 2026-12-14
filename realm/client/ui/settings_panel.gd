@@ -1,7 +1,7 @@
 class_name SettingsPanel
 extends PanelBase
 ## Settings, one panel everywhere (the title, the hero list, the town and the field): four tabs, GAME (the field's
-## feel: damage numbers, weather, the stains the dead leave, screen shake, the field's zoom), SOUND (the four volumes), KEYS (click one, press
+## feel: damage numbers, weather, the stains the dead leave, screen shake, the hit pause, the field's zoom), SOUND (the four volumes), KEYS (click one, press
 ## the new key; the arrows always walk too) and DISPLAY (the window's size or fullscreen, v-sync). Kept in
 ## user://settings.cfg (ShellSettings). The same row of buttons stands under every tab: RESUME, LEAVE TOWN, LOG OUT,
 ## FLEE and QUIT GAME; the ones that mean nothing where she stands are grey (FLEE outside a field, LEAVE TOWN and LOG
@@ -18,6 +18,8 @@ const ROW_H: float = 26.0
 ## Screen shake's strengths and their buttons.
 const SHAKES: Array[float] = [0.0, 0.5, 1.0]
 const SHAKE_NAMES: Array[String] = ["NO SHAKE", "LOW", "FULL"]
+## The GAME tab's rows stand this far apart (six rows above the leave buttons).
+const ROW_GAME: float = 52.0
 const TABS: Array[String] = ["GAME", "SOUND", "KEYS", "DISPLAY"]
 ## How wide FLEE's and QUIT GAME's buttons are: their longest words must fit (tests/field_test.gd).
 const FLEE_W: float = 190.0
@@ -160,17 +162,20 @@ func _paint_game(b: Rect2) -> void:
 	var y: float = b.position.y
 	_head(Vector2(x, y), "DAMAGE NUMBERS", "The number over a monster you strike.")
 	button("numbers", Rect2(x + 300, y, 110, 28), "ON" if ShellSettings.numbers else "OFF", true, ShellSettings.numbers, 12)
-	y += 62
+	y += ROW_GAME
 	_head(Vector2(x, y), "WEATHER", "Mist, motes and the dark at the screen's edge. Off for a weak graphics chip.")
 	button("weather", Rect2(x + 300, y, 110, 28), "ON" if ShellSettings.weather else "OFF", true, ShellSettings.weather, 12)
-	y += 62
+	y += ROW_GAME
 	_head(Vector2(x, y), "STAINS", "What the dead leave on the field's floor: blood, ichor, ash. They dry and fade.")
 	button("stains", Rect2(x + 300, y, 110, 28), "ON" if ShellSettings.stains else "OFF", true, ShellSettings.stains, 12)
-	y += 62
+	y += ROW_GAME
 	_head(Vector2(x, y), "SCREEN SHAKE", "How hard a heavy blow shakes the screen.")
 	for i in SHAKES.size():
 		button("shake:%d" % i, Rect2(x + 300 + i * 116.0, y, 110, 28), SHAKE_NAMES[i], true, is_equal_approx(ShellSettings.shake, SHAKES[i]), 12)
-	y += 62
+	y += ROW_GAME
+	_head(Vector2(x, y), "HIT PAUSE", "The field holds still for a blink on a big blow or kill.")
+	button("hit_stop", Rect2(x + 300, y, 110, 28), "ON" if ShellSettings.hit_stop else "OFF", true, ShellSettings.hit_stop, 12)
+	y += ROW_GAME
 	_head(Vector2(x, y), "FIELD ZOOM", "How far the camera stands. In the field: the mouse wheel, + and -, or 1 2 3.")
 	for i in ShellSettings.ZOOMS.size():
 		button("zoom:%d" % i, Rect2(x + 300 + i * 68.0, y, 62, 28), ShellSettings.ZOOM_NAMES[i], true, ShellSettings.zoom == ShellSettings.ZOOMS[i], 12)
@@ -260,6 +265,9 @@ func press_body(id: String) -> void:
 		_apply()
 	elif id == "numbers":
 		ShellSettings.numbers = not ShellSettings.numbers
+		ShellSettings.save_file()
+	elif id == "hit_stop":
+		ShellSettings.hit_stop = not ShellSettings.hit_stop
 		ShellSettings.save_file()
 	elif id.begins_with("shake:"):
 		ShellSettings.shake = SHAKES[clampi(int(id.trim_prefix("shake:")), 0, SHAKES.size() - 1)]
