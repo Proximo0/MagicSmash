@@ -132,7 +132,7 @@ pub fn mods_of(f: &Field, id: usize) -> Mods {
             terrain += crate::boss::MIRE_SLOW_PCT;
         }
     }
-    m.move_pct = swift + pc.move_pct + pj.move_pct + fxs.2 + terrain;
+    m.move_pct = swift + pc.move_pct + pj.move_pct + fxs.2 + terrain + crate::ride::ride_speed_pct(h);
 
     let ward = (WARD_PCT * h.stats[WARD] as i32).min(WARD_CAP_PCT);
     m.taken = (100 - ward) as u64 * 100 * (100 - aura) as u64 * taken_fx / POWER_ONE * 100;

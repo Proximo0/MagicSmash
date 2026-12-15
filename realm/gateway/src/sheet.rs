@@ -47,6 +47,8 @@ pub fn sheet_of(store: &dyn Store, h: &Hero) -> Result<Sheet> {
         class_xp: p.class_xp,
         picks: p.picks & (realm_core::tables::PICK_ALT1 | realm_core::tables::PICK_ALT2),
         gather: std::array::from_fn::<u8, NODE_SKILLS, _>(|s| crate::life::skill_level(p, s)),
+        mount: 0,
+        pet: 0,
     })
 }
 

@@ -59,6 +59,8 @@ impl Field {
                 self.downed_tick(i);
                 continue;
             }
+            // Her mount (`ride`): a skill pressed in the saddle only gets her down.
+            let inp = crate::ride::ride_input(h, inp, prev);
             let id = i as u16;
             // HEALTH REGEN: every hero's own and her gear's, but not in a quiet zone or its neutral ring.
             if m.regen_tenths > 0 && h.health < h.max_health && !self.terrain.neutral(h.x, h.y) {
@@ -96,6 +98,7 @@ impl Field {
                 (h.x, h.y) = walk_step(&self.terrain, m.move_pct, h.x, h.y, dir);
             }
             crate::emote::age(h);
+            crate::ride::ride_age(h);
             // A shrine of a quiet zone (rules 6, quiet zones).
             self.touch_shrines(i);
             self.touch_chest(i, inp);
@@ -103,10 +106,12 @@ impl Field {
             self.touch_node(i, inp);
             self.touch_grave(i, inp);
             let h = &mut self.heroes[i];
-            // The weapon.
+            // The weapon (still in the saddle).
             let every = h.class_row().weapon.every * 100;
-            h.charge = (h.charge + (100 + m.as_pct).max(MIN_SPEED_PCT) as u32).min(every);
-            if h.charge >= every {
+            if !crate::ride::riding(h) {
+                h.charge = (h.charge + (100 + m.as_pct).max(MIN_SPEED_PCT) as u32).min(every);
+            }
+            if h.charge >= every && !crate::ride::riding(h) {
                 h.charge -= every;
                 h.fired = true;
             }

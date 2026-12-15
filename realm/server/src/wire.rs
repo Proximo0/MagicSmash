@@ -20,10 +20,13 @@ pub const fn word_of(byte0: u8, byte1: u8) -> u16 {
 pub const INPUT_BITS: u16 = 0x38FF;
 
 /// Clears the bits rules section 1 says are zero: byte 1 bit 6, and bits 0 to 2 unless bit 7 says they name an
-/// emote (they were the card pick until the deck left).
+/// emote (they were the card pick until the deck left) or read 1 with bit 7 clear, the ride button
+/// (`realm_core::ride::IN_RIDE`).
 pub fn clean_input(w: u16) -> u16 {
     if w & realm_core::emote::IN_EMOTE != 0 {
         w & (INPUT_BITS | realm_core::emote::IN_EMOTE | realm_core::IN_PICK)
+    } else if realm_core::ride::ride_asked(w) {
+        w & (INPUT_BITS | realm_core::IN_PICK)
     } else {
         w & INPUT_BITS
     }
@@ -45,6 +48,7 @@ pub fn put_sheet(w: &mut Vec<u8>, s: &Sheet) {
     put_u64(w, s.class_xp);
     w.push(s.picks);
     w.extend_from_slice(&s.gather);
+    w.extend_from_slice(&[s.mount, s.pet]);
 }
 
 pub fn read_sheet(r: &mut Rd) -> Option<Sheet> {
@@ -72,7 +76,11 @@ pub fn read_sheet(r: &mut Rd) -> Option<Sheet> {
         return None;
     }
     let gather = [r.u8()?, r.u8()?, r.u8()?, r.u8()?, r.u8()?];
-    Some(Sheet { class, job, race, class_level, points, gear, gear_level, bonus, belt, look, class_xp, picks, gather })
+    let (mount, pet) = (r.u8()?, r.u8()?);
+    if mount as usize > realm_core::tables::MOUNTS.len() || pet as usize > realm_core::tables::PETS.len() {
+        return None;
+    }
+    Some(Sheet { class, job, race, class_level, points, gear, gear_level, bonus, belt, look, class_xp, picks, gather, mount, pet })
 }
 
 pub fn put_outing(w: &mut Vec<u8>, o: &Outing) {
@@ -218,6 +226,7 @@ mod tests {
         assert_eq!(clean_input(0x4000 | 5), 5);
         assert_eq!(clean_input(0xC000 | 0x0700 | 5), 0x8000 | 0x0700 | 5, "an emote keeps its number");
         assert_eq!(clean_input(0x0700), 0, "the bits a card pick had name nothing without an emote");
+        assert_eq!(clean_input(0x0100 | 3), 0x0100 | 3, "pick bits of 1 without an emote are the ride button");
         assert_eq!(clean_input(0x3800), 0x3800, "the three potions");
     }
 }

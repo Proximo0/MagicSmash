@@ -16,6 +16,7 @@ mod chest;
 pub mod bots;
 mod combat;
 pub mod emote;
+pub mod ride;
 mod events;
 mod gather;
 mod glade;
