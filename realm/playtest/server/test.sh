@@ -3,10 +3,13 @@
 #   realm/playtest/server/test.sh [--bins=DIR] [--client=HordeAndHearth-linux.tar.gz] [--acme]
 # 1. shellcheck on every kit and packaging script; systemd-analyze verify on the rendered units when it is there
 # 2. install.sh --dry-run on a real host package (realm-ops package from DIR, default realm/target/release): the public
-#    name, ports, flood limits, ufw rules and the guarded invite file in the plan
+#    name, ports, flood limits, ufw rules, the portmap unit and the invite file in the plan; install_server.sh (the
+#    one-go script) on the server download made from it; install_pc.sh on a stand-in game (update, --server, the
+#    playtest folder left alone)
 # 3. duckdns.sh against a stand-in DuckDNS (OK and KO answers); cert.sh --dry-run never shows the token
 # 4. a real realm from that package, configured by the kit (configure_ops) with a test CA's certificate for localhost:
-#    the TLS port verifies against the CA, status.sh reads it, nightly.sh drills and copies with rotation, prestart.sh
+#    the TLS port verifies against the CA, status.sh reads it (and the router's answer: realm-ops portmap with no router,
+#    then a mapped status file), invite.sh, nightly.sh drills and copies with rotation, prestart.sh
 #    clears a stale `running`, realm-ops stop banks and exits cleanly
 # 5. with --client: the Linux download unpacked as a player gets it; its launcher starts the release game, which reads
 #    server.cfg and connects with the CA trusted (override.cfg), and is refused without it (a real certificate check)
@@ -57,8 +60,13 @@ done_() {
 (cd "$here" && shellcheck -x ./*.sh && shellcheck "$realm"/packaging/*.sh "$realm"/packaging/linux/*.sh) >"$work/shellcheck.txt" 2>&1
 check "[ ! -s $work/shellcheck.txt ]" "shellcheck $(shellcheck --version | grep -m1 '^version'): $(grep -m3 -E '^In |SC[0-9]+' "$work/shellcheck.txt" | tr '\n' ' ')"
 mkdir -p "$work/units"
-for u in "$here"/systemd/*; do sed -e "s|@ROOT@|$work/root|g" -e "s|@USER@|$(id -un)|g" "$u" >"$work/units/$(basename "$u")"; done
-check "! grep -l '@ROOT@\|@USER@' $work/units/*" "units fully rendered"
+for u in "$here"/systemd/*; do
+	# shellcheck source=lib.sh
+	(. "$here/lib.sh" && HH_CONF=/nonexistent && load_conf && HH_ROOT="$work/root" && HH_USER=$(id -un) && render_unit "$u") >"$work/units/$(basename "$u")"
+done
+check "! grep -l '@[A-Z]*@' $work/units/*" "units fully rendered"
+check "grep -q 'portmap run --tcp=7700 --udp=7800-7815 --status=$work/root/portmap.status' $work/units/hordehearth-portmap.service" "portmap unit: ports and status file"
+check "grep -q 'portmap remove --tcp=7700 --udp=7800-7815' $work/units/hordehearth-portmap.service" "portmap unit: ports closed on stop"
 if command -v systemd-analyze >/dev/null; then
 	mkdir -p "$work/root/kit" && cp "$here"/*.sh "$work/root/kit/"
 	# Only real mistakes count: the programs under releases/ do not exist in this scratch folder.
@@ -79,13 +87,39 @@ plan "DRY ops.conf fields = 0,1,2,3,4,5"
 plan "DRY ops.conf flood_udp_rate = 400"
 plan "DRY ops.conf tls_cert = /opt/realm/tls/fullchain.pem"
 plan "DRY ops.conf dev_login = no"
-plan "DRY ops.conf invite_file = "
-plan "has no --invite-file yet"
+if "$bins/realm-gateway" --help | grep -q -- '--invite-file'; then
+	plan "DRY ops.conf invite_file = data/invites.txt"
+	plan "DRY write /opt/realm/data/invites.txt with a first invite code"
+else
+	plan "DRY ops.conf invite_file = "
+	plan "has no --invite-file yet"
+fi
 plan "DRY ufw allow 7700/tcp"
 plan "DRY ufw allow 7800:7815/udp"
 plan "DRY systemctl enable hordehearth.service"
-plan "forward TCP 7700 and UDP 7800-7815"
+plan "DRY systemctl enable hordehearth-portmap.service"
+plan "the server opens TCP 7700 and UDP 7800-7815 on it itself (UPnP)"
 check "! grep -q '^ERROR' $work/plan.txt" "install plan has no error"
+# The one-go script (install_server.sh) with the server download made from this package, as the release has it.
+"$realm/packaging/server_pack.sh" "$work/pkg" "$work/dl" >/dev/null || echo "FAIL server_pack.sh"
+HH_CONF="$work/none/kit.conf" "$realm/packaging/install_server.sh" --dry-run --domain=kit-test.duckdns.org --from="$work/dl/HordeAndHearth-server-linux.tar.gz" >"$work/boot.txt" 2>&1
+check "grep -q 'INSTALL ok kit-test.duckdns.org release kit' $work/boot.txt" "install_server.sh runs the download's install.sh ($(grep -m1 ERROR "$work/boot.txt"))"
+check "grep -q 'DRY ask for the DuckDNS token' $work/boot.txt && ! grep -q '^ERROR' $work/boot.txt" "install_server.sh plan"
+check "tar -tzf $work/dl/HordeAndHearth-server-linux.tar.gz | grep -q 'hordehearth-server/invite.sh' && tar -tzf $work/dl/HordeAndHearth-server-linux.tar.gz | grep -q 'hordehearth-server/systemd/hordehearth-portmap.service'" "server download holds invite.sh and the portmap unit"
+check "! $realm/packaging/install_server.sh --release='a b' --dry-run" "install_server.sh refuses a bad release tag"
+# The player PC script, with a stand-in download (the real game is in part 5).
+mkdir -p "$work/fakegame/horde-and-hearth" "$work/pc/HordeAndHearthPlaytest" "$work/pc/Desktop"
+cp "$realm/packaging/linux/horde-and-hearth.desktop" "$realm/packaging/linux/horde-and-hearth.sh" "$work/fakegame/horde-and-hearth/"
+printf '#!/bin/sh\necho fake\n' >"$work/fakegame/horde-and-hearth/HordeAndHearth.x86_64" && chmod +x "$work/fakegame/horde-and-hearth/HordeAndHearth.x86_64"
+"$realm/packaging/server_cfg.sh" friends.example.org >"$work/fakegame/horde-and-hearth/server.cfg"
+tar -C "$work/fakegame" -czf "$work/fakegame.tar.gz" horde-and-hearth
+echo keep >"$work/pc/HordeAndHearthPlaytest/mine.txt"
+pc() { env -u XDG_DATA_HOME HOME="$work/pc" "$realm/packaging/install_pc.sh" "$@"; }
+check "pc --from=$work/fakegame.tar.gz | grep -q 'PC_INSTALL ok $work/pc/HordeAndHearth server=friends.example.org'" "install_pc.sh installs"
+check "grep -q 'Exec=\"$work/pc/HordeAndHearth/horde-and-hearth.sh\"' $work/pc/.local/share/applications/horde-and-hearth.desktop && [ -x $work/pc/Desktop/horde-and-hearth.desktop ]" "install_pc.sh: menu entry and desktop shortcut"
+check "pc --from=$work/fakegame.tar.gz --server=10.0.0.5:7710 | grep -q 'server=10.0.0.5' && grep -q '^port = 7710' $work/pc/HordeAndHearth/server.cfg" "install_pc.sh updates in place, --server writes server.cfg"
+check "[ \"\$(cat $work/pc/HordeAndHearthPlaytest/mine.txt)\" = keep ] && [ ! -e $work/pc/HordeAndHearth.old ]" "install_pc.sh leaves the playtest kit alone"
+check "! pc --from=$work/fakegame.tar.gz --dest=$work/pc/HordeAndHearthPlaytest" "install_pc.sh refuses the playtest folder"
 # A gateway that knows --invite-file gets it (a stand-in that only answers --help).
 mkdir -p "$work/fake"
 printf '#!/bin/sh\necho "realm-gateway [--invite-file=FILE]"\n' >"$work/fake/realm-gateway" && chmod +x "$work/fake/realm-gateway"
@@ -161,7 +195,18 @@ check "grep -rq -- '--spare-ports=$((port + 101))-$((port + 102))' $work/root/lo
 check "echo | openssl s_client -connect 127.0.0.1:$port -servername localhost -CAfile $work/ca.pem -verify_return_error 2>&1 | grep -q 'Verify return code: 0'" "the TLS port verifies against the CA"
 check "HH_CONF=$work/kit.conf $here/status.sh | grep -q 'gateway answering'" "status.sh: gateway answering"
 check "HH_CONF=$work/kit.conf $here/status.sh | grep -qE 'certificate: kit-test.duckdns.org, (29|30) days left'" "status.sh: certificate days"
-check "HH_CONF=$work/kit.conf $here/status.sh | grep -q 'forward TCP $port and UDP $((port + 100))-$((port + 102))'" "status.sh: ports"
+# No router here: portmap says so and status.sh gives the hand steps; then a router that took the ports.
+"$work/root/releases/kit/realm-ops" portmap once --tcp=$port --udp=$((port + 100))-$((port + 102)) --ssdp=127.0.0.1:9 --natpmp=127.0.0.1:9 --wait-ms=300 --status="$work/root/portmap.status" >"$work/pm.txt" 2>&1
+check "grep -q 'PORTMAP none' $work/pm.txt && grep -q '^state=none' $work/root/portmap.status" "portmap with no router: state none ($(head -c 200 "$work/pm.txt"))"
+check "HH_CONF=$work/kit.conf $here/status.sh | grep -q 'NOT all open' && HH_CONF=$work/kit.conf $here/status.sh | grep -q 'forward TCP $port and UDP $((port + 100))-$((port + 102)) to '" "status.sh: hand steps when the router did not open the ports"
+printf 'state=mapped\nmethod=upnp\nlocal_ip=192.168.1.50\nexternal_ip=192.168.0.2\nexternal_private=yes\nlease=3600\ntcp=%s\nudp=%s\ntime=%s\n' "$port" "$((port + 100))-$((port + 102))" "$(date +%s)" >"$work/root/portmap.status"
+check "HH_CONF=$work/kit.conf $here/status.sh | grep -q 'open on the router by upnp (TCP $port, UDP $((port + 100))-$((port + 102)))'" "status.sh: ports open"
+check "HH_CONF=$work/kit.conf $here/status.sh | grep -q 'another router sits in front'" "status.sh: a private outside address is flagged"
+# Invite codes.
+check "HH_CONF=$work/kit.conf $here/invite.sh new | grep -qE '^INVITE [A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}\$'" "invite.sh new"
+code=$(HH_CONF="$work/kit.conf" "$here/invite.sh" | head -1)
+check "HH_CONF=$work/kit.conf $here/status.sh | grep -q 'invites:     1 code'" "status.sh: invite codes"
+check "HH_CONF=$work/kit.conf $here/invite.sh remove $code && HH_CONF=$work/kit.conf $here/invite.sh | grep -q 'no invite codes'" "invite.sh remove"
 "$work/root/releases/kit/realm-ops" backup --root="$work/root" >"$work/backup.txt" 2>&1
 check "grep -q 'backup ok' $work/backup.txt" "a backup"
 mkdir -p "$work/copies/2001-01-01" "$work/copies/2001-01-02" "$work/copies/2001-01-03" "$work/copies/2001-01-04"
@@ -170,12 +215,13 @@ check "[ \$(find $work/copies -mindepth 1 -maxdepth 1 -type d | wc -l) = 3 ] && 
 
 # 5. The Linux download against it.
 if [ -n "$client" ]; then
+	# Installed the way install_pc.sh does it on Curtis's PCs. 127.0.0.1, not localhost: the gateway listens on IPv4
+	# and localhost may resolve to ::1 first (CI's runners).
 	mkdir -p "$work/player"
-	tar -xzf "$client" -C "$work/player"
-	game="$work/player/horde-and-hearth"
+	env -u XDG_DATA_HOME HOME="$work/player" "$realm/packaging/install_pc.sh" --from="$client" --server="127.0.0.1:$port" >"$work/pc-real.txt" 2>&1
+	game="$work/player/HordeAndHearth"
+	check "grep -q 'PC_INSTALL ok' $work/pc-real.txt" "install_pc.sh installs the Linux download ($(tail -1 "$work/pc-real.txt"))"
 	check "[ -x $game/horde-and-hearth.sh ] && [ -x $game/HordeAndHearth.x86_64 ] && [ -f $game/server.cfg ] && [ -f $game/icon.png ]" "download holds the game, launcher, server.cfg and icon"
-	# 127.0.0.1, not localhost: the gateway listens on IPv4 and localhost may resolve to ::1 first (CI's runners).
-	"$realm/packaging/server_cfg.sh" 127.0.0.1 "$port" >"$game/server.cfg"
 	run_game() { timeout 60 "$game/horde-and-hearth.sh" --headless -- --check-server 2>&1 | grep -m1 '^CHECK_SERVER'; }
 	refused=$(run_game)
 	check "echo '$refused' | grep -q 'CHECK_SERVER failed addr=127.0.0.1:$port release=true error=secure connection'" "release game refuses a certificate it cannot verify ($refused)"

@@ -5,9 +5,11 @@
 #   1. settings: /etc/hordehearth/kit.conf (made from kit.conf.example the first time; --domain/--email fill it)
 #   2. the account HH_USER and HH_ROOT; the realm's programs from host/ beside this script (a first install copies the
 #      whole host folder, an update installs and switches to the new release: the store and backups are kept)
-#   3. ops.conf: public name, certificate, ports, the public flood limits (and invite codes once the gateway has them)
-#   4. systemd: hordehearth.service (starts on boot, restarts on a crash, stops gracefully) and four timers: DuckDNS
-#      every 5 min, certificate renewal daily, apply a renewed certificate when nobody plays, nightly drill and copy
+#   3. ops.conf: public name, certificate, ports, the public flood limits, invite codes (the first one is made and
+#      printed when the file has none; kit/invite.sh makes more)
+#   4. systemd: hordehearth.service (starts on boot, restarts on a crash, stops gracefully), hordehearth-portmap.service
+#      (opens the ports on the router by UPnP or NAT-PMP while the realm runs) and four timers: DuckDNS every 5 min,
+#      certificate renewal daily, apply a renewed certificate when nobody plays, nightly drill and copy
 #   5. acme.sh (pinned), then, if the DuckDNS token file exists: the DuckDNS update and the first certificate
 #   6. the firewall (ufw): allow TCP HH_PORT and the UDP range, nothing else; --enable-ufw also switches ufw on
 #   7. starts (or restarts) the realm once a certificate is there
@@ -95,7 +97,7 @@ else
 	done
 fi
 run mkdir -p "$HH_ROOT/kit" "$HH_TLS_DIR"
-run cp -a "$here/lib.sh" "$here/duckdns.sh" "$here/cert.sh" "$here/cert-apply.sh" "$here/nightly.sh" "$here/prestart.sh" "$here/status.sh" "$here/README.md" "$HH_ROOT/kit/"
+run cp -a "$here/lib.sh" "$here/duckdns.sh" "$here/cert.sh" "$here/cert-apply.sh" "$here/nightly.sh" "$here/prestart.sh" "$here/status.sh" "$here/invite.sh" "$here/README.md" "$HH_ROOT/kit/"
 [ -n "$HH_BACKUP_COPY_DIR" ] && run mkdir -p "$HH_BACKUP_COPY_DIR" && run chown "$HH_USER:$HH_USER" "$HH_BACKUP_COPY_DIR"
 
 # 3. ops.conf.
@@ -105,8 +107,20 @@ conf="$HH_ROOT/ops.conf"
 [ "$HH_DRY" = 1 ] && [ ! -f "$conf" ] && conf="$pkg/ops.conf"
 configure_ops "$conf" "$gateway"
 if [ "$HH_INVITES" = 1 ]; then
-	say "invite codes: on (data/invites.txt)"
-	[ -f "$HH_ROOT/data/invites.txt" ] || { run touch "$HH_ROOT/data/invites.txt"; run chmod 640 "$HH_ROOT/data/invites.txt"; }
+	say "invite codes: on ($HH_INVITE_FILE)"
+	if ! invite_codes "$HH_INVITE_FILE" | grep -q .; then
+		first=$(new_invite_code)
+		if [ "$HH_DRY" = 1 ]; then
+			say "DRY write $HH_INVITE_FILE with a first invite code"
+		else
+			mkdir -p "$(dirname "$HH_INVITE_FILE")"
+			printf '# Invite codes, one a line: a new account needs one (kit/invite.sh new | remove CODE).\n%s\n' "$first" >"$HH_INVITE_FILE"
+			chmod 640 "$HH_INVITE_FILE"
+			say "FIRST INVITE CODE: $first   (send it to your friends; sudo $HH_ROOT/kit/invite.sh new makes more)"
+		fi
+	else
+		say "invite codes: $(invite_codes "$HH_INVITE_FILE" | grep -c .) kept (sudo $HH_ROOT/kit/invite.sh lists them)"
+	fi
 else
 	say "invite codes: this release's gateway has no --invite-file yet; the next install after it does turns them on"
 fi
@@ -121,12 +135,17 @@ for unit in "$here"/systemd/*; do
 	if [ "$HH_DRY" = 1 ]; then
 		say "DRY write /etc/systemd/system/$name"
 	else
-		sed -e "s|@ROOT@|$HH_ROOT|g" -e "s|@USER@|$HH_USER|g" "$unit" >"/etc/systemd/system/$name"
+		render_unit "$unit" >"/etc/systemd/system/$name"
 	fi
 done
 run systemctl daemon-reload
 run systemctl enable hordehearth.service hordehearth-duckdns.timer hordehearth-cert.timer hordehearth-cert-apply.timer hordehearth-nightly.timer
 run systemctl start hordehearth-duckdns.timer hordehearth-cert.timer hordehearth-cert-apply.timer hordehearth-nightly.timer
+if [ "$HH_PORTMAP" = yes ]; then
+	run systemctl enable hordehearth-portmap.service
+else
+	run systemctl disable --now hordehearth-portmap.service
+fi
 
 # 5. acme.sh and the certificate.
 step "certificate (Let's Encrypt through DuckDNS)"
@@ -188,9 +207,18 @@ if [ "$HH_DRY" = 1 ] || [ -f "$HH_CERT" ]; then
 		run systemctl start hordehearth.service
 	fi
 	say "the realm runs: $HH_ROOT/kit/status.sh"
+	if [ "$HH_PORTMAP" = yes ] && [ "$HH_DRY" != 1 ]; then
+		# The router answers within seconds; show what it said.
+		for _ in $(seq 1 20); do [ -f "$HH_PORTMAP_STATUS" ] && break; sleep 1; done
+		say "router: $(grep -m1 '^state=' "$HH_PORTMAP_STATUS" 2>/dev/null | cut -d= -f2 || echo 'no answer yet') (journalctl -u hordehearth-portmap)"
+	fi
 else
 	say "the realm starts once the certificate is there (it refuses to run without one)"
 fi
 say ""
-say "Router: forward TCP $HH_PORT and UDP $HH_UDP_FIRST-$HH_UDP_LAST to this PC's local address ($(hostname -I 2>/dev/null | awk '{ print $1 }'))."
+if [ "$HH_PORTMAP" = yes ]; then
+	say "Router: the server opens TCP $HH_PORT and UDP $HH_UDP_RANGE on it itself (UPnP); $HH_ROOT/kit/status.sh says if the router allowed it."
+else
+	say "Router: forward TCP $HH_PORT and UDP $HH_UDP_RANGE to this PC's local address ($(hostname -I 2>/dev/null | awk '{ print $1 }'))."
+fi
 say "INSTALL ok $HH_DOMAIN release $version"

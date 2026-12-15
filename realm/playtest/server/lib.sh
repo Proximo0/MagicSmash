@@ -44,11 +44,12 @@ load_conf() {
 	HH_BACKUP_COPY_DIR=
 	HH_BACKUP_COPY_KEEP=14
 	HH_ACME_VERSION=3.1.1
+	HH_PORTMAP=yes
 	local key val
 	if [ -f "$HH_CONF" ]; then
 		while IFS='=' read -r key val; do
 			case "$key" in
-			HH_DOMAIN | HH_EMAIL | HH_TOKEN_FILE | HH_ROOT | HH_USER | HH_PORT | HH_FIELD_PORT | HH_FIELDS | HH_SPARE | HH_MONSTERS | HH_BACKUP_COPY_DIR | HH_BACKUP_COPY_KEEP | HH_ACME_VERSION)
+			HH_DOMAIN | HH_EMAIL | HH_TOKEN_FILE | HH_ROOT | HH_USER | HH_PORT | HH_FIELD_PORT | HH_FIELDS | HH_SPARE | HH_MONSTERS | HH_BACKUP_COPY_DIR | HH_BACKUP_COPY_KEEP | HH_ACME_VERSION | HH_PORTMAP)
 				val="${val%%#*}"
 				val="${val%"${val##*[![:space:]]}"}"
 				val="${val#\"}"
@@ -61,6 +62,7 @@ load_conf() {
 	case "$HH_DOMAIN" in *.duckdns.org) ;; *) die "HH_DOMAIN must be a DuckDNS name (NAME.duckdns.org), got '$HH_DOMAIN'" ;; esac
 	[[ "$HH_PORT$HH_FIELD_PORT$HH_SPARE$HH_MONSTERS$HH_BACKUP_COPY_KEEP" =~ ^[0-9]+$ ]] || die "a port or count in $HH_CONF is not a whole number"
 	[[ "$HH_FIELDS" =~ ^[0-5](,[0-5])*$ ]] || die "HH_FIELDS must be field numbers 0-5 separated by commas, got '$HH_FIELDS'"
+	case "$HH_PORTMAP" in yes | no) ;; *) die "HH_PORTMAP must be yes or no, got '$HH_PORTMAP'" ;; esac
 	HH_SUB="${HH_DOMAIN%.duckdns.org}"
 	HH_ACME_HOME="$HH_ROOT/acme"
 	HH_TLS_DIR="$HH_ROOT/tls"
@@ -77,7 +79,25 @@ load_conf() {
 	else
 		HH_SPARE_PORTS=""
 	fi
+	HH_UDP_RANGE="$HH_UDP_FIRST-$HH_UDP_LAST"
+	HH_INVITE_FILE="$HH_ROOT/data/invites.txt"
+	HH_PORTMAP_STATUS="$HH_ROOT/portmap.status"
 }
+
+# A systemd unit of the kit with this PC's settings filled in: render_unit FILE > /etc/systemd/system/NAME.
+render_unit() {
+	sed -e "s|@ROOT@|$HH_ROOT|g" -e "s|@USER@|$HH_USER|g" -e "s|@TCP@|$HH_PORT|g" -e "s|@UDP@|$HH_UDP_RANGE|g" "$1"
+}
+
+# A fresh invite code: 8 letters and digits that cannot be mixed up (no 0 O 1 I L), as ABCD-EFGH.
+new_invite_code() {
+	local c
+	c=$(LC_ALL=C tr -dc 'ABCDEFGHJKMNPQRSTUVWXYZ23456789' </dev/urandom | head -c 8)
+	printf '%s-%s\n' "${c:0:4}" "${c:4:4}"
+}
+
+# The invite codes in a file (one a line; blank lines and # comments are not codes).
+invite_codes() { grep -vE '^[[:space:]]*(#|$)' "$1" 2>/dev/null | sed 's/^[[:space:]]*//;s/[[:space:]]*$//'; }
 
 # The program folder of the release that runs (releases/<current>).
 release_dir() { printf '%s/releases/%s\n' "$HH_ROOT" "$(cat "$HH_ROOT/current" 2>/dev/null)"; }
