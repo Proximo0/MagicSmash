@@ -70,9 +70,9 @@ fn the_band_table_matches_the_contract() {
         assert!(VAULTS.iter().all(|v| b.kind < v.first_kind || b.kind >= v.first_kind + v.kind_count));
         fields.push(kind.field);
     }
-    assert_eq!(fields, vec![0, 1, 2, 3, 4, 5], "one band to a field");
+    assert_eq!(fields, vec![0, 1, 2, 3, 4, 5, 3, 2], "a band to a field, then a second for the peaks and the marsh");
     let casts: Vec<u8> = BAND_ROWS.iter().map(|b| KINDS[b.kind as usize].cast).collect();
-    assert_eq!(casts, vec![CAST_ARROW, CAST_VOLLEY, CAST_AXE, CAST_BOMB, CAST_WISP, CAST_FIRE]);
+    assert_eq!(casts, vec![CAST_ARROW, CAST_VOLLEY, CAST_AXE, CAST_BOMB, CAST_WISP, CAST_FIRE, CAST_SHARDS, CAST_POISON]);
     let flat: String = doc.split_whitespace().collect::<Vec<_>>().join(" ");
     for words in [
         format!("({ARROW_SPEED_PX_S} px/s, {ARROW_REACH_PX} px far)"),
@@ -82,6 +82,11 @@ fn the_band_table_matches_the_contract() {
         format!("fades after {} s", WISP_LIFE as u32 / TICK_HZ),
         format!("{FIRE_LINE_PX} px long"),
         format!("{FIRE_GAP_PX} px apart, a point every {FIRE_STEP_TICKS} ticks"),
+        format!("flings {SHARDS} shards {SHARD_SPREAD_DEG} degrees apart ({SHARDS_ELITE} for an elite"),
+        format!("each {SHARD_SPEED_PX_S} px/s, {SHARD_REACH_PX} px far"),
+        format!("({POISON_SPEED_PX_S} px/s, {POISON_REACH_PX} px far)"),
+        format!("for {}% of the doctor's blow", SPELLS[CAST_POISON as usize].dmg_pct),
+        format!("poisoned {} s: bitten every {POISON_BITE_EVERY} ticks for {POISON_BITE_PCT}% of the bolt's blow", POISON_TICKS as u32 / TICK_HZ),
     ] {
         assert!(flat.contains(&words), "the contract does not say: {words}");
     }
@@ -285,7 +290,8 @@ fn bands_are_the_same_on_every_machine_and_after_a_save() {
 fn every_field_has_its_band_and_it_comes_for_a_walking_hero() {
     for (k, row) in BAND_ROWS.iter().enumerate() {
         let field = KINDS[row.kind as usize].field;
-        assert_eq!(field as usize, k);
+        assert_eq!(field, [0, 1, 2, 3, 4, 5, 3, 2][k]);
+        let own = |kd: u8| kd < BAND_FIRST || BAND_ROWS.iter().any(|b| b.kind == kd && KINDS[kd as usize].field == field);
         let mut f = Field::open(field, 21, Config { monsters: 2_048, threads: 1 });
         // The middle of the field: level enough everywhere for every band.
         let id = add(&mut f, &Sheet::bench(1, HUMAN, 60), FIELD / 2 + px(2_500), FIELD / 2);
@@ -296,9 +302,92 @@ fn every_field_has_its_band_and_it_comes_for_a_walking_hero() {
             f.step(&[input(1 + (t / 10 % 8) as u8, 0)]);
             let m = f.monsters();
             seen = seen.max((0..m.len()).filter(|&i| m.hp[i] > 0 && m.kind[i] == row.kind).count());
-            assert!((0..m.len()).all(|i| m.hp[i] == 0 || m.kind[i] < BAND_FIRST || m.kind[i] == row.kind), "only the field's own band");
+            assert!((0..m.len()).all(|i| m.hp[i] == 0 || own(m.kind[i])), "only the field's own bands");
         }
         let want = row.pack as usize * KINDS[row.kind as usize].clutch as usize;
         assert!(seen >= 1 && seen <= want, "{}: {seen} of a pack of {want}", KINDS[row.kind as usize].name);
     }
+}
+
+#[test]
+fn a_wraith_raises_its_shards_then_flings_a_fan_that_breaks_on_the_first_hero() {
+    let (mut f, id, x, y) = setup(3, 60);
+    let m = caster(&mut f, id, "bone wraith", 0, x + px(150), y);
+    let row = SPELLS[CAST_SHARDS as usize];
+    let raise = until(&mut f, id, S_RAISE, 2).expect("a wraith in reach raises its shards on its beat");
+    assert_eq!((raise.left, raise.who, raise.hero), (row.warn, m, id));
+    assert!(raise.tx < x, "the fan runs on past her");
+    let mx = f.monsters().x[m as usize];
+    let before = health(&f, id);
+    until(&mut f, id, S_SHARD, row.warn as u32 + 1).expect("flung when the raise ends");
+    assert_eq!(f.monsters().x[m as usize], mx, "it stood still while it raised them");
+    let fan: Vec<Spell> = f.spells().iter().filter(|s| s.what == S_SHARD).copied().collect();
+    assert_eq!(fan.len(), SHARDS as usize, "a fan of {SHARDS}");
+    assert!(fan.iter().all(|s| s.tx < 0), "all of them toward her");
+    assert!(fan.iter().any(|s| s.ty > 0) && fan.iter().any(|s| s.ty < 0), "spread either side of the middle");
+    for _ in 0..30 {
+        tick(&mut f, id);
+    }
+    assert!(health(&f, id) < before, "the middle shard struck her");
+}
+
+#[test]
+fn an_elite_wraith_flings_more_shards() {
+    let (mut f, id, x, y) = setup(3, 60);
+    caster(&mut f, id, "bone wraith", ELITE, x - px(150), y);
+    until(&mut f, id, S_SHARD, 40).expect("flung");
+    assert_eq!(f.spells().iter().filter(|s| s.what == S_SHARD).count(), SHARDS_ELITE as usize);
+}
+
+#[test]
+fn a_poison_bolt_strikes_then_its_venom_goes_with_her_and_bites_until_it_runs_out() {
+    let (mut f, id, x, y) = setup(2, 60);
+    let m = caster(&mut f, id, "plague doctor", 0, x + px(150), y);
+    let row = SPELLS[CAST_POISON as usize];
+    let aim = until(&mut f, id, S_PAIM, 2).expect("a plague doctor in reach aims on its beat");
+    assert_eq!((aim.left, aim.who, aim.hero), (row.warn, m, id));
+    let mx = f.monsters().x[m as usize];
+    let bolt = until(&mut f, id, S_PBOLT, row.warn as u32 + 1).expect("loosed when the aim ends");
+    assert_eq!(f.monsters().x[m as usize], mx, "it stood still while it aimed");
+    assert!(bolt.tx < 0 && bolt.ty == 0, "toward her");
+    let before = health(&f, id);
+    let venom = until(&mut f, id, S_VENOM, 40).expect("the bolt struck and poisoned her");
+    let struck = health(&f, id);
+    assert!(struck < before, "the bolt's blow");
+    assert_eq!((venom.hero, venom.left, venom.dmg), (id, POISON_TICKS, (bolt.dmg as i64 * POISON_BITE_PCT / 100).max(1) as u32));
+    assert!(f.spells().iter().all(|s| s.what != S_PBOLT), "the bolt ends where it struck");
+    // She walks away: it goes with her and keeps biting.
+    let mut bites = 0;
+    let mut last = struck;
+    for t in 0..POISON_TICKS as u32 + 2 {
+        f.hero_mut(id).charge = 0;
+        f.step(&[input(5, 0)]);
+        let h = health(&f, id);
+        if h < last {
+            bites += 1;
+        }
+        last = h;
+        if let Some(v) = f.spells().iter().find(|s| s.what == S_VENOM) {
+            let hh = &f.heroes()[id as usize];
+            assert_eq!((v.x, v.y), (hh.x, hh.y), "tick {t}: it goes with her");
+        }
+        // Keep the doctor from loosing another while the poison runs.
+        f.monsters_mut().stun[m as usize] = 5;
+    }
+    assert_eq!(bites, (POISON_TICKS / POISON_BITE_EVERY) as i32, "a bite every {POISON_BITE_EVERY} ticks");
+    assert!(f.spells().iter().all(|s| s.what != S_VENOM), "it ran out");
+}
+
+#[test]
+fn a_second_poison_bolt_starts_her_poison_over_and_never_stacks() {
+    let (mut f, id, x, y) = setup(2, 60);
+    caster(&mut f, id, "plague doctor", 0, x + px(150), y);
+    caster(&mut f, id, "plague doctor", 0, x - px(150), y);
+    let mut most = 0;
+    for _ in 0..secs(10) {
+        tick(&mut f, id);
+        f.hero_mut(id).health = f.heroes()[id as usize].max_health;
+        most = most.max(f.spells().iter().filter(|s| s.what == S_VENOM && s.hero == id).count());
+    }
+    assert_eq!(most, 1, "one poison on a hero at a time");
 }

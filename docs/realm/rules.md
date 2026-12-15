@@ -351,7 +351,8 @@ time stalks THE TOWER. THE FOOL'S ROAD, THE HERMIT'S PEAKS and THE WORLD'S EDGE 
   bosses' (50, 51, 52), so no card has moved either (`economy.md`).
 
 **The bands** (14 Dec 2026, Curtis: "More monster, more enemy projectile variety lets get some arrows in there")
-come as the night kinds do, one band to a field, each with a role and a missile of its own. They follow the same
+come as the night kinds do, a band to a field (and since 15 Dec 2026 a second for the peaks and the marsh), each
+with a role and a missile of its own. They follow the same
 rules as the night kinds (her beat, where they are born, over the horde, their own draws, never ELITE or CHAMPION
 by birth), with three more: a band is born only where the ground she stands on and the ground it is born on are of
 its level or over it (so the outer ring of THE FOOL'S ROAD never sees one); one that keeps a distance stands still
@@ -366,6 +367,8 @@ in the near half of the ring, and stands still until a hero is that near.
 | Hermit's Peaks | goblin sapper | swarm, clutches of 4, casts bomb | 55 | 26 | 5 | 2 | 2 | 85 | 0 | 0 | 0 |
 | The Tower | lantern monk | walker, casts wisp | 35 | 80 | 6 | 6 | 1 | 90 | 0 | 200 | 0 |
 | World's Edge | ash colossus | brute, shielded, casts fire | 22 | 360 | 15 | 12 | 1 | 120 | 0 | 0 | 0 |
+| Hermit's Peaks | bone wraith | wailer, casts shards | 50 | 60 | 8 | 5 | 2 | 95 | 0 | 180 | 0 |
+| Moon Marsh | plague doctor | walker, casts poison | 40 | 70 | 8 | 5 | 2 | 85 | 0 | 170 | 0 |
 
 A pack of goblin sappers is two clutches of four. The missiles, each warned before it strikes:
 - **Arrow**: the archer stands and draws along a line through the hero, then looses an arrow down it (330 px/s,
@@ -379,9 +382,15 @@ A pack of goblin sappers is two clutches of four. The missiles, each warned befo
 - **Fire**: an ash colossus raises a line of fire along the ground from itself through the hero, 300 px long,
   glowing for the warning; then it bursts point by point, 26 px apart, a point every 2 ticks, and stops at a
   wall.
-An archer, a brigand, a lantern monk and an ash colossus stand still while they draw, call or raise the fire, and
-a blow that stuns them or moves them breaks it as it breaks an aim. Their numbers are 45 to 50, after the night
-kinds; their monster cards come after the night kinds' (53 to 58).
+- **Bone shards** (15 Dec 2026): a bone wraith raises shards of bone over its head, the fan they will fly marked on
+  the ground, then flings 3 shards 18 degrees apart (5 for an elite, champion or rare), each 260 px/s, 240 px far;
+  each breaks on a wall or on the first hero it meets.
+- **Poison bolt** (15 Dec 2026): a plague doctor aims along a dripping line, then looses a slow green bolt (160 px/s,
+  260 px far) that strikes the first hero it meets for 70% of the doctor's blow, and leaves her poisoned 3 s: bitten every
+  10 ticks for 30% of the bolt's blow. A second bolt starts her poison over; it never stacks.
+An archer, a brigand, a lantern monk, an ash colossus, a bone wraith and a plague doctor stand still while they
+draw, call, raise the fire or the shards, or aim, and a blow that stuns them or moves them breaks it as it breaks an
+aim. Their numbers are 45 to 52, after the night kinds; their monster cards come after the night kinds' (53 to 60).
 
 ## 5. No deck: where an outing's power comes from
 
