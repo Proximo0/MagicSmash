@@ -292,7 +292,9 @@ func _trophy_side(rx: float, y: float, rw: float) -> void:
 			draw_rect(Rect2(r.position + Vector2(2, 2), Vector2(28, 26)), Color(0, 0, 0, 0.7))
 		UiKit.text(self, r.position + Vector2(36, 8), GameNames.BOSSES[b], 10, UiKit.BONE if have.has(b) else UiKit.BONE_DIM)
 	var hint: String = "Plaques hang on your TROPHY WALL." if wall else "A TROPHY WALL shows them off to your visitors."
-	UiKit.text(self, Vector2(rx, y + 158), hint + " A boss's trophy and 500 coin make its plaque.", 10, UiKit.BONE_DIM)
+	var lines: PackedStringArray = UiKit.fit_lines(hint + " A boss's trophy and 500 coin make its plaque.", 10, rw)
+	for i in lines.size():
+		UiKit.text(self, Vector2(rx, y + 158 + i * 14.0), lines[i], 10, UiKit.BONE_DIM)
 
 
 ## True when she stands at a WORKBENCH in her own house (the gateway waives the carpenter's coin there).

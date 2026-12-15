@@ -63,7 +63,7 @@ func paint_body(inner: Rect2) -> void:
 			_lines(rx, top, rw, talk(), "Nobody has much to say tonight.")
 		2:
 			_lines(rx, top, rw, tales(), "The storyteller is hoarse tonight.")
-			UiKit.text(self, Vector2(rx, top + 250), "Two tales a night, and new ones tomorrow. Some of them are even true.", 11, UiKit.BONE_DIM)
+			UiKit.text(self, Vector2(rx, top + 250), "Two tales a night, new ones tomorrow. Some are even true.", 11, UiKit.BONE_DIM)
 	var ms: int = int(shell.rest.get("rested_ms", 0))
 	if ms > 0:
 		UiKit.text(self, Vector2(x, inner.end.y - 18), "RESTED +%d%% CLASS XP  %d:%02d LEFT" % [int(shell.rest.get("pct", 0)), ms / 60000, (ms / 1000) % 60], 12, UiKit.GOOD)
