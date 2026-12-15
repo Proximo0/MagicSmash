@@ -28,7 +28,6 @@ pub const SETTINGS: &[Setting] = &[
     s("threads", "1", "Simulation threads per field host. The result is the same for any number; more only helps a big field."),
     s("seed", "1", "Seed of the fields. Change it only for a new realm; it decides every field's layout."),
     s("spare_ports", "", "UDP ports for the hosts the realm opens later (vaults, the class trial, a second copy of a busy field), as FIRST-LAST, e.g. 7806-7819. Forward the range with field_port's. Empty: any free port, which only players on this network can reach."),
-    s("invite_file", "", "The file of invite codes new accounts sign up with (realm-gateway --invite-file). Empty: no invite codes asked. Only for a realm-gateway that knows the flag."),
     s("admin_port", "7701", "Loopback admin console port (kill switches, moderators). 0 turns the console off. The token is in <db>.admin."),
     s("dev_login", "no", "yes lets anyone log in by a made-up name. Closed test and tests only; never on a public realm."),
     s("tls_cert", "", "The gateway's TLS certificate chain (PEM, e.g. Let's Encrypt's fullchain.pem). With tls_key the TCP port speaks TLS only (docs/realm/wire.md, Transport security)."),
@@ -144,9 +143,6 @@ impl Conf {
         if !self.get("spare_ports").is_empty() {
             a.push(format!("--spare-ports={}", self.get("spare_ports")));
         }
-        if !self.get("invite_file").is_empty() {
-            a.push(format!("--invite-file={}", self.path(root, "invite_file").display()));
-        }
         if self.num("admin_port") > 0 {
             a.push(format!("--admin-port={}", self.get("admin_port")));
         }
@@ -198,18 +194,14 @@ mod tests {
         assert!(c.gateway_args(Path::new("/r")).contains(&format!("--db={}", db.display())), "{:?}", c.gateway_args(Path::new("/r")));
     }
 
-    /// The friends server kit (realm/playtest/server) sets these; empty they add no flag, so a gateway that does
-    /// not know `--invite-file` still starts from a template.
+    /// The friends server kit (realm/playtest/server) sets it; empty it adds no flag.
     #[test]
-    fn spare_ports_and_invites_become_flags_only_when_set() {
+    fn spare_ports_become_a_flag_only_when_set() {
         let root = Path::new("/r");
         let plain = Conf::default().gateway_args(root);
-        assert!(!plain.iter().any(|a| a.starts_with("--spare-ports") || a.starts_with("--invite-file")), "{plain:?}");
-        let c = Conf::parse("spare_ports = 7806-7819\ninvite_file = data/invites.txt\n").unwrap();
-        let a = c.gateway_args(root);
+        assert!(!plain.iter().any(|a| a.starts_with("--spare-ports")), "{plain:?}");
+        let a = Conf::parse("spare_ports = 7806-7819\n").unwrap().gateway_args(root);
         assert!(a.contains(&"--spare-ports=7806-7819".to_string()), "{a:?}");
-        let inv = root.join("data").join("invites.txt");
-        assert!(a.contains(&format!("--invite-file={}", inv.display())), "{a:?}");
     }
 
     #[test]

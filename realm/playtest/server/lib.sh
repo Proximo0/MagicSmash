@@ -138,11 +138,13 @@ configure_ops() {
 	set_conf "$conf" flood_conn_rate 10
 	set_conf "$conf" flood_pkt_rate 100
 	set_conf "$conf" flood_udp_rate 400
-	if [ -x "$gateway" ] && "$gateway" --help 2>/dev/null | grep -q -- '--invite-file'; then
+	# ops.conf has the invite_file setting from the release that brings the friends login (realm-gateway
+	# --invite-file); an older one has neither.
+	if [ -x "$gateway" ] && "$gateway" --help 2>/dev/null | grep -q -- '--invite-file' && grep -q '^invite_file = ' "$conf"; then
 		set_conf "$conf" invite_file data/invites.txt
 		HH_INVITES=1
 	else
-		set_conf "$conf" invite_file ""
+		grep -q '^invite_file = ' "$conf" && set_conf "$conf" invite_file ""
 		HH_INVITES=0
 	fi
 }
