@@ -14,6 +14,8 @@ var _shots: int = 0
 var _done: bool = false
 var _shell: Shell = null
 var _gateway: String = "127.0.0.1:7700"
+## The friends server's invite code (a gateway with --invite-file holding it); empty skips the password sign-in.
+var _invite: String = ""
 
 
 func _initialize() -> void:
@@ -23,6 +25,8 @@ func _initialize() -> void:
 			_gateway = kv[1]
 		elif kv[0] == "shots" and kv.size() > 1:
 			_shots_dir = kv[1]
+		elif kv[0] == "invite" and kv.size() > 1:
+			_invite = kv[1]
 	ShellSettings.persist = false
 	# The realm's feat lines (a world push the gateway sends when a rare falls, a rite is won, a camp breaks).
 	_check(Shell.feat_line({"fkind": WorldWire.FEAT_RITE, "field": 2, "heroes": 3, "name": "Vesper"}) == "VESPER AND 2 OTHERS WON A RITE IN THE MOON MARSH", "a rite's feat line")
@@ -379,6 +383,11 @@ func _run() -> void:
 	await _frames(3)
 	_check(_shell.base_name == "login", "ENTER goes to the login")
 	var login: LoginScreen = _shell.base as LoginScreen
+	_check(login.has_hit("field:name") and login.has_hit("field:pass") and login.has_hit("field:invite"), "the sign-in has name, password and invite fields")
+	if not _invite.is_empty():
+		await _friends_login()
+		login = _shell.base as LoginScreen
+	_check(login != null and login.focus == "name" and login.value("pass").is_empty(), "the sign-in starts on the name with no password")
 	login.board.text = ""
 	await _type(login.board, "SHELLTEST")
 	await _shot("03_login")
@@ -518,6 +527,13 @@ func _run() -> void:
 		await _frames(3)
 		await _shot("07_town_" + String(spot[0]))
 	town.look_at = Vector2(-1, -1)
+	# At the hall's hearth, by where she came in: its prompt stands over her name, never on it (Curtis, 15 Dec).
+	var hearth: Vector2 = TownMap.station("hearth")["at"]
+	town.on_click_empty(town.w2s(hearth + Vector2(0, 26)))
+	_check(await _until(func() -> bool: return not town.walking_by_click() and town.shown(town.me).distance_to(hearth) < 38.0, 15.0), "she walks to the hearth: %s" % town.shown(town.me))
+	await _frames(4)
+	_check(town.hint_plate.size.x > 0.0 and not town.hint_plate.intersects(town.my_label_rect()), "the hearth's prompt and her name do not overlap: %s %s" % [town.hint_plate, town.my_label_rect()])
+	await _shot("07_town_hearth_prompt")
 
 	# Bank: deposit coin and an item.
 	await town.open_station("bank")
@@ -1381,6 +1397,54 @@ func _bank_tabs(bank: BankPanel, item: Dictionary) -> void:
 	await _press("bankit:%d" % int(item["id"]))
 	await _press("move")
 	_check(await _until(func() -> bool: return _shell.items_at(GameNames.PLACE_BANK).is_empty() and _shell.items_at(GameNames.PLACE_BAG).size() == 3), "and she takes it out of tab 2 again")
+
+
+## The friends server's sign-in (a gateway with --invite-file): a new name with a password is told it needs an
+## invite code, signs in with one, signs out, is refused a wrong password and signs in with the right one with no
+## code. Ends on a fresh sign-in screen, signed out.
+func _friends_login() -> void:
+	var login: LoginScreen = _shell.base as LoginScreen
+	login.board.text = ""
+	await _type(login.board, "FRIENDTEST")
+	await _press("field:pass")
+	_check(login.focus == "pass" and login.board.mask and login.value("name") == "FRIENDTEST", "a click picks the password field; the name is kept")
+	await _type(login.board, "OPEN-SESAME-7")
+	_check(login.board.shown() == "*************" and login.value("pass") == "OPEN-SESAME-7", "the password is drawn as stars")
+	await _shot("03a_login_password")
+	await _press("go")
+	_check(await _until(func() -> bool: return not login.busy and login.toast_text.contains("INVITE")), "a new name with no code is told it needs an invite: " + login.toast_text)
+	await _shot("03b_login_invite_needed")
+	login.on_key(_key(KEY_TAB))
+	_check(login.focus == "invite" and not login.board.mask, "TAB goes on to the invite code")
+	await _type(login.board, _invite)
+	await _shot("03c_login_invite")
+	await _press("go")
+	var opened: bool = await _until(func() -> bool: return _shell.base_name == "hero_builder")
+	_check(opened, "with the code a new friend's account opens the builder: " + (login.toast_text if is_instance_valid(login) else ""))
+	var friend: int = _shell.account
+	_check(friend > 0 and _shell.heroes.is_empty(), "the friend has a new account")
+	_shell.logout()
+	await _frames(3)
+	await _press("enter")
+	_check(await _until(func() -> bool: return _shell.base_name == "login"), "signed out, ENTER goes back to the sign-in")
+	await _frames(3)
+	login = _shell.base as LoginScreen
+	login.board.text = ""
+	await _type(login.board, "FRIENDTEST")
+	await _press("field:pass")
+	await _type(login.board, "WRONG-PASS-1")
+	await _press("go")
+	_check(await _until(func() -> bool: return not login.busy and login.toast_text == "WRONG PASSWORD"), "a wrong password says so: " + login.toast_text)
+	await _shot("03d_login_wrong_password")
+	login.board.text = ""
+	await _type(login.board, "OPEN-SESAME-7")
+	await _press("go")
+	_check(await _until(func() -> bool: return _shell.base_name == "hero_builder" and _shell.account == friend), "the right password with no code signs her in again")
+	_shell.logout()
+	await _frames(3)
+	await _press("enter")
+	_check(await _until(func() -> bool: return _shell.base_name == "login"), "signed out, ENTER goes back to the sign-in")
+	await _frames(3)
 
 
 ## A second player in the same town (hidden: only the first shell draws).

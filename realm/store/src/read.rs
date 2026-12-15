@@ -77,6 +77,13 @@ pub fn account(c: &Connection, id: AccountId) -> Result<Option<Account>> {
 	.optional()?)
 }
 
+/// A login name's account and password hash: the exact name first, else one that differs only in case.
+pub fn login_by_name(c: &Connection, name: &str) -> Result<Option<(AccountId, Option<String>)>> {
+	Ok(c.prepare_cached("SELECT id, pass FROM accounts WHERE dev_name = ?1 COLLATE NOCASE ORDER BY dev_name = ?1 DESC, id LIMIT 1")?
+		.query_row([name], |r| Ok((r.get(0)?, r.get(1)?)))
+		.optional()?)
+}
+
 pub fn hero(c: &Connection, id: HeroId) -> Result<Option<Hero>> {
 	Ok(c.prepare_cached(&format!("SELECT {HERO_COLS} FROM heroes WHERE id = ?1"))?.query_row([id], hero_from_row).optional()?)
 }

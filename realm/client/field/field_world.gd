@@ -22,6 +22,10 @@ const GLOW_COL: Color = Color(0.45, 0.8, 1.0)
 const ALTAR_COL: Color = Color(0.8, 0.5, 0.25)
 const QUIET_COL: Color = Color(0.75, 0.9, 0.8)
 const SHRINE_COL: Color = Color(0.95, 0.85, 0.5)
+## The neutral ring past every safe place's edge (realm/core NEUTRAL_RING, 3 cells of 32 px): nobody in it strikes or
+## is struck, hero or monster. Drawn as a dashed ring at its outer edge.
+const NEUTRAL_PX: float = 96.0
+const NEUTRAL_DASHES: int = 48
 const CHEST_WOOD: Color = Color(0.32, 0.2, 0.14)
 const CHEST_IRON: Color = Color(0.45, 0.42, 0.48)
 const CURSE_COL: Color = Color(0.75, 0.25, 0.95)
@@ -163,22 +167,34 @@ func _draw() -> void:
 		UiKit.crisp("jersey10", clampi(roundi(stretch / px_scale), mini(2, maxi(roundi(stretch), 1)), 8)), minf(w, CAP_LABEL_MAX))
 
 
-## The quiet zones: a faint disc and ring at the border monsters cannot cross; a shrine is a small pale stone with a
-## flame on it.
+## The quiet zones: a faint disc and ring at the border monsters cannot cross, and the dashed edge of the neutral
+## ring past it; a shrine is a small pale stone with a flame on it.
 func _draw_quiet(w: float, wall: float) -> void:
 	for i in range(0, quiet.size() - 3, 4):
 		var c := Vector2(quiet[i], quiet[i + 1])
 		var r: float = quiet[i + 2]
-		if not view.grow(r + 20.0).has_point(c):
+		if not view.grow(r + NEUTRAL_PX + 20.0).has_point(c):
 			continue
 		draw_circle(c, r, Color(QUIET_COL.r, QUIET_COL.g, QUIET_COL.b, 0.05))
 		draw_arc(c, r, 0.0, TAU, 64, Color(QUIET_COL.r, QUIET_COL.g, QUIET_COL.b, 0.35), 2.0 * w, true)
+		draw_neutral(self, c, r, QUIET_COL, w, wall)
 		if quiet[i + 3] < 0.0:
 			continue
 		var flick: float = 0.7 + 0.3 * sin(wall * 3.0 + quiet[i + 3])
 		draw_rect(Rect2(c + Vector2(-7, -16), Vector2(14, 16)), QUIET_COL.darkened(0.35))
 		draw_rect(Rect2(c + Vector2(-9, -3), Vector2(18, 3)), QUIET_COL.darkened(0.55))
 		draw_circle(c + Vector2(0, -20), 4.0, Color(SHRINE_COL.r, SHRINE_COL.g, SHRINE_COL.b, flick))
+
+
+## The neutral ring round a safe place of radius `r` at `c`: a faint band and a slowly turning dashed outer edge.
+static func draw_neutral(ci: CanvasItem, c: Vector2, r: float, col: Color, w: float, wall: float) -> void:
+	var outer: float = r + NEUTRAL_PX
+	ci.draw_arc(c, r + NEUTRAL_PX * 0.5, 0.0, TAU, 64, Color(col.r, col.g, col.b, 0.03), NEUTRAL_PX, false)
+	var step: float = TAU / NEUTRAL_DASHES
+	var turn: float = fmod(wall * 0.05, step)
+	for k in NEUTRAL_DASHES:
+		var a: float = turn + k * step
+		ci.draw_arc(c, outer, a, a + step * 0.5, 4, Color(col.r, col.g, col.b, 0.3), 1.5 * w, true)
 
 
 ## The cursed chests: an iron-bound box breathing a violet curse while shut; while one wakes, its lid shakes and a

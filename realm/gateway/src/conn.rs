@@ -59,7 +59,7 @@ pub fn listen_tls(gw: Arc<Gateway>, addr: &str, tls: Option<ServerTls>) -> std::
                     let _ = std::thread::Builder::new().name("conn".into()).spawn(move || {
                         let ip = s.peer_addr().map(|a| a.ip());
                         if let Some(d) = open(s, tls.as_ref()) {
-                            serve(gw, d, ip.as_ref().ok().copied());
+                            serve(gw, d, ip.as_ref().ok().copied(), tls.is_some());
                         }
                         if let Ok(ip) = ip {
                             realm_ops::flood::connection_closed(ip);
@@ -106,7 +106,7 @@ fn open(stream: TcpStream, tls: Option<&ServerTls>) -> Option<Duplex> {
     }
 }
 
-fn serve(gw: Arc<Gateway>, conn: Duplex, peer: Option<std::net::IpAddr>) {
+fn serve(gw: Arc<Gateway>, conn: Duplex, peer: Option<std::net::IpAddr>, tls: bool) {
     let conn = Arc::new(conn);
     let wr = conn.clone();
     let (out, rx) = channel::<Vec<u8>>();
@@ -120,6 +120,8 @@ fn serve(gw: Arc<Gateway>, conn: Duplex, peer: Option<std::net::IpAddr>) {
         wr.shutdown();
     });
     let mut s = Session::new(gw.conn_id(), out.clone());
+    s.peer = peer;
+    s.tls = tls;
     let mut rd = conn.reader();
     loop {
         let (t, tag, body) = match read_frame(&mut rd) {

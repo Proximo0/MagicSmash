@@ -706,6 +706,7 @@ pub fn who_may(c: &Cmd) -> Who {
 	match c {
 		Cmd::AccountBySteam { .. } => Who::Server,
 		Cmd::AccountByDevName { .. } => Who::Server,
+		Cmd::SetPassword { .. } => Who::Server,
 		Cmd::ApplyFlags { .. } => Who::Server,
 		Cmd::Clawback { .. } => Who::Server,
 		Cmd::GrantEntitlement { .. } => Who::Server,
@@ -766,6 +767,15 @@ pub fn apply(t: &mut Tx) -> Result<Reply> {
 			let id = t.c.last_insert_rowid();
 			t.ledger(Row { op: "ACCOUNT", data: format!("dev {name} id {id}"), to_acct: Some(id), ..Default::default() })?;
 			Ok(Reply::Account(id))
+		}
+		Cmd::SetPassword { account, hash } => {
+			// A hash string or "" (reset); no ledger row: a password moves no value, and the hash stays in one place.
+			if hash.len() > 512 {
+				return Err(inv("password hash"));
+			}
+			t.account_row(*account)?;
+			t.exec("UPDATE accounts SET pass = ?1 WHERE id = ?2", params![hash, account])?;
+			Ok(Reply::Done)
 		}
 		Cmd::ApplyFlags { changes, reason } => {
 			check_reason(reason)?;
