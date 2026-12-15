@@ -41,6 +41,7 @@ pub(crate) fn put_sites(s: &Realm, w: &mut W) {
         n.reel.to_array().into_iter().for_each(|v| w.u64(v as u64));
     }
     crate::tale::put(s, w);
+    crate::moon::put(s, w);
 }
 
 pub(crate) fn get_sites(s: &mut Realm, r: &mut R) -> Option<()> {
@@ -66,7 +67,8 @@ pub(crate) fn get_sites(s: &mut Realm, r: &mut R) -> Option<()> {
             return None;
         }
     }
-    crate::tale::get(s, r)
+    crate::tale::get(s, r)?;
+    crate::moon::get(s, r)
 }
 
 /// Where the camps stand: for each of `CAMP_RINGS`, a random open 5 x 5 cells of that ring `CAMP_APART_PX` from the
