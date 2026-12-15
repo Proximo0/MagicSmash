@@ -16,6 +16,12 @@ var text: String = ""
 var max_len: int = 16
 ## Letters are typed in capitals when true (a dev login is not case sensitive; a hero's name keeps its case).
 var upper: bool = false
+## A password: drawn as stars, never as its letters (the sign-in screen's password field).
+var mask: bool = false
+## Any printable character from the keyboard (a password or an invite code), not only the board's keys.
+var any_char: bool = false
+## The most stars a masked field draws (the count says no more than that).
+const MASK_SHOWN: int = 16
 var planchette: Vector2 = Vector2.ZERO
 var _placed: bool = false
 var _target: Vector2 = Vector2(480, 300)
@@ -50,8 +56,9 @@ func paint(screen: UiScreen, r: Rect2) -> void:
 	screen.draw_rect(field, Color(0.025, 0.022, 0.028))
 	screen.draw_rect(field, UiKit.GOLD, false, 1.0)
 	var caret: String = "_" if int(screen.time * 2.0) % 2 == 0 and text.length() < max_len else " "
-	UiKit.text(screen, Vector2(field.get_center().x, field.position.y + 4.0), text + caret, 26, UiKit.BONE, HORIZONTAL_ALIGNMENT_CENTER)
-	UiKit.text(screen, Vector2(field.end.x - 6.0, field.end.y - 15.0), "%d/%d" % [text.length(), max_len], 10, UiKit.BONE_DIM, HORIZONTAL_ALIGNMENT_RIGHT)
+	UiKit.text(screen, Vector2(field.get_center().x, field.position.y + 4.0), shown() + caret, 26, UiKit.BONE, HORIZONTAL_ALIGNMENT_CENTER)
+	if not mask:
+		UiKit.text(screen, Vector2(field.end.x - 6.0, field.end.y - 15.0), "%d/%d" % [text.length(), max_len], 10, UiKit.BONE_DIM, HORIZONTAL_ALIGNMENT_RIGHT)
 	for c in _cells(r):
 		var ch: String = c[0]
 		var at: Vector2 = c[1]
@@ -67,6 +74,11 @@ func paint(screen: UiScreen, r: Rect2) -> void:
 	screen.button("ouija:yes", yes, "DONE", true, true, 14)
 	UiKit.text(screen, Vector2(r.position.x + r.size.x / 2.0, r.end.y - 30.0), "Type on your keyboard, or click the keys.", 11, UiKit.BONE_DIM, HORIZONTAL_ALIGNMENT_CENTER)
 	planchette = _target
+
+
+## What the field shows: the text, or stars for a password.
+func shown() -> String:
+	return "*".repeat(mini(text.length(), MASK_SHOWN)) if mask else text
 
 
 ## One key cap: a dark stone face lit on its top edge, the letter on it; gold when the mouse is on it.
@@ -114,6 +126,9 @@ func key(e: InputEventKey) -> bool:
 		return true
 	if e.unicode > 31 and e.unicode < 127:
 		var c: String = char(e.unicode)
+		if any_char:
+			type_char(c)
+			return true
 		var up: String = c.to_upper()
 		if ROW1.contains(up) or ROW2.contains(up) or ROW3.contains(c):
 			type_char(c)

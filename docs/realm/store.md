@@ -47,6 +47,9 @@ carried over.
 Version 14 (14 Dec 2026, the bestiary) adds `hero_kills (hero, kind, count)`: how many of each monster kind a hero
 has slain. `Cmd::HeroKills` (the server only) adds an outing's kills to it at each flush, under its own request id
 (`gateway/src/loot.rs` `kills_id`), so a repeat adds nothing; it is not value, so it writes no ledger row.
+Version 15 (15 Dec 2026, the friends server's login) adds `accounts.pass`: the gateway's salted PBKDF2 hash of the
+account's password (NULL: never set; '': reset by an operator, the next login sets it). `Cmd::SetPassword` (the server
+only) writes it, with no ledger row; `login_by_name` reads it (ops.md, "Friends server login").
 
 | Table | Columns | Rules |
 |---|---|---|

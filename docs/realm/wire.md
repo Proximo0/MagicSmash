@@ -59,7 +59,9 @@ What goes between a player and the realm, every number chosen and why. Code: `re
 
 - Frame: `u32 len, u8 type, u32 tag, body`, `FRAME_MAX` 1 MiB. `tag` pairs a reply with its request; pushes have tag 0. Thread
   per connection (reader and writer), no async runtime; TLS through rustls (Transport security, below).
-- Login: dev (name only, `--dev-login`); Steam answers DISABLED until the Steam job. Character list, create, rename, delete and
+- Login: dev (name only, `--dev-login`); the friends server's `T_LOGIN_PASSWORD` 0x21 (`str name, str password, str
+  invite`, only with `--invite-file` and over TLS; errors 18 WRONG_PASSWORD, 19 INVITE_NEEDED, 20 BAD_PASSWORD; ops.md
+  "Friends server login"); Steam answers DISABLED until the Steam job. Character list, create, rename, delete and
   undelete heroes (the store's rules: name 3 to 16 letters, digits, `'` `-`, first a letter).
 - Town: rooms of `ROOM_MAX` 100 heroes, `STEP_HZ` 10 steps a second with a snapshot to every member (id, x, y in whole px,
   direction). Town is `TOWN_PX` 4096 square, walking at the field speed. Chat: `CHAT_MAX` 200 chars, a burst of

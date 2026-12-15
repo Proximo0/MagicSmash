@@ -57,6 +57,9 @@ pub trait Store: Send + Sync {
 	/// Accounts with any of the `flags::*` bits in `mask` set, by id (the moderators' ban wave by flag).
 	fn accounts_flagged(&self, mask: u64) -> Result<Vec<Account>>;
 	fn hero(&self, id: HeroId) -> Result<Option<Hero>>;
+	/// The account a login name belongs to (`dev_name`; the exact name first, else one that differs only in case),
+	/// and its password hash (`Cmd::SetPassword`: None never set, Some("") reset).
+	fn login_by_name(&self, name: &str) -> Result<Option<(AccountId, Option<String>)>>;
 	fn heroes(&self, account: AccountId, include_deleted: bool) -> Result<Vec<Hero>>;
 	/// The live hero with this name (case does not matter), for mail and whispers.
 	fn hero_by_name(&self, name: &str) -> Result<Option<Hero>>;
@@ -116,6 +119,10 @@ pub trait Store: Send + Sync {
 			Reply::Account(a) => Ok(a),
 			r => Err(unexpected(r)),
 		}
+	}
+	/// Sets an account's password hash ("" resets it: the next login sets a new one).
+	fn set_password(&self, m: Meta, account: AccountId, hash: &str) -> Result<()> {
+		self.run(m, Cmd::SetPassword { account, hash: hash.into() }).map(|_| ())
 	}
 	/// Operator: set flags, drops percent and ban of many accounts at once (a ban wave).
 	fn apply_flags(&self, m: Meta, changes: Vec<FlagChange>, reason: &str) -> Result<()> {

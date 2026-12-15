@@ -44,6 +44,7 @@ fn main() {
     let mut ops_conf: Option<String> = None;
     let mut stop_file: Option<std::path::PathBuf> = None;
     let (mut tls_cert, mut tls_key, mut dev_cert, mut plain) = (None::<String>, None::<String>, false, false);
+    let mut invite_file: Option<std::path::PathBuf> = None;
     for arg in std::env::args().skip(1) {
         let (k, v) = arg.split_once('=').unwrap_or((arg.as_str(), ""));
         let num = |v: &str| v.parse::<u64>().unwrap_or_else(|_| die(&format!("bad value in {arg}")));
@@ -78,8 +79,9 @@ fn main() {
             "--tls-key" => tls_key = Some(v.to_string()),
             "--dev-cert" => dev_cert = true,
             "--plain" => plain = true,
+            "--invite-file" if !v.is_empty() => invite_file = Some(std::path::PathBuf::from(v)),
             "--help" | "-h" => {
-                println!("realm-gateway [--db=realm.db] [--dev-login] [--dev-grant] [--bind=0.0.0.0] [--port=7700] [--fields=0,1,2,3,4,5] [--copies=1] [--field-port=7800] [--monsters=20000] [--threads=1] [--seed=1] [--public-host=ADDR] [--secret=N (default: kept in DB.secret)] [--admin-port=N (loopback console, token in DB.admin)] [--ops-conf=FILE (logs, metrics, alarms, backup clock, flood limits: docs/realm/ops.md)] [--stop-file=PATH (default with --ops-conf: gateway.stop beside it)] [--secs=N] [--realm-cap=4000] [--copy-cap=1000] [--open-at=800] [--merge-under=500] [--max-copies=4] [--vault-max=64] [--vault-monsters=4000] [--dev-bots] [--clock-speed=1] [--tls-cert=PEM --tls-key=PEM | --dev-cert | --plain]\n       realm-gateway admin (--db=FILE | --connect=ADDR --token-file=FILE) [--op=NAME] COMMAND... (try: help)");
+                println!("realm-gateway [--db=realm.db] [--dev-login] [--dev-grant] [--bind=0.0.0.0] [--port=7700] [--fields=0,1,2,3,4,5] [--copies=1] [--field-port=7800] [--monsters=20000] [--threads=1] [--seed=1] [--public-host=ADDR] [--secret=N (default: kept in DB.secret)] [--admin-port=N (loopback console, token in DB.admin)] [--ops-conf=FILE (logs, metrics, alarms, backup clock, flood limits: docs/realm/ops.md)] [--stop-file=PATH (default with --ops-conf: gateway.stop beside it)] [--secs=N] [--realm-cap=4000] [--copy-cap=1000] [--open-at=800] [--merge-under=500] [--max-copies=4] [--vault-max=64] [--vault-monsters=4000] [--dev-bots] [--clock-speed=1] [--tls-cert=PEM --tls-key=PEM | --dev-cert | --plain] [--invite-file=PATH (friends login: name + password, a new account needs a code from PATH; docs/realm/ops.md)]\n       realm-gateway admin (--db=FILE | --connect=ADDR --token-file=FILE) [--op=NAME] COMMAND... (try: help)");
                 return;
             }
             _ => die(&format!("unknown flag {arg}")),
@@ -103,6 +105,16 @@ fn main() {
         (None, None, false) => die("no TLS certificate: give --tls-cert=PEM --tls-key=PEM, or --dev-cert for local play, or --plain (or --dev-login) to run unencrypted"),
         _ => die("give --tls-cert and --tls-key together, or --dev-cert alone"),
     };
+    // The friends server's login: passwords only ever cross TLS.
+    if let Some(f) = &invite_file {
+        if tls.is_none() {
+            die("--invite-file needs TLS (--tls-cert/--tls-key or --dev-cert): passwords never cross plain text");
+        }
+        if !f.exists() {
+            eprintln!("realm-gateway: WARNING: the invite file {} does not exist yet: no new account can join until it does", f.display());
+        }
+        eprintln!("realm-gateway: friends login on: name + password, new accounts need an invite code from {}{}", f.display(), if dev { "; dev login only from this PC" } else { "" });
+    }
     // The stop request: `--stop-file`, or `gateway.stop` beside the ops.conf. One left from before this start (a
     // gateway killed mid-stop, then started again) is cleared now, first of all, so only a new request stops us.
     if stop_file.is_none() {
@@ -123,7 +135,7 @@ fn main() {
     world.seed = seed;
     // The realm's clock runs from an epoch kept beside the store, so a restart does not move a tide.
     world.clock = Some(realm_server::realm_clock::clock_from_epoch(&side(std::path::Path::new(&db), sides::EPOCH), speed));
-    let gw = Gateway::start(store, Config { dev_login: dev, public_host, secret, first_kills, dev_grant, world });
+    let gw = Gateway::start(store, Config { dev_login: dev, public_host, secret, first_kills, dev_grant, world, invite_file, pass_iters: 0 });
     if let Err(e) = gw.social.persist(&side(std::path::Path::new(&db), sides::SOCIAL)) {
         die(&format!("social log {db}.social: {e}"));
     }
