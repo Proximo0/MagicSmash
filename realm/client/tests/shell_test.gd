@@ -837,6 +837,10 @@ func _run() -> void:
 	var coin_before: int = _shell.coin()
 	await _press("c10k")
 	_check(await _until(func() -> bool: return _shell.coin() == coin_before + 10000), "the debug menu's coin cheat is served by a test server")
+	# A class level: its point is spent on the sheet over the field below (rules 2).
+	var unspent_before: int = int(_shell.hero.get("unspent", 0))
+	await _press("lv1")
+	_check(await _until(func() -> bool: return int(_shell.hero.get("unspent", 0)) == unspent_before + 1), "the debug menu's class level brings a point")
 	await _frames(3)
 	await _shot("19b_debug")
 	await _press("close")
@@ -1610,6 +1614,11 @@ func _economy() -> void:
 	var mname: String = String(mate.hero["name"])
 	var pname: String = String(_shell.hero["name"])
 	var mtown: TownScreen = mate.base as TownScreen
+	# The mate starts in her kit too: taken off, its three pieces are in her bag for the counts below.
+	for it in mate.items_at(GameNames.PLACE_WORN):
+		await mate.act(GwWire.hero_item(GwWire.T_UNEQUIP, mate.hero_id(), int(it["id"])))
+	await mate.refresh_inventory()
+	_check(mate.items_at(GameNames.PLACE_WORN).is_empty() and mate.items_at(GameNames.PLACE_BAG).size() == 3, "the mate's kit taken off is in her bag")
 
 	# The market: she lists the common item; the mate buys it, lists it again; she buys it back.
 	await town.open_station("market")
@@ -1916,7 +1925,10 @@ func _field_sheet(client: Node) -> void:
 	await _frames(3)
 	var sheet: SheetPanel = client.get("_sheet") as SheetPanel
 	_check(sheet != null and _shell.in_field, "H opens the hero sheet over the field and she stays there")
-	if sheet == null or unspent0 < 1:
+	if sheet == null:
+		return
+	if unspent0 < 1:
+		client.close_sheet()
 		return
 	_check(int(sheet.sheet_hero()["unspent"]) == unspent0 and sheet.has_hit("add:1"), "the sheet over the field spends the field's points, + on her attributes")
 	_check(sheet.press("add:1"), "+ on an attribute over the field")
