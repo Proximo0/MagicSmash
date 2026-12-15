@@ -52,7 +52,7 @@ var steady: bool = false
 
 func opened() -> void:
 	title = "THE JETTY"
-	frame_rect = Rect2(588, 60, 352, 460)
+	frame_rect = Rect2(588, 72, 352, 448)
 	super()
 
 
