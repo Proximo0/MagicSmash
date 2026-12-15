@@ -1,7 +1,7 @@
 class_name FieldAir
 extends ColorRect
 ## The field's air over the world and under the HUD (field_air.gdshader): each field's own mist and motes, the
-## tide's red, a soft vignette. One full-screen quad: no cost per monster. Off with the WEATHER setting.
+## tide's red, the Blood Moon's crimson sky and blood-red motes, a soft vignette. One full-screen quad: no cost per monster. Off with the WEATHER setting.
 
 ## Each field's air (0 THE FOOL'S ROAD .. 5 THE WORLD'S EDGE): mist colour, mist amount, mist size (world px), mote
 ## colour, motes (share of 24 px cells holding one), drift (world px a second; +y falls), twinkle (0..1).
@@ -17,6 +17,7 @@ const FIELDS: Array = [
 var field: int = -1
 var _t: float = 0.0
 var _tide: float = 0.0
+var _moon: float = 0.0
 var _mat := ShaderMaterial.new()
 
 
@@ -43,11 +44,13 @@ func set_field(f: int) -> void:
 	_mat.set_shader_parameter("twinkle", p[6])
 
 
-## Each frame: the world rectangle on screen, the time, whether the tide is up.
-func step(delta: float, view: Rect2, tide: bool) -> void:
+## Each frame: the world rectangle on screen, the time, whether the tide is up and whether the Blood Moon stands.
+func step(delta: float, view: Rect2, tide: bool, moon: bool = false) -> void:
 	_t = fmod(_t + delta, 3600.0)
 	_mat.set_shader_parameter("view_pos", view.position)
 	_mat.set_shader_parameter("view_size", view.size)
 	_mat.set_shader_parameter("t", _t)
 	_tide = move_toward(_tide, 1.0 if tide else 0.0, delta * 0.5)
 	_mat.set_shader_parameter("tide", _tide)
+	_moon = move_toward(_moon, 1.0 if moon else 0.0, delta * 0.4)
+	_mat.set_shader_parameter("moon", _moon)

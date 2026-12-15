@@ -41,6 +41,8 @@ pub const GRAVE_LOST: u8 = 3;
 
 /// `WResp::Feat::kind` for a PRISMATIC item found (the other kinds are the REWARD that paid the feat).
 pub const FEAT_PRISMATIC: u8 = 100;
+/// `WResp::Feat::kind` for a Blood Moon risen over the fields (rules 6, omens): `field`, `heroes` and `name` are empty.
+pub const FEAT_BLOOD_MOON: u8 = 101;
 
 /// `WResp::News` kinds.
 pub const NEWS_FIELD_BOSS: u8 = 1;

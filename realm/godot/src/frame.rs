@@ -146,6 +146,11 @@ pub struct World {
     pub rare_names: Vec<String>,
     /// The cursed chests (rules 6, things to find): `x px, y px, state, seconds left in it`, four a chest.
     pub chests: Vec<f32>,
+    /// The curse shrines (rules 6, omens): `x px, y px, state, seconds left in it, hero (-1 none)`, five a shrine.
+    pub curses: Vec<f32>,
+    /// Seconds this hero's curse has left (0: she bears none), and the Blood Moon's (0: none stands).
+    pub curse_left: f32,
+    pub moon: f32,
     /// The field's rite (rules 6, public events): `x px, y px, state, seconds left, kills, goal`, empty while it
     /// waits to be posted.
     pub rite: Vec<f32>,
@@ -455,6 +460,13 @@ fn event_row(f: &Field, e: &Event) -> [i32; EV_STRIDE] {
         // A story encounter: `a` its row, `b` the state (`TALE_FOUND` .. `TALE_FADED`), `c` what came of it (`OUT_*`),
         // at the tale (for a lead, the place it leads to).
         Event::Tale { hero, kind, state, outcome, x, y } => (i32::from(hero), i32::from(kind), i32::from(state), i32::from(outcome), (x / SUB, y / SUB)),
+        // The Blood Moon (rules 6, omens): `a` 1 it rose 0 it set, `b` its seconds left.
+        Event::Moon { on, left } => (-1, i32::from(on), left.div_ceil(realm_core::TICK_HZ) as i32, 0, (0, 0)),
+        // A curse shrine: `a` its index, `b` the state (`CURSE_TAKEN`, `CURSE_ENDED`, `CURSE_LIFTED`), at the shrine.
+        Event::Curse { index, state, hero } => {
+            let p = f.terrain().curse_shrines.get(usize::from(index)).map_or((0, 0), |&(x, y)| (x / SUB, y / SUB));
+            (i32::from(hero), i32::from(index), i32::from(state), 0, p)
+        }
         // Events the tide and boss jobs add: the rank alone, for the client to learn about.
         #[allow(unreachable_patterns)]
         _ => (-1, 0, 0, 0, (0, 0)),
@@ -531,6 +543,15 @@ pub fn build(c: &LockstepClient, view: SubRect, draw: &mut DrawState) -> Frame {
         cells: draw.terrain.1.clone(),
         terrain_hash: draw.terrain.0,
         chests: f.chests().flat_map(|((x, y), c)| [px(x), px(y), f32::from(c.state), (c.left / realm_core::TICK_HZ) as f32]).collect(),
+        curses: f
+            .curse_shrines()
+            .flat_map(|((x, y), c)| {
+                let hero = if c.state == realm_core::tables::CURSE_ON { f32::from(c.hero) } else { -1.0 };
+                [px(x), px(y), f32::from(c.state), (c.left / realm_core::TICK_HZ) as f32, hero]
+            })
+            .collect(),
+        curse_left: me.map_or(0, |m| f.cursed(m).div_ceil(realm_core::TICK_HZ)) as f32,
+        moon: f.moon_left().div_ceil(realm_core::TICK_HZ as u64) as f32,
         rite: {
             let r = f.rite();
             if r.state == realm_core::tables::RITE_WAIT {

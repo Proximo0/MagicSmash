@@ -28,6 +28,9 @@ What goes between a player and the realm, every number chosen and why. Code: `re
   and no war has no block, so its bytes are those of before R3b. The decoder refuses unknown tags, an empty block, a
   GUILD for no join of the record or a second one for the same join, and a guild of 0. It is in the field wire fuzz
   (`server/src/wirefuzz.rs`).
+- Flags bit 3 (15 Dec 2026, rules 6, omens): `u64 moon`, the realm clock tick a Blood Moon stands until, applied
+  before the step (`Field::set_moon`). The gateway sends it once to each open copy (`HostCmd::Moon`); a record without
+  it has the bytes it had before. In the wire fuzz. `STATE_VERSION` 23 carries the moon and the curse shrines.
 - Bit 4 is the **spend block** (rules 2, stat points spent in the field; bit 3 is the omens' moon): `u16 n` (1 to
   `SPENDS_MAX` = 64), then n `u16 id, u8 stat, u16 points`. `Lockstep::apply` applies them after the wars
   (`Field::spend_points`), on the host and every follower; one the field refuses (an attribute past the six, an empty

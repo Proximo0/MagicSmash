@@ -1322,6 +1322,7 @@ impl Gateway {
     /// Rolls what a tick's kills drop for the ticketed heroes they credit: kept drops go to the store at once, the
     /// rest into each hero's haul.
     fn roll_kills(&self, b: KillBatch) {
+        self.moon_count(b.kills.len() as u64);
         let accounts: HashMap<u64, (i64, i64)> = {
             let t = self.tickets.lock().unwrap();
             b.kills.iter().flat_map(|k| k.credited.iter()).filter_map(|c| t.get(&c.ticket).map(|t| (c.ticket, (t.account, c.hero as i64)))).collect()

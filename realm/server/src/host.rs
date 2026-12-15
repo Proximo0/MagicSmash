@@ -81,6 +81,9 @@ pub struct HostOpts {
     /// A story encounter is posted on every bench hero where she appears (the bare server's `--tale`, for screenshots
     /// of its ward): she stands on it, so it is met at once.
     pub tale: bool,
+    /// A Blood Moon raised at the first tick for this many seconds (the bare server's `--moon`, for screenshots and
+    /// play tests; 0: none, the gateway raises them).
+    pub moon: u32,
 }
 
 /// A place a bare server sets its bench heroes down: a point (px), the middle of a glade by its index, or beside a
@@ -118,6 +121,7 @@ impl Default for HostOpts {
             ticket_ttl: TICKET_TTL,
             entry: None,
             tale: false,
+            moon: 0,
         }
     }
 }
@@ -167,6 +171,9 @@ pub enum HostCmd {
     /// Arms a guild war on this copy (`Field::declare_war`, job R3b) with the next tick's record, so followers arm
     /// it at the same tick.
     War(WarArm),
+    /// Raises a Blood Moon on this copy until the realm's clock reaches this tick (`Field::set_moon`, rules 6, omens),
+    /// with the next tick's record. A vault or the yard ignores it.
+    Moon(u64),
     /// Rules 2: the hero spends `n` stat points on attribute `stat` (her sheet opened over the field). The host puts
     /// it in the next tick's record, so followers apply it at the same tick; the field refuses a spend past the points
     /// her banked class XP has earned. Her flush carries what was spent home.
@@ -741,6 +748,11 @@ fn run(opts: HostOpts, route: Route, rx: Receiver<Datagram>, cmds: Receiver<Host
                         sim.next_wars.push(a);
                     }
                 }
+                HostCmd::Moon(until) => {
+                    if vault_row.is_none() && until > sim.field.realm().moon_until {
+                        sim.next_moon = Some(sim.next_moon.unwrap_or(0).max(until));
+                    }
+                }
                 HostCmd::Spend { hero, stat, n } => spends.push((hero, stat, n)),
             }
         }
@@ -974,6 +986,9 @@ fn run(opts: HostOpts, route: Route, rx: Receiver<Datagram>, cmds: Receiver<Host
         if vault_row.is_none() {
             if let Some(c) = &opts.clock {
                 sim.next_clock = clock_fix(sim.field.clock(), c.now());
+            }
+            if opts.moon > 0 && sim.field.tick() == 0 {
+                sim.next_moon = Some(sim.next_clock.unwrap_or(sim.field.clock()) + opts.moon as u64 * realm_core::TICK_HZ as u64);
             }
         }
         // Stat points spent: to the slot of a hero who stays this tick (one leaving took her sheet with her).

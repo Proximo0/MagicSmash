@@ -105,6 +105,7 @@ impl Field {
             self.touch_chest(i, inp);
             self.touch_tale(i, inp);
             self.touch_node(i, inp, prev);
+            self.touch_curse(i, inp, prev);
             self.touch_grave(i, inp);
             let h = &mut self.heroes[i];
             // The weapon (still in the saddle).

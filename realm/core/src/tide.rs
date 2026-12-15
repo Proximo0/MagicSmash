@@ -126,6 +126,11 @@ pub struct Realm {
     pub nodes: [crate::Node; NODES],
     /// The story encounters standing now (`tale.rs`).
     pub tales: [crate::Tale; TALES],
+    /// The Blood Moon stands until this tick of the realm's clock (`moon.rs`); whether it stood last tick.
+    pub moon_until: u64,
+    pub moon_lit: bool,
+    /// The curse shrines' states (`cursed.rs`), by the terrain's shrine index.
+    pub curses: [crate::CurseShrine; CURSE_SHRINES],
 }
 
 impl Realm {
@@ -149,6 +154,9 @@ impl Realm {
             camps: [crate::Camp { state: CAMP_WAITING, left: CAMP_FIRST, captain: 0 }; CAMPS],
             nodes: [crate::Node::ready(); NODES],
             tales: [crate::Tale::default(); TALES],
+            moon_until: 0,
+            moon_lit: false,
+            curses: [crate::CurseShrine::default(); CURSE_SHRINES],
         }
     }
 }

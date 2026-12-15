@@ -48,6 +48,8 @@ mod quiet;
 mod rare;
 pub mod reel;
 mod rite;
+mod moon;
+mod cursed;
 mod tale;
 mod tide;
 mod transfer;
@@ -70,6 +72,8 @@ pub use vale::{LESSON_FIGHT, LESSON_GATHER, LESSON_GRAVE, LESSON_MOVE};
 pub use grave::Grave;
 pub use rare::{RARE_UP, rare_name};
 pub use rite::Rite;
+pub use cursed::CurseShrine;
+pub use moon::OMEN;
 pub use tale::Tale;
 pub use geo::{in_beam, near_segment};
 pub use events::Event;
@@ -366,9 +370,9 @@ impl Field {
         let move_pct = self.mods.get(id as usize).map_or(0, |m| m.move_pct);
         walk_step(&self.terrain, move_pct, x, y, (input & IN_DIR) as usize)
     }
-    /// Luck for the server's item rolls: FORTUNE and GAMBLER'S COIN.
+    /// Luck for the server's item rolls: FORTUNE and GAMBLER'S COIN, and the omens' (`moon.rs`).
     pub fn luck(&self, id: u16) -> i32 {
-        self.mods.get(id as usize).map_or(0, |m| m.luck)
+        self.mods.get(id as usize).map_or(0, |m| m.luck) + self.omen_luck(id)
     }
     pub fn zones(&self) -> &[Zone] {
         &self.zones
@@ -523,6 +527,8 @@ impl Field {
         self.camps_step();
         self.nodes_step();
         self.tales_step();
+        self.curses_step();
+        self.moon_step();
         if self.pvp.yard {
             self.duel_end_check();
         }
@@ -530,6 +536,7 @@ impl Field {
         if self.births {
             self.phase_spawn();
             self.phase_night();
+            self.phase_omen();
         }
         self.events.sort_by_key(|e| e.rank());
         mark(Phase::Spawn);

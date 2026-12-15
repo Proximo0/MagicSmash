@@ -143,6 +143,23 @@ func _rtxt(right_x: float, y: float, s: String, col: Color = TEXT, style: int = 
 	_txt(Vector2(right_x - _width(s, style), y), s, col, style)
 
 
+## A centred line as one row, or two when one would run under the corner map: cut after a ": " when both halves
+## fit, else at the space nearest the middle.
+func _corner_lines(s: String) -> PackedStringArray:
+	var room: float = (FieldMini.RECT.position.x - 2.0 - W / 2.0) * 2.0 - 16.0
+	if _width(s) <= room or not s.contains(" "):
+		return [s]
+	var colon: int = s.find(": ")
+	if colon > 0 and _width(s.left(colon + 1)) <= room and _width(s.substr(colon + 2)) <= room:
+		return [s.left(colon + 1), s.substr(colon + 2)]
+	var mid: int = s.length() / 2
+	var cut: int = s.rfind(" ", mid)
+	var cut2: int = s.find(" ", mid)
+	if cut < 0 or (cut2 >= 0 and cut2 - mid < mid - cut):
+		cut = cut2
+	return [s.left(cut), s.substr(cut + 1)]
+
+
 func _box(r: Rect2, fill: Color = PANEL, edge: Color = EDGE) -> void:
 	draw_rect(r, fill)
 	draw_rect(r, edge, false, 1.0)
@@ -173,14 +190,7 @@ func _draw() -> void:
 	_draw_world_clock()
 	if not notice.is_empty():
 		# One line, or two split at the space nearest the middle when one would run under the corner map.
-		var lines: PackedStringArray = [notice]
-		if _width(notice) > (FieldMini.RECT.position.x - 2.0 - W / 2.0) * 2.0 - 16.0 and notice.contains(" "):
-			var mid: int = notice.length() / 2
-			var cut: int = notice.rfind(" ", mid)
-			var cut2: int = notice.find(" ", mid)
-			if cut < 0 or (cut2 >= 0 and cut2 - mid < mid - cut):
-				cut = cut2
-			lines = [notice.left(cut), notice.substr(cut + 1)]
+		var lines: PackedStringArray = _corner_lines(notice)
 		var nw: float = 0.0
 		for l in lines:
 			nw = maxf(nw, _width(l))
@@ -217,6 +227,7 @@ func _draw() -> void:
 	_draw_banking()
 	_draw_gate()
 	_draw_chest()
+	_draw_omens()
 	_draw_node()
 	_draw_rite()
 	_draw_mark()
@@ -618,9 +629,16 @@ func _draw_rite() -> void:
 		line = "A RITE WAITS %d YARDS %s: STEP INTO ITS CIRCLE" % [maxi(1, roundi(to.length() / float(GameNames.PX_PER_YARD))), dir]
 	if line == "":
 		return
-	var bw: float = _width(line) + 14.0
-	_box(Rect2(roundf(W / 2.0 - bw / 2.0), 52, roundf(bw), 18), PANEL, Color(0.9, 0.12, 0.16))
-	_ctxt(W / 2.0, 56, line, Color(1.0, 0.72, 0.28))
+	# One row, or two when one would run under the corner map (a far rite to the north-east: 15 Dec playtest).
+	var lines: PackedStringArray = _corner_lines(line)
+	var bw: float = 0.0
+	for l in lines:
+		bw = maxf(bw, _width(l) + 14.0)
+	# A second row grows it upward, under the tide's clock: below, the gravestone's box stands at the corner map.
+	var top: float = 52.0 - (lines.size() - 1) * LINE
+	_box(Rect2(roundf(W / 2.0 - bw / 2.0), top, roundf(bw), 4 + lines.size() * LINE), PANEL, Color(0.9, 0.12, 0.16))
+	for i in lines.size():
+		_ctxt(W / 2.0, top + 4.0 + i * LINE, lines[i], Color(1.0, 0.72, 0.28))
 
 
 ## The vale's lesson while she stands by its stone: a title and three lines, under the world clock (clear of her).
@@ -637,3 +655,27 @@ func _draw_vale() -> void:
 	_ctxt(W / 2.0, r.position.y + 3, title, Color(0.8, 0.95, 0.6))
 	for i in lines.size():
 		_ctxt(W / 2.0, r.position.y + 3 + (i + 1) * LINE, lines[i], TEXT)
+
+
+## The omens (rules 6, omens; FieldCurses): top left, the Blood Moon's banner and her curse's countdown, each with a
+## bar of the time left; beside a resting curse shrine, what pressing interact does.
+func _draw_omens() -> void:
+	var rows: Array = FieldCurses.hud_rows(float(world.get("moon", 0.0)), float(world.get("curse_left", 0.0)))
+	var y: float = 4.0
+	for row: Array in rows:
+		# Narrow enough to stay clear of the world clock in the middle.
+		var bw: float = minf(maxf(_width(row[0], GOTHIC_S), _width(row[1])) + 14.0, W / 2.0 - 62.0)
+		var r := Rect2(4, y, roundf(bw), 36)
+		_box(r, Color(0.16, 0.02, 0.03, 0.9), FieldCurses.MOON_RED)
+		_txt(Vector2(r.position.x + 7, y + 2), _fit(row[0], r.size.x - 14.0, GOTHIC_S), Color(1.0, 0.35, 0.3), GOTHIC_S)
+		_txt(Vector2(r.position.x + 7, y + 20), _fit(row[1], r.size.x - 14.0), Color(1.0, 0.75, 0.65))
+		_bar(Rect2(r.position.x + 7, y + 31, r.size.x - 14, 2), float(row[2]), FieldCurses.MOON_RED)
+		y += 40.0
+	if not bool(hero["alive"]) or float(world.get("curse_left", 0.0)) > 0.0 or near_stone >= 0:
+		return
+	if FieldCurses.ready_near(world.get("curses", PackedFloat32Array()), hero_at) < 0:
+		return
+	var line: String = "PRESS %s  TAKE THE CURSE: FOES HUNT YOU 2 MINUTES, FOR BETTER FINDS" % _key("interact")
+	var lw: float = _width(line) + 14.0
+	_box(Rect2(roundf(W / 2.0 - lw / 2.0), H / 2.0 + 12, roundf(lw), 18), PANEL, FieldCurses.MOON_RED)
+	_ctxt(W / 2.0, H / 2.0 + 16, line, Color(1.0, 0.6, 0.55))

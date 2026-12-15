@@ -6,7 +6,8 @@
 //! (job R3b): `u16 n`, then n tagged entries from the PvP span of `gateway/src/proto/ranges.rs`:
 //! `0x74 GUILD u16 id, u64 guild` (the guild of this record's join `id`, never 0) and
 //! `0x75 WAR u64 war, u64 guild a, u64 guild b, u32 tide` (`Field::declare_war`). A record with neither has no
-//! block, so a field without guilds or wars sends the same bytes as before. Bit 4 (bit 3 is the omens' moon):
+//! block, so a field without guilds or wars sends the same bytes as before. Bit 3: `u64 moon`, the realm's clock tick a
+//! Blood Moon stands until (`Field::set_moon`, rules 6, omens), sent by the gateway once to each copy. Bit 4:
 //! the spend block, `u16 n`, then n `u16 id, u8 stat, u16 points` (`Field::spend_points`, rules 2: stat points spent
 //! in the field), applied after the wars; a refused one is refused the same way on every copy.
 //!
@@ -80,6 +81,8 @@ pub struct TickRec {
     pub clock: Option<u64>,
     /// Wars armed before the step, after the joins (WAR entries of the PvP block).
     pub wars: Vec<WarArm>,
+    /// A Blood Moon raised before the step: it stands until this tick of the realm's clock (flags bit 3).
+    pub moon: Option<u64>,
     /// Stat points spent before the step, after the wars (flags bit 4).
     pub spends: Vec<Spend>,
 }
@@ -96,7 +99,7 @@ pub struct Spend {
 pub const FLAG_SPENDS: u8 = 16;
 pub const SPENDS_MAX: usize = 64;
 /// The flag bits this record format knows.
-const FLAGS_KNOWN: u8 = 1 | 2 | 4 | FLAG_SPENDS;
+const FLAGS_KNOWN: u8 = 1 | 2 | 4 | 8 | FLAG_SPENDS;
 
 impl TickRec {
     pub fn encode(&self, w: &mut Vec<u8>) {
@@ -119,14 +122,14 @@ impl TickRec {
             prev = slot as u32;
             put_u16(w, inp);
         }
-        // Flags: bit 0 a hash follows, bit 1 a clock follows, bit 2 the PvP block follows.
+        // Flags: bit 0 a hash follows, bit 1 a clock follows, bit 2 the PvP block follows, bit 3 a moon follows.
         let guilds = self.joins.iter().filter(|j| j.guild != 0).count();
         // `Sim::tick` keeps guilded joins and wars within a u16 together; a record past it is a bug, never sent cut.
         let pvp = guilds + self.wars.len();
         assert!(pvp <= u16::MAX as usize, "a PvP block of {pvp} entries");
         assert!(self.spends.len() <= SPENDS_MAX, "{} spends in one record", self.spends.len());
         let spends = if self.spends.is_empty() { 0 } else { FLAG_SPENDS };
-        w.push(self.hash.is_some() as u8 | (self.clock.is_some() as u8) << 1 | ((pvp > 0) as u8) << 2 | spends);
+        w.push(self.hash.is_some() as u8 | (self.clock.is_some() as u8) << 1 | ((pvp > 0) as u8) << 2 | (self.moon.is_some() as u8) << 3 | spends);
         if let Some(h) = self.hash {
             put_u64(w, h);
         }
@@ -147,6 +150,9 @@ impl TickRec {
                 put_u64(w, a.b);
                 put_u32(w, a.tide);
             }
+        }
+        if let Some(m) = self.moon {
+            put_u64(w, m);
         }
         if !self.spends.is_empty() {
             put_u16(w, self.spends.len() as u16);
@@ -202,6 +208,9 @@ impl TickRec {
                     _ => return None,
                 }
             }
+        }
+        if flags & 8 != 0 {
+            t.moon = Some(r.u64()?);
         }
         if flags & FLAG_SPENDS != 0 {
             let n = r.u16()? as usize;
@@ -261,6 +270,9 @@ impl Lockstep {
         }
         if let Some(c) = rec.clock {
             f.set_clock(c);
+        }
+        if let Some(m) = rec.moon {
+            f.set_moon(m);
         }
         f.step_with(&self.inputs, mark);
         ok && f.tick() == rec.tick
@@ -658,6 +670,25 @@ mod tests {
         assert_eq!(asm.next(10), Some(small.clone()));
         assert_eq!(asm.next(11), Some(big));
         assert_eq!(asm.next(12), Some(small));
+    }
+
+    #[test]
+    fn a_blood_moon_rides_a_record_and_a_record_without_one_keeps_its_bytes() {
+        let plain = TickRec { tick: 5, clock: Some(900), ..TickRec::default() };
+        let (mut a, mut b) = (Vec::new(), Vec::new());
+        plain.encode(&mut a);
+        let moon = TickRec { moon: Some(5_000), ..plain.clone() };
+        moon.encode(&mut b);
+        assert_eq!(b.len(), a.len() + 8, "eight bytes, only when a moon is said");
+        assert_eq!(TickRec::decode(5, &a), Some(plain));
+        assert_eq!(TickRec::decode(5, &b), Some(moon.clone()));
+        let (mut f, mut ls) = (Field::new(2, Config { monsters: 64, threads: 1 }), Lockstep::default());
+        for t in 1..5 {
+            assert!(ls.apply(&mut f, &TickRec { tick: t, ..TickRec::default() }, |_| {}));
+        }
+        assert!(ls.apply(&mut f, &moon, |_| {}));
+        assert!(f.moon_on());
+        assert_eq!(f.moon_left(), 5_000 - 901);
     }
 
     #[test]
