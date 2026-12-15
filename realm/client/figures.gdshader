@@ -16,7 +16,7 @@ const float BOB_RATE = 14.0;
 const float HOVER_SWAY_PX = 1.5;
 const float HOVER_RATE = 2.5;
 // custom.z = kind + STATE_STEP * state, custom.w = bob + BOB_STEP * age in ticks (draw.rs). States: 0 walk, 1 atk, 2 hit, 3 die.
-const float STATE_STEP = 64.0;
+const float STATE_STEP = 128.0;
 const float BOB_STEP = 32.0;
 // How many ticks each strip's frames are spread over (draw.rs HIT_TICKS, DIE_TICKS; the attack 6).
 const vec3 STRIP_TICKS = vec3(6.0, 3.0, 12.0);

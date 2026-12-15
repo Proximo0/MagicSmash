@@ -13,7 +13,7 @@
 // States: 0 walk, 1 atk, 2 hit, 3 die, 4.. an emote (its age is the frame to draw).
 shader_type canvas_item;
 
-const float STATE_STEP = 64.0;
+const float STATE_STEP = 128.0;
 const float BOB_STEP = 32.0;
 // A strip's row in `strips`: texel 0 its first frame's top left in the atlas and a frame's size; texel 1 its frames,
 // the scale it is drawn at, its frames a second and the ticks one play takes (0: it follows the clock); texel 2 where

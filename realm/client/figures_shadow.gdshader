@@ -7,7 +7,7 @@
 shader_type canvas_item;
 
 const int MAX_FRAMES = 320;
-const float STATE_STEP = 64.0;
+const float STATE_STEP = 128.0;
 const float BOB_STEP = 32.0;
 // The ghost's die strip length in ticks (figures.gdshader STRIP_TICKS.z).
 const float DIE_TICKS = 12.0;

@@ -113,9 +113,12 @@ const SLOWED: [f32; 4] = [0.55, 0.85, 0.95, 1.0];
 pub const CHAMP_SCALE: f32 = 1.6;
 /// Bob seeds run 1..=BOB_SEEDS so neighbours bob out of step.
 const BOB_SEEDS: usize = 31;
-/// Instance float 14 is `kind + STATE_STEP * state` and float 15 is `bob + BOB_STEP * age` (age in ticks since
+/// Instance float 14 is `kind + STATE_STEP * state` (128 since 15 Dec 2026) and float 15 is `bob + BOB_STEP * age` (age in ticks since
 /// the state began; heroes are always state 0, age 0). The shader (figures.gdshader) decodes both.
-pub const STATE_STEP: usize = 64;
+pub const STATE_STEP: usize = 128;
+// Every entry (the kinds, then the bosses' art slots) must stay under STATE_STEP, or a boss's entry would read as
+// another state's (15 Dec 2026: 53 kinds and 12 slots passed 64).
+const _: () = assert!(MONSTER_FRAMES + BOSS_ART < STATE_STEP);
 pub const BOB_STEP: usize = 32;
 /// States: the walk strip (or a still), the attack, hit and die strips.
 pub const ST_WALK: usize = 0;
