@@ -77,7 +77,12 @@ func _field_box(f: String, r: Rect2) -> void:
 	draw_rect(r, UiKit.GOLD if on or hot else Color(UiKit.GOLD_DIM, 0.8), false, 2.0 if on else 1.0)
 	UiKit.text(self, r.position + Vector2(8, 3), String(LABELS[f]), 10, UiKit.GOLD if on else UiKit.BONE_DIM)
 	var v: String = value(f)
-	var s: String = "*".repeat(mini(v.length(), OuijaBoard.MASK_SHOWN)) if f == "pass" else v
+	if f == "pass" and not v.is_empty():
+		# The password as small gold squares, one a character (at most MASK_SHOWN): never its letters.
+		for i in mini(v.length(), OuijaBoard.MASK_SHOWN):
+			draw_rect(Rect2(r.position + Vector2(10 + i * 12, 24), Vector2(7, 7)), UiKit.BONE)
+		return
+	var s: String = v
 	if s.is_empty():
 		s = "(only for a new account)" if f == "invite" else ("(empty: play alone)" if f == "pass" else "")
 		UiKit.text(self, r.position + Vector2(8, 18), s, 12, Color(UiKit.BONE_DIM, 0.6))

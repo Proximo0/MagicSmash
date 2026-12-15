@@ -1352,12 +1352,14 @@ func _friends_login() -> void:
 	await _type(login.board, _invite)
 	await _shot("03c_login_invite")
 	await _press("go")
-	_check(await _until(func() -> bool: return _shell.base_name == "hero_builder"), "with the code a new friend's account opens the builder: " + login.toast_text)
+	var opened: bool = await _until(func() -> bool: return _shell.base_name == "hero_builder")
+	_check(opened, "with the code a new friend's account opens the builder: " + (login.toast_text if is_instance_valid(login) else ""))
 	var friend: int = _shell.account
 	_check(friend > 0 and _shell.heroes.is_empty(), "the friend has a new account")
 	_shell.logout()
 	await _frames(3)
 	await _press("enter")
+	_check(await _until(func() -> bool: return _shell.base_name == "login"), "signed out, ENTER goes back to the sign-in")
 	await _frames(3)
 	login = _shell.base as LoginScreen
 	login.board.text = ""
@@ -1374,6 +1376,7 @@ func _friends_login() -> void:
 	_shell.logout()
 	await _frames(3)
 	await _press("enter")
+	_check(await _until(func() -> bool: return _shell.base_name == "login"), "signed out, ENTER goes back to the sign-in")
 	await _frames(3)
 
 
