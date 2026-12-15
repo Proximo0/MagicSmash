@@ -225,6 +225,15 @@ server (UDP) -> worker thread (realm/godot/src/worker.rs)          main thread (
   view comes into it (rests of 12, 10 and 8 s; `tools/sfx/sfx.py` `wolf_howl`, `ghost_moan`, `vampire_hiss`). The
   werewolf leaves blood on the floor, the ghost and the vampire ash; the vampire's bolt is blood red.
   `--fake=night` stands a pair of werewolves, three ghosts and a vampire by the hero (`FieldArt.night_card`).
+- **Omens** (15 Dec 2026; `FieldCurses`, `field/field_curses.gd`). Curse shrines (`RealmLink.world().curses`, five
+  floats a shrine) are black horned monoliths on a cracked red disc with a breathing red glow and their name over
+  them; while a curse runs a pillar of red light stands on the shrine and its label counts down; asleep, dark. Beside a
+  resting one the HUD says what pressing interact does. Top left, the HUD shows the Blood Moon's banner (`moon`,
+  seconds left) and her own curse's countdown (`curse_left`), each with a bar. Under the moon `FieldAir` turns the
+  sky crimson, the motes blood red and the rim dark red (`moon` uniform, eased in and out; the air is the WEATHER
+  setting). Sounds: `blood_moon` (`tools/sfx/sfx.py`, a heartbeat under a low choir and a far bell) when it rises in
+  her field or is told in town, `curse_wake` when she takes a curse. The realm's line is `Shell.MOON_LINE`
+  (`WResp::Feat` kind 101). `--fake=moon`, `--fake=curse` and `--fake=shrine` for screenshots.
 - **The bands and their missiles** (14 Dec 2026; `FieldVolleys`, `field/field_volleys.gd`, handed every spell row of
   stage 8 and up by `FieldCasts`; a row's fourth float is now stage + 32 x kind). Six kinds with full sprite sets
   from `tools/char3d` (`monsters.txt`, kits in `build_hero.py`, parts in `band_extras.py`: a skeleton's ribs and lit

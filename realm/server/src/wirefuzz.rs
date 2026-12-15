@@ -62,6 +62,8 @@ fn rec(rng: &mut Rng, tick: u32) -> TickRec {
     }
     t.hash = (rng.below(2) == 1).then(|| rng.next());
     t.clock = (rng.below(2) == 1).then(|| rng.next());
+    // Rules 6, omens: a Blood Moon now and then.
+    t.moon = (rng.below(4) == 1).then(|| rng.next());
     // Job R3b: the PvP block, a GUILD entry for some joins and a few WAR entries.
     for j in t.joins.iter_mut() {
         if rng.below(2) == 1 {

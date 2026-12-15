@@ -1,4 +1,5 @@
-// The field's air: drifting mist, motes (dust, fireflies, spores, snow, sparks, ash), the tide's red and a soft
+// The field's air: drifting mist, motes (dust, fireflies, spores, snow, sparks, ash), the tide's red, the Blood
+// Moon's crimson and a soft
 // vignette, one full-screen quad over the world and under the HUD. Worked on the game's 480 x 270 pixel grid so it
 // stays pixel art; the mist and motes are tied to world positions, so they stay put as the camera moves.
 shader_type canvas_item;
@@ -13,6 +14,8 @@ uniform float motes = 0.05;
 uniform vec2 drift = vec2(10.0, 0.0);
 uniform float twinkle = 0.0;
 uniform float tide = 0.0;
+// The Blood Moon (rules 6, omens): 0 none, 1 risen (eased in and out by FieldAir).
+uniform float moon = 0.0;
 uniform float vignette = 0.35;
 uniform float t = 0.0;
 
@@ -59,7 +62,7 @@ void fragment() {
 		vec2 d = abs(mp - at) / zoom;
 		if (max(d.x, d.y) < 0.5) {
 			float ao = mote_col.a * mix(1.0, 0.5 + 0.5 * sin(t * 3.0 + air_hash(cell + 9.2) * 40.0), twinkle);
-			pm = mix(pm, mote_col.rgb, ao);
+			pm = mix(pm, mix(mote_col.rgb, vec3(0.95, 0.12, 0.1), moon), ao);
 			a = mix(a, 1.0, ao);
 		}
 	}
@@ -67,10 +70,14 @@ void fragment() {
 	float at_ = 0.14 * tide;
 	pm = pm * (1.0 - at_) + vec3(0.45, 0.02, 0.04) * at_;
 	a = a * (1.0 - at_) + at_;
-	// A soft dark rim.
+	// The Blood Moon: a crimson sky that breathes slowly.
+	float mo = moon * (0.2 + 0.04 * sin(t * 0.7));
+	pm = pm * (1.0 - mo) + vec3(0.5, 0.0, 0.03) * mo;
+	a = a * (1.0 - mo) + mo;
+	// A soft dark rim, blood red under the moon.
 	vec2 c = (SCREEN_UV - 0.5) * vec2(1.0, 0.75);
-	float av = smoothstep(0.32, 0.62, length(c)) * (vignette + 0.15 * tide);
-	pm *= 1.0 - av;
+	float av = smoothstep(0.32, 0.62, length(c)) * (vignette + 0.15 * tide + 0.2 * moon);
+	pm = pm * (1.0 - av) + vec3(0.22, 0.0, 0.02) * av * moon;
 	a = a * (1.0 - av) + av;
 	COLOR = vec4(pm / max(a, 0.0001), a);
 }

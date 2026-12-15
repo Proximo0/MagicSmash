@@ -44,6 +44,10 @@ const EV_CAMP: int = 25
 ## A gathering node (`a` index, `b` state: 0 begun, 1 dropped, 2 gathered, 3 grown back, 4 woke a pack, `c` kind),
 ## at the node.
 const EV_GATHER: int = 26
+## The Blood Moon (`a` 1 rose, 0 set; `b` its seconds left) and a curse shrine (`a` index, `b` state: 0 taken,
+## 1 ran out, 2 lifted), at the shrine (rules 6, omens).
+const EV_MOON: int = 29
+const EV_CURSE: int = 30
 const GATHER_WORDS: Array[String] = ["EMBERS", "%s", "NIGHTSHADE", "A FISH ON THE LINE", "ESSENCE OF THE DEAD"]
 const RITE_WORDS: Array[String] = ["A RITE IS POSTED", "THE RITE BEGINS", "THE RITE IS WON", "THE RITE FAILS", ""]
 ## How long a one-tick swing, ring or bolt stays on screen (s).
@@ -209,6 +213,11 @@ func events(ev: PackedInt32Array) -> void:
 					var broken: bool = ev[o + 3] == 2
 					_add({"k": 21, "x": p.x, "y": p.y - 60.0, "a": 0.0, "b": 0.0, "c": "THE CAMP IS BROKEN" if broken else "THE CAMP WAKES",
 						"d": Color(1.0, 0.72, 0.28) if broken else Color(1.0, 0.45, 0.2), "t": now, "life": TEXT_LIFE_S * 2.0})
+			EV_CURSE:
+				if ev[o + 3] == 0:
+					_add({"k": 21, "x": p.x, "y": p.y - 44.0, "a": 0.0, "b": 0.0, "c": "THE CURSE IS TAKEN" if not mine else "YOU TAKE THE CURSE",
+						"d": FieldCurses.GLOW, "t": now, "life": TEXT_LIFE_S * 2.5})
+					_add({"k": FX_RING, "x": p.x, "y": p.y, "a": 160.0, "b": -3.0, "c": 0.0, "d": 0.0, "t": now, "life": 0.8})
 			EV_GATHER:
 				if ev[o + 3] == 4:
 					_add({"k": 21, "x": p.x, "y": p.y - 48.0, "a": 0.0, "b": 0.0, "c": "SOMETHING WAKES", "d": Color(0.95, 0.3, 0.25), "t": now, "life": TEXT_LIFE_S * 2.0})

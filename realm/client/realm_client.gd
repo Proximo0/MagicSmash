@@ -8,7 +8,7 @@ extends Node2D
 ## a slow tick never stalls a frame. The field's pieces are in field/: FieldArt (pictures by file name, with
 ## stand-ins), FieldHud, FieldFx (skills and effects), FieldWorld, FieldSound.
 ## godot --path realm/client -- [--server=127.0.0.1:7777] [--class=0..4] [--race=0..3] [--zoom=N] [--bot]
-##   [--window=1440x810] [--shots=DIR --secs=N [--zooms=1,2,4] [--emote=wave]] [--debug=0|1] [--mute] [--air=0] [--mini=0] [--fake=tide,boss,rite,camp,gather,enter,fall,grave,menu,map,gate,bounty,levelup,splats,casts,arms,night,tale,bands,volleys]
+##   [--window=1440x810] [--shots=DIR --secs=N [--zooms=1,2,4] [--emote=wave]] [--debug=0|1] [--mute] [--air=0] [--mini=0] [--fake=tide,boss,rite,moon,curse,shrine,camp,gather,enter,fall,grave,menu,map,gate,bounty,levelup,splats,casts,arms,night,tale,bands,volleys]
 ##   [--bars=1|0|all] (monster health bars: the hurt and the ranked near her, none, or every drawn monster (bench))
 ## A scripted run (--shots) plays as the bot, records each zoom (--zooms, by default 1, 2, 4 and --zoom) for
 ## --secs seconds, saves DIR/zoom<N>.png and DIR/stats.json, prints one CLIENT_FRAMES line and quits (exit 1
@@ -132,6 +132,8 @@ var _mute: bool = false
 var _bars: String = "1"
 var _fake: PackedStringArray = PackedStringArray()
 var _fake_rite_at: Vector2 = Vector2.INF
+## --fake=moon: the moon's line has been told.
+var _fake_moon_told: bool = false
 var _fake_levelled_at: float = 0.0
 
 var _world: Node2D = Node2D.new()
@@ -683,7 +685,8 @@ func _process(delta: float) -> void:
 	_glade_step(delta, hero)
 	if _air.visible:
 		_air.set_field(int(_world_info.get("field", 0)))
-		_air.step(delta, Rect2(_camera.position - BASE * float(_zoom) / 2.0, BASE * float(_zoom)), bool(_world_info.get("tide", false)))
+		_air.step(delta, Rect2(_camera.position - BASE * float(_zoom) / 2.0, BASE * float(_zoom)), bool(_world_info.get("tide", false)),
+			float(_world_info.get("moon", 0.0)) > 0.0)
 	_shake_step(delta)
 	_script_ms = (Time.get_ticks_usec() - t0) / 1000.0
 	if delta > 0.0:
@@ -848,6 +851,22 @@ func _on_frame() -> void:
 		if _fake_rite_at == Vector2.INF:
 			_fake_rite_at = _hero_at(_now()) + Vector2(60, -90)
 		_world_info["rite"] = PackedFloat32Array([_fake_rite_at.x, _fake_rite_at.y, 2, 41, 103, 150])
+	if _fake.has("moon") and not _world_info.is_empty():
+		# Screenshots: a Blood Moon two minutes and fifty seconds from setting, told as the realm hears it.
+		_world_info["moon"] = maxf(170.0 - _now(), 1.0)
+		if _hero_ready and (not _fake_moon_told or _warn_until < _now()):
+			_fake_moon_told = true
+			warn(Shell.MOON_LINE)
+	if (_fake.has("curse") or _fake.has("shrine")) and not _world_info.is_empty() and _hero_ready:
+		# Screenshots: `curse`, she bears a curse a shrine beside her gave (its pillar stands, her countdown runs);
+		# `shrine`, a resting shrine at her feet with the line that says what taking it does, a sleeping one beyond.
+		var sp: Vector2 = (_hero_at(_now()) + (Vector2(70, -30) if _fake.has("curse") else Vector2(22, -6))).round()
+		if _fake.has("curse"):
+			var left: float = maxf(97.0 - _now(), 1.0)
+			_world_info["curses"] = PackedFloat32Array([sp.x, sp.y, FieldCurses.CURSING, left, float(link.hero_id())])
+			_world_info["curse_left"] = left
+		else:
+			_world_info["curses"] = PackedFloat32Array([sp.x, sp.y, FieldCurses.READY, 0, -1, sp.x + 190, sp.y + 60, FieldCurses.ASLEEP, 200, -1])
 	if _fake.has("tale") and not _world_info.is_empty() and _hero_ready:
 		# Screenshots: her own story encounter met where she stands (THE DYING PILGRIM, read), and another's farther off.
 		if _fake_rite_at == Vector2.INF:
@@ -1245,6 +1264,7 @@ func _place(hero: Vector2) -> void:
 	_sites.sites = _world_info.get("sites", PackedFloat32Array())
 	_sites.quiet = _world_info.get("quiet", PackedFloat32Array())
 	_sites.chests = _world_info.get("chests", PackedFloat32Array())
+	_sites.curses = _world_info.get("curses", PackedFloat32Array())
 	_sites.rite = _world_info.get("rite", PackedFloat32Array())
 	_sites.camps = _world_info.get("camps", PackedFloat32Array())
 	_sites.nodes = _world_info.get("nodes", PackedFloat32Array())

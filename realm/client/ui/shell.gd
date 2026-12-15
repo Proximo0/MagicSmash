@@ -661,6 +661,8 @@ func _on_world(m: Dictionary) -> void:
 			t.say(line, false, prismatic)
 		if prismatic:
 			Sfx.play("rare")
+		elif int(m["fkind"]) == WorldWire.FEAT_BLOOD_MOON and not in_field:
+			Sfx.play("blood_moon")
 		return
 	if int(m.get("k", -1)) == WorldWire.K_BOUNTIES:
 		bounties = m
@@ -704,11 +706,17 @@ static func bounty_said(m: Dictionary) -> String:
 	return "BOUNTY: " + WorldWire.bounty_line(row)
 
 
+## Told to the whole realm when the realm's kills raise a Blood Moon (rules 6, omens).
+const MOON_LINE := "THE REALM'S SLAUGHTER RAISES A BLOOD MOON: MORE AND HARDER FOES IN EVERY FIELD, AND BETTER FINDS"
+
+
 ## A feat told to the realm, as one line: who led it, how many shared it, what and where.
 static func feat_line(m: Dictionary) -> String:
 	var f: int = int(m["field"])
 	var where: String = GameNames.FIELDS[f] if f < GameNames.FIELDS.size() else "THE FIELDS"
 	var who: String = String(m["name"]).to_upper()
+	if int(m["fkind"]) == WorldWire.FEAT_BLOOD_MOON:
+		return MOON_LINE
 	if int(m["fkind"]) == WorldWire.FEAT_PRISMATIC:
 		return "%s FOUND A PRISMATIC %s IN %s" % [who, GameNames.base_name(int(m["heroes"])), where]
 	var others: int = int(m["heroes"]) - 1
