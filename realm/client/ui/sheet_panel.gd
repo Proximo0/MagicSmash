@@ -5,8 +5,10 @@ extends PanelBase
 ## ATTRIBUTES (the six: points spent, her race's gift, what her gear adds, the total and what it comes to), BONUSES
 ## (the eleven her gems add, each under its cap), SKILLS (her weapon, her class's and job's passives and each skill
 ## at her level) and GATHERING (the three skills, a node's time and yield with her gear). Her attribute points are
-## spent here, anywhere in town: + on an attribute sets a point aside (- takes it back), the totals show what they
-## would come to, and CONFIRM sends them to the server (which checks each against her points); UNDO drops them.
+## spent here, in town or over the field (H): + on an attribute sets a point aside (- takes it back), the totals show
+## what they would come to, and CONFIRM sends them to the server (which checks each against her points); UNDO drops
+## them. Over the field (`field` set) her points are the field's own (rules 2): a level is hers to spend once its XP
+## is banked, and a spend takes hold there at once.
 
 const TAB_NAMES: Array[String] = ["ATTRIBUTES", "BONUSES", "SKILLS", "GATHERING"]
 const T_ATTRIBUTES: int = 0
@@ -25,6 +27,8 @@ var tab: int = T_ATTRIBUTES
 ## Points set aside on each attribute and not yet confirmed.
 var pending: Array[int] = [0, 0, 0, 0, 0, 0]
 var last_result: String = ""
+## The field client when the sheet is open over a field (its `sheet_view`), else null.
+var field: Node = null
 
 
 func opened() -> void:
@@ -32,8 +36,22 @@ func opened() -> void:
 	shell.refresh_inventory()
 
 
+## Her hero as the sheet shows it: the shell's, and over a field the field's points and what she may spend there.
+func sheet_hero() -> Dictionary:
+	if field == null or not field.has_method("sheet_view"):
+		return shell.hero
+	var v: Dictionary = field.sheet_view()
+	if not v.has("points"):
+		return shell.hero
+	var h: Dictionary = shell.hero.duplicate()
+	h["stats"] = Array(v["points"])
+	h["unspent"] = int(v.get("unspent", 0))
+	h["unspent_carried"] = int(v.get("unspent_carried", 0))
+	return h
+
+
 func paint_body(inner: Rect2) -> void:
-	var h: Dictionary = shell.hero
+	var h: Dictionary = sheet_hero()
 	var x: float = inner.position.x
 	var y: float = inner.position.y - 6
 	_side(h, x, y)
@@ -48,7 +66,10 @@ func paint_body(inner: Rect2) -> void:
 			_skills(h, px, y + 40)
 		T_GATHERING:
 			_gathering(h, px, y + 40)
-	var foot: String = last_result if not last_result.is_empty() else "Points are spent on this page, anywhere; gear is worn from the bag; gems are set at the jeweller."
+	var said: String = "Points are spent on this page, anywhere; gear is worn from the bag; gems are set at the jeweller."
+	if field != null:
+		said = "A level's point is yours to spend once its XP is banked at a waystone; it takes hold at once."
+	var foot: String = last_result if not last_result.is_empty() else said
 	UiKit.text(self, Vector2(x, inner.end.y - 14), foot, 11, UiKit.GOLD if not last_result.is_empty() else UiKit.BONE_DIM)
 	button("bag", Rect2(inner.end.x - 110, inner.end.y - 34, 100, 30), "THE BAG", true, false, 12)
 
@@ -165,6 +186,9 @@ func _spend_strip(h: Dictionary, px: float, y: float) -> void:
 	draw_rect(r, Color(0.09, 0.075, 0.05) if left > 0 or set_aside > 0 else Color(0.05, 0.043, 0.05))
 	draw_rect(r, Color(UiKit.GOLD, 0.35 + 0.35 * glow) if left > 0 else Color(UiKit.GOLD_DIM, 0.35), false, 1.0)
 	var words: String = "NO POINTS TO SPEND: ONE COMES WITH EVERY LEVEL"
+	var later: int = int(h.get("unspent_carried", 0))
+	if later > 0:
+		words = "NO POINTS TO SPEND: BANK AT A WAYSTONE FOR %d MORE" % later
 	if left > 0 and set_aside > 0:
 		words = "%d OF %d POINTS LEFT TO SPEND: + ON AN ATTRIBUTE" % [left, left + set_aside]
 	elif left > 0:

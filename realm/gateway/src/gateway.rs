@@ -968,7 +968,8 @@ impl Gateway {
 
     /// The `--dev-grant` kit: 6,500 coin (500, 3,000 for the second bank tab and 3,000 for the homes), 30 embers, four
     /// CHIPPED RUBIES, two healing draughts, and a rare (with one socket, so the jeweller can be tried), an uncommon
-    /// and a common item of level 1 from The Fool's Road.
+    /// and a common item of level 1 from The Fool's Road, worn from the start (the MCP playtest, 15 Dec 2026: the
+    /// sheet showed six empty slots); one whose slot another already fills waits in the bag.
     pub(crate) fn dev_kit(&self, hero: i64) {
         let mut rng = realm_loot::rng::Rng::new(hero as u64 ^ 0xD3F_0001);
         let bag = Owner::bag(hero);
@@ -980,9 +981,12 @@ impl Gateway {
         for (kind, count) in crate::homes::DEV_KIT {
             let _ = self.server(Cmd::StackCredit { to: bag, kind: StackKind(kind), count, minted: true, reason: "grant".into() });
         }
+        let mut worn: Vec<u8> = Vec::new();
         for rarity in [2u8, 1, 0] {
             let spec = realm_loot::gear::make_item(&mut rng, 0, 1, rarity);
-            let _ = self.server(Cmd::Mint { to: Dest::bag(hero), spec, reason: "grant".into() });
+            let to = if worn.contains(&spec.gear_slot) { Dest::bag(hero) } else { Dest::at(PlaceKind::Worn, hero, 0, spec.gear_slot as u32) };
+            worn.push(spec.gear_slot);
+            let _ = self.server(Cmd::Mint { to, spec, reason: "grant".into() });
         }
     }
 

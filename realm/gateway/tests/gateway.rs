@@ -356,8 +356,21 @@ fn the_shells_calls_merchants_and_the_dev_kit() {
     let inv = ann.inventory(h).unwrap();
     assert_eq!((inv.stack(1, 1), inv.stack(1, 1000), inv.stack(1, 2001), inv.stack(1, 100)), (6500, 30, 4, 2));
     assert_eq!(inv.items.len(), 3);
-    assert!(inv.items.iter().all(|i| i.level == 1 && i.kind == PlaceKind::Bag as u8 && i.plus == 0));
-    assert_eq!((inv.gear, inv.bonus.len()), ([0; 6], realm_core::tables::NBONUS), "she wears nothing yet");
+    assert!(inv.items.iter().all(|i| i.level == 1 && (i.kind == PlaceKind::Bag as u8 || i.kind == PlaceKind::Worn as u8) && i.plus == 0));
+    // She starts in it (the MCP playtest, 15 Dec 2026): each piece in its own slot, one whose slot is taken in the bag.
+    let worn: Vec<&ItemInfo> = inv.items.iter().filter(|i| i.kind == PlaceKind::Worn as u8).collect();
+    assert!(!worn.is_empty() && inv.gear != [0; 6], "she wears the kit: {:?}", inv.items);
+    let mut slots: Vec<u32> = worn.iter().map(|i| i.slot).collect();
+    slots.sort_unstable();
+    slots.dedup();
+    assert_eq!(slots.len(), worn.len(), "one piece a slot");
+    assert_eq!(inv.bonus.len(), realm_core::tables::NBONUS);
+    // Taken off, the kit is in her bag for the merchants below.
+    for i in &worn {
+        assert_eq!(ann.call(Req::Unequip { hero: h, item: i.id }).unwrap(), Resp::Ok);
+    }
+    let inv = ann.inventory(h).unwrap();
+    assert!(inv.items.iter().all(|i| i.kind == PlaceKind::Bag as u8) && inv.gear == [0; 6], "she wears nothing now");
     // No kit without the flag.
     let plain = world("shell-plain", true);
     let mut bo = login(&plain, "bo");

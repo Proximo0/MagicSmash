@@ -455,7 +455,14 @@ func _run() -> void:
 	await _frames(3)
 	var town: TownScreen = _shell.base as TownScreen
 	_check(town.me >= 0 and town.members.has(town.me), "she is a member of the room")
-	_check(_shell.coin() == 6500 and _shell.items_at(GameNames.PLACE_BAG).size() == 3, "the dev grant gave coin and three items")
+	# The kit's three pieces: she starts in them (the MCP playtest, 15 Dec 2026), one whose slot is taken in the bag.
+	var kit_worn: Array[Dictionary] = _shell.items_at(GameNames.PLACE_WORN)
+	_check(_shell.coin() == 6500 and kit_worn.size() >= 1 and kit_worn.size() + _shell.items_at(GameNames.PLACE_BAG).size() == 3, "the dev grant gave coin and three items, worn from the start (%d worn)" % kit_worn.size())
+	# Taken off, they are in her bag for the stations below.
+	for it in kit_worn:
+		await _shell.act(GwWire.hero_item(GwWire.T_UNEQUIP, _shell.hero_id(), int(it["id"])))
+	await _shell.refresh_inventory()
+	_check(_shell.items_at(GameNames.PLACE_WORN).is_empty() and _shell.items_at(GameNames.PLACE_BAG).size() == 3, "the kit taken off is in her bag")
 	_check(await _until(func() -> bool: return town.snapshots >= 3), "snapshots arrive")
 	var p0: Vector2 = town.shown(town.me)
 	_shell.link.send_only(GwWire.town_input(1))
@@ -893,6 +900,9 @@ func _run() -> void:
 	await _frames(3)
 	_check(not client.settings_open() and _shell.in_field, "Esc again shuts the settings and she is still in the field")
 	if not _field_alive(client, "during the field shot"):
+		return
+	await _field_sheet(client)
+	if not _field_alive(client, "after the sheet over the field"):
 		return
 	_check(not _shell.layer.visible, "the shell's screens are hidden in the field")
 	_check(int(client.link.counters().get("hash_checks_failed", 0)) == 0, "no hash check failed in the field")
@@ -1893,6 +1903,35 @@ func _wheel_to(panel: PanelBase, id: String) -> bool:
 
 
 ## One key pressed and let go, through the input queue.
+
+## Rules 2, the hero sheet over the field (Curtis, 15 Dec 2026: points spent any time she levels up): H opens it
+## over the fight, its points are the field's own, + and CONFIRM spend one there and then (her copy of the field
+## shows it at once, with no hash check failing), and H shuts it again.
+func _field_sheet(client: Node) -> void:
+	var view: Dictionary = client.sheet_view()
+	var unspent0: int = int(view.get("unspent", -1))
+	var points0: Array = Array(view.get("points", []))
+	_check(unspent0 >= 1 and points0.size() == 6, "her field knows her points (%d to spend, %s spent)" % [unspent0, str(points0)])
+	_tap_key(ShellSettings.key("sheet"))
+	await _frames(3)
+	var sheet: SheetPanel = client.get("_sheet") as SheetPanel
+	_check(sheet != null and _shell.in_field, "H opens the hero sheet over the field and she stays there")
+	if sheet == null or unspent0 < 1:
+		return
+	_check(int(sheet.sheet_hero()["unspent"]) == unspent0 and sheet.has_hit("add:1"), "the sheet over the field spends the field's points, + on her attributes")
+	_check(sheet.press("add:1"), "+ on an attribute over the field")
+	await _frames(2)
+	_check(sheet.has_hit("confirm") and sheet.press("confirm"), "CONFIRM over the field")
+	var landed: bool = await _until(func() -> bool: return is_instance_valid(client) and int(Array(client.sheet_view().get("points", [0, 0]))[1]) == int(points0[1]) + 1, 10.0)
+	_check(landed and int(client.sheet_view()["unspent"]) == unspent0 - 1, "her copy of the field took the point at once (%s)" % str(client.sheet_view().get("points", [])))
+	_check(int(client.link.counters().get("hash_checks_failed", 0)) == 0, "no hash check failed through the spend")
+	await _frames(4)
+	await _hush()
+	await _shot("21a_field_sheet")
+	_tap_key(ShellSettings.key("sheet"))
+	await _frames(3)
+	_check(client.get("_sheet") == null and _shell.in_field, "H again shuts the sheet over the field")
+
 func _tap_key(code: int) -> void:
 	for down in [true, false]:
 		var e: InputEventKey = _key(code)

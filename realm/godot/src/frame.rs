@@ -110,6 +110,12 @@ pub struct HeroView {
     /// Her levels in the skills that work nodes (MINING, HARVESTING, HERBLORE, FISHING, RUNECRAFT; rules 6, life
     /// skills): the HUD tells her when a pond asks more FISHING than she has.
     pub gather: [i32; 5],
+    /// Rules 2: the stat points spent on her six attributes (her sheet, as the field has it), the points she may spend
+    /// now (her banked levels') and the more she would have if she banked what she carries.
+    pub points: [i32; 6],
+    pub stats: [i32; 6],
+    pub unspent: i32,
+    pub unspent_carried: i32,
 }
 
 /// The field's own state that is not a figure.
@@ -235,6 +241,14 @@ fn hero_view(h: &Hero, id: u16) -> HeroView {
         grave_hold: i32::from(h.grave.hold),
         look: i64::from(realm_core::looks::shown(h.race, h.class, h.sheet.look)),
         gather: h.sheet.gather.map(|l| i32::from(l.max(1))),
+        points: h.sheet.points.map(i32::from),
+        stats: h.stats.map(i32::from),
+        unspent: i32::from(realm_core::points::unspent_of(&h.sheet)),
+        unspent_carried: {
+            let mut s = h.sheet.clone();
+            s.class_xp += u64::from(h.class_xp);
+            i32::from(realm_core::points::unspent_of(&s).saturating_sub(realm_core::points::unspent_of(&h.sheet)))
+        },
         ..HeroView::default()
     };
     for slot in 0..3 {

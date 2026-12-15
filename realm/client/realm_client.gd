@@ -187,6 +187,10 @@ var _settings: SettingsPanel = null
 var _settings_layer: CanvasLayer = CanvasLayer.new()
 ## The bestiary over the field (B), on the settings' layer; null while shut.
 var _beasts: BestiaryPanel = null
+## The hero sheet over the field (H, rules 2): her points are spent here as in town, and take hold at once.
+var _sheet: SheetPanel = null
+## The points she could spend at the last frame (they rise when she banks a level), to tell her once.
+var _last_unspent: int = -1
 ## The gate's guard: true once she has stood outside the ring since she appeared, when she appeared, whether a step
 ## south is being held back now (the HUD asks), and until when her yes lets it through.
 var _gate_armed: bool = false
@@ -468,6 +472,14 @@ func _unhandled_input(e: InputEvent) -> void:
 			_beasts.handle_key(e)
 			get_viewport().set_input_as_handled()
 		return
+	if _sheet != null:
+		if e is InputEventKey and e.pressed and not e.echo:
+			if ShellSettings.matches("sheet", e):
+				close_sheet()
+			else:
+				_sheet.handle_key(e)
+			get_viewport().set_input_as_handled()
+		return
 	if e is InputEventKey and e.pressed and not e.echo:
 		# Potions are the settings screen's keys (4 5 6 by default).
 		for i in 3:
@@ -478,6 +490,8 @@ func _unhandled_input(e: InputEvent) -> void:
 			_map.reset_view()
 		if e.keycode == KEY_B:
 			open_bestiary()
+		if ShellSettings.matches("sheet", e) and embedded and get_parent() is Shell:
+			open_sheet()
 		if e.physical_keycode == ShellSettings.key("interact") and _gate_asking:
 			confirm_leave()
 		match e.physical_keycode:
@@ -550,6 +564,33 @@ func open_bestiary() -> BestiaryPanel:
 	_settings_layer.add_child(p)
 	Sfx.play("ui_open")
 	return p
+
+
+## Opens the hero sheet over the field (H): she keeps fighting under it. Its points are the field's own (`sheet_view`),
+## and CONFIRM spends them through the gateway, which hands them to her copy of the field.
+func open_sheet() -> SheetPanel:
+	if _sheet != null:
+		return _sheet
+	var p := SheetPanel.new()
+	p.shell = get_parent()
+	p.field = self
+	p.closed.connect(close_sheet)
+	_sheet = p
+	_settings_layer.add_child(p)
+	Sfx.play("ui_open")
+	return p
+
+
+func close_sheet() -> void:
+	if _sheet != null:
+		_sheet.queue_free()
+		_sheet = null
+
+
+## Her stat points as the field has them (rules 2): `points` (6, spent), `field_stats` (6), `unspent` (hers to
+## spend now) and `unspent_carried` (more once she banks); empty before she joins.
+func sheet_view() -> Dictionary:
+	return _info
 
 
 func close_bestiary() -> void:
@@ -821,10 +862,16 @@ func _on_frame() -> void:
 			lvl = _last_level + 1
 		if _last_level > 0 and lvl > _last_level:
 			_fx_over.level_up(_hero_at(_now()), lvl)
-			# Her point comes home with her: the sheet spends it anywhere in town.
-			_fx_over.say(_hero_at(_now()) + Vector2(0, -16), "+1 POINT FOR THE HERO SHEET", Color(0.72, 0.9, 0.62), true)
+			# A level she carries: its point is hers once she banks it (rules 2), then the sheet (H) spends it here.
+			_fx_over.say(_hero_at(_now()) + Vector2(0, -16), "+1 POINT ONCE BANKED AT A WAYSTONE", Color(0.72, 0.9, 0.62), true)
 			Sfx.play("level_up")
 		_last_level = maxi(lvl, _last_level) if _fake.has("levelup") else lvl
+		# Banked: the points of the levels she carried are hers to spend now, on the sheet over the field.
+		var unspent: int = int(_info.get("unspent", 0))
+		if _last_unspent >= 0 and unspent > _last_unspent:
+			var words: String = ("%d POINT" if unspent == 1 else "%d POINTS") % unspent + " TO SPEND: [%s] THE HERO SHEET" % ShellSettings.key_label(ShellSettings.key("sheet"))
+			_fx_over.say(_hero_at(_now()) + Vector2(0, -28), words, Color(1.0, 0.85, 0.45), true)
+		_last_unspent = unspent
 	if (_fake.has("grave") or _fake.has("fall")) and not _info.is_empty() and not _world_info.is_empty() and _hero_ready:
 		# Screenshots: her gravestone beside her with 14 minutes left (it follows her, so the prompt shows), or, for
 		# the fall's screen and the gate's question, 620 px north-east of where she is; and another hero's stone near.
