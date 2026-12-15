@@ -63,6 +63,8 @@ var cam: Vector2 = TownMap.CENTRE
 var look_at: Vector2 = Vector2(-1, -1)
 var _clock: float = 0.0
 var _prompt: Dictionary = {}
+## The station prompt's plate as last drawn in the village (screen px; empty when none), for the shell test.
+var hint_plate: Rect2 = Rect2()
 ## The stations of the place she is in (TownMap's in the plaza; doors and boards elsewhere: HomeMap.stations_for).
 var stations: Array[Dictionary] = []
 ## Which floor of her house is drawn (0 or 1).
@@ -410,6 +412,7 @@ func _walk_mark() -> void:
 ## (and the gate while it is the lit way out); it sits on a dark plate so a roof behind never drowns it.
 func _station_labels() -> void:
 	var here: Vector2 = shown(me)
+	hint_plate = Rect2()
 	for s in stations:
 		var c: Vector2 = w2s(s["at"])
 		if c.x < -400 or c.x > UiKit.W + 400 or c.y < -400 or c.y > UiKit.H + 400:
@@ -439,7 +442,8 @@ func _station_labels() -> void:
 			if _village != null:
 				var hw: float = UiKit.text_width(hint, 12) + 14.0
 				hy = _hint_clear_of_me(Rect2(c.x - hw / 2.0, hy - 2.0, hw, 18.0))
-				draw_rect(Rect2(c.x - hw / 2.0, hy - 2.0, hw, 18.0), Color(0.04, 0.035, 0.045, 0.72))
+				hint_plate = Rect2(c.x - hw / 2.0, hy - 2.0, hw, 18.0)
+				draw_rect(hint_plate, Color(0.04, 0.035, 0.045, 0.72))
 			UiKit.text(self, Vector2(c.x, hy), hint, 12, UiKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 
 
@@ -572,7 +576,7 @@ func _name(at: Vector2, s: String, size: int, col: Color, dark: float) -> void:
 
 
 ## Her own name plate and what stands over it (an emote or speech), as `_hero_labels` draws them (screen px).
-func _my_label_rect() -> Rect2:
+func my_label_rect() -> Rect2:
 	if not members.has(me):
 		return Rect2()
 	var m: Dictionary = members[me]
@@ -587,7 +591,7 @@ func _my_label_rect() -> Rect2:
 ## A station's use prompt (its plate `plate`) never lies over her own name: when they would meet, the prompt
 ## stands just over her name (and over what she says), stacked. Returns the prompt's text y.
 func _hint_clear_of_me(plate: Rect2) -> float:
-	var mine: Rect2 = _my_label_rect()
+	var mine: Rect2 = my_label_rect()
 	if mine.size == Vector2.ZERO or not plate.grow(2.0).intersects(mine):
 		return plate.position.y + 2.0
 	return maxf(mine.position.y - plate.size.y - 4.0, TITLE_BAR_Y + 6.0) + 2.0

@@ -518,6 +518,13 @@ func _run() -> void:
 		await _frames(3)
 		await _shot("07_town_" + String(spot[0]))
 	town.look_at = Vector2(-1, -1)
+	# At the hall's hearth, by where she came in: its prompt stands over her name, never on it (Curtis, 15 Dec).
+	var hearth: Vector2 = TownMap.station("hearth")["at"]
+	town.on_click_empty(town.w2s(hearth + Vector2(0, 26)))
+	_check(await _until(func() -> bool: return not town.walking_by_click() and town.shown(town.me).distance_to(hearth) < 38.0, 15.0), "she walks to the hearth: %s" % town.shown(town.me))
+	await _frames(4)
+	_check(town.hint_plate.size.x > 0.0 and not town.hint_plate.intersects(town.my_label_rect()), "the hearth's prompt and her name do not overlap: %s %s" % [town.hint_plate, town.my_label_rect()])
+	await _shot("07_town_hearth_prompt")
 
 	# Bank: deposit coin and an item.
 	await town.open_station("bank")
