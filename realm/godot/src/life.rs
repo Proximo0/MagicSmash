@@ -16,6 +16,11 @@ fn secs_of(ticks: u32) -> f64 {
     f64::from(ticks) / f64::from(TICK_HZ)
 }
 
+/// A reel's numbers for GDScript (`Reel::to_array`: mark, vel, zone, goal, half, speed, bar, turn, steps, end, rng).
+pub fn reel_words(r: &realm_core::reel::Reel) -> PackedInt64Array {
+    r.to_array().into_iter().collect()
+}
+
 /// What a belt good does, in the words its panel prints.
 pub fn potion_note(p: &Potion) -> String {
     match p.fx {
@@ -122,7 +127,16 @@ pub fn life_tables() -> VarDictionary {
         ("cook_ok_pct", i64::from(COOK_OK_PCT)),
         ("cook_ok_step_halves", i64::from(COOK_OK_STEP_HALVES)),
         ("fish_second_pct", i64::from(FISH_SECOND_PCT)),
-        ("river_cast_ms", i64::from(RIVER_CAST) * 1_000 / i64::from(TICK_HZ)),
+        ("bite_min_ms", i64::from(realm_core::reel::BITE_MIN_MS)),
+        ("hook_ms", i64::from(realm_core::reel::HOOK_MS)),
+        ("hook_ticks", i64::from(realm_core::reel::HOOK_TICKS)),
+        ("misses_stop", i64::from(realm_core::reel::MISSES_STOP)),
+        ("reel_step_ms", i64::from(realm_core::reel::REEL_STEP_MS)),
+        ("reel_track", i64::from(realm_core::reel::REEL_TRACK)),
+        ("reel_full", i64::from(realm_core::reel::REEL_FULL)),
+        ("reel_max_steps", i64::from(realm_core::reel::REEL_MAX_STEPS)),
+        ("reel_going", i64::from(realm_core::reel::REEL_GOING)),
+        ("reel_landed", i64::from(realm_core::reel::REEL_LANDED)),
         ("forge_coin_base", FORGE_COIN_BASE as i64),
         ("forge_coin_per_level", FORGE_COIN_PER_LEVEL as i64),
         ("forge_rare_pct", i64::from(FORGE_RARE_PCT)),

@@ -11,7 +11,8 @@ extends Node
 ## and the casters' spells near her: acid_spit, acid_land, bolt_charge, bolt_fire, rune_hum, rune_blast, and the bands'
 ## bow_draw, arrow_loose, arrow_thud, axe_throw, axe_land, bomb_fuse, bomb_boom, wisp_call, fire_roar.
 ## The night kinds call as they come into view: night_howl, night_moan, night_hiss.
-## The glades: wings (a flock rises as she comes near). The life skills: fish_cast (her line goes out), fish_catch,
+## The glades: wings (a flock rises as she comes near). The life skills: fish_cast (her line goes out), fish_bite
+## (a fish took the bait: strike now), line_slack (it got away), fish_catch,
 ## cairn_draw (she begins on a cairn), skill_up (a life skill gained a level).
 ## Runs (FieldFeel): kill_tick (kills near her), melee (her blows) and pickup (coin into her haul) climb in pitch while
 ## they come quickly and start low again after a pause (`run`); streak marks her kill streak (25, 50, 100 ...);
@@ -53,6 +54,8 @@ const HOOKS: Dictionary = {
 	"gather_woke": ["curse_wake", 1.0],
 	"fish_cast": ["cast", 0.6],
 	"fish_catch": ["fish_catch", 0.4],
+	"fish_bite": ["fish_bite", 0.3],
+	"line_slack": ["line_slack", 0.6],
 	"cairn_draw": ["cairn", 0.6],
 	"skill_up": ["skill_up", 1.0],
 	"mon_shot": ["spit", 0.09],
@@ -164,6 +167,10 @@ func from_events(ev: PackedInt32Array, me: int) -> void:
 			FieldFx.EV_GATHER:
 				if ev[o + 3] == 4 and Vector2(ev[o + 5], ev[o + 6]).distance_to(listener) <= SITE_PX:
 					hook("gather_woke")
+				if mine and ev[o + 3] == 5:
+					hook("fish_bite")
+				elif mine and ev[o + 3] == 6:
+					hook("line_slack")
 				if mine and ev[o + 3] == 2:
 					hook("fish_catch" if ev[o + 4] == FieldNodes.KIND_FISH else "gather_done")
 				elif mine and ev[o + 3] == 0:

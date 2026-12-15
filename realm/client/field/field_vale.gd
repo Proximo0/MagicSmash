@@ -18,7 +18,7 @@ const TEXTS: Array[Array] = [
 	["Walk with %s %s %s %s or the arrows.", "Nothing hunts on the shrine here.", "The vale's beasts are slow. Walk north."],
 	["You strike the nearest foe by yourself.", "Keep moving; let them come to you.", "%s casts your skill. More come later."],
 	["Fall, and a GRAVESTONE stands there.", "It keeps your coin and unbanked XP.", "Hold %s at it within 15 minutes."],
-	["Hold %s at a vein, seam or nightshade.", "Hold %s at the pond's edge to fish.", "Cook, smelt and bind runes in town."],
+	["Press and hold %s at a vein, seam or nightshade.", "Press %s at the pond's edge to cast; strike the bite.", "Cook, smelt and bind runes in town."],
 ]
 const LINE_KEYS: Array[Array] = [
 	[["up", "left", "down", "right"], [], []],

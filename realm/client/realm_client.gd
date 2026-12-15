@@ -848,8 +848,9 @@ func _on_frame() -> void:
 		# Screenshots: a vein she is working (three fifths done) under her (it follows her), a seam, nightshade and a spent vein near.
 		var g: Vector2 = _hero_at(_now()).round()
 		var me: float = float(link.hero_id())
-		_world_info["nodes"] = PackedFloat32Array([g.x, g.y + 6, 0, 0, 0.6, me, g.x - 70, g.y - 30, 1, 0, 0, -1,
-			g.x + 70, g.y - 26, 2, 0, 0, -1, g.x + 20, g.y + 70, 0, 1, 0, -1, g.x - 60, g.y + 60, 2, 1, 0, -1])
+		_world_info["nodes"] = PackedFloat32Array([g.x, g.y + 6, 0, 0, 0.6, me, 0, 0, 0, 0, 0,
+			g.x - 70, g.y - 30, 1, 0, 0, -1, 0, 0, 0, 0, 0, g.x + 70, g.y - 26, 2, 0, 0, -1, 0, 0, 0, 0, 0,
+			g.x + 20, g.y + 70, 0, 1, 0, -1, 0, 0, 0, 0, 0, g.x - 60, g.y + 60, 2, 1, 0, -1, 0, 0, 0, 0, 0])
 
 
 ## The tide's horn when a tide starts, a roar when a boss appears, its death knell when it goes down, the

@@ -952,7 +952,7 @@ func _life(town: TownScreen) -> void:
 	# The skills page, from the town's own button.
 	await _press("life")
 	var page: SkillsPanel = _shell.panel_of("SkillsPanel") as SkillsPanel
-	_check(page != null and await _until(func() -> bool: return page.have_xp), "SKILLS opens the seven life skills")
+	_check(page != null and await _until(func() -> bool: return page.have_xp), "SKILLS opens HEARTHCRAFT, the seven crafts")
 	await _frames(2)
 	await _shot("12a_life_skills")
 	await _press("close")
@@ -1027,21 +1027,37 @@ func _life(town: TownScreen) -> void:
 	await _press("close")
 	await _frames(2)
 
-	# The jetty: a cast, the wait, a fish; she fishes on until she reels in.
+	# The jetty (rules 6, fishing): a cast, the wait, the bite struck in time, the reel played out, a fish; a strike
+	# too soon and a bite let go are misses, and after two in a row she reels in and waits.
 	await town.open_station("jetty")
 	var fish: FishPanel = _shell.panel_of("FishPanel") as FishPanel
 	_check(fish != null and await _until(func() -> bool: return fish.have_xp), "the jetty opens")
 	var loach0: int = _shell.stack_count(bag, LifeNames.raw_fish_kind(0)) + _shell.stack_count(bag, LifeNames.raw_fish_kind(1))
 	await _press("cast")
-	_check(await _until(func() -> bool: return fish.line_out, 10.0), "her line goes out")
+	_check(await _until(func() -> bool: return fish.line == FishPanel.Line.WAIT, 10.0), "her line goes out")
 	await _frames(20)
 	await _shot("12h_jetty")
-	_check(await _until(func() -> bool: return fish.caught > 0, 20.0), "a fish bites when the cast is ripe")
-	await _until(func() -> bool: return not fish.busy, 5.0)
-	_check(_shell.stack_count(bag, LifeNames.raw_fish_kind(0)) + _shell.stack_count(bag, LifeNames.raw_fish_kind(1)) == loach0 + fish.caught and fish.xp[LifeNames.FISHING] > 0, "it is in her bag and taught her FISHING")
-	await _shot("12i_jetty_caught")
+	_check(await _until(func() -> bool: return fish.line == FishPanel.Line.BITE, 12.0), "a fish bites after a wait")
+	await _frames(3)
+	await _shot("12h2_jetty_bite")
 	await _press("cast")
-	_check(not fish.fishing and not fish.line_out, "REEL IN stops her")
+	_check(await _until(func() -> bool: return fish.line == FishPanel.Line.REEL, 5.0), "struck in time: a fish is on and the reel begins")
+	fish.steady = true
+	_check(await _until(func() -> bool: return fish.steps >= 40, 5.0), "the reel runs")
+	await _shot("12h3_jetty_reel")
+	_check(await _until(func() -> bool: return fish.caught > 0, 25.0), "a reel played out lands the fish: %s" % str(fish.notes))
+	fish.steady = false
+	_check(await _until(func() -> bool: return _shell.stack_count(bag, LifeNames.raw_fish_kind(0)) + _shell.stack_count(bag, LifeNames.raw_fish_kind(1)) == loach0 + fish.caught, 5.0) and fish.xp[LifeNames.FISHING] > 0, "it is in her bag and taught her FISHING")
+	await _shot("12i_jetty_caught")
+	# She casts again by herself; a strike before the bite scares the fish off.
+	_check(await _until(func() -> bool: return fish.line == FishPanel.Line.WAIT, 10.0), "she casts again by herself after a catch")
+	await _press("cast")
+	_check(await _until(func() -> bool: return fish.misses == 1, 5.0) and String(fish.notes.back()[0]).begins_with("TOO SOON"), "too soon: %s" % str(fish.notes))
+	# The next bite is let go: two misses in a row and the line goes slack; she waits for you.
+	_check(await _until(func() -> bool: return not fish.fishing, 20.0), "a bite let go: she stops after two misses")
+	_check(fish.misses >= 2 and fish.line == FishPanel.Line.NONE and String(fish.notes.back()[0]).begins_with("THE LINE WENT SLACK"), "the line went slack: %s" % str(fish.notes))
+	await _frames(3)
+	await _shot("12j_jetty_slack")
 	await _press("close")
 	await _frames(2)
 

@@ -88,6 +88,8 @@ var _coming_back: bool = false
 var _now: float = 0.0
 ## Where the field client's UDP goes when a ticket names no host: the gateway's own address.
 var field_flags: Array[String] = []
+## The idle timeout's client half: HERE on her input, the server's warning over everything (IdleWatch).
+var idle: IdleWatch = null
 
 
 func _ready() -> void:
@@ -104,6 +106,8 @@ func _ready() -> void:
 	add_child(layer)
 	link.pushed.connect(_on_push)
 	link.lost.connect(_on_lost)
+	idle = IdleWatch.new(self)
+	add_child(idle)
 	use_shell_canvas()
 	RenderingServer.set_default_clear_color(UiKit.BLACK)
 
@@ -545,6 +549,9 @@ func _on_push(msg: Dictionary) -> void:
 	if t == WorldWire.P_WORLD:
 		_on_world(msg)
 		return
+	if t == LifeWire.P_LIFE:
+		idle.on_push(msg)
+		return
 	if base is TownScreen:
 		(base as TownScreen).on_push(msg)
 
@@ -836,9 +843,12 @@ func _on_lost(_why: String) -> void:
 	in_trial = false
 	if in_field:
 		_close_field()
+	var idled: bool = idle != null and idle.logged_out
+	if idled:
+		idle.logged_out = false
 	if base_name != "title" and base_name != "login":
 		show_base(TitleScreen.new(), "title")
-		(base as UiScreen).say("THE REALM WENT SILENT", true)
+		(base as UiScreen).say("LOGGED OUT AFTER 30 MINUTES WITHOUT A KEY PRESSED" if idled else "THE REALM WENT SILENT", true)
 
 
 # ---- the field

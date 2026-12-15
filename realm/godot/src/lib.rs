@@ -543,6 +543,31 @@ impl RealmLink {
         life::life_tables()
     }
 
+    /// A new reel (`realm_core::reel`) from the seed the jetty's strike answered: its numbers (`reel_step` steps
+    /// them). The gateway replays the same reel from the button bits, so what the client draws is what it judges.
+    #[func]
+    fn reel_new(seed: i64, level: i32, gate: i32) -> PackedInt64Array {
+        life::reel_words(&realm_core::reel::Reel::new(seed as u64, level.clamp(1, 99) as u8, gate.clamp(1, 99) as u8))
+    }
+
+    /// The reel one step on, the button `held` or not (empty for numbers that are not a reel).
+    #[func]
+    fn reel_step(words: PackedInt64Array, held: bool) -> PackedInt64Array {
+        match realm_core::reel::Reel::from_array(words.as_slice()) {
+            Some(mut r) => {
+                r.step(held);
+                life::reel_words(&r)
+            }
+            None => PackedInt64Array::new(),
+        }
+    }
+
+    /// A steady hand's choice for this reel (the client's autotest plays the jetty with it).
+    #[func]
+    fn reel_hand(words: PackedInt64Array) -> bool {
+        realm_core::reel::Reel::from_array(words.as_slice()).is_some_and(|r| realm_core::reel::reel_hand(&r))
+    }
+
     /// XP a life skill needs to reach `level`, and the level `xp` is worth (1 to 99): the core's own curve.
     #[func]
     fn life_xp_to_reach(level: i32) -> i64 {

@@ -715,7 +715,7 @@ static func decode(t: int, body: PackedByteArray) -> Dictionary:
 			EconWire.decode_body(b, d)
 		WorldWire.R_WORLD, WorldWire.P_WORLD:
 			WorldWire.decode_body(b, d)
-		LifeWire.R_LIFE:
+		LifeWire.R_LIFE, LifeWire.P_LIFE:
 			LifeWire.decode_body(b, d)
 		P_SOCIAL:
 			_social_push(b, d)

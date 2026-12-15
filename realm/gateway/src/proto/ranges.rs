@@ -50,7 +50,7 @@ pub const HOMES: Row = Row { module: "homes", job: "H1", req: Span(0x70, 0x73), 
 /// gateway request may use them. Free: request 0x76, reply 0x8D, push 0xAA (0x77 went to the life skills).
 pub const PVP: Row = Row { module: "pvp", job: "R3", req: Span(0x74, 0x76), reply: Span(0x8D, 0x8D), push: Span(0xAA, 0xAA) };
 /// The life skills in town (fishing, cooking, smelting, the anvil, the binding stone): `T_LIFE` 0x77 carries every
-/// request by a kind byte and `R_LIFE` 0x92 every answer; push 0xAD is the row's and carries nothing yet.
+/// request by a kind byte and `R_LIFE` 0x92 every answer; push 0xAD carries the idle timeout's warning (`life::idle`).
 pub const LIFE: Row = Row { module: "life", job: "L1", req: Span(0x77, 0x77), reply: Span(0x92, 0x92), push: Span(0xAD, 0xAD) };
 /// Reserved: Steam login, friends and overlay (job P1).
 pub const STEAM: Row = Row { module: "steam", job: "P1", req: Span(0x78, 0x7B), reply: Span(0x8E, 0x8E), push: Span(0xAB, 0xAB) };
