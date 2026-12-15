@@ -595,6 +595,43 @@ stands within 70 px of a stone the HUD shows its lesson with her own keys.
 
 Fishing, cooking, smelting, smithing and runecraft: docs/realm/life.md.
 
+### 6.10 The stable: mounts and pets
+
+Curtis, 15 Dec 2026: "increased walking for players by mount. add mounts with different rarities, and companion
+pets with different rarities". The rows are `core/src/tables/beasts.rs` (MOUNTS, PETS); the riding is
+`core/src/ride.rs`. Rarity comes from play only: nothing here is sold for money, and a mount is never more than speed.
+
+| Mount | Rarity | Speed ridden | How it comes |
+|---|---|---|---|
+| PIT PONY | COMMON | +20% | the stable master, 5,000 coin |
+| BAY PALFREY | UNCOMMON | +24% | an elite's or champion's kill, 1 in 800 |
+| MARSH ELK | RARE | +28% | the bestiary: 2,000 kills in all |
+| GREY WARG | EPIC | +32% | a boss's chest, 1 in 30 |
+| BLACK DESTRIER | RELIC | +36% | a boss's chest, 1 in 80 |
+| PALE STEED | PRISMATIC | +40% | a boss's chest (or a vault's), 1 in 500 |
+
+Pets, cosmetic only (no perk, no pickup radius: a perk would make a rarer pet power): BARN CAT and MONGREL (COMMON,
+the stable master, 1,500 coin each), RAVEN and MIRE TOAD (UNCOMMON, elites 1 in 600), FERRET (RARE, the bestiary at
+500 kills), BARN OWL (EPIC, a boss's chest 1 in 25), BONE HOUND (RELIC, the bestiary at 5,000 kills), MARSH LIGHT
+(PRISMATIC, a boss's chest 1 in 600).
+
+Riding, the same in a field and in town, so that a mount speeds travel and not a fight:
+- The ride button (X; input pick bits at 1 with the emote bit clear, `ride::IN_RIDE`) calls her chosen mount. It
+  comes in `RIDE_SUMMON_TICKS` = 30 ticks (a second and a half) while she stands still; moving, a skill or a blow
+  calls it off. In town the summon is `TOWN_SUMMON_STEPS` = 15 steps (the same time).
+- In the saddle her walking speed has the mount's percent added (`mods`, a term of `move_pct` of its own; a
+  separate debug walk multiplier stacks on it without either knowing). Her weapon neither charges nor fires.
+- A skill pressed in the saddle gets her down and casts nothing that tick; X again gets her down.
+- Any blow (`combat::hurt_hero`) throws her: on foot at once, and the mount stays away `RIDE_THROWN_TICKS` = 100
+  ticks (5 s). So she rides between fights and fights on foot.
+- The hero's `ride` word (state in the top two bits, ticks in the low 14) is in the state (STATE_VERSION 20); the
+  sheet's `mount` and `pet` travel in the Join (`wire::put_sheet`).
+
+Drops do not draw from `Field::rng`: the gateway rolls them on a stream of its own (`gateway/src/stable/mod.rs`
+`STABLE_SALT` over the kill's `RollKey` and the server secret), elites' kills in `roll_kills`, boss and vault chests
+in `reward`; bestiary milestones are checked after each kills flush. A beast is the account's (every hero of it may
+choose it); each hero has her own choice of mount and pet (store schema 15).
+
 ### 6.7 Story encounters
 
 Rare, short, written events that find one hero (13 Dec 2026, Curtis's playtest: "random story encounters"). Every
