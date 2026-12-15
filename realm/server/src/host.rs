@@ -28,8 +28,9 @@ use realm_core::tables::{NO_WAYSTONE, R_BOSS_CHEST, VAULTS, VAULT_OVERTIME, BOSS
 use realm_core::{ring_of, Event, Field, Outing, Sheet, Transfer, FIELD, RUN_GOING, SUB};
 use realm_core::pvp::WAR_END;
 use crate::lockstep::WarArm;
+use crate::mux::{Datagram, Mux, Route};
 use std::collections::{HashMap, VecDeque};
-use std::net::{SocketAddr, UdpSocket};
+use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
@@ -444,61 +445,35 @@ impl Drop for HostHandle {
     }
 }
 
-/// Starts a host on its own thread.
+/// Starts a host on its own thread, with a UDP port of its own (`opts.port`): it takes every datagram that comes
+/// to it (the open route of its own `Mux`).
 pub fn spawn(opts: HostOpts, msgs: Option<Sender<HostMsg>>) -> std::io::Result<HostHandle> {
-    let sock = UdpSocket::bind(("0.0.0.0", opts.port))?;
-    let addr = sock.local_addr()?;
+    let mux = Mux::bind(opts.port)?;
+    spawn_on(&mux, true, opts, msgs)
+}
+
+/// Starts a host on its own thread on a shared port (`realm-gateway`: every field copy, vault and trial on one
+/// port): only datagrams of the tickets it was admitted and the sessions that joined it reach it. `opts.port` is
+/// not used. `open`: it also takes every datagram no other host claims.
+pub fn spawn_on(mux: &Mux, open: bool, opts: HostOpts, msgs: Option<Sender<HostMsg>>) -> std::io::Result<HostHandle> {
+    let addr = mux.addr()?;
+    let (route, inbox) = mux.route(open)?;
     let (cmds, rx) = channel();
     let status = Arc::new(HostStatus::new(opts.sim.vault.is_some()));
     let (st, field) = (status.clone(), opts.sim.field);
-    let thread = std::thread::Builder::new().name(format!("field-{field}-{}", addr.port())).spawn(move || run(opts, sock, rx, msgs, st))?;
+    let name = format!("field-{field}-{}-{}", addr.port(), opts.id);
+    let thread = std::thread::Builder::new().name(name).spawn(move || run(opts, route, inbox, rx, msgs, st))?;
     Ok(HostHandle { addr, field, cmds, status, thread: Some(thread) })
 }
 
 /// Runs a host on this thread until `opts.ticks` or a `Stop` (the crowd test's `realm-server`).
 pub fn run_here(opts: HostOpts) -> std::io::Result<()> {
-    let sock = UdpSocket::bind(("0.0.0.0", opts.port))?;
+    let mux = Mux::bind(opts.port)?;
+    let (route, inbox) = mux.route(true)?;
     let (_keep, rx) = channel();
     let vault = opts.sim.vault.is_some();
-    run(opts, sock, rx, None, Arc::new(HostStatus::new(vault)));
+    run(opts, route, inbox, rx, None, Arc::new(HostStatus::new(vault)));
     Ok(())
-}
-
-/// The packets received by a thread that does nothing else: the default receive buffer holds a few hundred
-/// datagrams, fewer than a thousand clients send while one tick encodes.
-fn receiver(sock: &UdpSocket) -> Receiver<(SocketAddr, Vec<u8>)> {
-    let (tx, rx) = channel::<(SocketAddr, Vec<u8>)>();
-    let rsock = sock.try_clone().expect("clone socket");
-    // The socket is closed to the thread by its own read timeout when the host ends (the thread then stops).
-    let _ = rsock.set_read_timeout(Some(Duration::from_millis(200)));
-    std::thread::spawn(move || {
-        let mut buf = [0u8; 2048];
-        loop {
-            match rsock.recv_from(&mut buf) {
-                Ok((len, from)) => {
-                    if !realm_ops::flood::allow_udp(from.ip()) {
-                        continue;
-                    }
-                    if tx.send((from, buf[..len].to_vec())).is_err() {
-                        break;
-                    }
-                }
-                // Windows reports an earlier send to a client that has gone (ICMP port unreachable) as an
-                // error on the next receive: the socket is still good.
-                Err(e) if e.kind() == std::io::ErrorKind::ConnectionReset => {}
-                Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {
-                    if tx.send((rsock.local_addr().unwrap_or(([0, 0, 0, 0], 0).into()), Vec::new())).is_err() {
-                        break;
-                    }
-                }
-                Err(e) => {
-                    eprintln!("realm host: receive: {e}");
-                    std::thread::sleep(Duration::from_millis(10));
-                }
-            }
-        }
-    });
-    rx
 }
 
 struct Client {
@@ -642,9 +617,10 @@ pub fn transfer_of(field: &Field, id: u16) -> Option<Transfer> {
     Some(Transfer { sheet: h.sheet.clone(), outing: field.outing(id)?, ring: ring_of(h.x, h.y) })
 }
 
-fn run(opts: HostOpts, sock: UdpSocket, cmds: Receiver<HostCmd>, msgs: Option<Sender<HostMsg>>, status: Arc<HostStatus>) {
+fn run(opts: HostOpts, route: Route, rx: Receiver<Datagram>, cmds: Receiver<HostCmd>, msgs: Option<Sender<HostMsg>>, status: Arc<HostStatus>) {
     let _guard = EndGuard(status.clone());
-    let rx = receiver(&sock);
+    // Sends go out of the shared port; `route` says which tickets and sessions are this host's (`mux.rs`).
+    let sock = &route.sock;
     let local = sock.local_addr().map(|a| a.port()).unwrap_or(0);
     if opts.report_secs > 0 {
         let a = &opts.sim;
@@ -717,6 +693,7 @@ fn run(opts: HostOpts, sock: UdpSocket, cmds: Receiver<HostCmd>, msgs: Option<Se
                         let moved_in = e.arrive.is_some();
                         joins.push(sim_join::Req { addr: None, req: JoinReq { sheet: e.sheet, outing: e.outing, x, y, guild: e.guild }, who: Some((e.hero, e.ticket)), seq: e.seq, drive: Some(d), moved_in });
                     } else {
+                        route.claim(e.ticket);
                         pending.insert(e.ticket, (e, Instant::now()));
                     }
                 }
@@ -725,6 +702,7 @@ fn run(opts: HostOpts, sock: UdpSocket, cmds: Receiver<HostCmd>, msgs: Option<Se
                     pending.retain(|_, (e, _)| {
                         let go = e.hero == hero;
                         if go {
+                            route.unclaim(e.ticket);
                             send_msg(HostMsg::Unused { hero: e.hero, ticket: e.ticket });
                         }
                         !go
@@ -806,12 +784,14 @@ fn run(opts: HostOpts, sock: UdpSocket, cmds: Receiver<HostCmd>, msgs: Option<Se
                 }
             }
             for (_, (e, _)) in pending.drain() {
+                route.unclaim(e.ticket);
                 send_msg(HostMsg::Unused { hero: e.hero, ticket: e.ticket });
             }
         }
         pending.retain(|_, (e, at)| {
             let keep = at.elapsed() < opts.ticket_ttl;
             if !keep {
+                route.unclaim(e.ticket);
                 send_msg(HostMsg::Unused { hero: e.hero, ticket: e.ticket });
             }
             keep
@@ -852,6 +832,7 @@ fn run(opts: HostOpts, sock: UdpSocket, cmds: Receiver<HostCmd>, msgs: Option<Se
                                 continue;
                             }
                             let Some((e, _)) = pending.remove(&ticket) else { continue };
+                            route.unclaim(ticket);
                             let (x, y) = arrival(&sim.field, &e, &mut rng);
                             who = Some((e.hero, e.ticket));
                             seq = e.seq;
@@ -902,6 +883,7 @@ fn run(opts: HostOpts, sock: UdpSocket, cmds: Receiver<HostCmd>, msgs: Option<Se
                     if let Some(rq) = req {
                         joins.push(sim_join::Req { addr: Some(from), req: rq, who, seq, drive: None, moved_in });
                     }
+                    route.bind(from);
                     clients.insert(from, c);
                 }
                 // A ticketed field takes a player's INPUT and BYE only sealed with her key (a right tag and a
@@ -938,6 +920,7 @@ fn run(opts: HostOpts, sock: UdpSocket, cmds: Receiver<HostCmd>, msgs: Option<Se
                             }
                         }
                     } else if let Some(c) = clients.remove(&from) {
+                        route.unbind(from);
                         if let Some(id) = c.id {
                             leaves.push(id);
                             if let Some(mut t) = tallies.remove(&id) {
@@ -957,7 +940,8 @@ fn run(opts: HostOpts, sock: UdpSocket, cmds: Receiver<HostCmd>, msgs: Option<Se
             }
             keep
         });
-        for (_, id) in gone {
+        for (a, id) in gone {
+            route.unbind(a);
             if let Some(id) = id {
                 if !leaves.contains(&id) {
                     leaves.push(id);
