@@ -27,6 +27,7 @@ func _initialize() -> void:
 	_splats()
 	_hud()
 	_input()
+	_stable()
 	var ok: bool = _problems.is_empty()
 	print("FIELD_TEST %s checks=%d%s" % ["ok" if ok else "FAILED", _checks, "" if ok else " problems=\"%s\"" % "; ".join(_problems)])
 	quit(0 if ok else 1)
@@ -1447,3 +1448,43 @@ func _tales() -> void:
 	var ev := PackedInt32Array([FieldTale.EV_TALE, 3, 0, FieldTale.TOOK, FieldTale.OUT_CHEST, 100, 200, 0])
 	_check(card.on_event(ev, 0) == "chest_open", "a chest sounds like a chest")
 	card.free()
+
+
+## The stable: every mount and pet has its row and its pictures, a rider sits at the saddle, a pet trails her and
+## FieldBeasts follows the bridge's rows.
+func _stable() -> void:
+	var mounts: Array = BeastArt.mounts()
+	var pets: Array = BeastArt.pets()
+	_check(mounts.size() >= 6 and pets.size() >= 8, "the stable has its mounts (%d) and pets (%d)" % [mounts.size(), pets.size()])
+	var rarities: Dictionary = {}
+	var last_speed: int = 0
+	for r: Dictionary in mounts:
+		rarities[int(r["rarity"])] = true
+		_check(int(r["speed"]) > last_speed, "a rarer mount is faster (%s)" % String(r["name"]))
+		last_speed = int(r["speed"])
+		var e: Dictionary = BeastArt.mount_entry(int(r["id"]))
+		_check(not e.is_empty() and (e["saddle"] as Array).size() == int(e["n"]), "%s has its walk and a saddle a frame" % String(r["name"]))
+		_check(BeastArt.beast_row(int(r["beast"])) == r and not BeastArt.way(r).is_empty(), "%s is found by its number" % String(r["name"]))
+		for race in BeastArt.RIDER_HIP.size():
+			var v: Vector2 = BeastArt.lift(int(r["id"]), race)
+			_check(v.y > -2.0 and v.y < 20.0, "a rider of race %d sits on %s (%.1f px up)" % [race, String(r["name"]), v.y])
+	_check(rarities.size() == 6, "mounts from common to prismatic")
+	for r: Dictionary in pets:
+		var e: Dictionary = BeastArt.pet_entry(int(r["id"]))
+		_check(not e.is_empty() and e["idle"] != null and int(r["speed"]) == 0, "%s has its walk and idle and no speed" % String(r["name"]))
+		_check(BeastArt.beast_row(int(r["beast"])) == r, "%s is found by its number" % String(r["name"]))
+	_check(BeastArt.lifts().size() == mounts.size() * BeastArt.RIDER_HIP.size() * 2, "a lift for every mount and race")
+	_check(BeastArt.mount_entry(0).is_empty() and BeastArt.pet_entry(99).is_empty(), "no mount 0, no pet 99")
+	var spot: Vector2 = BeastArt.pet_spot(Vector2(100, 100), false)
+	_check(spot.x < 100.0, "a pet walks behind her")
+	var f: Array = BeastArt.pet_follow(Vector2(150, 100), spot, 0.1, false)
+	_check((f[0] as Vector2).distance_to(spot) < Vector2(150, 100).distance_to(spot) and bool(f[1]) and bool(f[2]), "a pet trots after her")
+	_check(BeastArt.pet_follow(Vector2(900, 100), spot, 0.1, false)[0] == spot, "a pet left far behind is at her heel again")
+	var fb := FieldBeasts.new()
+	fb.me = 7
+	fb.me_at = Vector2(40, 40)
+	fb.fill(PackedFloat32Array([7, 0, 0, 2, 1, 0, 1, 1, 9, 300, 300, 0, 3, 1, 0, 1]), 0.1)
+	_check(fb.pets.size() == 2 and (fb.pets[7][0] as Vector2).distance_to(BeastArt.pet_spot(Vector2(40, 40), false)) < 1.0, "every hero's pet follows her, her own at her drawn place")
+	fb.fill(PackedFloat32Array([7, 0, 0, 2, 0, 0, 1, 1]), 0.1)
+	_check(fb.pets.is_empty(), "a pet put away is gone")
+	fb.free()

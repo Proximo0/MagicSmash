@@ -75,7 +75,7 @@ fn case_name(c: &Cmd) -> &'static str {
 	}
 }
 
-const VARIANTS: usize = 30;
+const VARIANTS: usize = 31;
 
 /// One command of every kind, each aimed at y's things.
 fn cases(w: &W) -> Vec<Cmd> {
