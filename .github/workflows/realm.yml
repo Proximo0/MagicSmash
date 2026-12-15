@@ -606,6 +606,13 @@ jobs:
           Get-Content game.log -ErrorAction SilentlyContinue
           $line = Select-String -Path game.log -Pattern '^CHECK_SERVER' -ErrorAction SilentlyContinue | Select-Object -First 1
           if ($line) { Write-Host "::notice title=windows-check-server::$($line.Line)" } else { Write-Host '::warning title=windows-check-server::no CHECK_SERVER line (a GUI program may not write to a redirected stdout)' }
+          # The installed game follows an edited server.cfg (the built-in default is the same name, so change it).
+          Set-Content -Path (Join-Path $dir 'server.cfg') -Value "host = 127.0.0.2`nport = 7701" -Encoding ascii
+          $g = Start-Process (Join-Path $dir 'HordeAndHearth.exe') -ArgumentList '--headless','--','--check-server' -RedirectStandardOutput game2.log -PassThru
+          if (-not $g.WaitForExit(90000)) { $g.Kill() }
+          $line2 = Select-String -Path game2.log -Pattern '^CHECK_SERVER' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($line -and -not ($line2 -and $line2.Line -match 'addr=127\.0\.0\.2:7701 release=true')) { throw "an edited server.cfg was not followed: $($line2.Line)" }
+          if ($line2) { Write-Host "::notice title=windows-server-cfg::$($line2.Line)" }
           $u = Start-Process (Join-Path $dir 'unins000.exe') -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -PassThru -Wait
           Start-Sleep -Seconds 3
           if (Test-Path (Join-Path $dir 'HordeAndHearth.exe')) { throw 'the uninstaller left the game' }
