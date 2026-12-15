@@ -1,0 +1,15 @@
+godogen-godot: a trimmed copy of godogen's engine guide.
+
+Source: https://github.com/htdt/godogen
+Commit: 07eaa1d11e82dc15bfdee1fcda994ec09cb6d965 (2026-11-21)
+Licence: MIT, Copyright 2026 Alex Ermolov (LICENSE.md in this folder).
+
+godot-gdscript.md is copied without changes from skills/engine-guide/godot-gdscript.md.
+SKILL.md is new, written for this repo in place of skills/engine-guide/SKILL.md.
+
+Left out on purpose:
+- skills/asset-gen/ (all of it): it calls paid services (OpenAI, xAI, Google Gemini, Tripo) with API keys and
+  installs Python and npm packages at run time.
+- skills/engine-guide/setup.md: it tells the agent to download the newest Godot, .NET SDK and other toolchains
+  at run time, unpinned. This repo pins Godot in tools/versions.env.
+- The C#, Bevy, Babylon.js, three.js and HTML guides: not used here.
