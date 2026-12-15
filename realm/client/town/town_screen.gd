@@ -755,9 +755,13 @@ func _minimap() -> void:
 	var o: Vector2 = r.position + Vector2(4, 4)
 	if _village != null:
 		# The village alone, not the empty room round it: its river, then stations and heroes as everywhere.
-		var vr: Rect2 = Village.rect().grow_individual(-232.0, -120.0, -232.0, -112.0)
-		k = (r.size.x - 8.0) / vr.size.x
-		o = r.position + Vector2(4, 4 + (r.size.y - 8.0 - vr.size.y * k) / 2.0) - vr.position * k
+		# A room (tavern, hall, yard, house) is small: all of it, its floor a shade lighter than the frame.
+		var room: bool = Village.current() != "village"
+		var vr: Rect2 = Village.rect() if room else Village.rect().grow_individual(-232.0, -120.0, -232.0, -112.0)
+		k = (r.size.x - 8.0) / maxf(vr.size.x, vr.size.y)
+		o = r.position + Vector2(4 + (r.size.x - 8.0 - vr.size.x * k) / 2.0, 4 + (r.size.y - 8.0 - vr.size.y * k) / 2.0) - vr.position * k
+		if room:
+			draw_rect(Rect2(o + vr.position * k, vr.size * k), Color(0.12, 0.1, 0.08, 0.9))
 		var inner: Rect2 = r.grow(-4.0)
 		var river := PackedVector2Array()
 		for rp in Village.data().get("river", []):

@@ -71,16 +71,18 @@ func paint_body(inner: Rect2) -> void:
 
 
 func _food(rx: float, y: float, rw: float) -> void:
-	UiKit.text(self, Vector2(rx, y), "A full belly is RESTED: more class XP from what the fields give, while it lasts.", 12, UiKit.BONE_DIM)
+	UiKit.text(self, Vector2(rx, y), "A full belly is RESTED: more class XP from the fields while it lasts.", 12, UiKit.BONE_DIM)
 	for i in dishes.size():
 		var d: Dictionary = dishes[i]
 		var dish: int = int(d["dish"])
-		var ry: float = y + 26 + i * 70.0
-		UiKit.frame(self, Rect2(rx, ry, rw, 62), Color(UiKit.GOLD_DIM, 0.5), Color(0.06, 0.05, 0.05, 0.8))
+		var ry: float = y + 26 + i * 86.0
+		UiKit.frame(self, Rect2(rx, ry, rw, 78), Color(UiKit.GOLD_DIM, 0.5), Color(0.06, 0.05, 0.05, 0.8))
 		UiKit.text(self, Vector2(rx + 10, ry + 6), HomeMap.DISHES[clampi(dish, 0, HomeMap.DISHES.size() - 1)], 14, UiKit.GOLD)
-		UiKit.text(self, Vector2(rx + 10, ry + 26), FARE[clampi(dish, 0, FARE.size() - 1)], 11, UiKit.BONE)
-		UiKit.text(self, Vector2(rx + 10, ry + 42), "%d MINUTES RESTED" % int(d["mins"]), 11, UiKit.GOOD)
-		button("eat:%d" % dish, Rect2(rx + rw - 150, ry + 16, 140, 30), "%s COIN" % GameNames.commas(int(d["coin"])), shell.coin() >= int(d["coin"]) and not busy, false, 12)
+		var fare: PackedStringArray = UiKit.fit_lines(FARE[clampi(dish, 0, FARE.size() - 1)], 11, rw - 175.0)
+		for j in mini(fare.size(), 2):
+			UiKit.text(self, Vector2(rx + 10, ry + 26 + j * 14.0), fare[j], 11, UiKit.BONE)
+		UiKit.text(self, Vector2(rx + 10, ry + 58), "%d MINUTES RESTED" % int(d["mins"]), 11, UiKit.GOOD)
+		button("eat:%d" % dish, Rect2(rx + rw - 150, ry + 24, 140, 30), "%s COIN" % GameNames.commas(int(d["coin"])), shell.coin() >= int(d["coin"]) and not busy, false, 12)
 	if dishes.is_empty():
 		UiKit.text(self, Vector2(rx, y + 30), "The barkeep is busy. Ask again.", 12, UiKit.BONE_DIM)
 
