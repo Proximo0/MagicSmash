@@ -75,6 +75,14 @@ fn main() {
             "--vault-max" => world.vault_max = num(v) as u32,
             "--vault-monsters" => world.vault_monsters = num(v) as u32,
             "--dev-bots" => world.dev_bots = true,
+            "--spare-ports" => {
+                let (lo, hi) = v.split_once('-').unwrap_or((v, v));
+                let (lo, hi) = (num(lo) as u16, num(hi) as u16);
+                if lo == 0 || hi < lo {
+                    die(&format!("bad range in {arg}: give FIRST-LAST"));
+                }
+                world.spare_ports = Some((lo, hi));
+            }
             "--clock-speed" => speed = num(v).max(1) as u32,
             "--ops-conf" => ops_conf = Some(v.to_string()),
             "--stop-file" => stop_file = Some(std::path::PathBuf::from(v)),
@@ -84,7 +92,7 @@ fn main() {
             "--plain" => plain = true,
             "--invite-file" if !v.is_empty() => invite_file = Some(std::path::PathBuf::from(v)),
             "--help" | "-h" => {
-                println!("realm-gateway [--db=realm.db] [--dev-login] [--dev-grant] [--idle-minutes=30 (0: never)] [--bind=0.0.0.0] [--port=7700] [--fields=0,1,2,3,4,5] [--copies=1] [--field-port=7800] [--monsters=20000] [--threads=1] [--seed=1] [--public-host=ADDR] [--secret=N (default: kept in DB.secret)] [--admin-port=N (loopback console, token in DB.admin)] [--ops-conf=FILE (logs, metrics, alarms, backup clock, flood limits: docs/realm/ops.md)] [--stop-file=PATH (default with --ops-conf: gateway.stop beside it)] [--secs=N] [--realm-cap=4000] [--copy-cap=1000] [--open-at=800] [--merge-under=500] [--max-copies=4] [--vault-max=64] [--vault-monsters=4000] [--dev-bots] [--clock-speed=1] [--tls-cert=PEM --tls-key=PEM | --dev-cert | --plain] [--invite-file=PATH (friends login: name + password, a new account needs a code from PATH; docs/realm/ops.md)]\n       realm-gateway admin (--db=FILE | --connect=ADDR --token-file=FILE) [--op=NAME] COMMAND... (try: help)");
+                println!("realm-gateway [--db=realm.db] [--dev-login] [--dev-grant] [--idle-minutes=30 (0: never)] [--bind=0.0.0.0] [--port=7700] [--fields=0,1,2,3,4,5] [--copies=1] [--field-port=7800] [--monsters=20000] [--threads=1] [--seed=1] [--public-host=ADDR] [--secret=N (default: kept in DB.secret)] [--admin-port=N (loopback console, token in DB.admin)] [--ops-conf=FILE (logs, metrics, alarms, backup clock, flood limits: docs/realm/ops.md)] [--stop-file=PATH (default with --ops-conf: gateway.stop beside it)] [--secs=N] [--realm-cap=4000] [--copy-cap=1000] [--open-at=800] [--merge-under=500] [--max-copies=4] [--vault-max=64] [--vault-monsters=4000] [--dev-bots] [--spare-ports=FIRST-LAST (UDP ports for vaults and extra copies; default: any)] [--clock-speed=1] [--tls-cert=PEM --tls-key=PEM | --dev-cert | --plain] [--invite-file=PATH (friends login: name + password, a new account needs a code from PATH; docs/realm/ops.md)]\n       realm-gateway admin (--db=FILE | --connect=ADDR --token-file=FILE) [--op=NAME] COMMAND... (try: help)");
                 return;
             }
             _ => die(&format!("unknown flag {arg}")),

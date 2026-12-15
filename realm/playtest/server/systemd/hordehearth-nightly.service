@@ -1,0 +1,7 @@
+[Unit]
+Description=Horde & Hearth: nightly restore drill and backup copy
+
+[Service]
+Type=oneshot
+User=@USER@
+ExecStart=@ROOT@/kit/nightly.sh

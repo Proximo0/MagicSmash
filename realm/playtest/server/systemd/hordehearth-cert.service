@@ -1,0 +1,9 @@
+[Unit]
+Description=Horde & Hearth: renew the Let's Encrypt certificate when 30 days are left
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=@USER@
+ExecStart=@ROOT@/kit/cert.sh renew

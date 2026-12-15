@@ -1,0 +1,9 @@
+[Unit]
+Description=Horde & Hearth: nightly restore drill and backup copy
+
+[Timer]
+OnCalendar=*-*-* 04:20
+Persistent=true
+
+[Install]
+WantedBy=timers.target

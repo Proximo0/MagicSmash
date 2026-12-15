@@ -1,0 +1,21 @@
+# Horde & Hearth friends server: opens the game's ports on the home router (UPnP, else NAT-PMP) so nobody forwards
+# them by hand, renews them at half the lease, and closes them when the realm stops (realm-ops portmap; docs/realm/ops.md).
+# Starts and stops with hordehearth.service. A router that refuses is logged here and status.sh prints the hand steps.
+[Unit]
+Description=Horde & Hearth: open the game's ports on the router
+After=network-online.target hordehearth.service
+Wants=network-online.target
+BindsTo=hordehearth.service
+
+[Service]
+User=@USER@
+ExecStart=/bin/sh -c 'exec @ROOT@/releases/$(cat @ROOT@/current)/realm-ops portmap run --tcp=@TCP@ --udp=@UDP@ --status=@ROOT@/portmap.status'
+ExecStopPost=/bin/sh -c '@ROOT@/releases/$(cat @ROOT@/current)/realm-ops portmap remove --tcp=@TCP@ --udp=@UDP@'
+Restart=always
+RestartSec=30
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+
+[Install]
+WantedBy=hordehearth.service

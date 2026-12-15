@@ -1,0 +1,9 @@
+[Unit]
+Description=Horde & Hearth: tell DuckDNS this PC's internet address
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=@USER@
+ExecStart=@ROOT@/kit/duckdns.sh

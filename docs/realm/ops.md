@@ -202,6 +202,64 @@ Curtis plays against the same LAN host (`lanhost` on ubuntu). Code: `realm/playt
   old one cleanly first). `touch ~/HordeAndHearthServer/stop` stops it for good. It replaced the forever lanhost job on
   ubuntu (same ports); a lanhost rehearsal must not run on that PC while playhost serves.
 
+## Friends server and downloads (internet play)
+
+Curtis's home Linux PC runs the realm for friends on the internet; friends install the normal release game. Code:
+`realm/playtest/server/` (the kit; its `README.md` is Curtis's step-by-step), `realm/packaging/` (`server_cfg.sh`,
+`linux/`, `windows/horde_and_hearth.iss`, `server_pack.sh`, `release_notes.md`), the `friends-*` jobs of realm.yml.
+- **Name and certificate:** a free DuckDNS name (`HH_DOMAIN` in `/etc/hordehearth/kit.conf`; the token is a file Curtis
+  makes, `/etc/hordehearth/duckdns.token`, never in git) updated every 5 min (`hordehearth-duckdns.timer`), and a Let's
+  Encrypt certificate for it by acme.sh's DNS-01 through the DuckDNS API (no port 80), pinned version, renewed daily when
+  30 days are left (`hordehearth-cert.timer`); the server restarts on a renewed one when nobody is connected (at most
+  6 h later; `hordehearth-cert-apply.timer`). The gateway runs with `tls_cert`/`tls_key`, so the release client checks
+  it against the public roots like any website: no `--dev-cert`.
+- **Address in the game:** `server.cfg` beside the program (`host = ...`, `port = 7700`; `ServerCfg`,
+  `realm/client/ui/server_cfg.gd`). `--gateway=` beats it; with no file a release build uses `ServerCfg.FRIENDS_HOST`
+  and a dev build 127.0.0.1:7700. `HordeAndHearth -- --check-server` connects as the login does and prints
+  `CHECK_SERVER ok|failed addr= release= error=`.
+- **Ports:** TCP 7700; UDP one per field from 7800, then `spare_ports` (ops.conf; gateway `--spare-ports=FIRST-LAST`)
+  for vaults, the class trial and extra copies, which otherwise take random ports a router cannot forward. The kit's
+  default (six fields, ten spare) is UDP 7800-7815. `install.sh` adds exactly these ufw rules.
+- **Router ports (no forwarding by hand):** `realm-ops portmap run --tcp=7700 --udp=7800-7815 --status=FILE`
+  (`realm/ops/src/portmap*`, std only) in `hordehearth-portmap.service` (bound to the realm service; `HH_PORTMAP=no`
+  turns it off). UPnP IGD first (SSDP search, the WANIPConnection or WANPPPConnection service, SOAP AddPortMapping with
+  a one-hour lease renewed at half; error 725 falls back to permanent; a port another PC holds is left alone and named),
+  NAT-PMP second (the default gateway's 5351). `ExecStopPost` runs `portmap remove`. The status file (`/opt/realm/
+  portmap.status`: state mapped|partial|refused|none, method, local and external address, whether that address is a
+  private one, i.e. a second router or CGNAT) is what `status.sh` reads; when the ports are not open it prints the
+  one-time router steps. Errors are named in plain words (606: UPnP may read but not change).
+- **Service:** `hordehearth.service` (system, user `realm`, `/opt/realm` = the host package): `Restart=always`, on boot,
+  stop through `realm-ops stop` (heroes banked), a stale `running` file after a power cut cleared by `prestart.sh`.
+  Public flood limits (20/10/100/400). Invite codes: `invite_file = data/invites.txt` when the release's gateway
+  knows `--invite-file` (`configure_ops` asks its `--help`); `install.sh` writes a first random code (8 of
+  `A-Z2-9` without look-alikes, `ABCD-EFGH`) when the file has none and prints it; `kit/invite.sh` lists, adds, removes
+  codes and resets a password (`reset-password` through the admin port).
+- **Backups:** the realm's own hourly verified backups (above) plus `hordehearth-nightly.timer`: the restore drill and a
+  copy to `HH_BACKUP_COPY_DIR`, keeping `HH_BACKUP_COPY_KEEP` nights. `status.sh`: up/down, players, certificate days,
+  last backup, DuckDNS against the public address, ports; `STATUS ok|problems=N`.
+- **One-go scripts:** `realm/packaging/install_server.sh` (root; asks for the DuckDNS name and token on a terminal the
+  first time, downloads the server from release `hh-friends`, checks SHA256SUMS.txt, runs its `install.sh`, prints
+  `status.sh`; idempotent, it is also the update) and `install_pc.sh` (a user, no root: `~/HordeAndHearth` swapped in
+  whole, menu entry and desktop shortcut, `--server=HOST[:PORT]`; refuses `~/HordeAndHearthPlaytest` and leaves a menu
+  entry that starts it alone). Both are release assets and take `--release=TAG`, `--from=FILE`, `--dry-run`.
+- **Downloads:** a `hh-v*` tag (or realm.yml by hand: `friends` for artifacts only, `release=hh-vX` to publish; from a
+  branch other than main that is a pre-release and `hh-friends` stays) builds `HordeAndHearth-Setup.exe`
+  (Inno Setup: per-user install, Start menu and desktop shortcut, uninstaller, unsigned), `HordeAndHearth-linux.tar.gz`
+  (launcher, `install-desktop.sh` menu entry) and `HordeAndHearth-server-linux.tar.gz` (the kit and the host package),
+  each with `server.cfg` naming `inputs.server_host`, else the repository variable `HH_SERVER_HOST`, else
+  hordeandhearth.duckdns.org. Published as release `hh-vX` and the moving release `hh-friends` (fixed links
+  `releases/download/hh-friends/<file>`). The pack scripts refuse a key, store or token file.
+- **Proof:** `realm/playtest/server/test.sh` (in client-linux on every realm change): shellcheck, the units verify, the
+  dry-run install plan, DuckDNS against a stand-in, a real realm from the host package with a test CA's certificate
+  (TLS verifies, status, nightly drill and rotation, clean stop, stale `running`), `portmap` with no router and
+  `status.sh`'s hand steps, `invite.sh`, `install_server.sh --dry-run` on the server download, `install_pc.sh` (update,
+  `--server`, the playtest folder left alone), the Linux download installed by `install_pc.sh` whose release game
+  connecting with the CA trusted (`override.cfg`) and refused without it, and the pinned acme.sh's flags. friends-windows
+  installs the installer silently, checks files and shortcuts, starts the game and uninstalls.
+  `realm/ops/tests/portmap.rs`: the mapper against stand-in routers on 127.0.0.1 (a UPnP IGD with a chunked
+  description, renewal, removal, a port another PC holds, permanent-only, a refusing router; a NAT-PMP router; none).
+- **Not covered:** a real Let's Encrypt issue (needs the real token), a real router, NAT loopback (README: hosts file).
+
 ## Player-like bots (playbot)
 
 Bots that play the REAL client the way Curtis does, for realistic data (frame times, stutters, errors, screens, flows).
