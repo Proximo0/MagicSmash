@@ -930,6 +930,7 @@ func _run() -> void:
 		_finish()
 		return
 	await _gems()
+	await _debug_top()
 	await _press("leave")
 	_check(await _until(func() -> bool: return _shell.base_name == "hero_list"), "she can go back to the hero list")
 	_finish()
@@ -1179,6 +1180,26 @@ func _gems() -> void:
 	await _mouse_reaches("tab:%d" % SheetPanel.T_ATTRIBUTES)
 	await _hush()
 	await _shot("46_sheet_attributes")
+	# Her points are spent here, anywhere in town (Curtis, December): + sets them aside, UNDO drops them, CONFIRM
+	# spends them on the server, which checks each.
+	var unspent0: int = int(_shell.hero.get("unspent", 0))
+	var power0: int = int(_shell.hero["stats"][0])
+	_check(unspent0 >= 3 and sheet.has_hit("add:0") and not sheet.has_hit("confirm"), "with %d points to spend the sheet has + on her attributes and nothing to confirm yet" % unspent0)
+	await _press("add:0")
+	await _press("add:0")
+	await _press("add:2")
+	await _frames(2)
+	_check(sheet.pending_total() == 3 and sheet.points_left(_shell.hero) == unspent0 - 3 and sheet.has_hit("confirm") and sheet.has_hit("sub:0"), "three points set aside, CONFIRM and - shown")
+	await _hush()
+	await _shot("46c_sheet_points_set_aside")
+	await _press("undo")
+	await _frames(2)
+	_check(sheet.pending_total() == 0 and int(_shell.hero["unspent"]) == unspent0 and int(_shell.hero["stats"][0]) == power0, "UNDO spends nothing")
+	await _press("add:0")
+	await _press("add:0")
+	await _press("confirm")
+	_check(await _until(func() -> bool: return int(_shell.hero["stats"][0]) == power0 + 2 and int(_shell.hero["unspent"]) == unspent0 - 2), "CONFIRM spends them: %s" % sheet.last_result)
+	_check(sheet.pending_total() == 0, "nothing is left set aside")
 	_check(await _mouse_reaches("wornit:%d" % int(prism["id"])), "the mouse rests on her weapon on the sheet")
 	await _shot("46b_sheet_worn_tip")
 	for page in [[SheetPanel.T_BONUSES, "47_sheet_bonuses"], [SheetPanel.T_SKILLS, "48_sheet_skills"], [SheetPanel.T_GATHERING, "49_sheet_gathering"]]:
@@ -1196,6 +1217,34 @@ func _gems() -> void:
 	await _shot("50_trainer_stat_tip")
 	_check(await _mouse_reaches("skill:0"), "and on her first skill")
 	await _shot("51_trainer_skill_tip")
+	await _press("close")
+	await _frames(2)
+
+
+## The debug menu's WALK FAST and MAX HERO (Curtis, December): the test server serves both; MAX HERO leaves her a
+## level 60 of her class's job in six PRISMATIC pieces, every socket holding a PERFECT gem, no point left to spend.
+func _debug_top() -> void:
+	var town: TownScreen = _shell.base as TownScreen
+	_shell.open_panel(DebugPanel.new())
+	await _frames(3)
+	await _press("walk1")
+	_check(await _until(func() -> bool: return DebugPanel.walk_fast and (_shell.top() as DebugPanel).last.contains("four times")), "WALK FAST is on")
+	await _press("maxhero")
+	_check(await _until(func() -> bool: return _shell.items_at(GameNames.PLACE_WORN).size() == 6 and int(_shell.hero.get("job", GameNames.NO_JOB)) != GameNames.NO_JOB), "MAX HERO: six pieces worn and a job")
+	var all_prism: bool = true
+	for it in _shell.items_at(GameNames.PLACE_WORN):
+		all_prism = all_prism and int(it["rarity"]) == GameNames.PRISMATIC and int(it["level"]) == 60
+	_check(all_prism and int(_shell.hero["level"]) == 60 and int(_shell.hero.get("unspent", 0)) == 0, "every piece is PRISMATIC of level 60, every point spent")
+	await _hush()
+	await _shot("60_debug_max_hero")
+	await _press("walk0")
+	_check(await _until(func() -> bool: return not DebugPanel.walk_fast), "WALK FAST is off again")
+	await _press("close")
+	await _frames(2)
+	town.open_sheet()
+	await _frames(3)
+	await _hush()
+	await _shot("61_sheet_max_hero")
 	await _press("close")
 	await _frames(2)
 

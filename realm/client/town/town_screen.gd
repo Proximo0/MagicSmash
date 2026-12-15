@@ -603,8 +603,15 @@ func _hud() -> void:
 	var ex: float = r.position.x + 30.0 + UiKit.text_width(coin_s, 12) + 14.0
 	draw_texture_rect(UiArt.stack_icon(GameNames.KIND_EMBERS, 16), Rect2(Vector2(ex, r.position.y + 50), Vector2(16, 16)), false)
 	UiKit.text(self, Vector2(ex + 20.0, r.position.y + 48), "%s EMBERS" % GameNames.commas(shell.stack_count(GameNames.PLACE_BAG, GameNames.KIND_EMBERS)), 12, UiKit.BONE_DIM)
+	# Her unspent points: a gentle plate beside her card; a click opens the sheet, where she spends them.
 	if int(h.get("unspent", 0)) > 0:
-		UiKit.text(self, Vector2(r.end.x + 8, r.position.y + 27), ("%d POINT TO SPEND" if int(h["unspent"]) == 1 else "%d POINTS TO SPEND") % int(h["unspent"]), 12, UiKit.GOOD)
+		var words: String = ("%d POINT TO SPEND" if int(h["unspent"]) == 1 else "%d POINTS TO SPEND") % int(h["unspent"])
+		var pr := Rect2(r.end.x + 6, r.position.y + 22, UiKit.text_width(words, 12) + 16.0, 22)
+		var glow: float = 0.5 + 0.5 * sin(time * 2.4)
+		draw_rect(pr, Color(0.06, 0.08, 0.05, 0.85))
+		draw_rect(pr, Color(UiKit.GOOD, 0.3 + 0.4 * glow), false, 1.0)
+		UiKit.text(self, pr.position + Vector2(8, 4), words, 12, UiKit.GOOD if hover_id != "points" else UiKit.BONE)
+		hit("points", pr)
 	button("bestiary", Rect2(UiKit.W - 330, 44, 76, 26), "BEASTS", true, false, 12, UiArt.glyph("beasts"))
 	button("sheet", Rect2(UiKit.W - 330, 10, 76, 30), "SHEET", true, false, 13, UiArt.glyph("sheet"))
 	button("bag", Rect2(UiKit.W - 250, 10, 76, 30), "BAG", true, false, 13, UiArt.glyph("bag"))
@@ -802,7 +809,7 @@ func on_press(id: String) -> void:
 		"prompt":
 			if not _prompt.is_empty():
 				open_station(String(_prompt["id"]))
-		"sheet":
+		"sheet", "points":
 			open_sheet()
 		"bestiary":
 			open_bestiary()
