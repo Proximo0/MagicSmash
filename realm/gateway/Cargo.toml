@@ -42,4 +42,6 @@ realm-ops = { path = "../ops" }
 # OpenSSL on Windows), webpki-roots for a launch certificate, rcgen for `--dev-cert` (local play and tests).
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 webpki-roots = "1"
+# The friends server's password hashes (PBKDF2, `login`): the ring the TLS stack already brings, no new crate.
+ring = { version = "0.17", default-features = false }
 rcgen = { version = "0.14", default-features = false, features = ["ring", "pem", "crypto"] }
