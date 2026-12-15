@@ -27,7 +27,7 @@ say "players:     $connected connected, ${in_fields:-0} in fields"
 days=""
 [ -f "$HH_CERT" ] && days=$(cert_days_left "$HH_CERT")
 if [ -z "$days" ]; then
-	say "certificate: none yet ($HH_CERT): README.md step 4"
+	say "certificate: none yet ($HH_CERT): run the install again (README.md step 2) and read its message"
 	flag
 else
 	note=""

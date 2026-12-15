@@ -34,6 +34,10 @@ on:
         description: "Server name in the downloads' server.cfg (empty: the repository variable HH_SERVER_HOST, else hordeandhearth.duckdns.org)"
         type: string
         default: ""
+      release:
+        description: "Publish the friends downloads as this GitHub release (hh-vX.Y.Z; implies friends). From main it also becomes hh-friends, the newest; from another branch it is a pre-release only"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -556,7 +560,7 @@ jobs:
   # files and shortcuts checked, the game started once, and uninstalled. Unsigned on purpose.
   friends-windows:
     needs: [client-windows]
-    if: startsWith(github.ref, 'refs/tags/hh-v') || (github.event_name == 'workflow_dispatch' && inputs.friends)
+    if: startsWith(github.ref, 'refs/tags/hh-v') || (github.event_name == 'workflow_dispatch' && (inputs.friends || inputs.release != ''))
     runs-on: windows-2022
     timeout-minutes: 20
     steps:
@@ -573,9 +577,10 @@ jobs:
           VAR_HOST: ${{ vars.HH_SERVER_HOST }}
           REF: ${{ github.ref }}
           REF_NAME: ${{ github.ref_name }}
+          IN_RELEASE: ${{ inputs.release }}
         run: |
           host="${IN_HOST:-${VAR_HOST:-hordeandhearth.duckdns.org}}"
-          if [[ "$REF" == refs/tags/hh-v* ]]; then v="${REF_NAME#hh-v}"; else v="0.0.0-${GITHUB_SHA::7}"; fi
+          if [[ "$REF" == refs/tags/hh-v* ]]; then v="${REF_NAME#hh-v}"; elif [ -n "$IN_RELEASE" ]; then v="${IN_RELEASE#hh-v}"; else v="0.0.0-${GITHUB_SHA::7}"; fi
           src=$(dirname "$(find dl -name HordeAndHearth.exe | head -1)")
           test -f "$src/realm_godot.dll"
           realm/packaging/server_cfg.sh "$host" 7700 > "$src/server.cfg"
@@ -661,26 +666,47 @@ jobs:
           tar -xzf dl/host/realm-host-linux.tar.gz -C dl/host
           realm/packaging/linux/pack.sh dl/linux/realm-client-linux out "$host"
           realm/packaging/server_pack.sh dl/host/realm-host-linux out
-          (cd out && sha256sum HordeAndHearth-Setup.exe HordeAndHearth-linux.tar.gz HordeAndHearth-server-linux.tar.gz > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          # The one-go scripts for Curtis's PCs (server, and Linux players) download from the same release.
+          cp realm/packaging/install_server.sh realm/packaging/install_pc.sh out/
+          (cd out && sha256sum HordeAndHearth-Setup.exe HordeAndHearth-linux.tar.gz HordeAndHearth-server-linux.tar.gz install_server.sh install_pc.sh > SHA256SUMS.txt && cat SHA256SUMS.txt)
           for t in out/*.tar.gz; do echo "== $t"; tar -tzf "$t" | grep -vE '^[^/]+/host/releases/' | head -40; done
       - uses: actions/upload-artifact@v4
         with:
           name: hh-friends-downloads
           path: out
           if-no-files-found: error
-      - name: Publish (hh-v* tags only)
-        if: startsWith(github.ref, 'refs/tags/hh-v')
+      - name: Publish (a hh-v* tag, or a manual run with release)
+        if: startsWith(github.ref, 'refs/tags/hh-v') || (github.event_name == 'workflow_dispatch' && inputs.release != '')
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+          IN_RELEASE: ${{ inputs.release }}
         run: |
-          sed -e "s|@VERSION@|${TAG#hh-v}|g" -e "s|@SERVER@|$HOST|g" realm/packaging/release_notes.md > notes.md
-          files=(out/HordeAndHearth-Setup.exe out/HordeAndHearth-linux.tar.gz out/HordeAndHearth-server-linux.tar.gz out/SHA256SUMS.txt)
+          if [[ "$REF" == refs/tags/hh-v* ]]; then TAG="$REF_NAME"; else TAG="$IN_RELEASE"; fi
+          [[ "$TAG" =~ ^hh-v[0-9][A-Za-z0-9.-]*$ ]] || { echo "::error::release must look like hh-v0.2.0, got '$TAG'"; exit 1; }
+          # A manual run from a branch other than main makes a pre-release and leaves hh-friends (the newest) alone.
+          newest=1
+          if [[ "$REF" != refs/tags/hh-v* ]] && [ "$REF" != refs/heads/main ]; then newest=0; fi
+          sed -e "s|@VERSION@|${TAG#hh-v}|g" -e "s|@SERVER@|$HOST|g" -e "s|@TAG@|$TAG|g" realm/packaging/release_notes.md > notes.md
+          files=(out/HordeAndHearth-Setup.exe out/HordeAndHearth-linux.tar.gz out/HordeAndHearth-server-linux.tar.gz out/install_server.sh out/install_pc.sh out/SHA256SUMS.txt)
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "${files[@]}" --clobber
           else
-            gh release create "$TAG" "${files[@]}" --title "Horde & Hearth ${TAG#hh-v}" --notes-file notes.md --latest=false
+            pre=(); [ "$newest" = 1 ] || pre=(--prerelease)
+            gh release create "$TAG" "${files[@]}" --target "$GITHUB_SHA" --title "Horde & Hearth ${TAG#hh-v}" --notes-file notes.md --latest=false "${pre[@]}"
           fi
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
+          if [ "$newest" = 0 ]; then
+            {
+              echo "### Horde & Hearth ${TAG#hh-v} (pre-release from $REF_NAME; hh-friends unchanged)"
+              echo "- Windows: $base/HordeAndHearth-Setup.exe"
+              echo "- Linux: $base/HordeAndHearth-linux.tar.gz"
+              echo "- Server PC: $base/HordeAndHearth-server-linux.tar.gz"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          sed -i "s|/download/$TAG/|/download/hh-friends/|g" notes.md
           # The fixed links: .../releases/download/hh-friends/HordeAndHearth-Setup.exe always holds the newest.
           if gh release view hh-friends >/dev/null 2>&1; then
             gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/hh-friends" -f sha="$GITHUB_SHA" -F force=true >/dev/null
