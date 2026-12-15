@@ -43,6 +43,8 @@ const BTN_POTION_SHIFT: i32 = 4;
 const BTN_MARK: i32 = 128;
 /// Bits 8 to 11: an emote 1..8 (`emote::ask`), 0 for none.
 const BTN_EMOTE_SHIFT: i32 = 8;
+/// Bit 12: the ride button (`ride::ride_ask`): summon her mount or get down. An emote in the same word wins.
+const BTN_RIDE: i32 = 1 << 12;
 
 /// The core's two-byte input from the GDScript form: direction 0..8 and the button bits.
 fn core_input(direction: i32, buttons: i32) -> u16 {
@@ -56,6 +58,7 @@ fn core_input(direction: i32, buttons: i32) -> u16 {
     let word = input(b0, potions << 3 | mark);
     // Bits 8 to 11: an emote 1..8 (town_emotes.gd's order), 0 for none.
     match (buttons >> BTN_EMOTE_SHIFT) & 15 {
+        0 if buttons & BTN_RIDE != 0 => realm_core::ride::ride_ask(word),
         0 => word,
         e => realm_core::emote::ask(word, e.min(8) as u8),
     }
@@ -143,7 +146,8 @@ impl RealmLink {
 
     /// Sends this tick's input: `direction` 0 none, 1 E, 2 SE, 3 S, 4 SW, 5 W, 6 NW, 7 N, 8 NE; `buttons`
     /// bit 0 skill 1, 1 skill 2, 2 the ultimate, 3 interact, 4 to 6 potion slots 1 to 3, 7 the BLOOD MARK's rite
-    /// (with interact, at a waystone), 8 to 11 an emote 1..8 (town_emotes.gd's order; 0 none). Call it 20 times a
+    /// (with interact, at a waystone), 8 to 11 an emote 1..8 (town_emotes.gd's order; 0 none), 12 the ride button
+    /// (summon her mount, or get down). Call it 20 times a
     /// second; the worker predicts the hero at once.
     #[func]
     fn send_input(&mut self, direction: i32, buttons: i32) {
@@ -281,6 +285,20 @@ impl RealmLink {
     #[func]
     fn player_buffer(&self) -> PackedFloat32Array {
         PackedFloat32Array::from(self.frame.player_buf.as_slice())
+    }
+
+    /// The stable's beasts in view, `draw::BEAST_ROW` floats a hero (her own too): `[hero id, x px, y px, mount
+    /// (0 on foot; + 128 while it comes), pet (0 none), faces left, moving, alive]`, by hero id.
+    #[func]
+    fn beast_rows(&self) -> PackedFloat32Array {
+        PackedFloat32Array::from(self.frame.beasts.as_slice())
+    }
+
+    /// Where a rider sits, for the other heroes' figures (`player_buffer`): two floats (x, y px, y up) per mount
+    /// 1.. and race, mount-major, from the mount pictures' saddles and the races' hips (`FieldBeasts.lifts`).
+    #[func]
+    fn set_ride_lifts(&mut self, lifts: PackedFloat32Array) {
+        draw::set_ride_lifts(lifts.as_slice());
     }
 
     /// Effect rows of this tick, 8 floats each: `[type, x, y, a, b, c, d, e]` in px (see `frame::fx`):
@@ -631,6 +649,37 @@ impl RealmLink {
         out
     }
 
+    /// The stable's beasts (`realm_core::tables::beasts`), mounts then pets, each a dictionary: `beast` (the store's
+    /// number: mount m is m, pet p is 100 + p), `id` (1.. within mounts or pets), `pet`, `name`, `rarity` (0 COMMON ..
+    /// 5 PRISMATIC), `speed` (percent; 0 for a pet), `from` (0 the stable master, 1 elites, 2 a boss's chest, 3 the
+    /// bestiary), `n` (the price, one in so many, or the kills), `art` and `about`.
+    #[func]
+    fn stable_rows() -> VarArray {
+        use realm_core::tables::{MOUNTS, PETS, PET_BEAST};
+        let mut out = VarArray::new();
+        let mut row = |beast: u8, id: usize, pet: bool, name: &str, rarity: u8, speed: i32, from: u8, n: u32, art: &str, about: &str| {
+            let mut d = VarDictionary::new();
+            d.set("beast", i32::from(beast));
+            d.set("id", id as i32);
+            d.set("pet", pet);
+            d.set("name", &GString::from(name).to_variant());
+            d.set("rarity", i32::from(rarity));
+            d.set("speed", speed);
+            d.set("from", i32::from(from));
+            d.set("n", n as i64);
+            d.set("art", &GString::from(art).to_variant());
+            d.set("about", &GString::from(about).to_variant());
+            out.push(&d.to_variant());
+        };
+        for (i, m) in MOUNTS.iter().enumerate() {
+            row(i as u8 + 1, i + 1, false, m.name, m.rarity, m.speed_pct, m.from, m.n, m.art, m.about);
+        }
+        for (i, p) in PETS.iter().enumerate() {
+            row(PET_BEAST + i as u8 + 1, i + 1, true, p.name, p.rarity, 0, p.from, p.n, p.art, p.about);
+        }
+        out
+    }
+
     /// What an attribute's total comes to: "+68% damage" (0 POWER to 5 LUCK).
     #[func]
     fn attribute_now(attribute: i32, total: i32) -> GString {
@@ -793,6 +842,10 @@ fn hero_dict(h: &HeroView) -> VarDictionary {
         ("grave_coin", h.grave_coin),
         ("grave_xp", h.grave_xp),
         ("grave_hold", h.grave_hold),
+        ("ride", h.ride),
+        ("ride_ticks", h.ride_ticks),
+        ("mount", h.mount),
+        ("pet", h.pet),
     ];
     for (k, v) in ints {
         d.set(k, v);

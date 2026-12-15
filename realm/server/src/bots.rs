@@ -7,7 +7,13 @@
 //! - a rally bot (`--rally` share) farther than 300 px from the centre walks back to it, else wanders;
 //! - any other bot walks toward the thinnest direction that still has monsters (the nearest thin spot in
 //!   the horde), or wanders when none is near; near a wall it turns back in.
+//!
+//! With `--beasts` (a share, for screenshots and the bench) that share of the bots join with a mount and a pet
+//! from the stable and ride when nothing crowds them: stand, summon, then wander in the saddle; a skill or a blow
+//! puts them back on foot (rules: the stable).
 
+use realm_core::ride::{ride_state, ride_ticks, IN_RIDE, ON_FOOT, SUMMONING};
+use realm_core::tables::{MOUNTS, PETS};
 use realm_core::{rng_next, Field, CELLS_W, CELL_SHIFT, FIELD, IN_POTION1, IN_SKILL1, IN_SKILL2, IN_ULT, NEIGHBOURS, SUB};
 
 pub const DECIDE_EVERY: u32 = 8;
@@ -16,11 +22,27 @@ pub const CROWDED: u32 = 12;
 pub const RALLY_PX: i32 = 300;
 pub const WALL_PX: i32 = 300;
 
+/// The share of bots (per mille) that join with a mount and a pet (`--beasts`); 0 for every test and field.
+pub static BEASTS_PERMILLE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// A bench hero's (a bare client's HELLO) mount and pet from her roll, under `--beasts`.
+pub fn beasts_of_hello(r: u64) -> Option<(u8, u8)> {
+    (BEASTS_PERMILLE.load(std::sync::atomic::Ordering::Relaxed) > 0).then(|| (1 + (r % MOUNTS.len() as u64) as u8, 1 + ((r >> 8) % PETS.len() as u64) as u8))
+}
+
+/// Bot `k` of `n`'s mount and pet (1.. each), or none outside the `--beasts` share.
+pub fn beasts_of(k: u64, n: u64) -> Option<(u8, u8)> {
+    let share = BEASTS_PERMILLE.load(std::sync::atomic::Ordering::Relaxed) as u64;
+    (k * 1000 < share * n.max(1)).then(|| (1 + (k % MOUNTS.len() as u64) as u8, 1 + (k % PETS.len() as u64) as u8))
+}
+
 #[derive(Clone, Debug)]
 pub struct Bot {
     pub id: u16,
     pub rally: bool,
     pub input: u16,
+    /// She has a mount (`--beasts`) and rides when nothing crowds her.
+    pub rides: bool,
     rng: u64,
 }
 
@@ -77,7 +99,7 @@ fn count_box(f: &Field, x: i32, y: i32, half: i32) -> u32 {
 
 impl Bot {
     pub fn new(id: u16, rally: bool, seed: u64) -> Bot {
-        Bot { id, rally, input: 0, rng: seed ^ (id as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) }
+        Bot { id, rally, input: 0, rides: false, rng: seed ^ (id as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) }
     }
 
     pub fn decide(&mut self, f: &Field) {
@@ -117,6 +139,14 @@ impl Bot {
         if near_wall && local <= CROWDED {
             dir = dir_toward(cx, cy);
         }
+        if self.rides && local <= CROWDED && ride_state(p) != realm_core::ride::RIDING {
+            // Stand and call the mount (one press, held to the next decision), then stand till it comes.
+            let calling = ride_state(p) == ON_FOOT && ride_ticks(p) == 0 && self.input & IN_RIDE == 0;
+            self.input = if calling { IN_RIDE } else { 0 };
+            if ride_state(p) == SUMMONING || calling {
+                return;
+            }
+        }
         // Byte 1 (potion slot 1 when hurt) is pressed for one decision and released the next.
         let mut b1 = 0u16;
         if self.input >> 8 == 0 && p.health * 100 < p.max_health * 40 {
@@ -129,6 +159,11 @@ impl Bot {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn no_bot_rides_without_the_beasts_flag() {
+        assert!((0..50).all(|k| beasts_of(k, 50).is_none()) && beasts_of_hello(7).is_none());
+    }
 
     #[test]
     fn directions_match_the_contract() {

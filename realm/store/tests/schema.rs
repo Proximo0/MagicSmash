@@ -402,3 +402,33 @@ fn migrating_a_version_14_store_adds_the_password_column() {
 	let r = s.verify().unwrap();
 	assert!(r.ok(), "{:?}", r.problems);
 }
+
+/// Version 16 (the stable): a version 15 hero keeps everything, rides nothing and walks no pet, and her account's
+/// stable starts empty.
+#[test]
+fn migrating_a_version_15_store_opens_an_empty_stable() {
+	let path = fresh("v15");
+	{
+		let c = Connection::open(&path).unwrap();
+		c.execute_batch("PRAGMA journal_mode = WAL").unwrap();
+		assert_eq!(schema::migrate_to(&c, 15).unwrap(), (1..=15).collect::<Vec<i64>>());
+		c.execute("INSERT INTO accounts (id, steam_id, created) VALUES (1, 55, 0)", []).unwrap();
+		c.execute(
+			"INSERT INTO heroes (id, account, name, name_key, race, class, look, class_level, class_xp, stats, unspent, belt, \
+			waystones, created, picks, gather, bounty) VALUES (1, 1, 'Old', 'old', 2, 3, 9, 7, 1234, '1,2,0,0,3,0', 0, \
+			'101,0,103', '2,-1,-1,-1,-1,-1', 0, 3, '10,20,30', '4,1,2,3')",
+			[],
+		)
+		.unwrap();
+		assert!(c.execute("SELECT mount FROM heroes", []).is_err(), "version 15 has no stable");
+	}
+	let s = SqliteStore::open(&path).unwrap();
+	assert_eq!(s.stats().unwrap().schema_version, schema::LATEST);
+	assert_eq!(s.stable(1).unwrap(), Stable::default());
+	assert_eq!(s.hero(1).unwrap().unwrap().progress.class_xp, 1234);
+	s.stable_act(Meta::system(30, 5), 1, StableAct::Grant { beast: 3 }).unwrap();
+	s.stable_act(Meta::system(31, 5), 1, StableAct::Choose { mount: 3, pet: 0 }).unwrap();
+	assert_eq!(s.stable(1).unwrap(), Stable { owned: vec![3], mount: 3, pet: 0 });
+	let r = s.verify().unwrap();
+	assert!(r.ok(), "{:?}", r.problems);
+}

@@ -435,6 +435,8 @@ impl Homes {
         let Some((room, me, members)) = gw.towns.enter_at(key(kind, arg), cap, overflow, info, s.out.clone()) else {
             return Err(fail(code::FULL, "that place is full"));
         };
+        let (mount, pet) = crate::stable::chosen(gw, hero);
+        gw.towns.set_beasts(room, me, mount, pet);
         gw.towns.set_walk(room, me, gw.walk_pct(hero));
         let at = gw.towns.position(old_room, old_me).map(|p| (p.0, p.1));
         gw.towns.leave(old_room, old_me);

@@ -563,11 +563,26 @@ func _on_push(msg: Dictionary) -> void:
 	if t == WorldWire.P_WORLD:
 		_on_world(msg)
 		return
+	if t == StableWire.P_STABLE:
+		_on_stable(msg)
+		return
 	if t == LifeWire.P_LIFE:
 		idle.on_push(msg)
 		return
 	if base is TownScreen:
 		(base as TownScreen).on_push(msg)
+
+
+## A beast came to her stable (a drop, a bestiary milestone): told in its rarity's colour, wherever she is.
+func _on_stable(msg: Dictionary) -> void:
+	var r: Dictionary = BeastArt.beast_row(int(msg.get("beast", 0)))
+	if r.is_empty():
+		return
+	var line: String = "%s %s CAME TO YOUR STABLE" % [GameNames.RARITIES[clampi(int(r["rarity"]), 0, GameNames.PRISMATIC)], String(r["name"])]
+	if in_field and field_client != null and field_client.has_method("warn"):
+		field_client.warn(line, int(r["rarity"]) >= GameNames.PRISMATIC)
+	elif top() != null:
+		top().say(line)
 
 
 # ---- the economy and the world (pushes)

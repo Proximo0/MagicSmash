@@ -17,7 +17,7 @@ use crate::vault::VaultRun;
 use crate::{Config, Drop, Field, Shot, Zone, terrain};
 
 /// Format version of `to_bytes`.
-pub const STATE_VERSION: u32 = 21;
+pub const STATE_VERSION: u32 = 22;
 /// The vault byte of a field (not a vault).
 const NO_VAULT: u8 = u8::MAX;
 
@@ -295,6 +295,8 @@ impl W {
         self.u64(s.class_xp);
         self.u8(s.picks);
         s.gather.iter().for_each(|&g| self.u8(g));
+        self.u8(s.mount);
+        self.u8(s.pet);
         self.u16(s.walk_pct);
     }
     fn hero(&mut self, h: &Hero) {
@@ -348,6 +350,7 @@ impl W {
         self.u32(h.tide_contrib);
         self.u32(h.boss_contrib);
         self.u16(crate::emote::word(h));
+        self.u16(h.ride);
         crate::grave::put(h, self);
     }
     fn realm(&mut self, s: &Realm) {
@@ -466,8 +469,9 @@ impl R<'_> {
         let look = self.u32()?;
         let class_xp = self.u64()?;
         let (picks, gather) = (self.u8()?, [self.u8()?, self.u8()?, self.u8()?, self.u8()?, self.u8()?]);
+        let (mount, pet) = (self.u8()?, self.u8()?);
         let walk_pct = self.u16()?;
-        Some(Sheet { class, job, race, class_level, points, gear, bonus, gear_level, belt, look, class_xp, picks, gather, walk_pct })
+        Some(Sheet { class, job, race, class_level, points, gear, bonus, gear_level, belt, look, class_xp, picks, gather, mount, pet, walk_pct })
     }
     fn hero(&mut self) -> Option<Hero> {
         if self.u8()? == 0 {
@@ -524,6 +528,7 @@ impl R<'_> {
         h.tide_contrib = self.u32()?;
         h.boss_contrib = self.u32()?;
         crate::emote::set_word(&mut h, self.u16()?);
+        h.ride = self.u16()?;
         crate::grave::get(&mut h, self)?;
         Some(h)
     }

@@ -92,6 +92,13 @@ What goes between a player and the realm, every number chosen and why. Code: `re
   `walk_pct`, `STATE_VERSION` 20, apart from SWIFT and mounts), 10 MAX HERO (level 60, her class's first job and the trial's feat, six
   PRISMATIC pieces of level 60 at +10 with a PERFECT gem in every socket, the points spent; `debug/max_hero.rs`); 32..37 the field's (heal, cannot die, spawn, teleport, the tide, bots), refused until built. Served only when
   the gateway runs `--dev-login` and `--dev-grant`; any other server answers `REFUSED` to every kind.
+- The stable (rules 6.10, `gateway/src/stable/`): request `T_STABLE` 0x76 `u8 kind, u64 hero, u8 a, u8 b` (kind 1
+  list, 2 buy beast `a`, 3 choose mount `a` and pet `b`, 4 ride in town), reply `R_STABLE` 0x93 (`u8 1, u64 hero, u8
+  mount, u8 pet, u8 n, n x u8 beast, u64 kills`), push `P_STABLE` 0xAE (`u8 2, u64 hero, u8 beast`: a drop or a
+  milestone put it in her stable). Buy only at the stable master's (only COMMON rows, at the row's price); choose and
+  ride only in town. The town snapshot's rows are `(id, x, y, dir, u16 beasts)`: the mount shown (| 0x80
+  while it comes) and the pet << 8. In a field the ride button is the INPUT word's pick bits at 1 (`ride::IN_RIDE`),
+  kept by `wire::clean_input`.
 - Social calls (job T1): requests 0x40..0x5B, reply 0x90, push 0xB0, error `MUTED` 17; see `social.md`. A connection's writer
   ends on an empty frame (the moderators' "end this session").
 

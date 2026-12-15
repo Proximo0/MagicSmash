@@ -40,6 +40,12 @@ var hero_alive: bool = true
 ## Her emote (1..8, TownEmotes.NAMES' order; 0 none) and its strip's frame (the core's timeline).
 var hero_emote: int = 0
 var hero_emote_frame: int = 0
+## Her mount (BeastArt, 1..; 0 none), whether she rides it (the core's ride state: 0 on foot, 1 it is coming,
+## 2 in the saddle), how far the summon has come (0..1) and her race (where she sits on it).
+var hero_mount: int = 0
+var hero_ride: int = 0
+var hero_summon: float = 0.0
+var hero_race: int = 0
 ## Her name for the plate ("" in the bare client: no plate).
 var hero_name: String = ""
 ## Seconds (Time) of the last hit taken, attack started and death, for FieldAnim.
@@ -85,10 +91,17 @@ func _draw_hero() -> void:
 	var tex: Texture2D = hero_entry["tex"]
 	var anim: int = int(hero_entry["anim"])
 	var sc: float = float(hero_entry["scale"])
-	draw_set_transform(hero_pos + Vector2(0, 1), 0.0, SHADOW_PX)
+	# In the saddle she sits still where the mount's saddle is, and the mount is drawn over her legs.
+	var riding: bool = hero_ride == 2 and hero_mount > 0 and hero_alive
+	var moving: bool = hero_moving and not riding
+	var seat: Vector2 = Vector2.ZERO
+	if riding:
+		var l: Vector2 = BeastArt.lift(hero_mount, hero_race)
+		seat = Vector2(-l.x if hero_flip else l.x, -l.y)
+	draw_set_transform(hero_pos + Vector2(0, 1), 0.0, SHADOW_PX * (2.2 if riding else 1.0))
 	draw_circle(Vector2.ZERO, 1.0, SHADOW_COL)
 	var now: float = Time.get_ticks_msec() / 1000.0
-	var state: int = FieldAnim.state_of(hero_alive, now - hit_at, now - atk_at, hero_moving)
+	var state: int = FieldAnim.state_of(hero_alive, now - hit_at, now - atk_at, moving)
 	var strip: Texture2D = FieldAnim.strip_for(hero_entry, state)
 	var n: int = anim
 	var t: float = 0.0
@@ -102,7 +115,7 @@ func _draw_hero() -> void:
 		elif state == FieldAnim.DIE:
 			n = int(hero_entry.get("die_n", FieldAnim.DIE_FRAMES))
 			t = now - died_at
-	if hero_emote > 0 and hero_alive and not hero_moving and state != FieldAnim.HIT:
+	if hero_emote > 0 and hero_alive and not moving and not riding and state != FieldAnim.HIT:
 		# An emote: its own strip at the core's frame (the walk's still picture when she has none).
 		var em: Array = HeroLooks.emote(hero_entry, TownEmotes.NAMES[clampi(hero_emote - 1, 0, TownEmotes.NAMES.size() - 1)])
 		if not em.is_empty():
@@ -117,16 +130,21 @@ func _draw_hero() -> void:
 		step = clampi(hero_emote_frame, 0, n - 1)
 	elif strip != null:
 		step = FieldAnim.frame_at(t, FieldAnim.HIT_S if state == FieldAnim.HIT else (FieldAnim.ATK_S if state == FieldAnim.ATTACK else FieldAnim.DIE_S), n) if n > 1 else 0
-	elif anim > 1 and hero_moving and hero_alive:
+	elif anim > 1 and moving and hero_alive:
 		step = int(fmod(now * float(hero_entry.get("fps", FieldArt.WALK_FPS)), float(anim)))
 	var size := Vector2(fw, tex.get_height()) * sc
 	var since_death: float = now - died_at
-	draw_set_transform(hero_pos, FieldAnim.tilt(state, strip != null, since_death, hero_flip), Vector2(-1.0 if hero_flip else 1.0, 1.0))
+	draw_set_transform(hero_pos + seat, FieldAnim.tilt(state, strip != null, since_death, hero_flip), Vector2(-1.0 if hero_flip else 1.0, 1.0))
 	last_state = state
 	last_tint = FieldAnim.tint(state, strip != null, since_death, DEAD_COL)
 	draw_texture_rect_region(tex, Rect2(Vector2(-size.x / 2.0, -size.y), size), Rect2(Vector2(fw * step, 0), Vector2(fw, tex.get_height())), last_tint)
+	draw_set_transform(Vector2.ZERO)
+	if hero_mount > 0 and hero_alive and hero_ride > 0:
+		# Her mount: coming in over the summon, then carrying her.
+		var a: float = 1.0 if riding else lerpf(BeastArt.SUMMON_ALPHA, 0.9, hero_summon)
+		BeastArt.draw(self, BeastArt.mount_entry(hero_mount), hero_pos, 1.0, hero_flip, hero_moving and riding, now, 0, Color(1, 1, 1, a))
 	if hero_alive and not hero_name.is_empty():
-		_draw_name(float(hero_entry.get("tall", HERO_TALL)) + NAME_GAP)
+		_draw_name(float(hero_entry.get("tall", HERO_TALL)) + NAME_GAP - seat.y)
 
 
 ## Her name on its plate, `up` field px over her feet: the same size on screen at every zoom.

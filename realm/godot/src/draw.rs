@@ -460,10 +460,59 @@ impl DrawState {
                 put_state(&mut out, p.x, p.y, sx, 1.0, tint, back, hero_frame(p.class, p.race), ST_EMOTE + usize::from(p.emote) - 1, 0, age);
                 continue;
             }
+            // In the saddle (`realm_core::ride`): still, where the mount's saddle is, and the mount drawn over her
+            // by FieldBeasts.
+            if realm_core::ride::riding(p) {
+                let (dx, dy) = ride_lift(p.sheet.mount, p.race);
+                let (x, y) = (p.x + (dx * sx * SUB as f32) as i32, p.y - (dy * SUB as f32) as i32);
+                put(&mut out, x, y, sx, 1.0, tint, back, hero_frame(p.class, p.race), 0);
+                continue;
+            }
             put(&mut out, p.x, p.y, sx, 1.0, tint, back, hero_frame(p.class, p.race), bob);
         }
         out
     }
+}
+
+/// Floats a row of `beasts`.
+pub const BEAST_ROW: usize = 8;
+/// Set in a beast row's mount while the mount is coming.
+pub const SUMMONING: f32 = 128.0;
+
+/// The stable's beasts of the heroes in view (her own too), by hero id: `[id, x px, y px, mount (+ SUMMONING while
+/// it comes; 0 on foot), pet, faces left, moving, alive]`. A hero with neither shows no row.
+pub fn beasts(f: &Field, r: SubRect) -> Vec<f32> {
+    let mut out = Vec::with_capacity(BEAST_ROW * 8);
+    for (i, p) in f.players().iter().enumerate() {
+        if !p.present || !r.contains(p.x, p.y) {
+            continue;
+        }
+        let mount = match realm_core::ride::ride_state(p) {
+            realm_core::ride::RIDING => f32::from(p.sheet.mount),
+            realm_core::ride::SUMMONING => f32::from(p.sheet.mount) + SUMMONING,
+            _ => 0.0,
+        };
+        if mount == 0.0 && p.sheet.pet == 0 {
+            continue;
+        }
+        let b = |v: bool| if v { 1.0 } else { 0.0 };
+        out.extend_from_slice(&[i as f32, p.x as f32 / SUB as f32, p.y as f32 / SUB as f32, mount, f32::from(p.sheet.pet), b(p.facing_left), b(p.moving), b(p.alive())]);
+    }
+    out
+}
+
+/// Where a rider sits on each mount, per race: (x, y up) in field px (`set_ride_lifts`).
+static RIDE_LIFTS: std::sync::Mutex<Vec<f32>> = std::sync::Mutex::new(Vec::new());
+
+pub fn set_ride_lifts(v: &[f32]) {
+    *RIDE_LIFTS.lock().unwrap() = v.to_vec();
+}
+
+/// A rider's place over her feet on mount `m` (1..), race `race`; (0, 0) when the client has not said.
+pub fn ride_lift(m: u8, race: u8) -> (f32, f32) {
+    let v = RIDE_LIFTS.lock().unwrap();
+    let i = ((m as usize).saturating_sub(1) * HERO_RACES + race as usize) * 2;
+    v.get(i..i + 2).map_or((0.0, 0.0), |s| (s[0], s[1]))
 }
 
 #[cfg(test)]
@@ -593,6 +642,28 @@ mod tests {
         let b = d.players(&f, ALL, Some(0));
         assert_eq!(b[0], -1.0);
         assert!((b[12] * b[0] - walked).abs() < 1e-3, "{}", b[12]);
+    }
+
+    #[test]
+    fn a_hero_with_a_pet_has_a_beast_row_and_her_mount_shows_while_it_comes_and_carries_her() {
+        let mut f = Field::new(9, Config { monsters: 0, threads: 1 });
+        join(&mut f, 0, 0, FIELD / 2, FIELD / 2);
+        let mut s = Sheet::bench(2, 0, 1);
+        (s.mount, s.pet) = (2, 3);
+        let rider = f.join(&s, &Outing::new(), FIELD / 2 + 100 * SUB, FIELD / 2);
+        let rows = beasts(&f, ALL);
+        assert_eq!(rows.len(), BEAST_ROW, "one row: the hero with no beast has none");
+        assert_eq!((rows[0], rows[3], rows[4]), (f32::from(rider), 0.0, 3.0), "on foot: her pet only");
+        f.step(&[0u16, realm_core::ride::ride_ask(0)]);
+        assert_eq!(beasts(&f, ALL)[3], 2.0 + SUMMONING, "her mount is coming");
+        for _ in 0..realm_core::tables::RIDE_SUMMON_TICKS {
+            f.step(&[0u16, 0]);
+        }
+        assert_eq!(beasts(&f, ALL)[3], 2.0, "she rides");
+        set_ride_lifts(&[0.0; 2 * 2 * HERO_RACES].iter().enumerate().map(|(i, _)| if i == 2 * HERO_RACES { 1.0 } else { 7.0 }).collect::<Vec<f32>>());
+        assert_eq!(ride_lift(2, 0), (1.0, 7.0), "the lift of mount 2, race 0");
+        set_ride_lifts(&[]);
+        assert_eq!(ride_lift(2, 0), (0.0, 0.0), "none said: no lift");
     }
 
     fn lone(hero_at: Option<i32>) -> (Field, usize) {

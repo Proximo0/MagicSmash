@@ -147,3 +147,13 @@ which reuses `bake.py`'s light bake.
 Pillow and numpy in one palette and one light: `python3 tools/char3d/ui_glyphs.py realm/client/art [sheet.png]`.
 `realm/client/ui/ui_art.gd` says which file each screen asks for. Only `build_icons.py` reads outside art: three
 weapons from the KayKit Adventurers pack (CC0); the rest is drawn here.
+
+## The stable's mounts and pets (`beasts2d.py`, no Blender)
+
+`python3 tools/char3d/beasts2d.py realm/client/art [sheet.png]` draws the six mounts and eight pets of
+`realm/core/src/tables/beasts.rs` with numpy and Pillow, the way `post.py` shrinks a render: drawn at 4x in shaded
+ellipses and capsules, three flat tones a material, a seam between parts and the heroes' 1 px outline. A mount is
+planned at pony scale and drawn 1.4x (`MK`) so its saddle sits at a rider's hip; legs walk on a four-beat cycle with
+two-bone legs. Each writes `<key>_walk.png` (8 frames), `<key>.png` (standing), a pet's `<key>_idle.png` (4 frames)
+and `<key>_walk.json` (frames, fps, the heroes' scale 0.4667, a mount's saddle place each frame and standing, the
+PALE STEED's veil, the MARSH LIGHT's glow). Nothing outside is read: all drawn here.

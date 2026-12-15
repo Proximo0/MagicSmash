@@ -284,6 +284,7 @@ impl Field {
             return 0;
         }
         h.hurt = true;
+        crate::ride::ride_thrown(h);
         if m.unhurt {
             return 0;
         }

@@ -688,6 +688,8 @@ impl Gateway {
         let info = Member { id: 0, name: h.name.clone(), class: h.class, race: h.race, level: h.progress.class_level, look };
         self.social.attach(hero, account, &h.name, h.class, h.progress.class_level, s.conn, s.out.clone(), crate::social::PLACE_TOWN);
         let (room, me, members) = self.towns.enter(info, s.out.clone());
+        let (mount, pet) = crate::stable::chosen(self, hero);
+        self.towns.set_beasts(room, me, mount, pet);
         self.towns.set_walk(room, me, self.walk_pct(hero));
         s.town = Some((room, me, hero));
         self.economy.attach(hero, room, s.out.clone());
@@ -1153,6 +1155,7 @@ impl Gateway {
             if let Err(e) = self.store.hero_kills(Meta::new(crate::loot::kills_id(f.ticket, f.seq), 0, now_ms()), hero, kills) {
                 eprintln!("realm-gateway: kills of hero {hero} not kept: {e}");
             }
+            crate::stable::milestones(self, hero);
         }
         // Rules 7, after the banking and the plunders: what a refused plunder gave back to her bag goes into the
         // stone with it.
@@ -1252,6 +1255,8 @@ impl Gateway {
         let mut loot = self.loot.lock().unwrap();
         let mut kept: HashMap<u64, Vec<realm_loot::Found>> = HashMap::new();
         let mut prismatic: Vec<(i64, ItemSpec)> = Vec::new();
+        // The stable's elite drops (`stable::elite_kill`), rolled once the loot is let go.
+        let mut elites: Vec<(i64, RollKey, u8)> = Vec::new();
         // Each hero's finds of this tick for her field's sound: the best (rarity, gear slot) and how many items.
         let mut finds: HashMap<u64, (u8, u8, u8)> = HashMap::new();
         for k in &b.kills {
@@ -1263,6 +1268,9 @@ impl Gateway {
                 *tl.kills.entry(k.kind).or_insert(0) += 1;
                 let key = RollKey { field_seed: crate::world::roll_seed(b.field_seed, b.host), tick: b.tick, index: k.index, slot: c.slot };
                 let credit = Credit { luck: c.luck.max(0) as u32, drops_percent: pct };
+                if k.flags & (realm_core::ELITE | realm_core::CHAMPION) != 0 {
+                    elites.push((accounts[&c.ticket].1, key, pct));
+                }
                 for found in roll(self.cfg.secret, &key, &credit, &src, &mut tl.gate) {
                     if let realm_loot::What::Item(spec) = &found.what {
                         let e = finds.entry(c.ticket).or_insert((0, spec.gear_slot, 0));
@@ -1300,6 +1308,9 @@ impl Gateway {
         drop(loot);
         for (hero, spec) in prismatic {
             self.prismatic_found(hero, &spec);
+        }
+        for (hero, key, pct) in elites {
+            crate::stable::elite_kill(self, hero, &key, pct);
         }
         for (ticket, (rarity, gear_slot, count)) in finds {
             let Some(&(_, hero)) = accounts.get(&ticket) else { continue };
@@ -1362,6 +1373,10 @@ impl Gateway {
         let n = tl.n;
         drop(loot);
         let d = deliver(&*self.store, Meta::new(id, 0, now_ms()), hero, &now);
+        // A boss's chest (a field's or a vault's) may hold a beast for the stable.
+        if matches!(kind, RewardKind::Boss { .. } | RewardKind::Vault { .. }) {
+            crate::stable::boss_chest(self, hero, &key, pct);
+        }
         if let RewardKind::Gather { level, node, .. } = kind {
             self.gather_learn(ticket, hero, n, node, level, &d);
         }

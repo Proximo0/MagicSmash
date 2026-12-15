@@ -3,7 +3,7 @@
 //! jobs adding messages at once cannot pick the same byte. A new module takes a reserved row (or a free span),
 //! puts its tags in its own `wire.rs`, adds a `gate.rs` (`proto::WireModule`) and one line to `proto::MODULES`.
 //!
-//! Free today: replies 0x93..=0x9F, pushes 0xAE..=0xAF and 0xB2..=0xBF (requests 0x01..=0x7F are all spoken for).
+//! Free today: replies 0x94..=0x9F, pushes 0xAF and 0xB2..=0xBF (requests 0x01..=0x7F are all spoken for).
 //! Retired, never used again: requests 0x12, 0x14 and 0x30 and reply 0x8A (the per-field deck, gone 13 Dec 2026).
 //! 0xC0..=0xEF are unused; 0xF0..=0xFF never go on the wire (the client's own markers, e.g. `R_LOST` 0xFF).
 //! The Godot client mirrors this table in a comment in `realm/client/ui/gw_wire.gd`.
@@ -47,8 +47,11 @@ pub const WORLD: Row = Row { module: "world", job: "W2", req: Span(0x60, 0x6F), 
 pub const HOMES: Row = Row { module: "homes", job: "H1", req: Span(0x70, 0x73), reply: Span(0x8C, 0x8C), push: Span(0xA9, 0xA9) };
 /// Reserved: players against players, duels and guild wars (job R3). Taken (job R3b): 0x74 and 0x75 tag the GUILD
 /// and WAR entries of a lockstep tick record's PvP block (`realm_server::lockstep::REC_GUILD`, `REC_WAR`), so no
-/// gateway request may use them. Free: request 0x76, reply 0x8D, push 0xAA (0x77 went to the life skills).
-pub const PVP: Row = Row { module: "pvp", job: "R3", req: Span(0x74, 0x76), reply: Span(0x8D, 0x8D), push: Span(0xAA, 0xAA) };
+/// gateway request may use them. Free: reply 0x8D, push 0xAA (0x77 went to the life skills, 0x76 to the stable).
+pub const PVP: Row = Row { module: "pvp", job: "R3", req: Span(0x74, 0x75), reply: Span(0x8D, 0x8D), push: Span(0xAA, 0xAA) };
+/// The stable (15 Dec 2026): mounts and pets. `T_STABLE` 0x76 carries every request by a kind byte, `R_STABLE` 0x93
+/// every answer, `P_STABLE` 0xAE a beast found.
+pub const STABLE: Row = Row { module: "stable", job: "S1", req: Span(0x76, 0x76), reply: Span(0x93, 0x93), push: Span(0xAE, 0xAE) };
 /// The life skills in town (fishing, cooking, smelting, the anvil, the binding stone): `T_LIFE` 0x77 carries every
 /// request by a kind byte and `R_LIFE` 0x92 every answer; push 0xAD carries the idle timeout's warning (`life::idle`).
 pub const LIFE: Row = Row { module: "life", job: "L1", req: Span(0x77, 0x77), reply: Span(0x92, 0x92), push: Span(0xAD, 0xAD) };
@@ -59,7 +62,7 @@ pub const STEAM: Row = Row { module: "steam", job: "P1", req: Span(0x78, 0x7B), 
 /// later, the field's), so 0x7D..=0x7F and push 0xAC stay free for the field cheats' answers.
 pub const DEBUG: Row = Row { module: "debug", job: "D1", req: Span(0x7C, 0x7F), reply: Span(0x8F, 0x8F), push: Span(0xAC, 0xAC) };
 
-pub const TABLE: &[Row] = &[CORE, ECONOMY, SOCIAL, WORLD, HOMES, PVP, LIFE, STEAM, DEBUG];
+pub const TABLE: &[Row] = &[CORE, ECONOMY, SOCIAL, WORLD, HOMES, PVP, LIFE, STEAM, DEBUG, STABLE];
 
 /// The module that owns a tag, if any.
 pub fn owner(t: u8) -> Option<&'static Row> {
@@ -116,6 +119,8 @@ mod tests {
         assert!(HOMES.req.has(h::T_HOME) && HOMES.reply.has(h::R_HOME) && HOMES.push.has(h::P_HOME));
         use crate::life::wire as l;
         assert!(LIFE.req.has(l::T_LIFE) && LIFE.reply.has(l::R_LIFE) && LIFE.push.has(l::P_LIFE));
+        use crate::stable::wire as st;
+        assert!(STABLE.req.has(st::T_STABLE) && STABLE.reply.has(st::R_STABLE) && STABLE.push.has(st::P_STABLE));
         use realm_server::lockstep as ls;
         assert!(PVP.req.has(ls::REC_GUILD) && PVP.req.has(ls::REC_WAR) && ls::REC_GUILD != ls::REC_WAR, "the PvP block's tags are PvP's");
     }

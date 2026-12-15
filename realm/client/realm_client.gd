@@ -42,6 +42,8 @@ const BTN_POTION_SHIFT: int = 4
 const BTN_MARK: int = 128
 ## Bits 8 to 11: an emote 1..8 (TownEmotes.NAMES' order), one press.
 const BTN_EMOTE_SHIFT: int = 8
+## Bit 12: the ride button (summon her mount, or get down; RealmLink BTN_RIDE).
+const BTN_RIDE: int = 1 << 12
 ## Within this many px of a waystone the rite and banking can be held (realm/core WAYSTONE_PX).
 const WAYSTONE_PX: float = 48.0
 ## The rite's outcomes (realm/core pvp.rs MARK_*), the Mark event's `a`.
@@ -108,6 +110,9 @@ var _port: int = 7777
 var _hero_class: int = 0
 var _race: int = 0
 var _bot: bool = false
+## --fake=ride: when she began calling her mount, and how long she stands for it (the summon is 30 ticks).
+var _ride_from: float = -1.0
+const RIDE_CALL_S: float = 2.5
 var _zoom: int = 1
 var _extra_zoom: int = 0
 var _shot_zooms: Array[int] = []
@@ -169,6 +174,10 @@ var _fx_over: FieldFx = FieldFx.new()
 var _hero: RealmLayer = RealmLayer.new()
 var _monsters: RealmBatch
 var _players: HeroBatch
+## The stable's mounts and pets of the heroes in view (her own pet too; her own mount is _hero's).
+var _mounts: FieldBeasts = FieldBeasts.new()
+var _beast_rows: PackedFloat32Array = PackedFloat32Array()
+var _beast_t: float = 0.0
 var _hud: FieldHud = FieldHud.new()
 ## The story encounters' card (rules 6, things to find).
 var _tale: FieldTale = FieldTale.new()
@@ -275,6 +284,10 @@ func _ready() -> void:
 	_monsters.set_bars(_bars != "0", _bars == "all")
 	var heroes: Array[Dictionary] = FieldArt.hero_entries()
 	_players = HeroBatch.new(_world, 2)
+	# Over the other heroes (HeroBatch draws on z 2), so a rider sits in her saddle; under her own figure.
+	_mounts.z_index = 3
+	_world.add_child(_mounts)
+	link.set_ride_lifts(BeastArt.lifts())
 	_art = {"monsters": FieldArt.art_summary(kinds), "heroes": FieldArt.art_summary(heroes)}
 	_hero.is_ground = false
 	_hero.z_index = 3
@@ -735,6 +748,7 @@ func _on_frame() -> void:
 	_monsters.fill(mons)
 	_monsters.fill_bars(barred)
 	_players.fill(link.player_buffer())
+	_beast_rows = link.beast_rows()
 	var rows: PackedFloat32Array = link.fx_rows()
 	if _fake.has("casts") and _hero_ready:
 		# Screenshots: every monster attack round her at once.
@@ -978,6 +992,15 @@ func _read_keys(now: float) -> void:
 		_bot_choices(now)
 		_move = 0
 		_buttons = 0
+	elif _bot and _fake.has("ride"):
+		# Screenshots of the stable: she stands and calls her mount (a server with --beasts gives her one), then
+		# wanders in the saddle with no skill (a skill would put her on foot).
+		if _ride_from < 0.0:
+			_ride_from = now
+		var since: float = now - _ride_from
+		_move = 0 if since < RIDE_CALL_S else 1 + (int(now / 3.0) * 3) % 8
+		_buttons = BTN_RIDE if since > 0.3 and since < 0.6 else 0
+		_bot_choices(now)
 	elif _bot:
 		# A slow wander: eight headings, each held a few seconds; every skill whenever it is ready, a healing
 		# potion when hurt.
@@ -1073,6 +1096,8 @@ static func held_buttons(held: Callable) -> int:
 		| (BTN_INTERACT if held.call("interact") else 0)
 	if held.call("mark"):
 		b |= BTN_INTERACT | BTN_MARK
+	if held.call("ride"):
+		b |= BTN_RIDE
 	return b
 
 
@@ -1268,6 +1293,17 @@ func _place(hero: Vector2) -> void:
 	# Her emote, as the field has it (everyone sees the same: it went through the core).
 	_hero.hero_emote = int(_info.get("emote", 0))
 	_hero.hero_emote_frame = int(_info.get("emote_frame", 0))
+	# Her mount (the core's ride state) and everyone's beasts in view.
+	_hero.hero_mount = int(_info.get("mount", 0))
+	_hero.hero_ride = int(_info.get("ride", 0))
+	_hero.hero_summon = 1.0 - float(_info.get("ride_ticks", 0)) / BeastArt.SUMMON_TICKS if _hero.hero_ride == 1 else 1.0
+	_hero.hero_race = int(_info.get("race", 0))
+	var bt: float = Time.get_ticks_msec() / 1000.0
+	_mounts.me = link.hero_id()
+	_mounts.me_at = hero
+	_mounts.me_left = _hero.hero_flip
+	_mounts.fill(_beast_rows, clampf(bt - _beast_t, 0.0, 0.25))
+	_beast_t = bt
 	if not _info.is_empty():
 		# Her pictures, composed in her look once (and again when her class changes).
 		var key: String = "%d:%d:%d" % [int(_info["class"]), int(_info["race"]), int(_info.get("look", 0))]

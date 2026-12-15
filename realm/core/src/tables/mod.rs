@@ -2,6 +2,7 @@
 //! skill, job, stat or potion is a row over the shapes and behaviours the core implements once.
 
 pub mod bands;
+pub mod beasts;
 pub mod classes;
 pub mod fields;
 pub mod gems;
@@ -14,6 +15,7 @@ pub mod stats;
 pub mod tales;
 
 pub use bands::*;
+pub use beasts::*;
 pub use classes::*;
 pub use fields::*;
 pub use gems::*;

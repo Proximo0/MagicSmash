@@ -48,6 +48,7 @@ fn parse_args() -> Args {
             "--bots" => a.bots = num(v) as u32,
             "--monsters" => a.monsters = num(v) as u32,
             "--rally" => a.rally_permille = permille(v).unwrap_or_else(|| die("bad --rally")),
+            "--beasts" => realm_server::bots::BEASTS_PERMILLE.store(permille(v).unwrap_or_else(|| die("bad --beasts")), std::sync::atomic::Ordering::Relaxed),
             "--threads" => a.threads = (num(v) as usize).max(1),
             "--report" => a.report = (num(v) as u32).max(1),
             "--ticks" => a.ticks = Some(num(v) as u32),
@@ -60,7 +61,7 @@ fn parse_args() -> Args {
             "--tale" => a.tale = true,
             "--entry" => a.entry = Some(entry_at(v).unwrap_or_else(|| die("bad --entry (glade, glade:1, vale:2 or X,Y px)"))),
             "--help" | "-h" => {
-                println!("realm-server [--port=7777] [--seed=1] [--bots=N] [--monsters=M] [--rally=0.3] [--threads=T] [--report=secs] [--ticks=N] [--bench] [--follow] [--zoom=1] [--warmup=100] [--field=0..5] [--level=N (0: the field's top)] [--entry=glade|glade:K|vale:K|X,Y (where bench heroes appear instead of by the heart, px)] [--tale (a story encounter met where each bench hero appears)]");
+                println!("realm-server [--port=7777] [--seed=1] [--bots=N] [--monsters=M] [--rally=0.3] [--beasts=0.5 (that share of bots ride and walk a pet; bare clients too)] [--threads=T] [--report=secs] [--ticks=N] [--bench] [--follow] [--zoom=1] [--warmup=100] [--field=0..5] [--level=N (0: the field's top)] [--entry=glade|glade:K|vale:K|X,Y (where bench heroes appear instead of by the heart, px)] [--tale (a story encounter met where each bench hero appears)]");
                 std::process::exit(0);
             }
             _ => die(&format!("unknown flag {arg}")),

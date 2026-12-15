@@ -150,6 +150,18 @@ pub fn feats(c: &Connection, hero: HeroId) -> Result<Vec<u8>> {
 	Ok(st.query_map([hero], |r| r.get::<_, u8>(0))?.collect::<rusqlite::Result<Vec<_>>>()?)
 }
 
+/// Her stable: what her account owns and the mount and pet she uses.
+pub fn stable(c: &Connection, hero: HeroId) -> Result<Stable> {
+	let Some((account, mount, pet)) =
+		c.query_row("SELECT account, mount, pet FROM heroes WHERE id = ?1", [hero], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, u8>(1)?, r.get::<_, u8>(2)?))).optional()?
+	else {
+		return Err(Error::Missing(format!("hero {hero}")));
+	};
+	let mut st = c.prepare_cached("SELECT beast FROM stable WHERE account = ?1 ORDER BY beast")?;
+	let owned = st.query_map([account], |r| r.get::<_, u8>(0))?.collect::<rusqlite::Result<Vec<_>>>()?;
+	Ok(Stable { owned, mount, pet })
+}
+
 /// Her bestiary: `(kind, count)` of every monster kind she has slain, by kind.
 pub fn kills(c: &Connection, hero: HeroId) -> Result<Vec<(u8, u64)>> {
 	let mut st = c.prepare_cached("SELECT kind, count FROM hero_kills WHERE hero = ?1 ORDER BY kind")?;

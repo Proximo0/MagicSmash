@@ -867,6 +867,9 @@ fn run(opts: HostOpts, sock: UdpSocket, cmds: Receiver<HostCmd>, msgs: Option<Se
                             let last_race = (realm_core::tables::RACES.len() - 1) as u8;
                             let mut sheet = Sheet::bench(1 + class.min(last_class), race.min(last_race), sim.bench_level());
                             sheet.look = realm_core::looks::varied(sheet.race, sheet.class, (rr >> 40) as u32);
+                            if let Some((m, pet)) = crate::bots::beasts_of_hello(rr >> 44) {
+                                (sheet.mount, sheet.pet) = (m, pet);
+                            }
                             req = Some(JoinReq { sheet, outing: Outing::new(), x, y, guild: 0 });
                         }
                     } else if !opts.allow_followers || opts.require_tickets {
