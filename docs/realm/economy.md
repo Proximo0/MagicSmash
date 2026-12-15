@@ -154,12 +154,12 @@ kind do not run away: four PERFECT EMERALDS in a weapon are 24% CRIT CHANCE of a
 - The first six kinds were the six runes (store schema 10 turns a rune of grade I, II or III into its attribute's
   gem, CHIPPED, FLAWED or plain; a rune in a weapon gave the attribute the gem gives there).
 
-## Monster cards (42 kinds, 8 bosses, the 3 night kinds and the 6 bands)
+## Monster cards (42 kinds, 8 bosses, the 3 night kinds and the 8 bands)
 
 One card per kind and per boss; stack kind `card(id)` with id 0 to 41 for the kinds in the order of the monster
-table, 42 to 49 for the bosses, 50 to 52 for the night kinds (werewolf, ghost, vampire) and 53 to 58 for the bands
-(14 Dec 2026: skeleton archer, brigand, bog reaver, goblin sapper, lantern monk, ash colossus; `kind_card` in loot
-`cards.rs`). A card's number never moves: the night kinds follow the 42 in the kinds table (kinds 42 to 44), and
+table, 42 to 49 for the bosses, 50 to 52 for the night kinds (werewolf, ghost, vampire) and 53 to 60 for the bands
+(14 Dec 2026: skeleton archer, brigand, bog reaver, goblin sapper, lantern monk, ash colossus; 15 Dec 2026: bone
+wraith, plague doctor; `kind_card` in loot `cards.rs`). A card's number never moves: the night kinds follow the 42 in the kinds table (kinds 42 to 44), and
 their cards follow the bosses', so no card a hero holds changed when they came. A socketed card gives points of one stat, like one more line, and has a percent
 against its own kind that the core does not read yet (R2/B1: damage to it, damage from it).
 - Kind: the stat is the kind's first behaviour in this order: HOWLER fortune; MENDER, DRAINER, BRUTE vigor; SHIELDED,
@@ -185,6 +185,8 @@ against its own kind that the core does not read yet (R2/B1: damage to it, damag
 | 56 | GOBLIN SAPPER (Hermit's Peaks) | swift | 9 |
 | 57 | LANTERN MONK (Tower) | might | 11 |
 | 58 | ASH COLOSSUS (World's Edge) | vigor | 13 |
+| 59 | BONE WRAITH (Hermit's Peaks) | ward | 9 |
+| 60 | PLAGUE DOCTOR (Moon Marsh) | might | 7 |
 | 42 THE HARVESTER | might | | 16 |
 | 43 THE HANGING TREE | vigor | | 20 |
 | 44 MOTHER OF LEECHES | vigor | | 24 |
