@@ -447,10 +447,16 @@ func _station_labels() -> void:
 			if _on_hud(plate) and not near_it:
 				continue
 			draw_rect(plate, Color(0.04, 0.035, 0.045, 0.72))
-		elif absf(c.x - UiKit.W / 2.0) < 150.0 and ly < TITLE_BAR_Y:
-			ly = TITLE_BAR_Y
+		else:
+			if absf(c.x - UiKit.W / 2.0) < 150.0 and ly < TITLE_BAR_Y:
+				ly = TITLE_BAR_Y
+			# A door she stands at (she arrives just inside it) is named under it, not across her (15 Dec playtest).
+			var lw: float = UiKit.text_width(String(s["name"]), 14)
+			if Rect2(c.x - lw / 2.0, ly, lw, 18.0).intersects(_my_body_rect()):
+				ly = r.end.y + 4.0
 		UiKit.text(self, Vector2(c.x, ly), String(s["name"]), 14, UiKit.GOLD if near_it else UiKit.BONE, HORIZONTAL_ALIGNMENT_CENTER)
-		if near_it:
+		# A door has no words of its own: the HUD's prompt already says "[F] OUT TO THE VILLAGE", so no lone "[F]".
+		if near_it and not String(s["what"]).is_empty():
 			var hint: String = "[%s]  %s" % [ShellSettings.key_label(ShellSettings.key("interact")), String(s["what"])]
 			var hy: float = minf(r.end.y + 6.0, UiKit.H - 150.0)
 			if _village != null:
@@ -632,6 +638,15 @@ func my_label_rect() -> Rect2:
 	var w: float = UiKit.text_width(label, 12) + 10.0
 	var over: float = 26.0 if not emote_of(me).is_empty() or float(m["say_until"]) > _clock else 0.0
 	return Rect2(p.x - w / 2.0, top - 1.0 - over, w, UiKit.line_height(12) + 2.0 + over)
+
+
+## Her figure and her name plate over it, on the screen.
+func _my_body_rect() -> Rect2:
+	var mine: Rect2 = my_label_rect()
+	if mine.size == Vector2.ZERO:
+		return Rect2()
+	var feet: float = w2s(shown(me)).y + 6.0
+	return Rect2(minf(mine.position.x, mine.get_center().x - 24.0), mine.position.y, maxf(mine.size.x, 48.0), feet - mine.position.y)
 
 
 ## A station's use prompt (its plate `plate`) never lies over her own name: when they would meet, the prompt

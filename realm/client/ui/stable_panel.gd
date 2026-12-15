@@ -127,7 +127,10 @@ func _picture(r: Dictionary, box: Rect2, walking: bool, dark: bool) -> void:
 	var n: int = int(e["n"]) if walking else 1
 	var fw: float = float(tex.get_width()) / float(n)
 	var used: Rect2 = _used(e).grow(PIC_MARGIN if walking else 0.0).intersection(Rect2(0, 0, fw, tex.get_height()))
-	var s: float = maxf(floorf(minf(box.size.x / used.size.x, box.size.y / used.size.y)), 1.0)
+	# A whole-number scale where it fits; a picture bigger than its box at 1x (a mount in a list row) is shrunk to
+	# fit rather than drawn over the rows round it (15 Dec playtest: ears and hooves crossed the row frames).
+	var fit: float = minf(box.size.x / used.size.x, box.size.y / used.size.y)
+	var s: float = floorf(fit) if fit >= 1.0 else fit
 	var f: int = BeastArt.frame_at(e, time, true) if walking else 0
 	var sz: Vector2 = used.size * s
 	var tint: Color = Color(0.16, 0.14, 0.16, 0.9) if dark else Color.WHITE

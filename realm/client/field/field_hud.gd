@@ -143,6 +143,23 @@ func _rtxt(right_x: float, y: float, s: String, col: Color = TEXT, style: int = 
 	_txt(Vector2(right_x - _width(s, style), y), s, col, style)
 
 
+## A centred line as one row, or two when one would run under the corner map: cut after a ": " when both halves
+## fit, else at the space nearest the middle.
+func _corner_lines(s: String) -> PackedStringArray:
+	var room: float = (FieldMini.RECT.position.x - 2.0 - W / 2.0) * 2.0 - 16.0
+	if _width(s) <= room or not s.contains(" "):
+		return [s]
+	var colon: int = s.find(": ")
+	if colon > 0 and _width(s.left(colon + 1)) <= room and _width(s.substr(colon + 2)) <= room:
+		return [s.left(colon + 1), s.substr(colon + 2)]
+	var mid: int = s.length() / 2
+	var cut: int = s.rfind(" ", mid)
+	var cut2: int = s.find(" ", mid)
+	if cut < 0 or (cut2 >= 0 and cut2 - mid < mid - cut):
+		cut = cut2
+	return [s.left(cut), s.substr(cut + 1)]
+
+
 func _box(r: Rect2, fill: Color = PANEL, edge: Color = EDGE) -> void:
 	draw_rect(r, fill)
 	draw_rect(r, edge, false, 1.0)
@@ -173,14 +190,7 @@ func _draw() -> void:
 	_draw_world_clock()
 	if not notice.is_empty():
 		# One line, or two split at the space nearest the middle when one would run under the corner map.
-		var lines: PackedStringArray = [notice]
-		if _width(notice) > (FieldMini.RECT.position.x - 2.0 - W / 2.0) * 2.0 - 16.0 and notice.contains(" "):
-			var mid: int = notice.length() / 2
-			var cut: int = notice.rfind(" ", mid)
-			var cut2: int = notice.find(" ", mid)
-			if cut < 0 or (cut2 >= 0 and cut2 - mid < mid - cut):
-				cut = cut2
-			lines = [notice.left(cut), notice.substr(cut + 1)]
+		var lines: PackedStringArray = _corner_lines(notice)
 		var nw: float = 0.0
 		for l in lines:
 			nw = maxf(nw, _width(l))
@@ -618,9 +628,14 @@ func _draw_rite() -> void:
 		line = "A RITE WAITS %d YARDS %s: STEP INTO ITS CIRCLE" % [maxi(1, roundi(to.length() / float(GameNames.PX_PER_YARD))), dir]
 	if line == "":
 		return
-	var bw: float = _width(line) + 14.0
-	_box(Rect2(roundf(W / 2.0 - bw / 2.0), 52, roundf(bw), 18), PANEL, Color(0.9, 0.12, 0.16))
-	_ctxt(W / 2.0, 56, line, Color(1.0, 0.72, 0.28))
+	# One row, or two when one would run under the corner map (a far rite to the north-east: 15 Dec playtest).
+	var lines: PackedStringArray = _corner_lines(line)
+	var bw: float = 0.0
+	for l in lines:
+		bw = maxf(bw, _width(l) + 14.0)
+	_box(Rect2(roundf(W / 2.0 - bw / 2.0), 52, roundf(bw), 4 + lines.size() * LINE), PANEL, Color(0.9, 0.12, 0.16))
+	for i in lines.size():
+		_ctxt(W / 2.0, 56 + i * LINE, lines[i], Color(1.0, 0.72, 0.28))
 
 
 ## The vale's lesson while she stands by its stone: a title and three lines, under the world clock (clear of her).

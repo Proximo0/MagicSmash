@@ -67,13 +67,13 @@ static func way(r: Dictionary) -> String:
 	var n: int = int(r.get("n", 0))
 	match int(r.get("from", 0)):
 		FROM_STABLE:
-			return "THE STABLE MASTER SELLS IT: %d COIN" % n
+			return "THE STABLE MASTER SELLS IT: %s COIN" % GameNames.commas(n)
 		FROM_ELITE:
-			return "AN ELITE'S KILL: 1 IN %d" % n
+			return "AN ELITE'S KILL: 1 IN %s" % GameNames.commas(n)
 		FROM_BOSS:
-			return "A BOSS'S CHEST: 1 IN %d" % n
+			return "A BOSS'S CHEST: 1 IN %s" % GameNames.commas(n)
 		_:
-			return "THE BESTIARY: %d KILLS IN ALL" % n
+			return "THE BESTIARY: %s KILLS IN ALL" % GameNames.commas(n)
 
 
 ## The pictures of a mount (1..) or a pet: {tex (walk strip), still, idle, n, idle_n, fps, scale, saddle (Array of
