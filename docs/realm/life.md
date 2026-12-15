@@ -27,9 +27,9 @@ a cast waits for a bite, the bite must be struck in time, and the fish must be r
   is lost (`line_slack`). Either is a miss.
 - **The reel** (`realm/core/src/reel.rs`, whole numbers): a marker on a track rises while she holds the button
   (interact in a field; SPACE or the mouse at the jetty) and sinks when she lets go; a zone wanders up and down the
-  track. In the zone the catch bar fills, out of it it drains; full lands the fish (about 4 to 10 s), empty or 20 s
-  loses it. The zone is wider the higher her FISHING over the fish's gate (110 at the gate, 2.5 more a level, at
-  most 230 of 1,000) and moves faster for a fish of a higher gate. A button held down or left alone never lands a
+  track. In the zone the catch bar fills (8 a step), out of it it drains (6 a step); full lands the fish (about 4 to 10 s), empty or 20 s
+  loses it. The zone is wider the higher her FISHING over the fish's gate (80 at the gate, 2 more a level, at
+  most 170 of 1,000) and moves faster for a fish of a higher gate. A button held down or left alone never lands a
   fish; one fish's presses do not land another's.
 - **Who judges.** In town the gateway: the cast answers the bite's moment; the strike is checked against it and
   answers the fish and the reel's seed; the client plays the reel through the bridge (`RealmLink.reel_new`,
