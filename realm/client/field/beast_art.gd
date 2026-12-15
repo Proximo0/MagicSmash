@@ -1,6 +1,6 @@
 class_name BeastArt
 extends RefCounted
-## The stable's mounts and pets (realm_core::tables::beasts, read through RealmLink.beast_rows): their rows and
+## The stable's mounts and pets (realm_core::tables::beasts, read through RealmLink.stable_rows): their rows and
 ## their pictures (tools/char3d/beasts2d.py: `mount_<art>_walk.png`, `pet_<art>_walk.png` and `_idle.png`, each
 ## with a `_walk.json`), and how one is drawn over a hero or at her heel. FieldBeasts draws them in the field, the
 ## town screen in town, the stable panel in its list: all through here.
@@ -30,11 +30,11 @@ static var _rows: Array = []
 static var _entries: Dictionary = {}
 
 
-## Every beast, mounts then pets: dictionaries of RealmLink.beast_rows (beast, id, pet, name, rarity, speed, from,
+## Every beast, mounts then pets: dictionaries of RealmLink.stable_rows (beast, id, pet, name, rarity, speed, from,
 ## n, art, about).
 static func rows() -> Array:
 	if _rows.is_empty():
-		_rows = RealmLink.beast_rows()
+		_rows = RealmLink.stable_rows()
 	return _rows
 
 

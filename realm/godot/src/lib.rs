@@ -629,7 +629,7 @@ impl RealmLink {
     /// 5 PRISMATIC), `speed` (percent; 0 for a pet), `from` (0 the stable master, 1 elites, 2 a boss's chest, 3 the
     /// bestiary), `n` (the price, one in so many, or the kills), `art` and `about`.
     #[func]
-    fn beast_rows() -> VarArray {
+    fn stable_rows() -> VarArray {
         use realm_core::tables::{MOUNTS, PETS, PET_BEAST};
         let mut out = VarArray::new();
         let mut row = |beast: u8, id: usize, pet: bool, name: &str, rarity: u8, speed: i32, from: u8, n: u32, art: &str, about: &str| {

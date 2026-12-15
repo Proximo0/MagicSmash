@@ -26,19 +26,21 @@ L = np.array([-0.55, 0.62, 0.56])        # light from the upper left, in front (
 L = L / np.linalg.norm(L)
 SCALE = 0.4667                           # the heroes' sidecar scale: sprite px to field px
 FPS = 10
+MK = 1.4                                 # mounts drawn 1.4x their plan, so a saddle sits at a rider's hip
 
 
 class Pic:
     """A 4x canvas: material id, shade (0..1) and coverage, drawn far to near (each shape over the last)."""
 
-    def __init__(self, w, h):
+    def __init__(self, w, h, k=1.0):
         self.w, self.h = w, h
         self.mat = np.zeros((h * S, w * S), np.int32)
         self.lit = np.zeros((h * S, w * S), np.float32)
         ys, xs = np.mgrid[0:h * S, 0:w * S]
         # Sprite coordinates of each sub-pixel's centre: x from the centre line, y up from the bottom.
-        self.X = (xs + 0.5) / S - w / 2
-        self.Y = h - (ys + 0.5) / S
+        # `k` draws the same plan k times larger (the mounts: planned at pony scale, drawn to stand by the heroes).
+        self.X = ((xs + 0.5) / S - w / 2) / k
+        self.Y = (h - (ys + 0.5) / S) / k
 
     def put(self, mask, mat, lit):
         self.mat[mask] = mat
@@ -524,10 +526,10 @@ def pet_plans():
     return out
 
 
-def strip(draw, w, h, n, pal, moving=True):
+def strip(draw, w, h, n, pal, moving=True, k=1.0):
     frames, extra = [], []
     for f in range(n):
-        p = Pic(w, h)
+        p = Pic(w, h, k)
         extra.append(draw(p, f, n, moving))
         frames.append(p.shrink(pal))
     return np.concatenate(frames, 1), extra
@@ -536,7 +538,7 @@ def strip(draw, w, h, n, pal, moving=True):
 def mount_frame(plan, pal):
     def draw(p, f, n, moving):
         x, y = quad(p, dict(plan, body_mat=M_COAT), f, n, moving)
-        return [x, y]
+        return [round(x * MK, 2), round(y * MK, 2)]
     return draw
 
 
@@ -568,10 +570,10 @@ def main():
     out = sys.argv[1]
     sheet = sys.argv[2] if len(sys.argv) > 2 else None
     rows = []
-    MW, MH, N = 64, 56, 8
+    MW, MH, N = 90, 78, 8
     for art, (plan, pal) in mount_plans().items():
-        walk, sad = strip(mount_frame(plan, pal), MW, MH, N, pal)
-        still, s0 = strip(mount_frame(plan, pal), MW, MH, 1, pal, moving=False)
+        walk, sad = strip(mount_frame(plan, pal), MW, MH, N, pal, k=MK)
+        still, s0 = strip(mount_frame(plan, pal), MW, MH, 1, pal, moving=False, k=MK)
         meta = {"frames": N, "fps": FPS, "scale": SCALE, "saddle": sad, "saddle_still": s0[0], "veil": 1 if art == "pale" else 0}
         write(out, "mount_" + art, walk, still, None, meta)
         rows.append(("mount_" + art, walk, MW))

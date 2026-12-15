@@ -172,7 +172,7 @@ var _hero: RealmLayer = RealmLayer.new()
 var _monsters: RealmBatch
 var _players: HeroBatch
 ## The stable's mounts and pets of the heroes in view (her own pet too; her own mount is _hero's).
-var _beasts: FieldBeasts = FieldBeasts.new()
+var _mounts: FieldBeasts = FieldBeasts.new()
 var _beast_rows: PackedFloat32Array = PackedFloat32Array()
 var _beast_t: float = 0.0
 var _hud: FieldHud = FieldHud.new()
@@ -281,8 +281,8 @@ func _ready() -> void:
 	_monsters.set_bars(_bars != "0", _bars == "all")
 	var heroes: Array[Dictionary] = FieldArt.hero_entries()
 	_players = HeroBatch.new(_world, 2)
-	_beasts.z_index = 2
-	_world.add_child(_beasts)
+	_mounts.z_index = 2
+	_world.add_child(_mounts)
 	link.set_ride_lifts(BeastArt.lifts())
 	_art = {"monsters": FieldArt.art_summary(kinds), "heroes": FieldArt.art_summary(heroes)}
 	_hero.is_ground = false
@@ -1274,10 +1274,10 @@ func _place(hero: Vector2) -> void:
 	_hero.hero_summon = 1.0 - float(_info.get("ride_ticks", 0)) / BeastArt.SUMMON_TICKS if _hero.hero_ride == 1 else 1.0
 	_hero.hero_race = int(_info.get("race", 0))
 	var bt: float = Time.get_ticks_msec() / 1000.0
-	_beasts.me = link.hero_id()
-	_beasts.me_at = hero
-	_beasts.me_left = _hero.hero_flip
-	_beasts.fill(_beast_rows, clampf(bt - _beast_t, 0.0, 0.25))
+	_mounts.me = link.hero_id()
+	_mounts.me_at = hero
+	_mounts.me_left = _hero.hero_flip
+	_mounts.fill(_beast_rows, clampf(bt - _beast_t, 0.0, 0.25))
 	_beast_t = bt
 	if not _info.is_empty():
 		# Her pictures, composed in her look once (and again when her class changes).

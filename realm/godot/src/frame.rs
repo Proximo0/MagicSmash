@@ -467,7 +467,7 @@ pub fn build(c: &LockstepClient, view: SubRect, draw: &mut DrawState) -> Frame {
         bar_buf: std::mem::take(&mut draw.bars),
         damage: std::mem::take(&mut draw.damage),
         player_buf: draw.players(f, view, me),
-        beasts: draw::beasts(f, view),
+        beasts: crate::draw::beasts(f, view),
         hero: c.hero_player().zip(me).map(|(h, id)| hero_view(h, id)),
         ..Frame::default()
     };
