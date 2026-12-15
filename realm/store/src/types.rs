@@ -23,6 +23,9 @@ pub mod limits {
 	pub const HOUSE_SLOTS: u32 = 200;
 	/// A house's strongbox (schema 13): 48 things kept apart from the furniture, safe from a fall like the bank.
 	pub const CHEST_SLOTS: u32 = 48;
+	/// Pages of the strongbox: tab 0 is the strongbox itself, tabs 1..4 the chests she has placed in her house (the
+	/// gateway opens a page for each CHEST on her floor). No new table: `place_tab` was always there.
+	pub const CHEST_TABS: u32 = 5;
 	pub const GUILD_SLOTS: u32 = 100;
 	pub const GUILD_TABS: u32 = 8;
 	pub const TRADE_SLOTS: u32 = 16;
@@ -134,7 +137,7 @@ impl PlaceKind {
 		}
 	}
 	pub fn has_tabs(self) -> bool {
-		matches!(self, PlaceKind::Bank | PlaceKind::Guild)
+		matches!(self, PlaceKind::Bank | PlaceKind::Guild | PlaceKind::Chest)
 	}
 	/// Is the owner a hero (else an account, guild, listing or session)?
 	pub fn hero_owned(self) -> bool {
@@ -354,7 +357,7 @@ pub mod feats {
 	pub const PRISMATIC: u8 = 2;
 }
 
-/// The stable's beasts (version 15; the rows are the core's `tables::beasts`): a mount is beast 1..=`MOUNT_MAX`,
+/// The stable's beasts (version 16; the rows are the core's `tables::beasts`): a mount is beast 1..=`MOUNT_MAX`,
 /// pet p is beast `PET + p`. An account owns a beast for good; each hero rides one of its mounts and walks one of
 /// its pets (0 none).
 pub mod beasts {
@@ -512,6 +515,8 @@ pub enum GraveAct {
 pub enum Cmd {
 	AccountBySteam { steam_id: u64 },
 	AccountByDevName { name: String },
+	/// The account's password hash (`schema::V15`): a hash string, or "" for an operator's reset. Never a password.
+	SetPassword { account: AccountId, hash: String },
 	/// operator: set accounts' flags and bans in one transaction (a ban wave)
 	ApplyFlags { changes: Vec<FlagChange>, reason: String },
 	/// operator: remove items wherever they are and debit stacks (to zero at most), op CLAWBACK
@@ -556,7 +561,7 @@ pub enum Cmd {
 	/// added to what she has; kinds over `MAX_KILL_KIND` or more than `MAX_KILL_ROWS` rows are refused. Not value:
 	/// no ledger row (the request id still makes a repeat a no-op).
 	HeroKills { hero: HeroId, kills: Vec<(u8, u32)> },
-	/// The stable (the server only, after its checks; version 15): a beast granted or bought for her account, or
+	/// The stable (the server only, after its checks; version 16): a beast granted or bought for her account, or
 	/// her mount and pet chosen.
 	Stable { hero: HeroId, act: StableAct },
 	/// A hero takes a job (the server only, after its checks): `price` coin is debited from her bag and destroyed
@@ -636,6 +641,7 @@ impl Cmd {
 		match self {
 			Cmd::AccountBySteam { .. } => "account_by_steam",
 			Cmd::AccountByDevName { .. } => "account_by_dev_name",
+			Cmd::SetPassword { .. } => "set_password",
 			Cmd::ApplyFlags { .. } => "apply_flags",
 			Cmd::Clawback { .. } => "clawback",
 			Cmd::HeroCreate { .. } => "hero_create",

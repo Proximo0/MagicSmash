@@ -149,10 +149,11 @@ impl Field {
     /// One hit on a monster: damage, stun, slow and push (none of them on a brute but the damage).
     pub(crate) fn apply_hit(&mut self, hit: Hit, killed: &mut Vec<(u32, u16)>) {
         let i = hit.m as usize;
-        let m = &mut self.m;
-        if m.hp[i] == 0 {
+        // A monster on neutral ground is struck by nobody (ward.rs).
+        if self.m.hp[i] == 0 || self.neutral_at(self.m.x[i], self.m.y[i]) {
             return;
         }
+        let m = &mut self.m;
         let d = hit.dmg.max(1).min(m.hp[i]);
         m.hp[i] -= d;
         m.hurt[i] = 1;

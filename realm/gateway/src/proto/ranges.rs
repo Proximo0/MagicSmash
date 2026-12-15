@@ -53,7 +53,7 @@ pub const PVP: Row = Row { module: "pvp", job: "R3", req: Span(0x74, 0x75), repl
 /// every answer, `P_STABLE` 0xAE a beast found.
 pub const STABLE: Row = Row { module: "stable", job: "S1", req: Span(0x76, 0x76), reply: Span(0x93, 0x93), push: Span(0xAE, 0xAE) };
 /// The life skills in town (fishing, cooking, smelting, the anvil, the binding stone): `T_LIFE` 0x77 carries every
-/// request by a kind byte and `R_LIFE` 0x92 every answer; push 0xAD is the row's and carries nothing yet.
+/// request by a kind byte and `R_LIFE` 0x92 every answer; push 0xAD carries the idle timeout's warning (`life::idle`).
 pub const LIFE: Row = Row { module: "life", job: "L1", req: Span(0x77, 0x77), reply: Span(0x92, 0x92), push: Span(0xAD, 0xAD) };
 /// Reserved: Steam login, friends and overlay (job P1).
 pub const STEAM: Row = Row { module: "steam", job: "P1", req: Span(0x78, 0x7B), reply: Span(0x8E, 0x8E), push: Span(0xAB, 0xAB) };
@@ -98,7 +98,7 @@ mod tests {
     fn every_named_tag_is_in_its_modules_span() {
         use crate::proto::*;
         let core = [
-            T_LOGIN_DEV, T_LOGIN_STEAM, T_LIST_HEROES, T_CREATE_HERO, T_DELETE_HERO, T_UNDELETE_HERO, T_ENTER_TOWN, T_LEAVE_TOWN,
+            T_LOGIN_DEV, T_LOGIN_PASSWORD, T_LOGIN_STEAM, T_LIST_HEROES, T_CREATE_HERO, T_DELETE_HERO, T_UNDELETE_HERO, T_ENTER_TOWN, T_LEAVE_TOWN,
             T_TOWN_INPUT, T_CHAT, T_FIELD_TICKET, T_INVENTORY, T_BANK_DEPOSIT, T_BANK_WITHDRAW, T_MAIL_SEND, T_MAIL_TAKE,
             T_SPEND_POINT, T_SET_BELT, T_EQUIP, T_UNEQUIP, T_SOCKET, T_UNSOCKET, T_CHOOSE_JOB, T_CHOOSE_SKILL,
             T_PING, T_RENAME_HERO, T_SALVAGE, T_UPGRADE, T_REROLL, T_COMBINE, T_BUY, T_SELL,

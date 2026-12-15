@@ -37,6 +37,9 @@ pub struct Sheet {
     pub mount: u8,
     /// Her pet (`tables::PETS`, 1..; 0 none): only drawn, at her heel. Nothing in the field reads it.
     pub pet: u8,
+    /// Percent of her walking speed the server grants on top of everything else: 100 for every hero; only a test
+    /// server's WALK FAST cheat (the debug menu) raises it. Its own multiplier, apart from SWIFT, skills and mounts.
+    pub walk_pct: u16,
 }
 
 /// Total class XP needed to reach `level` (1 needs none). `CLASS_XP[L - 1]` is the step from L to L + 1.
@@ -109,6 +112,7 @@ impl Sheet {
             gather: [1; NODE_SKILLS],
             mount: 0,
             pet: 0,
+            walk_pct: WALK_PCT_NORMAL,
         }
     }
 

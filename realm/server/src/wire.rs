@@ -49,6 +49,7 @@ pub fn put_sheet(w: &mut Vec<u8>, s: &Sheet) {
     w.push(s.picks);
     w.extend_from_slice(&s.gather);
     w.extend_from_slice(&[s.mount, s.pet]);
+    put_u16(w, s.walk_pct);
 }
 
 pub fn read_sheet(r: &mut Rd) -> Option<Sheet> {
@@ -80,7 +81,11 @@ pub fn read_sheet(r: &mut Rd) -> Option<Sheet> {
     if mount as usize > realm_core::tables::MOUNTS.len() || pet as usize > realm_core::tables::PETS.len() {
         return None;
     }
-    Some(Sheet { class, job, race, class_level, points, gear, gear_level, bonus, belt, look, class_xp, picks, gather, mount, pet })
+    let walk_pct = r.u16()?;
+    if !(realm_core::tables::WALK_PCT_NORMAL..=realm_core::tables::WALK_PCT_MAX).contains(&walk_pct) {
+        return None;
+    }
+    Some(Sheet { class, job, race, class_level, points, gear, gear_level, bonus, belt, look, class_xp, picks, gather, mount, pet, walk_pct })
 }
 
 pub fn put_outing(w: &mut Vec<u8>, o: &Outing) {

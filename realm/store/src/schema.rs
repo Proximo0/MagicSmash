@@ -3,7 +3,7 @@
 
 use rusqlite::{Connection, OptionalExtension};
 
-pub const LATEST: i64 = 15;
+pub const LATEST: i64 = 16;
 
 pub const V1: &str = r#"
 CREATE TABLE schema_version (version INTEGER NOT NULL);
@@ -379,9 +379,17 @@ CREATE TABLE hero_kills (
 UPDATE schema_version SET version = 14;
 "#;
 
-/// Version 15 (additive; the stable, 15 Dec 2026): the mounts and pets an account owns for good (`Cmd::Stable`), and
-/// the mount and pet each hero uses (0 none).
+/// Version 15 (the friends server's login, docs/realm/ops.md "Friends server login"): an account's password, as
+/// the gateway's salted slow hash (`realm_gateway::login`; never the password itself). NULL: none was ever set (a
+/// dev or Steam account); '' (empty): reset by an operator, so the next login sets a new one.
 pub const V15: &str = r#"
+ALTER TABLE accounts ADD COLUMN pass TEXT;
+UPDATE schema_version SET version = 15;
+"#;
+
+/// Version 16 (additive; the stable, 15 Dec 2026): the mounts and pets an account owns for good (`Cmd::Stable`), and
+/// the mount and pet each hero uses (0 none).
+pub const V16: &str = r#"
 CREATE TABLE stable (
 	account INTEGER NOT NULL REFERENCES accounts(id),
 	beast INTEGER NOT NULL CHECK (beast BETWEEN 1 AND 199),
@@ -391,10 +399,10 @@ CREATE TABLE stable (
 ) WITHOUT ROWID;
 ALTER TABLE heroes ADD COLUMN mount INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE heroes ADD COLUMN pet INTEGER NOT NULL DEFAULT 0;
-UPDATE schema_version SET version = 15;
+UPDATE schema_version SET version = 16;
 "#;
 
-pub const STEPS: [&str; 15] = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15];
+pub const STEPS: [&str; 16] = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16];
 
 pub fn version(c: &Connection) -> rusqlite::Result<i64> {
 	let has: Option<String> = c

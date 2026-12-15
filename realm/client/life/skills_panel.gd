@@ -1,6 +1,6 @@
 class_name SkillsPanel
 extends LifePanel
-## Her seven life skills on one page (docs/realm/life.md): the level of each, the bar to the next level, what the
+## HEARTHCRAFT (Curtis, 15 Dec 2026: the life skills' name in the game): her seven crafts on one page (docs/realm/life.md): the level of each, the bar to the next level, what the
 ## skill is for and where it is trained. Read from the gateway when it opens (LifeWire.skills).
 
 const ROW_H: float = 56.0
@@ -16,7 +16,7 @@ const WHERE: Array[String] = [
 
 
 func opened() -> void:
-	title = "LIFE SKILLS"
+	title = "HEARTHCRAFT"
 	super()
 
 

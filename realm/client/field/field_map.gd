@@ -219,7 +219,7 @@ func _draw_view() -> void:
 		v.draw_colored_polygon(PackedVector2Array([cp + Vector2(-4, 3), cp + Vector2(0, -4), cp + Vector2(4, 3)]), CAMP_COL)
 		v.draw_polyline(PackedVector2Array([cp + Vector2(-4, 3), cp + Vector2(0, -4), cp + Vector2(4, 3), cp + Vector2(-4, 3)]), Color(0, 0, 0, 0.8), 1.0)
 	var nodes: PackedFloat32Array = world.get("nodes", PackedFloat32Array())
-	for k in range(0, nodes.size() - 5, 6):
+	for k in range(0, nodes.size() - FieldNodes.STRIDE + 1, FieldNodes.STRIDE):
 		if int(nodes[k + 3]) == 0:
 			var np: Vector2 = at(Vector2(nodes[k], nodes[k + 1])).round()
 			v.draw_rect(Rect2(np - Vector2(1, 1), Vector2(3, 3)), NODE_COLS[clampi(int(nodes[k + 2]), 0, NODE_COLS.size() - 1)])

@@ -1,7 +1,12 @@
 class_name FieldNodes
 extends RefCounted
 ## Gathering nodes (rules 6, gathering) from `RealmLink.world().nodes` (x, y px, kind 0 vein 1 seam 2 nightshade
-## 3 fishing spot 4 cairn, state 0 ready 1 spent, work done 0..1, the hero working it or -1; six floats a node).
+## 3 fishing spot 4 cairn, state 0 ready 1 spent, work done 0..1, the hero working it or -1, then a fishing spot's
+## line: phase 0 none 1 waiting 2 bitten 3 reeling, the reel's marker, zone centre and zone half width (0..1 of the
+## track) and catch bar 0..1; eleven floats a node). A node is begun by a new press of interact, never a key held
+## down (no gathering while she is away). A fishing spot: press to cast, wait for the bite (the float plunges,
+## a splash, a sound), press to strike within the window, then hold to lift the reel's marker and keep it in the
+## wandering zone until the catch bar fills (realm/core reel.rs).
 ## Drawn by FieldWorld; the HUD asks `prompt` for its line. An ember vein: a basalt boulder split by glowing cracks.
 ## A seam: the field's own material (linen on a gibbet frame, a felled gallows oak, rust lumps in a bog pool, slate
 ## slabs with a rune, coloured or black glass shards). Nightshade: a dark tuft with violet bells and black berries.
@@ -11,7 +16,14 @@ extends RefCounted
 
 ## A hero works a node from this near (realm/core GATHER_PX).
 const GATHER_PX: float = 40.0
-const STRIDE: int = 6
+const STRIDE: int = 11
+## A fishing spot's line (`nodes[k + 6]`).
+const LINE_WAIT: int = 1
+const LINE_BITTEN: int = 2
+const LINE_REEL: int = 3
+const REEL_ZONE: Color = Color(0.4, 0.85, 0.55)
+const REEL_MARK: Color = Color(1.0, 0.85, 0.35)
+const BITE_COL: Color = Color(1.0, 0.95, 0.6)
 ## Nodes are drawn this much over their pixel size, to read beside the figures.
 const SCALE: float = 1.5
 const EMBER: Color = Color(1.0, 0.5, 0.15)
@@ -48,7 +60,7 @@ static func draw(ci: CanvasItem, nodes: PackedFloat32Array, field: int, view: Re
 		var work: float = nodes[k + 4]
 		if int(nodes[k + 2]) == KIND_FISH:
 			# Its own scale: the water's rings lie out on the pond, not at the spot.
-			_fish_spot(ci, c, water_side(nodes, k), spent, work if int(nodes[k + 5]) >= 0 else -1.0, wall, ph)
+			_fish_spot(ci, c, water_side(nodes, k), spent, int(nodes[k + 6]) if int(nodes[k + 5]) >= 0 else -1, nodes.slice(k + 7, k + 11), wall, ph)
 			continue
 		ci.draw_set_transform(c * (1.0 - SCALE), 0.0, Vector2(SCALE, SCALE))
 		ci.draw_circle(c + Vector2(2, 1), 14.0, Color(0, 0, 0, 0.28))
@@ -195,8 +207,9 @@ static func water_side(nodes: PackedFloat32Array, k: int) -> Vector2:
 
 
 ## A fishing spot: the rod on its rest at `c`, and out on the water (toward `side`) the rings of rising fish, or
-## her float and line while she fishes (`work` 0..1; -1 nobody is).
-static func _fish_spot(ci: CanvasItem, c: Vector2, side: Vector2, spent: bool, work: float, wall: float, ph: float) -> void:
+## her float and line while she fishes (`line` the phase, -1 nobody is): bobbing while she waits, plunged under
+## with a splash on the bite, pulled side to side on the reel (`reel`: marker, zone, half width, catch bar).
+static func _fish_spot(ci: CanvasItem, c: Vector2, side: Vector2, spent: bool, line: int, reel: PackedFloat32Array, wall: float, ph: float) -> void:
 	var water: Vector2 = c + side * CAST_PX
 	# The forked rest and the rod leaning out over the water.
 	ci.draw_circle(c + Vector2(1, 1), 7.0, Color(0, 0, 0, 0.22))
@@ -205,20 +218,33 @@ static func _fish_spot(ci: CanvasItem, c: Vector2, side: Vector2, spent: bool, w
 	ci.draw_line(c + Vector2(0, -11), c + Vector2(3, -15), WOOD, 1.5)
 	var butt: Vector2 = c + Vector2(-side.x * 9.0, 1.0)
 	var tip: Vector2 = c + Vector2(side.x * 26.0, -30.0)
+	var bent: bool = line == LINE_REEL
+	if bent:
+		tip += Vector2(side.x * 4.0, 8.0 + sin(wall * 9.0) * 2.0)
 	ci.draw_line(butt, tip, WOOD.lightened(0.25), 1.5)
 	ci.draw_line(butt, butt.lerp(tip, 0.25), WOOD.darkened(0.2), 2.5)
-	if work >= 0.0:
-		# Her line runs from the rod's tip to the float, which dips as the fish takes it.
-		var dip: float = sin(wall * 5.0 + ph) * 1.2 + (2.5 if work > 0.8 else 0.0)
-		var bob: Vector2 = water + Vector2(sin(wall * 1.3 + ph) * 2.0, dip)
-		ci.draw_polyline(PackedVector2Array([tip, tip.lerp(bob, 0.5) + Vector2(0, 7), bob + Vector2(0, -4)]), Color(0.9, 0.9, 0.85, 0.7), 1.0)
+	if line >= 0:
+		var bob: Vector2 = water + Vector2(sin(wall * 1.3 + ph) * 2.0, sin(wall * 5.0 + ph) * 1.2)
+		if line == LINE_BITTEN:
+			bob = water + Vector2(sin(wall * 40.0) * 1.5, 4.0)
+		elif bent and reel.size() >= 4:
+			bob = water + Vector2((reel[1] - 0.5) * 30.0, 2.0)
+		ci.draw_polyline(PackedVector2Array([tip, tip.lerp(bob, 0.5) + Vector2(0, 1.0 if bent else 7.0), bob + Vector2(0, -4)]),
+			Color(0.9, 0.9, 0.85, 0.9 if bent else 0.7), 1.0)
 		for j in 2:
-			var grow: float = fmod(wall * 0.9 + float(j) * 0.5 + ph, 1.0)
-			ci.draw_arc(bob + Vector2(0, 1), 3.0 + grow * 11.0, 0.0, TAU, 20, Color(WATER_RING.r, WATER_RING.g, WATER_RING.b, 0.55 * (1.0 - grow)), 1.0)
-		ci.draw_rect(Rect2(bob + Vector2(-1.5, -4), Vector2(3, 3)), Color(0.9, 0.2, 0.18))
-		ci.draw_rect(Rect2(bob + Vector2(-1.5, -1), Vector2(3, 2)), Color(0.95, 0.95, 0.9))
-		ci.draw_arc(water + Vector2(0, -6), 20.0, 0.0, TAU, 36, Color(0, 0, 0, 0.45), 4.0, true)
-		ci.draw_arc(water + Vector2(0, -6), 20.0, -PI / 2.0, -PI / 2.0 + TAU * clampf(work, 0.0, 1.0), 36, RING, 2.5, true)
+			var grow: float = fmod(wall * (2.6 if line == LINE_BITTEN else 0.9) + float(j) * 0.5 + ph, 1.0)
+			ci.draw_arc(bob + Vector2(0, 1), 3.0 + grow * (22.0 if line == LINE_BITTEN else 11.0), 0.0, TAU, 20,
+				Color(WATER_RING.r, WATER_RING.g, WATER_RING.b, (0.9 if line == LINE_BITTEN else 0.55) * (1.0 - grow)), 1.5 if line == LINE_BITTEN else 1.0)
+		if line == LINE_BITTEN:
+			# The bite: the float is under, spray leaps up round it.
+			for j in 6:
+				var a: float = float(j) * TAU / 6.0 + wall * 3.0
+				var up: float = absf(sin(wall * 12.0 + float(j)))
+				ci.draw_rect(Rect2(bob + Vector2(cos(a) * 6.0, -3.0 - up * 7.0), Vector2(1.5, 1.5)), Color(0.85, 0.93, 1.0, 0.9))
+			ci.draw_circle(bob, 9.0, Color(BITE_COL.r, BITE_COL.g, BITE_COL.b, 0.18 + 0.12 * sin(wall * 20.0)))
+		else:
+			ci.draw_rect(Rect2(bob + Vector2(-1.5, -4), Vector2(3, 3)), Color(0.9, 0.2, 0.18))
+			ci.draw_rect(Rect2(bob + Vector2(-1.5, -1), Vector2(3, 2)), Color(0.95, 0.95, 0.9))
 		return
 	if spent:
 		# The fish have gone down: one slow ring, nothing more.
@@ -268,9 +294,11 @@ static func _cairn(ci: CanvasItem, c: Vector2, spent: bool, wall: float, ph: flo
 		ci.draw_circle(at, 2.2 * (1.0 - rise) + 0.6, Color(WISP.r, WISP.g, WISP.b, 0.55 * (1.0 - rise)))
 
 
-## The HUD's line for a hero standing at `at` (empty when no node is within reach): what holding interact does, or
+## The HUD's line for a hero standing at `at` (empty when no node is within reach): what pressing interact does, or
 ## that the node is spent. `me` is her hero id; `work` is set to her work done 0..1 (-1 when she works none).
-## `fishing` is her FISHING level and `fish_gate` what this field's ponds ask (rules 6, life skills).
+## `fishing` is her FISHING level and `fish_gate` what this field's ponds ask (rules 6, life skills). At her own
+## fishing line: `line` (its phase), `bite` true while the fish is on the hook to strike, and `reel` (marker, zone,
+## half width, catch bar) while she reels.
 static func prompt(nodes: PackedFloat32Array, field: int, at: Vector2, key: String, me: int, fishing: int = 99, fish_gate: int = 1) -> Dictionary:
 	for k in range(0, nodes.size() - STRIDE + 1, STRIDE):
 		if at.distance_to(Vector2(nodes[k], nodes[k + 1])) > GATHER_PX:
@@ -286,5 +314,42 @@ static func prompt(nodes: PackedFloat32Array, field: int, at: Vector2, key: Stri
 			return {"line": s + "  IT GROWS BACK", "work": -1.0}
 		var verb: String = VERBS[kind] % what if kind == 1 else VERBS[kind]
 		var mine: bool = int(nodes[k + 5]) == me
-		return {"line": "HOLD %s  %s" % [key, verb], "work": nodes[k + 4] if mine else -1.0}
+		if kind == KIND_FISH:
+			return fish_prompt(nodes, k, key, verb, mine)
+		return {"line": "PRESS AND HOLD %s  %s" % [key, verb], "work": nodes[k + 4] if mine else -1.0}
 	return {}
+
+
+## The line at a fishing spot (offset `k`): cast, wait, strike, reel.
+static func fish_prompt(nodes: PackedFloat32Array, k: int, key: String, verb: String, mine: bool) -> Dictionary:
+	var line: int = int(nodes[k + 6]) if mine else 0
+	match line:
+		LINE_WAIT:
+			return {"line": "WAIT FOR THE BITE  DO NOT PRESS YET", "work": -1.0, "line_phase": line}
+		LINE_BITTEN:
+			return {"line": "A BITE!  PRESS %s NOW" % key, "work": -1.0, "line_phase": line, "bite": true}
+		LINE_REEL:
+			return {"line": "HOLD %s TO LIFT  KEEP IT IN THE GREEN" % key, "work": nodes[k + 10], "line_phase": line,
+				"reel": nodes.slice(k + 7, k + 11)}
+	return {"line": "PRESS %s  %s" % [key, verb], "work": -1.0}
+
+
+## The reel's gauge (rules 6, fishing) in `r` on `ci`: the track upright, the zone in green, her marker in gold
+## (bright while it is inside), the catch bar beside it. `reel`: marker, zone, half width, catch bar (0..1).
+static func draw_reel(ci: CanvasItem, r: Rect2, reel: PackedFloat32Array) -> void:
+	if reel.size() < 4:
+		return
+	var track := Rect2(r.position, Vector2(r.size.x * 0.55, r.size.y))
+	ci.draw_rect(track.grow(1.0), Color(0, 0, 0, 0.8))
+	ci.draw_rect(track, Color(0.08, 0.12, 0.16))
+	var y_of := func(v: float) -> float: return track.end.y - clampf(v, 0.0, 1.0) * track.size.y
+	var z0: float = y_of.call(reel[1] + reel[2])
+	var z1: float = y_of.call(reel[1] - reel[2])
+	var inside: bool = absf(reel[0] - reel[1]) <= reel[2]
+	ci.draw_rect(Rect2(track.position.x, z0, track.size.x, z1 - z0), Color(REEL_ZONE.r, REEL_ZONE.g, REEL_ZONE.b, 0.75 if inside else 0.5))
+	var my: float = y_of.call(reel[0])
+	ci.draw_rect(Rect2(track.position.x - 2.0, my - 1.5, track.size.x + 4.0, 3.0), REEL_MARK if inside else REEL_MARK.darkened(0.35))
+	var bar := Rect2(Vector2(track.end.x + 3.0, r.position.y), Vector2(r.size.x - track.size.x - 3.0, r.size.y))
+	ci.draw_rect(bar.grow(1.0), Color(0, 0, 0, 0.8))
+	var h: float = bar.size.y * clampf(reel[3], 0.0, 1.0)
+	ci.draw_rect(Rect2(bar.position.x, bar.end.y - h, bar.size.x, h), RING)

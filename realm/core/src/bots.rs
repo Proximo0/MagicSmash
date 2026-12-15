@@ -471,6 +471,10 @@ impl Bot {
                 }
             }
         }
+        // Out of neutral ground to fight (a delve goes in and out of the zones on its own).
+        if let Some((ax, ay)) = nav::out_of_neutral(f, h).filter(|_| !self.plan.delve) {
+            (vx, vy) = (vx + ax, vy + ay);
+        }
         // Healers stay with the party.
         if (role == Role::Healer && f.heroes().len() > 1) || (f.heroes().len() > 1 && f.heroes().len() <= PARTY_MAX) {
             let (mut sx, mut sy, mut n) = (0i64, 0i64, 0i64);

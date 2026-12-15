@@ -205,11 +205,12 @@ untouched (`Main` decides).
 | Smith | SALVAGE, UPGRADE, REROLL; the price before the click | `SALVAGE`, `UPGRADE`, `REROLL` |
 | Merchants | BUY potions, embers and gear (daily stock), SELL items and embers or materials by the piece, BUY BACK, the BELT | `ECON` merchant list, buy, sell, buyback; `SET_BELT` |
 | Jeweller (`JewellerPanel`; the card reader until the per-field deck left, 13 Dec 2026) | SOCKETS (set a rune or a monster card in, take it out), FUSE (three of a grade into the next); the price before the click | `SOCKET`, `UNSOCKET`, `FUSE` |
-| Trainer | skills with ranks, stat points (+1, +5), the job at level 40 (after THE CLASS TRIAL, its price shown) | `SPEND_POINT`, `CHOOSE_JOB`, `WORLD` Trial |
+| Trainer | skills with ranks, stat points (+1, +5; the sheet spends them too), the job at level 40 (after THE CLASS TRIAL, its price shown) | `SPEND_POINT`, `CHOOSE_JOB`, `WORLD` Trial |
 | The class trial | what it asks (level 10, alone, no key), passed or not, the job's price; ENTER; back from it, how it went | `WORLD` Trial, VaultOpen (vault 5) |
 | The duel ring (yard) | a challenge waiting (ACCEPT, REFUSE), challenge by name or from the heroes near her, the last result | `SOCIAL` Duel 0x5F, pushes 12 to 15 |
 | Gates | six fields with levels and bosses | `FIELD_TICKET` |
-| Sheet (H) | portrait, stats (spent, race, gear, total), skills, belt, gathering | none (reads) |
+| Sheet (H) | portrait, stats (spent, race, gear, total), skills, belt, gathering; her points spent anywhere in town: + sets one aside (- takes it back), the totals show what they come to, CONFIRM spends them, UNDO drops them; the town's "N POINTS TO SPEND" plate opens it, and a level in the field says the point waits for the sheet | `SPEND_POINT` (one per attribute, the server checks each) |
+| Debug menu (F10, test builds; refused unless the gateway runs `--dev-login --dev-grant`) | class levels, coin, gear, gems, PRISMATIC items, the life kit and levels, WALK FAST (on, off), MAX HERO | `CHEAT` (kinds in `wire.md`) |
 | Bag (I) | bag, stacks, six worn slots; wear (the worn one goes to the bag first) and take off | `EQUIP`, `UNEQUIP` |
 
 The smith's prices are the loot crate's (`GameNames` mirrors `realm/loot` tables and `smith.rs`; the test checks

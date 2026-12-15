@@ -33,6 +33,7 @@ pub const SETTINGS: &[Setting] = &[
     s("tls_key", "", "The private key of tls_cert (PEM, e.g. privkey.pem). Keep it out of backups you share and out of git."),
     s("tls_dev_cert", "no", "yes makes a self-signed certificate beside the store and speaks TLS with it (clients must be told to trust it). For a test PC without a real name."),
     s("plain", "no", "yes runs the gateway unencrypted without dev_login (logins and chat in clear text). With no certificate, no dev certificate and neither plain nor dev_login, the gateway refuses to start."),
+    s("invite_file", "", "The friends server's login (docs/realm/ops.md, Friends server login): a text file of invite codes, one a line. Set, players sign in with a name and a password, a new account needs a code from this file (read again at each such login, so add or remove codes without a restart), and dev_login is served only to this PC. Needs TLS. Relative paths are inside the host folder."),
     // Logs.
     s("log_dir", "logs", "Where structured logs go (realm.log, rotated)."),
     s("log_max_mb", "10", "Rotate realm.log when it reaches this many megabytes."),
@@ -154,6 +155,9 @@ impl Conf {
         if self.yes("plain") {
             a.push("--plain".into());
         }
+        if !self.get("invite_file").is_empty() {
+            a.push(format!("--invite-file={}", self.path(root, "invite_file").display()));
+        }
         a
     }
 }
@@ -188,6 +192,10 @@ mod tests {
         assert_eq!(c.num("port"), 9000);
         let db = Path::new("/r").join("data").join("realm.db");
         assert!(c.gateway_args(Path::new("/r")).contains(&format!("--db={}", db.display())), "{:?}", c.gateway_args(Path::new("/r")));
+        assert!(!c.gateway_args(Path::new("/r")).iter().any(|a| a.starts_with("--invite-file")), "no invite file by default");
+        let c = Conf::parse("invite_file = data/invites.txt\n").unwrap();
+        let inv = Path::new("/r").join("data").join("invites.txt");
+        assert!(c.gateway_args(Path::new("/r")).contains(&format!("--invite-file={}", inv.display())));
     }
 
     #[test]

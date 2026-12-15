@@ -314,6 +314,7 @@ impl Career {
             gather: [1; realm_core::tables::NODE_SKILLS],
             mount: 0,
             pet: 0,
+            walk_pct: realm_core::tables::WALK_PCT_NORMAL,
         }
     }
 

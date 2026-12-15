@@ -10,6 +10,7 @@ pub mod harness;
 pub mod debug;
 pub mod homes;
 pub mod life;
+pub mod login;
 pub mod loot;
 pub mod proto;
 pub mod sheet;

@@ -11,7 +11,8 @@ from town_models import palette
 
 FURNITURE = ["chair", "straw_bed", "linen_rug", "plague_curtain", "table", "bookshelf", "chest", "gallows_clock",
              "hearth", "candelabra", "brazier", "iron_bed", "sigil_rug", "altar", "scrying_bowl", "rune_lamp",
-             "window", "mirror", "lantern", "saints_screen", "urn", "skull_shelf", "black_mirror", "ash_throne"]
+             "window", "mirror", "lantern", "saints_screen", "urn", "skull_shelf", "black_mirror", "ash_throne",
+             "workbench", "trophy_wall"]
 
 
 def pal():
@@ -430,6 +431,55 @@ def ash_throne():
     return spec(7, 11, 3.6)
 
 
+def workbench():
+    """A carpenter's bench: a thick top on splayed legs, a vice at one end, tools on a rack behind, shavings."""
+    P = pal()
+    for x in (-2.0, 2.0):
+        for y in (-0.8, 0.8):
+            box(P["wd"], x, y, 0, 0.4, 0.4, 2.3)
+    box(P["wl"], 0, 0, 2.3, 5.2, 2.2, 0.45)
+    box(P["wd"], 0, 0, 0.6, 4.4, 1.8, 0.2)                            # the shelf under it
+    box(P["wl"], -1.0, 0, 0.8, 1.2, 1.2, 0.5)
+    box(P["iron"], 2.45, -0.9, 1.9, 0.4, 0.4, 0.9)                      # the vice
+    cyl(P["iron"], 2.45, -1.3, 2.25, 0.16, 0.6, seg=6)
+    for x in (-2.2, 2.2):
+        box(P["wd"], x, 1.0, 2.75, 0.25, 0.25, 2.4)
+    box(P["wd"], 0, 1.0, 4.7, 4.7, 0.25, 0.25)
+    for k, x in enumerate((-1.5, -0.7, 0.1, 0.9, 1.6)):                  # saw, hammer, chisels hung on the rack
+        if k == 0:
+            box(P["iron"], x, 0.9, 3.4, 0.9, 0.05, 0.6)
+        else:
+            box(P["wl"], x, 0.9, 3.4, 0.12, 0.12, 1.0)
+            box(P["iron"], x, 0.9, 4.3, 0.4 if k == 1 else 0.14, 0.14, 0.25)
+    box(P["wd"], 0.6, -0.2, 2.75, 2.0, 0.5, 0.18)                       # a plank being planed
+    box(P["iron"], 1.2, -0.2, 2.93, 0.5, 0.25, 0.22)
+    for k in range(6):
+        sph(P["straw"], -1.8 + k * 0.6, -1.4, 0.1, 0.4, 0.3, 0.12, seg=5)
+    return spec(7, 7, 2.6)
+
+
+def trophy_wall():
+    """A wall of dark boards on two posts, iron hooks along it for the house's plaques, crossed spears and a boar's
+    skull at its head; the client hangs the owner's plaques on it."""
+    P = pal()
+    for x in (-3.0, 3.0):
+        box(P["wd"], x, 0.3, 0, 0.45, 0.45, 6.6)
+    box(P["blk"], 0, 0.3, 0.8, 6.0, 0.3, 5.0)
+    for z in (0.8, 3.3, 5.6):
+        box(P["wl"], 0, 0.1, z, 6.4, 0.2, 0.22)
+    for x in (-2.0, 0.0, 2.0):
+        for z in (2.2, 4.6):
+            box(P["iron"], x, 0.05, z, 0.2, 0.3, 0.2)
+    box(P["wl"], 0, 0.1, 6.0, 6.8, 0.6, 0.4)
+    for sx in (-1, 1):
+        prim("box", P["wl"], (sx * 1.0, -0.1, 6.9), (0.12, 0.12, 3.0), rot=(0, sx * 55, 0))
+        cone(P["iron"], sx * 2.2, -0.1, 7.7, 0.25, 0.5, seg=4)
+    sph(P["bone"], 0, -0.2, 6.9, 0.9, 0.6, 0.7, seg=8)
+    for s in (-1, 1):
+        box(P["bone"], s * 0.8, -0.3, 6.7, 0.7, 0.18, 0.18, rot=(0, s * -30, 0))
+    return spec(8, 10, 3.8)
+
+
 # ---------------------------------------------------------------- plaques: one board, one emblem per boss
 def plaque(n):
     P = pal()
@@ -496,7 +546,8 @@ def plaque(n):
 # right beside a hero (a chair's seat at the hero's knee, a bookshelf a head above him).
 SCALE = {"chair": 0.5, "bookshelf": 0.5, "gallows_clock": 0.5, "table": 0.55, "straw_bed": 0.55, "iron_bed": 0.55,
          "linen_rug": 0.6, "sigil_rug": 0.6, "hearth": 0.5, "altar": 0.5, "window": 0.5, "saints_screen": 0.5,
-         "plague_curtain": 0.5, "ash_throne": 0.5, "mirror": 0.5, "black_mirror": 0.5, "skull_shelf": 0.5}
+         "plague_curtain": 0.5, "ash_throne": 0.5, "mirror": 0.5, "black_mirror": 0.5, "skull_shelf": 0.5,
+         "workbench": 0.5, "trophy_wall": 0.5}
 
 
 def _scaled(fn, k):

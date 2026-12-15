@@ -377,6 +377,9 @@ impl Store for SqliteStore {
 	fn accounts_flagged(&self, mask: u64) -> Result<Vec<Account>> {
 		self.with_read(|c| read::accounts_flagged(c, mask))
 	}
+	fn login_by_name(&self, name: &str) -> Result<Option<(AccountId, Option<String>)>> {
+		self.with_read(|c| read::login_by_name(c, name))
+	}
 	fn hero(&self, id: HeroId) -> Result<Option<Hero>> {
 		self.with_read(|c| read::hero(c, id))
 	}

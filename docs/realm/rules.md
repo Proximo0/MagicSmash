@@ -446,9 +446,21 @@ Every field has QUIET zones, placed by its map generator from the seed (so every
 Each zone is cleared of walls 6 cells beyond its edge, so monsters walk round it. Inside a zone nothing is born, no
 monster walks in (its edge is a wall to monsters and to the flow field; a hero inside is not chased), no monster
 strikes a hero inside it (contact, bolts, lobbed and bursting circles), and a monster found inside walks out.
-The NEUTRAL RING is the zone and 3 cells past its edge (`NEUTRAL_RING`, `Terrain::neutral`): a hero there strikes
-nothing (weapon and skills) and regains no health of her own (the 1% a second every hero has, HEALTH REGEN from gear
-and gems), so the zone's edge cannot be worked from safety. Shrines, potions and SECOND WIND still heal there.
+The NEUTRAL RING is the zone and 3 cells past its edge (`NEUTRAL_RING`, `Terrain::neutral`; with the story wards
+below, `Field::neutral_at` in the core's `ward.rs`). It holds for heroes and monsters alike (15 Dec 2026, Curtis:
+"the neutral zones should be for monsters and players, and the neutral zones should go around all safe zones"):
+- a hero there strikes nothing (weapon and skills) and regains no health of her own (the 1% a second every hero has,
+  HEALTH REGEN from gear and gems); shrines, potions and SECOND WIND still heal there;
+- a monster there strikes nothing: no contact, no bolt thrown, no leap, no spell begun;
+- nobody there is struck: no hero's blow lands on a monster in it, no monster's blow, bolt, lobbed or bursting circle
+  or spell lands on a hero in it, and a monster's bolt or arrow stops where it meets the ring;
+- a hero there is not chased (the flow does not lead to her), and a monster in a ring with nobody to chase walks out
+  of it, away from the zone, so a crowd never camps the ring waiting for her to step out. A monster chasing a hero
+  past the ring may cross it on the way; it cannot strike while in it.
+So the zone's edge cannot be worked from either side. Every kind of safe ground has the ring: the entrance (the
+town's field gate), the intermissions and their shrines, the waystones' wards, the glades (each a quiet zone) and
+the story wards (rules 6, story encounters). The client draws the ring's outer edge as a faint dashed circle. The
+class bots walk out of neutral ground to fight (the delve goes in and out of the zones on its own).
 The entrance and each intermission have a SHRINE at their centre. A hero up who comes within 28 px of one is
 BLESSED (`touch_shrines` in the core's `quiet.rs`, event SHRINE): her health is made whole and for two minutes she
 deals 10% more damage, takes 10% less and earns 10% more class XP (the effect SHRINE'S BLESSING; it does not stack
@@ -591,9 +603,12 @@ draws from the field's numbers. The bridge gives `world().vale` (gate, radius, t
 (`field/field_vale.gd`) draws standing stones with a carved sign, says THE VALE when she walks in, and while she
 stands within 70 px of a stone the HUD shows its lesson with her own keys.
 
-### 6.9 Life skills
+### 6.9 Hearthcraft (the life skills)
 
-Fishing, cooking, smelting, smithing and runecraft: docs/realm/life.md.
+Fishing, cooking, smelting, smithing and runecraft: docs/realm/life.md. Nothing is gained by leaving the game
+running (Curtis, 15 Dec 2026): a gathering node is begun only by a new press of interact (a key held down works one
+node and no more), a fish is landed only by striking its bite in time and playing its reel (life.md, Fishing), and a
+player with no input for 30 minutes is logged out (section 7, Idle).
 
 ### 6.10 The stable: mounts and pets
 
@@ -624,13 +639,13 @@ Riding, the same in a field and in town, so that a mount speeds travel and not a
 - A skill pressed in the saddle gets her down and casts nothing that tick; X again gets her down.
 - Any blow (`combat::hurt_hero`) throws her: on foot at once, and the mount stays away `RIDE_THROWN_TICKS` = 100
   ticks (5 s). So she rides between fights and fights on foot.
-- The hero's `ride` word (state in the top two bits, ticks in the low 14) is in the state (STATE_VERSION 20); the
+- The hero's `ride` word (state in the top two bits, ticks in the low 14) is in the state (STATE_VERSION 22); the
   sheet's `mount` and `pet` travel in the Join (`wire::put_sheet`).
 
 Drops do not draw from `Field::rng`: the gateway rolls them on a stream of its own (`gateway/src/stable/mod.rs`
 `STABLE_SALT` over the kill's `RollKey` and the server secret), elites' kills in `roll_kills`, boss and vault chests
 in `reward`; bestiary milestones are checked after each kills flush. A beast is the account's (every hero of it may
-choose it); each hero has her own choice of mount and pet (store schema 15).
+choose it); each hero has her own choice of mount and pet (store schema 16).
 
 ### 6.7 Story encounters
 
@@ -655,6 +670,13 @@ reached, stood, faded). State: `Realm::tales` (`STATE_VERSION` 18, after the loo
 others' dim), a card at the foot of the screen with the tale's name, lines and the two choices (the interact key's
 name, and a bar that fills as she walks away), a STAND count in a trial, and what came of it for 7 s.
 
+While she reads a tale (met, until her choice or her walking away) a STORY WARD stands round it: `TALE_WARD_PX`
+(128 px) of safe ground with its neutral ring past it (15 Dec 2026, Curtis: "the story encounter got me killed").
+No monster walks into the ward (one found inside is pushed out; one with nobody to chase leaves the ring too), and
+the neutral ring's rules hold in it. It is no state of its own: it stands while the tale's state is met, so it ends
+the tick she chooses, walks off or the tale times out; an ambush or a trial's pack comes after it is gone. The
+client draws it as a warm disc and ring round the tale's candle, with the dashed neutral edge past it.
+
 ## 7. The haul, falling and rising
 
 - **The haul** is what a hero carries and has not banked: coin and class XP (in the simulation) and common and
@@ -677,6 +699,11 @@ name, and a bar that fills as she walks away), a STAND count in a trial, and wha
   while it stands joins it where it stands, on the clock it has, so a second fall neither moves it nearer nor buys
   time. Its clock runs wherever she is (in town, in another field, offline); she takes it back only in the field
   it stands in, in any copy of it. No stone is raised in a vault or a duel.
+- **Idle** (Curtis, 15 Dec 2026: "a 30 minute timeout for idle players"): a connection with no sign of a player
+  for 30 minutes is logged out by the server (`gateway/src/life/idle.rs`), warned at 25 with a countdown. In town
+  nothing is lost. In a field she is sent home by the server first, everything banked (a kick, Outing code 3), never
+  the flee rule's gravestone: idling is not running from a fight, and one who stood half an hour in a field has
+  already had every chance to fall there.
 - **Fleeing** ("fleeing should make you lose all items/xp and die"). Leaving a field any way but the gate or a
   waystone (FLEE in the settings, QUIT GAME, a closed window, a lost connection) is dying where she stood: a gravestone there
   with all she carried, and nothing banked. A hero the server itself sends home (a stop, a kick, a closing vault) is
@@ -712,6 +739,8 @@ name, and a bar that fills as she walks away), a STAND count in a trial, and wha
   `slam` (ring on the boss), `candles` (circles on random heroes in reach), `sweep` (a beam that turns), `lanes`
   (the boss rides a line across its ground), `call` (a clutch of a named kind), `mire` (zones that slow), `pull`
   (heroes within reach dragged inward), `wall` (a ring of fire that closes).
+- **A boss that walks** goes straight at the nearest hero while no wall stands between them, else down the horde's
+  flow field round the wall or pillar in the way (`core/src/boss_walk.rs`), and stops 40 px short of her.
 
 | Boss | Field | Moves | Attacks |
 |---|---|---|---|
@@ -806,7 +835,10 @@ field's: an arena of 2,048 px, 15 minutes, a timeline of what is born each minut
 and THE ARCHLICH at 15. Entering costs the party leader a VAULT KEY. Five vaults by level (20, 30, 40, 50, 60), each
 with SEALS I to VIII: every seal adds 25% monster health and damage and one more reward roll. There are no waystones: the downed are raised or the party fails when all eight are
 down. A win pays each hero a VAULT CHEST (rolls starting at RARE, the Archlich's card roll, a trophy roll); a loss
-pays coin for the minutes survived. The class trial is a vault row for one hero. A hero who leaves a vault before
+pays coin for the minutes survived. The class trial is a vault row for one hero: THE TRIAL WARDEN rises at minute 3 at the arena's heart, where she
+arrived, and walks to her at 30 px a second (half her walk), slamming 150 px round it and calling six swords. It once
+stood rooted on that first ground, so a hero who stepped away shot it down from out of its reach (fixed December 2026,
+`core/tests/vaults.rs` `the_trial_warden_walks_from_the_heart_to_the_hero_and_fights_her`). A hero who leaves a vault before
 its end (FLEE, a lost connection) loses what the run gave her so far; her bag is not touched and no gravestone is
 raised (section 7).
 

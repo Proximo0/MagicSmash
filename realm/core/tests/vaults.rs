@@ -318,3 +318,40 @@ fn the_timeline_waits_for_the_first_hero_and_a_saved_vault_loads_to_the_same_has
     assert_eq!(f.hash(), g.hash());
     assert_eq!(g.vault().unwrap().seals, 2);
 }
+
+/// THE CLASS TRIAL's warden rises at the heart, where the hero arrived. A warden that never walked stayed on that
+/// first ground and a hero who stepped away shot it down from out of its reach (Curtis, December). Wherever she
+/// stands in the arena, it walks to her and its slam lands round her.
+#[test]
+fn the_trial_warden_walks_from_the_heart_to_the_hero_and_fights_her() {
+    let slam = TRIAL_SLAM_PX;
+    for (dx, dy) in [(700, 0), (-700, 0), (0, 700), (0, -700), (650, 650), (-650, -650), (650, -650), (-650, 650)] {
+        let mut f = vault(VAULT_CLASS_TRIAL, 0);
+        // She arrives at the heart (`realm_server` host `arrival`) and walks off to her spot before it rises.
+        let id = f.join(&Sheet::bench(1, HUMAN, 12), &Outing::new(), FIELD / 2, FIELD / 2);
+        let spot = f.terrain().nearest_open(FIELD / 2 + px(dx), FIELD / 2 + px(dy));
+        let mut met = None;
+        for t in 0..secs(3 * 60 + 60) {
+            let h = f.hero_mut(id);
+            (h.x, h.y) = spot;
+            h.max_health = 100_000_000;
+            h.health = 100_000_000;
+            h.downed = 0;
+            if let Some(b) = f.boss().map(|b| b.slot as usize) {
+                f.monsters_mut().hp[b] = f.boss().unwrap().max_hp;
+            }
+            f.step::<u16>(&[]);
+            let Some((bx, by)) = f.boss_pos() else { continue };
+            let (ex, ey) = ((bx - spot.0) as i64, (by - spot.1) as i64);
+            let near = ex * ex + ey * ey <= (px(slam) as i64).pow(2);
+            let slamming = f.boss().unwrap().casts.iter().any(|c| BOSSES[B_TRIAL as usize].attacks[c.atk as usize].shape == A_SLAM);
+            if near && slamming {
+                met = Some(t);
+                break;
+            }
+        }
+        let t = met.unwrap_or_else(|| panic!("from ({dx}, {dy}): the warden never reached her (it stands at {:?})", f.boss_pos()));
+        assert!(t < secs(3 * 60 + 45), "from ({dx}, {dy}): it reached her {} s after rising", (t - secs(3 * 60)) / TICK_HZ);
+    }
+    assert!(BOSSES[B_TRIAL as usize].speed > 0, "the warden walks");
+}

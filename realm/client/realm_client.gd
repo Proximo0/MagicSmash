@@ -821,6 +821,8 @@ func _on_frame() -> void:
 			lvl = _last_level + 1
 		if _last_level > 0 and lvl > _last_level:
 			_fx_over.level_up(_hero_at(_now()), lvl)
+			# Her point comes home with her: the sheet spends it anywhere in town.
+			_fx_over.say(_hero_at(_now()) + Vector2(0, -16), "+1 POINT FOR THE HERO SHEET", Color(0.72, 0.9, 0.62), true)
 			Sfx.play("level_up")
 		_last_level = maxi(lvl, _last_level) if _fake.has("levelup") else lvl
 	if (_fake.has("grave") or _fake.has("fall")) and not _info.is_empty() and not _world_info.is_empty() and _hero_ready:
@@ -858,12 +860,22 @@ func _on_frame() -> void:
 			_fake_rite_at = _hero_at(_now()) + Vector2(-40, -60)
 		var cp: Vector2 = _fake_rite_at
 		_world_info["camps"] = PackedFloat32Array([cp.x, cp.y, 2, cp.x + 50, cp.y + 30, 2000, 3000, 12])
+	if (_fake.has("fish") or _fake.has("bite")) and not _world_info.is_empty() and _hero_ready:
+		# Screenshots: she reels a fish at a fishing spot under her (the reel's gauge by the HUD's line), or the
+		# bite has just come (`bite`); the spot's water lies east, a second spot beside it.
+		var fg: Vector2 = _hero_at(_now()).round()
+		var fme: float = float(link.hero_id())
+		var line: float = float(FieldNodes.LINE_BITTEN if _fake.has("bite") else FieldNodes.LINE_REEL)
+		var zone: float = 0.5 + 0.25 * sin(_now() * 0.9)
+		_world_info["nodes"] = PackedFloat32Array([fg.x, fg.y + 4, 3, 0, 0, fme, line, zone + 0.06 * sin(_now() * 2.3), zone, 0.12, 0.62,
+			fg.x + 116, fg.y + 4, 3, 0, 0, -1, 0, 0, 0, 0, 0])
 	if _fake.has("gather") and not _world_info.is_empty() and _hero_ready:
 		# Screenshots: a vein she is working (three fifths done) under her (it follows her), a seam, nightshade and a spent vein near.
 		var g: Vector2 = _hero_at(_now()).round()
 		var me: float = float(link.hero_id())
-		_world_info["nodes"] = PackedFloat32Array([g.x, g.y + 6, 0, 0, 0.6, me, g.x - 70, g.y - 30, 1, 0, 0, -1,
-			g.x + 70, g.y - 26, 2, 0, 0, -1, g.x + 20, g.y + 70, 0, 1, 0, -1, g.x - 60, g.y + 60, 2, 1, 0, -1])
+		_world_info["nodes"] = PackedFloat32Array([g.x, g.y + 6, 0, 0, 0.6, me, 0, 0, 0, 0, 0,
+			g.x - 70, g.y - 30, 1, 0, 0, -1, 0, 0, 0, 0, 0, g.x + 70, g.y - 26, 2, 0, 0, -1, 0, 0, 0, 0, 0,
+			g.x + 20, g.y + 70, 0, 1, 0, -1, 0, 0, 0, 0, 0, g.x - 60, g.y + 60, 2, 1, 0, -1, 0, 0, 0, 0, 0])
 
 
 ## The tide's horn when a tide starts, a roar when a boss appears, its death knell when it goes down, the

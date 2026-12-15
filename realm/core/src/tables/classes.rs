@@ -511,6 +511,11 @@ pub const ZONE_SLOW_TICKS: u8 = ZONE_EVERY as u8 + 1;
 
 /// Hero base speed 60 px/s.
 pub const HERO_SPEED_PX_S: i32 = 60;
+/// `Sheet::walk_pct`: every hero walks at 100; a test server's WALK FAST cheat gives `WALK_FAST_PCT` (four times
+/// her walk, under a wall's cell a tick), and a sheet never says more than `WALK_PCT_MAX`.
+pub const WALK_PCT_NORMAL: u16 = 100;
+pub const WALK_FAST_PCT: u16 = 400;
+pub const WALK_PCT_MAX: u16 = 500;
 /// SWIFT's move bonus caps at +40%.
 pub const SWIFT_CAP_PCT: i32 = 40;
 /// WARD's damage reduction caps at 60%.

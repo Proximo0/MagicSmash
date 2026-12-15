@@ -166,14 +166,14 @@ impl Field {
                 S_BOLT => {
                     let (nx, ny) = (s.x + s.tx, s.y + s.ty);
                     let off = nx < 0 || ny < 0 || nx >= FIELD || ny >= FIELD;
-                    let mut end = off || (!high && self.terrain.wall(nx, ny)) || self.terrain.quiet(nx, ny);
+                    let mut end = off || (!high && self.terrain.wall(nx, ny)) || self.neutral_at(nx, ny);
                     if !end {
                         (s.x, s.y) = (nx, ny);
                         let r = bolt.px * SUB;
                         let mut hit: Option<u32> = None;
                         grid_box(&self.hgrid, PCELLS_W, PCELL_SHIFT, nx - r, ny - r, nx + r, ny + r, |q| {
                             let qh = &self.heroes[q as usize];
-                            if qh.alive() && d2(qh.x, qh.y, nx, ny) <= r as i64 * r as i64 && !self.terrain.quiet(qh.x, qh.y) && hit.is_none_or(|b| q < b) {
+                            if qh.alive() && d2(qh.x, qh.y, nx, ny) <= r as i64 * r as i64 && !self.neutral_at(qh.x, qh.y) && hit.is_none_or(|b| q < b) {
                                 hit = Some(q);
                             }
                         });
@@ -233,11 +233,11 @@ impl Field {
                 }
                 let (x, y) = (m.x[i], m.y[i]);
                 let c = cell_of(x, y);
-                if self.terrain.at_cell(c) & QUIET != 0 || self.flow.dist[c] == crate::flow::UNREACHED {
+                if self.flow.dist[c] == crate::flow::UNREACHED || self.neutral_at(x, y) {
                     continue;
                 }
                 let q = self.flow.src[c] as usize;
-                let Some(h) = self.heroes.get(q).filter(|h| h.alive() && !self.terrain.quiet(h.x, h.y)) else { continue };
+                let Some(h) = self.heroes.get(q).filter(|h| h.alive() && !self.neutral_at(h.x, h.y)) else { continue };
                 let (dx, dy) = ((h.x - x) as i64, (h.y - y) as i64);
                 let far = isqrt(dx * dx + dy * dy);
                 if far > (row.near_px * SUB) as i64 || far < (row.min_px * SUB) as i64 || busy[q] {

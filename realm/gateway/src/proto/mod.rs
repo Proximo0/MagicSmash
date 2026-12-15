@@ -23,7 +23,7 @@ pub use base::{P_OUTING, P_TOWN_ARRIVE, P_TOWN_CHAT, P_TOWN_DEPART, P_TOWN_SNAPS
 pub use base::{R_ERR, R_HERO_CREATED, R_HEROES, R_INVENTORY, R_LOGIN, R_OK, R_PONG, R_SMITH, R_TICKET, R_TOWN};
 pub use base::{
     T_BANK_DEPOSIT, T_BANK_WITHDRAW, T_BUY, T_CHAT, T_CHOOSE_JOB, T_CHOOSE_SKILL, T_CREATE_HERO, T_DELETE_HERO, T_ENTER_TOWN, T_EQUIP, T_COMBINE, T_FIELD_TICKET,
-    T_INVENTORY, T_LEAVE_TOWN, T_LIST_HEROES, T_LOGIN_DEV, T_LOGIN_STEAM, T_MAIL_SEND, T_MAIL_TAKE, T_PING, T_RENAME_HERO, T_REROLL,
+    T_INVENTORY, T_LEAVE_TOWN, T_LIST_HEROES, T_LOGIN_DEV, T_LOGIN_PASSWORD, T_LOGIN_STEAM, T_MAIL_SEND, T_MAIL_TAKE, T_PING, T_RENAME_HERO, T_REROLL,
     T_SALVAGE, T_SELL, T_SET_BELT, T_SOCKET, T_SPEND_POINT, T_TOWN_INPUT, T_UNDELETE_HERO, T_UNEQUIP, T_UNSOCKET, T_UPGRADE,
 };
 
@@ -77,6 +77,11 @@ pub mod code {
     pub const NO_FIELD: u16 = 16;
     /// Silenced by a moderator or by the flood limit (job T1).
     pub const MUTED: u16 = 17;
+    /// The friends server's login (`login`): the password does not match; a new account needs a (valid) invite
+    /// code; a password too short or too long.
+    pub const WRONG_PASSWORD: u16 = 18;
+    pub const INVITE_NEEDED: u16 = 19;
+    pub const BAD_PASSWORD: u16 = 20;
 }
 
 /// Writes a string, cut to the 65 535 bytes a `u16` can count (at a character's edge, so it stays UTF-8).
@@ -162,6 +167,8 @@ impl Thing {
 pub enum Req {
     LoginDev { name: String },
     LoginSteam { ticket: Vec<u8> },
+    /// The friends server's login (`login`): a name, a password, and an invite code (empty but for a new account).
+    LoginPassword { name: String, password: String, invite: String },
     ListHeroes,
     CreateHero { name: String, race: u8, class: u8, look: u32, self_found: bool },
     DeleteHero { hero: i64 },
@@ -285,6 +292,8 @@ pub enum Resp {
     /// The stable's answer (tag 0x93) and push (0xAE): `stable::wire`.
     Stable(crate::stable::wire::StResp),
     StablePush(crate::stable::wire::StResp),
+    /// The life row's push (0xAD): the idle timeout's warning and notice (`life::idle`).
+    LifePush(crate::life::wire::LResp),
 }
 
 impl Resp {

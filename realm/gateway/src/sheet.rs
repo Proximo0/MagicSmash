@@ -57,6 +57,7 @@ pub fn sheet_of(store: &dyn Store, h: &Hero) -> Result<Sheet> {
         gather: std::array::from_fn::<u8, NODE_SKILLS, _>(|s| crate::life::skill_level(p, s)),
         mount: stable.mount,
         pet: stable.pet,
+        walk_pct: realm_core::tables::WALK_PCT_NORMAL,
     })
 }
 

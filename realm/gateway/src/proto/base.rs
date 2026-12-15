@@ -30,6 +30,8 @@ pub const T_UNSOCKET: u8 = 0x18;
 pub const T_CHOOSE_JOB: u8 = 0x19;
 /// Picks the skill a slot holds (job K1): `u64 hero, u8 slot (0, 1), flag second choice`.
 pub const T_CHOOSE_SKILL: u8 = 0x20;
+/// The friends server's login: `str name, str password, str invite` (the invite empty but for a new account).
+pub const T_LOGIN_PASSWORD: u8 = 0x21;
 pub const T_PING: u8 = 0x1A;
 pub const T_RENAME_HERO: u8 = 0x1B;
 pub const T_SALVAGE: u8 = 0x1C;
@@ -295,6 +297,12 @@ pub fn encode_req(q: &Req) -> Option<(u8, Vec<u8>)> {
             put_str(&mut w, name);
             T_LOGIN_DEV
         }
+        Req::LoginPassword { name, password, invite } => {
+            put_str(&mut w, name);
+            put_str(&mut w, password);
+            put_str(&mut w, invite);
+            T_LOGIN_PASSWORD
+        }
         Req::LoginSteam { ticket } => {
             put_u16(&mut w, ticket.len() as u16);
             w.extend_from_slice(ticket);
@@ -448,6 +456,7 @@ pub fn decode_req(t: u8, b: &[u8]) -> Option<Req> {
     let hero = |r: &mut Rd| r.u64().map(|v| v as i64);
     let req = match t {
         T_LOGIN_DEV => Req::LoginDev { name: read_str(&mut r)? },
+        T_LOGIN_PASSWORD => Req::LoginPassword { name: read_str(&mut r)?, password: read_str(&mut r)?, invite: read_str(&mut r)? },
         T_LOGIN_STEAM => {
             let n = r.count16()?;
             Req::LoginSteam { ticket: r.bytes(n)?.to_vec() }
@@ -613,6 +622,7 @@ pub(super) fn examples() -> (Vec<Req>, Vec<Resp>) {
     let reqs = vec![
         Req::LoginDev { name: "ann".into() },
         Req::LoginSteam { ticket: vec![1, 2, 3] },
+        Req::LoginPassword { name: "ann".into(), password: "open sesame".into(), invite: "FRIENDS".into() },
         Req::ListHeroes,
         Req::CreateHero { name: "Mira".into(), race: 2, class: 3, look: 77, self_found: true },
         Req::DeleteHero { hero: 5 },

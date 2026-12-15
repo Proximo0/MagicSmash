@@ -43,6 +43,21 @@ pub struct Config {
     pub dev_grant: bool,
     /// Copies, the queue, the realm clock, vaults (`world`).
     pub world: WorldConfig,
+    /// The idle timeout (`life::idle`): a connection with no sign of a player this long (ms) is logged out, warned
+    /// `idle_warn_ms` in. 0: never (tests and tools; `realm-gateway` sets 30 and 25 minutes).
+    pub idle_ms: i64,
+    pub idle_warn_ms: i64,
+    /// The friends server's login (`--invite-file`, `login`): password login on, a new account needs a code from
+    /// this file, and dev login is served only to this PC.
+    pub invite_file: Option<std::path::PathBuf>,
+    /// PBKDF2 rounds for a new password hash (0: `login::ITERS`; tests set fewer).
+    pub pass_iters: u32,
+}
+
+impl Config {
+    pub fn pass_iters(&self) -> u32 {
+        if self.pass_iters == 0 { crate::login::ITERS } else { self.pass_iters }
+    }
 }
 
 /// The loot secret kept in `path`: 32 bytes from the OS's secure random source the first time (64 hex digits,
@@ -143,11 +158,15 @@ pub struct Session {
     pub account: Option<i64>,
     pub town: Option<(u32, u16, i64)>,
     pub out: Sender<Vec<u8>>,
+    /// The peer's address (None: in the same process, a test or the harness).
+    pub peer: Option<std::net::IpAddr>,
+    /// The connection is TLS (password login needs it).
+    pub tls: bool,
 }
 
 impl Session {
     pub fn new(conn: u64, out: Sender<Vec<u8>>) -> Session {
-        Session { conn, account: None, town: None, out }
+        Session { conn, account: None, town: None, out, peer: None, tls: false }
     }
 }
 
@@ -177,6 +196,8 @@ pub struct Gateway {
     /// Merchants, trade, the market and letters (job E1).
     pub economy: Arc<Economy>,
     pub(crate) locs: Mutex<HashMap<i64, Loc>>,
+    /// Heroes a test server's WALK FAST cheat is on for (`debug`): kept while the gateway runs, never stored.
+    walk_fast: Mutex<std::collections::HashSet<i64>>,
     pub(crate) tickets: Mutex<HashMap<u64, Ticket>>,
     pub(crate) hosts: Mutex<Vec<HostSlot>>,
     pub(crate) msgs: Sender<HostMsg>,
@@ -200,6 +221,8 @@ pub struct Gateway {
     pub homes: crate::homes::Homes,
     /// The life skills in town: casts in the water (`life`).
     pub life: crate::life::Life,
+    /// Failed password tries and the lock around setting one (`login`).
+    pub(crate) login_guard: crate::login::Guard,
 }
 
 pub fn now_ms() -> i64 {
@@ -293,6 +316,7 @@ impl Gateway {
             towns: Towns::default(),
             economy: Economy::new(store_for_economy),
             locs: Mutex::new(HashMap::new()),
+            walk_fast: Mutex::new(std::collections::HashSet::new()),
             tickets: Mutex::new(HashMap::new()),
             hosts: Mutex::new(Vec::new()),
             msgs,
@@ -310,6 +334,7 @@ impl Gateway {
             social: crate::social::Social::default(),
             homes: crate::homes::Homes::default(),
             life: crate::life::Life::default(),
+            login_guard: crate::login::Guard::default(),
         });
         let g = gw.clone();
         let applier = std::thread::Builder::new().name("applier".into()).spawn(move || g.applier(rx)).expect("thread");
@@ -384,7 +409,7 @@ impl Gateway {
 
     // ---- store calls
 
-    fn meta(&self, actor: AccountId) -> Meta {
+    pub(crate) fn meta(&self, actor: AccountId) -> Meta {
         Meta::new(self.ids.next(), actor, now_ms())
     }
 
@@ -399,6 +424,29 @@ impl Gateway {
     /// (`debug::cheat`); a release server (Steam login, no `--dev-grant`) refuses every one.
     pub(crate) fn cheats_on(&self) -> bool {
         self.cfg.dev_login && self.cfg.dev_grant
+    }
+
+    /// WALK FAST on or off for a hero (the debug menu; `debug::cheat` has checked the server is a test server).
+    pub(crate) fn set_walk_fast(&self, hero: i64, on: bool) {
+        let mut w = self.walk_fast.lock().unwrap();
+        if on {
+            w.insert(hero);
+        } else {
+            w.remove(&hero);
+        }
+    }
+
+    /// Percent of her walk (`Sheet::walk_pct`): `WALK_FAST_PCT` with WALK FAST on a test server, else 100.
+    pub(crate) fn walk_pct(&self, hero: i64) -> u16 {
+        use realm_core::tables::{WALK_FAST_PCT, WALK_PCT_NORMAL};
+        if self.cheats_on() && self.walk_fast.lock().unwrap().contains(&hero) { WALK_FAST_PCT } else { WALK_PCT_NORMAL }
+    }
+
+    /// Her sheet for a field or a vault: `sheet_of` and her walk.
+    pub fn field_sheet(&self, h: &Hero) -> Result<realm_core::Sheet> {
+        let mut sheet = sheet_of(&*self.store, h)?;
+        sheet.walk_pct = self.walk_pct(h.id);
+        Ok(sheet)
     }
 
     fn player(&self, account: AccountId, cmd: Cmd) -> Result<Reply> {
@@ -442,10 +490,11 @@ impl Gateway {
     fn dispatch(&self, s: &mut Session, req: Req) -> Result<Resp> {
         match req {
             Req::Ping => return Ok(Resp::Pong),
-            Req::LoginDev { .. } | Req::LoginSteam { .. } if realm_ops::switches::refuse_login() => {
+            Req::LoginDev { .. } | Req::LoginSteam { .. } | Req::LoginPassword { .. } if realm_ops::switches::refuse_login() => {
                 return Ok(Resp::Err { code: code::DISABLED, msg: "the realm is closed for the moment; try again soon".into() });
             }
             Req::LoginDev { name } => return self.login_dev(s, &name),
+            Req::LoginPassword { name, password, invite } => return self.login_password(s, &name, &password, &invite),
             Req::LoginSteam { .. } => return Ok(Resp::Err { code: code::DISABLED, msg: "Steam login comes with the Steam job".into() }),
             _ => {}
         }
@@ -608,6 +657,9 @@ impl Gateway {
         if !self.cfg.dev_login {
             return Ok(Resp::Err { code: code::DISABLED, msg: "dev login is off".into() });
         }
+        if !self.dev_login_allowed(s) {
+            return Ok(Resp::Err { code: code::DISABLED, msg: "this realm needs a password: sign in with your name and password".into() });
+        }
         // An account is found or made: only the server may, so this is the gateway's own call.
         let account = self.store.account_by_dev_name(self.meta(0), name)?;
         if let Some(a) = self.store.account(account)? {
@@ -617,6 +669,7 @@ impl Gateway {
         }
         s.account = Some(account);
         self.world.sessions.lock().unwrap().insert(s.conn, s.out.clone());
+        self.life.idle.touch(s.conn, account, &s.out, now_ms());
         self.logins.fetch_add(1, Ordering::Relaxed);
         Ok(Resp::Login { account })
     }
@@ -637,6 +690,7 @@ impl Gateway {
         let (room, me, members) = self.towns.enter(info, s.out.clone());
         let (mount, pet) = crate::stable::chosen(self, hero);
         self.towns.set_beasts(room, me, mount, pet);
+        self.towns.set_walk(room, me, self.walk_pct(hero));
         s.town = Some((room, me, hero));
         self.economy.attach(hero, room, s.out.clone());
         Ok(Resp::Town { room, me, size: crate::town::TOWN_PX, members })
@@ -661,6 +715,7 @@ impl Gateway {
 
     /// A connection has ended.
     pub fn close_session(&self, s: &mut Session) {
+        self.life.idle.forget(s.conn);
         self.leave_town_of(s, None);
         self.social.detach_conn(s.conn);
         self.world_session_closed(s.conn);
@@ -681,7 +736,7 @@ impl Gateway {
         }
         let h = self.own_hero(account, hero)?;
         // Her sheet is read before anything is reserved, so a failure leaves her where she was.
-        let sheet = sheet_of(&*self.store, &h)?;
+        let sheet = self.field_sheet(&h)?;
         if !self.hosts.lock().unwrap().iter().any(|x| x.vault.is_none() && x.field == field) {
             return Ok(Resp::Err { code: code::NO_FIELD, msg: "that field is closed".into() });
         }

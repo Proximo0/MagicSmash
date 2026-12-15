@@ -38,6 +38,9 @@ pub fn arrival(place: u64, id: u16) -> (i32, i32) {
         let (cx, cy, sx, sy) = PLAZA_ARRIVE;
         return (cx + (i * 7919 + sx) % (2 * sx + 1) - sx, cy + (i * 104729 + sy) % (2 * sy + 1) - sy);
     }
+    if let Some((cx, cy, sx, sy)) = crate::homes::place::arrive_of((place >> 32) as u8) {
+        return (cx + (i * 7919 + sx) % (2 * sx + 1) - sx, cy + (i * 104729 + sy) % (2 * sy + 1) - sy);
+    }
     let (mid, sc) = (TOWN_PX as i32 / 2, ARRIVE_SCATTER_PX);
     (mid + i * 7919 % (2 * sc + 1) - sc, mid + i * 104729 % (2 * sc + 1) - sc)
 }
@@ -61,6 +64,8 @@ struct Mem {
     pet: u8,
     ride: u16,
     wait: u16,
+    /// Percent of the field's walk (`Sheet::walk_pct`): 100, more with a test server's WALK FAST.
+    walk_pct: u16,
 }
 
 /// Set in a snapshot's mount byte while her mount is coming.
@@ -135,7 +140,7 @@ impl Towns {
         for m in room.members.values() {
             let _ = m.out.send(arrive.clone());
         }
-        room.members.insert(id, Mem { info, x, y, dir: 0, out, tokens: CHAT_BURST, mount: 0, pet: 0, ride: 0, wait: 0 });
+        room.members.insert(id, Mem { info, x, y, dir: 0, out, tokens: CHAT_BURST, mount: 0, pet: 0, ride: 0, wait: 0, walk_pct: realm_core::tables::WALK_PCT_NORMAL });
         let members = room.members.values().map(|m| m.info.clone()).collect();
         Some((room.id, id, members))
     }
@@ -215,6 +220,15 @@ impl Towns {
         true
     }
 
+    /// A member's walk in percent (WALK FAST; `Gateway::walk_pct`), held to `WALK_PCT_NORMAL..=WALK_PCT_MAX`.
+    pub fn set_walk(&self, room: u32, id: u16, pct: u16) {
+        use realm_core::tables::{WALK_PCT_MAX, WALK_PCT_NORMAL};
+        let mut g = self.inner.lock().unwrap();
+        if let Some(m) = g.rooms.iter_mut().find(|r| r.id == room).and_then(|r| r.members.get_mut(&id)) {
+            m.walk_pct = pct.clamp(WALK_PCT_NORMAL, WALK_PCT_MAX);
+        }
+    }
+
     pub fn chat(&self, room: u32, id: u16, text: &str) -> Result<(), ChatError> {
         let text = clean_chat(text);
         if text.is_empty() {
@@ -251,7 +265,7 @@ impl Towns {
                 }
                 let (ux, uy) = DIRS[m.dir as usize];
                 let ride_pct = if m.ride == RIDING { realm_core::tables::mount_speed_pct(m.mount) } else { 0 };
-                let s = HERO_STEP * TICKS_PER_STEP * (100 + ride_pct) / 100;
+                let s = HERO_STEP * TICKS_PER_STEP * (100 + ride_pct) / 100 * m.walk_pct as i32 / 100;
                 let s = if ux != 0 && uy != 0 { s * DIAG_NUM / DIAG_DEN } else { s };
                 m.x = (m.x + ux * s).clamp(0, lim);
                 m.y = (m.y + uy * s).clamp(0, lim);
@@ -353,6 +367,19 @@ mod tests {
         let (_, x1, y1, d, _) = at(&rx);
         // One second east is the hero's 60 px.
         assert_eq!((x1 as i32 - x0 as i32, y1, d), (60, y0, 1));
+        // A test server's WALK FAST: four times as far a second; a wild number is held to the most a sheet says.
+        towns.set_walk(room, me, realm_core::tables::WALK_FAST_PCT);
+        for _ in 0..STEP_HZ {
+            towns.step();
+        }
+        let (_, xf, _, _) = at(&rx);
+        assert_eq!(xf as i32 - x1 as i32, 240);
+        towns.set_walk(room, me, u16::MAX);
+        for _ in 0..STEP_HZ {
+            towns.step();
+        }
+        let (_, xm, _, _) = at(&rx);
+        assert_eq!(xm as i32 - xf as i32, 60 * realm_core::tables::WALK_PCT_MAX as i32 / 100);
         // Walls: a long walk stops at the edge.
         for _ in 0..STEP_HZ * 120 {
             towns.step();
@@ -409,15 +436,39 @@ mod tests {
             let (x, y) = arrival(0, id);
             assert!((x - PLAZA_ARRIVE.0).abs() <= PLAZA_ARRIVE.2 && (y - PLAZA_ARRIVE.1).abs() <= PLAZA_ARRIVE.3, "the plaza: {x},{y}");
             assert!(spots.insert((x, y)), "two of a full room arrive on one spot: {x},{y}");
+            let (x, y) = arrival(2 << 32, id);
+            assert!((x - mid).abs() <= ARRIVE_SCATTER_PX && (y - mid).abs() <= ARRIVE_SCATTER_PX, "the market square: {x},{y}");
             let (x, y) = arrival(1 << 32, id);
-            assert!((x - mid).abs() <= ARRIVE_SCATTER_PX && (y - mid).abs() <= ARRIVE_SCATTER_PX, "the tavern: {x},{y}");
+            assert!((x - 2048).abs() <= 40 && (y - 2150).abs() <= 16, "the tavern, inside its door: {x},{y}");
         }
-        assert_eq!(arrival(1 << 32, 0), (mid - ARRIVE_SCATTER_PX, mid - ARRIVE_SCATTER_PX), "other places are as they were");
+        assert_eq!(arrival(2 << 32, 0), (mid - ARRIVE_SCATTER_PX, mid - ARRIVE_SCATTER_PX), "the market square is as it was");
         assert_eq!(arrival(0, 0), (PLAZA_ARRIVE.0, PLAZA_ARRIVE.1), "the first into the village stands before the hall's fire");
     }
 
     /// The village's plan is baked into the client (realm/client/town/village.json, by tools/town/bake.py): where
     /// the gateway stands arrivals and the fires it lets a hero sit at must be that plan's, or she arrives in a wall.
+    /// The rooms are baked the same way (tools/town/rooms.py into realm/client/town/<room>.json): the gateway's
+    /// arrivals and fires in each must be its plan's, or she arrives in a wall or sits at a fire that is not drawn.
+    #[test]
+    fn the_rooms_are_their_plans() {
+        use crate::homes::place::{arrive_of, fires, GUILD_HALL, HOUSE, TAVERN, YARD};
+        let plans = [
+            (TAVERN, include_str!("../../client/town/tavern.json")),
+            (GUILD_HALL, include_str!("../../client/town/hall.json")),
+            (YARD, include_str!("../../client/town/yard.json")),
+            (HOUSE, include_str!("../../client/town/house.json")),
+        ];
+        for (kind, plan) in plans {
+            let (x, y, sx, sy) = arrive_of(kind).unwrap();
+            assert!(plan.contains(&format!("\"arrive\":[{x},{y},{sx},{sy}]")), "place {kind}: arrive_of is not the plan's ARRIVE");
+            let f: Vec<String> = fires(kind).iter().map(|(fx, fy)| format!("[{fx},{fy}]")).collect();
+            assert!(plan.contains(&format!("\"sit_fires\":[{}]", f.join(","))), "place {kind}: its fires are not the plan's SIT_FIRES");
+        }
+        let house = include_str!("../../client/town/house.json");
+        let (o, w) = (crate::homes::place::GRID_ORIGIN_PX, crate::homes::place::GRID_W * crate::homes::place::CELL_PX);
+        assert!(house.contains(&format!("\"floor\":[{o},{o},{},{}]", o + w, o + w)), "a house's floor is its grid");
+    }
+
     #[test]
     fn the_plaza_is_the_villages_plan() {
         let plan = include_str!("../../client/town/village.json");

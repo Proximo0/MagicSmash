@@ -24,7 +24,7 @@ static var _read: bool = false
 static func stations() -> Array[Dictionary]:
 	if not _read:
 		_read = true
-		for s in Village.station_rows():
+		for s in Village.data_of("village").get("stations", []):
 			_rows.append({"id": String(s["id"]), "name": String(s["name"]), "what": String(s["what"]), "at": Village.pt(s["at"]),
 				"reach": float(s["reach"]), "size": STAND_IN, "col": STAND_IN_COL})
 	return _rows

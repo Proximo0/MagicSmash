@@ -24,6 +24,10 @@ pub const PRISMATIC: u8 = 6;
 pub const LIFE_KIT: u8 = 7;
 /// `arg` levels more in FISHING, RUNECRAFT, COOKING and SMITHING.
 pub const LIFE_LEVELS: u8 = 8;
+/// WALK FAST: `arg` 1 on, 0 off. Her town walk at once, her next field's walk from its ticket (`Sheet::walk_pct`).
+pub const WALK_FAST: u8 = 9;
+/// MAX HERO (`max_hero`): level 60, her class's job, six PRISMATIC pieces with every socket's PERFECT gem.
+pub const MAX_HERO: u8 = 10;
 /// Kinds from here on are the field's (heal, cannot die, spawn, teleport, the tide, bots): not built yet.
 pub const FIELD_FIRST: u8 = 32;
 pub const HEAL: u8 = 32;

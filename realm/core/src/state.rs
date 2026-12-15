@@ -17,7 +17,7 @@ use crate::vault::VaultRun;
 use crate::{Config, Drop, Field, Shot, Zone, terrain};
 
 /// Format version of `to_bytes`.
-pub const STATE_VERSION: u32 = 20;
+pub const STATE_VERSION: u32 = 22;
 /// The vault byte of a field (not a vault).
 const NO_VAULT: u8 = u8::MAX;
 
@@ -277,7 +277,7 @@ impl W {
     pub(crate) fn i32(&mut self, v: i32) {
         self.0.extend_from_slice(&v.to_le_bytes());
     }
-    fn u64(&mut self, v: u64) {
+    pub(crate) fn u64(&mut self, v: u64) {
         self.0.extend_from_slice(&v.to_le_bytes());
     }
     fn sheet(&mut self, s: &Sheet) {
@@ -297,6 +297,7 @@ impl W {
         s.gather.iter().for_each(|&g| self.u8(g));
         self.u8(s.mount);
         self.u8(s.pet);
+        self.u16(s.walk_pct);
     }
     fn hero(&mut self, h: &Hero) {
         self.u8(h.present as u8);
@@ -450,7 +451,7 @@ impl R<'_> {
     pub(crate) fn i32(&mut self) -> Option<i32> {
         Some(i32::from_le_bytes(self.take()?))
     }
-    fn u64(&mut self) -> Option<u64> {
+    pub(crate) fn u64(&mut self) -> Option<u64> {
         Some(u64::from_le_bytes(self.take()?))
     }
     fn sheet(&mut self) -> Option<Sheet> {
@@ -469,7 +470,8 @@ impl R<'_> {
         let class_xp = self.u64()?;
         let (picks, gather) = (self.u8()?, [self.u8()?, self.u8()?, self.u8()?, self.u8()?, self.u8()?]);
         let (mount, pet) = (self.u8()?, self.u8()?);
-        Some(Sheet { class, job, race, class_level, points, gear, bonus, gear_level, belt, look, class_xp, picks, gather, mount, pet })
+        let walk_pct = self.u16()?;
+        Some(Sheet { class, job, race, class_level, points, gear, bonus, gear_level, belt, look, class_xp, picks, gather, mount, pet, walk_pct })
     }
     fn hero(&mut self) -> Option<Hero> {
         if self.u8()? == 0 {

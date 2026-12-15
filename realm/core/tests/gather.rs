@@ -85,6 +85,19 @@ fn holding_interact_by_a_node_gathers_it_for_her_alone_then_it_grows_back() {
     f.step::<u16>(&[]);
     assert_eq!(gather_events(&f), vec![(0, GATHER_GROWN, u16::MAX)]);
     assert_eq!(node(&f, 0).2, Node::ready());
+    // A key held down (a weight on it while she is away) gathers the node once and never again: when it has
+    // grown back, work begins only on a new press.
+    let mut held = [0u16; 2];
+    held[me as usize] = IN_INTERACT;
+    let mut states = Vec::new();
+    for _ in 0..NODE_WORK[kind as usize] + NODE_REGROW[kind as usize] * 2 {
+        f.step(&held);
+        states.extend(gather_events(&f).into_iter().map(|e| e.1));
+    }
+    assert_eq!(states, vec![GATHER_BEGUN, GATHER_DONE, GATHER_GROWN]);
+    f.step::<u16>(&[]);
+    f.step(&held);
+    assert_eq!(gather_events(&f), vec![(0, GATHER_BEGUN, me)]);
 }
 
 #[test]

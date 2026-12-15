@@ -24,6 +24,8 @@ const DIR: String = "res://art"
 ## (TownEmotes.NAMES), then the frame she stands in.
 const FIGHT: Array[String] = ["walk", "atk", "hit", "die"]
 const IDLE: String = "idle"
+## A figure's feet are the opaque pixels in its lowest this many rows (`foot_dx`).
+const FOOT_ROWS: int = 4
 ## A look's choices in RealmLooks.fields order.
 const HAIR: int = 0
 const HAIR_COLOUR: int = 1
@@ -191,12 +193,46 @@ static func entry(cls: int, race: int, look: int = 0) -> Dictionary:
 	var img: Image = (e["still"] as ImageTexture).get_image()
 	var used: Rect2i = img.get_used_rect()
 	e["tall"] = float(img.get_height() - used.position.y) * float(e["scale"])
+	# Where her feet stand across a frame (texture px from its middle; a staff or a cloak to one side moves them off
+	# it): a figure is drawn that much the other way, so her feet are on her place and her shadow under them.
+	e["still_dx"] = foot_dx(img, 1)
+	e["walk_dx"] = foot_dx(walk.get_image(), int(e["anim"]))
 	if _entries.size() >= KEEP:
 		for old: String in _entries.keys():
 			if now - float(_entries[old]["used"]) > KEEP_S:
 				_entries.erase(old)
 	_entries[k] = e
 	return e
+
+
+## How far (texture px) the middle of a figure's feet stands right of its frame's middle, the mean over a strip of
+## `frames` frames: the span of the opaque pixels in the lowest `FOOT_ROWS` rows that have any.
+static func foot_dx(img: Image, frames: int) -> float:
+	if img == null or frames < 1:
+		return 0.0
+	var fw: int = img.get_width() / frames
+	var h: int = img.get_height()
+	var sum: float = 0.0
+	var n: int = 0
+	for f in frames:
+		var lo: int = fw
+		var hi: int = -1
+		var rows: int = 0
+		var y: int = h - 1
+		while y >= 0 and rows < FOOT_ROWS:
+			var any: bool = false
+			for x in fw:
+				if img.get_pixel(f * fw + x, y).a > 0.0:
+					any = true
+					lo = mini(lo, x)
+					hi = maxi(hi, x)
+			if any or rows > 0:
+				rows += 1
+			y -= 1
+		if hi >= lo:
+			sum += (lo + hi + 1) / 2.0 - fw / 2.0
+			n += 1
+	return sum / n if n > 0 else 0.0
 
 
 ## An emote's strip of an entry (`entry`'s): [texture, frames], or [] when she has no such strip (the caller
