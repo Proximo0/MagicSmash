@@ -55,14 +55,20 @@ func setup(t: TownScreen) -> void:
 	_fire_tex = load(DIR + "village_fire.png")
 	_puff_tex = load(DIR + "village_puff.png")
 	_glow_tex = load(DIR + "village_glow.png")
+	# The plaza is the village's maps; a room (Village.use) has its own ground, light and mask beside them.
+	var map: String = Village.current()
 	var r: Rect2 = Village.rect()
 	var gm := ShaderMaterial.new()
 	gm.shader = load(DIR + "village_ground.gdshader")
-	gm.set_shader_parameter("ground", load(DIR + "village_ground.png"))
-	gm.set_shader_parameter("mask", load(DIR + "village_mask.png"))
+	gm.set_shader_parameter("ground", load(DIR + map + "_ground.png"))
+	gm.set_shader_parameter("mask", load(DIR + map + "_mask.png"))
 	var nm := ShaderMaterial.new()
 	nm.shader = load(DIR + "village_night.gdshader")
-	var light_tex: Texture2D = load(DIR + "village_light.png")
+	if _d.get("tint", null) is Array:
+		# indoors the dark is the room's own (warm, low), not the moon's
+		var tc: Array = _d["tint"]
+		nm.set_shader_parameter("moon", Vector3(float(tc[0]), float(tc[1]), float(tc[2])))
+	var light_tex: Texture2D = load(DIR + map + "_light.png")
 	nm.set_shader_parameter("light", light_tex)
 	_light = light_tex.get_image()
 	if _light != null and _light.is_compressed():
@@ -85,9 +91,10 @@ func setup(t: TownScreen) -> void:
 		var flip: bool = int(row[3]) == 1
 		var ox: float = float(pic[2]) if not flip else float(pic[0]) - float(pic[2])
 		var rect := Rect2(at - Vector2(ox, float(pic[3])) * K, Vector2(float(pic[0]), float(pic[1])) * K)
-		_things.append({"id": id, "at": at, "flip": flip, "tex": UiArt.texture("village_" + id), "rect": rect})
-		if not _station_rect.has(id):
-			_station_rect[id] = rect
+		var station: String = String(row[4]) if row.size() > 4 else id
+		_things.append({"id": id, "at": at, "flip": flip, "tex": UiArt.texture("village_" + id), "rect": rect, "station": station})
+		if not _station_rect.has(station):
+			_station_rect[station] = rect
 	_fires = _d.get("fires", [])
 	_glows = _d.get("glows", [])
 	_smokes = _d.get("smokes", [])
@@ -185,6 +192,8 @@ func _paint_scene(c: CanvasItem) -> void:
 	var t: float = town._clock
 	var view: Rect2 = _view(8.0)
 	_water_life(c, t, view)
+	# A house's rugs lie under everything; its standing pieces are drawn by depth with the heroes.
+	HomeDraw.flat_things(town, c)
 	# Everything that stands, by the y of its foot: who is further north is drawn first.
 	var items: Array = []
 	for i in _things.size():
@@ -205,6 +214,8 @@ func _paint_scene(c: CanvasItem) -> void:
 			items.append([(w["at"] as Vector2).y, 4, w])
 	if view.has_point(life.cat):
 		items.append([life.cat.y, 5, null])
+	for th in HomeDraw.depth_things(town):
+		items.append([float(th[0]), 7, th[1]])
 	for fl in life.flocks:
 		if int(fl["state"]) == 0 and view.has_point(fl["home"]):
 			items.append([(fl["home"] as Vector2).y, 6, fl])
@@ -218,7 +229,8 @@ func _paint_scene(c: CanvasItem) -> void:
 			0:
 				var th: Dictionary = _things[int(it[2])]
 				var id: String = String(th["id"])
-				var lit: bool = (id == hover or id == near) and _station_rect.has(id) and town.is_station(id)
+				var sid: String = String(th["station"])
+				var lit: bool = (sid == hover or sid == near) and _station_rect.has(sid) and town.is_station(sid)
 				var r: Rect2 = th["rect"]
 				var p: Vector2 = town.w2s(r.position).round()
 				var sz: Vector2 = r.size * Z
@@ -239,6 +251,8 @@ func _paint_scene(c: CanvasItem) -> void:
 				_pic(c, "cat", life.cat, false)
 			6:
 				_flock(c, it[2], t, false)
+			7:
+				HomeDraw.thing_picture(town, it[2], c)
 	for fl in life.flocks:
 		if int(fl["state"]) in [1, 3]:
 			_flock(c, fl, t, true)
@@ -390,7 +404,8 @@ func _paint_glow(c: CanvasItem) -> void:
 		if _louvre.x >= 0.0:
 			_spot(c, _louvre, 20.0, Color(1.0, 0.42, 0.12, 0.2 * fire_k))
 			_embers(c, t, _louvre + Vector2(0, -2), SKY_EMBERS, 5.5, 120.0, 10.0, 46.0, 0.57)
-	if town.gate_lit():
+	HomeDraw.thing_glows(town, c, _glow_tex, fire_k)
+	if town.gate_lit() and not TownMap.station("gate", town.stations).is_empty():
 		# the lit way out: warm light breathing in the gatehouse's passage
 		var gate: Vector2 = TownMap.station("gate", town.stations)["at"]
 		_spot(c, gate + Vector2(0, -24), 46.0, Color(1.0, 0.74, 0.3, 0.16 + 0.2 * (0.5 + 0.5 * sin(t * 4.0))))

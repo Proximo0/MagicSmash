@@ -38,6 +38,9 @@ pub fn arrival(place: u64, id: u16) -> (i32, i32) {
         let (cx, cy, sx, sy) = PLAZA_ARRIVE;
         return (cx + (i * 7919 + sx) % (2 * sx + 1) - sx, cy + (i * 104729 + sy) % (2 * sy + 1) - sy);
     }
+    if let Some((cx, cy, sx, sy)) = crate::homes::place::arrive_of((place >> 32) as u8) {
+        return (cx + (i * 7919 + sx) % (2 * sx + 1) - sx, cy + (i * 104729 + sy) % (2 * sy + 1) - sy);
+    }
     let (mid, sc) = (TOWN_PX as i32 / 2, ARRIVE_SCATTER_PX);
     (mid + i * 7919 % (2 * sc + 1) - sc, mid + i * 104729 % (2 * sc + 1) - sc)
 }
@@ -316,15 +319,39 @@ mod tests {
             let (x, y) = arrival(0, id);
             assert!((x - PLAZA_ARRIVE.0).abs() <= PLAZA_ARRIVE.2 && (y - PLAZA_ARRIVE.1).abs() <= PLAZA_ARRIVE.3, "the plaza: {x},{y}");
             assert!(spots.insert((x, y)), "two of a full room arrive on one spot: {x},{y}");
+            let (x, y) = arrival(2 << 32, id);
+            assert!((x - mid).abs() <= ARRIVE_SCATTER_PX && (y - mid).abs() <= ARRIVE_SCATTER_PX, "the market square: {x},{y}");
             let (x, y) = arrival(1 << 32, id);
-            assert!((x - mid).abs() <= ARRIVE_SCATTER_PX && (y - mid).abs() <= ARRIVE_SCATTER_PX, "the tavern: {x},{y}");
+            assert!((x - 2048).abs() <= 40 && (y - 2150).abs() <= 16, "the tavern, inside its door: {x},{y}");
         }
-        assert_eq!(arrival(1 << 32, 0), (mid - ARRIVE_SCATTER_PX, mid - ARRIVE_SCATTER_PX), "other places are as they were");
+        assert_eq!(arrival(2 << 32, 0), (mid - ARRIVE_SCATTER_PX, mid - ARRIVE_SCATTER_PX), "the market square is as it was");
         assert_eq!(arrival(0, 0), (PLAZA_ARRIVE.0, PLAZA_ARRIVE.1), "the first into the village stands before the hall's fire");
     }
 
     /// The village's plan is baked into the client (realm/client/town/village.json, by tools/town/bake.py): where
     /// the gateway stands arrivals and the fires it lets a hero sit at must be that plan's, or she arrives in a wall.
+    /// The rooms are baked the same way (tools/town/rooms.py into realm/client/town/<room>.json): the gateway's
+    /// arrivals and fires in each must be its plan's, or she arrives in a wall or sits at a fire that is not drawn.
+    #[test]
+    fn the_rooms_are_their_plans() {
+        use crate::homes::place::{arrive_of, fires, GUILD_HALL, HOUSE, TAVERN, YARD};
+        let plans = [
+            (TAVERN, include_str!("../../client/town/tavern.json")),
+            (GUILD_HALL, include_str!("../../client/town/hall.json")),
+            (YARD, include_str!("../../client/town/yard.json")),
+            (HOUSE, include_str!("../../client/town/house.json")),
+        ];
+        for (kind, plan) in plans {
+            let (x, y, sx, sy) = arrive_of(kind).unwrap();
+            assert!(plan.contains(&format!("\"arrive\":[{x},{y},{sx},{sy}]")), "place {kind}: arrive_of is not the plan's ARRIVE");
+            let f: Vec<String> = fires(kind).iter().map(|(fx, fy)| format!("[{fx},{fy}]")).collect();
+            assert!(plan.contains(&format!("\"sit_fires\":[{}]", f.join(","))), "place {kind}: its fires are not the plan's SIT_FIRES");
+        }
+        let house = include_str!("../../client/town/house.json");
+        let (o, w) = (crate::homes::place::GRID_ORIGIN_PX, crate::homes::place::GRID_W * crate::homes::place::CELL_PX);
+        assert!(house.contains(&format!("\"floor\":[{o},{o},{},{}]", o + w, o + w)), "a house's floor is its grid");
+    }
+
     #[test]
     fn the_plaza_is_the_villages_plan() {
         let plan = include_str!("../../client/town/village.json");

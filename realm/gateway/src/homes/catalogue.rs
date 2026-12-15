@@ -6,7 +6,17 @@ use realm_store::{ItemSpec, StackKind};
 
 pub const FURNITURE_BASE: u32 = 9000;
 pub const TROPHY_ITEM_BASE: u32 = 9100;
-pub const FURNITURE_KINDS: usize = 24;
+pub const FURNITURE_KINDS: usize = 26;
+/// The field sets: kinds 0..24, four to each field's material. The pieces after them are the house's working pieces.
+pub const FIELD_KINDS: usize = 24;
+/// A WORKBENCH (24): at her own, in her house, she makes furniture herself and the carpenter's coin is not paid.
+pub const WORKBENCH: u16 = 24;
+/// A TROPHY WALL (25): the house's plaques hang on it; the house screen lists her trophies by it.
+pub const TROPHY_WALL: u16 = 25;
+/// A CHEST (6): each one placed in her house opens one more page of her strongbox (store CHEST tabs 1..4).
+pub const CHEST: u16 = 6;
+/// The working pieces' recipes: (kind, field material, pieces of it, coin, rarity).
+pub const WORKING: [(u16, u32, u64, u64, u8); 2] = [(WORKBENCH, 2, 10, 600, 0), (TROPHY_WALL, 3, 10, 1_200, 1)];
 pub const TROPHIES: usize = 8;
 /// A craft request names furniture 0..24, or a trophy as `TROPHY_CRAFT + boss`.
 pub const TROPHY_CRAFT: u16 = 100;
@@ -32,6 +42,7 @@ pub const NAMES: [&str; FURNITURE_KINDS] = [
     "SIGIL RUG", "ALTAR", "SCRYING BOWL", "RUNE LAMP",
     "WINDOW", "MIRROR", "LANTERN", "SAINT'S SCREEN",
     "URN", "SKULL SHELF", "BLACK MIRROR", "ASH THRONE",
+    "WORKBENCH", "TROPHY WALL",
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,7 +58,10 @@ pub struct Recipe {
 
 /// The recipe a craft request names, or None.
 pub fn recipe(kind: u16) -> Option<Recipe> {
-    if (kind as usize) < FURNITURE_KINDS {
+    if let Some(&(k, field, count, coin, rarity)) = WORKING.iter().find(|w| w.0 == kind) {
+        return Some(Recipe { kind: k, material: StackKind::material(field).0, count, coin, base: FURNITURE_BASE + k as u32, rarity });
+    }
+    if (kind as usize) < FIELD_KINDS {
         let (field, piece) = (kind as u64 / 4, kind as u64 % 4);
         return Some(Recipe {
             kind,
@@ -94,7 +108,12 @@ pub fn is_bed(base: u32) -> bool {
 /// What the carpenter sells for coin alone, no materials (docs/realm/homes.md, "Coin pieces"): the plain pieces of a
 /// first house. Each costs several times what the same piece costs to have made from field materials (a CHAIR is 60
 /// coin and 4 linen made, 300 bought), so the field still pays; a bought piece is COMMON (rarity 0).
-pub const SHOP: [(u16, u64); 8] = [(0, 300), (1, 900), (2, 750), (4, 700), (6, 1_500), (8, 2_500), (9, 1_500), (18, 3_600)];
+pub const SHOP: [(u16, u64); 10] =
+    [(0, 300), (1, 900), (2, 750), (4, 700), (6, 1_500), (8, 2_500), (9, 1_500), (18, 3_600), (WORKBENCH, 2_400), (TROPHY_WALL, 4_800)];
+
+pub fn is_kind(base: u32, kind: u16) -> bool {
+    base == FURNITURE_BASE + kind as u32
+}
 
 pub fn shop_price(kind: u16) -> Option<u64> {
     SHOP.iter().find(|(k, _)| *k == kind).map(|(_, c)| *c)
@@ -118,5 +137,9 @@ mod tests {
         assert!(SHOP.iter().any(|(k, _)| *k == HEARTH), "a first house can have a fire");
         assert!(SHOP.iter().any(|(k, _)| is_bed(FURNITURE_BASE + *k as u32)), "and a bed");
         assert_eq!(shop_price(23), None, "the ASH THRONE is made, never bought");
+        assert_eq!(all().len(), FURNITURE_KINDS + TROPHIES, "every piece and plaque has a recipe");
+        let wb = recipe(WORKBENCH).unwrap();
+        assert_eq!((wb.base, wb.material, wb.count), (9024, StackKind::material(2).0, 10), "a workbench is made from the second field's material");
+        assert_eq!(recipe(26), None);
     }
 }

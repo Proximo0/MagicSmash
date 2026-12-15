@@ -108,6 +108,8 @@ pictures; each model is shrunk by `SCALE` so it stands right beside a hero). Fil
 (bpy as a python module; about 3 s a picture). Contact sheet at 2x on the house floor with a hero: `home_sheet.py <art> <png>`.
 The client (`HomeDraw.draw_thing` / `thing_picture`, `HomeMap.thing_art`) uses a file when it exists and the flat stand-in
 when it does not; pictured things are drawn in the town's depth order (rugs under everything).
+Each piece also has a side picture, `ui_home_<name>_side.png` (the model turned a quarter; id `home_<name>_side`), which the
+client uses for turns 1 and 3 (mirrored for 3). `WORKBENCH` and `TROPHY WALL` are pieces 24 and 25.
 
 ## Field ground props (`prop_models.py`)
 Twelve dead-gothic ground props (3 dead trees, 2 rocks, gravestone, grave cross, broken pillar, broken wall, bone pile, thorn bush,
@@ -130,6 +132,13 @@ The title screen's village is the same models built smaller into scratch folders
 line is still one px wide) and composed into layers by `tools/town/title.py` (its first lines give the two commands).
 `tools/town/plan.py` is the village's plan (the one place a building, lane, light or creature is moved); the bake's
 optional third argument is a picture of the whole village as the client lights it at night.
+
+## The rooms (`room_models.py`)
+The tavern, guild hall, training yard and house interiors: back walls (`tavern_back`, `hall_back`, `house_back`, about 4 min
+each), the bar and its shelves, tables and benches, the storyteller's chair, the guild board, braziers, the yard's dummy,
+target, weapon rack and duel-ring post, rendered with `VILLAGE=1` like the village (`ui_village_<id>.png` + `.json`). The rooms'
+plans and bake are `tools/town/rooms.py` (`python3 -I tools/town/rooms.py realm/client/art realm/client/town [preview dir]`),
+which reuses `bake.py`'s light bake.
 
 ## The shell's icons (no Blender)
 

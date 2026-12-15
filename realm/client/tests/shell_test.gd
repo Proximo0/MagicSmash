@@ -177,8 +177,8 @@ func _unit() -> void:
 	var hd: Dictionary = GwWire.decode(HomeWire.R_HOME, hb.data_array)
 	_check(int(hd["k"]) == HomeWire.K_WHERE and int(hd["kind"]) == HomeMap.HOUSE and int(hd["arg"]) == 9, "a homes reply decodes")
 	_check(HomeWire.go(7, HomeMap.STREET, 3)[0] == HomeWire.T_HOME and (HomeWire.go(7, HomeMap.STREET, 3)[1] as PackedByteArray).size() == 1 + 8 + 1 + 4, "a Go request is sub, hero, kind, arg")
-	_check(HomeMap.cell_of(1, 2, 3) == 132 and HomeMap.street_of(HomeMap.plot_id(2, 5)) == 2 and HomeMap.cell_px(0) == Vector2(1472, 1472), "cells and plots count as the gateway does")
-	_check(HomeMap.FURNITURE.size() == 24 and GameNames.base_name(9000) == "CHAIR" and GameNames.base_name(9107).begins_with("PLAQUE"), "furniture and plaques have names")
+	_check(HomeMap.cell_of(1, 2, 3) == 132 and HomeMap.street_of(HomeMap.plot_id(2, 5)) == 2 and HomeMap.cell_px(0) == Vector2(1832, 1832), "cells and plots count as the gateway does")
+	_check(HomeMap.FURNITURE.size() == 26 and GameNames.base_name(9000) == "CHAIR" and GameNames.base_name(9107).begins_with("PLAQUE"), "furniture and plaques have names")
 
 	# Names and prices.
 	_check(GameNames.base_name(0) == "PILGRIM'S DIRK" and GameNames.base_name(521) == "BOG RING" and GameNames.base_name(999) == "BASE 999", "a base has a name")
@@ -587,7 +587,7 @@ func _run() -> void:
 	await _frames(3)
 	await _press("house")
 	var housep: HousePanel = _shell.panel_of("HousePanel") as HousePanel
-	_check(housep != null and await _until(func() -> bool: return housep.recipes.size() == 32), "the house screen has the carpenter's 32 pieces")
+	_check(housep != null and await _until(func() -> bool: return housep.recipes.size() == 34), "the house screen has the carpenter's 34 pieces")
 	await _press("craft:0")
 	_check(await _until(func() -> bool: return _shell.items_at(GameNames.PLACE_BAG).any(func(i: Dictionary) -> bool: return int(i["base"]) == HomeMap.FURNITURE_BASE)), "the carpenter made a chair")
 	var chair: int = 0
@@ -606,11 +606,11 @@ func _run() -> void:
 	await _press("pickup")
 	_check(await _until(func() -> bool: return _shell.house.get("items", []).is_empty() and _shell.items_at(GameNames.PLACE_BAG).any(func(i: Dictionary) -> bool: return int(i["id"]) == chair)), "picking it up puts the same item back in her bag")
 	await _press("bag:%d" % chair)
-	await _press("cell:0:2:2")
+	await _press("cell:0:3:8")
 	_check(await _until(func() -> bool: return _shell.house.get("items", []).size() == 1 and _shell.items_at(GameNames.PLACE_BAG).size() == 3), "the chair stays in the house, her bag is as it was")
 	# The carpenter's coin pieces: a straw bed for coin alone, placed beside the chair.
 	await _press("tab:%d" % HousePanel.COIN_TAB)
-	_check(await _until(func() -> bool: return housep.pieces.size() == 8), "the carpenter sells 8 plain pieces for coin")
+	_check(await _until(func() -> bool: return housep.pieces.size() == 10), "the carpenter sells 10 plain pieces for coin")
 	var coin_b: int = _shell.coin()
 	await _press("buy:1")
 	_check(await _until(func() -> bool: return _shell.items_at(GameNames.PLACE_BAG).any(func(i: Dictionary) -> bool: return int(i["base"]) == HomeMap.FURNITURE_BASE + 1)), "she bought a straw bed")
@@ -620,7 +620,7 @@ func _run() -> void:
 		if int(it["base"]) == HomeMap.FURNITURE_BASE + 1:
 			bed = int(it["id"])
 	await _press("bag:%d" % bed)
-	await _press("cell:0:3:3")
+	await _press("cell:0:6:8")
 	_check(await _until(func() -> bool: return _shell.house.get("items", []).size() == 2), "the bed is in the house")
 	await _press("tab:0")
 	await _frames(3)
@@ -638,15 +638,21 @@ func _run() -> void:
 	_check(await _until(func() -> bool: return housep.chest.get("items", []).is_empty() and _shell.items_at(GameNames.PLACE_BAG).any(func(i: Dictionary) -> bool: return int(i["id"]) == int(kept["id"]))), "taken back, the same thing")
 	await _press("sec:2")
 	await _frames(2)
+	await _shot("26c_house_trophies")
+	await _press("sec:3")
+	await _frames(2)
 	await _shot("26c_house_door")
 	await _press("sec:0")
 	await _press("close")
 	await _frames(4)
 	await _shot("26d_house_room")
+	await _build_mode(chair)
 	await _press("places")
 	await _press("go:%d:0" % HomeMap.YARD)
 	_check(await _until(func() -> bool: return _shell.place == [HomeMap.YARD, 0]), "she walks to the training yard")
+	_check(Village.current() == "yard" and TownMap.station("trainer", (_shell.base as TownScreen).stations).size() > 0, "the yard is its own baked room, with a trainer")
 	await _frames(3)
+	await _shot("27_yard_room")
 	await (_shell.base as TownScreen).open_station("dummy")
 	var yard: YardPanel = _shell.panel_of("YardPanel") as YardPanel
 	_check(yard != null, "the dummy opens")
@@ -655,6 +661,7 @@ func _run() -> void:
 	await _frames(3)
 	await _shot("27_yard")
 	await _press("close")
+	await _tavern_and_hall()
 	await _press("places")
 	await _press("go:%d:0" % HomeMap.PLAZA)
 	_check(await _until(func() -> bool: return _shell.place == [HomeMap.PLAZA, 0] and _shell.base is TownScreen), "and back to the plaza")
@@ -1303,6 +1310,59 @@ func _bag_of(sh: Shell, rarity: int) -> Dictionary:
 func _focused_in(panel: Control) -> bool:
 	var f: Control = panel.get_viewport().gui_get_focus_owner()
 	return f != null and panel.is_ancestor_of(f)
+
+
+## Build mode in her own house: a click takes up the chair, R turns it a quarter, a click on an empty cell sets it
+## down there; the turn is the server's and shows in the house's view.
+func _build_mode(chair: int) -> void:
+	var town: TownScreen = _shell.base as TownScreen
+	await _press("build")
+	_check(town.build, "BUILD puts her house in build mode")
+	var from: int = HomeMap.cell_of(0, 3, 8)
+	var to: int = HomeMap.cell_of(0, 4, 7)
+	await HomeBuild.click(town, town.w2s(HomeMap.cell_px(from)))
+	_check(town.build_pick == chair and town.build_house, "a click on the chair takes it up")
+	await _press("b:turn")
+	_check(await _until(func() -> bool: return int((_shell.house.get("turns", {}) as Dictionary).get(chair, 0)) == 1), "turned a quarter, and the house keeps the turn")
+	await _frames(3)
+	await _shot("26e_house_build")
+	await HomeBuild.click(town, town.w2s(HomeMap.cell_px(to)))
+	_check(await _until(func() -> bool: return _shell.house.get("items", []).any(func(i: Dictionary) -> bool: return int(i["id"]) == chair and int(i["slot"]) == to)), "set down on another cell: the same chair")
+	_check(int((_shell.house.get("turns", {}) as Dictionary).get(chair, 0)) == 1, "still turned")
+	await _press("b:done")
+	_check(not town.build, "DONE leaves build mode")
+
+
+## The tavern (food for RESTED, the talk, the tales) and the guild hall: rooms of their own, baked like the village.
+func _tavern_and_hall() -> void:
+	await _press("places")
+	await _press("go:%d:0" % HomeMap.TAVERN)
+	_check(await _until(func() -> bool: return _shell.place == [HomeMap.TAVERN, 0] and _shell.base is TownScreen), "she walks into the tavern")
+	_check(Village.current() == "tavern", "the tavern is its baked room")
+	await _frames(3)
+	await _shot("27a_tavern_room")
+	await (_shell.base as TownScreen).open_station("bar")
+	var tav: TavernPanel = _shell.panel_of("TavernPanel") as TavernPanel
+	_check(tav != null and await _until(func() -> bool: return tav.dishes.size() == 3), "the barkeep has three dishes")
+	var coin_t: int = _shell.coin()
+	await _press("eat:0")
+	_check(await _until(func() -> bool: return int(_shell.rest.get("rested_ms", 0)) > 0 and _shell.coin() == coin_t - int(tav.dishes[0]["coin"])), "a meal is paid for and leaves her rested")
+	await _frames(2)
+	await _shot("27b_tavern_food")
+	await _press("page:2")
+	_check(await _until(func() -> bool: return tav.tales().size() == 2), "the storyteller has two tales tonight")
+	await _frames(2)
+	await _shot("27c_tavern_tales")
+	await _press("close")
+	await _press("places")
+	await _press("go:%d:0" % HomeMap.GUILD_HALL)
+	_check(await _until(func() -> bool: return _shell.place[0] == HomeMap.GUILD_HALL and _shell.base is TownScreen), "she walks into her guild's hall")
+	_check(Village.current() == "hall", "the hall is its baked room")
+	await _frames(3)
+	await _shot("27d_guild_hall")
+	await (_shell.base as TownScreen).open_station("guild")
+	_check(_shell.panel_of("GuildPanel") != null, "the guild board opens the guild")
+	await _press("close")
 
 
 func _bank_tabs(bank: BankPanel, item: Dictionary) -> void:
