@@ -47,6 +47,17 @@ static func pictures() -> Array[Dictionary]:
 	return out
 
 
+## The clear rows under the feet of a strip's picture (texels): the pictures are cut with a margin, so the shader
+## drops a hero on foot by this much to stand her feet on her place and her shadow (RealmLayer does the same for her
+## own hero with HeroLooks' `foot_pad`). 0 for a strip without a picture.
+static func foot_pad(e: Dictionary) -> float:
+	var img: Image = e.get("image") as Image
+	if img == null:
+		return 0.0
+	var used: Rect2i = img.get_used_rect()
+	return float(img.get_height() - used.end.y) if used.has_area() else 0.0
+
+
 static func sizes_of(all: Array[Dictionary]) -> Array[Vector2i]:
 	var sizes: Array[Vector2i] = []
 	for e in all:
@@ -115,7 +126,7 @@ func _init(parent: Node, z: int) -> void:
 				float(places[i].x), float(places[i].y), float(fw), float(sizes[i].y),
 				float(n), scale, float(side.get("fps", FieldArt.WALK_FPS)), float(FIGHT_TICKS.get(names[s], 1.0)),
 				float(places[sheets + race * 2].x), float(places[sheets + race * 2].y), float(places[sheets + race * 2 + 1].x), float(places[sheets + race * 2 + 1].y),
-				float(race), float(gear_row + cls) if HeroLooks.has_gear(cls, race) else -1.0, float(hides[cls]) if cls < hides.size() else 0.0, 0.0]
+				float(race), float(gear_row + cls) if HeroLooks.has_gear(cls, race) else -1.0, float(hides[cls]) if cls < hides.size() else 0.0, foot_pad(e)]
 			for k in row.size():
 				table[at + k] = row[k]
 			var marks: PackedInt32Array = e["marks"]

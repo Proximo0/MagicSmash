@@ -10,7 +10,8 @@
 // bob + BOB_STEP * age in ticks (as figures.gdshader); the colour is not a tint but her look: red and green ten bits
 // each over 1024, blue eight bits and the flags hurt (256) and dead (512) over 1024, alpha
 // 1 - her worn armour tier / 8 (draw.rs `look_tint`).
-// States: 0 walk, 1 atk, 2 hit, 3 die, 4.. an emote (its age is the frame to draw).
+// States: 0 walk, 1 atk, 2 hit, 3 die, 4.. an emote (its age is the frame to draw). A walk of age 1 is a hero in the
+// saddle: still, placed by the link at the mount's saddle from the frame's bottom edge (no drop for her feet).
 shader_type canvas_item;
 
 const float STATE_STEP = 64.0;
@@ -18,7 +19,7 @@ const float BOB_STEP = 32.0;
 // A strip's row in `strips`: texel 0 its first frame's top left in the atlas and a frame's size; texel 1 its frames,
 // the scale it is drawn at, its frames a second and the ticks one play takes (0: it follows the clock); texel 2 where
 // the race's head tiles and cloak tiles start in the atlas; texel 3 the race, the row of the class's headgear (-1:
-// none drawn) and what it hides (1 hair, 2 face); then two texels a frame: the head tile's top left in the frame and
+// none drawn), what it hides (1 hair, 2 face) and the clear rows under the feet in its picture; then two texels a frame: the head tile's top left in the frame and
 // its turn, the cloak's top left, and its turn.
 const int HEAD = 4;
 // The rows of the palette where the look's choices start, and the pictures' placeholder rows (realm_core::looks).
@@ -95,13 +96,16 @@ void vertex() {
 	} else if (bob > 0.0) {
 		step_x = floor(mod(TIME * inf.z + bob * 0.7, n));
 	}
+	vec4 who = texelFetch(strips, ivec2(3, row), 0);
+	// On foot her feet stand on her place: the picture's clear rows under them are dropped below it.
+	bool riding = state < 0.5 && age > 0.5;
+	float drop = riding ? 0.0 : who.w * inf.y;
 	// The quad spans x -cell.x/2..cell.x/2 and y -cell.y..0 (feet at the origin): shrink it to the frame.
-	VERTEX = VERTEX * (r.zw / cell) * inf.y + INSTANCE_CUSTOM.xy * (1.0 - blend);
+	VERTEX = VERTEX * (r.zw / cell) * inf.y + vec2(0.0, drop) + INSTANCE_CUSTOM.xy * (1.0 - blend);
 	// A QuadMesh is built for 3D (y up): in 2D its picture would stand on its head.
 	px = vec2(UV.x, 1.0 - UV.y) * r.zw;
 	frame = vec4(r.xy + vec2(step_x * r.z, 0.0), r.zw);
 	vec4 sheets = texelFetch(strips, ivec2(2, row), 0);
-	vec4 who = texelFetch(strips, ivec2(3, row), 0);
 	vec4 m0 = texelFetch(strips, ivec2(HEAD + 2 * int(step_x), row), 0);
 	vec4 m1 = texelFetch(strips, ivec2(HEAD + 1 + 2 * int(step_x), row), 0);
 	// Her look, out of the colour.

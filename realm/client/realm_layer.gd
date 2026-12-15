@@ -132,11 +132,18 @@ func _draw_hero() -> void:
 		step = FieldAnim.frame_at(t, FieldAnim.HIT_S if state == FieldAnim.HIT else (FieldAnim.ATK_S if state == FieldAnim.ATTACK else FieldAnim.DIE_S), n) if n > 1 else 0
 	elif anim > 1 and moving and hero_alive:
 		step = int(fmod(now * float(hero_entry.get("fps", FieldArt.WALK_FPS)), float(anim)))
+	var pad: float = float(hero_entry.get("foot_pad", 0.0))
+	if state == FieldAnim.IDLE and not riding and hero_entry.has("still"):
+		# Standing she takes her idle pose (the town's still), not the walk's first, mid-stride frame.
+		tex = hero_entry["still"]
+		fw = float(tex.get_width())
+		step = 0
+		pad = float(hero_entry.get("still_pad", pad))
 	var size := Vector2(fw, tex.get_height()) * sc
 	var since_death: float = now - died_at
 	# On foot her feet stand on her place (the strip's clear rows under them dropped); in the saddle the mount's
 	# lift, measured from the frame's bottom edge, places her.
-	var drop: float = 0.0 if riding else float(hero_entry.get("foot_pad", 0.0)) * sc
+	var drop: float = 0.0 if riding else pad * sc
 	draw_set_transform(hero_pos + seat + Vector2(0, drop), FieldAnim.tilt(state, strip != null, since_death, hero_flip), Vector2(-1.0 if hero_flip else 1.0, 1.0))
 	last_state = state
 	last_tint = FieldAnim.tint(state, strip != null, since_death, DEAD_COL)

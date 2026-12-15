@@ -465,7 +465,8 @@ impl DrawState {
             if realm_core::ride::riding(p) {
                 let (dx, dy) = ride_lift(p.sheet.mount, p.race);
                 let (x, y) = (p.x + (dx * sx * SUB as f32) as i32, p.y - (dy * SUB as f32) as i32);
-                put(&mut out, x, y, sx, 1.0, tint, back, hero_frame(p.class, p.race), 0);
+                // Age 1 on the walk tells figures_hero.gdshader she sits: no drop for her feet.
+                put_state(&mut out, x, y, sx, 1.0, tint, back, hero_frame(p.class, p.race), ST_WALK, 0, 1);
                 continue;
             }
             put(&mut out, p.x, p.y, sx, 1.0, tint, back, hero_frame(p.class, p.race), bob);
@@ -660,6 +661,10 @@ mod tests {
             f.step(&[0u16, 0]);
         }
         assert_eq!(beasts(&f, ALL)[3], 2.0, "she rides");
+        let seen = DrawState::default().players(&f, ALL, Some(0));
+        assert_eq!(seen[15] as usize, BOB_STEP, "a rider is a still walk of age 1 (the shader drops no feet)");
+        let foot = DrawState::default().players(&f, ALL, Some(rider));
+        assert_eq!(foot[15] as usize, 0, "on foot and standing: age 0");
         set_ride_lifts(&[0.0; 2 * 2 * HERO_RACES].iter().enumerate().map(|(i, _)| if i == 2 * HERO_RACES { 1.0 } else { 7.0 }).collect::<Vec<f32>>());
         assert_eq!(ride_lift(2, 0), (1.0, 7.0), "the lift of mount 2, race 0");
         set_ride_lifts(&[]);
