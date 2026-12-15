@@ -188,6 +188,7 @@ pub(crate) fn carried(hero: u64, ticket: u64, seq: u32, o: &realm_core::Outing) 
         plunders: Vec::new(),
         plunder_coin: Vec::new(),
         grave: realm_server::host::GraveNews::default(),
+        points: [0; 6],
     }
 }
 
@@ -1055,7 +1056,7 @@ mod tests {
         };
         let host = gw.tickets.lock().unwrap()[&ticket].host;
         // She banked 120 coin and her host died: the flush is still queued when the gateway gives the host up.
-        let f = Flush { hero: hero as u64, ticket, seq: 1, coin: 120, lost_coin: 0, xp: 0, potions: [0; realm_core::tables::POTION_IDS], waystone: None, fell: 0, banked: true, left: None, mark: None, plunders: Vec::new(), plunder_coin: Vec::new(), grave: Default::default() };
+        let f = Flush { hero: hero as u64, ticket, seq: 1, coin: 120, lost_coin: 0, xp: 0, potions: [0; realm_core::tables::POTION_IDS], waystone: None, fell: 0, banked: true, left: None, mark: None, plunders: Vec::new(), plunder_coin: Vec::new(), grave: Default::default(), points: [0; 6] };
         gw.msgs.send(HostMsg::Flush(f)).unwrap();
         gw.host_lost(host);
         let told = c.wait_push(Duration::from_secs(10), |r| match r {
@@ -1181,7 +1182,7 @@ mod tests {
             Resp::Ticket { ticket, .. } => ticket,
             r => panic!("{r:?}"),
         };
-        let flush = |seq: u32, coin: u64, left: Option<Leave>| Flush { hero: hero as u64, ticket, seq, coin, lost_coin: 0, xp: 0, potions: [0; realm_core::tables::POTION_IDS], waystone: None, fell: 0, banked: true, left, mark: None, plunders: Vec::new(), plunder_coin: Vec::new(), grave: Default::default() };
+        let flush = |seq: u32, coin: u64, left: Option<Leave>| Flush { hero: hero as u64, ticket, seq, coin, lost_coin: 0, xp: 0, potions: [0; realm_core::tables::POTION_IDS], waystone: None, fell: 0, banked: true, left, mark: None, plunders: Vec::new(), plunder_coin: Vec::new(), grave: Default::default(), points: [0; 6] };
         // Two banks at a waystone on the way, then the stop banks the rest of her haul.
         gw.msgs.send(HostMsg::Flush(flush(1, 100, None))).unwrap();
         gw.msgs.send(HostMsg::Flush(flush(2, 50, None))).unwrap();

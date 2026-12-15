@@ -110,6 +110,17 @@ per-field deck (removed 13 Dec 2026, section 5). XP to the next level is a table
 20 after 4 hours, 40 after 25 hours, 60 after 80 hours. Each level pays one stat point, and each class level the
 field counts (its ceiling, the field's top level + 2) adds 2% damage (+118% at 60).
 
+**Stat points in the field** (Curtis, 15 Dec 2026: spent any time she levels up, not only at a station). The hero
+sheet (H) opens over the field as in town. A level's point is hers once the XP that reached it is banked (a waystone
+or the gate: the same XP a fall would leave at her gravestone is not hers yet); the sheet says how many more a bank
+would give. The gateway hands a spend to her copy of the field (`HostCmd::Spend`), which puts it in the next tick's
+record; every copy and follower applies it before that tick's step (`Field::spend_points`: refused, the same way
+everywhere, past `earned level - 1 - points spent`, where the earned level is the one her banked class XP reaches or
+the one she entered with), so her stats and health follow at once and the next step tells it (`POINTS {hero, stat,
+n}`, rank 31). The points go home in her flush (`Flush::points`, `OutingDelta::points`: moved from her unspent points
+to her stats, never past them). Below the ceiling a point spent there counts whole; above it, the points share the
+counted level's worth as before.
+
 **Class XP from kills.** A kill pays its XP (by kind and level, x `FIELD_KILL_XP_PCT` of its field: THE TOWER 800%,
 the rest 100%) x the hero's class XP percent (XP GAIN, SCHOLAR'S INK, a shrine's blessing) x her race's (HUMAN 105%) as class XP,
 counted by the server as it is earned (event XP) and never lost. It is shared in full by every living hero within

@@ -175,6 +175,13 @@ impl Enc {
 						self.u(v as u64);
 					}
 				}
+				// Stat points spent in the field (rules 2): written only when some were, so older outings encode as before.
+				if delta.points.iter().any(|&p| p > 0) {
+					self.w("A");
+					for p in delta.points {
+						self.u(p as u64);
+					}
+				}
 				self
 			}
 			Cmd::Plunder { from, to, items, stacks, coin } => {
@@ -595,7 +602,14 @@ impl<'a> Dec<'a> {
 					}
 					bounty = Some(b);
 				}
-				Cmd::Outing { hero, delta: OutingDelta { coin, xp, levels, items, stacks, potions_used, waystone, plundered, gather, bounty } }
+				let mut points = [0u16; 6];
+				if self.it.clone().next() == Some("A") {
+					self.word()?;
+					for p in points.iter_mut() {
+						*p = u16::try_from(self.u()?).map_err(|_| bad("points"))?;
+					}
+				}
+				Cmd::Outing { hero, delta: OutingDelta { coin, xp, levels, items, stacks, potions_used, waystone, plundered, gather, bounty, points } }
 			}
 			"plunder" => {
 				let from = self.i()?;
