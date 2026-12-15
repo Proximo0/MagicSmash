@@ -322,7 +322,9 @@ impl RealmLink {
     /// heart, seven waystones, six altars), `quiet` (4 floats a quiet zone: x, y, radius px, shrine or -1), `glades`
     /// (9 floats a glade: x, y, radius px, its pond: x, y, radius px, the pond's bay: x, y, radius px), `vale` (the
     /// first field's: its gate x, y and radius px, then 3 floats a teaching stone: x, y px, lesson), `chests`
-    /// (4 floats a cursed chest: x, y px, state 0 shut 1 waking 2 spent, seconds left), `rite` (x, y px, state 1
+    /// (4 floats a cursed chest: x, y px, state 0 shut 1 waking 2 spent, seconds left), `curses` (5 floats a curse
+    /// shrine: x, y px, state 0 resting 1 cursing 2 asleep, seconds left, hero or -1), `curse_left` (this hero's curse,
+    /// seconds), `moon` (the Blood Moon's seconds left, 0 none), `rite` (x, y px, state 1
     /// posted 2 running, seconds left, kills, goal; empty while none is posted), `camps` (8 floats a camp: x, y px,
     /// state 0 waiting 1 asleep 2 awake, the captain's x, y px, health, max health and level), `nodes` (6 floats a
     /// gathering node: x, y px, kind 0 vein 1 seam 2 nightshade, state 0 ready 1 spent, work done 0..1, hero or -1),
@@ -348,6 +350,9 @@ impl RealmLink {
         let names: Vec<GString> = w.rare_names.iter().map(GString::from).collect();
         d.set("rare_names", &PackedStringArray::from(names.as_slice()).to_variant());
         d.set("chests", &(PackedFloat32Array::from(w.chests.as_slice())).to_variant());
+        d.set("curses", &(PackedFloat32Array::from(w.curses.as_slice())).to_variant());
+        d.set("curse_left", w.curse_left);
+        d.set("moon", w.moon);
         d.set("rite", &(PackedFloat32Array::from(w.rite.as_slice())).to_variant());
         d.set("camps", &(PackedFloat32Array::from(w.camps.as_slice())).to_variant());
         d.set("nodes", &(PackedFloat32Array::from(w.nodes.as_slice())).to_variant());

@@ -48,6 +48,8 @@ const FIRE_COL: Color = Color(1.0, 0.55, 0.18)
 var sites: PackedFloat32Array = PackedFloat32Array()
 var quiet: PackedFloat32Array = PackedFloat32Array()
 var chests: PackedFloat32Array = PackedFloat32Array()
+## The curse shrines (FieldCurses: x, y, state, seconds left, hero, five a shrine).
+var curses: PackedFloat32Array = PackedFloat32Array()
 ## The named rares up now (`world().rares`: x, y, ring, health, max health, kind, level a rare) and their names.
 var rares: PackedFloat32Array = PackedFloat32Array()
 var rare_names: PackedStringArray = PackedStringArray()
@@ -113,6 +115,7 @@ func _draw() -> void:
 	_draw_camps(w, wall)
 	FieldNodes.draw(self, nodes, field, view, w, wall)
 	_draw_chests(w, wall)
+	FieldCurses.draw_world(self, curses, view, w, wall)
 	_draw_rares(w)
 	if view.grow(300).has_point(heart):
 		_stand("heart", heart)

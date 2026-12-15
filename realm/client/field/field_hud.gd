@@ -217,6 +217,7 @@ func _draw() -> void:
 	_draw_banking()
 	_draw_gate()
 	_draw_chest()
+	_draw_omens()
 	_draw_node()
 	_draw_rite()
 	_draw_mark()
@@ -637,3 +638,26 @@ func _draw_vale() -> void:
 	_ctxt(W / 2.0, r.position.y + 3, title, Color(0.8, 0.95, 0.6))
 	for i in lines.size():
 		_ctxt(W / 2.0, r.position.y + 3 + (i + 1) * LINE, lines[i], TEXT)
+
+
+## The omens (rules 6, omens; FieldCurses): top left, the Blood Moon's banner and her curse's countdown, each with a
+## bar of the time left; beside a resting curse shrine, what pressing interact does.
+func _draw_omens() -> void:
+	var rows: Array = FieldCurses.hud_rows(float(world.get("moon", 0.0)), float(world.get("curse_left", 0.0)))
+	var y: float = 4.0
+	for row: Array in rows:
+		var bw: float = maxf(_width(row[0], GOTHIC_S), _width(row[1])) + 14.0
+		var r := Rect2(4, y, roundf(bw), 36)
+		_box(r, Color(0.16, 0.02, 0.03, 0.9), FieldCurses.MOON_RED)
+		_txt(Vector2(r.position.x + 7, y + 2), row[0], Color(1.0, 0.35, 0.3), GOTHIC_S)
+		_txt(Vector2(r.position.x + 7, y + 20), row[1], Color(1.0, 0.75, 0.65))
+		_bar(Rect2(r.position.x + 7, y + 31, r.size.x - 14, 2), float(row[2]), FieldCurses.MOON_RED)
+		y += 40.0
+	if not bool(hero["alive"]) or float(world.get("curse_left", 0.0)) > 0.0 or near_stone >= 0:
+		return
+	if FieldCurses.ready_near(world.get("curses", PackedFloat32Array()), hero_at) < 0:
+		return
+	var line: String = "PRESS %s  TAKE THE CURSE: FOES HUNT YOU 2 MINUTES, FOR BETTER FINDS" % _key("interact")
+	var lw: float = _width(line) + 14.0
+	_box(Rect2(roundf(W / 2.0 - lw / 2.0), H / 2.0 + 12, roundf(lw), 18), PANEL, FieldCurses.MOON_RED)
+	_ctxt(W / 2.0, H / 2.0 + 16, line, Color(1.0, 0.6, 0.55))

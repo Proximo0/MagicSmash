@@ -427,6 +427,20 @@ def curse_wake(ctx, v):
     return finish(reverb(mix(creak * 0.9, wh * 0.5, lp_sweep(sw, 300, 1200, 1.5, 8)), 0.35, 1.3, 0.5), 0.75, 0.08)
 
 
+def blood_moon(ctx, v):
+    """A Blood Moon rises: a slow heartbeat under a low A minor choir that swells and darkens, and a far bell."""
+    n = 2.4
+    t = tt(n)
+    out = np.zeros(int(n * SR))
+    for d in (0.0, 0.3, 1.05, 1.35):
+        out += at(thump(70, 32, 0.5, 0.16), d, len(out)) * 1.1
+    swell = np.minimum(1, t / 0.7) * np.minimum(1, (n - t) / 0.6)
+    ch = (choir(110, n, 5, 0.02, ctx) + 0.8 * choir(130.81, n, 5, 0.02, ctx) + 0.6 * choir(82.41, n, 4, 0.02, ctx)) * swell
+    ch = lp_sweep(drive(ch, 1.4), 1300, 350, 2.0, 10) * 0.7
+    bell = at(metal(ctx, 155.56, 1.6, 1.0, (1.0, 2.0, 2.4, 3.0, 4.07)), 0.55, len(out)) * 0.45
+    return finish(reverb(out + ch + biquad(bell, "lp", 2200), 0.4, 1.6, 0.6), 0.8, 0.1)
+
+
 def rare_spot(ctx, v):
     """A named rare comes into sight: a low brass stab and a falling minor second."""
     n = 1.6
@@ -958,7 +972,7 @@ SOUNDS = [
     ("boss_death", boss_death, 1), ("portal", portal, 1), ("ui_click", ui_click, 1), ("ui_open", ui_open, 1),
     ("ui_error", ui_error, 1), ("bell", bell, 1), ("chest", chest, 1),
     ("rite_toll", rite_toll, 1), ("rite_chant", rite_chant, 1), ("rite_won", rite_won, 1),
-    ("curse_wake", curse_wake, 1), ("rare_spot", rare_spot, 1), ("camp_alarm", camp_alarm, 1),
+    ("curse_wake", curse_wake, 1), ("blood_moon", blood_moon, 1), ("rare_spot", rare_spot, 1), ("camp_alarm", camp_alarm, 1),
     ("pick_strike", pick_strike, 2), ("rustle", rustle, 2), ("spit", spit, 2), ("splat", splat, 2),
     ("anvil", anvil, 2), ("coins", coins, 2), ("card", card, 2), ("seal", seal, 1),
     ("acid_spit", acid_spit, 2), ("acid_land", acid_land, 2), ("bolt_charge", bolt_charge, 2),

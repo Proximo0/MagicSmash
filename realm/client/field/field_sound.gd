@@ -6,7 +6,7 @@ extends Node
 ## Hooks: hit (own health fell), kill, bigkill, skill, ult, melee, bless (a shrine's blessing), down, ally_down,
 ## raise, potion, bank, tide, boss, boss_down, portal, bad, chest_wake, chest_open, rite_post, rite_begin, rite_won,
 ## rite_failed, rare_spot (a named rare first comes into sight), tale_found, tale_met, tale_end (a story encounter),
-## camp_wake, camp_broken, gather_strike, gather_rustle (her own work on a node), gather_done, gather_woke (a node woke a pack),
+## moon_rise (the Blood Moon rises), curse_take (she takes a curse shrine's curse), camp_wake, camp_broken, gather_strike, gather_rustle (her own work on a node), gather_done, gather_woke (a node woke a pack),
 ## mon_shot (monster shots loosed near her), mon_splat (a lobbed or bursting circle landing near her),
 ## and the casters' spells near her: acid_spit, acid_land, bolt_charge, bolt_fire, rune_hum, rune_blast, and the bands'
 ## bow_draw, arrow_loose, arrow_thud, axe_throw, axe_land, bomb_fuse, bomb_boom, wisp_call, fire_roar.
@@ -38,6 +38,8 @@ const HOOKS: Dictionary = {
 	"portal": ["portal", 1.0],
 	"bad": ["ui_error", 0.2],
 	"chest_wake": ["curse_wake", 1.0],
+	"moon_rise": ["blood_moon", 1.0],
+	"curse_take": ["curse_wake", 1.0],
 	"chest_open": ["chest", 1.0],
 	"rite_post": ["rite_toll", 1.0],
 	"rite_begin": ["rite_chant", 1.0],
@@ -164,6 +166,12 @@ func from_events(ev: PackedInt32Array, me: int) -> void:
 			FieldFx.EV_CAMP:
 				if Vector2(ev[o + 5], ev[o + 6]).distance_to(listener) <= SITE_PX and ev[o + 3] >= 1:
 					hook("camp_broken" if ev[o + 3] == 2 else "camp_wake")
+			FieldFx.EV_MOON:
+				if ev[o + 2] == 1:
+					hook("moon_rise")
+			FieldFx.EV_CURSE:
+				if mine and ev[o + 3] == 0:
+					hook("curse_take")
 			FieldFx.EV_GATHER:
 				if ev[o + 3] == 4 and Vector2(ev[o + 5], ev[o + 6]).distance_to(listener) <= SITE_PX:
 					hook("gather_woke")

@@ -37,6 +37,7 @@ const GROUPS: Dictionary = {
 	"rite_chant": [["rite_chant"], 1, -3.0, true],
 	"rite_won": [["rite_won"], 1, -3.0, true],
 	"curse_wake": [["curse_wake"], 1, -4.0, true],
+	"blood_moon": [["blood_moon"], 1, -3.0, true],
 	"rare_spot": [["rare_spot"], 1, -4.0, true],
 	"camp_alarm": [["camp_alarm"], 1, -3.0, true],
 	"pick_strike": [["pick_strike_1", "pick_strike_2"], 3, -7.0, false],
