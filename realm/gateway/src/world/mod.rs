@@ -10,6 +10,7 @@
 
 pub mod copies;
 pub mod wars;
+pub mod moon;
 pub mod week;
 pub mod wire;
 pub mod bounty;
@@ -68,6 +69,8 @@ pub struct WorldConfig {
     pub ticket_ttl: Duration,
     /// Dev only: heroes the host plays (`WReq::BotTicket`, a vault's `drive_ticks`).
     pub dev_bots: bool,
+    /// The realm's kills that raise a Blood Moon (`moon.rs`; 0: never).
+    pub moon_kills: u64,
 }
 
 impl Default for WorldConfig {
@@ -86,6 +89,7 @@ impl Default for WorldConfig {
             vault_tick_us: 50_000,
             ticket_ttl: host::TICKET_TTL,
             dev_bots: false,
+            moon_kills: realm_core::tables::MOON_KILLS,
         }
     }
 }
@@ -159,6 +163,8 @@ pub struct World {
     pub(crate) stopping: AtomicBool,
     /// Guild wars armed on the field copies and their summed results (job R3b, `wars.rs`).
     pub(crate) wars: Mutex<wars::Wars>,
+    /// The Blood Moon's count and the copies told of it (rules 6, omens, `moon.rs`).
+    pub(crate) moon: Mutex<moon::Moon>,
     /// When the world thread last looked for gravestones whose time is up (ms; `grave.rs`).
     pub(crate) graves_swept: std::sync::atomic::AtomicI64,
 }
@@ -222,6 +228,7 @@ impl World {
             sessions: Mutex::new(HashMap::new()),
             stopping: AtomicBool::new(false),
             wars: Mutex::new(wars::Wars::default()),
+            moon: Mutex::new(moon::Moon::default()),
             graves_swept: std::sync::atomic::AtomicI64::new(0),
         }
     }
@@ -757,6 +764,8 @@ impl Gateway {
         }
         // Job R3b: wars armed on every copy before their tide (and on a copy that opens during one).
         self.arm_wars(&fields);
+        // Rules 6, omens: a Blood Moon raised by the realm's kills, told to every open copy.
+        self.moon_step();
         self.admit_queue();
         self.news();
         self.grave_sweep();

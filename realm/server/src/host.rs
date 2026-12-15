@@ -167,6 +167,9 @@ pub enum HostCmd {
     /// Arms a guild war on this copy (`Field::declare_war`, job R3b) with the next tick's record, so followers arm
     /// it at the same tick.
     War(WarArm),
+    /// Raises a Blood Moon on this copy until the realm's clock reaches this tick (`Field::set_moon`, rules 6, omens),
+    /// with the next tick's record. A vault or the yard ignores it.
+    Moon(u64),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -729,6 +732,11 @@ fn run(opts: HostOpts, route: Route, rx: Receiver<Datagram>, cmds: Receiver<Host
                 HostCmd::War(a) => {
                     if vault_row.is_none() && !sim.next_wars.contains(&a) {
                         sim.next_wars.push(a);
+                    }
+                }
+                HostCmd::Moon(until) => {
+                    if vault_row.is_none() && until > sim.field.realm().moon_until {
+                        sim.next_moon = Some(sim.next_moon.unwrap_or(0).max(until));
                     }
                 }
             }
