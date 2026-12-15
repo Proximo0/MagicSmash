@@ -1,0 +1,22 @@
+{
+  "mcpServers": {
+    "godot": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "godot-mcp-runtime@4.0.1"],
+      "env": {
+        "GODOT_PATH": "${GODOT_PATH:-godot}"
+      }
+    },
+    "rust-analyzer": {
+      "type": "stdio",
+      "command": "rust-analyzer-mcp",
+      "args": ["${CLAUDE_PROJECT_DIR:-.}/realm"]
+    },
+    "bfxr": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["${HOME}/.local/share/claude-tools/bfxr2-mcp/src/server.js"]
+    }
+  }
+}
