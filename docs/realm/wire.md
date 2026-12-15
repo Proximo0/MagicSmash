@@ -28,6 +28,12 @@ What goes between a player and the realm, every number chosen and why. Code: `re
   and no war has no block, so its bytes are those of before R3b. The decoder refuses unknown tags, an empty block, a
   GUILD for no join of the record or a second one for the same join, and a guild of 0. It is in the field wire fuzz
   (`server/src/wirefuzz.rs`).
+- Bit 4 is the **spend block** (rules 2, stat points spent in the field; bit 3 is the omens' moon): `u16 n` (1 to
+  `SPENDS_MAX` = 64), then n `u16 id, u8 stat, u16 points`. `Lockstep::apply` applies them after the wars
+  (`Field::spend_points`), on the host and every follower; one the field refuses (an attribute past the six, an empty
+  slot, more than she has) is refused everywhere, so the hashes stay equal. The host resolves the gateway's
+  `HostCmd::Spend { hero, stat, n }` to her slot after the tick's leaves (a hero leaving that tick spends nothing).
+  `SPEND_POINT` from a hero in a field goes this way; in town it is a store call as before. `STATE_VERSION` 24.
 - `HASH_EVERY` 20 ticks (1 s) keeps desyncs visible. `MAX_DATAGRAM` 1200 stays under any common MTU. `TIMEOUT` 5 s of silence
   drops a client (a disconnect, below).
 
