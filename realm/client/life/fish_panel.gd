@@ -10,7 +10,7 @@ extends LifePanel
 ## reels in and waits for you. The panel sits to one side so the water stays in sight; her rod, line and float
 ## are drawn over the town from here.
 
-const LOG_LINES: int = 5
+const LOG_LINES: int = 4
 ## Where the float sits, from the jetty station's point (world px: south of the jetty's end, in the stream).
 const FLOAT_OFF: Vector2 = Vector2(4, 30)
 const ROD_COL: Color = Color(0.42, 0.3, 0.2)
@@ -52,7 +52,7 @@ var steady: bool = false
 
 func opened() -> void:
 	title = "THE JETTY"
-	frame_rect = Rect2(588, 84, 352, 404)
+	frame_rect = Rect2(588, 60, 352, 460)
 	super()
 
 
@@ -76,8 +76,9 @@ func _process(delta: float) -> void:
 		Line.WAIT:
 			bite_in -= delta
 			if bite_in <= 0.0:
+				# The window runs from the bite itself (a long frame may have passed it already).
 				line = Line.BITE
-				hook_left = float(LifeNames.tables().get("hook_ms", 1000)) / 1000.0
+				hook_left = float(LifeNames.tables().get("hook_ms", 1000)) / 1000.0 + bite_in
 				Sfx.play("fish_bite")
 		Line.BITE:
 			hook_left -= delta
@@ -122,7 +123,7 @@ func paint_body(inner: Rect2) -> void:
 		recipe_row("row:%d" % i, Rect2(x, y, w, 40.0), LifeNames.raw_fish_kind(i), String(f["name"]), "FISHING %d   +%d XP" % [int(f["gate"]), int(f["xp"])], "x%d" % have if have > 0 else "", locked, false)
 		y += 44.0
 	y += 4.0
-	var area := Rect2(x, y, w, 76.0)
+	var area := Rect2(x, y, w, 60.0)
 	match line:
 		Line.WAIT, Line.ASKING:
 			UiKit.text(self, Vector2(x, y), "THE LINE IS OUT" + ".".repeat(1 + int(time * 2.0) % 3), 14, UiKit.BONE)
@@ -136,7 +137,7 @@ func paint_body(inner: Rect2) -> void:
 			_paint_reel(area)
 		_:
 			UiKit.paragraph(self, Vector2(x, y), "Cast, watch the float, strike the bite, then reel: hold SPACE or the mouse to lift the marker and keep it in the green.", w, 12)
-	y += 84.0
+	y += 68.0
 	var label: String = "CAST"
 	match line:
 		Line.WAIT, Line.BITE, Line.ASKING:

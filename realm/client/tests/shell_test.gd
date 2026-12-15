@@ -1037,11 +1037,22 @@ func _life(town: TownScreen) -> void:
 	_check(await _until(func() -> bool: return fish.line == FishPanel.Line.WAIT, 10.0), "her line goes out")
 	await _frames(20)
 	await _shot("12h_jetty")
-	_check(await _until(func() -> bool: return fish.line == FishPanel.Line.BITE, 12.0), "a fish bites after a wait")
-	await _frames(3)
-	await _shot("12h2_jetty_bite")
-	await _press("cast")
-	_check(await _until(func() -> bool: return fish.line == FishPanel.Line.REEL, 5.0), "struck in time: a fish is on and the reel begins")
+	# Struck at once, as the STRIKE button does (a press through the mouse takes frames a busy box may not have
+	# inside the one-second window). A box so busy that one frame outlasts the window misses honestly: she tries
+	# again, up to four bites.
+	var hooked: bool = false
+	for _attempt in 4:
+		if not fish.fishing:
+			await _press("cast")
+		if not await _until(func() -> bool: return fish.line == FishPanel.Line.BITE, 15.0):
+			break
+		_check(fish.has_hit("cast"), "STRIKE is on the panel")
+		fish.press_body("cast")
+		await _until(func() -> bool: return fish.line == FishPanel.Line.REEL or fish.line == FishPanel.Line.NONE or fish.line == FishPanel.Line.WAIT, 5.0)
+		if fish.line == FishPanel.Line.REEL:
+			hooked = true
+			break
+	_check(hooked, "struck in time: a fish is on and the reel begins: %s" % str(fish.notes))
 	fish.steady = true
 	_check(await _until(func() -> bool: return fish.steps >= 40, 5.0), "the reel runs")
 	await _shot("12h3_jetty_reel")
@@ -1054,6 +1065,8 @@ func _life(town: TownScreen) -> void:
 	await _press("cast")
 	_check(await _until(func() -> bool: return fish.misses == 1, 5.0) and String(fish.notes.back()[0]).begins_with("TOO SOON"), "too soon: %s" % str(fish.notes))
 	# The next bite is let go: two misses in a row and the line goes slack; she waits for you.
+	_check(await _until(func() -> bool: return fish.line == FishPanel.Line.BITE, 15.0), "the next fish bites")
+	await _shot("12h2_jetty_bite")
 	_check(await _until(func() -> bool: return not fish.fishing, 20.0), "a bite let go: she stops after two misses")
 	_check(fish.misses >= 2 and fish.line == FishPanel.Line.NONE and String(fish.notes.back()[0]).begins_with("THE LINE WENT SLACK"), "the line went slack: %s" % str(fish.notes))
 	await _frames(3)

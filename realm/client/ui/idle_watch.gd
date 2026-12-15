@@ -62,7 +62,7 @@ func seen() -> void:
 	if since_here < HERE_EVERY_S or shell == null or shell.account == 0 or logged_out:
 		return
 	since_here = 0.0
-	shell.link.call_req(LifeWire.here())
+	shell.link.send_only(LifeWire.here())
 
 
 ## The gateway's K_IDLE push: the warning (seconds left), or 0: she has been logged out.
