@@ -3,7 +3,7 @@ extends Node
 ## The entry scene. With `--server=host:port` (or --shots, --bot) it is the bare field client as before (the
 ## lockstep checks, the frame-rate station); otherwise it is the shell: title, login, heroes, town, and from a
 ## field gate the field client.
-##   godot --path realm/client [-- --gateway=127.0.0.1:7700]
+##   godot --path realm/client [-- --gateway=127.0.0.1:7700]   (no --gateway: server.cfg beside the game, ServerCfg)
 
 const FIELD_FLAGS: PackedStringArray = ["server", "shots", "bot", "fake", "zooms"]
 
@@ -21,7 +21,7 @@ func _ready() -> void:
 		add_child(RealmClient.new())
 		return
 	var shell := Shell.new()
-	if not gateway.is_empty():
-		shell.set_gateway(gateway)
+	# No --gateway: the server.cfg beside the game (ServerCfg), else the friends server (release) or this PC (dev).
+	shell.set_gateway(ServerCfg.pick(gateway, ServerCfg.read_beside_game(), not OS.is_debug_build()))
 	add_child(shell)
 	shell.show_base(TitleScreen.new(), "title")

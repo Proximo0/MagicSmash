@@ -101,6 +101,13 @@ if [[ "$music" != "MUSIC_TEST ok"* ]]; then
 	fail "music test"
 fi
 
+# Where the game connects with no --gateway: server.cfg beside the game, else the build's default (tests/server_cfg_test.gd).
+server_cfg=$(timeout 60 "$GODOT" --headless --path client -s res://tests/server_cfg_test.gd 2>&1 | grep -m1 "^SERVER_CFG_TEST")
+if [[ "$server_cfg" != "SERVER_CFG_TEST ok"* ]]; then
+	echo "${server_cfg:-SERVER_CFG_TEST printed nothing}"
+	fail "server.cfg test"
+fi
+
 # The shell against a real gateway (dev login and a starter kit for a new hero): every screen once, with a
 # screenshot of each when there is somewhere to draw. Over TLS: the gateway makes a dev certificate beside its
 # store and the (debug) client trusts exactly that file (docs/realm/wire.md, "Transport security"); bound to
