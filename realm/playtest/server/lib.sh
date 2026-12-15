@@ -2,7 +2,8 @@
 # Shared by the friends server kit's scripts (realm/playtest/server). Sourced, never run.
 # HH_DRY=1 (every script's --dry-run): commands that change the system are printed as "DRY ..." instead of run.
 # HH_CONF: the kit's settings file (default /etc/hordehearth/kit.conf, see kit.conf.example).
-# shellcheck disable=SC2034  # the settings are read by the scripts that source this file
+# The settings are read by the scripts that source this file:
+# shellcheck disable=SC2034
 
 HH_CONF="${HH_CONF:-/etc/hordehearth/kit.conf}"
 HH_DRY="${HH_DRY:-0}"

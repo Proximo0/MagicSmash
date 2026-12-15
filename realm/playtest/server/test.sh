@@ -13,7 +13,8 @@
 # 6. with --acme (needs the internet): the pinned acme.sh installs the way install.sh does it, and knows every flag the kit
 #    passes it and the DuckDNS DNS plugin
 # Quiet: failures, then one line: KIT_TEST ok checks=N, or KIT_TEST failed.
-# shellcheck disable=SC2317,SC2031  # cleanup runs from the trap; pids is only added to in this shell
+# cleanup runs from the trap; pids is only added to in this shell:
+# shellcheck disable=SC2317,SC2031
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 realm=$(cd "$here/../.." && pwd)
@@ -52,7 +53,8 @@ done_() {
 }
 
 # 1. Scripts and units.
-check "shellcheck -x $here/*.sh $realm/packaging/*.sh $realm/packaging/linux/*.sh" "shellcheck"
+shellcheck -x "$here"/*.sh "$realm"/packaging/*.sh "$realm"/packaging/linux/*.sh >"$work/shellcheck.txt" 2>&1
+check "[ ! -s $work/shellcheck.txt ]" "shellcheck $(shellcheck --version | grep -m1 '^version'): $(grep -m3 -E '^In |SC[0-9]+' "$work/shellcheck.txt" | tr '\n' ' ')"
 mkdir -p "$work/units"
 for u in "$here"/systemd/*; do sed -e "s|@ROOT@|$work/root|g" -e "s|@USER@|$(id -un)|g" "$u" >"$work/units/$(basename "$u")"; done
 check "! grep -l '@ROOT@\|@USER@' $work/units/*" "units fully rendered"
@@ -142,7 +144,7 @@ mkdir -p "$work/root/data" "$work/root/backups" "$work/root/logs" "$work/root/tl
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 30 -subj "/CN=Kit Test CA" \
 	-keyout "$work/ca.key" -out "$work/ca.pem" -addext basicConstraints=critical,CA:TRUE -addext keyUsage=critical,keyCertSign,cRLSign 2>/dev/null
 openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj "/CN=localhost" -keyout "$work/root/tls/privkey.pem" -out "$work/leaf.csr" 2>/dev/null
-printf 'subjectAltName=DNS:localhost\nextendedKeyUsage=serverAuth\nbasicConstraints=CA:FALSE\n' >"$work/leaf.ext"
+printf 'subjectAltName=DNS:localhost,IP:127.0.0.1\nextendedKeyUsage=serverAuth\nbasicConstraints=CA:FALSE\n' >"$work/leaf.ext"
 openssl x509 -req -in "$work/leaf.csr" -CA "$work/ca.pem" -CAkey "$work/ca.key" -CAcreateserial -days 30 -extfile "$work/leaf.ext" -out "$work/leaf.pem" 2>/dev/null
 cat "$work/leaf.pem" "$work/ca.pem" >"$work/root/tls/fullchain.pem"
 check "grep -q '^spare_ports = $((port + 101))-$((port + 102))' $work/root/ops.conf" "spare ports follow the fields"
@@ -171,13 +173,14 @@ if [ -n "$client" ]; then
 	tar -xzf "$client" -C "$work/player"
 	game="$work/player/horde-and-hearth"
 	check "[ -x $game/horde-and-hearth.sh ] && [ -x $game/HordeAndHearth.x86_64 ] && [ -f $game/server.cfg ] && [ -f $game/icon.png ]" "download holds the game, launcher, server.cfg and icon"
-	"$realm/packaging/server_cfg.sh" localhost "$port" >"$game/server.cfg"
+	# 127.0.0.1, not localhost: the gateway listens on IPv4 and localhost may resolve to ::1 first (CI's runners).
+	"$realm/packaging/server_cfg.sh" 127.0.0.1 "$port" >"$game/server.cfg"
 	run_game() { timeout 60 "$game/horde-and-hearth.sh" --headless -- --check-server 2>&1 | grep -m1 '^CHECK_SERVER'; }
 	refused=$(run_game)
-	check "echo '$refused' | grep -q 'CHECK_SERVER failed addr=localhost:$port release=true error=secure connection'" "release game refuses a certificate it cannot verify ($refused)"
+	check "echo '$refused' | grep -q 'CHECK_SERVER failed addr=127.0.0.1:$port release=true error=secure connection'" "release game refuses a certificate it cannot verify ($refused)"
 	printf '[network]\n\ntls/certificate_bundle_override="%s"\n' "$work/ca.pem" >"$game/override.cfg"
 	line=$(run_game)
-	check "echo '$line' | grep -q 'CHECK_SERVER ok addr=localhost:$port release=true'" "release game reads server.cfg and connects over verified TLS ($line)"
+	check "echo '$line' | grep -q 'CHECK_SERVER ok addr=127.0.0.1:$port release=true'" "release game reads server.cfg and connects over verified TLS ($line)"
 	rm -f "$game/override.cfg"
 fi
 
