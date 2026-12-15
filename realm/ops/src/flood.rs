@@ -1,12 +1,15 @@
 //! Flood protection at the sockets: per-IP limits on simultaneous connections, new connections and requests a
-//! second (gateway TCP), and packets a second (field UDP). Fixed windows, each counted per IP: an IP that goes over
-//! a limit is refused entirely for `ban_ms`. All limits are 0 (off) until `configure`, so the tests and the soak
-//! (every bot is 127.0.0.1) are untouched; the host package turns them on, and loopback stays exempt.
+//! second (gateway TCP), and per-session packets a second (field UDP). Fixed windows: an IP (TCP) or a session's
+//! address (UDP: IP and port, one client socket) that goes over a limit is refused entirely for `ban_ms`. All
+//! limits are 0 (off) until `configure`, so the tests and the soak (every bot is 127.0.0.1) are untouched; the host
+//! package turns them on. The exempt IPs (loopback) apply to TCP only: behind a tunnel (playit.gg) every player
+//! arrives from 127.0.0.1, so field UDP is limited per session, which a tool on this PC (20 a second a hero) never
+//! reaches.
 //! The clock is a parameter (`now_ms`), so the rules are tested without sleeping.
 
 use crate::{log, metrics};
 use std::collections::HashMap;
-use std::net::IpAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::sync::Mutex;
 use std::sync::atomic::Ordering::Relaxed;
 
@@ -41,12 +44,14 @@ pub enum Verdict {
 pub struct Flood {
     lim: Limits,
     ips: HashMap<IpAddr, Entry>,
+    /// Field UDP, by session (sender address).
+    sessions: HashMap<SocketAddr, Entry>,
     calls: u64,
 }
 
 impl Flood {
     pub fn new(lim: Limits) -> Flood {
-        Flood { lim, ips: HashMap::new(), calls: 0 }
+        Flood { lim, ips: HashMap::new(), sessions: HashMap::new(), calls: 0 }
     }
 
     fn entry(&mut self, ip: IpAddr, now: i64) -> Option<&mut Entry> {
@@ -118,16 +123,27 @@ impl Flood {
         Verdict::Allow
     }
 
-    /// One UDP datagram from `ip`.
-    pub fn udp(&mut self, ip: IpAddr, now: i64) -> Verdict {
+    /// One UDP datagram from the session at `from` (never exempt: see the module's note).
+    pub fn udp(&mut self, from: SocketAddr, now: i64) -> Verdict {
         let lim = self.lim.clone();
-        let Some(e) = self.entry(ip, now) else { return Verdict::Allow };
+        self.calls += 1;
+        let keep = lim.window_ms.max(lim.ban_ms) * 2;
+        if self.calls % 4096 == 0 {
+            self.sessions.retain(|_, e| now - e.last_seen < keep);
+        }
+        let e = self.sessions.entry(from).or_default();
+        if now - e.win_start >= lim.window_ms.max(1) {
+            e.win_start = now;
+            e.udp = 0;
+        }
+        e.last_seen = now;
         if e.banned_until > now {
             return Verdict::Refuse;
         }
         e.udp += 1;
         if lim.udp_rate > 0 && e.udp as i64 > lim.udp_rate as i64 * lim.window_ms.max(1000) / 1000 {
-            Self::ban(&lim, e, ip, now, "udp rate");
+            e.banned_until = now + lim.ban_ms;
+            log::warn("flood_ban", &[("ip", from.to_string()), ("why", "udp rate".into()), ("secs", (lim.ban_ms / 1000).to_string())]);
             return Verdict::Refuse;
         }
         Verdict::Allow
@@ -138,7 +154,7 @@ impl Flood {
     }
 
     pub fn tracked(&self) -> usize {
-        self.ips.len()
+        self.ips.len() + self.sessions.len()
     }
 }
 
@@ -190,9 +206,9 @@ pub fn allow_frame(ip: IpAddr) -> bool {
     })
 }
 
-/// Field host datagram: false = ignore it.
-pub fn allow_udp(ip: IpAddr) -> bool {
-    with(|f, t| f.udp(ip, t), || {
+/// Field host datagram from a session: false = ignore it.
+pub fn allow_udp(from: SocketAddr) -> bool {
+    with(|f, t| f.udp(from, t), || {
         metrics::REG.udp_dropped.fetch_add(1, Relaxed);
     })
 }
@@ -251,12 +267,13 @@ mod tests {
             assert_eq!(f.frame(ip(1), 500), Verdict::Allow);
         }
         assert_eq!(f.frame(ip(1), 600), Verdict::Refuse);
+        let s2 = SocketAddr::new(ip(2), 5000);
         for _ in 0..200 {
-            assert_eq!(f.udp(ip(2), 500), Verdict::Allow);
+            assert_eq!(f.udp(s2, 500), Verdict::Allow);
         }
-        assert_eq!(f.udp(ip(2), 600), Verdict::Refuse);
+        assert_eq!(f.udp(s2, 600), Verdict::Refuse);
         // The next window after the ban: allowed again.
-        assert_eq!(f.udp(ip(2), 70_000), Verdict::Allow);
+        assert_eq!(f.udp(s2, 70_000), Verdict::Allow);
     }
 
     #[test]
@@ -265,14 +282,28 @@ mod tests {
         let lo: IpAddr = "127.0.0.1".parse().unwrap();
         for _ in 0..1000 {
             assert_eq!(f.connect(lo, 0), Verdict::Allow);
-            assert_eq!(f.udp(lo, 0), Verdict::Allow);
         }
         assert_eq!(f.tracked(), 0);
         for i in 0..10_000u32 {
-            let a = IpAddr::from([10, (i >> 8) as u8, i as u8, 9]);
+            let a = SocketAddr::new(IpAddr::from([10, (i >> 8) as u8, i as u8, 9]), 4000);
             f.udp(a, i as i64 * 100);
         }
         assert!(f.tracked() < 10_000, "idle IPs are pruned: {}", f.tracked());
+    }
+
+    #[test]
+    fn udp_is_limited_per_session_even_from_loopback() {
+        // Behind a tunnel every player is 127.0.0.1: one flooding session is cut off, the others play on.
+        let mut f = Flood::new(lim());
+        let (a, b) = (SocketAddr::from(([127, 0, 0, 1], 40001)), SocketAddr::from(([127, 0, 0, 1], 40002)));
+        for _ in 0..200 {
+            assert_eq!(f.udp(a, 100), Verdict::Allow);
+        }
+        assert_eq!(f.udp(a, 200), Verdict::Refuse);
+        for _ in 0..150 {
+            assert_eq!(f.udp(b, 300), Verdict::Allow);
+        }
+        assert_eq!(f.udp(a, 20_000), Verdict::Refuse, "banned for ban_ms");
     }
 
     #[test]

@@ -517,7 +517,6 @@ pub fn run_week(o: &WeekOpts) -> Result<WeekReport, String> {
         vault_tick_us: o.vault_tick_us,
         ticket_ttl: realm_server::host::TICKET_TTL,
         dev_bots: true,
-        spare_ports: None,
     };
     let gw = Gateway::start(store.clone(), Config { dev_login: true, secret: o.seed ^ 0x3EE7, world, ..Config::default() });
     for f in 0..FIELDS.len() as u8 {

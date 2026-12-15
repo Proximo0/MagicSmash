@@ -14,26 +14,34 @@
 #   --domain=NAME.duckdns.org   the first time (kept in /etc/hordehearth/kit.conf after)
 #   --email=ADDRESS             optional, for Let's Encrypt
 #   --enable-ufw                also switch the firewall on (SSH stays allowed)
+#   --reach=playit|tailscale|public   how friends get in (kept in kit.conf as HH_REACH; public the first time). For an
+#                               internet line that lets nothing in (CGNAT, T-Mobile Home Internet): playit (free
+#                               playit.gg tunnels, friends need nothing: README.md, Friends behind CGNAT: playit.gg)
+#                               or tailscale (every player runs Tailscale: README.md, Friends over Tailscale)
+#   --kit=REF                   the kit's scripts (realm/playtest/server) from this branch or commit of the repository
+#                               instead of the ones in the download (a kit fix before its release; the programs stay)
 #   --release=TAG               another release than hh-friends (the newest), e.g. hh-v0.2.0
 #   --from=FILE                 a server download already on this PC instead of the internet
 #   --dry-run                   print every change instead of making it
 set -euo pipefail
 repo=Proximo0/MagicSmash
 release=hh-friends
-from="" dry=0 pass=()
+from="" kit="" dry=0 pass=()
 for a in "$@"; do
 	case "$a" in
 	--release=*) release="${a#*=}" ;;
 	--from=*) from="${a#*=}" ;;
+	--kit=*) kit="${a#*=}" ;;
 	--dry-run) dry=1; pass+=("$a") ;;
-	--domain=* | --email=* | --enable-ufw) pass+=("$a") ;;
-	-h | --help) sed -n '2,22p' "$0" 2>/dev/null || echo "see the top of install_server.sh"; exit 0 ;;
+	--domain=* | --email=* | --reach=* | --enable-ufw) pass+=("$a") ;;
+	-h | --help) sed -n '2,28p' "$0" 2>/dev/null || echo "see the top of install_server.sh"; exit 0 ;;
 	*) echo "install_server.sh: unknown argument $a (try --help)" >&2; exit 2 ;;
 	esac
 done
 say() { printf '%s\n' "$*"; }
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 [[ "$release" =~ ^[A-Za-z0-9._-]+$ ]] || die "not a release tag: $release"
+[ -z "$kit" ] || [[ "$kit" =~ ^[A-Za-z0-9._/-]+$ ]] || die "not a branch or commit: $kit"
 if [ "$dry" = 0 ] && [ "$(id -u)" != 0 ]; then
 	[ -f "$0" ] && exec sudo bash "$0" "$@"
 	die "run it as root (sudo bash -s ...)"
@@ -98,6 +106,20 @@ else
 fi
 tar -xzf "$work/HordeAndHearth-server-linux.tar.gz" -C "$work"
 [ -x "$work/hordehearth-server/install.sh" ] || die "the download has no hordehearth-server/install.sh"
+if [ -n "$kit" ]; then
+	# The kit's scripts from the repository at $kit over the download's (HH_KIT_BASE: another copy, for the kit's test).
+	src="${HH_KIT_BASE:-https://raw.githubusercontent.com/$repo/$kit}/realm/playtest/server"
+	say "kit scripts from $src"
+	d="$work/hordehearth-server"
+	for f in lib.sh install.sh duckdns.sh cert.sh cert-apply.sh nightly.sh prestart.sh status.sh invite.sh set-public.sh README.md kit.conf.example \
+		systemd/hordehearth.service systemd/hordehearth-portmap.service systemd/hordehearth-duckdns.service systemd/hordehearth-duckdns.timer \
+		systemd/hordehearth-cert.service systemd/hordehearth-cert.timer systemd/hordehearth-cert-apply.service systemd/hordehearth-cert-apply.timer \
+		systemd/hordehearth-nightly.service systemd/hordehearth-nightly.timer; do
+		curl -fsSL --retry 3 -o "$d/$f.new" "$src/$f" || die "no $f at $src (is $kit a branch or commit of $repo?)"
+		mv "$d/$f.new" "$d/$f"
+	done
+	chmod +x "$d"/*.sh
+fi
 code=0
 "$work/hordehearth-server/install.sh" "${pass[@]}" || code=$?
 [ "$code" = 0 ] || die "install.sh stopped (exit $code): read the message above, fix it and run this again"

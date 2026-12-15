@@ -7,6 +7,7 @@ pub mod driver;
 pub mod host;
 pub mod lockstep;
 pub mod mac;
+pub mod mux;
 #[cfg(test)]
 mod probe;
 pub mod predict;

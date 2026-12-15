@@ -45,11 +45,14 @@ load_conf() {
 	HH_BACKUP_COPY_KEEP=14
 	HH_ACME_VERSION=3.1.1
 	HH_PORTMAP=yes
+	HH_REACH=public
+	HH_TUNNEL_TCP=
+	HH_TUNNEL_UDP=
 	local key val
 	if [ -f "$HH_CONF" ]; then
 		while IFS='=' read -r key val; do
 			case "$key" in
-			HH_DOMAIN | HH_EMAIL | HH_TOKEN_FILE | HH_ROOT | HH_USER | HH_PORT | HH_FIELD_PORT | HH_FIELDS | HH_SPARE | HH_MONSTERS | HH_BACKUP_COPY_DIR | HH_BACKUP_COPY_KEEP | HH_ACME_VERSION | HH_PORTMAP)
+			HH_DOMAIN | HH_EMAIL | HH_TOKEN_FILE | HH_ROOT | HH_USER | HH_PORT | HH_FIELD_PORT | HH_FIELDS | HH_SPARE | HH_MONSTERS | HH_BACKUP_COPY_DIR | HH_BACKUP_COPY_KEEP | HH_ACME_VERSION | HH_PORTMAP | HH_REACH | HH_TUNNEL_TCP | HH_TUNNEL_UDP)
 				val="${val%%#*}"
 				val="${val%"${val##*[![:space:]]}"}"
 				val="${val#\"}"
@@ -63,25 +66,73 @@ load_conf() {
 	[[ "$HH_PORT$HH_FIELD_PORT$HH_SPARE$HH_MONSTERS$HH_BACKUP_COPY_KEEP" =~ ^[0-9]+$ ]] || die "a port or count in $HH_CONF is not a whole number"
 	[[ "$HH_FIELDS" =~ ^[0-5](,[0-5])*$ ]] || die "HH_FIELDS must be field numbers 0-5 separated by commas, got '$HH_FIELDS'"
 	case "$HH_PORTMAP" in yes | no) ;; *) die "HH_PORTMAP must be yes or no, got '$HH_PORTMAP'" ;; esac
+	case "$HH_REACH" in public | tailscale | playit) ;; *) die "HH_REACH must be public, tailscale or playit, got '$HH_REACH'" ;; esac
+	local t
+	for t in "$HH_TUNNEL_TCP" "$HH_TUNNEL_UDP"; do
+		[ -z "$t" ] || tunnel_ok "$t" || die "a tunnel address in $HH_CONF is not HOST:PORT: '$t'"
+	done
+	# Over Tailscale or playit.gg nothing comes in through the router, so the port opener has nothing to do.
+	HH_PORTMAP_ON="$HH_PORTMAP"
+	[ "$HH_REACH" = public ] || HH_PORTMAP_ON=no
 	HH_SUB="${HH_DOMAIN%.duckdns.org}"
 	HH_ACME_HOME="$HH_ROOT/acme"
 	HH_TLS_DIR="$HH_ROOT/tls"
 	HH_CERT="$HH_TLS_DIR/fullchain.pem"
 	HH_KEY="$HH_TLS_DIR/privkey.pem"
-	# The UDP range: one port per field, then the spare ones.
-	local n
-	n=$(tr ',' '\n' <<<"$HH_FIELDS" | grep -c .)
+	# Every field, copy, vault and trial shares one UDP port (HH_SPARE of an older kit.conf is not used any more).
 	HH_UDP_FIRST="$HH_FIELD_PORT"
-	HH_FIELDS_LAST=$((HH_FIELD_PORT + n - 1))
-	HH_UDP_LAST=$((HH_FIELDS_LAST + HH_SPARE))
-	if [ "$HH_SPARE" -gt 0 ]; then
-		HH_SPARE_PORTS="$((HH_FIELDS_LAST + 1))-$HH_UDP_LAST"
-	else
-		HH_SPARE_PORTS=""
-	fi
-	HH_UDP_RANGE="$HH_UDP_FIRST-$HH_UDP_LAST"
+	HH_UDP_LAST="$HH_FIELD_PORT"
+	HH_UDP_RANGE="$HH_FIELD_PORT"
 	HH_INVITE_FILE="$HH_ROOT/data/invites.txt"
 	HH_PORTMAP_STATUS="$HH_ROOT/portmap.status"
+}
+
+# This PC's Tailscale IPv4 address (100.x.y.z), "" when Tailscale is not up. `tailscale ip -4` first, else the
+# tailscale0 interface's address (it needs no access to the Tailscale daemon). HH_TAILSCALE_IP overrides both (tests).
+tailscale_ip() {
+	local ip=""
+	if [ -n "${HH_TAILSCALE_IP:-}" ]; then
+		ip="$HH_TAILSCALE_IP"
+	else
+		command -v tailscale >/dev/null && ip=$(tailscale ip -4 2>/dev/null | head -1)
+		[ -n "$ip" ] || ip=$(ip -4 -o addr show dev tailscale0 2>/dev/null | awk '{ sub("/.*", "", $4); print $4; exit }')
+	fi
+	[[ "$ip" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] && printf '%s\n' "$ip"
+	return 0
+}
+
+# A tunnel's address as playit.gg shows it: HOST:PORT (e.g. abc-def.gl.at.ply.gg:41234).
+tunnel_ok() { [[ "$1" =~ ^[A-Za-z0-9.-]+:[0-9]{1,5}$ ]] && [ "${1##*:}" -gt 0 ] && [ "${1##*:}" -lt 65536 ]; }
+
+# This PC's address on the home network (the one its default route leaves from), "" when there is none.
+# HH_LAN_IP overrides it (tests).
+lan_ip() {
+	local ip="${HH_LAN_IP:-}"
+	[ -n "$ip" ] || ip=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{ for (i = 1; i < NF; i++) if ($i == "src") { print $(i + 1); exit } }')
+	[ -n "$ip" ] || ip=$(hostname -I 2>/dev/null | awk '{ print $1 }')
+	[[ "$ip" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] && printf '%s\n' "$ip"
+	return 0
+}
+
+# The playit.gg agent (HH_REACH=playit): up, down or missing. HH_PLAYIT_STATE overrides it (tests).
+playit_state() {
+	if [ -n "${HH_PLAYIT_STATE:-}" ]; then
+		printf '%s\n' "$HH_PLAYIT_STATE"
+	elif ! command -v playit >/dev/null && ! systemctl cat playit.service >/dev/null 2>&1; then
+		echo missing
+	elif systemctl is-active --quiet playit.service 2>/dev/null; then
+		echo up
+	else
+		echo down
+	fi
+}
+
+# The newest claim link the playit agent printed (an agent not yet tied to an account prints one), "" when none.
+# HH_PLAYIT_LOG overrides where it is read from (tests).
+playit_claim_link() {
+	{ if [ -n "${HH_PLAYIT_LOG:-}" ]; then cat "$HH_PLAYIT_LOG"; else journalctl -u playit.service --no-pager -n 400 2>/dev/null; fi; } |
+		grep -oE 'https://playit\.gg/claim/[A-Za-z0-9_-]+' | tail -1
+	return 0
 }
 
 # A systemd unit of the kit with this PC's settings filled in: render_unit FILE > /etc/systemd/system/NAME.
@@ -122,11 +173,25 @@ configure_ops() {
 	local conf="$1" gateway="$2"
 	set_conf "$conf" bind 0.0.0.0
 	set_conf "$conf" port "$HH_PORT"
-	set_conf "$conf" public_host "$HH_DOMAIN"
+	# Behind playit.gg the games are told the UDP tunnel's address (a game on the home network is told this PC's own:
+	# the gateway sees its private address); else the DuckDNS name.
+	local host="$HH_DOMAIN" udp_port=0 tcp_port=0
+	if [ "$HH_REACH" = playit ] && [ -n "$HH_TUNNEL_UDP" ]; then
+		host="${HH_TUNNEL_UDP%:*}"
+		udp_port="${HH_TUNNEL_UDP##*:}"
+	fi
+	[ "$HH_REACH" = playit ] && [ -n "$HH_TUNNEL_TCP" ] && tcp_port="${HH_TUNNEL_TCP##*:}"
+	set_conf "$conf" public_host "$host"
+	if grep -q '^public_udp_port = ' "$conf"; then
+		set_conf "$conf" public_udp_port "$udp_port"
+		set_conf "$conf" public_tcp_port "$tcp_port"
+	elif [ "$udp_port" != 0 ]; then
+		die "this release's ops.conf has no public_udp_port: the playit tunnel needs a newer server release"
+	fi
 	set_conf "$conf" fields "$HH_FIELDS"
 	set_conf "$conf" copies 1
 	set_conf "$conf" field_port "$HH_FIELD_PORT"
-	set_conf "$conf" spare_ports "$HH_SPARE_PORTS"
+	grep -q '^spare_ports = ' "$conf" && set_conf "$conf" spare_ports ""
 	set_conf "$conf" monsters "$HH_MONSTERS"
 	set_conf "$conf" dev_login no
 	set_conf "$conf" plain no

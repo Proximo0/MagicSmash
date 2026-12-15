@@ -121,6 +121,7 @@ fn serve(gw: Arc<Gateway>, conn: Duplex, peer: Option<std::net::IpAddr>, tls: bo
     });
     let mut s = Session::new(gw.conn_id(), out.clone());
     s.peer = peer;
+    gw.conn_from(s.conn, peer);
     s.tls = tls;
     let mut rd = conn.reader();
     loop {
@@ -140,6 +141,7 @@ fn serve(gw: Arc<Gateway>, conn: Duplex, peer: Option<std::net::IpAddr>, tls: bo
         }
     }
     gw.close_session(&mut s);
+    gw.conn_ended(s.conn);
     drop(s);
     drop(out);
     // The writer ends by itself once the last sender (a town room, a field ticket) lets go.

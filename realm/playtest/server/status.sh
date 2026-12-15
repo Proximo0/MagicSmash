@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # One look at the friends server: up or down, players online, the certificate's days left, the last backup, the
 # DuckDNS name against this PC's internet address, whether the router opened the ports (and the hand steps if not),
-# and the invite codes. Anyone on the PC may run it:
+# or with HH_REACH=tailscale the Tailscale address and whether Tailscale is up instead of the router, or with
+# HH_REACH=playit the playit.gg agent, its claim and the two tunnels instead of the router, and the invite codes. Anyone on the PC may run it:
 #   /opt/realm/kit/status.sh
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
@@ -52,12 +53,23 @@ if [ -n "$HH_BACKUP_COPY_DIR" ]; then
 fi
 
 dns=$(getent ahostsv4 "$HH_DOMAIN" 2>/dev/null | awk 'NR == 1 { print $1 }')
-mine=$(curl -fsS --max-time 5 https://api.ipify.org 2>/dev/null)
+if [ "$HH_REACH" = tailscale ]; then
+	# DuckDNS names the Tailscale address (duckdns.sh); the house's internet address does not matter.
+	mine=$(tailscale_ip)
+	where="this PC's Tailscale address is"
+elif [ "$HH_REACH" = playit ]; then
+	# DuckDNS names this PC's home address (duckdns.sh): what PCs at home reach it by.
+	mine=$(lan_ip)
+	where="this PC's home address is"
+else
+	mine=$(curl -fsS --max-time 5 https://api.ipify.org 2>/dev/null)
+	where="this PC is"
+fi
 if [ -z "$dns" ]; then
 	say "duckdns:     $HH_DOMAIN does not resolve: README.md step 2"
 	flag
 elif [ -n "$mine" ] && [ "$dns" != "$mine" ]; then
-	say "duckdns:     $HH_DOMAIN is $dns but this PC is $mine on the internet (the updater runs every 5 min)"
+	say "duckdns:     $HH_DOMAIN is $dns but $where $mine (the updater runs every 5 min)"
 	flag
 else
 	say "duckdns:     $HH_DOMAIN is $dns"
@@ -67,7 +79,47 @@ pm() { grep -m1 "^$1=" "$HH_PORTMAP_STATUS" 2>/dev/null | cut -d= -f2-; }
 local_ip=$(pm local_ip)
 [ -n "$local_ip" ] || local_ip=$(hostname -I 2>/dev/null | awk '{ print $1 }')
 hand="forward TCP $HH_PORT and UDP $HH_UDP_RANGE to $local_ip"
-if [ "$HH_PORTMAP" != yes ]; then
+if [ "$HH_REACH" = tailscale ]; then
+	# Friends come in over Tailscale: no router ports to check. Tailscale must be up for anyone to get in.
+	ts_state=down
+	if [ -n "$mine" ]; then
+		if [ -n "${HH_TAILSCALE_IP:-}" ] || ! command -v tailscale >/dev/null || tailscale status >/dev/null 2>&1; then ts_state=up; fi
+	fi
+	say "reach:       tailscale (${mine:-no address}), tailscale $ts_state"
+	if [ "$ts_state" != up ]; then
+		say "             nobody can connect until Tailscale is up on this PC: sudo tailscale up (systemctl status tailscaled)"
+		flag
+	fi
+elif [ "$HH_REACH" = playit ]; then
+	# Friends come in through the playit.gg tunnels: the agent must run and be claimed, and the realm must know both.
+	ag=$(playit_state)
+	say "reach:       playit.gg, agent $ag (service playit)"
+	case "$ag" in
+	up) ;;
+	missing) say "             the playit agent is not installed: sudo install.sh --reach=playit"; flag ;;
+	*) say "             nobody from outside can connect until it runs: sudo systemctl enable --now playit (journalctl -u playit)"; flag ;;
+	esac
+	claim=$(playit_claim_link)
+	if [ -n "$claim" ] && [ -z "$HH_TUNNEL_TCP$HH_TUNNEL_UDP" ]; then
+		say "             not tied to an account yet? open $claim (or: sudo playit setup)"
+	fi
+	if [ -n "$HH_TUNNEL_TCP" ] && [ -n "$HH_TUNNEL_UDP" ]; then
+		say "tunnels:     TCP $HH_TUNNEL_TCP -> 127.0.0.1:$HH_PORT, UDP $HH_TUNNEL_UDP -> 127.0.0.1:$HH_FIELD_PORT"
+		# What the running gateway was told (ops.conf): the UDP tunnel, or players' fields go nowhere.
+		told=$(awk -F' = ' '$1 == "public_host" || $1 == "public_udp_port" { printf "%s%s", sep, $2; sep = ":" }' "$HH_ROOT/ops.conf" 2>/dev/null)
+		if [ "$told" != "$HH_TUNNEL_UDP" ]; then
+			say "             the realm tells games ${told:-nothing}, not the UDP tunnel: sudo $HH_ROOT/kit/set-public.sh --tcp=$HH_TUNNEL_TCP --udp=$HH_TUNNEL_UDP"
+			flag
+		fi
+		for t in "$HH_TUNNEL_TCP" "$HH_TUNNEL_UDP"; do
+			getent ahostsv4 "${t%:*}" >/dev/null 2>&1 || { say "             ${t%:*} does not resolve (a typo, or the tunnel was deleted on playit.gg)"; flag; }
+		done
+	else
+		say "tunnels:     not set: make them on playit.gg (TCP -> 127.0.0.1:$HH_PORT, UDP -> 127.0.0.1:$HH_FIELD_PORT), then"
+		say "             sudo $HH_ROOT/kit/set-public.sh --tcp=HOST:PORT --udp=HOST:PORT"
+		flag
+	fi
+elif [ "$HH_PORTMAP" != yes ]; then
 	say "ports:       by hand (HH_PORTMAP=no): in the router, $hand"
 elif [ ! -f "$HH_PORTMAP_STATUS" ]; then
 	say "ports:       no word from the router yet (journalctl -u hordehearth-portmap)"

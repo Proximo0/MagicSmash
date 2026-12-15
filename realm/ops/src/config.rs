@@ -20,14 +20,16 @@ pub const SETTINGS: &[Setting] = &[
     s("db", "data/realm.db", "The store file (SQLite). Its side files (.secret, .admin, .social, .bosskills, .switches, .homes, .epoch, .social.words) sit beside it and are backed up with it. Relative paths are inside the host folder."),
     s("bind", "0.0.0.0", "Address the gateway's TCP port listens on. 127.0.0.1 keeps the realm private (a test on one PC)."),
     s("port", "7700", "Gateway TCP port (login, heroes, town). Forward it on the router."),
-    s("public_host", "", "The address clients are told to send field UDP to (the PC's public name or IP). Empty: the address the client used."),
+    s("public_host", "", "The address players' games are told to send field UDP to: the PC's public name, or a tunnel's UDP address host (playit.gg: NAME.at.ply.gg). Empty: the address the game reached the gateway at. Not the bind address."),
+    s("public_tcp_port", "0", "The gateway's port as players dial it, when a tunnel or router maps another port to port (playit.gg gives its own). Shown in the LISTEN line and status; 0: the same as port."),
+    s("public_udp_port", "0", "The field UDP port players' games are told, when a tunnel maps another port to field_port (playit.gg). A game on the home network (a private address) is told field_port and the address it dialed instead. 0: the same as field_port."),
     s("fields", "0,1,2,3,4,5", "Field kinds to host: 0 THE FOOL'S ROAD .. 5. Leaving one out is how a box too small for all six runs part of the realm."),
     s("copies", "1", "Copies of each field kind (a second copy opens a second horde of the same field)."),
-    s("field_port", "7800", "First UDP port of the field hosts; each field copy takes the next one (copies x fields ports). Forward the range."),
+    s("field_port", "7800", "The one UDP port every field host shares (each copy, vault and trial: docs/realm/wire.md, One UDP port). Forward it (or point a tunnel at it) with port."),
     s("monsters", "20000", "Monster count of each field's horde. 20000 is the design size; lower it on a weak PC."),
     s("threads", "1", "Simulation threads per field host. The result is the same for any number; more only helps a big field."),
     s("seed", "1", "Seed of the fields. Change it only for a new realm; it decides every field's layout."),
-    s("spare_ports", "", "UDP ports for the hosts the realm opens later (vaults, the class trial, a second copy of a busy field), as FIRST-LAST, e.g. 7806-7819. Forward the range with field_port's. Empty: any free port, which only players on this network can reach."),
+    s("spare_ports", "", "Not used any more (every host shares field_port); kept so an older ops.conf still reads."),
     s("admin_port", "7701", "Loopback admin console port (kill switches, moderators). 0 turns the console off. The token is in <db>.admin."),
     s("dev_login", "no", "yes lets anyone log in by a made-up name. Closed test and tests only; never on a public realm."),
     s("tls_cert", "", "The gateway's TLS certificate chain (PEM, e.g. Let's Encrypt's fullchain.pem). With tls_key the TCP port speaks TLS only (docs/realm/wire.md, Transport security)."),
@@ -56,10 +58,10 @@ pub const SETTINGS: &[Setting] = &[
     s("flood_conn_per_ip", "0", "Most simultaneous gateway connections from one IP. 0 = no limit. Households share an IP: 20 is a fair public value."),
     s("flood_conn_rate", "0", "Most new gateway connections from one IP in flood_window_secs. 0 = no limit. 10 is a fair public value."),
     s("flood_pkt_rate", "0", "Most gateway requests (frames) a second from one IP, averaged over the window (a burst of one window is allowed). 0 = no limit. 100 is a fair public value."),
-    s("flood_udp_rate", "0", "Most field UDP packets a second from one IP (a client sends 20 a second per hero). 0 = no limit. 400 is a fair public value."),
+    s("flood_udp_rate", "0", "Most field UDP packets a second from one session (a client's socket: IP and port; a client sends 20 a second). Never exempt, so it holds behind a tunnel where everyone is 127.0.0.1. 0 = no limit. 400 is a fair public value."),
     s("flood_window_secs", "10", "The window the connection and packet rates are counted over."),
     s("flood_ban_secs", "60", "An IP over a limit is refused completely for this long."),
-    s("flood_exempt", "127.0.0.1,::1", "IPs never limited (this PC's own tools and tests). Comma separated."),
+    s("flood_exempt", "127.0.0.1,::1", "IPs the gateway (TCP) limits never apply to (this PC's own tools and tests, and a tunnel agent on this PC). Comma separated."),
 ];
 
 #[derive(Clone, Debug)]
@@ -141,8 +143,10 @@ impl Conf {
         if !self.get("public_host").is_empty() {
             a.push(format!("--public-host={}", self.get("public_host")));
         }
-        if !self.get("spare_ports").is_empty() {
-            a.push(format!("--spare-ports={}", self.get("spare_ports")));
+        for k in ["public_tcp_port", "public_udp_port"] {
+            if self.num(k) > 0 {
+                a.push(format!("--{}={}", k.replace('_', "-"), self.get(k)));
+            }
         }
         if self.num("admin_port") > 0 {
             a.push(format!("--admin-port={}", self.get("admin_port")));
@@ -202,14 +206,17 @@ mod tests {
         assert!(c.gateway_args(Path::new("/r")).contains(&format!("--invite-file={}", inv.display())));
     }
 
-    /// The friends server kit (realm/playtest/server) sets it; empty it adds no flag.
+    /// The tunnel's ports (the friends server kit's `set-public`) become flags only when set; an old ops.conf's
+    /// spare_ports still reads and adds nothing (every host shares field_port).
     #[test]
-    fn spare_ports_become_a_flag_only_when_set() {
+    fn public_ports_become_flags_only_when_set() {
         let root = Path::new("/r");
-        let plain = Conf::default().gateway_args(root);
-        assert!(!plain.iter().any(|a| a.starts_with("--spare-ports")), "{plain:?}");
-        let a = Conf::parse("spare_ports = 7806-7819\n").unwrap().gateway_args(root);
-        assert!(a.contains(&"--spare-ports=7806-7819".to_string()), "{a:?}");
+        let plain = Conf::parse("spare_ports = 7806-7819\n").unwrap().gateway_args(root);
+        assert!(!plain.iter().any(|a| a.starts_with("--spare-ports") || a.starts_with("--public-")), "{plain:?}");
+        let a = Conf::parse("public_host = abc.at.ply.gg\npublic_tcp_port = 41234\npublic_udp_port = 51234\n").unwrap().gateway_args(root);
+        for f in ["--public-host=abc.at.ply.gg", "--public-tcp-port=41234", "--public-udp-port=51234"] {
+            assert!(a.contains(&f.to_string()), "{f} in {a:?}");
+        }
     }
 
     #[test]

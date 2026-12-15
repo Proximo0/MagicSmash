@@ -176,11 +176,13 @@ operators' log (`admin log`).
 
 ## Flood protection
 
-`flood.rs`, per IP, fixed windows of `flood_window_secs` (10): gateway TCP `flood_conn_per_ip` simultaneous connections,
+`flood.rs`, fixed windows of `flood_window_secs` (10): gateway TCP per IP, `flood_conn_per_ip` simultaneous connections,
 `flood_conn_rate` new connections a window, `flood_pkt_rate` requests a second (averaged over the window, so a burst of one
-window passes); field UDP `flood_udp_rate` datagrams a second. Over a limit the IP is refused entirely for `flood_ban_secs`
-(60) and the line `flood_ban` is logged. All are 0 (off) by default and `flood_exempt` (127.0.0.1, ::1) is never limited, so the
-soak and tests, whose bots are all one address, are untouched. Suggested public values (in each setting's text): 20, 10, 100, 400.
+window passes); field UDP per session (IP and port: one client socket), `flood_udp_rate` datagrams a second. Over a limit
+the IP (or session) is refused entirely for `flood_ban_secs` (60) and the line `flood_ban` is logged. All are 0 (off) by
+default, so the soak and tests are untouched. `flood_exempt` (127.0.0.1, ::1) applies to TCP only: behind a playit.gg
+tunnel every player arrives from the agent on 127.0.0.1, so the TCP limits cannot tell them apart (TLS, the password and
+the invite codes guard the login there), while UDP still limits each session on its own. Suggested public values (in each setting's text): 20, 10, 100, 400.
 Why 400 UDP/s: a client sends 20 a second per hero, so a household of a few passes; a flood does not.
 
 ## Playtest on the home PCs
@@ -213,14 +215,31 @@ Curtis's home Linux PC runs the realm for friends on the internet; friends insta
   30 days are left (`hordehearth-cert.timer`); the server restarts on a renewed one when nobody is connected (at most
   6 h later; `hordehearth-cert-apply.timer`). The gateway runs with `tls_cert`/`tls_key`, so the release client checks
   it against the public roots like any website: no `--dev-cert`.
-- **Address in the game:** `server.cfg` beside the program (`host = ...`, `port = 7700`; `ServerCfg`,
-  `realm/client/ui/server_cfg.gd`). `--gateway=` beats it; with no file a release build uses `ServerCfg.FRIENDS_HOST`
-  and a dev build 127.0.0.1:7700. `HordeAndHearth -- --check-server` connects as the login does and prints
+- **Address in the game:** `server.cfg` beside the program (`host = ...`, `port = 7700`, optional `connect = HOST:PORT`;
+  `ServerCfg`, `realm/client/ui/server_cfg.gd`). `host` is the server's name: the certificate is checked against it, and
+  the game dials it unless `connect` names a tunnel to dial instead (playit.gg; the TLS name stays `host`, so the tunnel
+  sees only ciphertext). `--gateway=` beats it (and is its own TLS name); with no file a release build uses
+  `ServerCfg.FRIENDS_HOST` and a dev build 127.0.0.1:7700. `HordeAndHearth -- --check-server` connects as the login does and prints
   `CHECK_SERVER ok|failed addr= release= error=`.
-- **Ports:** TCP 7700; UDP one per field from 7800, then `spare_ports` (ops.conf; gateway `--spare-ports=FIRST-LAST`)
-  for vaults, the class trial and extra copies, which otherwise take random ports a router cannot forward. The kit's
-  default (six fields, ten spare) is UDP 7800-7815. `install.sh` adds exactly these ufw rules.
-- **Router ports (no forwarding by hand):** `realm-ops portmap run --tcp=7700 --udp=7800-7815 --status=FILE`
+- **Ports:** TCP 7700 and UDP 7800, the one port every field, copy, vault and trial shares (wire.md, One UDP port;
+  `spare_ports` is no longer used and the gateway ignores `--spare-ports`). `install.sh` adds exactly these ufw rules.
+- **Friends behind CGNAT: playit.gg** (`HH_REACH=playit`, `install.sh --reach=playit`; T-Mobile Home Internet lets
+  nothing in and has no UPnP). The official playit agent (free account; from playit's own apt repository,
+  `playit.service`) keeps an outgoing link to playit.gg; two tunnels lead to this PC: UDP to 127.0.0.1:7800 and TCP to
+  127.0.0.1:7700 (the free plan's own TCP type may be Premium: a TCP game type carries the bytes the same). Their
+  addresses (`NAME.gl.at.ply.gg:PORT`, given by playit) go into kit.conf `HH_TUNNEL_TCP`/`HH_TUNNEL_UDP` by
+  `kit/set-public.sh --tcp= --udp=`, which also sets ops.conf `public_host`/`public_udp_port`/`public_tcp_port` and
+  restarts the realm. TLS: the friends' game dials the TCP tunnel (`server.cfg` `connect =`, from the repository variable
+  `HH_SERVER_CONNECT` or realm.yml's `server_connect`) and checks the certificate against `host` =
+  hordeandhearth.duckdns.org, so the Let's Encrypt certificate (DNS-01, independent of where the name points) stays
+  valid and friends set up nothing. The other way, pointing the DuckDNS name at a playit IP, was not taken: free tunnels
+  are on shared anycast addresses with ports playit picks (not 7700), a dedicated IP is paid, and the name would then not
+  lead home for the LAN. DuckDNS instead names this PC's home address (192.168.x.y), so PCs at home reach it directly
+  (`install_pc.sh --direct` drops the `connect` line; where a router drops private DNS answers, an /etc/hosts line).
+  The gateway tells home-network connections the shared port and the address they dialed (wire.md). The firewall lets
+  7700/7800 in from private ranges only (the tunnels arrive on loopback). `status.sh`: agent up/down/missing, the claim
+  link while unclaimed, both tunnels, and whether the running realm tells games the UDP tunnel.
+- **Router ports (no forwarding by hand):** `realm-ops portmap run --tcp=7700 --udp=7800 --status=FILE`
   (`realm/ops/src/portmap*`, std only) in `hordehearth-portmap.service` (bound to the realm service; `HH_PORTMAP=no`
   turns it off). UPnP IGD first (SSDP search, the WANIPConnection or WANPPPConnection service, SOAP AddPortMapping with
   a one-hour lease renewed at half; error 725 falls back to permanent; a port another PC holds is left alone and named),
@@ -311,7 +330,7 @@ Proof that the game works between the home PCs over a real network with TLS: one
 - **Host:** builds the release binaries, starts `realm-gateway --dev-login --dev-cert --public-host=<LAN IP>` on a fresh
   temp store (fields 0 and 1, one copy each), and publishes `lan/host.txt` on `station-results` at once (the queue
   publishes a job's art only when the job ends, too late for players); `lanhost.txt` is also the art. The file holds
-  the LAN IP, TCP port (7700), UDP ports (7800-7801), start and end time, and the PUBLIC dev certificate (never a key).
+  the LAN IP, TCP port (7700), UDP port (7800; one for every field since 15 Dec 2026), start and end time, and the PUBLIC dev certificate (never a key).
   At the end it stops the gateway (heroes banked), marks the file `state=ended`, and reports logins, field tickets,
   peak heroes in fields, errors. Words: `secs`, `port`, `fieldport`.
 - **LAN IP:** `lan_ip` in `lan_lib.sh`: on Linux the source address of the route to the internet (`ip route get`, else
@@ -326,7 +345,7 @@ Proof that the game works between the home PCs over a real network with TLS: one
   or auth failure, no state mismatch, at least one login and outing; the line has logins_ok, cycles_failed,
   outings, banked, rtt_mean_ms and rtt_p99_ms (gateway calls over TLS), refused_datagrams (client side), hash_bad.
   **FAIL lanplay: host unreachable (firewall?) IP:PORT** when the TCP port does not answer in 8 s.
-  The tools change no firewall setting: the host PC must let TCP 7700 and UDP 7800-7801 in (Windows asks the first time
+  The tools change no firewall setting: the host PC must let TCP 7700 and UDP 7800 in (Windows asks the first time
   a program listens; answer yes for private networks), and a router must not isolate Wi-Fi clients.
 - **Whole rehearsal passes** when the host ends `PASS lanhost` with logins and tickets from each player machine and
   every player job ends `PASS lanplay`. `tools/station/lan_test.sh` (`LAN ok`, about 45 s; also run by `queue_test.sh`

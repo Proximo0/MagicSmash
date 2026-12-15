@@ -28,6 +28,16 @@ func _initialize() -> void:
 	_check(ServerCfg.pick("", "", true) == "%s:7700" % ServerCfg.FRIENDS_HOST, "release, no file: the friends server")
 	_check(ServerCfg.pick("", "", false) == ServerCfg.DEV_ADDR, "dev, no file: this PC")
 	_check(ServerCfg.read_beside_game() == "", "the editor reads no file beside its own program")
+	# A tunnel (playit.gg): the game dials `connect`, the certificate is checked against `host`.
+	var tunnel: String = "host = friends.example.org\nport = 7700\nconnect = abc.at.ply.gg:41234\n"
+	_check(ServerCfg.parse(tunnel)["connect"] == "abc.at.ply.gg:41234", "connect line")
+	_check(ServerCfg.pick("", tunnel, true) == "abc.at.ply.gg:41234", "a tunnel is dialed")
+	_check(ServerCfg.pick_name("", tunnel, true) == "friends.example.org", "the certificate is the server's name")
+	_check(ServerCfg.pick_name("", shipped, true) == "friends.example.org", "no tunnel: the same name")
+	_check(ServerCfg.pick_name("", "", true) == ServerCfg.FRIENDS_HOST, "release, no file: the friends server's name")
+	_check(ServerCfg.pick_name("1.2.3.4:9", tunnel, true) == "", "--gateway: the name dialed")
+	_check(ServerCfg.pick_name("", "", false) == "", "dev, no file: the name dialed")
+	_check(not ServerCfg.parse("host = a.example\nconnect = nope\n").has("connect"), "a connect with no port is ignored")
 	if _failed.is_empty():
 		print("SERVER_CFG_TEST ok checks=%d" % _checks)
 	else:

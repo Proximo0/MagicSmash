@@ -68,9 +68,6 @@ pub struct WorldConfig {
     pub ticket_ttl: Duration,
     /// Dev only: heroes the host plays (`WReq::BotTicket`, a vault's `drive_ticks`).
     pub dev_bots: bool,
-    /// UDP ports (first, last) a host opened later (a vault, another copy of a field) takes, the first free one, so a
-    /// router can forward them. None: any port the system gives (only reachable on the same network).
-    pub spare_ports: Option<(u16, u16)>,
 }
 
 impl Default for WorldConfig {
@@ -89,7 +86,6 @@ impl Default for WorldConfig {
             vault_tick_us: 50_000,
             ticket_ttl: host::TICKET_TTL,
             dev_bots: false,
-            spare_ports: None,
         }
     }
 }
@@ -266,10 +262,9 @@ impl Gateway {
         opts.tick_us = if vault.is_some() { self.world.cfg.vault_tick_us } else { self.world.cfg.tick_us };
         let field = opts.sim.field;
         let sim_opts = opts.sim.clone();
-        let handle = match self.world.cfg.spare_ports {
-            Some((lo, hi)) if opts.port == 0 => self.spawn_on_spare(opts, lo, hi)?,
-            _ => host::spawn(opts, Some(self.msgs.clone()))?,
-        };
+        // Every host of the realm on the one UDP port (`Gateway::open_udp`; the first host's port binds it).
+        let mux = self.open_udp(opts.port)?;
+        let handle = host::spawn_on(&mux, false, opts, Some(self.msgs.clone()))?;
         let addr = handle.addr;
         let mut hosts = self.hosts.lock().unwrap();
         let copy = if vault.is_some() {
@@ -286,20 +281,6 @@ impl Gateway {
         }
         hosts.push(HostSlot { handle, id, field, copy, vault, closing: None, stopping: false });
         Ok((addr, id))
-    }
-
-    /// Starts a host on the first free port of `lo..=hi` (`WorldConfig::spare_ports`); every one taken is an error, not a
-    /// random port the router does not forward.
-    fn spawn_on_spare(&self, opts: HostOpts, lo: u16, hi: u16) -> std::io::Result<host::HostHandle> {
-        let held: HashSet<u16> = self.hosts.lock().unwrap().iter().map(|h| h.handle.addr.port()).collect();
-        for p in (lo..=hi).filter(|p| !held.contains(p)) {
-            match host::spawn(HostOpts { port: p, ..opts.clone() }, Some(self.msgs.clone())) {
-                Ok(h) => return Ok(h),
-                Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => continue,
-                Err(e) => return Err(e),
-            }
-        }
-        Err(std::io::Error::new(std::io::ErrorKind::AddrInUse, format!("every spare UDP port {lo}-{hi} is taken")))
     }
 
     /// Opens a field's first copy with the world's numbers (`realm-gateway` does this for each `--fields`).
@@ -350,7 +331,10 @@ impl Gateway {
         let copy = if full || queue_before { None } else { party.or_else(|| choose(&loads, &self.world.cfg.copies, 1)) };
         if let Some(host_id) = copy {
             return match self.issue(account, hero, field, conn, out, host_id, sheet, drive) {
-                Some((port, copy, ticket, key)) => Placed::Ticket(Resp::Ticket { host: self.cfg.public_host.clone(), port, ticket, field, copy, key }),
+                Some((port, copy, ticket, key)) => {
+                    let (host, port) = self.field_addr(conn, port);
+                    Placed::Ticket(Resp::Ticket { host, port, ticket, field, copy, key })
+                }
                 None => Placed::Busy,
             };
         }
@@ -591,8 +575,8 @@ impl Gateway {
                         s.town = None;
                     }
                 }
-                let _ = port;
-                Ok(Resp::World(WResp::Vault { code, vault, seals, host: self.cfg.public_host.clone(), port, ticket, key }))
+                let (host, port) = self.field_addr(s.conn, port);
+                Ok(Resp::World(WResp::Vault { code, vault, seals, host, port, ticket, key }))
             }
             None => Ok(Resp::Err { code: code::BUSY, msg: "she is already somewhere".into() }),
         }
@@ -688,7 +672,7 @@ impl Gateway {
             let Some(t) = tickets.get_mut(&ticket) else { return };
             t.host = id;
             t.moved = Some((seq, transfer.outing.coin as u64, transfer.outing.xp as u64));
-            let (driven, kicked) = (t.driven, t.kicked);
+            let (driven, kicked, conn) = (t.driven, t.kicked, t.conn);
             drop(tickets);
             // Kicked between the check above and her Admit: that Kick may have reached the new copy before the Admit
             // did. This one follows the Admit on the same channel.
@@ -701,13 +685,14 @@ impl Gateway {
                 None
             } else {
                 match self.locs.lock().unwrap().get(&(hero as i64)) {
-                    Some(Loc::Field { ticket: tk, out }) if *tk == ticket => Some(out.clone()),
+                    Some(Loc::Field { ticket: tk, out }) if *tk == ticket => Some((out.clone(), conn)),
                     _ => None,
                 }
             }
         };
-        if let Some(tx) = tx {
-            let _ = tx.send(resp_frame(0, &Resp::WorldPush(WResp::Moved { hero: hero as i64, field, copy, host: self.cfg.public_host.clone(), port, ticket, key })));
+        if let Some((tx, conn)) = tx {
+            let (host, port) = self.field_addr(conn, port);
+            let _ = tx.send(resp_frame(0, &Resp::WorldPush(WResp::Moved { hero: hero as i64, field, copy, host, port, ticket, key })));
         }
         self.world.count(|s| s.moved += 1);
     }
@@ -933,7 +918,8 @@ impl Gateway {
             let Some(host_id) = choose(&self.copy_loads(w.field), &self.world.cfg.copies, 1) else { continue };
             if let Some((port, copy, ticket, key)) = self.issue(w.account, w.hero, w.field, w.conn, &w.out, host_id, sheet, w.drive) {
                 self.world.count(|s| s.admitted_from_queue += 1);
-                let _ = w.out.send(resp_frame(0, &Resp::Ticket { host: self.cfg.public_host.clone(), port, ticket, field: w.field, copy, key }));
+                let (host, port) = self.field_addr(w.conn, port);
+                let _ = w.out.send(resp_frame(0, &Resp::Ticket { host, port, ticket, field: w.field, copy, key }));
             }
         }
         let mut st = self.world.state.lock().unwrap();
@@ -1330,35 +1316,32 @@ mod tests {
         let _ = std::fs::remove_file(&db);
     }
 
-    /// A home server forwards a fixed UDP range on its router: with `spare_ports` every host opened later takes the
-    /// first free port of the range (one already bound by another program is skipped), and none is left is an error.
+    /// Every host of a gateway shares one UDP port (a tunnel or router forwards one port, not a range): the fields,
+    /// later copies and vaults alike, and a ticket names the shared port, or the tunnel's when one is set (only a
+    /// connection from the home network is told the shared port then).
     #[test]
-    fn later_hosts_take_the_spare_ports_in_order_and_run_out_cleanly() {
-        let db = std::env::temp_dir().join(format!("realm-spare-{}.db", std::process::id()));
+    fn every_host_shares_one_udp_port_and_tickets_name_the_right_one() {
+        let db = std::env::temp_dir().join(format!("realm-oneport-{}.db", std::process::id()));
         for s in ["", "-wal", "-shm"] {
             let _ = std::fs::remove_file(format!("{}{s}", db.display()));
         }
-        // Three free ports in a row, the middle one held by someone else.
-        let (lo, other) = loop {
-            let a = std::net::UdpSocket::bind("0.0.0.0:0").unwrap();
-            let lo = a.local_addr().unwrap().port();
-            if lo < u16::MAX - 2 {
-                if let (Ok(b), Ok(_)) = (std::net::UdpSocket::bind(("0.0.0.0", lo + 1)), std::net::UdpSocket::bind(("0.0.0.0", lo + 2))) {
-                    drop(a);
-                    break (lo, b);
-                }
-            }
-        };
-        let mut cfg = Config { dev_login: true, secret: 5, ..Config::default() };
+        let mut cfg = Config { dev_login: true, secret: 5, public_host: "abc.at.ply.gg".into(), public_udp_port: 51234, ..Config::default() };
         cfg.world.monsters = 50;
-        cfg.world.spare_ports = Some((lo, lo + 2));
         let gw = Gateway::start(Arc::new(SqliteStore::open(&db).unwrap()), cfg);
+        let port = gw.open_udp(0).unwrap().addr().unwrap().port();
+        let sim = SimOpts { field: 0, seed: 3, monsters: 50, threads: 1, bots: 0, rally_permille: 0, level: 0, vault: None };
+        let first = gw.add_host(HostOpts { sim, port: 1, ..HostOpts::default() }).unwrap();
         let (a, _) = gw.open_copy(1, 0).unwrap();
         let (b, _) = gw.open_copy(1, 0).unwrap();
-        assert_eq!((a.port(), b.port()), (lo, lo + 2), "the held port is skipped");
-        let e = gw.open_copy(1, 0).unwrap_err();
-        assert!(e.to_string().contains("spare UDP port"), "{e}");
-        drop(other);
+        assert_eq!((first.port(), a.port(), b.port()), (port, port, port));
+        gw.conn_from(7, Some("192.168.12.40".parse().unwrap()));
+        gw.conn_from(8, Some("127.0.0.1".parse().unwrap()));
+        gw.conn_from(9, Some("203.0.113.5".parse().unwrap()));
+        assert_eq!(gw.field_addr(7, port), (String::new(), port), "the home network: the address it dialed, the shared port");
+        assert_eq!(gw.field_addr(8, port), ("abc.at.ply.gg".to_string(), 51234), "through the tunnel's agent");
+        assert_eq!(gw.field_addr(9, port), ("abc.at.ply.gg".to_string(), 51234));
+        gw.conn_ended(7);
+        assert_eq!(gw.field_addr(7, port).1, 51234);
         gw.shutdown();
         let _ = std::fs::remove_file(&db);
     }
