@@ -182,6 +182,7 @@ pub(crate) fn carried(hero: u64, ticket: u64, seq: u32, o: &realm_core::Outing) 
         plunders: Vec::new(),
         plunder_coin: Vec::new(),
         grave: realm_server::host::GraveNews::default(),
+        points: [0; 6],
     }
 }
 

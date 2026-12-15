@@ -643,6 +643,17 @@ impl Gateway {
             Req::MailTake { hero, what } => self.mail_take(account, hero, what),
             Req::SpendPoint { hero, stat, n } => {
                 let h = self.own_hero(account, hero)?;
+                // Rules 2: in a field her sheet is the field's: the spend goes to her copy, which checks it against the
+                // points her banked levels earned and sends it home in her flush.
+                if let Some(host) = self.field_host_of(hero) {
+                    if stat >= 6 || n == 0 {
+                        return Ok(bad("no such stat or not enough points"));
+                    }
+                    if let Some(s) = self.hosts.lock().unwrap().iter().find(|s| s.id == host) {
+                        let _ = s.handle.cmds.send(HostCmd::Spend { hero: hero as u64, stat, n });
+                    }
+                    return Ok(Resp::Ok);
+                }
                 let mut p = h.progress;
                 if stat >= 6 || n == 0 || p.unspent < n {
                     return Ok(bad("no such stat or not enough points"));
@@ -1177,8 +1188,9 @@ impl Gateway {
                 let mut potions: Vec<(StackKind, u64)> =
                     f.potions.iter().enumerate().filter(|(_, n)| **n > 0).map(|(p, n)| (StackKind::potion(p as u32), *n as u64)).collect();
                 let waystone = f.waystone.filter(|&w| w != NO_WAYSTONE).map(|w| (field, w as i32));
+                let points = field_points(&f, h.progress.unspent as u32 + levels as u32, hero);
                 for attempt in 0..8u128 {
-                    let delta = haul.clone().into_delta(OutingDelta { coin: f.coin, xp: f_xp, levels, items: Vec::new(), stacks: Vec::new(), potions_used: potions.clone(), waystone, plundered: plundered.clone(), gather: [0; 3], bounty: None });
+                    let delta = haul.clone().into_delta(OutingDelta { coin: f.coin, xp: f_xp, levels, items: Vec::new(), stacks: Vec::new(), potions_used: potions.clone(), waystone, plundered: plundered.clone(), gather: [0; 3], bounty: None, points });
                     let id = ((f.ticket as u128) << 64) | f.seq as u128 | (attempt << 40);
                     let m = Meta::new(id, 0, now_ms());
                     let items = delta.items.len() as u32;
@@ -1507,6 +1519,15 @@ impl Gateway {
         }
     }
 
+    /// The host of the field copy she is in now (None: not in a field).
+    fn field_host_of(&self, hero: i64) -> Option<u32> {
+        let ticket = match self.locs.lock().unwrap().get(&hero) {
+            Some(Loc::Field { ticket, .. }) => *ticket,
+            _ => return None,
+        };
+        self.tickets.lock().unwrap().get(&ticket).map(|t| t.host)
+    }
+
     /// Is this hero in a town or a field right now?
     pub fn is_placed(&self, hero: i64) -> bool {
         self.locs.lock().unwrap().contains_key(&hero)
@@ -1628,9 +1649,35 @@ pub fn belt_potion(kind: u32) -> u8 {
     if kind >= 100 && kind < 200 && realm_core::tables::potion_row((kind - 100) as u8).is_some() { (kind - 100) as u8 } else { P_NONE }
 }
 
+
+/// The stat points a flush says she spent in the field (rules 2), within the `unspent` points she has with its
+/// levels: the field checks the same, from her banked class XP, so a cut is only ever a mismatch, told and survived
+/// (the rest of the flush is still banked).
+fn field_points(f: &Flush, unspent: u32, hero: i64) -> [u16; 6] {
+    let mut left = unspent;
+    let mut out = [0u16; 6];
+    for (o, &p) in out.iter_mut().zip(f.points.iter()) {
+        *o = (p as u32).min(left) as u16;
+        left -= *o as u32;
+    }
+    if out != f.points {
+        eprintln!("realm-gateway: hero {hero} spent {:?} in the field with {unspent} points; kept {out:?}", f.points);
+    }
+    out
+}
+
 #[cfg(test)]
 mod plunder_tests {
     use super::*;
+
+    /// Rules 2: a flush's field points are kept within what she has unspent, first attributes first.
+    #[test]
+    fn field_points_never_pass_her_unspent_ones() {
+        let f = Flush { hero: 1, ticket: 1, seq: 1, coin: 0, lost_coin: 0, xp: 0, potions: [0; realm_core::tables::POTION_IDS], waystone: None, fell: 0, banked: false, left: None, mark: None, plunders: vec![], plunder_coin: Vec::new(), grave: Default::default(), points: [2, 0, 0, 0, 3, 0] };
+        assert_eq!(field_points(&f, 9, 1), [2, 0, 0, 0, 3, 0]);
+        assert_eq!(field_points(&f, 4, 1), [2, 0, 0, 0, 2, 0]);
+        assert_eq!(field_points(&f, 0, 1), [0; 6]);
+    }
     use realm_server::host::Plundered;
 
     fn spec(level: u16) -> ItemSpec {
@@ -1675,7 +1722,7 @@ mod plunder_tests {
         let p = Plundered { fall: 0, by_hero: winner as u64, by_ticket: wt, coin: 40 };
         let stone = realm_core::Grave { field: 0, x: 900 * realm_core::SUB, y: 700 * realm_core::SUB, left: realm_core::tables::GRAVE_TICKS, ..Default::default() };
         let grave = realm_server::host::GraveNews { mark: Some(stone), ..Default::default() };
-        let f = Flush { hero: victim as u64, ticket: vt, seq: 1, coin: 0, lost_coin: 40, xp: 0, potions: [0; realm_core::tables::POTION_IDS], waystone: None, fell: 1, banked: false, left: None, mark: None, plunders: vec![p], plunder_coin: Vec::new(), grave };
+        let f = Flush { hero: victim as u64, ticket: vt, seq: 1, coin: 0, lost_coin: 40, xp: 0, potions: [0; realm_core::tables::POTION_IDS], waystone: None, fell: 1, banked: false, left: None, mark: None, plunders: vec![p], plunder_coin: Vec::new(), grave, points: [0; 6] };
         gw.apply(f.clone());
         let got = store.items_at(PlaceKind::Bag, winner).unwrap();
         assert_eq!(got.len(), 6, "all of her haul but the bound items: {got:?}");
@@ -1692,7 +1739,7 @@ mod plunder_tests {
         assert_eq!(store.items_at(PlaceKind::Bag, winner).unwrap().len(), 6);
         assert_eq!(store.items_at(PlaceKind::Grave, victim).unwrap().len(), 3);
         // He banks 100 coin, 40 of it hers: banked as her coin moved to him, which her clawback plan reaches.
-        let wf = Flush { hero: winner as u64, ticket: wt, seq: 1, coin: 60, lost_coin: 0, xp: 0, potions: [0; realm_core::tables::POTION_IDS], waystone: None, fell: 0, banked: true, left: None, mark: None, plunders: vec![], plunder_coin: vec![(victim as u64, 40)], grave: Default::default() };
+        let wf = Flush { hero: winner as u64, ticket: wt, seq: 1, coin: 60, lost_coin: 0, xp: 0, potions: [0; realm_core::tables::POTION_IDS], waystone: None, fell: 0, banked: true, left: None, mark: None, plunders: vec![], plunder_coin: vec![(victim as u64, 40)], grave: Default::default(), points: [0; 6] };
         gw.apply(wf);
         assert_eq!(store.stack(Owner::bag(winner), StackKind::COIN).unwrap(), 100);
         assert_eq!(gw.tickets.lock().unwrap()[&wt].coin, 100, "she is told all she banked");
@@ -1802,7 +1849,7 @@ mod prismatic_tests {
             gw.roll_kills(KillBatch { host: 1, field_seed: 3, tick, kills: vec![roll(2), roll(if tick % 4 == 0 { 5 } else { 2 })] });
         }
         assert!(store.kills(hero).unwrap().is_empty(), "kept at the flush, not at each kill");
-        let flush = Flush { hero: hero as u64, ticket, seq: 1, coin: 0, lost_coin: 0, xp: 0, potions: [0; realm_core::tables::POTION_IDS], waystone: None, fell: 1, banked: false, left: None, mark: None, plunders: vec![], plunder_coin: Vec::new(), grave: Default::default() };
+        let flush = Flush { hero: hero as u64, ticket, seq: 1, coin: 0, lost_coin: 0, xp: 0, potions: [0; realm_core::tables::POTION_IDS], waystone: None, fell: 1, banked: false, left: None, mark: None, plunders: vec![], plunder_coin: Vec::new(), grave: Default::default(), points: [0; 6] };
         gw.apply(flush.clone());
         assert_eq!(store.kills(hero).unwrap(), vec![(2, 700), (5, 100)], "a fall loses the haul, not the kills");
         gw.apply(flush);

@@ -1401,6 +1401,17 @@ fn outing(t: &mut Tx, hero: HeroId, d: &OutingDelta) -> Result<Reply> {
 		"UPDATE heroes SET class_level = ?2, class_xp = ?3, unspent = ?4, waystones = ?5 WHERE id = ?1",
 		params![hero, new_lvl, i64_of(new_xp, "xp")?, unspent as u32 + d.levels as u32, join_nums(&ways)],
 	)?;
+	// Rules 2: points she spent in the field, out of what she has unspent with this outing's levels.
+	let pts: u32 = d.points.iter().map(|&p| p as u32).sum();
+	if pts > 0 {
+		let left = (unspent as u32 + d.levels as u32).checked_sub(pts).ok_or_else(|| inv("stat points beyond her unspent ones"))?;
+		let mut stats: Vec<u64> = split_nums(&t.one("SELECT stats FROM heroes WHERE id = ?1", [hero], |r| r.get::<_, String>(0))?.unwrap());
+		stats.resize(6, 0);
+		for (s, &p) in stats.iter_mut().zip(d.points.iter()) {
+			*s += p as u64;
+		}
+		t.exec("UPDATE heroes SET stats = ?2, unspent = ?3 WHERE id = ?1", params![hero, join_nums(&stats), left])?;
+	}
 	if d.gather.iter().any(|&g| g > 0) {
 		let mut g: Vec<u64> = split_nums(&t.one("SELECT gather FROM heroes WHERE id = ?1", [hero], |r| r.get::<_, String>(0))?.unwrap());
 		g.resize(3, 0);
