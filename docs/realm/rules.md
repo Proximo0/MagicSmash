@@ -254,6 +254,8 @@ hero who looks can step out of it.
 | bomb | 5 s | 50 to 200 px | 20 ticks | within 38 px | 200% |
 | wisp | 6 s | 280 px | 20 ticks | within 9 px | 110% |
 | fire | 5 s | 240 px | 22 ticks | within 13 px | 140% |
+| shards | 4 s | 30 to 210 px | 20 ticks | within 8 px | 70% |
+| poison | 4 s | 50 to 220 px | 18 ticks | within 9 px | 70% |
 
 Damage is a share of the caster's contact damage, fixed when it casts. **Acid** is spat in an arc at where the
 hero stands; where it lands it splashes, then lies 4 s as a pool that bites every 10 ticks for 35% of the splash.

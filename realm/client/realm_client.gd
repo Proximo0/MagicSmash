@@ -8,7 +8,7 @@ extends Node2D
 ## a slow tick never stalls a frame. The field's pieces are in field/: FieldArt (pictures by file name, with
 ## stand-ins), FieldHud, FieldFx (skills and effects), FieldWorld, FieldSound.
 ## godot --path realm/client -- [--server=127.0.0.1:7777] [--class=0..4] [--race=0..3] [--zoom=N] [--bot]
-##   [--window=1440x810] [--shots=DIR --secs=N [--zooms=1,2,4] [--emote=wave]] [--debug=0|1] [--mute] [--air=0] [--mini=0] [--fake=tide,boss,rite,camp,gather,enter,fall,grave,menu,map,gate,bounty,levelup,splats,casts,arms,night,tale,bands,volleys]
+##   [--window=1440x810] [--shots=DIR --secs=N [--zooms=1,2,4] [--emote=wave]] [--debug=0|1] [--mute] [--air=0] [--mini=0] [--fake=tide,boss,rite,camp,gather,enter,fall,grave,menu,map,gate,bounty,levelup,splats,casts,arms,night,tale,bands,volleys,shards]
 ##   [--bars=1|0|all] (monster health bars: the hurt and the ranked near her, none, or every drawn monster (bench))
 ## A scripted run (--shots) plays as the bot, records each zoom (--zooms, by default 1, 2, 4 and --zoom) for
 ## --secs seconds, saves DIR/zoom<N>.png and DIR/stats.json, prints one CLIENT_FRAMES line and quits (exit 1
