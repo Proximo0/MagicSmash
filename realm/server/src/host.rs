@@ -27,7 +27,7 @@ use crate::*;
 use realm_core::tables::{NO_WAYSTONE, R_BOSS_CHEST, VAULTS, VAULT_OVERTIME, BOSS_KILLED, BOSS_RISES, BOSS_LEFT, TIDE_BEGIN, TIDE_WON, TIDE_LOST, B_DEATH};
 use realm_core::{ring_of, Event, Field, Outing, Sheet, Transfer, FIELD, RUN_GOING, SUB};
 use realm_core::pvp::WAR_END;
-use crate::lockstep::WarArm;
+use crate::lockstep::{Spend, WarArm};
 use crate::mux::{Datagram, Mux, Route};
 use std::collections::{HashMap, VecDeque};
 use std::net::SocketAddr;
@@ -174,6 +174,10 @@ pub enum HostCmd {
     /// Raises a Blood Moon on this copy until the realm's clock reaches this tick (`Field::set_moon`, rules 6, omens),
     /// with the next tick's record. A vault or the yard ignores it.
     Moon(u64),
+    /// Rules 2: the hero spends `n` stat points on attribute `stat` (her sheet opened over the field). The host puts
+    /// it in the next tick's record, so followers apply it at the same tick; the field refuses a spend past the points
+    /// her banked class XP has earned. Her flush carries what was spent home.
+    Spend { hero: u64, stat: u8, n: u16 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -240,6 +244,8 @@ pub struct Flush {
     pub plunder_coin: Vec<(u64, u64)>,
     /// Rules 7: what became of her gravestone in this flush.
     pub grave: GraveNews,
+    /// Rules 2: stat points she spent in the field this flush, by attribute (`HostCmd::Spend`).
+    pub points: [u16; 6],
 }
 
 /// What a flush says of a hero's gravestone (rules 7). The gateway applies it in this order: `lost`, then the
@@ -537,6 +543,8 @@ struct Tally {
     struck: u32,
     mark_dirty: bool,
     grave: GraveNews,
+    /// Stat points spent since the last flush, by attribute.
+    points: [u16; 6],
 }
 
 impl Tally {
@@ -571,6 +579,7 @@ impl Tally {
             plunders: std::mem::take(&mut self.plunders),
             plunder_coin,
             grave: std::mem::take(&mut self.grave),
+            points: std::mem::take(&mut self.points),
         };
         self.mark_dirty = false;
         self.banked = false;
@@ -685,6 +694,7 @@ fn run(opts: HostOpts, route: Route, rx: Receiver<Datagram>, cmds: Receiver<Host
         let mut moved: Vec<HostMsg> = Vec::new();
         let mut joins: Vec<sim_join::Req> = Vec::new();
         let mut kicks: Vec<u64> = std::mem::take(&mut kick_next);
+        let mut spends: Vec<(u64, u8, u16)> = Vec::new();
         // Orders from the gateway.
         for cmd in cmds.try_iter().collect::<Vec<_>>() {
             match cmd {
@@ -743,6 +753,7 @@ fn run(opts: HostOpts, route: Route, rx: Receiver<Datagram>, cmds: Receiver<Host
                         sim.next_moon = Some(sim.next_moon.unwrap_or(0).max(until));
                     }
                 }
+                HostCmd::Spend { hero, stat, n } => spends.push((hero, stat, n)),
             }
         }
         // Heroes played by the host decide before anything else this tick; one who failed to get home is recalled.
@@ -980,6 +991,12 @@ fn run(opts: HostOpts, route: Route, rx: Receiver<Datagram>, cmds: Receiver<Host
                 sim.next_moon = Some(sim.next_clock.unwrap_or(sim.field.clock()) + opts.moon as u64 * realm_core::TICK_HZ as u64);
             }
         }
+        // Stat points spent: to the slot of a hero who stays this tick (one leaving took her sheet with her).
+        for (hero, stat, n) in spends {
+            if let Some((&id, _)) = tallies.iter().find(|(id, t)| t.hero == hero && !leaves.contains(id)) {
+                sim.next_spends.push(Spend { id, stat, n });
+            }
+        }
         let mut row = [0f64; NCOL];
         let t0 = Instant::now();
         let reqs: Vec<JoinReq> = joins.iter().map(|j| j.req.clone()).collect();
@@ -1001,7 +1018,7 @@ fn run(opts: HostOpts, route: Route, rx: Receiver<Datagram>, cmds: Receiver<Host
             if let Some((hero, ticket)) = j.who {
                 let belt_ids = sim.field.players().get(id as usize).map_or([realm_core::tables::P_NONE; 3], |h| h.belt.map(|b| b.0));
                 let (marked, struck) = sim.field.players().get(id as usize).map_or((false, realm_core::tables::NEVER), |h| (h.marked, h.last_struck));
-                tallies.insert(id, Tally { hero, ticket, seq: j.seq, belt_ids, xp: 0, coin: 0, potions: [0; realm_core::tables::POTION_IDS], waystone: None, fell: 0, lost: 0, plunders: Vec::new(), debts: VecDeque::new(), banked: false, urgent: false, gate: false, last_flush: tick, marked, struck, mark_dirty: false, grave: GraveNews::default() });
+                tallies.insert(id, Tally { hero, ticket, seq: j.seq, belt_ids, xp: 0, coin: 0, potions: [0; realm_core::tables::POTION_IDS], waystone: None, fell: 0, lost: 0, plunders: Vec::new(), debts: VecDeque::new(), banked: false, urgent: false, gate: false, last_flush: tick, marked, struck, mark_dirty: false, grave: GraveNews::default(), points: [0; 6] });
                 if let Some(d) = &j.drive {
                     drivers.insert(id, Driver::new(id, d, tick, vault_row.is_some()));
                 }
@@ -1375,6 +1392,13 @@ fn collect(field: &Field, tallies: &mut HashMap<u16, Tally>, clients: &mut HashM
                     }
                 }
             }
+            // Rules 2: points spent in the field go home with her next flush.
+            Event::Points { hero, stat, n } => {
+                if let Some(t) = tallies.get_mut(&hero).filter(|_| (stat as usize) < 6) {
+                    t.points[stat as usize] += n;
+                    t.urgent = true;
+                }
+            }
             Event::Bank { hero, coin, xp, waystone } => {
                 if let Some(t) = tallies.get_mut(&hero) {
                     t.coin += coin as u64;
@@ -1457,6 +1481,49 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Rules 2: points spent in the field go through the next record, are refused past what her banked levels earned,
+    /// reach her flush and travel with her sheet to another copy.
+    #[test]
+    fn points_spent_in_the_field_reach_her_flush_and_her_transfer_and_forged_ones_do_not() {
+        let (tx, rx) = channel();
+        let clock = RealmClock::manual(5_000);
+        let mut a = host(0, None, &tx, &clock, 1);
+        // Level 12 with all eleven points spent, and XP banked to level 14: two to spend.
+        let mut sheet = Sheet::bench(1, 0, 12);
+        sheet.class_xp = realm_core::class_xp_to_reach(14);
+        let was = sheet.points;
+        let mut e = Entry::new(77, 7, sheet, Outing::new());
+        e.drive = Some(Drive { seed: 3, ticks: 100_000 });
+        a.cmds.send(HostCmd::Admit(e)).unwrap();
+        wait(&rx, 10, |m| matches!(m, HostMsg::Joined { hero: 7, .. }).then_some(()));
+        for (hero, stat, n) in [(7, 9, 1), (7, 0, 3), (8, 0, 1), (7, 0, 0), (7, 2, 1), (7, 4, 1), (7, 4, 1)] {
+            a.cmds.send(HostCmd::Spend { hero, stat, n }).unwrap();
+        }
+        let mut got = [0u16; 6];
+        wait(&rx, 10, |m| match m {
+            HostMsg::Flush(f) => {
+                (0..6).for_each(|s| got[s] += f.points[s]);
+                (got.iter().sum::<u16>() >= 2).then_some(())
+            }
+            _ => None,
+        });
+        assert_eq!(got, [0, 0, 1, 0, 1, 0], "the two that fit; the forged, the too big and the one past her points refused");
+        a.cmds.send(HostCmd::MoveOut(7)).unwrap();
+        let tr = wait(&rx, 10, |m| match m {
+            HostMsg::Flush(f) => {
+                assert_eq!(f.points, [0; 6], "told once");
+                None
+            }
+            HostMsg::Moved { transfer, .. } => Some(transfer),
+            _ => None,
+        });
+        assert_eq!(tr.sheet.points[2], was[2] + 1);
+        assert_eq!(tr.sheet.points[4], was[4] + 1);
+        assert_eq!(realm_core::points::unspent_of(&tr.sheet), 0);
+        a.cmds.send(HostCmd::Abort).unwrap();
+        a.reap();
     }
 
     #[test]
@@ -1563,7 +1630,7 @@ mod tests {
         let (hx, hy) = f.terrain().heart;
         let id = f.join(&Sheet::bench(0, 0, 1), &Outing::new(), hx, hy);
         let mut tallies = HashMap::new();
-        tallies.insert(id, Tally { hero: 70, ticket: 700, seq: 0, belt_ids: [0; 3], xp: 0, coin: 0, potions: [0; realm_core::tables::POTION_IDS], waystone: None, fell: 0, lost: 0, plunders: Vec::new(), debts: VecDeque::new(), banked: false, urgent: false, gate: false, last_flush: 0, marked: false, struck: realm_core::tables::NEVER, mark_dirty: false, grave: GraveNews::default() });
+        tallies.insert(id, Tally { hero: 70, ticket: 700, seq: 0, belt_ids: [0; 3], xp: 0, coin: 0, potions: [0; realm_core::tables::POTION_IDS], waystone: None, fell: 0, lost: 0, plunders: Vec::new(), debts: VecDeque::new(), banked: false, urgent: false, gate: false, last_flush: 0, marked: false, struck: realm_core::tables::NEVER, mark_dirty: false, grave: GraveNews::default(), points: [0; 6] });
         let mut counts = HostCounts::default();
         let mut got = Vec::new();
         for _ in 0..20_000 {
@@ -1615,7 +1682,7 @@ mod tests {
         let b = f.join(&sheet, &marked, x + 20 * SUB, y);
         f.hero_mut(b).coin = 500;
         f.hero_mut(b).health = 1;
-        let tally = |hero: u64, ticket: u64| Tally { hero, ticket, seq: 0, belt_ids: [0; 3], xp: 0, coin: 0, potions: [0; realm_core::tables::POTION_IDS], waystone: None, fell: 0, lost: 0, plunders: Vec::new(), debts: VecDeque::new(), banked: false, urgent: false, gate: false, last_flush: 0, marked: true, struck: realm_core::tables::NEVER, mark_dirty: false, grave: GraveNews::default() };
+        let tally = |hero: u64, ticket: u64| Tally { hero, ticket, seq: 0, belt_ids: [0; 3], xp: 0, coin: 0, potions: [0; realm_core::tables::POTION_IDS], waystone: None, fell: 0, lost: 0, plunders: Vec::new(), debts: VecDeque::new(), banked: false, urgent: false, gate: false, last_flush: 0, marked: true, struck: realm_core::tables::NEVER, mark_dirty: false, grave: GraveNews::default(), points: [0; 6] };
         let mut tallies = HashMap::new();
         tallies.insert(a, tally(10, 100));
         tallies.insert(b, tally(20, 200));
@@ -1663,7 +1730,7 @@ mod tests {
 
     fn tally_of(f: &Field, id: u16) -> Tally {
         let belt_ids = f.players()[id as usize].belt.map(|b| b.0);
-        Tally { hero: 70, ticket: 700, seq: 0, belt_ids, xp: 0, coin: 0, potions: [0; realm_core::tables::POTION_IDS], waystone: None, fell: 0, lost: 0, plunders: Vec::new(), debts: VecDeque::new(), banked: false, urgent: false, gate: false, last_flush: 0, marked: false, struck: realm_core::tables::NEVER, mark_dirty: false, grave: GraveNews::default() }
+        Tally { hero: 70, ticket: 700, seq: 0, belt_ids, xp: 0, coin: 0, potions: [0; realm_core::tables::POTION_IDS], waystone: None, fell: 0, lost: 0, plunders: Vec::new(), debts: VecDeque::new(), banked: false, urgent: false, gate: false, last_flush: 0, marked: false, struck: realm_core::tables::NEVER, mark_dirty: false, grave: GraveNews::default(), points: [0; 6] }
     }
 
     /// Rules 7: a hero who flees or loses the connection dies where she stands; one the server sends home banks all.

@@ -30,6 +30,7 @@ pub mod looks;
 mod mods;
 mod monster;
 mod night;
+pub mod points;
 pub mod pvp;
 #[cfg(test)]
 mod probe;
@@ -244,6 +245,8 @@ pub struct Field {
     pub(crate) cxp: Vec<u32>,
     /// The stones of the heroes who left this tick by the gate or a waystone (`Field::grave_left`).
     pub(crate) left_graves: Vec<(u16, grave::Grave)>,
+    /// Stat points spent since the last step (`Field::spend_points`): told by the next step's events.
+    pub(crate) points_told: Vec<Event>,
 }
 
 #[inline]
@@ -314,6 +317,7 @@ impl Field {
             crits: Vec::new(),
             cxp: Vec::new(),
             left_graves: Vec::new(),
+            points_told: Vec::new(),
         }
     }
 
@@ -492,6 +496,8 @@ impl Field {
     pub fn step_with<I: Copy + Into<u16>>(&mut self, inputs: &[I], mut mark: impl FnMut(Phase)) {
         self.tick += 1;
         self.events.clear();
+        let told = std::mem::take(&mut self.points_told);
+        self.events.extend(told);
         self.credits.clear();
         self.reward_list.clear();
         self.spawned.clear();

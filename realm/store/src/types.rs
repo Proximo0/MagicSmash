@@ -472,6 +472,9 @@ pub struct OutingDelta {
 	pub gather: [u64; 3],
 	/// Sets the hero's bounty board (`Progress::bounty`) when present.
 	pub bounty: Option<[u32; 4]>,
+	/// Stat points she spent in the field (rules 2), by attribute: moved from her unspent points (after `levels`)
+	/// to her stats. Never more than she has unspent.
+	pub points: [u16; 6],
 }
 
 /// One side of a trade: items and stacks leaving this hero's bag for the other's.

@@ -31,11 +31,14 @@ pub struct PlayOpts {
     /// When set, the bot makes it true once she carries both coin and class XP she has not banked (a test that
     /// must catch her with a haul waits on it instead of on the clock).
     pub carrying: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    /// Rules 2: spends of points from her sheet through the gateway, as the sheet over the field does: (ticks in the
+    /// field, hero, attribute, points), each once, in order.
+    pub spend: Vec<(u32, i64, u8, u16)>,
 }
 
 impl Default for PlayOpts {
     fn default() -> Self {
-        PlayOpts { fight_ticks: 400, max_ticks: 20 * 240, bank: true, linger_ticks: 0, drop_after_bank: false, seed: 1, stop: None, carrying: None }
+        PlayOpts { fight_ticks: 400, max_ticks: 20 * 240, bank: true, linger_ticks: 0, drop_after_bank: false, seed: 1, stop: None, carrying: None, spend: Vec::new() }
     }
 }
 
@@ -58,6 +61,9 @@ pub struct Outcome {
     /// Datagrams the client could not use and ticks whose state hash differed (summed over her copies).
     pub bad_datagrams: u64,
     pub hash_bad: u64,
+    /// The gateway's answers to `PlayOpts::spend`, and the points her own copy of the field saw her spend.
+    pub spend_resp: Vec<Resp>,
+    pub spent_seen: u16,
 }
 
 fn nearest_waystone(f: &Field, x: i32, y: i32) -> (i32, i32) {
@@ -87,6 +93,8 @@ pub fn play_field(gw: &mut GatewayClient, host: &str, port: u16, ticket: u64, ke
     let (mut joined_at, mut banked_at, mut last_pos, mut still, mut wiggle) = (0u32, None::<u32>, (0, 0), 0u32, 0u32);
     let mut round = 0u64;
     let mut held_since: Option<u32> = None;
+    // Her points as she joined (the spend's effect is read against them).
+    let mut spend_base: Option<u16> = None;
     // Host ticks between two of her rounds (the most seen): how far one input can carry her (see `approach`).
     let (mut round_tick, mut gap) = (None::<u32>, 1u32);
     // A host that stops sending ticks (gone without a word) ends the outing instead of hanging here.
@@ -134,6 +142,12 @@ pub fn play_field(gw: &mut GatewayClient, host: &str, port: u16, ticket: u64, ke
                     }
                     let age = tick - joined_at;
                     out.ticks = age;
+                    let points: u16 = p.sheet.points.iter().sum();
+                    let first_points = *spend_base.get_or_insert(points);
+                    out.spent_seen = points.saturating_sub(first_points);
+                    if let Some(&(_, hero, stat, n)) = opts.spend.get(out.spend_resp.len()).filter(|s| age >= s.0) {
+                        out.spend_resp.push(gw.call(Req::SpendPoint { hero, stat, n }).map_err(|e| e.to_string())?);
+                    }
                     let go_bank = opts.bank && (age >= opts.fight_ticks || banked_at.is_some());
                     if go_bank {
                         let (wx, wy) = nearest_waystone(f, p.x, p.y);

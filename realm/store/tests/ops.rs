@@ -420,6 +420,7 @@ fn outing_delta() {
 		plundered: Vec::new(),
 		gather: [120, 0, 35],
 		bounty: Some([20_434, 1, 0, 3]),
+		points: [0; 6],
 	};
 	let m = t.m();
 	let got = t.s.apply_outing(m, h, d.clone()).unwrap();

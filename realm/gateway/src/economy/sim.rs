@@ -290,6 +290,7 @@ impl Sim {
                 plundered: Vec::new(),
                 gather: [0; 3],
                 bounty: None,
+                points: [0; 6],
             };
             let m = self.eco.meta(now);
             reqs.push(Request { id: m.id, actor: 0, now, cmd: Cmd::Outing { hero: b.hero, delta } });
