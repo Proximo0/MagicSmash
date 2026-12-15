@@ -128,9 +128,6 @@ pub const fn fish_bite(water: u8, level: u8, roll: u32) -> Option<usize> {
     }
 }
 
-/// A cast in the village river takes this long (ticks of the realm's clock; the gateway keeps the time between two
-/// catches of one hero).
-pub const RIVER_CAST: u32 = super::secs(4);
 /// Cooking: the chance (percent) a fish comes off the fire cooked, not burnt: `COOK_OK_PCT` at its gate and
 /// `COOK_OK_STEP_HALVES` half percents more a COOKING level past it.
 pub const COOK_OK_PCT: u32 = 55;

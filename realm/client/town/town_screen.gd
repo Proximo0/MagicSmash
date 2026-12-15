@@ -1048,7 +1048,7 @@ func _place_hud() -> void:
 	elif kind == HomeMap.STREET:
 		button("street", Rect2(178, 84, 86, 26), "STREET", true, false, 12, UiArt.glyph("street"))
 	elif kind == HomeMap.PLAZA:
-		button("life", Rect2(178, 84, 86, 26), "SKILLS", true, false, 12, UiArt.glyph("skills"))
+		button("life", Rect2(178, 84, 120, 26), "HEARTHCRAFT", true, false, 12, UiArt.glyph("skills"))
 	if bool(shell.rest.get("sitting", false)) or int(shell.rest.get("rested_ms", 0)) > 0:
 		var ms: int = int(shell.rest.get("rested_ms", 0))
 		var doing: String = "ASLEEP" if bool(shell.rest.get("bed", false)) else "SITTING"

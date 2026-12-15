@@ -142,6 +142,14 @@ server (UDP) -> worker thread (realm/godot/src/worker.rs)          main thread (
   key row YOUR GRAVE). Taking it back or losing it (her own GRAVE event) is a notice and a sound. `--fake=grave`
   puts a stone beside her for screenshots (`--fake=grave,map` with the field map open, `--fake=grave,gate` the
   gate's question with a stone standing off, `--fake=menu` the settings with FLEE picked).
+- **Fishing and gathering** (15 Dec 2026, life.md): `FieldNodes` reads eleven numbers a node (the last five a
+  fishing spot's line: phase, the reel's marker, zone, half width, catch bar). The HUD's line says PRESS AND HOLD
+  at a vein, seam, nightshade or cairn, and at a fishing spot cast, wait, A BITE! (flashing, with `fish_bite` and
+  spray round the plunged float) and HOLD TO LIFT with the reel's gauge beside the line; IT GOT AWAY and
+  `line_slack` on a miss. `--fake=fish` (reeling) and `--fake=bite` put a fishing spot under her for screenshots.
+- **The idle timeout:** `IdleWatch` (a layer over everything, the shell's child) sends HERE on her input, at most
+  every 15 s, shows the gateway's 25-minute warning with its countdown until any input, and names the reason on the
+  title when the connection is closed for idling.
 - **The field:** the gate, the heart and its two rings (2,500 and 6,000 px), seven waystones with their 48 px banking
   circle, six war altars (`FieldWorld`, from the terrain).
 - **The terrain on screen** (12 Dec 2026; until then the walls the core blocks on were not drawn at all): the ground

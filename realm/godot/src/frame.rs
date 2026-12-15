@@ -145,8 +145,9 @@ pub struct World {
     pub graves: Vec<f32>,
     /// Gravestones are raised and taken back here (a field; never a vault or a duel yard).
     pub graves_here: bool,
-    /// The gathering nodes (rules 6, gathering): `x px, y px, kind, state, work done 0..1, the hero working it or -1`,
-    /// six a node.
+    /// The gathering nodes (rules 6, gathering): `x px, y px, kind, state, work done 0..1, the hero working it or -1,
+    /// a fishing spot's line (phase 0 none 1 waiting 2 bitten 3 reeling), the reel's marker, zone centre and zone
+    /// half width (0..1 of the track) and catch bar (0..1)`, eleven a node.
     pub nodes: Vec<f32>,
     /// The story encounters standing (rules 6, things to find): `x px, y px, kind, state (1 waits, 2 met, 3 leads on,
     /// 4 a trial), hero, seconds left`, six a tale.
@@ -524,7 +525,21 @@ pub fn build(c: &LockstepClient, view: SubRect, draw: &mut DrawState) -> Frame {
             .nodes()
             .flat_map(|((x, y), kind, n)| {
                 let need = f.node_need(kind, n.by) as f32;
-                [px(x), px(y), f32::from(kind), f32::from(n.state), n.work as f32 / need, if n.by == u16::MAX { -1.0 } else { f32::from(n.by) }]
+                let t = realm_core::reel::REEL_TRACK as f32;
+                let r = n.reel;
+                [
+                    px(x),
+                    px(y),
+                    f32::from(kind),
+                    f32::from(n.state),
+                    n.work as f32 / need,
+                    if n.by == u16::MAX { -1.0 } else { f32::from(n.by) },
+                    f32::from(n.phase),
+                    r.mark as f32 / t,
+                    r.zone as f32 / t,
+                    r.half as f32 / t,
+                    r.bar as f32 / realm_core::reel::REEL_FULL as f32,
+                ]
             })
             .collect(),
         tales: f

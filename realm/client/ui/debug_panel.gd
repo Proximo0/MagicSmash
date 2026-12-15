@@ -13,7 +13,7 @@ const ROWS: Array = [
 	["GEAR (4 AT HER LEVEL)", [["g0", "COMMON", GwWire.CHEAT_GEAR, 4], ["g1", "UNCOMMON", GwWire.CHEAT_GEAR, (1 << 8) | 4], ["g2", "RARE", GwWire.CHEAT_GEAR, (2 << 8) | 4], ["g3", "EPIC", GwWire.CHEAT_GEAR, (3 << 8) | 4], ["g4", "RELIC", GwWire.CHEAT_GEAR, (4 << 8) | 4]]],
 	["GEMS (3 OF EVERY KIND)", [["gm1", "CHIPPED", GwWire.CHEAT_GEMS, (1 << 8) | 3], ["gm2", "FLAWED", GwWire.CHEAT_GEMS, (2 << 8) | 3], ["gm3", "PLAIN", GwWire.CHEAT_GEMS, (3 << 8) | 3], ["gm4", "FLAWLESS", GwWire.CHEAT_GEMS, (4 << 8) | 3], ["gm5", "PERFECT", GwWire.CHEAT_GEMS, (5 << 8) | 3]]],
 	["SUPPLIES", [["kit", "TEST KIT", GwWire.CHEAT_KIT, 0], ["prism", "A PRISMATIC ITEM", GwWire.CHEAT_PRISMATIC, 0], ["prismw", "A PRISMATIC WEAPON", GwWire.CHEAT_PRISMATIC, 1]]],
-	["LIFE SKILLS", [["lifekit", "FISH, ORE, ESSENCE", GwWire.CHEAT_LIFE_KIT, 0], ["life10", "+10 LEVELS", GwWire.CHEAT_LIFE_LEVELS, 10]]],
+	["HEARTHCRAFT", [["lifekit", "FISH, ORE, ESSENCE", GwWire.CHEAT_LIFE_KIT, 0], ["life10", "+10 LEVELS", GwWire.CHEAT_LIFE_LEVELS, 10]]],
 	["WALK FAST (x4)", [["walk1", "ON", GwWire.CHEAT_WALK_FAST, 1], ["walk0", "OFF", GwWire.CHEAT_WALK_FAST, 0]]],
 	["MAX HERO", [["maxhero", "LEVEL 60, JOB, PRISMATIC GEAR, PERFECT GEMS", GwWire.CHEAT_MAX_HERO, 0]]],
 ]

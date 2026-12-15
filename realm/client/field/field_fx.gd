@@ -213,6 +213,10 @@ func events(ev: PackedInt32Array) -> void:
 				if ev[o + 3] == 4:
 					_add({"k": 21, "x": p.x, "y": p.y - 48.0, "a": 0.0, "b": 0.0, "c": "SOMETHING WAKES", "d": Color(0.95, 0.3, 0.25), "t": now, "life": TEXT_LIFE_S * 2.0})
 					_add({"k": FX_RING, "x": p.x, "y": p.y, "a": 220.0, "b": -3.0, "c": 0.0, "d": 0.0, "t": now, "life": 0.6})
+				if mine and ev[o + 3] == 5:
+					_add({"k": 21, "x": p.x, "y": p.y - 40.0, "a": 0.0, "b": 0.0, "c": "A BITE!", "d": FieldNodes.BITE_COL, "t": now, "life": TEXT_LIFE_S})
+				elif mine and ev[o + 3] == 6:
+					_add({"k": 21, "x": p.x, "y": p.y - 34.0, "a": 0.0, "b": 0.0, "c": "IT GOT AWAY", "d": Color(0.7, 0.75, 0.8), "t": now, "life": TEXT_LIFE_S})
 				if mine and ev[o + 3] == 2:
 					var what: String = GATHER_WORDS[clampi(ev[o + 4], 0, GATHER_WORDS.size() - 1)]
 					if ev[o + 4] == 1:

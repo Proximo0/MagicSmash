@@ -14,11 +14,14 @@ use crate::events::Event;
 use crate::tables::*;
 use crate::terrain::{Terrain, level_at, ring_of};
 use crate::monster::ELITE;
+use crate::reel::{HOOK_TICKS, REEL_GOING, REEL_LANDED, REEL_STEP_MS, Reel, bite_ms, reel_hand};
 use crate::util::{d2, isqrt, rng_next};
 use crate::{CELL_SHIFT, FIELD, Field, IN_INTERACT, SUB};
 
 /// A node's state (`NODE_READY`, `NODE_SPENT`), ticks left to grow back, the work done on it and by whom
-/// (`u16::MAX` none). `held` is only true inside a tick (set by the hero's input, cleared by the step).
+/// (`u16::MAX` none). A fishing spot's line: its `phase` (`FISH_*`), `wait` (ticks to the bite while waiting, ticks
+/// since it while bitten) and the `reel`. `held` and `pressed` are only true inside a tick (set by the hero's input:
+/// interact held, interact newly pressed; cleared by the step).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Node {
     pub state: u8,
@@ -26,11 +29,15 @@ pub struct Node {
     pub work: u32,
     pub by: u16,
     pub held: bool,
+    pub pressed: bool,
+    pub phase: u8,
+    pub wait: u32,
+    pub reel: Reel,
 }
 
 impl Node {
     pub const fn ready() -> Node {
-        Node { state: NODE_READY, left: 0, work: 0, by: u16::MAX, held: false }
+        Node { state: NODE_READY, left: 0, work: 0, by: u16::MAX, held: false, pressed: false, phase: FISH_NONE, wait: 0, reel: Reel::NONE }
     }
 }
 
@@ -83,29 +90,58 @@ impl Field {
     }
 
     /// An up hero holding interact within `GATHER_PX` of a ready node works it (the first such node; one hero a
-    /// node, the first to start keeps it).
-    pub(crate) fn touch_node(&mut self, i: usize, inp: u16) {
+    /// node, the first to start keeps it). Work begins only on a new press of interact (Curtis, 15 Dec 2026: no
+    /// gathering with a key held down while she is away): a node done, the next needs her to let go and press
+    /// again. A fishing spot is begun by a press (the cast), then her presses strike and her holding reels
+    /// (`fish_step`).
+    pub(crate) fn touch_node(&mut self, i: usize, inp: u16, prev: u16) {
         if inp & IN_INTERACT == 0 || !self.heroes[i].alive() {
             return;
         }
+        let fresh = prev & IN_INTERACT == 0;
         let (x, y) = (self.heroes[i].x, self.heroes[i].y);
         let r = (GATHER_PX * SUB) as i64;
         let hit = self.terrain.nodes.iter().position(|&(nx, ny, _)| d2(x, y, nx, ny) <= r * r);
         if let Some(k) = hit
             && k < NODES
         {
+            let fish = self.terrain.nodes[k].2 == NODE_FISH;
             let h = &self.heroes[i].sheet;
-            if self.terrain.nodes[k].2 == NODE_FISH && h.gather[SK_FISHING].max(1) < fish_gate(self.field) {
+            if fish && h.gather[SK_FISHING].max(1) < fish_gate(self.field) {
                 return;
             }
-            let n = &mut self.realm.nodes[k];
-            if n.state == NODE_READY && (n.by == u16::MAX || n.by == i as u16) {
-                if n.by == u16::MAX {
-                    self.events.push(Event::Gather { index: k as u8, state: GATHER_BEGUN, hero: i as u16 });
-                }
-                n.by = i as u16;
-                n.held = true;
+            let n = self.realm.nodes[k];
+            if n.state != NODE_READY || (n.by != u16::MAX && n.by != i as u16) || (n.by == u16::MAX && !fresh) {
+                return;
             }
+            let mut n = Node { held: true, ..n };
+            if n.by == u16::MAX {
+                self.events.push(Event::Gather { index: k as u8, state: GATHER_BEGUN, hero: i as u16 });
+                n.by = i as u16;
+                if fish {
+                    // The cast: the bite comes after a wait from the node's own stream (never the field's).
+                    let mut rng = (self.tick as u64).wrapping_mul(0x9E6C_63D0_876A_9A47) ^ ((k as u64) << 48) ^ self.terrain.hash ^ 0xF15B;
+                    n.phase = FISH_WAIT;
+                    n.wait = (bite_ms(rng_next(&mut rng)) / REEL_STEP_MS).max(1);
+                }
+            } else {
+                n.pressed = fresh;
+            }
+            self.realm.nodes[k] = n;
+        }
+    }
+
+    /// The interact an attentive angler gives at fishing spot `k` this tick, her last tick's input being `prev`:
+    /// a press to cast, nothing while she waits, a press on the bite, then `reel_hand` (tests and bots).
+    pub fn angler_input(&self, k: usize, me: u16, prev: u16) -> u16 {
+        let n = self.realm.nodes.get(k).copied().unwrap_or_default();
+        let press = if prev & IN_INTERACT == 0 { IN_INTERACT } else { 0 };
+        match n.phase {
+            _ if n.by != me => press,
+            FISH_WAIT => 0,
+            FISH_BITTEN => press,
+            _ if reel_hand(&n.reel) => IN_INTERACT,
+            _ => 0,
         }
     }
 
@@ -133,6 +169,10 @@ impl Field {
             if n.by == u16::MAX {
                 continue;
             }
+            if kind == NODE_FISH {
+                self.fish_step(k, n);
+                continue;
+            }
             if !n.held {
                 self.realm.nodes[k] = Node::ready();
                 self.events.push(Event::Gather { index: k as u8, state: GATHER_DROPPED, hero: n.by });
@@ -140,17 +180,75 @@ impl Field {
             }
             let work = n.work + 1;
             if work < self.node_need(kind, n.by) {
-                self.realm.nodes[k] = Node { work, held: false, ..n };
+                self.realm.nodes[k] = Node { work, held: false, pressed: false, ..n };
                 continue;
             }
-            self.realm.nodes[k] = Node { state: NODE_SPENT, left: NODE_REGROW[kind as usize], work: 0, by: u16::MAX, held: false };
-            let (x, y, _) = self.terrain.nodes[k];
-            let level = level_at(self.field, x, y);
-            self.pay(R_GATHER, self.field, level, kind, vec![(n.by, 1)], 0, 1);
-            self.events.push(Event::Gather { index: k as u8, state: GATHER_DONE, hero: n.by });
-            if kind != NODE_FISH {
-                self.node_wake(k, x, y, n.by, if kind == NODE_CAIRN { CAIRN_WAKE_ONE_IN } else { NODE_WAKE_ONE_IN });
+            let (x, y) = self.node_done(k, kind, n.by);
+            self.node_wake(k, x, y, n.by, if kind == NODE_CAIRN { CAIRN_WAKE_ONE_IN } else { NODE_WAKE_ONE_IN });
+        }
+    }
+
+    /// Node `k` is gathered by `by`: it is spent and pays her (a REWARD of `R_GATHER` and the DONE event).
+    fn node_done(&mut self, k: usize, kind: u8, by: u16) -> (i32, i32) {
+        self.realm.nodes[k] = Node { state: NODE_SPENT, left: NODE_REGROW[kind as usize], ..Node::ready() };
+        let (x, y, _) = self.terrain.nodes[k];
+        let level = level_at(self.field, x, y);
+        self.pay(R_GATHER, self.field, level, kind, vec![(by, 1)], 0, 1);
+        self.events.push(Event::Gather { index: k as u8, state: GATHER_DONE, hero: by });
+        (x, y)
+    }
+
+    /// A fishing spot's line, each tick (rules 6, fishing): she must stay up and at the water. Waiting, the bite
+    /// comes when `wait` runs out (`GATHER_BITE`; a press before it scares the fish off); bitten, a press within
+    /// `HOOK_TICKS` strikes and the reel begins, none and the fish is gone; reeling, interact held lifts the
+    /// marker (`reel.rs`). Landed, the spot is gathered as any node; a fish lost or missed leaves the spot ready
+    /// (`GATHER_MISSED`). A fishing spot never wakes a pack.
+    fn fish_step(&mut self, k: usize, n: Node) {
+        let by = n.by;
+        let (x, y, _) = self.terrain.nodes[k];
+        let r = (GATHER_PX * SUB) as i64;
+        let there = self.heroes.get(by as usize).is_some_and(|h| h.present && h.alive() && d2(h.x, h.y, x, y) <= r * r);
+        if !there {
+            self.realm.nodes[k] = Node::ready();
+            self.events.push(Event::Gather { index: k as u8, state: GATHER_DROPPED, hero: by });
+            return;
+        }
+        let mut m = Node { held: false, pressed: false, ..n };
+        let missed = match n.phase {
+            FISH_WAIT if n.pressed => true,
+            FISH_WAIT => {
+                m.wait = n.wait.saturating_sub(1);
+                if m.wait == 0 {
+                    m.phase = FISH_BITTEN;
+                    self.events.push(Event::Gather { index: k as u8, state: GATHER_BITE, hero: by });
+                }
+                false
             }
+            FISH_BITTEN if n.pressed => {
+                let level = self.heroes[by as usize].sheet.gather[SK_FISHING].max(1);
+                let seed = (self.tick as u64).wrapping_mul(0xA24B_AED4_963E_E407) ^ ((k as u64) << 40) ^ self.terrain.hash ^ 0x2EE1;
+                m.phase = FISH_REEL;
+                m.reel = Reel::new(seed, level, fish_gate(self.field));
+                false
+            }
+            FISH_BITTEN => {
+                m.wait = n.wait + 1;
+                m.wait > HOOK_TICKS
+            }
+            _ => match m.reel.step(n.held) {
+                REEL_GOING => false,
+                REEL_LANDED => {
+                    self.node_done(k, NODE_FISH, by);
+                    return;
+                }
+                _ => true,
+            },
+        };
+        if missed {
+            self.realm.nodes[k] = Node::ready();
+            self.events.push(Event::Gather { index: k as u8, state: GATHER_MISSED, hero: by });
+        } else {
+            self.realm.nodes[k] = m;
         }
     }
 

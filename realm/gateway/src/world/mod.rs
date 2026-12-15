@@ -754,6 +754,7 @@ impl Gateway {
         self.admit_queue();
         self.news();
         self.grave_sweep();
+        self.idle_sweep(now_ms());
     }
 
     /// Hosts that ended: a closed one is removed; one that died without closing loses its outings; a vault nobody

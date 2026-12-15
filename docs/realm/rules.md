@@ -603,9 +603,12 @@ draws from the field's numbers. The bridge gives `world().vale` (gate, radius, t
 (`field/field_vale.gd`) draws standing stones with a carved sign, says THE VALE when she walks in, and while she
 stands within 70 px of a stone the HUD shows its lesson with her own keys.
 
-### 6.9 Life skills
+### 6.9 Hearthcraft (the life skills)
 
-Fishing, cooking, smelting, smithing and runecraft: docs/realm/life.md.
+Fishing, cooking, smelting, smithing and runecraft: docs/realm/life.md. Nothing is gained by leaving the game
+running (Curtis, 15 Dec 2026): a gathering node is begun only by a new press of interact (a key held down works one
+node and no more), a fish is landed only by striking its bite in time and playing its reel (life.md, Fishing), and a
+player with no input for 30 minutes is logged out (section 7, Idle).
 
 ### 6.7 Story encounters
 
@@ -659,6 +662,11 @@ client draws it as a warm disc and ring round the tale's candle, with the dashed
   while it stands joins it where it stands, on the clock it has, so a second fall neither moves it nearer nor buys
   time. Its clock runs wherever she is (in town, in another field, offline); she takes it back only in the field
   it stands in, in any copy of it. No stone is raised in a vault or a duel.
+- **Idle** (Curtis, 15 Dec 2026: "a 30 minute timeout for idle players"): a connection with no sign of a player
+  for 30 minutes is logged out by the server (`gateway/src/life/idle.rs`), warned at 25 with a countdown. In town
+  nothing is lost. In a field she is sent home by the server first, everything banked (a kick, Outing code 3), never
+  the flee rule's gravestone: idling is not running from a fight, and one who stood half an hour in a field has
+  already had every chance to fall there.
 - **Fleeing** ("fleeing should make you lose all items/xp and die"). Leaving a field any way but the gate or a
   waystone (FLEE in the settings, QUIT GAME, a closed window, a lost connection) is dying where she stood: a gravestone there
   with all she carried, and nothing banked. A hero the server itself sends home (a stop, a kick, a closing vault) is

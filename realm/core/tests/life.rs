@@ -39,41 +39,83 @@ fn every_glade_has_a_fishing_spot_on_each_dry_shore_of_its_pond() {
     }
 }
 
+/// One tick of an attentive angler at spot `k` (`Field::angler_input`); the input given.
+fn angle(f: &mut Field, k: usize, me: u16, prev: &mut u16, n: usize) -> u16 {
+    let mut inputs = vec![0u16; n];
+    inputs[me as usize] = f.angler_input(k, me, *prev);
+    *prev = inputs[me as usize];
+    f.step(&inputs);
+    *prev
+}
+
 #[test]
-fn a_fishing_spot_asks_the_fields_level_pays_its_catch_and_is_back_in_a_moment() {
+fn a_fishing_spot_asks_the_fields_level_bites_and_lands_only_a_struck_and_reeled_fish() {
     // THE HANGED WOOD's ponds ask FISHING 15.
     assert_eq!(fish_gate(1), 15);
     let mut f = quiet(1);
     let k = f.nodes().position(|n| n.1 == NODE_FISH).expect("a fishing spot");
     let (x, y) = f.nodes().nth(k).unwrap().0;
-    let low = add(&mut f, &fisher(14), x, y);
-    for _ in 0..NODE_WORK[3] + 5 {
+    let _low = add(&mut f, &fisher(14), x, y);
+    for _ in 0..secs(4) {
         f.step(&[IN_INTERACT]);
         assert!(gather_events(&f).is_empty() && gather_paid(&f).is_empty(), "under the gate nothing bites");
     }
     let me = add(&mut f, &fisher(15), x, y);
-    let mut inputs = [0u16; 2];
-    inputs[low as usize] = IN_INTERACT;
-    inputs[me as usize] = IN_INTERACT;
-    f.step(&inputs);
+    let mut prev = 0u16;
+    angle(&mut f, k, me, &mut prev, 2);
     assert_eq!(gather_events(&f), vec![(k as u8, GATHER_BEGUN, me)]);
+    // She waits for the bite (a few seconds from the spot's own stream), strikes it and reels.
     let mut ticks = 1;
+    let mut seen = Vec::new();
     while gather_paid(&f).is_empty() {
-        f.step(&inputs);
+        angle(&mut f, k, me, &mut prev, 2);
+        seen.extend(gather_events(&f).into_iter().map(|e| e.1));
         ticks += 1;
-        assert!(ticks <= NODE_WORK[3]);
+        assert!(ticks <= secs(30), "no catch");
     }
-    assert_eq!(ticks, node_work(NODE_FISH, 15));
+    assert_eq!(seen, vec![GATHER_BITE, GATHER_DONE]);
+    assert!(ticks > realm_core::reel::BITE_MIN_MS / 50, "{ticks} ticks: the bite never comes at once");
     assert_eq!(gather_paid(&f), vec![(NODE_FISH, me)]);
-    // Back after its short time, and she casts again without letting go.
-    f.step(&inputs);
+    // Back after its short time.
+    angle(&mut f, k, me, &mut prev, 2);
     let mut again = 1;
     while gather_paid(&f).is_empty() {
-        f.step(&inputs);
+        angle(&mut f, k, me, &mut prev, 2);
         again += 1;
-        assert!(again <= NODE_REGROW[3] + NODE_WORK[3] + 2, "no second catch");
+        assert!(again <= NODE_REGROW[3] + secs(30), "no second catch");
     }
     assert!(again >= NODE_REGROW[3] && NODE_REGROW[3] <= secs(10), "{again} ticks to the second catch");
+}
+
+#[test]
+fn a_line_left_alone_or_struck_too_soon_catches_nothing() {
+    let mut f = quiet(0);
+    let k = f.nodes().position(|n| n.1 == NODE_FISH).expect("a fishing spot");
+    let (x, y) = f.nodes().nth(k).unwrap().0;
+    let me = add(&mut f, &fisher(50), x, y);
+    // Interact held down for ten minutes (a weight on the key): one cast, one bite nobody strikes, and no more.
+    let mut states = Vec::new();
+    for _ in 0..secs(600) {
+        f.step(&[IN_INTERACT]);
+        states.extend(gather_events(&f).into_iter().map(|e| e.1));
+        assert!(gather_paid(&f).is_empty(), "a held key catches nothing");
+    }
+    assert_eq!(states, vec![GATHER_BEGUN, GATHER_BITE, GATHER_MISSED]);
+    // A press every second, whatever happens: struck too soon each time, or a reel let sink.
+    let (mut paid, mut missed) = (0, 0);
+    for t in 0..secs(600) {
+        f.step(&[if t % 20 == 0 { IN_INTERACT } else { 0 }]);
+        paid += gather_paid(&f).len();
+        missed += gather_events(&f).iter().filter(|e| e.1 == GATHER_MISSED).count();
+    }
+    assert_eq!(paid, 0, "{missed} missed");
+    assert!(missed > 100);
+    // Walking off the shore drops the line.
+    let mut prev = 0;
+    angle(&mut f, k, me, &mut prev, 1);
+    f.hero_mut(me).x += 200 * SUB;
+    f.step(&[0u16]);
+    assert_eq!(gather_events(&f), vec![(k as u8, GATHER_DROPPED, me)]);
 }
 
 #[test]
@@ -87,8 +129,13 @@ fn fishing_wakes_nothing_and_a_cairn_wakes_its_dead_more_often_than_a_vein() {
         for &id in &ids {
             guard(&mut f, id);
         }
-        let inputs = vec![IN_INTERACT; ids.len()];
-        for _ in 0..NODE_WORK[4] + 2 {
+        let mut inputs = vec![IN_INTERACT; ids.len()];
+        for _ in 0..secs(30) {
+            for (j, &id) in ids.iter().enumerate() {
+                if spots[j].1 == NODE_FISH {
+                    inputs[j] = f.angler_input(index[j], id, inputs[j]);
+                }
+            }
             f.step(&inputs);
             for (i, state, _) in gather_events(&f) {
                 let kind = spots[index.iter().position(|&k| k == i as usize).expect("one of ours")].1;

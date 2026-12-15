@@ -68,6 +68,8 @@ const GROUPS: Dictionary = {
 	"wings": [["wings_1", "wings_2"], 1, -8.0, false],
 	"cast": [["cast_1", "cast_2"], 1, -6.0, false],
 	"fish_catch": [["fish_catch_1", "fish_catch_2"], 1, -5.0, false],
+	"fish_bite": [["fish_bite_1", "fish_bite_2"], 1, -3.0, false],
+	"line_slack": [["line_slack"], 1, -6.0, false],
 	"sizzle": [["sizzle_1", "sizzle_2"], 1, -6.0, false],
 	"smelt": [["smelt"], 1, -6.0, false],
 	"bind": [["bind"], 1, -5.0, false],

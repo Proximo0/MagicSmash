@@ -43,6 +43,10 @@ pub struct Config {
     pub dev_grant: bool,
     /// Copies, the queue, the realm clock, vaults (`world`).
     pub world: WorldConfig,
+    /// The idle timeout (`life::idle`): a connection with no sign of a player this long (ms) is logged out, warned
+    /// `idle_warn_ms` in. 0: never (tests and tools; `realm-gateway` sets 30 and 25 minutes).
+    pub idle_ms: i64,
+    pub idle_warn_ms: i64,
     /// The friends server's login (`--invite-file`, `login`): password login on, a new account needs a code from
     /// this file, and dev login is served only to this PC.
     pub invite_file: Option<std::path::PathBuf>,
@@ -665,6 +669,7 @@ impl Gateway {
         }
         s.account = Some(account);
         self.world.sessions.lock().unwrap().insert(s.conn, s.out.clone());
+        self.life.idle.touch(s.conn, account, &s.out, now_ms());
         self.logins.fetch_add(1, Ordering::Relaxed);
         Ok(Resp::Login { account })
     }
@@ -708,6 +713,7 @@ impl Gateway {
 
     /// A connection has ended.
     pub fn close_session(&self, s: &mut Session) {
+        self.life.idle.forget(s.conn);
         self.leave_town_of(s, None);
         self.social.detach_conn(s.conn);
         self.world_session_closed(s.conn);
