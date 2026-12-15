@@ -84,6 +84,9 @@ pub struct Registry {
     books: HashMap<u32, VecDeque<Entry>>,
     last_sign: HashMap<(u32, i64), i64>,
     next_entry: u64,
+    /// The pieces placed turned from the way they were made, by item (1..3 quarter turns). Kept with the item, not
+    /// the plot: a piece picked up and placed again keeps its turn.
+    turns: HashMap<i64, u8>,
     file: Option<std::fs::File>,
 }
 
@@ -153,6 +156,14 @@ impl Registry {
                 b.push_back(e);
                 while b.len() > BOOK_MAX {
                     b.pop_front();
+                }
+            }
+            Some("turn") => {
+                let t = (n(2) as u8) % 4;
+                if t == 0 {
+                    self.turns.remove(&n(1));
+                } else {
+                    self.turns.insert(n(1), t);
                 }
             }
             Some("wipe") => {
@@ -339,6 +350,17 @@ impl Registry {
         gone
     }
 
+    /// Turns a piece (0..3 quarter turns); saved as one line.
+    pub fn set_turn(&mut self, item: i64, turn: u8) {
+        let f = ["turn".to_string(), item.to_string(), (turn % 4).to_string()];
+        self.apply(&f.iter().map(|x| x.as_str()).collect::<Vec<_>>());
+        self.log(&f);
+    }
+
+    pub fn turn(&self, item: i64) -> u8 {
+        self.turns.get(&item).copied().unwrap_or(0)
+    }
+
     pub fn owned_count(&self) -> usize {
         self.plots.len()
     }
@@ -418,6 +440,9 @@ mod tests {
             let gone = r.sign(2, 4, "Di", "y", 12).unwrap();
             assert!(r.wipe(2, gone.id) && !r.wipe(2, gone.id));
             assert_eq!(e.id, 2);
+            r.set_turn(77, 3);
+            r.set_turn(78, 1);
+            r.set_turn(78, 4);
         }
         let r = Registry::open(&path).unwrap();
         assert_eq!(r.plot_of(1, 20), Some(2));
@@ -426,6 +451,7 @@ mod tests {
         assert!(matches!(r.status(3, 20), Status::Rented(2)));
         let b = r.book(2);
         assert_eq!(b.iter().map(|e| e.text.as_str()).collect::<Vec<_>>(), vec!["x", "lovelyhearth"]);
+        assert_eq!((r.turn(77), r.turn(78), r.turn(79)), (3, 0, 0), "a piece's turn survives, four quarter turns are none");
         let _ = std::fs::remove_file(&path);
     }
 

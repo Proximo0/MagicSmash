@@ -53,6 +53,12 @@ pub struct HeroView {
     /// The emote she is doing (1..8, 0 none) and its strip's frame now (`realm_core::emote::frame`).
     pub emote: i32,
     pub emote_frame: i32,
+    /// On foot 0, summoning 1, riding 2 (`realm_core::ride`), the ticks left of a summon or a throw's wait, and
+    /// her mount and pet from the stable.
+    pub ride: i32,
+    pub ride_ticks: i32,
+    pub mount: i32,
+    pub pet: i32,
     pub class: i32,
     pub job: i32,
     pub race: i32,
@@ -145,8 +151,9 @@ pub struct World {
     pub graves: Vec<f32>,
     /// Gravestones are raised and taken back here (a field; never a vault or a duel yard).
     pub graves_here: bool,
-    /// The gathering nodes (rules 6, gathering): `x px, y px, kind, state, work done 0..1, the hero working it or -1`,
-    /// six a node.
+    /// The gathering nodes (rules 6, gathering): `x px, y px, kind, state, work done 0..1, the hero working it or -1,
+    /// a fishing spot's line (phase 0 none 1 waiting 2 bitten 3 reeling), the reel's marker, zone centre and zone
+    /// half width (0..1 of the track) and catch bar (0..1)`, eleven a node.
     pub nodes: Vec<f32>,
     /// The story encounters standing (rules 6, things to find): `x px, y px, kind, state (1 waits, 2 met, 3 leads on,
     /// 4 a trial), hero, seconds left`, six a tale.
@@ -171,6 +178,8 @@ pub struct Frame {
     /// Damage numbers of this frame (DrawState::damage): `[x px, y px, amount, rank]` rows.
     pub damage: Vec<i32>,
     pub player_buf: Vec<f32>,
+    /// The stable's beasts in view (`draw::beasts`).
+    pub beasts: Vec<f32>,
     pub hero: Option<HeroView>,
     pub fx: Vec<f32>,
     pub events: Vec<i32>,
@@ -188,6 +197,10 @@ fn hero_view(h: &Hero, id: u16) -> HeroView {
         id: i32::from(id),
         emote: i32::from(h.emote),
         emote_frame: if h.emote == 0 { 0 } else { realm_core::emote::frame(h.emote, h.emote_age) as i32 },
+        ride: i32::from(realm_core::ride::ride_state(h)),
+        ride_ticks: i32::from(realm_core::ride::ride_ticks(h)),
+        mount: i32::from(h.sheet.mount),
+        pet: i32::from(h.sheet.pet),
         class: i32::from(h.class),
         job: if h.job == u8::MAX { -1 } else { i32::from(h.job) },
         race: i32::from(h.race),
@@ -455,6 +468,7 @@ pub fn build(c: &LockstepClient, view: SubRect, draw: &mut DrawState) -> Frame {
         bar_buf: std::mem::take(&mut draw.bars),
         damage: std::mem::take(&mut draw.damage),
         player_buf: draw.players(f, view, me),
+        beasts: crate::draw::beasts(f, view),
         hero: c.hero_player().zip(me).map(|(h, id)| hero_view(h, id)),
         ..Frame::default()
     };
@@ -524,7 +538,21 @@ pub fn build(c: &LockstepClient, view: SubRect, draw: &mut DrawState) -> Frame {
             .nodes()
             .flat_map(|((x, y), kind, n)| {
                 let need = f.node_need(kind, n.by) as f32;
-                [px(x), px(y), f32::from(kind), f32::from(n.state), n.work as f32 / need, if n.by == u16::MAX { -1.0 } else { f32::from(n.by) }]
+                let t = realm_core::reel::REEL_TRACK as f32;
+                let r = n.reel;
+                [
+                    px(x),
+                    px(y),
+                    f32::from(kind),
+                    f32::from(n.state),
+                    n.work as f32 / need,
+                    if n.by == u16::MAX { -1.0 } else { f32::from(n.by) },
+                    f32::from(n.phase),
+                    r.mark as f32 / t,
+                    r.zone as f32 / t,
+                    r.half as f32 / t,
+                    r.bar as f32 / realm_core::reel::REEL_FULL as f32,
+                ]
             })
             .collect(),
         tales: f

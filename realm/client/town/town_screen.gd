@@ -48,7 +48,7 @@ const STATION_PANELS: Dictionary = {
 	"bank": "BankPanel", "smith": "SmithPanel", "merchants": "MerchantPanel", "jeweller": "JewellerPanel",
 	"trainer": "TrainerPanel", "gate": "GatePanel", "market": "MarketPanel", "post": "PostPanel",
 	"trade": "TradePanel", "board": "BoardPanel",
-	"jetty": "FishPanel", "hearth": "CookPanel", "forge": "ForgePanel", "altar": "BindPanel"}
+	"jetty": "FishPanel", "hearth": "CookPanel", "forge": "ForgePanel", "altar": "BindPanel", "stable": "StablePanel"}
 
 var members: Dictionary = {}
 var me: int = -1
@@ -63,6 +63,8 @@ var cam: Vector2 = TownMap.CENTRE
 var look_at: Vector2 = Vector2(-1, -1)
 var _clock: float = 0.0
 var _prompt: Dictionary = {}
+## The station prompt's plate as last drawn in the village (screen px; empty when none), for the shell test.
+var hint_plate: Rect2 = Rect2()
 ## The stations of the place she is in (TownMap's in the plaza; doors and boards elsewhere: HomeMap.stations_for).
 var stations: Array[Dictionary] = []
 ## Which floor of her house is drawn (0 or 1).
@@ -77,6 +79,13 @@ var _walk_pt_at: float = -10.0
 var _village: VillageView = null
 ## The camera before it is held to the baked ground and set on the pixel grid.
 var _cam_soft: Vector2 = TownMap.CENTRE
+## BUILD in her own house (HomeBuild): on, the piece in hand (an item id, 0 none), whether it is on the floor (else
+## in her bag), how it is turned, and the last word on what happened.
+var build: bool = false
+var build_pick: int = 0
+var build_house: bool = false
+var build_turn: int = 0
+var build_note: String = ""
 ## The way to the station she was sent to (Village.route), which station that was and when it was found.
 var _way: PackedVector2Array = PackedVector2Array()
 var _way_for: String = ""
@@ -95,7 +104,10 @@ func opened() -> void:
 	var t: Dictionary = shell.town
 	stations = HomeMap.stations_for(shell.place, shell.street_plots)
 	size_px = float(t.get("size", 4096))
-	if int(shell.place[0]) == HomeMap.PLAZA and Village.built():
+	# The plaza is the village; the tavern, the guild hall, the yard and a house are rooms baked the same way.
+	var map: String = Village.map_of(int(shell.place[0]))
+	if not map.is_empty() and not Village.data_of(map).is_empty():
+		Village.use(map)
 		_village = VillageView.new()
 		add_child(_village)
 		_village.setup(self)
@@ -112,7 +124,8 @@ func _add_member(m: Dictionary) -> void:
 	var id: int = int(m["id"])
 	var p: Vector2 = Village.arrive() if _village != null else TownMap.CENTRE
 	members[id] = {"name": m["name"], "class": int(m["class"]), "race": int(m["race"]), "level": int(m["level"]), "look": int(m["look"]),
-		"from": p, "to": p, "t0": _clock, "dir": 0, "say": "", "say_until": 0.0, "emote": "", "emote_at": 0.0}
+		"from": p, "to": p, "t0": _clock, "dir": 0, "say": "", "say_until": 0.0, "emote": "", "emote_at": 0.0,
+		"beasts": 0, "pet_at": Vector2.INF, "pet_left": false, "pet_moving": false, "pet_t": _clock}
 
 
 func shown(id: int) -> Vector2:
@@ -136,6 +149,7 @@ func on_push(msg: Dictionary) -> void:
 				m["to"] = Vector2(float(row[1]), float(row[2]))
 				m["t0"] = _clock
 				m["dir"] = int(row[3])
+				m["beasts"] = int(row[4]) if row.size() > 4 else 0
 		GwWire.P_TOWN_CHAT:
 			var from: int = int(msg["from"])
 			var emote: String = TownEmotes.parse(String(msg["text"]))
@@ -268,6 +282,8 @@ func paint() -> void:
 		_ground()
 		HomeDraw.props(self)
 		_world()
+	if build:
+		HomeBuild.draw(self)
 	_walk_mark()
 	_station_labels()
 	_folk_labels()
@@ -410,6 +426,7 @@ func _walk_mark() -> void:
 ## (and the gate while it is the lit way out); it sits on a dark plate so a roof behind never drowns it.
 func _station_labels() -> void:
 	var here: Vector2 = shown(me)
+	hint_plate = Rect2()
 	for s in stations:
 		var c: Vector2 = w2s(s["at"])
 		if c.x < -400 or c.x > UiKit.W + 400 or c.y < -400 or c.y > UiKit.H + 400:
@@ -438,7 +455,9 @@ func _station_labels() -> void:
 			var hy: float = minf(r.end.y + 6.0, UiKit.H - 150.0)
 			if _village != null:
 				var hw: float = UiKit.text_width(hint, 12) + 14.0
-				draw_rect(Rect2(c.x - hw / 2.0, hy - 2.0, hw, 18.0), Color(0.04, 0.035, 0.045, 0.72))
+				hy = _hint_clear_of_me(Rect2(c.x - hw / 2.0, hy - 2.0, hw, 18.0))
+				hint_plate = Rect2(c.x - hw / 2.0, hy - 2.0, hw, 18.0)
+				draw_rect(hint_plate, Color(0.04, 0.035, 0.045, 0.72))
 			UiKit.text(self, Vector2(c.x, hy), hint, 12, UiKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 
 
@@ -448,23 +467,33 @@ func _hero(id: int, c: CanvasItem = self) -> void:
 	var p: Vector2 = w2s(shown(id))
 	if p.x < -60 or p.x > UiKit.W + 60 or p.y < -60 or p.y > UiKit.H + 100:
 		return
-	_foot_shadow(c, p, 0.4)
 	var d: int = int(m["dir"])
 	var moving: bool = (m["from"] as Vector2).distance_to(m["to"]) > 0.5
+	# Her beasts (the snapshot's word): the pet at her heel, drawn first; the mount over her legs, drawn last.
+	var bw: int = int(m.get("beasts", 0))
+	var mount: int = bw & 0x7F
+	var coming: bool = (bw & 0x80) != 0
+	var riding: bool = mount > 0 and not coming
+	_town_pet(c, id, m, bw >> 8, d in [4, 5, 6])
+	_foot_shadow(c, p, 0.4)
 	# Her pictures in her own look (HeroLooks keeps them): what tells her from another of her race and class.
 	var e: Dictionary = FieldArt.hero_entry(int(m["class"]), int(m["race"]), int(m["look"]))
 	if e.is_empty():
 		return
 	# As in the field: the walk strip's frames while she moves, the frame she stands in when still, mirrored facing west.
-	var tex: Texture2D = e["tex"] if moving else e["still"]
-	var n: int = int(e["anim"]) if moving else 1
+	var tex: Texture2D = e["tex"] if moving and not riding else e["still"]
+	var n: int = int(e["anim"]) if moving and not riding else 1
 	var fw: float = float(tex.get_width()) / n
-	var f: int = (int((_clock + float(id) * 0.37) * float(e["fps"])) % n) if moving else 0
+	var f: int = (int((_clock + float(id) * 0.37) * float(e["fps"])) % n) if moving and not riding else 0
 	var region := Rect2(f * fw, 0, fw, tex.get_height())
 	var sz: Vector2 = region.size * float(e["scale"]) * ZOOM
-	var dst := Rect2(p.x - sz.x / 2.0, p.y + FOOT_DROP * ZOOM - sz.y, sz.x, sz.y)
+	var dst := Rect2(p.x - sz.x / 2.0 - _feet_dx(e, moving), p.y + FOOT_DROP * ZOOM - sz.y, sz.x, sz.y)
 	var col: Color = Color.WHITE
 	var flip: bool = d in [4, 5, 6]
+	var feet := Vector2(p.x, p.y + FOOT_DROP * ZOOM)
+	if riding:
+		var l: Vector2 = BeastArt.lift(mount, int(m["race"])) * ZOOM
+		dst.position += Vector2(-l.x if flip else l.x, -l.y)
 	var emote: String = emote_of(id)
 	var em: Array = HeroLooks.emote(e, emote) if not emote.is_empty() and not moving else []
 	if not em.is_empty():
@@ -488,6 +517,34 @@ func _hero(id: int, c: CanvasItem = self) -> void:
 		c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	else:
 		c.draw_texture_rect_region(tex, dst, region, col)
+	if mount > 0:
+		var a: float = 1.0 if riding else 0.45 + 0.3 * sin(_clock * 8.0)
+		BeastArt.draw(c, BeastArt.mount_entry(mount), feet, ZOOM, flip, moving and riding, _clock, id, Color(1, 1, 1, a))
+
+
+## A walker's pet (`pet` 1.., 0 none) following her on the sheet `c`, in world px kept in her member row.
+func _town_pet(c: CanvasItem, id: int, m: Dictionary, pet: int, left: bool) -> void:
+	if pet <= 0:
+		m["pet_at"] = Vector2.INF
+		return
+	var dt: float = clampf(_clock - float(m.get("pet_t", _clock)), 0.0, 0.25)
+	m["pet_t"] = _clock
+	var got: Array = BeastArt.pet_follow(m.get("pet_at", Vector2.INF), BeastArt.pet_spot(shown(id), left), dt, bool(m.get("pet_left", left)))
+	m["pet_at"] = got[0]
+	m["pet_moving"] = got[1]
+	m["pet_left"] = got[2]
+	var pp: Vector2 = w2s(got[0])
+	var pe: Dictionary = BeastArt.pet_entry(pet)
+	c.draw_set_transform(pp + Vector2(0, FOOT_DROP * ZOOM + 1.0), 0.0, Vector2(1.0, 0.4))
+	c.draw_circle(Vector2.ZERO, 6.0 * ZOOM, Color(0, 0, 0, 0.25))
+	c.draw_set_transform(Vector2.ZERO)
+	BeastArt.draw(c, pe, pp + Vector2(0, FOOT_DROP * ZOOM), ZOOM, bool(got[2]), bool(got[1]), _clock, id)
+
+
+## How far (screen px) a walker's figure is drawn left so her feet, not her frame's middle, stand on her place
+## (HeroLooks.foot_dx; mirrored with her when she faces west).
+func _feet_dx(e: Dictionary, moving: bool) -> float:
+	return float(e.get("walk_dx" if moving else "still_dx", 0.0)) * float(e["scale"]) * ZOOM
 
 
 ## The shadow under a walker's feet: a disc on the flat floors, an oval on the village's slanted ground. Your own
@@ -526,7 +583,7 @@ func _folk(i: int, fp: Array, c: CanvasItem = self) -> void:
 	var fr: int = (int((_clock + float(i) * 0.53) * float(e["fps"]) * 0.8) % n) if walking else 0
 	var region := Rect2(fr * fw, 0, fw, tex.get_height())
 	var sz: Vector2 = region.size * float(e["scale"]) * ZOOM
-	var dst := Rect2(p.x - sz.x / 2.0, p.y + FOOT_DROP * ZOOM - sz.y, sz.x, sz.y)
+	var dst := Rect2(p.x - sz.x / 2.0 - _feet_dx(e, walking), p.y + FOOT_DROP * ZOOM - sz.y, sz.x, sz.y)
 	if bool(fp[1]):
 		c.draw_set_transform(Vector2(p.x * 2.0, 0), 0.0, Vector2(-1, 1))
 		c.draw_texture_rect_region(tex, dst, region, TownFolk.TINT)
@@ -562,6 +619,28 @@ func _name(at: Vector2, s: String, size: int, col: Color, dark: float) -> void:
 		var lit: float = _village.light_at(s2w(plate.get_center()))
 		draw_rect(plate, Color(0.04, 0.035, 0.045, lerpf(dark, maxf(dark, PLATE_LIT), smoothstep(PLATE_LIT_FROM, PLATE_LIT_FULL, lit))))
 	UiKit.text(self, at, s, size, col, HORIZONTAL_ALIGNMENT_CENTER)
+
+
+## Her own name plate and what stands over it (an emote or speech), as `_hero_labels` draws them (screen px).
+func my_label_rect() -> Rect2:
+	if not members.has(me):
+		return Rect2()
+	var m: Dictionary = members[me]
+	var p: Vector2 = w2s(shown(me))
+	var top: float = _head_y(p, FieldArt.hero_entry(int(m["class"]), int(m["race"]), int(m["look"]))) - NAME_UP
+	var label: String = "%s  %d" % [String(m["name"]), int(m["level"])]
+	var w: float = UiKit.text_width(label, 12) + 10.0
+	var over: float = 26.0 if not emote_of(me).is_empty() or float(m["say_until"]) > _clock else 0.0
+	return Rect2(p.x - w / 2.0, top - 1.0 - over, w, UiKit.line_height(12) + 2.0 + over)
+
+
+## A station's use prompt (its plate `plate`) never lies over her own name: when they would meet, the prompt
+## stands just over her name (and over what she says), stacked. Returns the prompt's text y.
+func _hint_clear_of_me(plate: Rect2) -> float:
+	var mine: Rect2 = my_label_rect()
+	if mine.size == Vector2.ZERO or not plate.grow(2.0).intersects(mine):
+		return plate.position.y + 2.0
+	return maxf(mine.position.y - plate.size.y - 4.0, TITLE_BAR_Y + 6.0) + 2.0
 
 
 ## Every hero's name and speech, over everything.
@@ -603,8 +682,15 @@ func _hud() -> void:
 	var ex: float = r.position.x + 30.0 + UiKit.text_width(coin_s, 12) + 14.0
 	draw_texture_rect(UiArt.stack_icon(GameNames.KIND_EMBERS, 16), Rect2(Vector2(ex, r.position.y + 50), Vector2(16, 16)), false)
 	UiKit.text(self, Vector2(ex + 20.0, r.position.y + 48), "%s EMBERS" % GameNames.commas(shell.stack_count(GameNames.PLACE_BAG, GameNames.KIND_EMBERS)), 12, UiKit.BONE_DIM)
+	# Her unspent points: a gentle plate beside her card; a click opens the sheet, where she spends them.
 	if int(h.get("unspent", 0)) > 0:
-		UiKit.text(self, Vector2(r.end.x + 8, r.position.y + 27), ("%d POINT TO SPEND" if int(h["unspent"]) == 1 else "%d POINTS TO SPEND") % int(h["unspent"]), 12, UiKit.GOOD)
+		var words: String = ("%d POINT TO SPEND" if int(h["unspent"]) == 1 else "%d POINTS TO SPEND") % int(h["unspent"])
+		var pr := Rect2(r.end.x + 6, r.position.y + 22, UiKit.text_width(words, 12) + 16.0, 22)
+		var glow: float = 0.5 + 0.5 * sin(time * 2.4)
+		draw_rect(pr, Color(0.06, 0.08, 0.05, 0.85))
+		draw_rect(pr, Color(UiKit.GOOD, 0.3 + 0.4 * glow), false, 1.0)
+		UiKit.text(self, pr.position + Vector2(8, 4), words, 12, UiKit.GOOD if hover_id != "points" else UiKit.BONE)
+		hit("points", pr)
 	button("bestiary", Rect2(UiKit.W - 330, 44, 76, 26), "BEASTS", true, false, 12, UiArt.glyph("beasts"))
 	button("sheet", Rect2(UiKit.W - 330, 10, 76, 30), "SHEET", true, false, 13, UiArt.glyph("sheet"))
 	button("bag", Rect2(UiKit.W - 250, 10, 76, 30), "BAG", true, false, 13, UiArt.glyph("bag"))
@@ -743,9 +829,13 @@ func _minimap() -> void:
 	var o: Vector2 = r.position + Vector2(4, 4)
 	if _village != null:
 		# The village alone, not the empty room round it: its river, then stations and heroes as everywhere.
-		var vr: Rect2 = Village.rect().grow_individual(-232.0, -120.0, -232.0, -112.0)
-		k = (r.size.x - 8.0) / vr.size.x
-		o = r.position + Vector2(4, 4 + (r.size.y - 8.0 - vr.size.y * k) / 2.0) - vr.position * k
+		# A room (tavern, hall, yard, house) is small: all of it, its floor a shade lighter than the frame.
+		var room: bool = Village.current() != "village"
+		var vr: Rect2 = Village.rect() if room else Village.rect().grow_individual(-232.0, -120.0, -232.0, -112.0)
+		k = (r.size.x - 8.0) / maxf(vr.size.x, vr.size.y)
+		o = r.position + Vector2(4 + (r.size.x - 8.0 - vr.size.x * k) / 2.0, 4 + (r.size.y - 8.0 - vr.size.y * k) / 2.0) - vr.position * k
+		if room:
+			draw_rect(Rect2(o + vr.position * k, vr.size * k), Color(0.12, 0.1, 0.08, 0.9))
 		var inner: Rect2 = r.grow(-4.0)
 		var river := PackedVector2Array()
 		for rp in Village.data().get("river", []):
@@ -784,6 +874,9 @@ func _map_mark(c: Vector2, r: float, col: Color) -> void:
 # ---- input
 
 func on_press(id: String) -> void:
+	if id.begins_with("b:"):
+		HomeBuild.press(self, id)
+		return
 	if id.begins_with("st:"):
 		var sid: String = id.trim_prefix("st:")
 		var s: Dictionary = TownMap.station(sid, stations)
@@ -802,7 +895,7 @@ func on_press(id: String) -> void:
 		"prompt":
 			if not _prompt.is_empty():
 				open_station(String(_prompt["id"]))
-		"sheet":
+		"sheet", "points":
 			open_sheet()
 		"bestiary":
 			open_bestiary()
@@ -833,6 +926,11 @@ func on_press(id: String) -> void:
 			_open_home("SkillsPanel", SkillsPanel)
 		"stairs":
 			floor_no = 1 - floor_no
+		"build":
+			if build:
+				HomeBuild.leave(self)
+			else:
+				HomeBuild.enter(self)
 		"chatbox":
 			typing = true
 
@@ -840,6 +938,9 @@ func on_press(id: String) -> void:
 ## A click on the village's open ground walks her there, round the houses (a click on a roof or the river walks her
 ## to the nearest ground she can stand on). Not through the hero's card or the map.
 func on_click_empty(pos: Vector2) -> void:
+	if build:
+		HomeBuild.click(self, pos)
+		return
 	if _village == null or typing or not members.has(me) or HUD_CARD.has_point(pos) or _map_rect().has_point(pos):
 		return
 	var cell: Vector2i = Village.nearest_open(s2w(pos))
@@ -894,6 +995,16 @@ func open_station(sid: String) -> void:
 				p = DuelPanel.new()
 			"GuildPanel":
 				p = GuildPanel.new()
+			"TrainerPanel":
+				p = TrainerPanel.new()
+			"TavernPanel":
+				var tp := TavernPanel.new()
+				tp.page = int(st.get("page", 0))
+				p = tp
+			"HousePanel":
+				var hp := HousePanel.new()
+				hp.section = int(st.get("page", 0))
+				p = hp
 			"StreetPanel":
 				var sp := StreetPanel.new()
 				if st.has("plot"):
@@ -931,6 +1042,10 @@ func open_station(sid: String) -> void:
 				p = ForgePanel.new()
 			"altar":
 				p = BindPanel.new()
+			"stable":
+				var sp2 := StablePanel.new()
+				sp2.at_station = true
+				p = sp2
 	if p != null and shell.top() == self:
 		shell.open_panel(p)
 
@@ -966,10 +1081,12 @@ func _place_hud() -> void:
 	if kind == HomeMap.HOUSE:
 		button("house", Rect2(178, 84, 86, 26), "HOUSE", true, false, 12, UiArt.glyph("house"))
 		button("stairs", Rect2(270, 84, 112, 26), "UPSTAIRS" if floor_no == 0 else "DOWNSTAIRS", true, false, 12, UiArt.glyph("stairs"))
+		if bool(shell.house.get("mine", false)):
+			button("build", Rect2(388, 84, 86, 26), "BUILD", true, build, 12, UiArt.glyph("house"))
 	elif kind == HomeMap.STREET:
 		button("street", Rect2(178, 84, 86, 26), "STREET", true, false, 12, UiArt.glyph("street"))
 	elif kind == HomeMap.PLAZA:
-		button("life", Rect2(178, 84, 86, 26), "SKILLS", true, false, 12, UiArt.glyph("skills"))
+		button("life", Rect2(178, 84, 120, 26), "HEARTHCRAFT", true, false, 12, UiArt.glyph("skills"))
 	if bool(shell.rest.get("sitting", false)) or int(shell.rest.get("rested_ms", 0)) > 0:
 		var ms: int = int(shell.rest.get("rested_ms", 0))
 		var doing: String = "ASLEEP" if bool(shell.rest.get("bed", false)) else "SITTING"
@@ -999,6 +1116,13 @@ func _poll_rest(delta: float) -> void:
 		shell.rest = r
 
 
+## The ride button in town: her mount comes (she stands still a moment) or she gets down. Refused without a mount.
+func ride() -> void:
+	var r: Dictionary = await shell.link.call_req(StableWire.ride(shell.hero_id()))
+	if int(r["t"]) == GwWire.R_ERR:
+		say(Shell.error_text(r), true)
+
+
 func send_chat(text: String) -> void:
 	var t: String = text.strip_edges()
 	if t.is_empty():
@@ -1026,6 +1150,12 @@ func on_key(e: InputEventKey) -> bool:
 	if e.keycode == KEY_ENTER or e.keycode == KEY_KP_ENTER:
 		typing = true
 		return true
+	if build and e.keycode == KEY_R:
+		HomeBuild.press(self, "b:turn")
+		return true
+	if build and e.keycode == KEY_ESCAPE:
+		HomeBuild.leave(self)
+		return true
 	if e.keycode == KEY_ESCAPE:
 		shell.open_panel(SettingsPanel.new())
 		return true
@@ -1038,6 +1168,9 @@ func on_key(e: InputEventKey) -> bool:
 		return true
 	if ShellSettings.matches("bag", e):
 		open_bag()
+		return true
+	if ShellSettings.matches("ride", e):
+		ride()
 		return true
 	if e.keycode == KEY_B:
 		open_bestiary()

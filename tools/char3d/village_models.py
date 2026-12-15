@@ -1222,27 +1222,50 @@ def to_market():
 
 
 def to_yard():
-    """THE TRAINING YARD: a stout gate in a rail fence, crossed swords on its beam."""
+    """THE TRAINING YARD: a timber gateway under a little shingled roof in a palisade of stakes, the yard's sign of
+    crossed swords hung from its beam; inside, over the stakes, a straw man, a rack of spears and a butt with arrows."""
     P = begin()
+    # what shows over the stakes: the straw man and a spear rack to the left, the archery butt to the right
+    dx_, dy_ = -2.3, 2.2
+    cyl(P["wl"], dx_, dy_, 0, 0.26, 2.0, seg=8)
+    box(P["wl"], dx_, dy_, 1.55, 1.4, 0.13, 0.13)
+    cyl(P["straw"], dx_, dy_, 0.8, 0.76, 1.05, seg=10)
+    cyl(P["crim"], dx_, dy_, 1.2, 0.82, 0.12, seg=10)
+    sph(P["straw"], dx_, dy_, 2.15, 0.5)
+    cone(P["iron"], dx_, dy_, 2.3, 0.52, 0.28, seg=8)
+    bright = mat("v_steel_b", (176, 184, 204), rough=0.35)
+    for k in range(4):
+        x = -3.4 + k * 0.32
+        prim("box", P["wl"], (x, 2.6, 1.3), (0.08, 0.08, 2.6), rot=(0, (k - 1.5) * 3, 0))
+        cone(bright, x, 2.6, 2.6, 0.2, 0.45, seg=4)
+    for lx in (-0.4, 0.4):
+        prim("box", P["wd"], (2.5 + lx, 2.5, 0.8), (0.12, 0.12, 1.7), rot=(lx * 12, 0, 0))
+    for r_, m_ in [(1.3, P["bone"]), (0.95, P["crim"]), (0.6, P["bone"]), (0.26, P["crim"])]:
+        disc(m_, 2.5, 2.25 - (1.3 - r_) * 0.03, 1.6, r_, 0.08, 14)
+    for ax, az in ((2.6, 1.7), (2.2, 1.4)):
+        prim("box", P["wl"], (ax, 1.9, az), (0.04, 0.6, 0.04), rot=(8, 0, 10))
+    # the stakes each side of the way in, lashed, a little lower than the town's wall
     for sx in (-1, 1):
-        box(P["wd"], sx * 1.2, 0.1, 0, 0.3, 0.3, 2.7)
-        for px in (2.0, 2.9):
-            box(P["wd"], sx * px, 0.1, 0, 0.18, 0.18, 1.25)
-        for z in (0.45, 0.95):
-            box(P["wl"], sx * 2.05, 0.1, z, 1.9, 0.1, 0.13)
-    box(P["wd"], 0, 0.1, 2.5, 2.9, 0.3, 0.26)
+        palis(P, sx * 1.55, sx * 3.6, 0.3, seed=21 + int(sx), h=1.6)
+        box(P["sd"], sx * 1.35, 0.1, 0, 0.6, 0.6, 0.24)
+        box(P["wd"], sx * 1.35, 0.1, 0.24, 0.36, 0.36, 2.9)
+        beam(P["wd"], sx * 1.2, 2.3, sx * 0.55, 2.9, 0.1, 0.18, 0.22)
+        prim("box", P["wl"], (sx * 0.95, 0.45, 0.75), (0.1, 0.8, 1.35), rot=(0, 0, sx * 25))   # a leaf, swung back
+    box(P["wd"], 0, 0.1, 2.9, 3.4, 0.36, 0.28)
+    roof_eaves(P, "sh", 3.2, 1.1, 3.18, 0.75, over=0.3, y0=-0.45)
+    # the sign: two crossed swords on a board, hung under the beam
+    for sx in (-0.35, 0.35):
+        box(P["iron"], sx, -0.15, 2.5, 0.04, 0.04, 0.4)
+    box(P["wl"], 0, -0.15, 1.9, 1.0, 0.1, 0.62)
+    box(P["wd"], 0, -0.15, 1.86, 1.08, 0.12, 0.06)
     for sg in (-1, 1):
-        beam(P["steel"], -sg * 0.5, 1.9, sg * 0.5, 2.5, -0.1, 0.08, 0.05)
-        box(P["gold"], -sg * 0.38, -0.12, 1.96, 0.26, 0.05, 0.07)
-    for sx in (-1, 1):                                                 # the two leaves, swung back
-        prim("box", P["wl"], (sx * 0.86, 0.5, 0.75), (0.1, 0.9, 1.3), rot=(0, 0, sx * 20))
-    box(P["straw"], 2.5, 0.9, 0, 1.0, 0.64, 0.56)
-    box(P["straw"], 2.6, 0.9, 0.56, 0.9, 0.6, 0.5)
-    box(P["iron"], -1.2, -0.08, 2.0, 0.5, 0.06, 0.06)
-    lantern(-1.5, -0.08, 1.6, 0.9, 90)
-    anchor("lantern", -1.5, -0.2, 1.75)
+        beam(P["steel"], -sg * 0.32, 1.98, sg * 0.32, 2.42, -0.22, 0.07, 0.04)
+        box(P["gold"], -sg * 0.28, -0.24, 2.0, 0.18, 0.04, 0.05)
+    box(P["straw"], 3.0, -0.4, 0, 1.0, 0.64, 0.56)
+    box(P["straw"], 3.1, -0.4, 0.56, 0.9, 0.6, 0.5)
+    wall_lantern(P, -1.35, -0.1, 1.6, -1, 90)
     anchor("door", 0, -0.4, 0)
-    return spec(6.6, 3.6, cz=1.3)
+    return spec(7.4, 4.2, cz=1.7)
 
 
 # ---------------------------------------------------------------- homes and outbuildings

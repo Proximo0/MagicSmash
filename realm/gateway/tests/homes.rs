@@ -462,18 +462,12 @@ fn the_yard_reports_damage_the_tavern_market_and_campfires_are_places() {
     // A fire: she arrives a little way from it; walking to it she may sit, away from it she may not.
     go(&mut ann, TAVERN, 0);
     let mut sat = None;
-    // The tavern hearth is in the middle of the room; walk toward it until she is close.
-    let south = realm_core::DIRS.iter().position(|d| *d == (0, 1)).unwrap() as u8;
-    let east = realm_core::DIRS.iter().position(|d| *d == (1, 0)).unwrap() as u8;
+    // The tavern's fireplace is in the middle of its back wall, north of the door she comes in by.
+    let north = realm_core::DIRS.iter().position(|d| *d == (0, -1)).unwrap() as u8;
     assert_eq!(code_of(call(&mut ann, HReq::Sit { hero: ha })), code::BAD_REQUEST, "no fire near her");
-    ann.c.call(Req::TownInput { dir: south }).unwrap();
+    ann.c.call(Req::TownInput { dir: north }).unwrap();
     for step in 0..60 {
         std::thread::sleep(std::time::Duration::from_millis(150));
-        if step % 2 == 1 {
-            ann.c.call(Req::TownInput { dir: east }).unwrap();
-        } else {
-            ann.c.call(Req::TownInput { dir: south }).unwrap();
-        }
         if let Resp::Home(HResp::Rest { sitting: true, .. }) = call(&mut ann, HReq::Sit { hero: ha }) {
             sat = Some(step);
             break;
@@ -487,9 +481,21 @@ fn the_yard_reports_damage_the_tavern_market_and_campfires_are_places() {
     let HResp::Rest { sitting, .. } = home(&mut ann, HReq::Stand { hero: ha }) else { panic!() };
     assert!(!sitting);
     assert_eq!(w.gw.homes.rested_pct(ha, realm_gateway::gateway::now_ms()), 0);
-    // Catalogue: 24 pieces and 8 plaques.
+    // The tavern's board: three dishes, talk of the town and two tales; a dish is paid for and leaves her rested.
+    let HResp::Tavern { dishes, rumours } = home(&mut ann, HReq::Tavern { hero: ha }) else { panic!() };
+    assert_eq!(dishes.len(), 3);
+    assert!(rumours.len() >= 2, "{rumours:?}");
+    w.give(ha, StackKind::COIN, 1_000);
+    let before = w.coin(ha);
+    let HResp::Rest { rested_ms, .. } = home(&mut ann, HReq::Eat { hero: ha, dish: 1 }) else { panic!() };
+    assert!(rested_ms >= 30 * 60_000, "a stew leaves her rested half an hour: {rested_ms}");
+    assert_eq!(w.coin(ha), before - dishes[1].1);
+    assert_eq!(code_of(call(&mut ann, HReq::Eat { hero: ha, dish: 9 })), code::BAD_REQUEST);
+    go(&mut ann, MARKET, 0);
+    assert_eq!(code_of(call(&mut ann, HReq::Eat { hero: ha, dish: 0 })), code::BAD_REQUEST, "food is served in the tavern");
+    // Catalogue: 26 pieces and 8 plaques.
     let HResp::Catalogue(c) = home(&mut ann, HReq::Catalogue { hero: ha }) else { panic!() };
-    assert_eq!(c.len(), 32);
+    assert_eq!(c.len(), 34);
 }
 
 #[test]
@@ -537,19 +543,20 @@ fn the_strongbox_keeps_things_safe_a_bed_rests_and_the_carpenter_sells_for_coin(
     assert!(matches!(rent(&mut ann, plot, 1), Resp::Home(HResp::Paid { .. })));
     assert!(matches!(walk_in(&mut ann, plot), Resp::Town { .. }));
     // Into the strongbox: the sword and 5 of her 12 cloth; the same item, not a copy.
-    let HResp::Chest { items, stacks } = home(&mut ann, HReq::Stow { hero: ha, item: sword }) else { panic!() };
+    let HResp::Chest { items, stacks, tabs } = home(&mut ann, HReq::Stow { hero: ha, item: sword }) else { panic!() };
     assert_eq!((items.len(), items[0].id, items[0].kind), (1, sword, PlaceKind::Chest as u8));
     assert!(stacks.is_empty());
+    assert_eq!(tabs, 1, "a house with no chest placed has its strongbox page only");
     let HResp::Chest { stacks, .. } = home(&mut ann, HReq::StowStack { hero: ha, kind: StackKind::material(2).0, count: 5 }) else { panic!() };
     assert_eq!(stacks, vec![(StackKind::material(2).0, 5)]);
     assert_eq!(w.store.stack(Owner::bag(ha), StackKind::material(2)).unwrap(), 7);
     assert_eq!(code_of(call(&mut ann, HReq::StowStack { hero: ha, kind: StackKind::material(2).0, count: 99 })), code::INSUFFICIENT);
     // A visitor sees only her own (empty) strongbox and takes nothing from Ann's.
     assert!(matches!(walk_in(&mut bob, plot), Resp::Town { .. }));
-    assert_eq!(home(&mut bob, HReq::Chest { hero: hb }), HResp::Chest { items: vec![], stacks: vec![] });
+    assert_eq!(home(&mut bob, HReq::Chest { hero: hb }), HResp::Chest { items: vec![], stacks: vec![], tabs: 5 });
     assert_eq!(code_of(call(&mut bob, HReq::Take { hero: hb, item: sword })), code::NOT_YOURS);
     // A bed placed where she stands: lying down there is a sleep.
-    let cell = 3 * GRID_W as u16 + 3;
+    let cell = 9 * GRID_W as u16 + 5;
     assert!(matches!(home(&mut ann, HReq::Place { hero: ha, item: bed.id, cell }), HResp::Moved { house: true, .. }));
     let HResp::Rest { sitting, bed: asleep, .. } = home(&mut ann, HReq::Sit { hero: ha }) else { panic!() };
     assert!(sitting && asleep, "she lies down in her bed");
@@ -567,4 +574,41 @@ fn the_strongbox_keeps_things_safe_a_bed_rests_and_the_carpenter_sells_for_coin(
     assert_eq!(w.store.item(sword).unwrap().unwrap().place, Place { kind: PlaceKind::Bag, owner: ha, tab: 0, slot: w.store.item(sword).unwrap().unwrap().place.slot });
     assert_eq!(w.store.stack(Owner::bag(ha), StackKind::material(2)).unwrap(), 12);
     assert!(w.store.verify().unwrap().ok());
+}
+
+#[test]
+fn chests_open_pages_of_the_strongbox_pieces_turn_and_a_workbench_saves_the_coin() {
+    let w = world("furnish");
+    let mut ann = player(&w, "ann");
+    let ha = ann.hero;
+    stock(&w, &ann);
+    w.give(ha, StackKind::COIN, 10_000);
+    let sword = w.store.mint(w.sys(), Dest::bag(ha), ItemSpec { base: 1, gear_slot: 1, item_level: 3, rarity: 2, lines: vec![(0, 2)], sockets: 1, plus: 0, bound: false }, "grant").unwrap().0;
+    let plot = plot_id(1, 0);
+    let r = rent(&mut ann, plot, 1);
+    assert!(matches!(r, Resp::Home(HResp::Paid { .. })), "{r:?}");
+    assert!(matches!(walk_in(&mut ann, plot), Resp::Town { .. }));
+    // One page until a chest stands in the house; the chest opens the second.
+    assert_eq!(code_of(call(&mut ann, HReq::StowTo { hero: ha, item: sword, tab: 1 })), code::REFUSED, "no chest, no second page");
+    let HResp::Crafted(chest) = home(&mut ann, HReq::BuyPiece { hero: ha, kind: 6 }) else { panic!() };
+    assert!(matches!(home(&mut ann, HReq::Place { hero: ha, item: chest.id, cell: 0 }), HResp::Moved { house: true, .. }));
+    let HResp::Chest { items, tabs, .. } = home(&mut ann, HReq::StowTo { hero: ha, item: sword, tab: 1 }) else { panic!() };
+    assert_eq!(tabs, 2);
+    assert_eq!((items.len(), items[0].tab), (1, 1));
+    // The chest holds the sword's page: it stays on the floor until the page is empty.
+    assert_eq!(code_of(call(&mut ann, HReq::Pickup { hero: ha, item: chest.id })), code::REFUSED);
+    // Turned a quarter, the chest keeps its turn in the house's view and a turn past three is refused.
+    assert_eq!(home(&mut ann, HReq::Turn { hero: ha, item: chest.id, turn: 1 }), HResp::Turned { item: chest.id, turn: 1 });
+    assert_eq!(code_of(call(&mut ann, HReq::Turn { hero: ha, item: chest.id, turn: 4 })), code::BAD_REQUEST);
+    let HResp::House(v) = home(&mut ann, HReq::House { hero: ha }) else { panic!() };
+    assert_eq!(v.turns, vec![(chest.id, 1)]);
+    // Taken back out, the page is empty and the chest lifts.
+    assert!(matches!(home(&mut ann, HReq::Take { hero: ha, item: sword }), HResp::Chest { .. }));
+    assert!(matches!(home(&mut ann, HReq::Pickup { hero: ha, item: chest.id }), HResp::Moved { house: false, .. }));
+    // A workbench where she stands: the bench's recipe costs its stuff and no coin.
+    let HResp::Crafted(bench) = home(&mut ann, HReq::BuyPiece { hero: ha, kind: 24 }) else { panic!() };
+    assert!(matches!(home(&mut ann, HReq::Place { hero: ha, item: bench.id, cell: 9 * GRID_W as u16 + 5 }), HResp::Moved { house: true, .. }));
+    let before = w.coin(ha);
+    craft(&w, &mut ann, 24);
+    assert_eq!(w.coin(ha), before, "at the bench the coin is saved");
 }

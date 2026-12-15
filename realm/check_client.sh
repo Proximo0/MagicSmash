@@ -112,7 +112,10 @@ fi
 # screenshot of each when there is somewhere to draw. Over TLS: the gateway makes a dev certificate beside its
 # store and the (debug) client trusts exactly that file (docs/realm/wire.md, "Transport security"); bound to
 # 127.0.0.1, the name the client checks against the certificate.
-./target/release/realm-gateway --db="$work/shell.db" --dev-cert --dev-login --dev-grant --bind=127.0.0.1 --port=0 --field-port=0 --fields=0 --monsters=300 >"$work/gateway.log" 2>&1 &
+# With an invite file (the friends server's login): the shell test signs a friend in with a password and a code,
+# and the dev login it then uses is still served to this PC.
+echo "FRIENDS-TEST-1" >"$work/invites.txt"
+./target/release/realm-gateway --db="$work/shell.db" --dev-cert --dev-login --dev-grant --invite-file="$work/invites.txt" --bind=127.0.0.1 --port=0 --field-port=0 --fields=0 --monsters=300 >"$work/gateway.log" 2>&1 &
 pids+=($!)
 for _ in $(seq 1 50); do grep -q LISTEN "$work/gateway.log" && break; sleep 0.2; done
 gw_addr=$(grep -m1 -o "tcp=[^ ]*" "$work/gateway.log" | cut -d= -f2)
@@ -122,9 +125,9 @@ shell_runner=()
 if [ -z "${DISPLAY:-}" ] && command -v xvfb-run >/dev/null 2>&1; then shell_runner=(xvfb-run -a -s "-screen 0 1440x810x24"); fi
 shell_shots="${SHELL_SHOTS_DIR:-$work/shell_shots}"
 if [ -n "${DISPLAY:-}" ] || [ ${#shell_runner[@]} -gt 0 ]; then
-	timeout 480 "${shell_runner[@]}" "$GODOT" --path client -s res://tests/shell_test.gd -- --gateway="$gw_addr" --dev-cert="$work/shell.db.dev-cert.pem" --shots="$shell_shots" >"$work/shell.log" 2>&1; echo "exit=$?" >>"$work/shell.log"
+	timeout 480 "${shell_runner[@]}" "$GODOT" --path client -s res://tests/shell_test.gd -- --gateway="$gw_addr" --dev-cert="$work/shell.db.dev-cert.pem" --invite=FRIENDS-TEST-1 --shots="$shell_shots" >"$work/shell.log" 2>&1; echo "exit=$?" >>"$work/shell.log"
 else
-	timeout 480 "$GODOT" --headless --path client -s res://tests/shell_test.gd -- --gateway="$gw_addr" --dev-cert="$work/shell.db.dev-cert.pem" >"$work/shell.log" 2>&1; echo "exit=$?" >>"$work/shell.log"
+	timeout 480 "$GODOT" --headless --path client -s res://tests/shell_test.gd -- --gateway="$gw_addr" --dev-cert="$work/shell.db.dev-cert.pem" --invite=FRIENDS-TEST-1 >"$work/shell.log" 2>&1; echo "exit=$?" >>"$work/shell.log"
 fi
 shell_line=$(grep -E "^SHELL_TEST|^  FAILED" "$work/shell.log" | tr '\n' ' ')
 if [[ "$shell_line" != *"SHELL_TEST ok"* ]]; then

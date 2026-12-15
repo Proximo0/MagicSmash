@@ -58,14 +58,23 @@ func strike() -> void:
 func paint_body(inner: Rect2) -> void:
 	var x: float = inner.position.x
 	var y: float = inner.position.y
-	# The dummy: a post, a sack of straw, a painted target. It shudders when struck.
-	var c := Vector2(x + 120, y + 150)
-	var sh: float = sin(time * 60.0) * 5.0 * (_flash / 0.15) if _flash > 0.0 else 0.0
-	draw_rect(Rect2(c.x - 8 + sh * 0.3, c.y - 10, 16, 150), Color(0.25, 0.17, 0.1))
-	draw_rect(Rect2(c.x - 40 + sh, c.y - 90, 80, 100), Color(0.4, 0.33, 0.2))
-	draw_rect(Rect2(c.x - 40 + sh, c.y - 90, 80, 100), UiKit.GOLD_DIM, false, 2.0)
-	draw_arc(c + Vector2(sh, -40), 22.0, 0.0, TAU, 20, UiKit.BLOOD_BRIGHT, 3.0)
-	draw_arc(c + Vector2(sh, -40), 10.0, 0.0, TAU, 14, UiKit.BLOOD_BRIGHT, 3.0)
+	# The yard's straw man (the room's own picture, three times its size on the sand): it shudders when struck and
+	# straw flies from it.
+	var c := Vector2(x + 120, y + 250)
+	var sh: float = sin(time * 60.0) * 4.0 * (_flash / 0.15) if _flash > 0.0 else 0.0
+	draw_rect(Rect2(x + 20, c.y - 4, 200, 14), Color(0.34, 0.28, 0.2))
+	draw_rect(Rect2(x + 20, c.y + 10, 200, 4), Color(0.22, 0.18, 0.13))
+	if UiArt.has_file("village_dummy"):
+		var tex: Texture2D = UiArt.texture("village_dummy", 96)
+		var ps: Vector2 = tex.get_size() * 3.0
+		draw_set_transform(c + Vector2(0, 4), sh * 0.012, Vector2.ONE)
+		draw_texture_rect(tex, Rect2(Vector2(-ps.x / 2.0, -ps.y), ps), false)
+		draw_set_transform(Vector2.ZERO)
+	if _flash > 0.0:
+		for k in 7:
+			var a: float = float(k) * 0.9 + time * 3.0
+			var d: float = (1.0 - _flash / 0.15) * 60.0 + 10.0
+			draw_rect(Rect2(c + Vector2(cos(a) * d, -150.0 + sin(a) * d * 0.6), Vector2(6, 2)), Color(0.85, 0.72, 0.42, _flash / 0.15))
 	button("strike", Rect2(x + 40, y + 276, 160, 36), "STRIKE  [SPACE]", not busy, false, 14)
 	button("auto", Rect2(x + 40, y + 318, 160, 30), "AUTO SWING: " + ("ON" if auto else "OFF"), true, auto, 13)
 	UiKit.text(self, Vector2(x + 250, y), "DAMAGE A SECOND", 13, UiKit.GOLD)

@@ -27,6 +27,7 @@ func _initialize() -> void:
 	_splats()
 	_hud()
 	_input()
+	_stable()
 	var ok: bool = _problems.is_empty()
 	print("FIELD_TEST %s checks=%d%s" % ["ok" if ok else "FAILED", _checks, "" if ok else " problems=\"%s\"" % "; ".join(_problems)])
 	quit(0 if ok else 1)
@@ -1145,16 +1146,45 @@ func _hud() -> void:
 	_check(FieldScreens.fall_alpha(1.0) == 1.0 and FieldScreens.fall_alpha(7.5) == 0.5 and FieldScreens.fall_alpha(9.0) == 0.0 and FieldScreens.fall_alpha(-1.0) == 0.0, "the fall shows, then fades")
 	_grave()
 	_tales()
-	# Gathering nodes: the prompt within reach, her work, a spent node's words, nothing out of reach.
-	var nodes := PackedFloat32Array([100, 100, 0, 0, 0.5, 3, 300, 100, 1, 0, 0, -1, 500, 100, 2, 1, 0, -1])
+	# Gathering nodes: the prompt within reach, her work, a spent node's words, nothing out of reach (eleven numbers
+	# a node: the last five a fishing spot's line and reel).
+	var nodes := PackedFloat32Array([100, 100, 0, 0, 0.5, 3, 0, 0, 0, 0, 0, 300, 100, 1, 0, 0, -1, 0, 0, 0, 0, 0,
+		500, 100, 2, 1, 0, -1, 0, 0, 0, 0, 0])
+	_check(FieldNodes.STRIDE == 11, "eleven numbers a node")
 	var p: Dictionary = FieldNodes.prompt(nodes, 2, Vector2(110, 100), "F", 3)
-	_check(String(p.get("line", "")) == "HOLD F  MINE THE EMBER VEIN" and is_equal_approx(float(p["work"]), 0.5), "a vein's prompt and her work: %s" % p)
+	_check(String(p.get("line", "")) == "PRESS AND HOLD F  MINE THE EMBER VEIN" and is_equal_approx(float(p["work"]), 0.5), "a vein's prompt and her work: %s" % p)
 	p = FieldNodes.prompt(nodes, 2, Vector2(300, 120), "F", 3)
-	_check(String(p.get("line", "")) == "HOLD F  GATHER BOG IRON" and float(p["work"]) < 0.0, "a seam is named by its field: %s" % p)
+	_check(String(p.get("line", "")) == "PRESS AND HOLD F  GATHER BOG IRON" and float(p["work"]) < 0.0, "a seam is named by its field: %s" % p)
 	p = FieldNodes.prompt(nodes, 2, Vector2(500, 100), "F", 3)
 	_check(String(p.get("line", "")) == "THE NIGHTSHADE IS PICKED  IT GROWS BACK", "a spent node's words: %s" % p)
 	_check(FieldNodes.prompt(nodes, 2, Vector2(200, 100), "F", 3).is_empty(), "no prompt out of reach")
 	_check(FieldNodes.prompt(nodes, 2, Vector2(100, 100), "F", 4)["work"] < 0.0, "another hero's work is not hers")
+	# A fishing spot (rules 6, fishing): cast, wait, the bite to strike, the reel with its gauge.
+	var spot := PackedFloat32Array([100, 100, 3, 0, 0, -1, 0, 0, 0, 0, 0])
+	_check(String(FieldNodes.prompt(spot, 0, Vector2(100, 100), "F", 3)["line"]) == "PRESS F  CAST YOUR LINE", "a free spot asks for a cast")
+	spot[5] = 3
+	spot[6] = FieldNodes.LINE_WAIT
+	_check(String(FieldNodes.prompt(spot, 0, Vector2(100, 100), "F", 3)["line"]).begins_with("WAIT FOR THE BITE"), "her line waits")
+	spot[6] = FieldNodes.LINE_BITTEN
+	p = FieldNodes.prompt(spot, 0, Vector2(100, 100), "F", 3)
+	_check(String(p["line"]) == "A BITE!  PRESS F NOW" and bool(p["bite"]), "the bite: strike now: %s" % p)
+	_check(String(FieldNodes.prompt(spot, 0, Vector2(100, 100), "F", 4)["line"]) == "PRESS F  CAST YOUR LINE", "another's bite is not hers")
+	spot[6] = FieldNodes.LINE_REEL
+	spot[7] = 0.4
+	spot[8] = 0.45
+	spot[9] = 0.1
+	spot[10] = 0.6
+	p = FieldNodes.prompt(spot, 0, Vector2(100, 100), "F", 3)
+	_check(p.has("reel") and (p["reel"] as PackedFloat32Array).size() == 4 and is_equal_approx(float(p["work"]), 0.6), "the reel's gauge and its catch bar: %s" % p)
+	# The reel's numbers come from the core through the bridge: a steady hand lands what it plays.
+	var reel: PackedInt64Array = RealmLink.reel_new(77, 10, 5)
+	var n: int = 0
+	while reel[9] == int(LifeNames.tables()["reel_going"]) and n < int(LifeNames.tables()["reel_max_steps"]):
+		reel = RealmLink.reel_step(reel, RealmLink.reel_hand(reel))
+		n += 1
+	_check(reel[9] == int(LifeNames.tables()["reel_landed"]) and n > 40, "a steady hand lands the bridge's reel in %d steps" % n)
+	_check(RealmLink.reel_step(PackedInt64Array([1, 2]), true).is_empty(), "numbers that are not a reel step to nothing")
+	_check(IdleWatch.clock(299.2) == "5:00" and IdleWatch.clock(61.0) == "1:01", "the idle warning counts down in minutes")
 
 
 ## The gravestone (rules 7): her own from the hero view, what the fall's screen and the HUD say of it, the corner
@@ -1447,3 +1477,43 @@ func _tales() -> void:
 	var ev := PackedInt32Array([FieldTale.EV_TALE, 3, 0, FieldTale.TOOK, FieldTale.OUT_CHEST, 100, 200, 0])
 	_check(card.on_event(ev, 0) == "chest_open", "a chest sounds like a chest")
 	card.free()
+
+
+## The stable: every mount and pet has its row and its pictures, a rider sits at the saddle, a pet trails her and
+## FieldBeasts follows the bridge's rows.
+func _stable() -> void:
+	var mounts: Array = BeastArt.mounts()
+	var pets: Array = BeastArt.pets()
+	_check(mounts.size() >= 6 and pets.size() >= 8, "the stable has its mounts (%d) and pets (%d)" % [mounts.size(), pets.size()])
+	var rarities: Dictionary = {}
+	var last_speed: int = 0
+	for r: Dictionary in mounts:
+		rarities[int(r["rarity"])] = true
+		_check(int(r["speed"]) > last_speed, "a rarer mount is faster (%s)" % String(r["name"]))
+		last_speed = int(r["speed"])
+		var e: Dictionary = BeastArt.mount_entry(int(r["id"]))
+		_check(not e.is_empty() and (e["saddle"] as Array).size() == int(e["n"]), "%s has its walk and a saddle a frame" % String(r["name"]))
+		_check(BeastArt.beast_row(int(r["beast"])) == r and not BeastArt.way(r).is_empty(), "%s is found by its number" % String(r["name"]))
+		for race in BeastArt.RIDER_HIP.size():
+			var v: Vector2 = BeastArt.lift(int(r["id"]), race)
+			_check(v.y > -2.0 and v.y < 20.0, "a rider of race %d sits on %s (%.1f px up)" % [race, String(r["name"]), v.y])
+	_check(rarities.size() == 6, "mounts from common to prismatic")
+	for r: Dictionary in pets:
+		var e: Dictionary = BeastArt.pet_entry(int(r["id"]))
+		_check(not e.is_empty() and e["idle"] != null and int(r["speed"]) == 0, "%s has its walk and idle and no speed" % String(r["name"]))
+		_check(BeastArt.beast_row(int(r["beast"])) == r, "%s is found by its number" % String(r["name"]))
+	_check(BeastArt.lifts().size() == mounts.size() * BeastArt.RIDER_HIP.size() * 2, "a lift for every mount and race")
+	_check(BeastArt.mount_entry(0).is_empty() and BeastArt.pet_entry(99).is_empty(), "no mount 0, no pet 99")
+	var spot: Vector2 = BeastArt.pet_spot(Vector2(100, 100), false)
+	_check(spot.x < 100.0, "a pet walks behind her")
+	var f: Array = BeastArt.pet_follow(Vector2(150, 100), spot, 0.1, false)
+	_check((f[0] as Vector2).distance_to(spot) < Vector2(150, 100).distance_to(spot) and bool(f[1]) and bool(f[2]), "a pet trots after her")
+	_check(BeastArt.pet_follow(Vector2(900, 100), spot, 0.1, false)[0] == spot, "a pet left far behind is at her heel again")
+	var fb := FieldBeasts.new()
+	fb.me = 7
+	fb.me_at = Vector2(40, 40)
+	fb.fill(PackedFloat32Array([7, 0, 0, 2, 1, 0, 1, 1, 9, 300, 300, 0, 3, 1, 0, 1]), 0.1)
+	_check(fb.pets.size() == 2 and (fb.pets[7][0] as Vector2).distance_to(BeastArt.pet_spot(Vector2(40, 40), false)) < 1.0, "every hero's pet follows her, her own at her drawn place")
+	fb.fill(PackedFloat32Array([7, 0, 0, 2, 0, 0, 1, 1]), 0.1)
+	_check(fb.pets.is_empty(), "a pet put away is gone")
+	fb.free()

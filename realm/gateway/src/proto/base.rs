@@ -30,6 +30,8 @@ pub const T_UNSOCKET: u8 = 0x18;
 pub const T_CHOOSE_JOB: u8 = 0x19;
 /// Picks the skill a slot holds (job K1): `u64 hero, u8 slot (0, 1), flag second choice`.
 pub const T_CHOOSE_SKILL: u8 = 0x20;
+/// The friends server's login: `str name, str password, str invite` (the invite empty but for a new account).
+pub const T_LOGIN_PASSWORD: u8 = 0x21;
 pub const T_PING: u8 = 0x1A;
 pub const T_RENAME_HERO: u8 = 0x1B;
 pub const T_SALVAGE: u8 = 0x1C;
@@ -262,25 +264,27 @@ impl Member {
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct TownSnapshot {
     pub tick: u32,
-    /// (member id, x px, y px, direction 0..8)
-    pub at: Vec<(u16, u16, u16, u8)>,
+    /// (member id, x px, y px, direction 0..8, beasts): `beasts` is the mount she shows in the low byte (0 on foot,
+    /// `town::SUMMONING_BIT` set while it comes) and her pet in the high byte (`town::beasts_word`).
+    pub at: Vec<(u16, u16, u16, u8, u16)>,
 }
 
 impl TownSnapshot {
     pub fn put(&self, w: &mut Vec<u8>) {
         put_u32(w, self.tick);
         put_u16(w, self.at.len() as u16);
-        for &(id, x, y, d) in &self.at {
+        for &(id, x, y, d, b) in &self.at {
             put_u16(w, id);
             put_u16(w, x);
             put_u16(w, y);
             w.push(d);
+            put_u16(w, b);
         }
     }
     pub fn read(r: &mut Rd) -> Option<TownSnapshot> {
         let tick = r.u32()?;
         let n = r.count16()?;
-        let at = (0..n).map(|_| Some((r.u16()?, r.u16()?, r.u16()?, r.u8()?))).collect::<Option<Vec<_>>>()?;
+        let at = (0..n).map(|_| Some((r.u16()?, r.u16()?, r.u16()?, r.u8()?, r.u16()?))).collect::<Option<Vec<_>>>()?;
         Some(TownSnapshot { tick, at })
     }
 }
@@ -292,6 +296,12 @@ pub fn encode_req(q: &Req) -> Option<(u8, Vec<u8>)> {
         Req::LoginDev { name } => {
             put_str(&mut w, name);
             T_LOGIN_DEV
+        }
+        Req::LoginPassword { name, password, invite } => {
+            put_str(&mut w, name);
+            put_str(&mut w, password);
+            put_str(&mut w, invite);
+            T_LOGIN_PASSWORD
         }
         Req::LoginSteam { ticket } => {
             put_u16(&mut w, ticket.len() as u16);
@@ -446,6 +456,7 @@ pub fn decode_req(t: u8, b: &[u8]) -> Option<Req> {
     let hero = |r: &mut Rd| r.u64().map(|v| v as i64);
     let req = match t {
         T_LOGIN_DEV => Req::LoginDev { name: read_str(&mut r)? },
+        T_LOGIN_PASSWORD => Req::LoginPassword { name: read_str(&mut r)?, password: read_str(&mut r)?, invite: read_str(&mut r)? },
         T_LOGIN_STEAM => {
             let n = r.count16()?;
             Req::LoginSteam { ticket: r.bytes(n)?.to_vec() }
@@ -611,6 +622,7 @@ pub(super) fn examples() -> (Vec<Req>, Vec<Resp>) {
     let reqs = vec![
         Req::LoginDev { name: "ann".into() },
         Req::LoginSteam { ticket: vec![1, 2, 3] },
+        Req::LoginPassword { name: "ann".into(), password: "open sesame".into(), invite: "FRIENDS".into() },
         Req::ListHeroes,
         Req::CreateHero { name: "Mira".into(), race: 2, class: 3, look: 77, self_found: true },
         Req::DeleteHero { hero: 5 },
@@ -662,7 +674,7 @@ pub(super) fn examples() -> (Vec<Req>, Vec<Resp>) {
         Resp::Inventory(inv),
         Resp::Pong,
         Resp::Smith { item: 5, plus: 3, success: true, amount: 120 },
-        Resp::Snapshot(TownSnapshot { tick: 77, at: vec![(1, 100, 200, 3), (2, 4000, 5, 0)] }),
+        Resp::Snapshot(TownSnapshot { tick: 77, at: vec![(1, 100, 200, 3, 0), (2, 4000, 5, 0, 0x0284)] }),
         Resp::Chat { from: 1, name: "Bo".into(), text: "hi".into() },
         Resp::Arrive(Member { id: 4, name: "Zed".into(), class: 1, race: 0, level: 3, look: 0 }),
         Resp::Depart(4),

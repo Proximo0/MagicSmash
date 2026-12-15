@@ -5,7 +5,9 @@ extends RefCounted
 ## drawn by code in the dark frame style (`UiArt.texture("home_...")`) where a file is missing.
 
 ## Picture pixels south of a cell's centre that a standing thing's bottom edge sits (its depth key too).
-const THING_BASE: float = 30.0
+const THING_BASE: float = 14.0
+## The pieces that give light of their own (a glow added over the night): kind -> [radius world px, warmth].
+const LIGHTS: Dictionary = {8: [64.0, 1.0], 9: [34.0, 0.8], 10: [44.0, 1.0], 15: [30.0, 0.5], 18: [36.0, 0.8]}
 ## Sparks over a lit fire: how many, how high they rise (screen px) and how long each lives (s).
 const EMBER_COUNT: int = 10
 const EMBER_RISE: float = 90.0
@@ -140,6 +142,31 @@ static func _house(t: TownScreen) -> void:
 		draw_thing(t, base, int(it["rarity"]), t.w2s(HomeMap.cell_px(slot)), cell * 0.78)
 
 
+## The house's rugs on the floor she is on, drawn on `c` under everything else.
+static func flat_things(t: TownScreen, c: CanvasItem) -> void:
+	if int(t.shell.place[0]) != HomeMap.HOUSE:
+		return
+	for it in t.shell.house.get("items", []):
+		var slot: int = int(it["slot"])
+		if slot / (HomeMap.GRID * HomeMap.GRID) == t.floor_no and HomeMap.is_flat(int(it["base"])) and UiArt.has_file(HomeMap.thing_art(int(it["base"]))):
+			thing_picture(t, it, c)
+
+
+## The glow a house's fires and lamps add over the night (VillageView's glow sheet).
+static func thing_glows(t: TownScreen, c: CanvasItem, glow: Texture2D, fire_k: float) -> void:
+	if int(t.shell.place[0]) != HomeMap.HOUSE:
+		return
+	for it in t.shell.house.get("items", []):
+		var slot: int = int(it["slot"])
+		var k: int = int(it["base"]) - HomeMap.FURNITURE_BASE
+		if slot / (HomeMap.GRID * HomeMap.GRID) != t.floor_no or not LIGHTS.has(k):
+			continue
+		var rad: float = float(LIGHTS[k][0]) * (0.94 + 0.08 * fire_k)
+		var p: Vector2 = t.w2s(HomeMap.cell_px(slot) + Vector2(0, -6))
+		var warm: float = float(LIGHTS[k][1])
+		c.draw_texture_rect(glow, Rect2(p - Vector2(rad, rad) * TownScreen.ZOOM, Vector2(rad, rad) * 2.0 * TownScreen.ZOOM), false, Color(1.0, 0.45 + 0.25 * (1.0 - warm), 0.16 + 0.3 * (1.0 - warm), 0.3 * fire_k))
+
+
 ## The house's pictured things (not rugs) on this floor as [ground y, item], for the town's depth-ordered list.
 static func depth_things(t: TownScreen) -> Array:
 	var out: Array = []
@@ -154,15 +181,36 @@ static func depth_things(t: TownScreen) -> Array:
 	return out
 
 
-## A thing's picture at its own size (a pixel as big as a hero's), standing on its cell's centre, a rarity bar under it.
-static func thing_picture(t: TownScreen, it: Dictionary) -> void:
+## A thing's picture at its own size (a pixel as big as a hero's), standing on its cell's centre, turned as she set it
+## (HomeMap.turned_art), on `ci` (the town screen when null). A TROPHY WALL wears the house's plaques.
+static func thing_picture(t: TownScreen, it: Dictionary, ci: CanvasItem = null, tint: Color = Color.WHITE, turn: int = -1) -> void:
+	var on: CanvasItem = t if ci == null else ci
 	var base: int = int(it["base"])
-	var tex: Texture2D = UiArt.texture(HomeMap.thing_art(base), 96)
+	var q: int = turn if turn >= 0 else int((t.shell.house.get("turns", {}) as Dictionary).get(int(it.get("id", 0)), 0))
+	var art: Array = HomeMap.turned_art(base, q)
+	var tex: Texture2D = UiArt.texture(String(art[0]), 96)
 	var ps: Vector2 = tex.get_size() * TownScreen.PIC_K * TownScreen.ZOOM
-	var c: Vector2 = t.w2s(HomeMap.cell_px(int(it["slot"])))
+	var c: Vector2 = t.w2s(HomeMap.cell_px(int(it["slot"]))).round()
 	var bottom: float = c.y + THING_BASE * TownScreen.ZOOM
-	t.draw_texture_rect(tex, Rect2(Vector2(c.x - ps.x / 2.0, bottom - ps.y), ps), false)
-	t.draw_line(Vector2(c.x - ps.x / 4.0, bottom + 2.0), Vector2(c.x + ps.x / 4.0, bottom + 2.0), GameNames.rarity_colour(int(it["rarity"])), 2.0)
+	var r := Rect2(Vector2(c.x - ps.x / 2.0, bottom - ps.y), ps)
+	on.draw_texture_rect(tex, Rect2(r.position + Vector2(r.size.x if bool(art[1]) else 0.0, 0.0), Vector2(-r.size.x if bool(art[1]) else r.size.x, r.size.y)), false, tint)
+	if base == HomeMap.FURNITURE_BASE + HomeMap.TROPHY_WALL:
+		_plaques_on(t, on, r)
+
+
+## The house's plaques, small, on a trophy wall's hooks (three to a row, two rows).
+static func _plaques_on(t: TownScreen, on: CanvasItem, r: Rect2) -> void:
+	var n: int = 0
+	for it in t.shell.house.get("items", []):
+		var b: int = int(it["base"])
+		if b < HomeMap.TROPHY_BASE or n >= 6:
+			continue
+		var pc: Vector2 = r.position + Vector2(r.size.x * (0.25 + 0.25 * float(n % 3)), r.size.y * (0.4 + 0.24 * float(n / 3)))
+		var tex: Texture2D = UiArt.texture(HomeMap.thing_art(b), 96)
+		var s: float = r.size.x * 0.2
+		var k: float = s / maxf(tex.get_width(), tex.get_height())
+		on.draw_texture_rect(tex, Rect2(pc - tex.get_size() * k / 2.0, tex.get_size() * k), false)
+		n += 1
 
 
 ## One piece of furniture or a plaque, centred at `c`, fitted in `s` px (the panel's cells and list). Its picture when

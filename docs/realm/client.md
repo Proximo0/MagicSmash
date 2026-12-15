@@ -142,6 +142,14 @@ server (UDP) -> worker thread (realm/godot/src/worker.rs)          main thread (
   key row YOUR GRAVE). Taking it back or losing it (her own GRAVE event) is a notice and a sound. `--fake=grave`
   puts a stone beside her for screenshots (`--fake=grave,map` with the field map open, `--fake=grave,gate` the
   gate's question with a stone standing off, `--fake=menu` the settings with FLEE picked).
+- **Fishing and gathering** (15 Dec 2026, life.md): `FieldNodes` reads eleven numbers a node (the last five a
+  fishing spot's line: phase, the reel's marker, zone, half width, catch bar). The HUD's line says PRESS AND HOLD
+  at a vein, seam, nightshade or cairn, and at a fishing spot cast, wait, A BITE! (flashing, with `fish_bite` and
+  spray round the plunged float) and HOLD TO LIFT with the reel's gauge beside the line; IT GOT AWAY and
+  `line_slack` on a miss. `--fake=fish` (reeling) and `--fake=bite` put a fishing spot under her for screenshots.
+- **The idle timeout:** `IdleWatch` (a layer over everything, the shell's child) sends HERE on her input, at most
+  every 15 s, shows the gateway's 25-minute warning with its countdown until any input, and names the reason on the
+  title when the connection is closed for idling.
 - **The field:** the gate, the heart and its two rings (2,500 and 6,000 px), seven waystones with their 48 px banking
   circle, six war altars (`FieldWorld`, from the terrain).
 - **The terrain on screen** (12 Dec 2026; until then the walls the core blocks on were not drawn at all): the ground
@@ -285,7 +293,7 @@ server (UDP) -> worker thread (realm/godot/src/worker.rs)          main thread (
 ## Controls
 
 Arrows or WASD move; Space skill 1, E skill 2, R the ultimate (held); F interact (hold 3 s at a waystone); 4 5 6
-potions; 1 2 3 zoom 1 2 4, the mouse wheel and + - step through 1 2 3 4 6 8 (`ShellSettings.ZOOMS`; the zoom is kept for
+potions; X calls her mount or gets her down (rules 6.10); 1 2 3 zoom 1 2 4, the mouse wheel and + - step through 1 2 3 4 6 8 (`ShellSettings.ZOOMS`; the zoom is kept for
 the next outing); F3 the numbers; Esc opens the settings (the shell's own `SettingsPanel`, on a layer at half size:
 tabs GAME, SOUND, KEYS, DISPLAY, and FLEE; the field does not wait). FLEE is dying where she stands (rules 7): its
 button says "FLEE: DIE HERE, DROP ALL", two red lines over the buttons say the rest while the pointer or the keys are
@@ -304,12 +312,19 @@ carries ("PRESS F  LEAVE, THE WHOLE HAUL KEPT"), but a gravestone of hers in the
 third line says so ("YOUR GRAVESTONE STAYS HERE: 14:05 LEFT", `FieldHud.gate_lines`), and within reach of her own
 stone the gate neither asks nor takes a yes, because there the interact key takes back what she left
 (`RealmClient.by_grave`). Flags: `--server`,
-`--class=0..4`, `--race=0..3`, `--zoom=N` (to 32), `--bot`, `--window=WxH`, `--debug=0|1`, `--mute`, `--fake=tide,boss` (also `grave`, `fall`, `enter`, `menu`, `map`, `gate`, `bounty`, `splats`, `casts`, `arms`, `night`),
+`--class=0..4`, `--race=0..3`, `--zoom=N` (to 32), `--bot`, `--window=WxH`, `--debug=0|1`, `--mute`, `--fake=tide,boss` (also `ride`: the bot stands, calls her mount and wanders in the saddle, for a server run with `--beasts`; `grave`, `fall`, `enter`, `menu`, `map`, `gate`, `bounty`, `splats`, `casts`, `arms`, `night`),
 `--splats=0` (no floor stains), `--shots=DIR --secs=N [--zooms=1,2,4]`. The bot wanders, holds all three skills and drinks
 HEALING DRAUGHT under half health. A corner map under the coin box (`FieldMini`, `--mini=0` hides it) shows the
 terrain 4,800 px round her with the big map's marks near her; it hides while the big map (M) is open. Today's bounties
 show under it (`FieldHud._draw_bounties`, short names in `BOUNTY_SHORT`; the shell asks for them at the gate and passes
 every push on; `--fake=bounty` for shots). `--air=0` hides the field's air.
+
+The stable (rules 6.10): `BeastArt` reads the core's rows (`RealmLink.stable_rows`) and the pictures
+(`art/mount_*`, `art/pet_*`, made by `tools/char3d/beasts2d.py`: an eight-frame walk, a still, a pet's idle, and a
+sidecar with the saddle's place a frame). Her own mount is drawn by `RealmLayer` over her lifted figure; the other
+heroes' mounts and every pet by `FieldBeasts` from `RealmLink.beast_rows` (the bridge lifts a rider by
+`set_ride_lifts`, the saddle less the race's hip). A pet follows on the client alone. `StablePanel` (the village's
+stable, or the bag's STABLE button) lists every beast in its rarity's colour; the stable master sells the COMMON ones.
 
 The field's air (`FieldAir`, `field/field_air.gdshader`): one full-screen quad over the world and under the HUD, on
 the game's 480 x 270 grid and tied to world positions. Each field has its own mist and motes (`FieldAir.FIELDS`): dust

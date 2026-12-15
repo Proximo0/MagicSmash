@@ -33,6 +33,14 @@ pub fn sheet_of(store: &dyn Store, h: &Hero) -> Result<Sheet> {
         }
     }
     let level = p.class_level.clamp(1, CLASS_LEVEL_MAX as u16) as u8;
+    // Her mount and pet from the stable (a choice the core's tables no longer have reads as none).
+    let mut stable = store.stable(h.id)?;
+    if realm_core::tables::mount_row(stable.mount).is_none() {
+        stable.mount = 0;
+    }
+    if realm_core::tables::pet_row(stable.pet).is_none() {
+        stable.pet = 0;
+    }
     Ok(Sheet {
         class: h.class.min(CLASSES.len() as u8 - 1),
         job: if (p.job as usize) < realm_core::tables::JOBS.len() { p.job } else { NONE },
@@ -47,6 +55,9 @@ pub fn sheet_of(store: &dyn Store, h: &Hero) -> Result<Sheet> {
         class_xp: p.class_xp,
         picks: p.picks & (realm_core::tables::PICK_ALT1 | realm_core::tables::PICK_ALT2),
         gather: std::array::from_fn::<u8, NODE_SKILLS, _>(|s| crate::life::skill_level(p, s)),
+        mount: stable.mount,
+        pet: stable.pet,
+        walk_pct: realm_core::tables::WALK_PCT_NORMAL,
     })
 }
 

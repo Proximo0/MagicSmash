@@ -77,6 +77,9 @@ pub struct HostOpts {
     /// Where a bench hero (no ticket) appears instead of by the heart: the bare server's `--entry`, for screenshots
     /// and play tests.
     pub entry: Option<EntryAt>,
+    /// A story encounter is posted on every bench hero where she appears (the bare server's `--tale`, for screenshots
+    /// of its ward): she stands on it, so it is met at once.
+    pub tale: bool,
 }
 
 /// A place a bare server sets its bench heroes down: a point (px), the middle of a glade by its index, or beside a
@@ -113,6 +116,7 @@ impl Default for HostOpts {
             id: 0,
             ticket_ttl: TICKET_TTL,
             entry: None,
+            tale: false,
         }
     }
 }
@@ -863,6 +867,9 @@ fn run(opts: HostOpts, sock: UdpSocket, cmds: Receiver<HostCmd>, msgs: Option<Se
                             let last_race = (realm_core::tables::RACES.len() - 1) as u8;
                             let mut sheet = Sheet::bench(1 + class.min(last_class), race.min(last_race), sim.bench_level());
                             sheet.look = realm_core::looks::varied(sheet.race, sheet.class, (rr >> 40) as u32);
+                            if let Some((m, pet)) = crate::bots::beasts_of_hello(rr >> 44) {
+                                (sheet.mount, sheet.pet) = (m, pet);
+                            }
                             req = Some(JoinReq { sheet, outing: Outing::new(), x, y, guild: 0 });
                         }
                     } else if !opts.allow_followers || opts.require_tickets {
@@ -981,6 +988,11 @@ fn run(opts: HostOpts, sock: UdpSocket, cmds: Receiver<HostCmd>, msgs: Option<Se
         let tick = sim.field.tick();
         members_dirty |= !leaves.is_empty() || !joins.is_empty();
         for (j, id) in joins.iter().zip(ids) {
+            if opts.tale && j.who.is_none() {
+                if let Some((x, y)) = sim.field.players().get(id as usize).map(|h| (h.x, h.y)) {
+                    sim.field.post_tale(id, 0, x, y, 1);
+                }
+            }
             if let Some(c) = j.addr.and_then(|a| clients.get_mut(&a)) {
                 c.id = Some(id);
                 if sock.send_to(&welcome(id as u32, tick, c.key.as_ref().map(|k| (k, c.nonce))), j.addr.unwrap_or(([0, 0, 0, 0], 0).into())).is_err() {

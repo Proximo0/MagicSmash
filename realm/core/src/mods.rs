@@ -132,7 +132,12 @@ pub fn mods_of(f: &Field, id: usize) -> Mods {
             terrain += crate::boss::MIRE_SLOW_PCT;
         }
     }
-    m.move_pct = swift + pc.move_pct + pj.move_pct + fxs.2 + terrain;
+    m.move_pct = swift + pc.move_pct + pj.move_pct + fxs.2 + terrain + crate::ride::ride_speed_pct(h);
+    // A test server's WALK FAST (`Sheet::walk_pct`) multiplies what all the rest come to.
+    let walk = h.sheet.walk_pct.clamp(WALK_PCT_NORMAL, WALK_PCT_MAX) as i32;
+    if walk > WALK_PCT_NORMAL as i32 {
+        m.move_pct = (100 + m.move_pct).max(MIN_SPEED_PCT) * walk / 100 - 100;
+    }
 
     let ward = (WARD_PCT * h.stats[WARD] as i32).min(WARD_CAP_PCT);
     m.taken = (100 - ward) as u64 * 100 * (100 - aura) as u64 * taken_fx / POWER_ONE * 100;

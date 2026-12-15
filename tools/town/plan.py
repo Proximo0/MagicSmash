@@ -116,6 +116,7 @@ STATIONS = [
     ("board", "THE WORLD BOARD", "Tides, bosses, the queue", (1930, 2102), 36),
     ("trial", "THE CLASS TRIAL", "The trial alone, for a job at 40", (2400, 2490), 44),
     ("gate", "THE FIELD GATES", "The six fields", (2048, 1828), 50),
+    ("stable", "THE STABLE", "Mounts and pets: buy, choose, ride", (2192, 2428), 44),
     # the life skills (docs/realm/life.md): the river's fish, the hall's fire, the bloomery, the old stone
     ("jetty", "THE JETTY", "Fish the river", (1776, 2284), 24),
     ("hearth", "THE HEARTH", "Cook what you caught", (2048, 2022), 38),

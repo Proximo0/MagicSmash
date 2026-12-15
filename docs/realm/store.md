@@ -47,6 +47,14 @@ carried over.
 Version 14 (14 Dec 2026, the bestiary) adds `hero_kills (hero, kind, count)`: how many of each monster kind a hero
 has slain. `Cmd::HeroKills` (the server only) adds an outing's kills to it at each flush, under its own request id
 (`gateway/src/loot.rs` `kills_id`), so a repeat adds nothing; it is not value, so it writes no ledger row.
+Version 15 (15 Dec 2026, the friends server's login) adds `accounts.pass`: the gateway's salted PBKDF2 hash of the
+account's password (NULL: never set; '': reset by an operator, the next login sets it). `Cmd::SetPassword` (the server
+only) writes it, with no ledger row; `login_by_name` reads it (ops.md, "Friends server login").
+Version 16 (15 Dec 2026, the stable; rules 6.10) adds `stable (account, beast, hero, time)`, the account's mounts
+(beast 1..99) and pets (100 + pet), and `heroes.mount`, `heroes.pet` (0: none), each hero's choice. `Cmd::Stable`
+(the server only) grants a beast (a drop or a milestone; a second grant of one she has is a no-op), buys one for coin
+(a DEBIT "stable"; refused when owned) or sets the choice (refused for a beast the account has not got). A grant or
+a buy writes a STABLE ledger row.
 
 | Table | Columns | Rules |
 |---|---|---|
@@ -54,6 +62,7 @@ has slain. `Cmd::HeroKills` (the server only) adds an outing's kills to it at ea
 | entitlements | (account, kind) PK, count | kind 1 bank tab, 2 hero slot, 3 look |
 | purchases | purchase PK, account, kind, count, time | one grant per purchase id |
 | heroes | id, account, name, name_key, name_held, race, class, job, look, class_level 1..60, class_xp, stats "6 numbers", unspent, belt, waystones, self_found, created, deleted_at | UNIQUE(name_key) WHERE name_held: names are unique without regard to case |
+| stable (version 16) | (account, beast) PK, hero, time | the account's mounts and pets; `heroes.mount`/`heroes.pet` hold each hero's choice |
 | feats (version 4) | (hero, feat) PK, time | what a hero has done for good: 1 she passed THE CLASS TRIAL (`types::feats`) |
 | graves (version 8) | hero PK, field, x, y, expires, coin, xp, belt "id,charges x 3" | one gravestone a hero: where it stands, when it ends, and what the field keeps in it by number (the haul's coin, her unbanked class XP, her belt's charges), none of which was ever in the store |
 | items | id AUTOINCREMENT (never reused), base, gear_slot 0..5, item_level, rarity 0..4, lines "stat:pts,...", sockets 0..2, sock0, sock1, plus, bound, place_kind, place_owner, place_tab, place_slot, minted, origin_account, origin_hero, mint_seq | UNIQUE(place): a place holds one item; the place columns are NOT NULL: an item has exactly one place |

@@ -364,6 +364,7 @@ impl<'c> Tx<'c> {
 		let tabs = match kind {
 			PlaceKind::Bank => self.bank_tabs(owner)?,
 			PlaceKind::Guild => GUILD_TABS,
+			PlaceKind::Chest => CHEST_TABS,
 			_ => 1,
 		};
 		if tab >= tabs {
@@ -705,12 +706,14 @@ pub fn who_may(c: &Cmd) -> Who {
 	match c {
 		Cmd::AccountBySteam { .. } => Who::Server,
 		Cmd::AccountByDevName { .. } => Who::Server,
+		Cmd::SetPassword { .. } => Who::Server,
 		Cmd::ApplyFlags { .. } => Who::Server,
 		Cmd::Clawback { .. } => Who::Server,
 		Cmd::GrantEntitlement { .. } => Who::Server,
 		Cmd::BuyEntitlement { .. } => Who::Server,
 		Cmd::HeroFeat { .. } => Who::Server,
 		Cmd::HeroKills { .. } => Who::Server,
+		Cmd::Stable { .. } => Who::Server,
 		Cmd::TakeJob { .. } => Who::Server,
 		Cmd::Craft { .. } => Who::Server,
 		Cmd::Mint { .. } => Who::Server,
@@ -765,6 +768,15 @@ pub fn apply(t: &mut Tx) -> Result<Reply> {
 			let id = t.c.last_insert_rowid();
 			t.ledger(Row { op: "ACCOUNT", data: format!("dev {name} id {id}"), to_acct: Some(id), ..Default::default() })?;
 			Ok(Reply::Account(id))
+		}
+		Cmd::SetPassword { account, hash } => {
+			// A hash string or "" (reset); no ledger row: a password moves no value, and the hash stays in one place.
+			if hash.len() > 512 {
+				return Err(inv("password hash"));
+			}
+			t.account_row(*account)?;
+			t.exec("UPDATE accounts SET pass = ?1 WHERE id = ?2", params![hash, account])?;
+			Ok(Reply::Done)
 		}
 		Cmd::ApplyFlags { changes, reason } => {
 			check_reason(reason)?;
@@ -1190,6 +1202,7 @@ pub fn apply(t: &mut Tx) -> Result<Reply> {
 			}
 			Ok(Reply::Done)
 		}
+		Cmd::Stable { hero, act } => stable(t, *hero, act, now),
 		Cmd::TakeJob { hero, job, price } => {
 			let h = t.live_hero(*hero)?;
 			if *job >= 16 {
@@ -1225,6 +1238,44 @@ fn release_stale_name(t: &Tx, key: &str) -> Result<()> {
 
 /// `Cmd::Craft`: what she spends leaves her bag, what she makes enters it (her mail when the bag has no room), and
 /// her life skills gain their XP.
+/// The stable (`Cmd::Stable`, version 16): ownership is the account's, the choices the hero's.
+fn stable(t: &mut Tx, hero: HeroId, act: &StableAct, now: Millis) -> Result<Reply> {
+	let h = t.live_hero(hero)?;
+	let owns = |t: &Tx, b: u8| -> Result<bool> { Ok(t.one("SELECT 1 FROM stable WHERE account = ?1 AND beast = ?2", params![h.account, b], |r| r.get::<_, i64>(0))?.is_some()) };
+	match *act {
+		StableAct::Grant { beast } | StableAct::Buy { beast, .. } => {
+			if !beasts::valid(beast) {
+				return Err(inv("beast"));
+			}
+			let had = owns(t, beast)?;
+			if let StableAct::Buy { price, .. } = *act {
+				if had {
+					return Err(inv("the stable already holds it"));
+				}
+				if price > 0 {
+					let o = Owner::bag(hero);
+					t.stack_sub(&o, StackKind::COIN, price)?;
+					t.debit_row("DEBIT", &o, Party::Account(h.account), StackKind::COIN, price, "stable")?;
+				}
+			} else if had {
+				return Ok(Reply::Done);
+			}
+			t.exec("INSERT INTO stable (account, beast, hero, time) VALUES (?1, ?2, ?3, ?4)", params![h.account, beast, hero, now])?;
+			t.ledger(Row { op: "STABLE", to_acct: Some(h.account), data: format!("hero {hero} beast {beast}"), ..Default::default() })?;
+		}
+		StableAct::Choose { mount, pet } => {
+			if mount > beasts::MOUNT_MAX || pet > beasts::PET_MAX {
+				return Err(inv("beast"));
+			}
+			if (mount > 0 && !owns(t, mount)?) || (pet > 0 && !owns(t, beasts::PET + pet)?) {
+				return Err(inv("not in the stable"));
+			}
+			t.exec("UPDATE heroes SET mount = ?2, pet = ?3 WHERE id = ?1", params![hero, mount, pet])?;
+		}
+	}
+	Ok(Reply::Done)
+}
+
 fn craft(t: &mut Tx, hero: HeroId, takes: &[(StackKind, u64)], gives: &[(StackKind, u64)], item: Option<&ItemSpec>, life: &[u64; 4], reason: &str) -> Result<Reply> {
 	let h = t.own_hero(hero)?;
 	check_reason(reason)?;

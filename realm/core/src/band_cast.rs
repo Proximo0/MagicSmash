@@ -144,7 +144,7 @@ impl Field {
                 let off = nx < 0 || ny < 0 || nx >= FIELD || ny >= FIELD;
                 // Wisps drift through walls; arrows stop at them (but on high ground).
                 let wall = s.what == S_ARROW && !high && !off && self.terrain.wall(nx, ny);
-                let mut end = off || wall || self.terrain.quiet(nx, ny);
+                let mut end = off || wall || self.neutral_at(nx, ny);
                 let mut struck = false;
                 if !end {
                     (s.x, s.y) = (nx, ny);
@@ -152,7 +152,7 @@ impl Field {
                     let mut hit: Option<u32> = None;
                     grid_box(&self.hgrid, PCELLS_W, PCELL_SHIFT, nx - r, ny - r, nx + r, ny + r, |q| {
                         let qh = &self.heroes[q as usize];
-                        if qh.alive() && d2(qh.x, qh.y, nx, ny) <= r as i64 * r as i64 && !self.terrain.quiet(qh.x, qh.y) && hit.is_none_or(|b| q < b) {
+                        if qh.alive() && d2(qh.x, qh.y, nx, ny) <= r as i64 * r as i64 && !self.neutral_at(qh.x, qh.y) && hit.is_none_or(|b| q < b) {
                             hit = Some(q);
                         }
                     });

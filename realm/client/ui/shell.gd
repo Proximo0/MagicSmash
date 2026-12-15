@@ -88,6 +88,8 @@ var _coming_back: bool = false
 var _now: float = 0.0
 ## Where the field client's UDP goes when a ticket names no host: the gateway's own address.
 var field_flags: Array[String] = []
+## The idle timeout's client half: HERE on her input, the server's warning over everything (IdleWatch).
+var idle: IdleWatch = null
 
 
 func _ready() -> void:
@@ -104,6 +106,8 @@ func _ready() -> void:
 	add_child(layer)
 	link.pushed.connect(_on_push)
 	link.lost.connect(_on_lost)
+	idle = IdleWatch.new(self)
+	add_child(idle)
 	use_shell_canvas()
 	RenderingServer.set_default_clear_color(UiKit.BLACK)
 
@@ -272,13 +276,25 @@ static func error_text(r: Dictionary) -> String:
 		GwWire.E_BUSY:
 			return "SHE IS ALREADY SOMEWHERE"
 		GwWire.E_DISABLED:
+			if m.contains("PASSWORD"):
+				return m
 			return "THE REALM IS NOT LETTING ANYONE IN"
 		GwWire.E_NO_FIELD:
 			return "THAT FIELD IS CLOSED"
 		GwWire.E_MUTED:
 			return "YOU ARE SILENCED"
 		GwWire.E_SLOW_DOWN:
+			if m.contains("TOO MANY TRIES"):
+				return m.replace("TOO MANY TRIES;", "TOO MANY TRIES:")
 			return "SLOW DOWN"
+		GwWire.E_WRONG_PASSWORD:
+			return "WRONG PASSWORD"
+		GwWire.E_INVITE_NEEDED:
+			if m.contains("NOT VALID"):
+				return "THAT INVITE CODE IS NOT VALID"
+			return "A NEW ACCOUNT NEEDS AN INVITE CODE"
+		GwWire.E_BAD_PASSWORD:
+			return "A PASSWORD IS 8 TO 128 CHARACTERS"
 	return m if not m.is_empty() else "SOMETHING WENT WRONG"
 
 
@@ -288,14 +304,16 @@ func connect_gateway() -> bool:
 	return await link.open(gateway_host, gateway_port)
 
 
-## Logs in with a dev name and shows the hero list. Returns "" or the problem.
-func login(name: String) -> String:
+## Logs in and shows the hero list. Returns "" or the problem. With a password it is the friends server's login
+## (a new account also gives an invite code); with none, the dev login of local play.
+func login(name: String, password: String = "", invite: String = "") -> String:
 	if not await connect_gateway():
 		# A refused certificate says so; it never falls back to plain text.
 		if not link.last_error.is_empty():
 			return link.last_error.to_upper()
 		return "CANNOT REACH %s:%d" % [gateway_host, gateway_port]
-	var r: Dictionary = await link.call_req(GwWire.login_dev(name))
+	var req: Array = GwWire.login_dev(name) if password.is_empty() else GwWire.login_password(name, password, invite)
+	var r: Dictionary = await link.call_req(req)
 	if int(r["t"]) != GwWire.R_LOGIN:
 		return error_text(r)
 	account = int(r["account"])
@@ -545,8 +563,26 @@ func _on_push(msg: Dictionary) -> void:
 	if t == WorldWire.P_WORLD:
 		_on_world(msg)
 		return
+	if t == StableWire.P_STABLE:
+		_on_stable(msg)
+		return
+	if t == LifeWire.P_LIFE:
+		idle.on_push(msg)
+		return
 	if base is TownScreen:
 		(base as TownScreen).on_push(msg)
+
+
+## A beast came to her stable (a drop, a bestiary milestone): told in its rarity's colour, wherever she is.
+func _on_stable(msg: Dictionary) -> void:
+	var r: Dictionary = BeastArt.beast_row(int(msg.get("beast", 0)))
+	if r.is_empty():
+		return
+	var line: String = "%s %s CAME TO YOUR STABLE" % [GameNames.RARITIES[clampi(int(r["rarity"]), 0, GameNames.PRISMATIC)], String(r["name"])]
+	if in_field and field_client != null and field_client.has_method("warn"):
+		field_client.warn(line, int(r["rarity"]) >= GameNames.PRISMATIC)
+	elif top() != null:
+		top().say(line)
 
 
 # ---- the economy and the world (pushes)
@@ -836,9 +872,12 @@ func _on_lost(_why: String) -> void:
 	in_trial = false
 	if in_field:
 		_close_field()
+	var idled: bool = idle != null and idle.logged_out
+	if idled:
+		idle.logged_out = false
 	if base_name != "title" and base_name != "login":
 		show_base(TitleScreen.new(), "title")
-		(base as UiScreen).say("THE REALM WENT SILENT", true)
+		(base as UiScreen).say("LOGGED OUT AFTER 30 MINUTES WITHOUT A KEY PRESSED" if idled else "THE REALM WENT SILENT", true)
 
 
 # ---- the field

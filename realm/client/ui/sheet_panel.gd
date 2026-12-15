@@ -4,8 +4,9 @@ extends PanelBase
 ## right that say what every number does, in the core's own sentences (RealmLink.stat_rows and the notes):
 ## ATTRIBUTES (the six: points spent, her race's gift, what her gear adds, the total and what it comes to), BONUSES
 ## (the eleven her gems add, each under its cap), SKILLS (her weapon, her class's and job's passives and each skill
-## at her level) and GATHERING (the three skills, a node's time and yield with her gear). Points are spent at the
-## trainer; nothing is changed here.
+## at her level) and GATHERING (the three skills, a node's time and yield with her gear). Her attribute points are
+## spent here, anywhere in town: + on an attribute sets a point aside (- takes it back), the totals show what they
+## would come to, and CONFIRM sends them to the server (which checks each against her points); UNDO drops them.
 
 const TAB_NAMES: Array[String] = ["ATTRIBUTES", "BONUSES", "SKILLS", "GATHERING"]
 const T_ATTRIBUTES: int = 0
@@ -16,8 +17,14 @@ const T_GATHERING: int = 3
 const SIDE_W: float = 196.0
 const PAGE_W: float = 622.0
 const DIM: Color = Color(0.45, 0.4, 0.38)
+## An attribute's row on the ATTRIBUTES page, and the strip over the rows that says what is left to spend.
+const ROW_H: float = 50.0
+const STRIP_H: float = 26.0
 
 var tab: int = T_ATTRIBUTES
+## Points set aside on each attribute and not yet confirmed.
+var pending: Array[int] = [0, 0, 0, 0, 0, 0]
+var last_result: String = ""
 
 
 func opened() -> void:
@@ -41,7 +48,8 @@ func paint_body(inner: Rect2) -> void:
 			_skills(h, px, y + 40)
 		T_GATHERING:
 			_gathering(h, px, y + 40)
-	UiKit.text(self, Vector2(x, inner.end.y - 14), "Points are spent at the trainer; gear is worn from the bag; gems are set at the jeweller.", 11, UiKit.BONE_DIM)
+	var foot: String = last_result if not last_result.is_empty() else "Points are spent on this page, anywhere; gear is worn from the bag; gems are set at the jeweller."
+	UiKit.text(self, Vector2(x, inner.end.y - 14), foot, 11, UiKit.GOLD if not last_result.is_empty() else UiKit.BONE_DIM)
 	button("bag", Rect2(inner.end.x - 110, inner.end.y - 34, 100, 30), "THE BAG", true, false, 12)
 
 
@@ -102,23 +110,92 @@ func attribute_total(h: Dictionary, attribute: int) -> int:
 	return int(stats[attribute]) + int((GameNames.RACE_BONUS[clampi(int(h.get("race", 0)), 0, GameNames.RACE_BONUS.size() - 1)] as Array)[attribute]) + shell.gear_points(attribute)
 
 
+## Points she has that are not set aside yet (her unspent less the pending ones; never below 0).
+func points_left(h: Dictionary) -> int:
+	return maxi(int(h.get("unspent", 0)) - pending_total(), 0)
+
+
+func pending_total() -> int:
+	var n: int = 0
+	for p in pending:
+		n += p
+	return n
+
+
 func _attributes(h: Dictionary, px: float, y: float) -> void:
+	# Her points changed under the page (a level, another window): what was set aside no longer fits, so it goes.
+	if pending_total() > int(h.get("unspent", 0)):
+		pending = [0, 0, 0, 0, 0, 0]
+	_spend_strip(h, px, y)
+	y += STRIP_H + 4.0
+	var left: int = points_left(h)
 	for col in [["SPENT", 250], ["RACE", 300], ["GEAR", 350], ["TOTAL", 412]]:
 		UiKit.text(self, Vector2(px + int(col[1]), y), String(col[0]), 11, UiKit.BONE_DIM, HORIZONTAL_ALIGNMENT_RIGHT)
 	UiKit.text(self, Vector2(px + 430, y), "WHAT IT COMES TO", 11, UiKit.BONE_DIM)
 	var stats: Array = h.get("stats", [0, 0, 0, 0, 0, 0])
 	var race: int = clampi(int(h.get("race", 0)), 0, GameNames.RACE_BONUS.size() - 1)
 	for i in 6:
-		var ry: float = y + 18 + i * 56.0
-		draw_rect(Rect2(px - 6, ry - 3, PAGE_W + 6, 52), Color(0.065, 0.055, 0.065) if i % 2 == 0 else Color(0.05, 0.043, 0.05))
-		var total: int = attribute_total(h, i)
-		UiArt.draw_icon(self, UiArt.named_icon("stat_" + GameNames.STATS[i].to_lower()), Rect2(px - 2, ry + 7, 32, 32))
+		var ry: float = y + 16 + i * ROW_H
+		draw_rect(Rect2(px - 6, ry - 3, PAGE_W + 6, ROW_H - 4), Color(0.065, 0.055, 0.065) if i % 2 == 0 else Color(0.05, 0.043, 0.05))
+		var add: int = pending[i]
+		var total: int = attribute_total(h, i) + add
+		UiArt.draw_icon(self, UiArt.named_icon("stat_" + GameNames.STATS[i].to_lower()), Rect2(px - 2, ry + 5, 32, 32))
 		UiKit.text(self, Vector2(px + 38, ry), GameNames.STATS[i], 16, UiKit.BONE)
+		# + sets a point aside, - takes one back; the points set aside stand after them in green.
+		if left > 0 or add > 0:
+			button("add:%d" % i, Rect2(px + 132, ry - 1, 28, 22), "+", left > 0 and not busy, false, 14)
+			tip("add:%d" % i, GameNames.STATS[i], GameNames.stat_note(i), "SET A POINT ASIDE: CONFIRM SPENDS IT")
+		if add > 0:
+			button("sub:%d" % i, Rect2(px + 164, ry - 1, 28, 22), "-", not busy, false, 14)
+			UiKit.text(self, Vector2(px + 198, ry + 2), "+%d" % add, 13, UiKit.GOOD)
 		for col in [[int(stats[i]), 250], [int((GameNames.RACE_BONUS[race] as Array)[i]), 300], [shell.gear_points(i), 350]]:
 			UiKit.text(self, Vector2(px + int(col[1]), ry + 2), str(int(col[0])), 14, UiKit.BONE if int(col[0]) > 0 else DIM, HORIZONTAL_ALIGNMENT_RIGHT)
-		UiKit.text(self, Vector2(px + 412, ry - 1), str(total), 18, UiKit.GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
+		UiKit.text(self, Vector2(px + 412, ry - 1), str(total), 18, UiKit.GOOD if add > 0 else UiKit.GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
 		UiKit.text(self, Vector2(px + 430, ry + 2), String(RealmLink.attribute_now(i, total)), 13, UiKit.GOOD if total > 0 else DIM)
-		UiKit.paragraph(self, Vector2(px + 38, ry + 24), GameNames.stat_note(i), PAGE_W - 50.0, 11, UiKit.BONE_DIM)
+		UiKit.paragraph(self, Vector2(px + 38, ry + 22), GameNames.stat_note(i), PAGE_W - 50.0, 11, UiKit.BONE_DIM)
+
+
+## The strip over the attributes: how many points are left to spend (a gentle gold while there are any), and,
+## once some are set aside, CONFIRM and UNDO.
+func _spend_strip(h: Dictionary, px: float, y: float) -> void:
+	var left: int = points_left(h)
+	var set_aside: int = pending_total()
+	var r := Rect2(px - 6, y, PAGE_W + 6, STRIP_H)
+	var glow: float = 0.5 + 0.5 * sin(time * 2.4) if left > 0 else 0.0
+	draw_rect(r, Color(0.09, 0.075, 0.05) if left > 0 or set_aside > 0 else Color(0.05, 0.043, 0.05))
+	draw_rect(r, Color(UiKit.GOLD, 0.35 + 0.35 * glow) if left > 0 else Color(UiKit.GOLD_DIM, 0.35), false, 1.0)
+	var words: String = "NO POINTS TO SPEND: ONE COMES WITH EVERY LEVEL"
+	if left > 0 and set_aside > 0:
+		words = "%d OF %d POINTS LEFT TO SPEND: + ON AN ATTRIBUTE" % [left, left + set_aside]
+	elif left > 0:
+		words = ("%d POINT TO SPEND" if left == 1 else "%d POINTS TO SPEND") % left + ": + ON AN ATTRIBUTE"
+	elif set_aside > 0:
+		words = "EVERY POINT IS SET ASIDE"
+	UiKit.text(self, Vector2(px + 4, y + 5), words, 13, UiKit.GOLD if left > 0 else UiKit.BONE_DIM)
+	if set_aside > 0:
+		button("confirm", Rect2(r.end.x - 196, y + 3, 110, STRIP_H - 6), "CONFIRM %d" % set_aside, not busy, true, 12)
+		button("undo", Rect2(r.end.x - 80, y + 3, 76, STRIP_H - 6), "UNDO", not busy, false, 12)
+		tip("confirm", "CONFIRM", "Spend the points set aside. They are hers for good: no station takes them back.")
+		tip("undo", "UNDO", "Take back every point set aside; nothing is spent.")
+
+
+## Sends what is set aside, one attribute at a time (the server checks each against her points), then clears it.
+func confirm_points() -> void:
+	var spent: PackedStringArray = []
+	for i in 6:
+		var n: int = pending[i]
+		if n <= 0:
+			continue
+		var r: Dictionary = await do(GwWire.spend_point(shell.hero_id(), i, n))
+		if int(r["t"]) != GwWire.R_OK:
+			break
+		pending[i] = 0
+		spent.append("+%d %s" % [n, GameNames.STATS[i]])
+	done_sound({"t": GwWire.R_OK if pending_total() == 0 else GwWire.R_ERR}, "bell")
+	if not spent.is_empty():
+		last_result = "SPENT: " + ", ".join(spent)
+	pending = [0, 0, 0, 0, 0, 0]
+	queue_redraw()
 
 
 func _bonuses(px: float, y: float) -> void:
@@ -213,7 +290,20 @@ func _gathering(h: Dictionary, px: float, y: float) -> void:
 
 
 func press_body(id: String) -> void:
-	if id.begins_with("tab:"):
+	if id.begins_with("add:"):
+		last_result = ""
+		if points_left(shell.hero) > 0:
+			pending[int(id.trim_prefix("add:"))] += 1
+	elif id.begins_with("sub:"):
+		var i: int = int(id.trim_prefix("sub:"))
+		pending[i] = maxi(pending[i] - 1, 0)
+	elif id == "undo":
+		pending = [0, 0, 0, 0, 0, 0]
+		last_result = "NOTHING SPENT"
+	elif id == "confirm":
+		last_result = ""
+		await confirm_points()
+	elif id.begins_with("tab:"):
 		tab = int(id.trim_prefix("tab:"))
 	elif id == "bag":
 		close()

@@ -74,6 +74,10 @@ fn examples() -> (Vec<Req>, Vec<Resp>) {
         HReq::TakeStack { hero: 1, kind: 1, count: 300 },
         HReq::Shop { hero: 1 },
         HReq::BuyPiece { hero: 1, kind: 8 },
+        HReq::Turn { hero: 1, item: 9, turn: 3 },
+        HReq::StowTo { hero: 1, item: 9, tab: 2 },
+        HReq::Tavern { hero: 1 },
+        HReq::Eat { hero: 1, dish: 2 },
     ];
     let e = EntryInfo { id: 3, at: 99, name: "Bob".into(), text: "nice".into() };
     let resps = vec![
@@ -81,7 +85,7 @@ fn examples() -> (Vec<Req>, Vec<Resp>) {
         HResp::Streets { open: 2, taken: vec![24, 3], mine: Some(5) },
         HResp::Streets { open: 1, taken: vec![0], mine: None },
         HResp::Street { street: 1, plots: vec![PlotInfo { index: 2, owner: "Ann".into(), status: 2, rule: 1, name: "Home".into(), buy: 5, rent: 6, until: 77 }] },
-        HResp::House(HouseView { plot: 4, owner: "Ann".into(), name: "H".into(), rule: 0, status: 1, until: 0, mine: true, items: vec![item(12)], book: vec![e.clone()] }),
+        HResp::House(HouseView { plot: 4, owner: "Ann".into(), name: "H".into(), rule: 0, status: 1, until: 0, mine: true, items: vec![item(12)], book: vec![e.clone()], turns: vec![(5, 2)] }),
         HResp::Moved { item: 5, house: true, cell: 12 },
         HResp::Crafted(item(0)),
         HResp::Paid { plot: 1, until: 5, coin: 6 },
@@ -93,8 +97,10 @@ fn examples() -> (Vec<Req>, Vec<Resp>) {
         HResp::Catalogue(vec![(0, 1001, 4, 60)]),
         HResp::Book(vec![e]),
         HResp::Notice { kind: 0, a: 1, text: "Bob".into() },
-        HResp::Chest { items: vec![item(3)], stacks: vec![(1001, 8), (1, 300)] },
+        HResp::Chest { items: vec![item(3)], stacks: vec![(1001, 8), (1, 300)], tabs: 3 },
         HResp::Shop(vec![(0, 300), (8, 1500)]),
+        HResp::Tavern { dishes: vec![(0, 40, 15), (2, 400, 60)], rumours: vec!["a rumour".into()] },
+        HResp::Turned { item: 5, turn: 1 },
     ];
     let mut out: Vec<Resp> = resps.iter().cloned().map(Resp::Home).collect();
     out.extend(resps.into_iter().map(Resp::HomePush));

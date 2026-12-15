@@ -572,8 +572,9 @@ func _draw_chest() -> void:
 			return
 
 
-## A gathering node within reach (rules 6, gathering; FieldNodes.prompt): what holding interact does, and her work
-## done as a gold bar under it while she holds it.
+## A gathering node within reach (rules 6, gathering; FieldNodes.prompt): what pressing interact does, and her work
+## done as a gold bar under it while she holds it; at a fishing spot the bite flashes and the reel's gauge stands
+## beside the line.
 func _draw_node() -> void:
 	if not bool(hero["alive"]) or near_stone >= 0 or FieldGrave.near(FieldGrave.mine(hero, int(world.get("field", -1))), hero_at):
 		return
@@ -587,7 +588,15 @@ func _draw_node() -> void:
 	var bw: float = _width(line) + 14.0
 	var box := Rect2(roundf(W / 2.0 - bw / 2.0), H / 2.0 + 12, roundf(bw), 18)
 	_box(box)
-	_ctxt(W / 2.0, H / 2.0 + 16, line, TEXT if float(p["work"]) < 0.0 else FieldNodes.RING)
+	var bite: bool = bool(p.get("bite", false))
+	var col: Color = TEXT if float(p["work"]) < 0.0 else FieldNodes.RING
+	if bite:
+		# The bite: the line flashes so it is seen in a fight.
+		col = FieldNodes.BITE_COL if fmod(Time.get_ticks_msec() / 120.0, 2.0) < 1.0 else Color(1, 1, 1)
+		draw_rect(box.grow(2.0), Color(FieldNodes.BITE_COL.r, FieldNodes.BITE_COL.g, FieldNodes.BITE_COL.b, 0.5), false, 2.0)
+	_ctxt(W / 2.0, H / 2.0 + 16, line, col)
+	if p.has("reel"):
+		FieldNodes.draw_reel(self, Rect2(box.end.x + 8.0, box.position.y - 40.0, 16.0, 64.0), p["reel"])
 	if float(p["work"]) >= 0.0:
 		var bar := Rect2(box.position + Vector2(4, box.size.y + 2), Vector2(box.size.x - 8, 3))
 		draw_rect(bar, Color(0, 0, 0, 0.75))

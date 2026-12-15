@@ -695,6 +695,32 @@ def fish_catch(ctx, v):
     return finish(reverb(out, 0.16, 0.8, 0.25), 0.65, 0.05)
 
 
+def fish_bite(ctx, v):
+    """A bite (fishing): the float yanked under, a sharp double plunk and a quick splash, bright enough to cut
+    through a fight so she strikes in time."""
+    n = 0.6
+    t = tt(0.2)
+    out = np.zeros(int(n * SR))
+    plunk = thump(760 + 80 * v, 220, 0.07, 0.02) * 1.0
+    out += at(plunk, 0.0, len(out)) + at(plunk * 0.7, 0.085, len(out))
+    splash = lp_sweep(ctx.noise(0.2), 6200, 1500, 0.8, 10) * np.minimum(1, t / 0.004) * np.exp(-t / 0.05)
+    out += at(splash * 0.75, 0.02, len(out))
+    blip = osc(sweep(1800, 2900 + 150 * v, 0.06)) * env(int(0.06 * SR), 0.002, 0.03) * 0.3
+    out += at(blip, 0.05, len(out))
+    return finish(reverb(out, 0.12, 0.6, 0.18), 0.75, 0.03)
+
+
+def line_slack(ctx, v):
+    """The fish got away (fishing): the line goes slack with a falling whistle and a dull wet flop on the water."""
+    n = 0.8
+    whine = osc(sweep(1100, 420, 0.35)) * env(int(0.35 * SR), 0.01, 0.2) * 0.22
+    flop = thump(240, 90, 0.12, 0.05) * 0.5
+    wash = biquad(ctx.noise(0.3), "lp", 900, 0.7) * env(int(0.3 * SR), 0.02, 0.15) * 0.2
+    out = np.zeros(int(n * SR))
+    out += at(whine, 0.0, len(out)) + at(flop, 0.3, len(out)) + at(wash, 0.3, len(out))
+    return finish(reverb(out, 0.14, 0.7, 0.2), 0.5, 0.05)
+
+
 def sizzle(ctx, v):
     """Fish laid on the hearth's iron (cooking): fat spitting on a hot plate, a few sharp pops, the fire under it."""
     n = 1.5
@@ -939,7 +965,7 @@ SOUNDS = [
     ("bolt_fire", bolt_fire, 2), ("rune_hum", rune_hum, 2), ("rune_blast", rune_blast, 2),
     ("wolf_howl", wolf_howl, 2), ("ghost_moan", ghost_moan, 2), ("vampire_hiss", vampire_hiss, 2),
     ("wings", wings, 2),
-    ("cast", cast, 2), ("fish_catch", fish_catch, 2), ("sizzle", sizzle, 2), ("smelt", smelt, 1), ("bind", bind, 1),
+    ("cast", cast, 2), ("fish_catch", fish_catch, 2), ("fish_bite", fish_bite, 2), ("line_slack", line_slack, 1), ("sizzle", sizzle, 2), ("smelt", smelt, 1), ("bind", bind, 1),
     ("cairn", cairn, 1), ("skill_up", skill_up, 1),
     ("bow_draw", bow_draw, 2), ("arrow_loose", arrow_loose, 2), ("arrow_thud", arrow_thud, 2), ("axe_throw", axe_throw, 2),
     ("axe_land", axe_land, 2), ("bomb_fuse", bomb_fuse, 2), ("bomb_boom", bomb_boom, 2), ("wisp_call", wisp_call, 2),

@@ -57,6 +57,9 @@ pub trait Store: Send + Sync {
 	/// Accounts with any of the `flags::*` bits in `mask` set, by id (the moderators' ban wave by flag).
 	fn accounts_flagged(&self, mask: u64) -> Result<Vec<Account>>;
 	fn hero(&self, id: HeroId) -> Result<Option<Hero>>;
+	/// The account a login name belongs to (`dev_name`; the exact name first, else one that differs only in case),
+	/// and its password hash (`Cmd::SetPassword`: None never set, Some("") reset).
+	fn login_by_name(&self, name: &str) -> Result<Option<(AccountId, Option<String>)>>;
 	fn heroes(&self, account: AccountId, include_deleted: bool) -> Result<Vec<Hero>>;
 	/// The live hero with this name (case does not matter), for mail and whispers.
 	fn hero_by_name(&self, name: &str) -> Result<Option<Hero>>;
@@ -69,6 +72,8 @@ pub trait Store: Send + Sync {
 	fn feats(&self, hero: HeroId) -> Result<Vec<u8>>;
 	/// Her bestiary (`Cmd::HeroKills`): `(kind, count)` of every monster kind she has slain, by kind.
 	fn kills(&self, hero: HeroId) -> Result<Vec<(u8, u64)>>;
+	/// Her stable (`Cmd::Stable`): the beasts her account owns and the mount and pet she uses.
+	fn stable(&self, hero: HeroId) -> Result<Stable>;
 	/// Everything the account minted and where it is, and per stack kind minted, spent, sent, received, held.
 	fn trace(&self, account: AccountId) -> Result<Trace>;
 	/// What the account sent, and what its receivers sent onward of it, to `depth` hops.
@@ -116,6 +121,10 @@ pub trait Store: Send + Sync {
 			Reply::Account(a) => Ok(a),
 			r => Err(unexpected(r)),
 		}
+	}
+	/// Sets an account's password hash ("" resets it: the next login sets a new one).
+	fn set_password(&self, m: Meta, account: AccountId, hash: &str) -> Result<()> {
+		self.run(m, Cmd::SetPassword { account, hash: hash.into() }).map(|_| ())
 	}
 	/// Operator: set flags, drops percent and ban of many accounts at once (a ban wave).
 	fn apply_flags(&self, m: Meta, changes: Vec<FlagChange>, reason: &str) -> Result<()> {
@@ -264,6 +273,10 @@ pub trait Store: Send + Sync {
 	/// Adds an outing's kills to her bestiary.
 	fn hero_kills(&self, m: Meta, hero: HeroId, kills: Vec<(u8, u32)>) -> Result<()> {
 		self.run(m, Cmd::HeroKills { hero, kills }).map(|_| ())
+	}
+	/// The stable: a beast granted or bought for her account, or her mount and pet chosen.
+	fn stable_act(&self, m: Meta, hero: HeroId, act: StableAct) -> Result<()> {
+		self.run(m, Cmd::Stable { hero, act }).map(|_| ())
 	}
 	/// Debits `price` coin from her bag and sets her job, in one transaction.
 	fn take_job(&self, m: Meta, hero: HeroId, job: u8, price: u64) -> Result<()> {

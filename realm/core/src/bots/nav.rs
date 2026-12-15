@@ -164,3 +164,16 @@ impl Bot {
         Some(w)
     }
 }
+
+/// A hero on neutral ground strikes nothing (rules 6, quiet zones): a bot out to fight walks out of it, away from the
+/// nearest safe ground's centre (a quiet zone or a story ward), with twice a goal's pull. None off neutral ground.
+pub(super) fn out_of_neutral(f: &Field, h: &Hero) -> Option<(i64, i64)> {
+    if !f.neutral_at(h.x, h.y) {
+        return None;
+    }
+    let zones = f.terrain().quiet.iter().map(|z| (z.x, z.y));
+    let (cx, cy) = zones.chain(f.wards()).min_by_key(|&(x, y)| crate::util::d2(x, y, h.x, h.y))?;
+    let (dx, dy) = (((h.x - cx) / SUB) as i64, ((h.y - cy) / SUB) as i64);
+    let d = isqrt(dx * dx + dy * dy).max(1);
+    Some((dx * GOAL_W * 2 / d, dy * GOAL_W * 2 / d))
+}

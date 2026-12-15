@@ -97,6 +97,8 @@ pub struct Hero {
     /// The emote she is doing (1..8, 0 none) and its age in ticks (`emote`).
     pub emote: u8,
     pub emote_age: u16,
+    /// On foot, summoning her mount or riding it, and the ticks the summon or a throw has left (`ride`).
+    pub ride: u16,
     // ---- this tick only (output; not saved)
     pub hurt: bool,
     pub fired: bool,
@@ -150,6 +152,7 @@ impl Default for Hero {
             wailed: false,
             emote: 0,
             emote_age: 0,
+            ride: 0,
             hurt: false,
             fired: false,
             cast: 0,

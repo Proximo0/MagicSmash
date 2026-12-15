@@ -1,4 +1,4 @@
-//! The life skills in town (rules 6, life skills; `docs/realm/life.md`): fishing from the village jetty, cooking at the
+//! The life skills in town (rules 6, life skills, called HEARTHCRAFT in the game; `docs/realm/life.md`): fishing from the village jetty, cooking at the
 //! hearth, smelting at the furnace, making gear at the anvil and binding runes at the binding stone. Every one is a
 //! request the server checks (her hero, her skill's level against the row's gate, what her bag holds) and one
 //! `Cmd::Craft` in the store: what she spends, what she makes and the XP, together or not at all. The tables are
@@ -8,6 +8,7 @@
 //! node's.
 
 pub mod gate;
+pub mod idle;
 pub mod wire;
 
 use crate::gateway::{now_ms, Gateway, Loc};
@@ -22,20 +23,32 @@ use wire::*;
 
 /// The most one request cooks, smelts or binds.
 pub const MAKE_MAX: u16 = 500;
-/// A cast in the village river is ripe after this long (ms), and stays ripe this much longer: a line left in the
-/// water past that has lost its fish, and the next request casts afresh.
-pub const CAST_MS: i64 = RIVER_CAST as i64 * 1_000 / TICK_HZ as i64;
-pub const CAST_KEEP_MS: i64 = 20_000;
-/// The clocks of her client and the server may differ by this much (ms) and the cast still lands.
+/// The clocks of her client and the server may differ by this much (ms): a strike this early still counts.
 pub const CAST_SLACK_MS: i64 = 150;
+/// A reel's report may come this much sooner (ms) than its steps take (her client's clock runs a little fast), and
+/// this much later than they end (the way back over the wire).
+pub const REEL_EARLY_MS: i64 = 400;
+pub const REEL_LATE_MS: i64 = 8_000;
 
-/// What the module keeps between requests (none of it is game state: a restart loses only casts in the water).
+/// A line in the village river (rules 6, fishing): cast at `cast`, bitten at `bite`; struck, the fish on it, its
+/// gate and the reel's seed and when it began. `misses`: bites in a row she let go (the client stops casting by
+/// itself at `MISSES_STOP`).
+#[derive(Clone, Copy, Debug)]
+struct Line {
+    bite: Millis,
+    hooked: Option<(Millis, u8, u64, u64)>,
+    misses: u8,
+}
+
+/// What the module keeps between requests (none of it is game state: a restart loses only lines in the water).
 #[derive(Default)]
 pub struct Life {
-    /// When each hero's line went into the river.
-    casts: Mutex<HashMap<HeroId, Millis>>,
+    lines: Mutex<HashMap<HeroId, Line>>,
     /// Counts the rolls, so two crafts of one hero in one millisecond roll apart.
     rolls: AtomicU64,
+    /// The idle timeout's watch (`idle.rs`), and how many connections it has logged out.
+    pub idle: idle::Idle,
+    pub idle_outs: AtomicU64,
 }
 
 impl Life {
@@ -83,6 +96,14 @@ const ESSENCE: StackKind = StackKind(1000 + MAT_ESSENCE);
 
 /// Serves one life request for `account`'s hero.
 pub fn serve(gw: &Gateway, account: AccountId, q: &LReq) -> Result<Resp> {
+    serve_at(gw, account, q, now_ms())
+}
+
+/// `serve` at the moment `now` (ms; tests step the jetty's clock).
+pub fn serve_at(gw: &Gateway, account: AccountId, q: &LReq, now: Millis) -> Result<Resp> {
+    if let LReq::Here = q {
+        return Ok(Resp::Life(LResp::Idle { secs_left: (gw.cfg.idle_ms / 1_000) as u32 }));
+    }
     let hero = q.hero();
     let h = gw.own_hero(account, hero)?;
     let p = &h.progress;
@@ -97,7 +118,6 @@ pub fn serve(gw: &Gateway, account: AccountId, q: &LReq) -> Result<Resp> {
     if matches!(gw.locs.lock().unwrap().get(&hero), Some(Loc::Field { .. })) {
         return refused("she is out in a field".into());
     }
-    let now = now_ms();
     let mut rng = gw.life.rng(gw.cfg.secret, hero, now);
     let bag = Owner::bag(hero);
     let have = |k: StackKind| gw.store.stack(bag, k);
@@ -106,30 +126,8 @@ pub fn serve(gw: &Gateway, account: AccountId, q: &LReq) -> Result<Resp> {
     };
     match *q {
         LReq::Skills { .. } => unreachable!("answered above"),
-        LReq::Cast { .. } => {
-            let total = skill_xp(p, SK_FISHING);
-            let ripe = {
-                let mut casts = gw.life.casts.lock().unwrap();
-                let age = casts.get(&hero).map(|t| now - t);
-                match age {
-                    // Her line is in the water and not ripe: she waits the rest.
-                    Some(a) if (0..CAST_MS - CAST_SLACK_MS).contains(&a) => {
-                        return Ok(Resp::Life(LResp::Caught { fish: NO_FISH, count: 0, xp: 0, total, wait_ms: (CAST_MS - a) as u32 }));
-                    }
-                    _ => {
-                        casts.insert(hero, now);
-                        age.is_some_and(|a| a <= CAST_MS + CAST_KEEP_MS)
-                    }
-                }
-            };
-            let caught = if ripe { realm_loot::life::catch(&mut rng, WATER_RIVER, skill_level(p, SK_FISHING)) } else { None };
-            let Some((fish, n)) = caught else {
-                return Ok(Resp::Life(LResp::Caught { fish: NO_FISH, count: 0, xp: 0, total, wait_ms: CAST_MS as u32 }));
-            };
-            let xp = FISH[fish].xp as u64 * n;
-            craft(vec![], vec![(realm_loot::life::raw_fish(fish), n)], None, SK_FISHING, xp, "fish")?;
-            Ok(Resp::Life(LResp::Caught { fish: fish as u8, count: n as u16, xp: xp as u32, total: total + xp, wait_ms: CAST_MS as u32 }))
-        }
+        LReq::Here => unreachable!("answered above"),
+        LReq::Cast { .. } | LReq::Hook { .. } | LReq::Reel { .. } => jetty(gw, hero, p, q, now, &mut rng),
         LReq::Cook { fish, count, .. } => {
             let Some(f) = FISH.get(fish as usize) else { return refused(format!("no fish {fish}")) };
             let level = skill_level(p, SK_COOKING);
@@ -205,5 +203,62 @@ pub fn serve(gw: &Gateway, account: AccountId, q: &LReq) -> Result<Resp> {
             let Some(&(item, place)) = made.first() else { return Ok(Resp::Err { code: code::INTERNAL, msg: "internal error".into() }) };
             Ok(Resp::Life(LResp::Forged { item, base, level: item_level, rarity, mailed: place.kind == PlaceKind::Mail, coin, xp: xp as u32, total: skill_xp(p, SK_SMITHING) + xp }))
         }
+    }
+}
+
+/// THE JETTY (rules 6, fishing; Curtis, 15 Dec 2026): a cast is answered with the moment the fish will bite; a
+/// strike within `HOOK_MS` of it (and `HOOK_SLACK_MS` for the wire) hooks a fish rolled by her FISHING level and
+/// answers the reel's seed; the reel's report (the button each step) is replayed here (`reel_replay`) and only a
+/// landed fish is paid, with its XP. A strike too soon or too late, a reel lost or a report that does not add up
+/// lands nothing and counts a miss.
+fn jetty(gw: &Gateway, hero: HeroId, p: &Progress, q: &LReq, now: Millis, rng: &mut Rng) -> Result<Resp> {
+    use realm_core::reel::*;
+    let total = skill_xp(p, SK_FISHING);
+    let level = skill_level(p, SK_FISHING);
+    let mut lines = gw.life.lines.lock().unwrap();
+    let old = lines.get(&hero).copied();
+    let missed = |lines: &mut HashMap<HeroId, Line>, why: u8| {
+        let misses = old.map_or(0, |l| l.misses).saturating_add(1);
+        lines.insert(hero, Line { bite: Millis::MAX, hooked: None, misses });
+        Ok(Resp::Life(LResp::Missed { why, misses }))
+    };
+    match *q {
+        LReq::Cast { .. } => {
+            // A line left in the water past its bite was a miss.
+            let mut misses = old.map_or(0, |l| l.misses);
+            if old.is_some_and(|l| l.bite != Millis::MAX && l.hooked.is_none() && now > l.bite + (HOOK_MS + HOOK_SLACK_MS) as i64) {
+                misses = misses.saturating_add(1);
+            }
+            let wait = bite_ms(rng.next());
+            lines.insert(hero, Line { bite: now + wait as i64, hooked: None, misses });
+            Ok(Resp::Life(LResp::Line { bite_ms: wait, hook_ms: HOOK_MS, misses }))
+        }
+        LReq::Hook { .. } => {
+            let Some(l) = old.filter(|l| l.bite != Millis::MAX && l.hooked.is_none()) else { return refused("her line is not in the water".into()) };
+            if now < l.bite - CAST_SLACK_MS {
+                return missed(&mut lines, MISS_EARLY);
+            }
+            if now > l.bite + (HOOK_MS + HOOK_SLACK_MS) as i64 {
+                return missed(&mut lines, MISS_LATE);
+            }
+            let Some((fish, n)) = realm_loot::life::catch(rng, WATER_RIVER, level) else { return missed(&mut lines, MISS_LOST) };
+            let seed = rng.next();
+            lines.insert(hero, Line { hooked: Some((now, fish as u8, n, seed)), ..l });
+            Ok(Resp::Life(LResp::Hooked { fish: fish as u8, seed, level, gate: FISH[fish].gate }))
+        }
+        LReq::Reel { steps, bits, .. } => {
+            let Some((at, fish, n, seed)) = old.and_then(|l| l.hooked) else { return refused("no fish is on her line".into()) };
+            let took = steps as i64 * REEL_STEP_MS as i64;
+            let fair = (took - REEL_EARLY_MS..=took + REEL_LATE_MS).contains(&(now - at));
+            if !fair || !reel_replay(seed, level, FISH[fish as usize].gate, &bits, steps) {
+                return missed(&mut lines, MISS_LOST);
+            }
+            lines.insert(hero, Line { bite: Millis::MAX, hooked: None, misses: 0 });
+            drop(lines);
+            let xp = FISH[fish as usize].xp as u64 * n;
+            gw.server(Cmd::Craft { hero, takes: vec![], gives: vec![(realm_loot::life::raw_fish(fish as usize), n)], item: None, life: life_xp(SK_FISHING, xp), reason: "fish".into() })?;
+            Ok(Resp::Life(LResp::Caught { fish, count: n as u16, xp: xp as u32, total: total + xp }))
+        }
+        _ => unreachable!("the jetty's requests only"),
     }
 }

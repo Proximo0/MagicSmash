@@ -8,7 +8,7 @@
 //! and flags leave their rows in the store's ledger too.
 //!
 //! Commands: `silence NAME SPAN [reason]`, `unsilence NAME`, `kick NAME [reason]`, `ban NAME SPAN [reason]`,
-//! `unban NAME`, `flag NAME FLAGS` (comma list of trade_locked, shadowed, drops_reduced, watched, or `none`; with
+//! `unban NAME`, `reset-password LOGIN` (the friends server's login: clears a password), `flag NAME FLAGS` (comma list of trade_locked, shadowed, drops_reduced, watched, or `none`; with
 //! `drops=PCT`), `banwave FLAG SPAN [reason]`, `reports [all] [N]`, `resolve ID`, `who NAME`, `log [N]`, `help`,
 //! and `rug trace|plan|clawback|flag|wave ...` (`realm_ops::rug`: pulling the rug on farms, by hand only).
 //! NAME is a hero's name or `#ACCOUNT`; SPAN is `30m`, `2h`, `7d` or `perm` (minutes for a silence, hours for a ban
@@ -97,6 +97,19 @@ impl Console<'_> {
             }
             _ => Err(format!("no hero named {who}")),
         }
+    }
+
+    /// An account by its login name, else a hero's name or `#ACCOUNT`: its id, login name and password hash.
+    fn login_of(&self, who: &str) -> Result<(i64, String, Option<String>), String> {
+        let by_login = if who.starts_with('#') { None } else { self.store.login_by_name(who).map_err(|e| e.to_string())? };
+        if let Some((id, pass)) = by_login {
+            let login = self.account(id)?.dev_name.unwrap_or_default();
+            return Ok((id, login, pass));
+        }
+        let (id, _) = self.account_of(who).map_err(|_| format!("no login name, hero or account {who}"))?;
+        let login = self.account(id)?.dev_name.ok_or_else(|| format!("#{id} has no login name (a Steam account)"))?;
+        let (_, pass) = self.store.login_by_name(&login).map_err(|e| e.to_string())?.ok_or_else(|| format!("no login {login}"))?;
+        Ok((id, login, pass))
     }
 
     fn account(&self, id: i64) -> Result<Account, String> {
@@ -212,6 +225,15 @@ impl Console<'_> {
                 Ok(id) if self.social.close_report(id, &self.op, now) => Ok(format!("report {id} closed")),
                 _ => Err("no such open report".to_string()),
             },
+            // The friends server's login (`crate::login`): the next login with the name sets a new password.
+            Some("reset-password") if w.len() == 2 => self.login_of(w[1]).and_then(|(id, login, pass)| {
+                if pass.is_none() {
+                    return Err(format!("{login} (#{id}) has no password to reset (a dev or Steam account)"));
+                }
+                self.store.set_password(self.social.meta(0), id, "").map_err(|e| e.to_string())?;
+                self.social.log_admin(now, &self.op, &format!("reset-password #{id} {login}"));
+                Ok(format!("{login} (#{id}): password cleared; the next sign-in as {login} sets a new one (no invite code needed)"))
+            }),
             Some("who") if w.len() == 2 => self.account_of(w[1]).and_then(|(id, name)| {
                 let a = self.account(id)?;
                 let heroes = self.store.heroes(id, false).map_err(|e| e.to_string())?;
@@ -258,6 +280,7 @@ kick NAME [reason]           ban NAME SPAN [reason]    unban NAME
 flag NAME FLAGS [drops=PCT]  FLAGS: trade_locked,shadowed,drops_reduced,watched or none
 banwave FLAG SPAN [reason]   ban every account carrying FLAG
 reports [all] [N]            resolve ID        who NAME        log [N]
+reset-password LOGIN         clear a friend's password: the next sign-in as LOGIN sets a new one (LOGIN: a login name, hero or #ACCOUNT)
 kill WHAT | revive WHAT      WHAT: login | trade | market | field N | all     switches (shows them)
 rug trace|plan|clawback|flag|wave ...   pulling the rug on farms by hand (realm-ops help; docs/realm/ops.md)
 NAME is a hero's name or #ACCOUNT.";

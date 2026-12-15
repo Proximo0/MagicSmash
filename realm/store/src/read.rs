@@ -77,6 +77,13 @@ pub fn account(c: &Connection, id: AccountId) -> Result<Option<Account>> {
 	.optional()?)
 }
 
+/// A login name's account and password hash: the exact name first, else one that differs only in case.
+pub fn login_by_name(c: &Connection, name: &str) -> Result<Option<(AccountId, Option<String>)>> {
+	Ok(c.prepare_cached("SELECT id, pass FROM accounts WHERE dev_name = ?1 COLLATE NOCASE ORDER BY dev_name = ?1 DESC, id LIMIT 1")?
+		.query_row([name], |r| Ok((r.get(0)?, r.get(1)?)))
+		.optional()?)
+}
+
 pub fn hero(c: &Connection, id: HeroId) -> Result<Option<Hero>> {
 	Ok(c.prepare_cached(&format!("SELECT {HERO_COLS} FROM heroes WHERE id = ?1"))?.query_row([id], hero_from_row).optional()?)
 }
@@ -141,6 +148,18 @@ pub fn stacks(c: &Connection, o: &Owner) -> Result<Vec<(StackKind, u64)>> {
 pub fn feats(c: &Connection, hero: HeroId) -> Result<Vec<u8>> {
 	let mut st = c.prepare_cached("SELECT feat FROM feats WHERE hero = ?1 ORDER BY feat")?;
 	Ok(st.query_map([hero], |r| r.get::<_, u8>(0))?.collect::<rusqlite::Result<Vec<_>>>()?)
+}
+
+/// Her stable: what her account owns and the mount and pet she uses.
+pub fn stable(c: &Connection, hero: HeroId) -> Result<Stable> {
+	let Some((account, mount, pet)) =
+		c.query_row("SELECT account, mount, pet FROM heroes WHERE id = ?1", [hero], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, u8>(1)?, r.get::<_, u8>(2)?))).optional()?
+	else {
+		return Err(Error::Missing(format!("hero {hero}")));
+	};
+	let mut st = c.prepare_cached("SELECT beast FROM stable WHERE account = ?1 ORDER BY beast")?;
+	let owned = st.query_map([account], |r| r.get::<_, u8>(0))?.collect::<rusqlite::Result<Vec<_>>>()?;
+	Ok(Stable { owned, mount, pet })
 }
 
 /// Her bestiary: `(kind, count)` of every monster kind she has slain, by kind.
@@ -386,7 +405,7 @@ fn verify_inner(c: &Connection) -> Result<VerifyReport> {
 		("a stack below zero", "SELECT count(*) FROM stacks WHERE count < 0"),
 		("a stack held by worn gear", "SELECT count(*) FROM stacks WHERE owner_kind = 2"),
 		("a house slot out of range", "SELECT count(*) FROM items WHERE place_kind = 7 AND place_slot >= 200"),
-		("a strongbox slot out of range", "SELECT count(*) FROM items WHERE place_kind = 10 AND (place_slot >= 48 OR place_tab <> 0)"),
+		("a strongbox slot out of range", "SELECT count(*) FROM items WHERE place_kind = 10 AND (place_slot >= 48 OR place_tab >= 5)"),
 		("a guild slot out of range", "SELECT count(*) FROM items WHERE place_kind = 8 AND (place_slot >= 100 OR place_tab >= 8)"),
 		(
 			"a bag over 40 slots",

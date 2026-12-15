@@ -109,6 +109,7 @@ impl Enc {
 		match c {
 			Cmd::AccountBySteam { steam_id } => self.u(*steam_id),
 			Cmd::AccountByDevName { name } => self.s(name),
+			Cmd::SetPassword { account, hash } => self.i(*account).s(hash),
 			Cmd::ApplyFlags { changes, reason } => {
 				self.u(changes.len() as u64);
 				for c in changes {
@@ -215,6 +216,14 @@ impl Enc {
 					self.u(k as u64).u(n as u64);
 				}
 				self
+			}
+			Cmd::Stable { hero, act } => {
+				self.i(*hero);
+				match act {
+					StableAct::Grant { beast } => self.w("grant").u(*beast as u64),
+					StableAct::Buy { beast, price } => self.w("buy").u(*beast as u64).u(*price),
+					StableAct::Choose { mount, pet } => self.w("choose").u(*mount as u64).u(*pet as u64),
+				}
 			}
 			Cmd::TakeJob { hero, job, price } => self.i(*hero).u(*job as u64).u(*price),
 			Cmd::Craft { hero, takes, gives, item, life, reason } => {
@@ -479,6 +488,7 @@ impl<'a> Dec<'a> {
 		Ok(match name {
 			"account_by_steam" => Cmd::AccountBySteam { steam_id: self.u()? },
 			"account_by_dev_name" => Cmd::AccountByDevName { name: self.s()? },
+			"set_password" => Cmd::SetPassword { account: self.i()?, hash: self.s()? },
 			"apply_flags" => {
 				let n = self.count()?;
 				let mut changes = Vec::with_capacity(n);
@@ -648,6 +658,16 @@ impl<'a> Dec<'a> {
 					kills.push((self.u8()?, self.u32()?));
 				}
 				Cmd::HeroKills { hero, kills }
+			}
+			"stable" => {
+				let hero = self.i()?;
+				let act = match self.word()? {
+					"grant" => StableAct::Grant { beast: self.u8()? },
+					"buy" => StableAct::Buy { beast: self.u8()?, price: self.u()? },
+					"choose" => StableAct::Choose { mount: self.u8()?, pet: self.u8()? },
+					_ => return Err(bad("stable")),
+				};
+				Cmd::Stable { hero, act }
 			}
 			"take_job" => Cmd::TakeJob { hero: self.i()?, job: self.u8()?, price: self.u()? },
 			"craft" => {

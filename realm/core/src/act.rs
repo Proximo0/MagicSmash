@@ -43,6 +43,7 @@ impl Field {
             }
             let inp = inputs.get(i).copied().unwrap_or(0);
             let m = self.mods[i];
+            let calm = self.neutral_at(self.heroes[i].x, self.heroes[i].y);
             let h = &mut self.heroes[i];
             let prev = h.input;
             h.input = inp;
@@ -59,9 +60,11 @@ impl Field {
                 self.downed_tick(i);
                 continue;
             }
+            // Her mount (`ride`): a skill pressed in the saddle only gets her down.
+            let inp = crate::ride::ride_input(h, inp, prev);
             let id = i as u16;
-            // HEALTH REGEN: every hero's own and her gear's, but not in a quiet zone or its neutral ring.
-            if m.regen_tenths > 0 && h.health < h.max_health && !self.terrain.neutral(h.x, h.y) {
+            // HEALTH REGEN: every hero's own and her gear's, but not on neutral ground (ward.rs).
+            if m.regen_tenths > 0 && h.health < h.max_health && !calm {
                 h.regen += h.max_health * m.regen_tenths;
                 let add = h.regen / REGEN_DEN;
                 h.regen %= REGEN_DEN;
@@ -96,17 +99,20 @@ impl Field {
                 (h.x, h.y) = walk_step(&self.terrain, m.move_pct, h.x, h.y, dir);
             }
             crate::emote::age(h);
+            crate::ride::ride_age(h);
             // A shrine of a quiet zone (rules 6, quiet zones).
             self.touch_shrines(i);
             self.touch_chest(i, inp);
             self.touch_tale(i, inp);
-            self.touch_node(i, inp);
+            self.touch_node(i, inp, prev);
             self.touch_grave(i, inp);
             let h = &mut self.heroes[i];
-            // The weapon.
+            // The weapon (still in the saddle).
             let every = h.class_row().weapon.every * 100;
-            h.charge = (h.charge + (100 + m.as_pct).max(MIN_SPEED_PCT) as u32).min(every);
-            if h.charge >= every {
+            if !crate::ride::riding(h) {
+                h.charge = (h.charge + (100 + m.as_pct).max(MIN_SPEED_PCT) as u32).min(every);
+            }
+            if h.charge >= every && !crate::ride::riding(h) {
                 h.charge -= every;
                 h.fired = true;
             }

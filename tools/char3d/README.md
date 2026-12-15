@@ -108,6 +108,8 @@ pictures; each model is shrunk by `SCALE` so it stands right beside a hero). Fil
 (bpy as a python module; about 3 s a picture). Contact sheet at 2x on the house floor with a hero: `home_sheet.py <art> <png>`.
 The client (`HomeDraw.draw_thing` / `thing_picture`, `HomeMap.thing_art`) uses a file when it exists and the flat stand-in
 when it does not; pictured things are drawn in the town's depth order (rugs under everything).
+Each piece also has a side picture, `ui_home_<name>_side.png` (the model turned a quarter; id `home_<name>_side`), which the
+client uses for turns 1 and 3 (mirrored for 3). `WORKBENCH` and `TROPHY WALL` are pieces 24 and 25.
 
 ## Field ground props (`prop_models.py`)
 Twelve dead-gothic ground props (3 dead trees, 2 rocks, gravestone, grave cross, broken pillar, broken wall, bone pile, thorn bush,
@@ -131,6 +133,13 @@ line is still one px wide) and composed into layers by `tools/town/title.py` (it
 `tools/town/plan.py` is the village's plan (the one place a building, lane, light or creature is moved); the bake's
 optional third argument is a picture of the whole village as the client lights it at night.
 
+## The rooms (`room_models.py`)
+The tavern, guild hall, training yard and house interiors: back walls (`tavern_back`, `hall_back`, `house_back`, about 4 min
+each), the bar and its shelves, tables and benches, the storyteller's chair, the guild board, braziers, the yard's dummy,
+target, weapon rack and duel-ring post, rendered with `VILLAGE=1` like the village (`ui_village_<id>.png` + `.json`). The rooms'
+plans and bake are `tools/town/rooms.py` (`python3 -I tools/town/rooms.py realm/client/art realm/client/town [preview dir]`),
+which reuses `bake.py`'s light bake.
+
 ## The shell's icons (no Blender)
 
 `build_icons.py` (items and stacks, `icons.txt`), `life_icons.py` (what the life skills make) and `ui_glyphs.py`
@@ -138,3 +147,13 @@ optional third argument is a picture of the whole village as the client lights i
 Pillow and numpy in one palette and one light: `python3 tools/char3d/ui_glyphs.py realm/client/art [sheet.png]`.
 `realm/client/ui/ui_art.gd` says which file each screen asks for. Only `build_icons.py` reads outside art: three
 weapons from the KayKit Adventurers pack (CC0); the rest is drawn here.
+
+## The stable's mounts and pets (`beasts2d.py`, no Blender)
+
+`python3 tools/char3d/beasts2d.py realm/client/art [sheet.png]` draws the six mounts and eight pets of
+`realm/core/src/tables/beasts.rs` with numpy and Pillow, the way `post.py` shrinks a render: drawn at 4x in shaded
+ellipses and capsules, three flat tones a material, a seam between parts and the heroes' 1 px outline. A mount is
+planned at pony scale and drawn 1.4x (`MK`) so its saddle sits at a rider's hip; legs walk on a four-beat cycle with
+two-bone legs. Each writes `<key>_walk.png` (8 frames), `<key>.png` (standing), a pet's `<key>_idle.png` (4 frames)
+and `<key>_walk.json` (frames, fps, the heroes' scale 0.4667, a mount's saddle place each frame and standing, the
+PALE STEED's veil, the MARSH LIGHT's glow). Nothing outside is read: all drawn here.

@@ -517,7 +517,7 @@ impl Gateway {
         if vault == TRIAL_VAULT && self.store.feats(hero)?.contains(&realm_store::feats::CLASS_TRIAL) {
             return Ok(bad("she has passed THE CLASS TRIAL already"));
         }
-        let sheet = sheet_of(&*self.store, &h)?;
+        let sheet = self.field_sheet(&h)?;
         if self.locs.lock().unwrap().get(&hero).is_some_and(|l| !matches!(l, Loc::Town { conn } if *conn == s.conn)) {
             return Ok(Resp::Err { code: code::BUSY, msg: "she is already somewhere".into() });
         }
@@ -560,7 +560,7 @@ impl Gateway {
             Err(r) => return Ok(r),
         };
         let h = self.own_hero(account, hero)?;
-        let sheet = sheet_of(&*self.store, &h)?;
+        let sheet = self.field_sheet(&h)?;
         let found = self.hosts.lock().unwrap().iter().find(|x| x.vault.as_ref().is_some_and(|v| v.code == code) && !x.stopping).map(|x| {
             let v = x.vault.as_ref().unwrap();
             (x.id, x.handle.addr.port(), v.vault, v.seals, x.handle.status.vault.load(Ordering::Relaxed))
@@ -775,6 +775,7 @@ impl Gateway {
         self.admit_queue();
         self.news();
         self.grave_sweep();
+        self.idle_sweep(now_ms());
     }
 
     /// Hosts that ended: a closed one is removed; one that died without closing loses its outings; a vault nobody

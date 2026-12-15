@@ -12,7 +12,8 @@ extends RefCounted
 #   social   T1   0x40..0x5F    0x90        0xB0         (this file, T_SOC_*)
 #   world    W2   0x60..0x6F    0x91        0xB1         (world_wire.gd)
 #   homes    H1   0x70..0x73    0x8C        0xA9         (homes/home_wire.gd)
-#   pvp      R3   0x74..0x76    0x8D        0xAA         (reserved)
+#   pvp      R3   0x74..0x75    0x8D        0xAA         (reserved)
+#   stable   S1   0x76          0x93        0xAE
 #   life     L1   0x77          0x92        0xAD         (life_wire.gd)
 #   steam    P1   0x78..0x7B    0x8E        0xAB         (reserved)
 #   debug    D1   0x7C..0x7F    0x8F        0xAC         (this file, T_CHEAT: test servers only)
@@ -20,6 +21,8 @@ extends RefCounted
 
 # requests
 const T_LOGIN_DEV := 0x01
+## The friends server's login: name, password, invite code (empty but for a new account).
+const T_LOGIN_PASSWORD := 0x21
 const T_LIST_HEROES := 0x03
 const T_CREATE_HERO := 0x04
 const T_DELETE_HERO := 0x05
@@ -61,6 +64,10 @@ const CHEAT_GEMS := 5
 const CHEAT_PRISMATIC := 6
 const CHEAT_LIFE_KIT := 7
 const CHEAT_LIFE_LEVELS := 8
+## `arg` 1 on, 0 off: four times her walk in town at once and in her next field (a multiplier of its own).
+const CHEAT_WALK_FAST := 9
+## Level 60, her class's job, six PRISMATIC pieces with every socket's PERFECT gem, her points spent.
+const CHEAT_MAX_HERO := 10
 # the social calls (job T1, docs/realm/social.md): tags 0x40.., one reply tag and one push tag
 const T_SOC_TALK := 0x40
 const T_SOC_PARTY_INVITE := 0x41
@@ -132,6 +139,9 @@ const E_SLOW_DOWN := 14
 const E_INTERNAL := 15
 const E_NO_FIELD := 16
 const E_MUTED := 17
+const E_WRONG_PASSWORD := 18
+const E_INVITE_NEEDED := 19
+const E_BAD_PASSWORD := 20
 
 ## Chat channels (the say channel is the older T_CHAT).
 const CHAN_TOWN := 1
@@ -192,6 +202,15 @@ static func login_dev(name: String) -> Array:
 	var b := _buf()
 	put_str(b, name)
 	return [T_LOGIN_DEV, b.data_array]
+
+
+## The friends server's login (a gateway with --invite-file, over TLS). The password goes only into this frame.
+static func login_password(name: String, password: String, invite: String) -> Array:
+	var b := _buf()
+	put_str(b, name)
+	put_str(b, password)
+	put_str(b, invite)
+	return [T_LOGIN_PASSWORD, b.data_array]
 
 
 static func plain(t: int) -> Array:
@@ -715,8 +734,10 @@ static func decode(t: int, body: PackedByteArray) -> Dictionary:
 			EconWire.decode_body(b, d)
 		WorldWire.R_WORLD, WorldWire.P_WORLD:
 			WorldWire.decode_body(b, d)
-		LifeWire.R_LIFE:
+		LifeWire.R_LIFE, LifeWire.P_LIFE:
 			LifeWire.decode_body(b, d)
+		StableWire.R_STABLE, StableWire.P_STABLE:
+			StableWire.decode_body(b, d)
 		P_SOCIAL:
 			_social_push(b, d)
 		P_TOWN_SNAPSHOT:
@@ -726,7 +747,8 @@ static func decode(t: int, body: PackedByteArray) -> Dictionary:
 				var id: int = b.get_u16()
 				var x: int = b.get_u16()
 				var y: int = b.get_u16()
-				at.append([id, x, y, b.get_u8()])
+				var d8: int = b.get_u8()
+				at.append([id, x, y, d8, b.get_u16()])
 			d["at"] = at
 		P_TOWN_CHAT:
 			d["from"] = b.get_u16()
