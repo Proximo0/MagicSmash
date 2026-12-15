@@ -6,7 +6,9 @@
 //! (job R3b): `u16 n`, then n tagged entries from the PvP span of `gateway/src/proto/ranges.rs`:
 //! `0x74 GUILD u16 id, u64 guild` (the guild of this record's join `id`, never 0) and
 //! `0x75 WAR u64 war, u64 guild a, u64 guild b, u32 tide` (`Field::declare_war`). A record with neither has no
-//! block, so a field without guilds or wars sends the same bytes as before.
+//! block, so a field without guilds or wars sends the same bytes as before. Bit 4 (bit 3 is the omens' moon):
+//! the spend block, `u16 n`, then n `u16 id, u8 stat, u16 points` (`Field::spend_points`, rules 2: stat points spent
+//! in the field), applied after the wars; a refused one is refused the same way on every copy.
 //!
 //! Datagram `0x90, u8 n records`, then records `u32 tick, u8 frag, u8 frags, u16 len, bytes`; a record too
 //! big for one datagram goes in fragments. The server repeats every tick after the client's
@@ -78,7 +80,23 @@ pub struct TickRec {
     pub clock: Option<u64>,
     /// Wars armed before the step, after the joins (WAR entries of the PvP block).
     pub wars: Vec<WarArm>,
+    /// Stat points spent before the step, after the wars (flags bit 4).
+    pub spends: Vec<Spend>,
 }
+
+/// Stat points a hero spends in the field (`Field::spend_points`): her slot, the attribute and how many.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Spend {
+    pub id: u16,
+    pub stat: u8,
+    pub n: u16,
+}
+
+/// Flags bit 4: the spend block follows. At most `SPENDS_MAX` spends a record (the rest wait a tick).
+pub const FLAG_SPENDS: u8 = 16;
+pub const SPENDS_MAX: usize = 64;
+/// The flag bits this record format knows.
+const FLAGS_KNOWN: u8 = 1 | 2 | 4 | FLAG_SPENDS;
 
 impl TickRec {
     pub fn encode(&self, w: &mut Vec<u8>) {
@@ -106,7 +124,9 @@ impl TickRec {
         // `Sim::tick` keeps guilded joins and wars within a u16 together; a record past it is a bug, never sent cut.
         let pvp = guilds + self.wars.len();
         assert!(pvp <= u16::MAX as usize, "a PvP block of {pvp} entries");
-        w.push(self.hash.is_some() as u8 | (self.clock.is_some() as u8) << 1 | ((pvp > 0) as u8) << 2);
+        assert!(self.spends.len() <= SPENDS_MAX, "{} spends in one record", self.spends.len());
+        let spends = if self.spends.is_empty() { 0 } else { FLAG_SPENDS };
+        w.push(self.hash.is_some() as u8 | (self.clock.is_some() as u8) << 1 | ((pvp > 0) as u8) << 2 | spends);
         if let Some(h) = self.hash {
             put_u64(w, h);
         }
@@ -128,6 +148,14 @@ impl TickRec {
                 put_u32(w, a.tide);
             }
         }
+        if !self.spends.is_empty() {
+            put_u16(w, self.spends.len() as u16);
+            for s in &self.spends {
+                put_u16(w, s.id);
+                w.push(s.stat);
+                put_u16(w, s.n);
+            }
+        }
     }
 
     pub fn decode(tick: u32, b: &[u8]) -> Option<TickRec> {
@@ -145,7 +173,7 @@ impl TickRec {
             t.changes.push((u16::try_from(prev).ok()?, r.u16()?));
         }
         let flags = r.u8()?;
-        if flags & !7 != 0 {
+        if flags & !FLAGS_KNOWN != 0 {
             return None;
         }
         if flags & 1 != 0 {
@@ -175,6 +203,15 @@ impl TickRec {
                 }
             }
         }
+        if flags & FLAG_SPENDS != 0 {
+            let n = r.u16()? as usize;
+            if n == 0 || n > SPENDS_MAX {
+                return None;
+            }
+            for _ in 0..n {
+                t.spends.push(Spend { id: r.u16()?, stat: r.u8()?, n: r.u16()? });
+            }
+        }
         (r.left() == 0).then_some(t)
     }
 }
@@ -186,8 +223,8 @@ pub struct Lockstep {
 }
 
 impl Lockstep {
-    /// Leaves, then joins (ids must come out as recorded) with their guilds, then wars, input changes, the clock,
-    /// then the step.
+    /// Leaves, then joins (ids must come out as recorded) with their guilds, then wars, stat point spends, input
+    /// changes, the clock, then the step.
     /// Returns false if a join got a different id (a desync).
     pub fn apply(&mut self, f: &mut Field, rec: &TickRec, mark: impl FnMut(Phase)) -> bool {
         let mut ok = true;
@@ -211,6 +248,10 @@ impl Lockstep {
         for a in &rec.wars {
             // Refused (`false`) the same way on every copy and follower: the state stays equal either way.
             f.declare_war(a.id, a.a, a.b, a.tide);
+        }
+        for s in &rec.spends {
+            // Refused (a forged or stale spend) the same way everywhere too.
+            f.spend_points(s.id, s.stat, s.n);
         }
         for &(slot, inp) in &rec.changes {
             if self.inputs.len() <= slot as usize {
@@ -564,6 +605,36 @@ mod tests {
         assert!(checked >= 17);
         assert!(server.boss().is_some(), "the clock raised the field boss");
         assert!(follower.unwrap().0.boss().is_some());
+    }
+
+    /// Rules 2: a follower applies the record's stat point spends as the server does, refusals too.
+    #[test]
+    fn a_follower_applies_the_same_spends_and_keeps_the_same_hash() {
+        let mut server = Field::new(4, Config { monsters: 2000, threads: 1 });
+        let mut ls = Lockstep::default();
+        let mut j = Join::bench(0, 1, 0, 10, FIELD / 2, FIELD / 2);
+        j.sheet.class_xp = realm_core::class_xp_to_reach(13);
+        let first = TickRec { tick: 1, joins: vec![j], ..TickRec::default() };
+        assert!(ls.apply(&mut server, &first, |_| {}));
+        let (mut f, mut fl) = Lockstep::from_state(&ls.state_bytes(&server), 2).expect("state");
+        for t in 2..=120u32 {
+            let mut rec = TickRec { tick: t, ..TickRec::default() };
+            if t % 10 == 0 {
+                // One that fits, then forged ones: an attribute past the six, an empty slot, more than she has.
+                rec.spends = vec![Spend { id: 0, stat: (t / 10) as u8 % 6, n: 1 }, Spend { id: 0, stat: 6, n: 1 }, Spend { id: 3, stat: 0, n: 1 }, Spend { id: 0, stat: 1, n: 50 }];
+            }
+            rec.changes = ls.changes(&rec, &[((t / 7) % 9) as u16]);
+            assert!(ls.apply(&mut server, &rec, |_| {}));
+            let mut bytes = Vec::new();
+            rec.encode(&mut bytes);
+            let got = TickRec::decode(t, &bytes).expect("decode");
+            assert_eq!(got, rec);
+            assert!(fl.apply(&mut f, &got, |_| {}));
+            assert_eq!(f.hash(), server.hash(), "tick {t}");
+        }
+        assert_eq!(server.unspent(0), 0, "three points, spent by the first three spends");
+        let spent: u16 = server.players()[0].sheet.points.iter().sum();
+        assert_eq!(spent, 12);
     }
 
     #[test]

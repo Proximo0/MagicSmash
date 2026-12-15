@@ -2,7 +2,7 @@
 //! INPUT, tick records (with their PvP block of GUILD and WAR entries, job R3b), the `0x92` head, the tick datagram assembler, snapshots, and a join state. Each must refuse or
 //! decode, never panic and never allocate much more than the bytes it was given; valid messages must round trip.
 
-use crate::lockstep::{pack_reserving, put_seq_head, state_parts, take_seq_head, Assembler, Join, Lockstep, TickRec, WarArm};
+use crate::lockstep::{pack_reserving, put_seq_head, state_parts, take_seq_head, Assembler, Join, Lockstep, Spend, TickRec, WarArm};
 use crate::probe::{biggest, iters, mutate, reset, seed, Rng};
 use crate::snap::{decode, encode_v0, encode_v1};
 use crate::view::{MRec, PRec, View};
@@ -70,6 +70,10 @@ fn rec(rng: &mut Rng, tick: u32) -> TickRec {
     }
     for _ in 0..rng.below(3) {
         t.wars.push(WarArm { id: rng.next(), a: rng.next(), b: rng.next(), tide: rng.next() as u32 });
+    }
+    // Rules 2: stat points spent in the field (the spend block).
+    for _ in 0..rng.below(3) {
+        t.spends.push(Spend { id: rng.next() as u16, stat: rng.next() as u8, n: rng.next() as u16 });
     }
     t
 }

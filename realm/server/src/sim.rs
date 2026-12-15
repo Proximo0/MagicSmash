@@ -2,7 +2,7 @@
 //! encoded record of every recent tick. `bench` (no sockets) and the field host (`host.rs`) both drive it.
 
 use crate::bots::{join_spot, Bot};
-use crate::lockstep::{pack_reserving, put_seq_head, seq_head_len, Join, Lockstep, TickRec, WarArm, HASH_EVERY};
+use crate::lockstep::{pack_reserving, put_seq_head, seq_head_len, Join, Lockstep, Spend, TickRec, WarArm, HASH_EVERY, SPENDS_MAX};
 use realm_core::{Config, Field, Outing, Phase, Sheet};
 use std::collections::VecDeque;
 use std::time::Instant;
@@ -70,6 +70,8 @@ pub struct Sim {
     pub next_clock: Option<u64>,
     /// Wars to arm with the next ticks' records (at most `WARS_MAX` a record), so followers arm them too.
     pub next_wars: Vec<WarArm>,
+    /// Stat point spends for the next ticks' records (at most `SPENDS_MAX` a record), so followers apply them too.
+    pub next_spends: Vec<Spend>,
 }
 
 impl Sim {
@@ -79,7 +81,7 @@ impl Sim {
             Some((v, seals)) => Field::open_vault(v, seals, opts.seed, cfg),
             None => Field::open(opts.field, opts.seed, cfg),
         };
-        Sim { opts: opts.clone(), field, ls: Lockstep::default(), bots: Vec::new(), rng: opts.seed ^ 0xB07, history: VecDeque::new(), tick_time: 0, next_clock: None, next_wars: Vec::new() }
+        Sim { opts: opts.clone(), field, ls: Lockstep::default(), bots: Vec::new(), rng: opts.seed ^ 0xB07, history: VecDeque::new(), tick_time: 0, next_clock: None, next_wars: Vec::new(), next_spends: Vec::new() }
     }
 
     /// Ids the next joins will get: the lowest free slots after this tick's leaves.
@@ -148,6 +150,11 @@ impl Sim {
         let guilded = rec.joins.iter().filter(|j| j.guild != 0).count();
         let n = self.next_wars.len().min(realm_core::pvp::WARS_MAX).min((u16::MAX as usize).saturating_sub(guilded));
         rec.wars = self.next_wars.drain(..n).collect();
+        // A spend for a slot leaving or taken by a join this tick waits for nobody: it is dropped (the host resolves
+        // heroes to slots after its leaves, so this only guards the crowd test and the bench).
+        let busy: Vec<u16> = rec.leaves.iter().copied().chain(rec.joins.iter().map(|j| j.id)).collect();
+        let n = self.next_spends.len().min(SPENDS_MAX);
+        rec.spends = self.next_spends.drain(..n).filter(|s| !busy.contains(&s.id)).collect();
         let slots = self.field.players().len().max(ids.iter().map(|&i| i as usize + 1).max().unwrap_or(0));
         let mut want = vec![0u16; slots];
         for b in &self.bots {
