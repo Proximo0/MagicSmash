@@ -14,6 +14,8 @@ const DETAIL_X: float = 556.0
 const DIM: Color = Color(0.42, 0.39, 0.36)
 ## Sprite px kept round a walking beast's still outline (its legs reach farther than standing).
 const PIC_MARGIN: float = 3.0
+## The detail's picture box: tall enough for the tallest mount (the MARSH ELK) walking at twice its size.
+const DETAIL_H: float = 172.0
 
 ## At the stable master's: the COMMON beasts can be bought here.
 var at_station: bool = false
@@ -87,7 +89,7 @@ func _detail(r: Dictionary, area: Rect2) -> void:
 	var beast: int = int(r["beast"])
 	var have: bool = owns(beast)
 	var col: Color = GameNames.rarity_colour(int(r["rarity"]), time)
-	var box := Rect2(area.position + Vector2(0, 20), Vector2(area.size.x, 120))
+	var box := Rect2(area.position + Vector2(0, 20), Vector2(area.size.x, DETAIL_H))
 	UiKit.frame(self, box, col, Color(0.04, 0.035, 0.04, 0.95))
 	_picture(r, box.grow(-6), true, false)
 	var y: float = box.end.y + 10.0
