@@ -3,7 +3,7 @@ extends Node
 ## The entry scene. With `--server=host:port` (or --shots, --bot) it is the bare field client as before (the
 ## lockstep checks, the frame-rate station); otherwise it is the shell: title, login, heroes, town, and from a
 ## field gate the field client.
-##   godot --path realm/client [-- --gateway=127.0.0.1:7700]   (no --gateway: server.cfg beside the game, ServerCfg)
+##   godot --path realm/client [-- --gateway=127.0.0.1:7700] [--check-server]   (no --gateway: server.cfg beside the game, ServerCfg)
 
 const FIELD_FLAGS: PackedStringArray = ["server", "shots", "bot", "fake", "zooms"]
 
@@ -11,12 +11,15 @@ const FIELD_FLAGS: PackedStringArray = ["server", "shots", "bot", "fake", "zooms
 func _ready() -> void:
 	var gateway: String = ""
 	var field_only: bool = false
+	var check: bool = false
 	for a in OS.get_cmdline_user_args():
 		var kv: PackedStringArray = a.trim_prefix("--").split("=", true, 1)
 		if FIELD_FLAGS.has(kv[0]):
 			field_only = true
 		elif kv[0] == "gateway" and kv.size() > 1:
 			gateway = kv[1]
+		elif kv[0] == "check-server":
+			check = true
 	if field_only:
 		add_child(RealmClient.new())
 		return
@@ -25,3 +28,17 @@ func _ready() -> void:
 	shell.set_gateway(ServerCfg.pick(gateway, ServerCfg.read_beside_game(), not OS.is_debug_build()))
 	add_child(shell)
 	shell.show_base(TitleScreen.new(), "title")
+	if check:
+		_check_server(shell)
+
+
+## --check-server: connects the way the login does (TLS, the certificate checked), prints one line and quits:
+##   CHECK_SERVER ok|failed addr=HOST:PORT release=true|false error=...
+## For the downloads' tests and for a player whose game cannot reach the server (HordeAndHearth -- --check-server).
+func _check_server(shell: Shell) -> void:
+	var ok: bool = await shell.connect_gateway()
+	var why: String = shell.link.last_error
+	if not ok and why.is_empty():
+		why = "cannot reach it"
+	print("CHECK_SERVER %s addr=%s:%d release=%s error=%s" % ["ok" if ok else "failed", shell.gateway_host, shell.gateway_port, not OS.is_debug_build(), why])
+	get_tree().quit(0 if ok else 1)

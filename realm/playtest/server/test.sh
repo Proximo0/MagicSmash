@@ -1,0 +1,206 @@
+#!/usr/bin/env bash
+# The friends server kit's test, on any Linux box without root (CI or a builder's PC):
+#   realm/playtest/server/test.sh [--bins=DIR] [--client=HordeAndHearth-linux.tar.gz] [--acme]
+# 1. shellcheck on every kit and packaging script; systemd-analyze verify on the rendered units when it is there
+# 2. install.sh --dry-run on a real host package (realm-ops package from DIR, default realm/target/release): the public
+#    name, ports, flood limits, ufw rules and the guarded invite file in the plan
+# 3. duckdns.sh against a stand-in DuckDNS (OK and KO answers); cert.sh --dry-run never shows the token
+# 4. a real realm from that package, configured by the kit (configure_ops) with a test CA's certificate for localhost:
+#    the TLS port verifies against the CA, status.sh reads it, nightly.sh drills and copies with rotation, prestart.sh
+#    clears a stale `running`, realm-ops stop banks and exits cleanly
+# 5. with --client: the Linux download unpacked as a player gets it; its launcher starts the release game, which reads
+#    server.cfg and connects with the CA trusted (override.cfg), and is refused without it (a real certificate check)
+# 6. with --acme (needs the internet): the pinned acme.sh installs the way install.sh does it, and knows every flag the kit
+#    passes it and the DuckDNS DNS plugin
+# Quiet: failures, then one line: KIT_TEST ok checks=N, or KIT_TEST failed.
+# shellcheck disable=SC2317,SC2031  # cleanup runs from the trap; pids is only added to in this shell
+set -u
+here=$(cd "$(dirname "$0")" && pwd)
+realm=$(cd "$here/../.." && pwd)
+bins="$realm/target/release"
+client=""
+acme=0
+for a in "$@"; do
+	case "$a" in
+	--bins=*) bins="${a#*=}" ;;
+	--client=*) client="${a#*=}" ;;
+	--acme) acme=1 ;;
+	*) echo "test.sh [--bins=DIR] [--client=TARBALL] [--acme]"; exit 2 ;;
+	esac
+done
+work=$(mktemp -d)
+pids=()
+cleanup() {
+	for p in "${pids[@]}"; do kill "$p" 2>/dev/null; done
+	[ -d "$work/root" ] && [ -f "$work/root/running" ] && "$work/root/releases/kit/realm-ops" stop --root="$work/root" >/dev/null 2>&1
+	rm -rf "$work"
+}
+trap cleanup EXIT
+checks=0
+failed=()
+check() {
+	checks=$((checks + 1))
+	if ! eval "$1" >/dev/null 2>&1; then
+		failed+=("$2")
+		echo "FAIL $2"
+	fi
+}
+done_() {
+	if [ "${#failed[@]}" = 0 ]; then echo "KIT_TEST ok checks=$checks"; exit 0; fi
+	echo "KIT_TEST failed checks=$checks failed=${#failed[@]}"
+	exit 1
+}
+
+# 1. Scripts and units.
+check "shellcheck -x $here/*.sh $realm/packaging/*.sh $realm/packaging/linux/*.sh" "shellcheck"
+mkdir -p "$work/units"
+for u in "$here"/systemd/*; do sed -e "s|@ROOT@|$work/root|g" -e "s|@USER@|$(id -un)|g" "$u" >"$work/units/$(basename "$u")"; done
+check "! grep -l '@ROOT@\|@USER@' $work/units/*" "units fully rendered"
+if command -v systemd-analyze >/dev/null; then
+	mkdir -p "$work/root/kit" && cp "$here"/*.sh "$work/root/kit/"
+	# Only real mistakes count: the programs under releases/ do not exist in this scratch folder.
+	systemd-analyze verify "$work"/units/* >"$work/verify.txt" 2>&1
+	grep -v -E 'releases/|is not executable|No such file|Unit .*\.service not found' "$work/verify.txt" >"$work/verify.bad"
+	check "[ ! -s $work/verify.bad ]" "systemd units verify ($(head -c 300 "$work/verify.bad"))"
+fi
+
+# 2. A host package and the install plan.
+[ -x "$bins/realm-ops" ] || { echo "no realm-ops in $bins: cargo build --release in realm first"; exit 1; }
+"$bins/realm-ops" package --bins="$bins" --out="$work/pkg" --version=kit --host="$realm/ops/host" >/dev/null || { echo "realm-ops package failed"; exit 1; }
+HH_CONF="$work/none/kit.conf" "$here/install.sh" --dry-run --domain=kit-test.duckdns.org --package="$work/pkg" >"$work/plan.txt" 2>&1
+plan() { check "grep -qF -- '$1' $work/plan.txt" "install plan: $1"; }
+plan "INSTALL ok kit-test.duckdns.org release kit"
+plan "DRY ops.conf public_host = kit-test.duckdns.org"
+plan "DRY ops.conf spare_ports = 7806-7815"
+plan "DRY ops.conf fields = 0,1,2,3,4,5"
+plan "DRY ops.conf flood_udp_rate = 400"
+plan "DRY ops.conf tls_cert = /opt/realm/tls/fullchain.pem"
+plan "DRY ops.conf dev_login = no"
+plan "DRY ops.conf invite_file = "
+plan "has no --invite-file yet"
+plan "DRY ufw allow 7700/tcp"
+plan "DRY ufw allow 7800:7815/udp"
+plan "DRY systemctl enable hordehearth.service"
+plan "forward TCP 7700 and UDP 7800-7815"
+check "! grep -q '^ERROR' $work/plan.txt" "install plan has no error"
+# A gateway that knows --invite-file gets it (a stand-in that only answers --help).
+mkdir -p "$work/fake"
+printf '#!/bin/sh\necho "realm-gateway [--invite-file=FILE]"\n' >"$work/fake/realm-gateway" && chmod +x "$work/fake/realm-gateway"
+cp "$work/pkg/ops.conf" "$work/ops-invite.conf"
+check "( . $here/lib.sh; HH_CONF=/nonexistent; load_conf; configure_ops $work/ops-invite.conf $work/fake/realm-gateway; [ \$HH_INVITES = 1 ] ) && grep -q '^invite_file = data/invites.txt' $work/ops-invite.conf" "invite file set when the gateway knows the flag"
+check "$bins/realm-ops config-template | diff <(grep -o '^[a-z_]* =' $work/ops-invite.conf) <($bins/realm-ops config-template | grep -o '^[a-z_]* =') " "configured ops.conf keeps every key once"
+
+# 3. DuckDNS and the certificate's commands.
+token=0123abcd-4567-89ab-cdef-0123456789ab
+printf '%s\n' "$token" >"$work/token"
+cat >"$work/kit.conf" <<CONF
+HH_DOMAIN=kit-test.duckdns.org
+HH_TOKEN_FILE=$work/token
+HH_ROOT=$work/root
+HH_USER=$(id -un)
+CONF
+cat >"$work/duck.py" <<'PY'
+import http.server, sys, urllib.parse
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        ok = q.get("domains") == ["kit-test"] and q.get("token") == [sys.argv[2]]
+        self.send_response(200); self.end_headers(); self.wfile.write(b"OK" if ok else b"KO")
+    def log_message(self, *a): pass
+http.server.HTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()
+PY
+duck=$((20000 + RANDOM % 20000))
+python3 -I "$work/duck.py" "$duck" "$token" &
+pids+=($!)
+sleep 1
+export HH_CONF="$work/kit.conf"
+check "HH_DUCKDNS_URL=http://127.0.0.1:$duck/update $here/duckdns.sh | grep -q 'duckdns ok kit-test.duckdns.org'" "duckdns update OK"
+printf 'ffffffff-4567-89ab-cdef-0123456789ab\n' >"$work/token.bad"
+check "! HH_TOKEN_FILE=$work/token.bad HH_CONF=<(sed 's|/token$|/token.bad|' $work/kit.conf) HH_DUCKDNS_URL=http://127.0.0.1:$duck/update $here/duckdns.sh" "duckdns KO is an error"
+check "$here/duckdns.sh --dry-run | grep -q 'token=<from' && ! $here/duckdns.sh --dry-run | grep -q $token" "duckdns dry run hides the token"
+check "$here/cert.sh issue --dry-run | grep -q -- '--issue --dns dns_duckdns -d kit-test.duckdns.org' && ! $here/cert.sh issue --dry-run | grep -q $token" "cert issue plan, no token shown"
+check "$here/cert.sh issue --dry-run | grep -q -- '--install-cert -d kit-test.duckdns.org --ecc --key-file $work/root/tls/privkey.pem'" "cert install plan"
+
+# 4. A real realm set up by the kit, with a test CA's certificate for localhost.
+port=$((21000 + RANDOM % 20000))
+cat >>"$work/kit.conf" <<CONF
+HH_PORT=$port
+HH_FIELD_PORT=$((port + 100))
+HH_FIELDS=0
+HH_SPARE=2
+HH_MONSTERS=300
+HH_BACKUP_COPY_DIR=$work/copies
+HH_BACKUP_COPY_KEEP=3
+CONF
+mkdir -p "$work/root"
+cp -a "$work/pkg/." "$work/root/"
+mkdir -p "$work/root/data" "$work/root/backups" "$work/root/logs" "$work/root/tls"
+# shellcheck source=lib.sh
+(. "$here/lib.sh" && load_conf && configure_ops "$work/root/ops.conf" "$work/root/releases/kit/realm-gateway" >/dev/null &&
+	set_conf "$work/root/ops.conf" metrics_port $((port + 50)) && set_conf "$work/root/ops.conf" admin_port $((port + 51)) &&
+	set_conf "$work/root/ops.conf" public_host localhost)
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 30 -subj "/CN=Kit Test CA" \
+	-keyout "$work/ca.key" -out "$work/ca.pem" -addext basicConstraints=critical,CA:TRUE -addext keyUsage=critical,keyCertSign,cRLSign 2>/dev/null
+openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj "/CN=localhost" -keyout "$work/root/tls/privkey.pem" -out "$work/leaf.csr" 2>/dev/null
+printf 'subjectAltName=DNS:localhost\nextendedKeyUsage=serverAuth\nbasicConstraints=CA:FALSE\n' >"$work/leaf.ext"
+openssl x509 -req -in "$work/leaf.csr" -CA "$work/ca.pem" -CAkey "$work/ca.key" -CAcreateserial -days 30 -extfile "$work/leaf.ext" -out "$work/leaf.pem" 2>/dev/null
+cat "$work/leaf.pem" "$work/ca.pem" >"$work/root/tls/fullchain.pem"
+check "grep -q '^spare_ports = $((port + 101))-$((port + 102))' $work/root/ops.conf" "spare ports follow the fields"
+"$work/root/releases/kit/realm-ops" run --root="$work/root" >"$work/supervisor.out" 2>&1 &
+pids+=($!)
+up=0
+for _ in $(seq 1 60); do
+	curl -fsS "http://127.0.0.1:$((port + 50))/health" >/dev/null 2>&1 && { up=1; break; }
+	sleep 1
+done
+check "[ $up = 1 ]" "the realm came up under the supervisor"
+check "grep -rq -- '--spare-ports=$((port + 101))-$((port + 102))' $work/root/logs $work/supervisor.out || pgrep -af realm-gateway | grep -q -- '--spare-ports=$((port + 101))'" "the gateway got --spare-ports"
+check "echo | openssl s_client -connect 127.0.0.1:$port -servername localhost -CAfile $work/ca.pem -verify_return_error 2>&1 | grep -q 'Verify return code: 0'" "the TLS port verifies against the CA"
+check "HH_CONF=$work/kit.conf $here/status.sh | grep -q 'gateway answering'" "status.sh: gateway answering"
+check "HH_CONF=$work/kit.conf $here/status.sh | grep -qE 'certificate: kit-test.duckdns.org, (29|30) days left'" "status.sh: certificate days"
+check "HH_CONF=$work/kit.conf $here/status.sh | grep -q 'forward TCP $port and UDP $((port + 100))-$((port + 102))'" "status.sh: ports"
+"$work/root/releases/kit/realm-ops" backup --root="$work/root" >"$work/backup.txt" 2>&1
+check "grep -q 'backup ok' $work/backup.txt" "a backup"
+mkdir -p "$work/copies/2001-01-01" "$work/copies/2001-01-02" "$work/copies/2001-01-03" "$work/copies/2001-01-04"
+check "$here/nightly.sh | grep -q 'nightly copy ok'" "nightly drill and copy"
+check "[ \$(find $work/copies -mindepth 1 -maxdepth 1 -type d | wc -l) = 3 ] && [ -d $work/copies/\$(date +%Y-%m-%d) ] && ls $work/copies/\$(date +%Y-%m-%d) | grep -q 'db.secret'" "nightly copy keeps 3 nights, with the side files"
+
+# 5. The Linux download against it.
+if [ -n "$client" ]; then
+	mkdir -p "$work/player"
+	tar -xzf "$client" -C "$work/player"
+	game="$work/player/horde-and-hearth"
+	check "[ -x $game/horde-and-hearth.sh ] && [ -x $game/HordeAndHearth.x86_64 ] && [ -f $game/server.cfg ] && [ -f $game/icon.png ]" "download holds the game, launcher, server.cfg and icon"
+	"$realm/packaging/server_cfg.sh" localhost "$port" >"$game/server.cfg"
+	run_game() { timeout 60 "$game/horde-and-hearth.sh" --headless -- --check-server 2>&1 | grep -m1 '^CHECK_SERVER'; }
+	refused=$(run_game)
+	check "echo '$refused' | grep -q 'CHECK_SERVER failed addr=localhost:$port release=true error=secure connection'" "release game refuses a certificate it cannot verify ($refused)"
+	printf '[network]\n\ntls/certificate_bundle_override="%s"\n' "$work/ca.pem" >"$game/override.cfg"
+	line=$(run_game)
+	check "echo '$line' | grep -q 'CHECK_SERVER ok addr=localhost:$port release=true'" "release game reads server.cfg and connects over verified TLS ($line)"
+	rm -f "$game/override.cfg"
+fi
+
+# 6. acme.sh, as install.sh installs it (version from kit.conf.example).
+if [ "$acme" = 1 ]; then
+	v=$(grep -m1 '^HH_ACME_VERSION=' "$here/kit.conf.example" | cut -d= -f2)
+	mkdir -p "$work/acme-src" "$work/acme-home"
+	if curl -fsSL -o "$work/acme.tar.gz" "https://github.com/acmesh-official/acme.sh/archive/refs/tags/$v.tar.gz" && tar -xzf "$work/acme.tar.gz" -C "$work/acme-src"; then
+		(cd "$work/acme-src/acme.sh-$v" && HOME="$work/acme-home" ./acme.sh --install --home "$work/acme-home/acme" --config-home "$work/acme-home/acme/data" --nocron --noprofile) >"$work/acme-install.txt" 2>&1
+		a="$work/acme-home/acme/acme.sh"
+		check "[ -x $a ] && [ -f $work/acme-home/acme/dnsapi/dns_duckdns.sh ]" "acme.sh $v installs with the DuckDNS plugin ($(tail -1 "$work/acme-install.txt"))"
+		HOME="$work/acme-home" "$a" --help >"$work/acme-help.txt" 2>&1
+		for f in --issue --dns --install-cert --ecc --keylength --key-file --fullchain-file --reloadcmd --cron --server --home --config-home; do
+			check "grep -q -- '$f' $work/acme-help.txt" "acme.sh knows $f"
+		done
+		check "grep -q 'DuckDNS_Token' $work/acme-home/acme/dnsapi/dns_duckdns.sh" "the DuckDNS plugin reads DuckDNS_Token"
+	else
+		check false "download acme.sh $v"
+	fi
+fi
+
+# Stops cleanly; a stale `running` is cleared by prestart.sh.
+check "$work/root/releases/kit/realm-ops stop --root=$work/root | grep -q 'stopped in'" "realm-ops stop: clean"
+echo 999999 >"$work/root/running"
+check "$here/prestart.sh $work/root | grep -q 'removed a stale running file' && [ ! -f $work/root/running ]" "prestart clears a stale running file"
+done_

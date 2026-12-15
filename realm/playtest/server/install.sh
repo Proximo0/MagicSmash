@@ -34,7 +34,11 @@ export HH_DRY
 { [ -f "$pkg/current" ] && [ -d "$pkg/releases" ]; } || die "no host package at $pkg (it comes in the server download beside this script)"
 version=$(cat "$pkg/current")
 [ -x "$pkg/releases/$version/realm-ops" ] || die "the host package at $pkg has no releases/$version/realm-ops"
-for tool in curl openssl ss awk runuser; do command -v "$tool" >/dev/null || die "$tool is missing (sudo apt install curl openssl iproute2)"; done
+for tool in curl openssl ss awk runuser; do
+	command -v "$tool" >/dev/null && continue
+	[ "$HH_DRY" = 1 ] || die "$tool is missing (sudo apt install curl openssl iproute2)"
+	say "DRY note: $tool is missing on this PC (a real install stops here)"
+done
 
 # 1. Settings.
 step() { say ""; say "== $*"; }
@@ -127,7 +131,8 @@ run systemctl start hordehearth-duckdns.timer hordehearth-cert.timer hordehearth
 # 5. acme.sh and the certificate.
 step "certificate (Let's Encrypt through DuckDNS)"
 if [ ! -x "$HH_ACME_HOME/acme.sh" ]; then
-	src=$(mktemp -d)
+	src=/tmp/hordehearth-acme
+	[ "$HH_DRY" = 1 ] || src=$(mktemp -d)
 	run curl -fsSL -o "$src/acme.tar.gz" "https://github.com/acmesh-official/acme.sh/archive/refs/tags/$HH_ACME_VERSION.tar.gz"
 	run tar -xzf "$src/acme.tar.gz" -C "$src"
 	run chown -R "$HH_USER:$HH_USER" "$src"
@@ -156,10 +161,12 @@ fi
 
 # 6. Firewall.
 step "firewall (ufw)"
-if command -v ufw >/dev/null; then
+if command -v ufw >/dev/null || [ "$HH_DRY" = 1 ]; then
 	run ufw allow "$HH_PORT/tcp" comment "Horde and Hearth gateway"
 	run ufw allow "$HH_UDP_FIRST:$HH_UDP_LAST/udp" comment "Horde and Hearth fields"
-	if ufw status 2>/dev/null | grep -q "Status: active"; then
+	if [ "$HH_DRY" = 1 ]; then
+		[ "$enable_ufw" = 1 ] && say "DRY ufw --force enable (and ufw allow OpenSSH when ssh runs)"
+	elif ufw status 2>/dev/null | grep -q "Status: active"; then
 		say "ufw is on; the game's ports are open"
 	elif [ "$enable_ufw" = 1 ]; then
 		# Keep a remote login working if this PC has one.
