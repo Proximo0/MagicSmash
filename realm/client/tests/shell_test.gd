@@ -1198,8 +1198,7 @@ func _gems() -> void:
 	await _press("add:0")
 	await _press("add:0")
 	await _press("confirm")
-	_check(await _until(func() -> bool: return int(_shell.hero["stats"][0]) == power0 + 2 and int(_shell.hero["unspent"]) == unspent0 - 2), "CONFIRM spends them: %s" % sheet.last_result)
-	_check(sheet.pending_total() == 0, "nothing is left set aside")
+	_check(await _until(func() -> bool: return not sheet.busy and sheet.pending_total() == 0 and int(_shell.hero["stats"][0]) == power0 + 2 and int(_shell.hero["unspent"]) == unspent0 - 2), "CONFIRM spends them and nothing is left set aside: %s" % sheet.last_result)
 	_check(await _mouse_reaches("wornit:%d" % int(prism["id"])), "the mouse rests on her weapon on the sheet")
 	await _shot("46b_sheet_worn_tip")
 	for page in [[SheetPanel.T_BONUSES, "47_sheet_bonuses"], [SheetPanel.T_SKILLS, "48_sheet_skills"], [SheetPanel.T_GATHERING, "49_sheet_gathering"]]:
