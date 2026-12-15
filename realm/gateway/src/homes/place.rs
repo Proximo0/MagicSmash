@@ -95,7 +95,7 @@ const PLAZA_FIRES: [(u16, u16); 2] = [(2048, 2000), (1978, 2408)];
 /// The rooms' fires are their plans' (tools/town/rooms.py `SIT_FIRES`, baked into realm/client/town/<room>.json): the
 /// tavern's fireplace in the middle of its back wall, the hall's at the west end of its wall, the yard's brazier.
 const TAVERN_FIRES: [(u16, u16); 1] = [(2048, 1900)];
-const YARD_FIRES: [(u16, u16); 1] = [(2250, 2116)];
+const YARD_FIRES: [(u16, u16); 1] = [(2300, 2176)];
 const HALL_FIRES: [(u16, u16); 1] = [(1902, 1900)];
 
 /// Where a hero stands on coming into a room, by place kind: (x, y, scatter x, scatter y), inside its door in the

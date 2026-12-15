@@ -41,6 +41,10 @@ const Q_STOW_STACK := 27
 const Q_TAKE_STACK := 28
 const Q_SHOP := 29
 const Q_BUY_PIECE := 30
+const Q_TURN := 31
+const Q_STOW_TO := 32
+const Q_TAVERN := 33
+const Q_EAT := 34
 
 # reply kinds
 const K_OK := 0
@@ -60,6 +64,8 @@ const K_BOOK := 13
 const K_NOTICE := 14
 const K_CHEST := 15
 const K_SHOP := 16
+const K_TAVERN := 17
+const K_TURNED := 18
 
 
 static func _head(sub: int, hero: int) -> StreamPeerBuffer:
@@ -163,6 +169,22 @@ static func chest_stack(sub: int, hero: int, kind: int, count: int) -> Array:
 	return [T_HOME, b.data_array]
 
 
+## Turns a placed piece (0..3 quarter turns).
+static func turn(hero: int, item: int, quarter: int) -> Array:
+	var b := _head(Q_TURN, hero)
+	b.put_u64(item)
+	b.put_u8(quarter)
+	return [T_HOME, b.data_array]
+
+
+## An item from her bag onto a page of her strongbox (0 the box, 1..4 a placed chest).
+static func stow_to(hero: int, item: int, tab: int) -> Array:
+	var b := _head(Q_STOW_TO, hero)
+	b.put_u64(item)
+	b.put_u8(tab)
+	return [T_HOME, b.data_array]
+
+
 static func buy_piece(hero: int, kind: int) -> Array:
 	var b := _head(Q_BUY_PIECE, hero)
 	b.put_u16(kind)
@@ -223,6 +245,11 @@ static func decode_body(b: StreamPeerBuffer, d: Dictionary) -> void:
 				items.append(GwWire._item(b))
 			d["items"] = items
 			d["book"] = _entries(b)
+			var turns: Dictionary = {}
+			for i in b.get_u16():
+				var it: int = b.get_64()
+				turns[it] = b.get_u8()
+			d["turns"] = turns
 		K_MOVED:
 			d["item"] = b.get_64()
 			d["house"] = b.get_u8() != 0
@@ -290,6 +317,7 @@ static func decode_body(b: StreamPeerBuffer, d: Dictionary) -> void:
 				var k: int = b.get_u32()
 				stacks.append([k, b.get_u64()])
 			d["stacks"] = stacks
+			d["tabs"] = b.get_u8()
 		K_SHOP:
 			var pieces: Array[Dictionary] = []
 			for i in b.get_u16():
@@ -298,3 +326,19 @@ static func decode_body(b: StreamPeerBuffer, d: Dictionary) -> void:
 				pc["coin"] = b.get_u64()
 				pieces.append(pc)
 			d["pieces"] = pieces
+		K_TAVERN:
+			var dishes: Array[Dictionary] = []
+			for i in b.get_u16():
+				var dd := {}
+				dd["dish"] = b.get_u8()
+				dd["coin"] = b.get_u64()
+				dd["mins"] = b.get_u32()
+				dishes.append(dd)
+			d["dishes"] = dishes
+			var talk: Array[String] = []
+			for i in b.get_u16():
+				talk.append(GwWire.get_str(b))
+			d["rumours"] = talk
+		K_TURNED:
+			d["item"] = b.get_64()
+			d["turn"] = b.get_u8()

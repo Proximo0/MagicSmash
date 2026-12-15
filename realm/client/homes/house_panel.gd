@@ -2,15 +2,17 @@ class_name HousePanel
 extends PanelBase
 ## A house: its two 10 x 10 rooms drawn as a floor of planks to place things on, and beside it three pages for the
 ## owner: FURNISH (the furniture in her bag, the carpenter's pieces made from field materials and the plain ones he
-## sells for coin), STRONGBOX (48 slots safe from a fall, like the bank: a click on a thing in her bag stows it, a
-## click on a thing in the box takes it back) and DOOR (who may come in, the guestbook). Placing moves the item from
-## her bag into the house (the store keeps one copy: nothing is made by placing), picking up moves it back. Visitors
-## see the rooms and may sign the book.
+## sells for coin; at her own WORKBENCH she makes them herself and pays no coin), STRONGBOX (48 slots safe from a
+## fall, like the bank, and 48 more on a page of its own for each CHEST placed in the house: a click on a thing in her
+## bag stows it on the page shown, a click on a thing in the box takes it back), TROPHIES (the bosses whose plaques
+## hang in the house) and DOOR (who may come in, the guestbook). Placing moves the item from her bag into the house
+## (the store keeps one copy: nothing is made by placing), picking up moves it back; TURN turns a placed piece.
+## BUILD on the town screen does the same where she stands (HomeBuild). Visitors see the rooms and may sign the book.
 
 const CELL: float = 34.0
 const RECIPE_TABS: Array[String] = ["F1", "F2", "F3", "F4", "F5", "F6", "PLAQUES", "FOR COIN"]
 const COIN_TAB: int = 7
-const SECTIONS: Array[String] = ["FURNISH", "STRONGBOX", "DOOR"]
+const SECTIONS: Array[String] = ["FURNISH", "STRONGBOX", "TROPHIES", "DOOR"]
 const BOX_COLS: int = 12
 const BAG_COLS: int = 10
 const BOX_CELL: float = 34.0
@@ -27,6 +29,8 @@ var recipes: Array[Dictionary] = []
 var pieces: Array[Dictionary] = []
 var chest: Dictionary = {}
 var section: int = 0
+## The strongbox page shown (0 the box, 1..4 a placed chest's).
+var box_page: int = 0
 var typing: bool = false
 var text: String = ""
 var last_result: String = ""
@@ -118,10 +122,12 @@ func paint_body(inner: Rect2) -> void:
 	var rw: float = inner.end.x - rx
 	if not _mine():
 		UiKit.text(self, Vector2(rx, y), "You are a visitor here.", 13, UiKit.BONE_DIM)
-		_book(rx, y + 30.0, rw)
+		_trophy_side(rx, y + 24.0, rw)
+		_book(rx, y + 200.0, rw)
 		return
+	var n: float = float(SECTIONS.size())
 	for i in SECTIONS.size():
-		button("sec:%d" % i, Rect2(rx + i * (rw / 3.0), y, rw / 3.0 - 4, 26), SECTIONS[i], true, i == section, 12)
+		button("sec:%d" % i, Rect2(rx + i * (rw / n), y, rw / n - 4, 26), SECTIONS[i], true, i == section, 11)
 	var top: float = y + 36.0
 	match section:
 		0:
@@ -129,6 +135,8 @@ func paint_body(inner: Rect2) -> void:
 		1:
 			_box_side(rx, top, rw)
 		2:
+			_trophy_side(rx, top, rw)
+		3:
 			_door_side(rx, top, rw)
 
 
@@ -186,6 +194,9 @@ func _mine_side(rx: float, y: float, rw: float) -> void:
 	if things.is_empty():
 		UiKit.text(self, Vector2(rx, y + 20), "None yet. The carpenter makes them.", 11, UiKit.BONE_DIM)
 	button("pickup", Rect2(rx + rw - 150, y + 70, 150, 24), "PICK UP", in_house and selected != 0 and not busy, false, 12)
+	button("turn", Rect2(rx + rw - 230, y + 70, 76, 24), "TURN", in_house and selected != 0 and not busy, false, 12)
+	if _at_workbench():
+		UiKit.text(self, Vector2(rx + 120, y + 74), "AT YOUR WORKBENCH: NO COIN", 11, UiKit.GOOD)
 	# The carpenter.
 	UiKit.text(self, Vector2(rx, y + 74), "THE CARPENTER", 12, UiKit.GOLD)
 	var tx: float = rx
@@ -200,18 +211,19 @@ func _mine_side(rx: float, y: float, rw: float) -> void:
 			button("tab:%d" % i, Rect2(tx, y + 98, tw, 22), RECIPE_TABS[i], true, i == tab, 11)
 		tx += tw + 4.0
 	if tab == COIN_TAB:
-		for i in mini(pieces.size(), 8):
+		for i in mini(pieces.size(), 10):
 			var pc: Dictionary = pieces[i]
 			var r3 := Rect2(rx + (i % 2) * (rw / 2.0), y + 126 + (i / 2) * 26.0, rw / 2.0 - 4, 24)
 			button("buy:%d" % int(pc["kind"]), r3, "%s  ·  %s COIN" % [HomeMap.FURNITURE[int(pc["kind"])], GameNames.commas(int(pc["coin"]))], shell.coin() >= int(pc["coin"]) and not busy, false, 10)
-		UiKit.text(self, Vector2(rx, y + 236), "Plain pieces, no materials. Made from the fields' cloth and wood they cost far less.", 10, UiKit.BONE_DIM)
+		UiKit.text(self, Vector2(rx, y + 262), "Plain pieces, no materials. Made from the fields' cloth and wood they cost far less.", 10, UiKit.BONE_DIM)
 		return
 	var shown: Array[Dictionary] = _tab_recipes()
 	for i in mini(shown.size(), 8):
 		var rc: Dictionary = shown[i]
 		var r2 := Rect2(rx + (i % 2) * (rw / 2.0), y + 126 + (i / 2) * 26.0, rw / 2.0 - 4, 24)
-		var afford: bool = shell.stack_count(GameNames.PLACE_BAG, int(rc["material"])) >= int(rc["count"]) and shell.coin() >= int(rc["coin"])
-		var label: String = "%s  ·  %d %s, %s COIN" % [_recipe_name(int(rc["kind"])), int(rc["count"]), GameNames.stack_name(int(rc["material"])).split(" ")[-1], GameNames.commas(int(rc["coin"]))]
+		var coin: int = 0 if _at_workbench() else int(rc["coin"])
+		var afford: bool = shell.stack_count(GameNames.PLACE_BAG, int(rc["material"])) >= int(rc["count"]) and shell.coin() >= coin
+		var label: String = "%s  ·  %d %s, %s COIN" % [_recipe_name(int(rc["kind"])), int(rc["count"]), GameNames.stack_name(int(rc["material"])).split(" ")[-1], GameNames.commas(coin)]
 		button("craft:%d" % int(rc["kind"]), r2, label, afford and not busy, false, 10)
 
 
@@ -225,12 +237,20 @@ func _door_side(rx: float, y: float, rw: float) -> void:
 	_book(rx, y + 84, rw)
 
 
-## The strongbox: its 48 slots over her bag's 40; a click moves a thing across. Stacks (not coin) below.
+## The strongbox: a page of 48 slots (the box, or a placed chest's) over her bag's 40; a click moves a thing across.
+## Stacks (not coin) below.
 func _box_side(rx: float, y: float, rw: float) -> void:
 	var box: Array[Dictionary] = []
 	for it in chest.get("items", []):
-		box.append(it)
-	UiKit.text(self, Vector2(rx, y), "THE STRONGBOX  %d/%d  ·  SAFE IF YOU FALL" % [box.size(), HomeMap.CHEST_SLOTS], 12, UiKit.GOLD)
+		if int(it.get("tab", 0)) == box_page:
+			box.append(it)
+	var tabs: int = int(chest.get("tabs", 1))
+	for i in HomeMap.CHEST_TABS:
+		var label: String = "BOX" if i == 0 else "CHEST %d" % i
+		button("page:%d" % i, Rect2(rx + i * 62.0, y - 4, 58, 20), label, i < tabs, i == box_page, 9)
+	if tabs < HomeMap.CHEST_TABS:
+		tip("page:%d" % tabs, "ANOTHER CHEST", "Place a CHEST in your house and its page of 48 opens here.")
+	UiKit.text(self, Vector2(rx + rw, y - 2), "%d/%d  ·  SAFE IF YOU FALL" % [box.size(), HomeMap.CHEST_SLOTS], 11, UiKit.GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
 	item_grid("take:", box, Vector2(rx, y + 18), BOX_COLS, HomeMap.CHEST_SLOTS / BOX_COLS, BOX_CELL)
 	var by: float = y + 18 + 4 * BOX_CELL + 8
 	UiKit.text(self, Vector2(rx, by), "YOUR BAG  (CLICK AN ITEM TO STOW IT)", 12, UiKit.GOLD)
@@ -253,11 +273,50 @@ func _box_side(rx: float, y: float, rw: float) -> void:
 		bag_shown += 1
 
 
+## The bosses whose plaques hang in the house, and those still to win; a TROPHY WALL shows them off.
+func _trophy_side(rx: float, y: float, rw: float) -> void:
+	var have: Dictionary = {}
+	var wall: bool = false
+	for it in _house_items():
+		var b: int = int(it["base"])
+		if b >= HomeMap.TROPHY_BASE:
+			have[b - HomeMap.TROPHY_BASE] = true
+		wall = wall or b == HomeMap.FURNITURE_BASE + HomeMap.TROPHY_WALL
+	UiKit.text(self, Vector2(rx, y), "TROPHIES  %d OF 8" % have.size(), 12, UiKit.GOLD)
+	for b in 8:
+		var r := Rect2(rx + (b % 2) * (rw / 2.0), y + 18 + (b / 2) * 34.0, rw / 2.0 - 4, 30)
+		draw_rect(r, Color(0.07, 0.06, 0.07))
+		draw_rect(r, UiKit.GOLD if have.has(b) else Color(UiKit.GOLD_DIM, 0.3), false, 1.0)
+		HomeDraw.draw_thing(self, HomeMap.TROPHY_BASE + b, 3, r.position + Vector2(16, 15), 26.0)
+		if not have.has(b):
+			draw_rect(Rect2(r.position + Vector2(2, 2), Vector2(28, 26)), Color(0, 0, 0, 0.7))
+		UiKit.text(self, r.position + Vector2(36, 8), GameNames.BOSSES[b], 10, UiKit.BONE if have.has(b) else UiKit.BONE_DIM)
+	var hint: String = "Plaques hang on your TROPHY WALL." if wall else "A TROPHY WALL shows them off to your visitors."
+	UiKit.text(self, Vector2(rx, y + 158), hint + " A boss's trophy and 500 coin make its plaque.", 10, UiKit.BONE_DIM)
+
+
+## True when she stands at a WORKBENCH in her own house (the gateway waives the carpenter's coin there).
+func _at_workbench() -> bool:
+	if not _mine():
+		return false
+	var town: TownScreen = shell.base as TownScreen
+	if town == null or not town.members.has(town.me):
+		return false
+	for it in _house_items():
+		if int(it["base"]) == HomeMap.FURNITURE_BASE + HomeMap.WORKBENCH and town.shown(town.me).distance_to(HomeMap.cell_px(int(it["slot"]))) <= HomeMap.BENCH_REACH:
+			return true
+	return false
+
+
 func _tab_recipes() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for rc in recipes:
 		var k: int = int(rc["kind"])
 		var t: int = 6 if k >= HomeMap.TROPHY_CRAFT else k / 4
+		if k == HomeMap.WORKBENCH:
+			t = 1
+		elif k == HomeMap.TROPHY_WALL:
+			t = 2
 		if t == tab:
 			out.append(rc)
 	return out
@@ -295,6 +354,13 @@ func press_body(id: String) -> void:
 		section = int(id.trim_prefix("sec:"))
 		if section == 1:
 			await refresh_chest()
+	elif id.begins_with("page:"):
+		box_page = int(id.trim_prefix("page:"))
+	elif id == "turn" and in_house and selected != 0:
+		var q: int = (int((shell.house.get("turns", {}) as Dictionary).get(selected, 0)) + 1) % 4
+		var rt: Dictionary = await do(HomeWire.turn(hero, selected, q))
+		_done(rt, "TURNED")
+		await shell.refresh_house()
 	elif id.begins_with("room:"):
 		room = int(id.trim_prefix("room:"))
 	elif id.begins_with("tab:"):
@@ -320,7 +386,8 @@ func press_body(id: String) -> void:
 		_done(rb, "BOUGHT " + HomeMap.FURNITURE[kb])
 	elif id.begins_with("stow:") or id.begins_with("take:"):
 		var stow: bool = id.begins_with("stow:")
-		var rs: Dictionary = await do(HomeWire.chest_item(HomeWire.Q_STOW if stow else HomeWire.Q_TAKE, hero, int(id.split(":")[1])))
+		var item: int = int(id.split(":")[1])
+		var rs: Dictionary = await do(HomeWire.stow_to(hero, item, box_page) if stow else HomeWire.chest_item(HomeWire.Q_TAKE, hero, item))
 		_got_chest(rs)
 		_done(rs, "STOWED" if stow else "TAKEN")
 	elif id.begins_with("stows:") or id.begins_with("takes:"):

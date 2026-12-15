@@ -177,7 +177,12 @@ def main():
         ids = list(V.BUILDERS)
     for bid in ids:
         L.reset()
-        spec = (V.BUILDERS[bid] if is_village(bid) else builders[bid])()
+        if bid.endswith("_side") and bid[:-5] in H.BUILDERS:
+            # a piece turned a quarter (the house's ROTATE): the same model, the camera 90 degrees round it
+            spec = H.BUILDERS[bid[:-5]]()
+            spec["turn"] = spec.get("turn", 35) + 90
+        else:
+            spec = (V.BUILDERS[bid] if is_village(bid) else builders[bid])()
         raw = os.path.join(outdir, "raw_" + bid)
         render(spec, raw)
         finish(spec, bid, outdir, art)

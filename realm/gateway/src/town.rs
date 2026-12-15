@@ -330,6 +330,28 @@ mod tests {
 
     /// The village's plan is baked into the client (realm/client/town/village.json, by tools/town/bake.py): where
     /// the gateway stands arrivals and the fires it lets a hero sit at must be that plan's, or she arrives in a wall.
+    /// The rooms are baked the same way (tools/town/rooms.py into realm/client/town/<room>.json): the gateway's
+    /// arrivals and fires in each must be its plan's, or she arrives in a wall or sits at a fire that is not drawn.
+    #[test]
+    fn the_rooms_are_their_plans() {
+        use crate::homes::place::{arrive_of, fires, GUILD_HALL, HOUSE, TAVERN, YARD};
+        let plans = [
+            (TAVERN, include_str!("../../client/town/tavern.json")),
+            (GUILD_HALL, include_str!("../../client/town/hall.json")),
+            (YARD, include_str!("../../client/town/yard.json")),
+            (HOUSE, include_str!("../../client/town/house.json")),
+        ];
+        for (kind, plan) in plans {
+            let (x, y, sx, sy) = arrive_of(kind).unwrap();
+            assert!(plan.contains(&format!("\"arrive\":[{x},{y},{sx},{sy}]")), "place {kind}: arrive_of is not the plan's ARRIVE");
+            let f: Vec<String> = fires(kind).iter().map(|(fx, fy)| format!("[{fx},{fy}]")).collect();
+            assert!(plan.contains(&format!("\"sit_fires\":[{}]", f.join(","))), "place {kind}: its fires are not the plan's SIT_FIRES");
+        }
+        let house = include_str!("../../client/town/house.json");
+        let (o, w) = (crate::homes::place::GRID_ORIGIN_PX, crate::homes::place::GRID_W * crate::homes::place::CELL_PX);
+        assert!(house.contains(&format!("\"floor\":[{o},{o},{},{}]", o + w, o + w)), "a house's floor is its grid");
+    }
+
     #[test]
     fn the_plaza_is_the_villages_plan() {
         let plan = include_str!("../../client/town/village.json");

@@ -77,6 +77,13 @@ var _walk_pt_at: float = -10.0
 var _village: VillageView = null
 ## The camera before it is held to the baked ground and set on the pixel grid.
 var _cam_soft: Vector2 = TownMap.CENTRE
+## BUILD in her own house (HomeBuild): on, the piece in hand (an item id, 0 none), whether it is on the floor (else
+## in her bag), how it is turned, and the last word on what happened.
+var build: bool = false
+var build_pick: int = 0
+var build_house: bool = false
+var build_turn: int = 0
+var build_note: String = ""
 ## The way to the station she was sent to (Village.route), which station that was and when it was found.
 var _way: PackedVector2Array = PackedVector2Array()
 var _way_for: String = ""
@@ -95,7 +102,10 @@ func opened() -> void:
 	var t: Dictionary = shell.town
 	stations = HomeMap.stations_for(shell.place, shell.street_plots)
 	size_px = float(t.get("size", 4096))
-	if int(shell.place[0]) == HomeMap.PLAZA and Village.built():
+	# The plaza is the village; the tavern, the guild hall, the yard and a house are rooms baked the same way.
+	var map: String = Village.map_of(int(shell.place[0]))
+	if not map.is_empty() and not Village.data_of(map).is_empty():
+		Village.use(map)
 		_village = VillageView.new()
 		add_child(_village)
 		_village.setup(self)
@@ -268,6 +278,8 @@ func paint() -> void:
 		_ground()
 		HomeDraw.props(self)
 		_world()
+	if build:
+		HomeBuild.draw(self)
 	_walk_mark()
 	_station_labels()
 	_folk_labels()
@@ -784,6 +796,9 @@ func _map_mark(c: Vector2, r: float, col: Color) -> void:
 # ---- input
 
 func on_press(id: String) -> void:
+	if id.begins_with("b:"):
+		HomeBuild.press(self, id)
+		return
 	if id.begins_with("st:"):
 		var sid: String = id.trim_prefix("st:")
 		var s: Dictionary = TownMap.station(sid, stations)
@@ -833,6 +848,11 @@ func on_press(id: String) -> void:
 			_open_home("SkillsPanel", SkillsPanel)
 		"stairs":
 			floor_no = 1 - floor_no
+		"build":
+			if build:
+				HomeBuild.leave(self)
+			else:
+				HomeBuild.enter(self)
 		"chatbox":
 			typing = true
 
@@ -840,6 +860,9 @@ func on_press(id: String) -> void:
 ## A click on the village's open ground walks her there, round the houses (a click on a roof or the river walks her
 ## to the nearest ground she can stand on). Not through the hero's card or the map.
 func on_click_empty(pos: Vector2) -> void:
+	if build:
+		HomeBuild.click(self, pos)
+		return
 	if _village == null or typing or not members.has(me) or HUD_CARD.has_point(pos) or _map_rect().has_point(pos):
 		return
 	var cell: Vector2i = Village.nearest_open(s2w(pos))
@@ -894,6 +917,16 @@ func open_station(sid: String) -> void:
 				p = DuelPanel.new()
 			"GuildPanel":
 				p = GuildPanel.new()
+			"TrainerPanel":
+				p = TrainerPanel.new()
+			"TavernPanel":
+				var tp := TavernPanel.new()
+				tp.page = int(st.get("page", 0))
+				p = tp
+			"HousePanel":
+				var hp := HousePanel.new()
+				hp.section = int(st.get("page", 0))
+				p = hp
 			"StreetPanel":
 				var sp := StreetPanel.new()
 				if st.has("plot"):
@@ -966,6 +999,8 @@ func _place_hud() -> void:
 	if kind == HomeMap.HOUSE:
 		button("house", Rect2(178, 84, 86, 26), "HOUSE", true, false, 12, UiArt.glyph("house"))
 		button("stairs", Rect2(270, 84, 112, 26), "UPSTAIRS" if floor_no == 0 else "DOWNSTAIRS", true, false, 12, UiArt.glyph("stairs"))
+		if bool(shell.house.get("mine", false)):
+			button("build", Rect2(388, 84, 86, 26), "BUILD", true, build, 12, UiArt.glyph("house"))
 	elif kind == HomeMap.STREET:
 		button("street", Rect2(178, 84, 86, 26), "STREET", true, false, 12, UiArt.glyph("street"))
 	elif kind == HomeMap.PLAZA:
@@ -1025,6 +1060,12 @@ func on_key(e: InputEventKey) -> bool:
 		return true
 	if e.keycode == KEY_ENTER or e.keycode == KEY_KP_ENTER:
 		typing = true
+		return true
+	if build and e.keycode == KEY_R:
+		HomeBuild.press(self, "b:turn")
+		return true
+	if build and e.keycode == KEY_ESCAPE:
+		HomeBuild.leave(self)
 		return true
 	if e.keycode == KEY_ESCAPE:
 		shell.open_panel(SettingsPanel.new())

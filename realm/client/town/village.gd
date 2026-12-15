@@ -9,6 +9,8 @@ extends RefCounted
 ## way round. A hero who is somehow inside a wall may always walk (she is never trapped).
 
 const PATH: String = "res://town/village.json"
+## The rooms baked the same way (tools/town/rooms.py): the tavern, the guild hall, the training yard, a house.
+const ROOMS: Array[String] = ["tavern", "hall", "yard", "house"]
 ## A step is tried this far ahead of her (px): the gateway moves her 6 px between snapshots.
 const AHEAD_PX: float = 9.0
 ## Unit steps of the gateway's direction codes (realm_core::DIRS): 1 east, then clockwise.
@@ -24,18 +26,64 @@ static var _gh: int = 0
 static var _cell: float = 8.0
 static var _origin: Vector2 = Vector2.ZERO
 static var _astar: AStarGrid2D = null
+## Which baked map the calls read: "village" (the plaza) or one of ROOMS. `use` switches.
+static var _name: String = "village"
+static var _cache: Dictionary = {}
 
 
 static func data() -> Dictionary:
 	if not _loaded:
 		_loaded = true
-		var f := FileAccess.open(PATH, FileAccess.READ)
+		_data = data_of(_name)
+		if not _data.is_empty():
+			_read_grid()
+	return _data
+
+
+## A baked map's data by name, read once ({} when the build has none).
+static func data_of(name: String) -> Dictionary:
+	if not _cache.has(name):
+		var d: Dictionary = {}
+		var f := FileAccess.open(PATH if name == "village" else "res://town/%s.json" % name, FileAccess.READ)
 		if f != null:
 			var v: Variant = JSON.parse_string(f.get_as_text())
 			if v is Dictionary:
-				_data = v
-				_read_grid()
-	return _data
+				d = v
+		_cache[name] = d
+	return _cache[name]
+
+
+## Makes every call read the named map (the town screen calls it for the place she is in); its walls, lanes and
+## townsfolk with it.
+static func use(name: String) -> void:
+	if name == _name and _loaded:
+		return
+	_name = name
+	_loaded = false
+	_data = {}
+	_astar = null
+	TownFolk.reset()
+	data()
+
+
+static func current() -> String:
+	return _name
+
+
+## The baked map of a place kind ("" for one drawn flat: the market square, a street).
+static func map_of(kind: int) -> String:
+	match kind:
+		HomeMap.PLAZA:
+			return "village"
+		HomeMap.TAVERN:
+			return "tavern"
+		HomeMap.GUILD_HALL:
+			return "hall"
+		HomeMap.YARD:
+			return "yard"
+		HomeMap.HOUSE:
+			return "house"
+	return ""
 
 
 ## True when the baked village is there (a build without it draws the old flat floor).

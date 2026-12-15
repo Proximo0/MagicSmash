@@ -100,13 +100,11 @@ def tavern_back():
             else:
                 _ham(P, sx * (6.6 + k * 0.5), -0.4, H - 0.4)
         shield(P, sx * 14.0, 0.0, 3.0, P["crim"] if sx < 0 else P["green"], 0.9)
-    # a slate of the day's fare by the left window, a cask on a stand on the right
+    # a slate of the day's fare by the left window
     box(P["wd"], -13.4, -0.08, 1.8, 1.3, 0.1, 1.0)
     box(P["dark"], -13.4, -0.14, 1.88, 1.1, 0.06, 0.84)
     for k in range(4):
         box(P["bone"], -13.55 + (k % 2) * 0.25, -0.18, 2.0 + k * 0.17, 0.6, 0.03, 0.04)
-    box(P["wd"], 13.2, -0.5, 0, 1.4, 0.9, 0.8)
-    prim("cyl", mat("barrel", (84, 56, 36), (112, 78, 50), tex="plank", scale=4), (13.2, -0.55, 1.3), (1.0, 1.0, 1.4), rot=(0, 90, 0), seg=10)
     return spec(W, H + 0.3, cz=2.6, amb=0.8)
 
 
@@ -221,9 +219,9 @@ def hall_back():
         beam(P["wl"], -10.0 - sx * 1.2, mz + 0.6, -10.0 + sx * 1.2, mz + 2.4, -1.1, 0.08, 0.06)
     for x in (-3.0, 9.5):
         arch_window(P, x, 0.0, 2.0, 1.4, 3.2, lit=False)
-    for x, m in ((-6.1, "blue"), (0.0, "crim"), (6.4, "blue"), (12.6, "crim")):
+    for x, m in ((-6.1, "blue"), (1.95, "crim"), (6.4, "blue"), (12.6, "crim")):
         banner(P, x, -0.3, H - 0.6, 1.2, 2.6, m=P[m])
-    for x in (-13.8, -6.1, 3.2, 6.4, 13.8):
+    for x in (-13.8, -6.1, 6.4, 13.8):
         torch(P, x, -0.45, 2.3, 160)
     for x, m in ((-14.9, "crim"), (14.9, "green")):
         shield(P, x, -0.3, 3.6, P[m], 1.0)
