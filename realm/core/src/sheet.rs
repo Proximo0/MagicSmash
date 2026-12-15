@@ -32,6 +32,9 @@ pub struct Sheet {
     /// MINING, HARVESTING, HERBLORE, FISHING and RUNECRAFT levels (1..99; 0 reads as 1): a higher one works its
     /// node faster, and a field's ponds ask a FISHING level (`fish_gate`).
     pub gather: [u8; NODE_SKILLS],
+    /// Percent of her walking speed the server grants on top of everything else: 100 for every hero; only a test
+    /// server's WALK FAST cheat (the debug menu) raises it. Its own multiplier, apart from SWIFT, skills and mounts.
+    pub walk_pct: u16,
 }
 
 /// Total class XP needed to reach `level` (1 needs none). `CLASS_XP[L - 1]` is the step from L to L + 1.
@@ -102,6 +105,7 @@ impl Sheet {
             class_xp: class_xp_to_reach(level),
             picks: 0,
             gather: [1; NODE_SKILLS],
+            walk_pct: WALK_PCT_NORMAL,
         }
     }
 

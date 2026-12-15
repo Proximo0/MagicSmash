@@ -45,6 +45,7 @@ pub fn put_sheet(w: &mut Vec<u8>, s: &Sheet) {
     put_u64(w, s.class_xp);
     w.push(s.picks);
     w.extend_from_slice(&s.gather);
+    put_u16(w, s.walk_pct);
 }
 
 pub fn read_sheet(r: &mut Rd) -> Option<Sheet> {
@@ -72,7 +73,11 @@ pub fn read_sheet(r: &mut Rd) -> Option<Sheet> {
         return None;
     }
     let gather = [r.u8()?, r.u8()?, r.u8()?, r.u8()?, r.u8()?];
-    Some(Sheet { class, job, race, class_level, points, gear, gear_level, bonus, belt, look, class_xp, picks, gather })
+    let walk_pct = r.u16()?;
+    if !(realm_core::tables::WALK_PCT_NORMAL..=realm_core::tables::WALK_PCT_MAX).contains(&walk_pct) {
+        return None;
+    }
+    Some(Sheet { class, job, race, class_level, points, gear, gear_level, bonus, belt, look, class_xp, picks, gather, walk_pct })
 }
 
 pub fn put_outing(w: &mut Vec<u8>, o: &Outing) {

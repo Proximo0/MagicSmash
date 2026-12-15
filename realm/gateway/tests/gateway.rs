@@ -411,7 +411,7 @@ fn the_shells_calls_merchants_and_the_dev_kit() {
 fn a_release_server_refuses_every_cheat_and_a_test_server_serves_them() {
     use realm_gateway::debug::wire::*;
     let cheat = |hero: i64, kind: u8, arg: u32| Req::Debug(DReq::Cheat { hero, kind, arg });
-    let kinds = [LEVELS, COIN, GEAR, KIT, GEMS, PRISMATIC, LIFE_KIT, LIFE_LEVELS, HEAL, GOD, SPAWN, TELEPORT, TIDE, BOTS, 200];
+    let kinds = [LEVELS, COIN, GEAR, KIT, GEMS, PRISMATIC, LIFE_KIT, LIFE_LEVELS, WALK_FAST, MAX_HERO, HEAL, GOD, SPAWN, TELEPORT, TIDE, BOTS, 200];
     // Dev login alone (a closed test with no grant) is not a test server for cheats, nor is the dev grant alone.
     for (name, dev_login, dev_grant) in [("cheat-login", true, false), ("cheat-grant", false, true), ("cheat-none", false, false)] {
         let w = world_with(name, Config { dev_login, dev_grant, secret: 77, ..Config::default() });
@@ -507,6 +507,50 @@ fn a_release_server_refuses_every_cheat_and_a_test_server_serves_them() {
     // Not her hero.
     assert_eq!(code_of(ann.call(cheat(hb, COIN, 5)).unwrap()), code::NOT_YOURS);
     assert_eq!(code_of(ann.call(cheat(hb, PRISMATIC, 0)).unwrap()), code::NOT_YOURS);
+    assert_eq!(w.store.verify().unwrap().problems, Vec::<String>::new());
+}
+
+/// The debug menu's WALK FAST and MAX HERO (Curtis, December): on a test server WALK FAST puts four times her walk
+/// on the sheet she takes into a field (a multiplier of its own: a release server never gives it, and off takes it
+/// back), and MAX HERO makes her a level 60 of her class's job in six PRISMATIC pieces of level 60 at the last plus
+/// with a PERFECT gem in every socket, her points all spent; what she wore is in her bag.
+#[test]
+fn walk_fast_and_max_hero_on_a_test_server() {
+    use realm_core::tables::{CLASSES, KNIGHT, WALK_FAST_PCT, WALK_PCT_NORMAL};
+    use realm_gateway::debug::wire::*;
+    let w = world_with("maxhero", Config { dev_login: true, dev_grant: true, secret: 77, ..Config::default() });
+    let mut ann = login(&w, "ann");
+    let h = make_hero(&mut ann, "Annie", KNIGHT);
+    let cheat = |c: &mut GatewayClient, kind: u8, arg: u32| match c.call(Req::Debug(DReq::Cheat { hero: h, kind, arg })).unwrap() {
+        Resp::Debug(DResp::Done { text, .. }) => text,
+        r => panic!("{r:?}"),
+    };
+    assert_eq!(w.gw.field_sheet(&w.store.hero(h).unwrap().unwrap()).unwrap().walk_pct, WALK_PCT_NORMAL);
+    assert!(cheat(&mut ann, WALK_FAST, 1).contains("four times"));
+    assert_eq!(w.gw.field_sheet(&w.store.hero(h).unwrap().unwrap()).unwrap().walk_pct, WALK_FAST_PCT);
+    cheat(&mut ann, WALK_FAST, 0);
+    assert_eq!(w.gw.field_sheet(&w.store.hero(h).unwrap().unwrap()).unwrap().walk_pct, WALK_PCT_NORMAL);
+    // Something worn before: it ends in her bag.
+    cheat(&mut ann, GEAR, 4);
+    let old = ann.inventory(h).unwrap().items[0].clone();
+    assert_eq!(ann.call(Req::Equip { hero: h, item: old.id }).unwrap(), Resp::Ok);
+    assert!(cheat(&mut ann, MAX_HERO, 0).contains("PRISMATIC"));
+    let hero = w.store.hero(h).unwrap().unwrap();
+    let p = &hero.progress;
+    assert_eq!((p.class_level, p.unspent, p.stats.iter().sum::<u16>()), (60, 0, 59), "every point spent");
+    assert_eq!(p.job, CLASSES[KNIGHT as usize].jobs[0], "the top of her class");
+    assert!(w.store.feats(h).unwrap().contains(&realm_store::feats::CLASS_TRIAL));
+    let worn = w.store.items_at(realm_store::PlaceKind::Worn, h).unwrap();
+    assert_eq!(worn.len(), 6);
+    for it in &worn {
+        assert_eq!((it.spec.rarity, it.spec.item_level, it.spec.plus), (realm_loot::tables::PRISMATIC, 60, realm_loot::tables::PLUS_MAX));
+        assert_eq!(it.spec.sockets, realm_loot::gear::socket_cap(it.spec.gear_slot, 60));
+        assert!(it.socketed.iter().all(|s| s.is_some_and(|k| k.gem_parts().is_some_and(|(_, q)| q == 5))), "{:?}", it.socketed);
+    }
+    assert!(w.store.items_at(realm_store::PlaceKind::Bag, h).unwrap().iter().any(|it| it.id == old.id), "what she wore is in the bag");
+    // Again: it stays the most she can be, and nothing breaks.
+    cheat(&mut ann, MAX_HERO, 0);
+    assert_eq!(w.store.items_at(realm_store::PlaceKind::Worn, h).unwrap().len(), 6);
     assert_eq!(w.store.verify().unwrap().problems, Vec::<String>::new());
 }
 

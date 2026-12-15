@@ -25,12 +25,12 @@ fn decode_resp(t: u8, b: &[u8]) -> Option<Resp> {
     (t == R_CHEAT).then(|| whole(b, DResp::read).map(Resp::Debug))?
 }
 
-fn serve(gw: &Gateway, _s: &mut Session, account: i64, req: Req) -> Served {
+fn serve(gw: &Gateway, s: &mut Session, account: i64, req: Req) -> Served {
     let Req::Debug(q) = req else { return Err(req) };
-    Ok(super::cheat(gw, account, &q))
+    Ok(super::cheat(gw, s, account, &q))
 }
 
 fn examples() -> (Vec<Req>, Vec<Resp>) {
-    let reqs = [LEVELS, COIN, GEAR, KIT, LIFE_KIT, LIFE_LEVELS, HEAL, BOTS].iter().map(|&kind| Req::Debug(DReq::Cheat { hero: 3, kind, arg: 0x0205 })).collect();
+    let reqs = [LEVELS, COIN, GEAR, KIT, LIFE_KIT, LIFE_LEVELS, WALK_FAST, MAX_HERO, HEAL, BOTS].iter().map(|&kind| Req::Debug(DReq::Cheat { hero: 3, kind, arg: 0x0205 })).collect();
     (reqs, vec![Resp::Debug(DResp::Done { kind: COIN, text: "500 coin in the bag".into() })])
 }
