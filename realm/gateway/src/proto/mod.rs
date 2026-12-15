@@ -280,6 +280,8 @@ pub enum Resp {
     Debug(crate::debug::wire::DResp),
     /// A life skill's answer (tag 0x92): `life::wire`.
     Life(crate::life::wire::LResp),
+    /// The life row's push (0xAD): the idle timeout's warning and notice (`life::idle`).
+    LifePush(crate::life::wire::LResp),
 }
 
 impl Resp {

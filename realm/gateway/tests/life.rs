@@ -8,12 +8,12 @@ use realm_gateway::economy::prices::*;
 use realm_gateway::economy::wire::*;
 use realm_gateway::gateway::{Config, Gateway};
 use realm_gateway::life::wire::*;
-use realm_gateway::life::{serve, CAST_MS, MAKE_MAX};
+use realm_gateway::life::{serve, serve_at, MAKE_MAX};
+use realm_core::reel::*;
 use realm_gateway::proto::*;
 use realm_store::*;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
 
 static N: AtomicU64 = AtomicU64::new(1);
 
@@ -87,32 +87,96 @@ fn mat(m: u32) -> StackKind {
     StackKind::material(m)
 }
 
+impl W {
+    fn at(&self, account: i64, q: LReq, now: i64) -> LResp {
+        match serve_at(&self.gw, account, &q, now).unwrap() {
+            Resp::Life(r) => r,
+            r => panic!("{q:?}: {r:?}"),
+        }
+    }
+}
+
+/// A reel played by a steady hand (`reel_hand`): its steps and the button bits.
+fn reel_played(seed: u64, level: u8, gate: u8) -> (u16, [u8; REEL_BYTES]) {
+    let mut r = Reel::new(seed, level, gate);
+    let mut bits = [0u8; REEL_BYTES];
+    let mut s = 0;
+    while r.end == REEL_GOING {
+        let held = reel_hand(&r);
+        if held {
+            bits[s / 8] |= 1 << (s % 8);
+        }
+        r.step(held);
+        s += 1;
+    }
+    assert_eq!(r.end, REEL_LANDED);
+    (r.steps, bits)
+}
+
 #[test]
-fn the_river_gives_a_fish_a_cast_and_never_faster() {
+fn the_river_pays_only_a_bite_struck_in_time_and_a_reel_played_out() {
     let w = world("river");
     let (a, h) = w.hero("Fisher", 1);
     let (_, other) = w.hero("Other", 1);
     assert_eq!(w.code(a, LReq::Cast { hero: other }), code::NOT_YOURS);
-    // The first request only casts the line.
-    assert_eq!(w.ask(a, LReq::Cast { hero: h }), LResp::Caught { fish: NO_FISH, count: 0, xp: 0, total: 0, wait_ms: CAST_MS as u32 });
-    // Asking again at once lands nothing and says how long is left.
-    match w.ask(a, LReq::Cast { hero: h }) {
-        LResp::Caught { fish: NO_FISH, count: 0, xp: 0, total: 0, wait_ms } => assert!(wait_ms > CAST_MS as u32 - 1_000 && wait_ms <= CAST_MS as u32, "{wait_ms} ms left"),
-        r => panic!("{r:?}"),
-    }
+    assert_eq!(w.code(a, LReq::Hook { hero: h }), code::INVALID, "no line in the water");
+    let t0 = 1_000_000i64;
+    // The cast says when the fish will bite: a few seconds, never at once.
+    let LResp::Line { bite_ms, hook_ms, misses: 0 } = w.at(a, LReq::Cast { hero: h }, t0) else { panic!() };
+    assert!((BITE_MIN_MS..BITE_MIN_MS + BITE_SPAN_MS).contains(&bite_ms) && hook_ms == HOOK_MS);
+    // Struck too soon: scared off, a miss, nothing paid.
+    assert_eq!(w.at(a, LReq::Hook { hero: h }, t0 + bite_ms as i64 - 500), LResp::Missed { why: MISS_EARLY, misses: 1 });
+    // Left alone past the window: a miss (counted at the next cast, or by a late strike).
+    let t1 = t0 + 20_000;
+    let LResp::Line { bite_ms, misses: 1, .. } = w.at(a, LReq::Cast { hero: h }, t1) else { panic!() };
+    let late = t1 + bite_ms as i64 + (HOOK_MS + HOOK_SLACK_MS) as i64 + 1;
+    assert_eq!(w.at(a, LReq::Hook { hero: h }, late), LResp::Missed { why: MISS_LATE, misses: 2 });
+    let t2 = t1 + 40_000;
+    let LResp::Line { bite_ms, .. } = w.at(a, LReq::Cast { hero: h }, t2) else { panic!() };
+    let LResp::Line { misses, .. } = w.at(a, LReq::Cast { hero: h }, t2 + 30_000) else { panic!() };
+    assert_eq!(misses, 3, "a line let lie past its bite is a miss");
+    assert!(misses >= realm_core::reel::MISSES_STOP);
+    let _ = bite_ms;
     assert_eq!((w.life(h), w.has(h, mat(MAT_FISH))), ([0; 4], 0));
-    std::thread::sleep(Duration::from_millis(CAST_MS as u64 + 50));
-    // Ripe: a MUD LOACH (the only fish a beginner's line brings up), its XP, and the next cast is in the water.
-    let (count, xp) = match w.ask(a, LReq::Cast { hero: h }) {
-        LResp::Caught { fish: 0, count, xp, total, wait_ms } => {
+    // Struck in time: a MUD LOACH (all a beginner's line brings up) is on, with the reel's seed.
+    // (the line cast at t2 + 30 s lay past its bite too: the next cast counts it.)
+    let t3 = t2 + 60_000;
+    let LResp::Line { bite_ms, .. } = w.at(a, LReq::Cast { hero: h }, t3) else { panic!() };
+    let hook = t3 + bite_ms as i64 + 300;
+    let LResp::Hooked { fish: 0, seed, level: 1, gate } = w.at(a, LReq::Hook { hero: h }, hook) else { panic!() };
+    assert_eq!(gate, FISH[0].gate);
+    let (steps, bits) = reel_played(seed, 1, gate);
+    let took = steps as i64 * REEL_STEP_MS as i64;
+    // A report sooner than the reel can be played is not believed; nor one that does not land.
+    assert_eq!(w.at(a, LReq::Reel { hero: h, steps, bits }, hook + took / 2), LResp::Missed { why: MISS_LOST, misses: 5 });
+    assert_eq!(w.code(a, LReq::Reel { hero: h, steps, bits }), code::INVALID, "the fish is gone with the miss");
+    let t4 = hook + 60_000;
+    let LResp::Line { bite_ms, .. } = w.at(a, LReq::Cast { hero: h }, t4) else { panic!() };
+    let hook = t4 + bite_ms as i64 + 100;
+    let LResp::Hooked { fish: 0, seed, gate, .. } = w.at(a, LReq::Hook { hero: h }, hook) else { panic!() };
+    let (steps, bits) = reel_played(seed, 1, gate);
+    let mut wrong = bits;
+    wrong.iter_mut().for_each(|b| *b = !*b);
+    let took = steps as i64 * REEL_STEP_MS as i64;
+    assert_eq!(w.at(a, LReq::Reel { hero: h, steps, bits: wrong }, hook + took + 200), LResp::Missed { why: MISS_LOST, misses: 6 });
+    // At last a fish played out right: paid, with its XP, and the misses start again.
+    let t5 = hook + 60_000;
+    let LResp::Line { bite_ms, .. } = w.at(a, LReq::Cast { hero: h }, t5) else { panic!() };
+    let hook = t5 + bite_ms as i64 + HOOK_MS as i64;
+    let LResp::Hooked { fish: 0, seed, gate, .. } = w.at(a, LReq::Hook { hero: h }, hook) else { panic!() };
+    let (steps, bits) = reel_played(seed, 1, gate);
+    let took = steps as i64 * REEL_STEP_MS as i64;
+    let (count, xp) = match w.at(a, LReq::Reel { hero: h, steps, bits }, hook + took + 250) {
+        LResp::Caught { fish: 0, count, xp, total } => {
             assert!(count == 1 || count == 2);
-            assert_eq!((xp, total, wait_ms), (FISH[0].xp as u32 * count as u32, xp as u64, CAST_MS as u32));
+            assert_eq!((xp, total), (FISH[0].xp as u32 * count as u32, xp as u64));
             (count as u64, xp as u64)
         }
         r => panic!("{r:?}"),
     };
     assert_eq!((w.has(h, mat(MAT_FISH)), w.life(h)), (count, [xp, 0, 0, 0]));
-    assert!(matches!(w.ask(a, LReq::Cast { hero: h }), LResp::Caught { fish: NO_FISH, .. }), "the new cast is not ripe yet");
+    assert_eq!(w.code(a, LReq::Reel { hero: h, steps, bits }), code::INVALID, "a report is paid once");
+    assert!(matches!(w.at(a, LReq::Cast { hero: h }, hook + 30_000), LResp::Line { misses: 0, .. }));
     assert_eq!(w.ask(a, LReq::Skills { hero: h }), LResp::Skills { hero: h, xp: [0, 0, 0, xp, 0, 0, 0] });
 }
 
@@ -245,7 +309,7 @@ fn the_life_wire_goes_through_a_real_socket() {
         r => panic!("{r:?}"),
     };
     assert_eq!(c.call(Req::Life(LReq::Skills { hero: h })).unwrap(), Resp::Life(LResp::Skills { hero: h, xp: [0; 7] }));
-    assert!(matches!(c.call(Req::Life(LReq::Cast { hero: h })).unwrap(), Resp::Life(LResp::Caught { fish: NO_FISH, .. })));
+    assert!(matches!(c.call(Req::Life(LReq::Cast { hero: h })).unwrap(), Resp::Life(LResp::Line { misses: 0, .. })));
     w.give(h, mat(MAT_FISH), 3);
     assert!(matches!(c.call(Req::Life(LReq::Cook { hero: h, fish: 0, count: 3 })).unwrap(), Resp::Life(LResp::Made { craft: K_COOK, row: 0, .. })));
     assert!(matches!(c.call(Req::Life(LReq::Forge { hero: h, tier: 0, slot: 0 })).unwrap(), Resp::Err { code: code::INSUFFICIENT, .. }));

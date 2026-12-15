@@ -37,6 +37,8 @@ fn main() {
     let (mut monsters, mut threads, mut seed, mut dev, mut public_host, mut bind, mut secs) = (20_000u32, 1usize, 1u64, false, String::new(), "0.0.0.0".to_string(), 0u64);
     let mut copies = 1u32;
     let mut dev_grant = false;
+    // The idle timeout (`life::idle`): minutes; 0 turns it off (load tests and soaks).
+    let mut idle_min = (realm_gateway::life::idle::IDLE_MS / 60_000) as u64;
     let mut admin_port: Option<u16> = None;
     let mut secret: Option<u64> = None;
     let mut world = WorldConfig::default();
@@ -58,6 +60,7 @@ fn main() {
             "--seed" => seed = num(v),
             "--dev-login" => dev = true,
             "--dev-grant" => dev_grant = true,
+            "--idle-minutes" => idle_min = num(v),
             "--public-host" => public_host = v.to_string(),
             "--bind" => bind = v.to_string(),
             "--secs" => secs = num(v),
@@ -79,7 +82,7 @@ fn main() {
             "--dev-cert" => dev_cert = true,
             "--plain" => plain = true,
             "--help" | "-h" => {
-                println!("realm-gateway [--db=realm.db] [--dev-login] [--dev-grant] [--bind=0.0.0.0] [--port=7700] [--fields=0,1,2,3,4,5] [--copies=1] [--field-port=7800] [--monsters=20000] [--threads=1] [--seed=1] [--public-host=ADDR] [--secret=N (default: kept in DB.secret)] [--admin-port=N (loopback console, token in DB.admin)] [--ops-conf=FILE (logs, metrics, alarms, backup clock, flood limits: docs/realm/ops.md)] [--stop-file=PATH (default with --ops-conf: gateway.stop beside it)] [--secs=N] [--realm-cap=4000] [--copy-cap=1000] [--open-at=800] [--merge-under=500] [--max-copies=4] [--vault-max=64] [--vault-monsters=4000] [--dev-bots] [--clock-speed=1] [--tls-cert=PEM --tls-key=PEM | --dev-cert | --plain]\n       realm-gateway admin (--db=FILE | --connect=ADDR --token-file=FILE) [--op=NAME] COMMAND... (try: help)");
+                println!("realm-gateway [--db=realm.db] [--dev-login] [--dev-grant] [--idle-minutes=30 (0: never)] [--bind=0.0.0.0] [--port=7700] [--fields=0,1,2,3,4,5] [--copies=1] [--field-port=7800] [--monsters=20000] [--threads=1] [--seed=1] [--public-host=ADDR] [--secret=N (default: kept in DB.secret)] [--admin-port=N (loopback console, token in DB.admin)] [--ops-conf=FILE (logs, metrics, alarms, backup clock, flood limits: docs/realm/ops.md)] [--stop-file=PATH (default with --ops-conf: gateway.stop beside it)] [--secs=N] [--realm-cap=4000] [--copy-cap=1000] [--open-at=800] [--merge-under=500] [--max-copies=4] [--vault-max=64] [--vault-monsters=4000] [--dev-bots] [--clock-speed=1] [--tls-cert=PEM --tls-key=PEM | --dev-cert | --plain]\n       realm-gateway admin (--db=FILE | --connect=ADDR --token-file=FILE) [--op=NAME] COMMAND... (try: help)");
                 return;
             }
             _ => die(&format!("unknown flag {arg}")),
@@ -123,7 +126,9 @@ fn main() {
     world.seed = seed;
     // The realm's clock runs from an epoch kept beside the store, so a restart does not move a tide.
     world.clock = Some(realm_server::realm_clock::clock_from_epoch(&side(std::path::Path::new(&db), sides::EPOCH), speed));
-    let gw = Gateway::start(store, Config { dev_login: dev, public_host, secret, first_kills, dev_grant, world });
+    let idle_ms = idle_min as i64 * 60_000;
+    let idle_warn_ms = idle_ms - (realm_gateway::life::idle::IDLE_MS - realm_gateway::life::idle::IDLE_WARN_MS).min(idle_ms / 2);
+    let gw = Gateway::start(store, Config { dev_login: dev, public_host, secret, first_kills, dev_grant, world, idle_ms, idle_warn_ms });
     if let Err(e) = gw.social.persist(&side(std::path::Path::new(&db), sides::SOCIAL)) {
         die(&format!("social log {db}.social: {e}"));
     }
