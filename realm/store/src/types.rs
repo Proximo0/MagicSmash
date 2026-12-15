@@ -23,6 +23,9 @@ pub mod limits {
 	pub const HOUSE_SLOTS: u32 = 200;
 	/// A house's strongbox (schema 13): 48 things kept apart from the furniture, safe from a fall like the bank.
 	pub const CHEST_SLOTS: u32 = 48;
+	/// Pages of the strongbox: tab 0 is the strongbox itself, tabs 1..4 the chests she has placed in her house (the
+	/// gateway opens a page for each CHEST on her floor). No new table: `place_tab` was always there.
+	pub const CHEST_TABS: u32 = 5;
 	pub const GUILD_SLOTS: u32 = 100;
 	pub const GUILD_TABS: u32 = 8;
 	pub const TRADE_SLOTS: u32 = 16;
@@ -134,7 +137,7 @@ impl PlaceKind {
 		}
 	}
 	pub fn has_tabs(self) -> bool {
-		matches!(self, PlaceKind::Bank | PlaceKind::Guild)
+		matches!(self, PlaceKind::Bank | PlaceKind::Guild | PlaceKind::Chest)
 	}
 	/// Is the owner a hero (else an account, guild, listing or session)?
 	pub fn hero_owned(self) -> bool {
@@ -477,6 +480,8 @@ pub enum GraveAct {
 pub enum Cmd {
 	AccountBySteam { steam_id: u64 },
 	AccountByDevName { name: String },
+	/// The account's password hash (`schema::V15`): a hash string, or "" for an operator's reset. Never a password.
+	SetPassword { account: AccountId, hash: String },
 	/// operator: set accounts' flags and bans in one transaction (a ban wave)
 	ApplyFlags { changes: Vec<FlagChange>, reason: String },
 	/// operator: remove items wherever they are and debit stacks (to zero at most), op CLAWBACK
@@ -598,6 +603,7 @@ impl Cmd {
 		match self {
 			Cmd::AccountBySteam { .. } => "account_by_steam",
 			Cmd::AccountByDevName { .. } => "account_by_dev_name",
+			Cmd::SetPassword { .. } => "set_password",
 			Cmd::ApplyFlags { .. } => "apply_flags",
 			Cmd::Clawback { .. } => "clawback",
 			Cmd::HeroCreate { .. } => "hero_create",

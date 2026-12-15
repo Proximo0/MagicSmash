@@ -446,9 +446,21 @@ Every field has QUIET zones, placed by its map generator from the seed (so every
 Each zone is cleared of walls 6 cells beyond its edge, so monsters walk round it. Inside a zone nothing is born, no
 monster walks in (its edge is a wall to monsters and to the flow field; a hero inside is not chased), no monster
 strikes a hero inside it (contact, bolts, lobbed and bursting circles), and a monster found inside walks out.
-The NEUTRAL RING is the zone and 3 cells past its edge (`NEUTRAL_RING`, `Terrain::neutral`): a hero there strikes
-nothing (weapon and skills) and regains no health of her own (the 1% a second every hero has, HEALTH REGEN from gear
-and gems), so the zone's edge cannot be worked from safety. Shrines, potions and SECOND WIND still heal there.
+The NEUTRAL RING is the zone and 3 cells past its edge (`NEUTRAL_RING`, `Terrain::neutral`; with the story wards
+below, `Field::neutral_at` in the core's `ward.rs`). It holds for heroes and monsters alike (15 Dec 2026, Curtis:
+"the neutral zones should be for monsters and players, and the neutral zones should go around all safe zones"):
+- a hero there strikes nothing (weapon and skills) and regains no health of her own (the 1% a second every hero has,
+  HEALTH REGEN from gear and gems); shrines, potions and SECOND WIND still heal there;
+- a monster there strikes nothing: no contact, no bolt thrown, no leap, no spell begun;
+- nobody there is struck: no hero's blow lands on a monster in it, no monster's blow, bolt, lobbed or bursting circle
+  or spell lands on a hero in it, and a monster's bolt or arrow stops where it meets the ring;
+- a hero there is not chased (the flow does not lead to her), and a monster in a ring with nobody to chase walks out
+  of it, away from the zone, so a crowd never camps the ring waiting for her to step out. A monster chasing a hero
+  past the ring may cross it on the way; it cannot strike while in it.
+So the zone's edge cannot be worked from either side. Every kind of safe ground has the ring: the entrance (the
+town's field gate), the intermissions and their shrines, the waystones' wards, the glades (each a quiet zone) and
+the story wards (rules 6, story encounters). The client draws the ring's outer edge as a faint dashed circle. The
+class bots walk out of neutral ground to fight (the delve goes in and out of the zones on its own).
 The entrance and each intermission have a SHRINE at their centre. A hero up who comes within 28 px of one is
 BLESSED (`touch_shrines` in the core's `quiet.rs`, event SHRINE): her health is made whole and for two minutes she
 deals 10% more damage, takes 10% less and earns 10% more class XP (the effect SHRINE'S BLESSING; it does not stack
@@ -617,6 +629,13 @@ the client only shows. Events: `TALE {hero, kind, state, outcome, x, y}` (found 
 reached, stood, faded). State: `Realm::tales` (`STATE_VERSION` 18, after the looks' 17). The client draws a candle on a stone (hers ringed,
 others' dim), a card at the foot of the screen with the tale's name, lines and the two choices (the interact key's
 name, and a bar that fills as she walks away), a STAND count in a trial, and what came of it for 7 s.
+
+While she reads a tale (met, until her choice or her walking away) a STORY WARD stands round it: `TALE_WARD_PX`
+(128 px) of safe ground with its neutral ring past it (15 Dec 2026, Curtis: "the story encounter got me killed").
+No monster walks into the ward (one found inside is pushed out; one with nobody to chase leaves the ring too), and
+the neutral ring's rules hold in it. It is no state of its own: it stands while the tale's state is met, so it ends
+the tick she chooses, walks off or the tale times out; an ambush or a trial's pack comes after it is gone. The
+client draws it as a warm disc and ring round the tale's candle, with the dashed neutral edge past it.
 
 ## 7. The haul, falling and rising
 

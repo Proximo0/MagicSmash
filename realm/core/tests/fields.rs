@@ -136,6 +136,8 @@ fn mire_slows_heroes_30_percent_not_monsters() {
             (0..20).all(|k| t.map[cy * CELLS_W + cx + k] & (WALL | MIRE) == MIRE)
                 && (0..20).all(|k| t.map[(cy + 1) * CELLS_W + cx + k] & WALL == 0)
                 && (0..20).all(|k| t.map[(cy - 1) * CELLS_W + cx + k] & WALL == 0)
+                // Off neutral ground, where nobody is chased.
+                && (0..20).all(|k| !t.neutral((((cx + k) as i32) << CELL_SHIFT) + half, ((cy as i32) << CELL_SHIFT) + half))
         })
         .expect("a mire run");
     let y = ((row.1 as i32) << CELL_SHIFT) + half;

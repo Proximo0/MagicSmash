@@ -41,6 +41,8 @@ pub struct Terrain {
     /// Per cell, which of its eight neighbours are closed to monsters (`EDGE_*` bits): one read keeps a monster's
     /// body off the walls. Derived from the map (not state).
     pub edges: Vec<u8>,
+    /// Per cell, whether it could touch a quiet zone's neutral ring (`near_of`): the cheap test before the exact one.
+    pub near: Vec<bool>,
 }
 
 
@@ -84,9 +86,12 @@ impl Terrain {
     pub fn quiet(&self, x: i32, y: i32) -> bool {
         self.at(x, y) & QUIET != 0
     }
-    /// Inside a quiet zone or its neutral ring (`NEUTRAL_RING` cells past its edge): a hero strikes nothing there and
-    /// her HEALTH REGEN stops.
+    /// Inside a quiet zone or its neutral ring (`NEUTRAL_RING` cells past its edge): nobody there strikes or is struck
+    /// (hero or monster) and HEALTH REGEN stops. `Field::neutral_at` adds the story wards.
     pub fn neutral(&self, x: i32, y: i32) -> bool {
+        if !(0..FIELD).contains(&x) || !(0..FIELD).contains(&y) || !self.near.get(crate::cell_of(x, y)).copied().unwrap_or(false) {
+            return false;
+        }
         self.quiet.iter().any(|z| {
             let r = ((z.r + NEUTRAL_RING) << CELL_SHIFT) as i64;
             crate::util::d2(x, y, z.x, z.y) <= r * r
@@ -416,7 +421,8 @@ pub fn build(field: u8, seed: u64) -> Terrain {
     crate::vale::lay_vale(&mut g.map, field, gate);
     let hash = map_hash(&g.map);
     let edges = edges_of(&g.map);
-    let mut t = Terrain { field, map: g.map, gate, waystones, altars, heart, quiet, glades, chests: Vec::new(), camps: Vec::new(), nodes: Vec::new(), hash, edges };
+    let mut t = Terrain { field, map: g.map, gate, waystones, altars, heart, quiet, glades, chests: Vec::new(), camps: Vec::new(), nodes: Vec::new(), hash, edges, near: Vec::new() };
+    t.near = near_of(&t.quiet);
     t.chests = crate::chest::place_chests(&t, seed);
     t.camps = crate::camp::place_camps(&t, seed);
     t.nodes = crate::gather::place_nodes(&t, seed);
@@ -447,7 +453,7 @@ pub fn build_vault(field: u8, seed: u64) -> Terrain {
     let hash = map_hash(&g.map);
     let heart = (FIELD / 2, FIELD / 2);
     let edges = edges_of(&g.map);
-    Terrain { field, map: g.map, gate: (0, 0), waystones: [(0, 0); 7], altars: [(0, 0); 6], heart, quiet: Vec::new(), glades: Vec::new(), chests: Vec::new(), camps: Vec::new(), nodes: Vec::new(), hash, edges }
+    Terrain { field, map: g.map, gate: (0, 0), waystones: [(0, 0); 7], altars: [(0, 0); 6], heart, quiet: Vec::new(), glades: Vec::new(), chests: Vec::new(), camps: Vec::new(), nodes: Vec::new(), hash, edges, near: Vec::new() }
 }
 
 /// The town's training yard (job R3): an open square of `YARD_PX` walled round, no sites (no gate, no waystones,
@@ -465,7 +471,7 @@ pub fn build_yard(seed: u64) -> Terrain {
     let hash = map_hash(&map);
     let heart = (FIELD / 2, FIELD / 2);
     let edges = edges_of(&map);
-    Terrain { field: 0, map, gate: (0, 0), waystones: [(0, 0); 7], altars: [(0, 0); 6], heart, quiet: Vec::new(), glades: Vec::new(), chests: Vec::new(), camps: Vec::new(), nodes: Vec::new(), hash, edges }
+    Terrain { field: 0, map, gate: (0, 0), waystones: [(0, 0); 7], altars: [(0, 0); 6], heart, quiet: Vec::new(), glades: Vec::new(), chests: Vec::new(), camps: Vec::new(), nodes: Vec::new(), hash, edges, near: Vec::new() }
 }
 
 /// Pillars in a vault, their radius, the cells they keep from the walls and from the centre.

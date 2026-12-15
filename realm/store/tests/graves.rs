@@ -40,7 +40,7 @@ fn a_fall_buries_the_whole_bag_and_the_haul_and_taking_it_back_returns_all() {
 	// Something kept in her house's strongbox, and a stack beside it.
 	let kept = t.mint_bag(h, 1);
 	let m = t.m();
-	t.s.move_item(m, kept, Dest::any(PlaceKind::Chest, a)).unwrap();
+	t.s.move_item(m, kept, Dest::at(PlaceKind::Chest, a, 2, 0)).unwrap();
 	t.credit(Owner { kind: PlaceKind::Chest, id: a }, StackKind::material(3), 9);
 	let st = stone(t.now + 900_000);
 	let m = t.m();
@@ -57,8 +57,8 @@ fn a_fall_buries_the_whole_bag_and_the_haul_and_taking_it_back_returns_all() {
 	assert_eq!(t.s.item(worn).unwrap().unwrap().place.kind, PlaceKind::Worn);
 	assert_eq!(t.s.item(banked).unwrap().unwrap().place.kind, PlaceKind::Bank);
 	assert_eq!(t.s.stack(Owner::bank(a), StackKind::COIN).unwrap(), 77);
-	// Nor what is in her strongbox.
-	assert_eq!(t.s.item(kept).unwrap().unwrap().place.kind, PlaceKind::Chest);
+	// Nor what is in her strongbox (here on the page of her second chest).
+	assert_eq!((t.s.item(kept).unwrap().unwrap().place.kind, t.s.item(kept).unwrap().unwrap().place.tab), (PlaceKind::Chest, 2));
 	assert_eq!(t.s.stack(Owner { kind: PlaceKind::Chest, id: a }, StackKind::material(3)).unwrap(), 9);
 	assert_eq!(t.s.grave(h).unwrap(), Some(st));
 	t.ok();

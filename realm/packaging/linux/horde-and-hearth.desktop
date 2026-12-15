@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Horde & Hearth
+GenericName=Online Action RPG
+Comment=Keep the fire lit, and the dead outside
+Exec=HordeAndHearth.x86_64
+Icon=horde-and-hearth
+Terminal=false
+Categories=Game;RolePlaying;ActionGame;
+StartupWMClass=HORDE & HEARTH

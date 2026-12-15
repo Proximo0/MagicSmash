@@ -20,6 +20,8 @@ extends RefCounted
 
 # requests
 const T_LOGIN_DEV := 0x01
+## The friends server's login: name, password, invite code (empty but for a new account).
+const T_LOGIN_PASSWORD := 0x21
 const T_LIST_HEROES := 0x03
 const T_CREATE_HERO := 0x04
 const T_DELETE_HERO := 0x05
@@ -136,6 +138,9 @@ const E_SLOW_DOWN := 14
 const E_INTERNAL := 15
 const E_NO_FIELD := 16
 const E_MUTED := 17
+const E_WRONG_PASSWORD := 18
+const E_INVITE_NEEDED := 19
+const E_BAD_PASSWORD := 20
 
 ## Chat channels (the say channel is the older T_CHAT).
 const CHAN_TOWN := 1
@@ -196,6 +201,15 @@ static func login_dev(name: String) -> Array:
 	var b := _buf()
 	put_str(b, name)
 	return [T_LOGIN_DEV, b.data_array]
+
+
+## The friends server's login (a gateway with --invite-file, over TLS). The password goes only into this frame.
+static func login_password(name: String, password: String, invite: String) -> Array:
+	var b := _buf()
+	put_str(b, name)
+	put_str(b, password)
+	put_str(b, invite)
+	return [T_LOGIN_PASSWORD, b.data_array]
 
 
 static func plain(t: int) -> Array:

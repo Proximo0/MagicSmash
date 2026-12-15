@@ -25,6 +25,12 @@ static func _rows() -> Array:
 	return Village.data().get("folk", [])
 
 
+## Forgets the rounds (Village.use switched to another map with its own folk).
+static func reset() -> void:
+	_tracks.clear()
+	_made = false
+
+
 static func count() -> int:
 	return _rows().size()
 

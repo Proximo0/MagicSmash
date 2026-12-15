@@ -290,9 +290,14 @@ impl Field {
             return (nx, ny, t);
         }
         let d = self.flow.dist[c];
+        // Neutral ground (ward.rs): out of a story ward, out of a ring with nobody to chase; nothing struck from it.
+        if let Some((nx, ny)) = self.calm_move(x, y, m.row(i).speed as i32, d == UNREACHED) {
+            return (nx, ny, t);
+        }
         if d == UNREACHED {
             return (x, y, t);
         }
+        let calm = self.neutral_at(x, y);
         let row = m.row(i);
         let beh = row.beh;
         let hero = &self.heroes[self.flow.src[c] as usize];
@@ -320,7 +325,7 @@ impl Field {
                 speed = speed * RUNNER_SPEED_PCT as i64 / 100;
             }
         }
-        if beh & (SPITTER | LOBBER) != 0 && room {
+        if beh & (SPITTER | LOBBER) != 0 && room && !calm {
             let (near, every, lob) = if beh & SPITTER != 0 { (SPITTER_STOP_PX, SPIT_EVERY, false) } else { (LOBBER_STOP_PX, LOB_EVERY, true) };
             if hd <= near as i64 {
                 stop = true;
@@ -334,7 +339,7 @@ impl Field {
                 t = t.saturating_sub(1);
             }
         }
-        if beh & LEAPER != 0 {
+        if beh & LEAPER != 0 && !calm {
             if t > 0 {
                 t -= 1;
             } else if hd <= LEAP_NEAR_PX as i64 {
@@ -343,7 +348,7 @@ impl Field {
                 let mut best: Option<(i32, u32)> = None;
                 grid_box(&self.hgrid, PCELLS_W, PCELL_SHIFT, x - r, y - r, x + r, y + r, |q| {
                     let qh = &self.heroes[q as usize];
-                    if qh.alive() && within(qh.x, qh.y, x, y, LEAP_NEAR_PX) && !self.terrain.quiet(qh.x, qh.y) {
+                    if qh.alive() && within(qh.x, qh.y, x, y, LEAP_NEAR_PX) && !self.neutral_at(qh.x, qh.y) {
                         let th = self.threat[q as usize];
                         if best.is_none_or(|(bt, bq)| th < bt || (th == bt && q < bq)) {
                             best = Some((th, q));
@@ -369,7 +374,7 @@ impl Field {
             grid_box(&self.hgrid, PCELLS_W, PCELL_SHIFT, x - r, y - r, x + r, y + r, |q| {
                 let qh = &self.heroes[q as usize];
                 let dd = d2(qh.x, qh.y, x, y).max(1);
-                if qh.alive() && dd <= r as i64 * r as i64 && !self.terrain.quiet(qh.x, qh.y) {
+                if qh.alive() && dd <= r as i64 * r as i64 && !self.neutral_at(qh.x, qh.y) {
                     let th = self.threat[q as usize] as i64;
                     let t2 = th * th;
                     // threat / distance highest: t2 / dd highest.
@@ -442,6 +447,7 @@ impl Field {
         }
         let go = (len - stop_at as i64).min(speed);
         let (nx, ny) = self.terrain.mslide(x, y, x + (dx * go / len) as i32, y + (dy * go / len) as i32);
+        let (nx, ny) = self.ward_slide(x, y, nx, ny);
         let (nx, ny) = self.off_walls(nx, ny);
         (nx, ny, t)
     }
@@ -493,44 +499,21 @@ impl Field {
         (nx, ny)
     }
 
-    /// One tick of a monster leaving a quiet zone: away from the zone's centre at its speed (at least
-    /// `QUIET_PUSH_PX`), sliding along walls; when walls hold it, to the nearest open ground outside.
-    pub(crate) fn quiet_push(&self, x: i32, y: i32, speed_px_s: i32) -> (i32, i32) {
-        let Some(z) = self.terrain.zone_at(x, y) else { return (x, y) };
-        let (mut dx, mut dy) = ((x - z.x) as i64, (y - z.y) as i64);
-        if dx == 0 && dy == 0 {
-            dy = 1;
-        }
-        let len = isqrt(dx * dx + dy * dy).max(1);
-        let go = ((speed_px_s * SUB / TICK_HZ as i32).max(QUIET_PUSH_PX * SUB)) as i64;
-        dx = dx * go / len;
-        dy = dy * go / len;
-        let (nx, ny) = self.terrain.slide(x, y, x + dx as i32, y + dy as i32);
-        if (nx, ny) != (x, y) {
-            return (nx, ny);
-        }
-        // Held by walls: the nearest open cell beyond the zone's edge along the way out, else stay.
-        let r = ((z.r + 1) << CELL_SHIFT) as i64;
-        let (ox, oy) = ((z.x as i64 + (x - z.x) as i64 * r / len.max(1)) as i32, (z.y as i64 + (y - z.y) as i64 * r / len.max(1)) as i32);
-        let (px, py) = self.terrain.nearest_open(ox, oy);
-        if self.terrain.blocked(px, py) { (x, y) } else { (px, py) }
-    }
-
     /// Contact damage gathered per hero (on her cadence): raw damage and who dealt it.
     pub(crate) fn gather_contact(&self, a: usize, b: usize) -> Vec<(u16, u32, u32)> {
         let m = &self.m;
         let mut out = Vec::new();
         for id in a..b {
             let p = &self.heroes[id];
-            // A hero in a quiet zone is out of reach.
-            if !p.alive() || (self.tick + id as u32) % CONTACT_EVERY != 0 || self.terrain.quiet(p.x, p.y) {
+            // A hero on neutral ground is out of reach, and a monster on it strikes nothing.
+            if !p.alive() || (self.tick + id as u32) % CONTACT_EVERY != 0 || self.neutral_at(p.x, p.y) {
                 continue;
             }
             let r = CONTACT_PX * SUB + GRID_MARGIN;
             let r2 = (CONTACT_PX * SUB) as i64 * (CONTACT_PX * SUB) as i64;
             grid_box(&self.grid, CELLS_W, CELL_SHIFT, p.x - r, p.y - r, p.x + r, p.y + r, |i| {
                 let i = i as usize;
-                if m.hp[i] > 0 && m.stun[i] == 0 && m.flags[i] & BOSS == 0 && d2(m.x[i], m.y[i], p.x, p.y) <= r2 {
+                if m.hp[i] > 0 && m.stun[i] == 0 && m.flags[i] & BOSS == 0 && d2(m.x[i], m.y[i], p.x, p.y) <= r2 && !self.neutral_at(m.x[i], m.y[i]) {
                     out.push((id as u16, i as u32, m.damage(i) * m.row(i).hits as u32));
                 }
             });
@@ -544,12 +527,12 @@ impl Field {
         let high = FIELDS[self.field as usize].high_ground;
         let mut k = 0;
         while k < self.shots.len() {
-            let s = &mut self.shots[k];
+            let mut s = self.shots[k];
             let mut done = false;
             if s.px == 0 {
                 let (nx, ny) = (s.x + s.vx, s.y + s.vy);
                 s.left = s.left.saturating_sub(1);
-                if nx < 0 || ny < 0 || nx >= FIELD || ny >= FIELD || (!high && self.terrain.wall(nx, ny)) || self.terrain.quiet(nx, ny) {
+                if nx < 0 || ny < 0 || nx >= FIELD || ny >= FIELD || (!high && self.terrain.wall(nx, ny)) || self.neutral_at(nx, ny) {
                     done = true;
                 } else {
                     s.x = nx;
@@ -558,7 +541,7 @@ impl Field {
                     let mut hit: Option<u32> = None;
                     grid_box(&self.hgrid, PCELLS_W, PCELL_SHIFT, nx - r, ny - r, nx + r, ny + r, |q| {
                         let qh = &self.heroes[q as usize];
-                        if qh.alive() && d2(qh.x, qh.y, nx, ny) <= r as i64 * r as i64 && !self.terrain.quiet(qh.x, qh.y) && hit.is_none_or(|b| q < b) {
+                        if qh.alive() && d2(qh.x, qh.y, nx, ny) <= r as i64 * r as i64 && !self.neutral_at(qh.x, qh.y) && hit.is_none_or(|b| q < b) {
                             hit = Some(q);
                         }
                     });
@@ -576,6 +559,7 @@ impl Field {
                     done = true;
                 }
             }
+            self.shots[k] = s;
             if done {
                 self.shots[k].left = 0;
                 self.shots[k].px = -1;
@@ -586,19 +570,6 @@ impl Field {
         out
     }
 
-    /// Damage to every up hero within px of a point.
-    pub(crate) fn circle_on_heroes(&self, x: i32, y: i32, px: i32, dmg: u32, out: &mut Vec<(u16, u32)>) {
-        let r = px * SUB;
-        let mut v = Vec::new();
-        grid_box(&self.hgrid, PCELLS_W, PCELL_SHIFT, x - r, y - r, x + r, y + r, |q| {
-            let qh = &self.heroes[q as usize];
-            if qh.alive() && d2(qh.x, qh.y, x, y) <= r as i64 * r as i64 && !self.terrain.quiet(qh.x, qh.y) {
-                v.push(q as u16);
-            }
-        });
-        v.sort_unstable();
-        out.extend(v.into_iter().map(|q| (q, dmg)));
-    }
 }
 
 /// Where the k-th member of a clutch stands, in clutch spacings: the centre, then around it.

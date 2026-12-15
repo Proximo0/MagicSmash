@@ -69,8 +69,9 @@ pub const GRID_W: u32 = 10;
 pub const GRID_H: u32 = 10;
 pub const ROOMS: u32 = 2;
 pub const CELLS: u32 = GRID_W * GRID_H * ROOMS;
-/// A house room is drawn in the 4096 px room with a cell this wide, the grid centred.
-pub const CELL_PX: u32 = 128;
+/// A house room is drawn in the 4096 px room with a cell this wide, the grid centred: 48 px is three and a bit metres
+/// at the village's scale, so a bed or a table fills its cell and the whole room is one screen (tools/town/rooms.py).
+pub const CELL_PX: u32 = 48;
 pub const GRID_ORIGIN_PX: u32 = (4096 - GRID_W * CELL_PX) / 2;
 
 pub fn cell_xy(cell: u32) -> (u32, u32, u32) {
@@ -87,13 +88,27 @@ pub fn cell_px(cell: u32) -> (u16, u16) {
 // ---- campfires: where a hero may sit. A hero is "at" a fire when she is within `FIRE_REACH_PX` of it.
 pub const FIRE_REACH_PX: i32 = 160;
 /// A hero lies down in a bed within `BED_REACH_PX` of its cell's centre (one cell and a half).
-pub const BED_REACH_PX: i32 = 192;
+pub const BED_REACH_PX: i32 = 72;
 /// The plaza's two fires are the village's: the great hall's hearth and the fire by the water on the far bank
 /// (tools/town/plan.py `SIT_FIRES` and the client's HomeMap.FIRES: change all three together).
 const PLAZA_FIRES: [(u16, u16); 2] = [(2048, 2000), (1978, 2408)];
-const TAVERN_FIRES: [(u16, u16); 1] = [(2048, 2048)];
-const YARD_FIRES: [(u16, u16); 1] = [(2300, 2200)];
-const HALL_FIRES: [(u16, u16); 1] = [(2048, 1800)];
+/// The rooms' fires are their plans' (tools/town/rooms.py `SIT_FIRES`, baked into realm/client/town/<room>.json): the
+/// tavern's fireplace in the middle of its back wall, the hall's at the west end of its wall, the yard's brazier.
+const TAVERN_FIRES: [(u16, u16); 1] = [(2048, 1900)];
+const YARD_FIRES: [(u16, u16); 1] = [(2300, 2176)];
+const HALL_FIRES: [(u16, u16); 1] = [(1902, 1900)];
+
+/// Where a hero stands on coming into a room, by place kind: (x, y, scatter x, scatter y), inside its door in the
+/// south wall (the rooms' plans' `ARRIVE`). The plaza has its own (`town::PLAZA_ARRIVE`); the market square keeps
+/// the middle of the room.
+pub fn arrive_of(kind: u8) -> Option<(i32, i32, i32, i32)> {
+    match kind {
+        TAVERN | GUILD_HALL => Some((2048, 2150, 40, 16)),
+        YARD => Some((2048, 2200, 50, 16)),
+        HOUSE => Some((2048, 2250, 60, 16)),
+        _ => None,
+    }
+}
 
 /// The fixed fires of a place (a house has one where its HEARTH stands).
 pub fn fires(kind: u8) -> &'static [(u16, u16)] {

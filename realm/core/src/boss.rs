@@ -237,6 +237,10 @@ impl Field {
 
     /// One hit of a boss on a hero: a share of her health, then her own reductions; a drainer heals.
     fn boss_hit(&mut self, b: &Boss, q: usize, mille: u16) {
+        // Nobody on neutral ground is struck (ward.rs), by a boss neither.
+        if self.neutral_at(self.heroes[q].x, self.heroes[q].y) {
+            return;
+        }
         let raw = (self.heroes[q].max_health as u64 * mille as u64 / 1000 * b.dmg_pct as u64 / 100).min(u32::MAX as u64) as u32;
         let taken = self.hurt_hero(q, raw.max(1));
         let drain = BOSSES[b.which as usize].drain_pct;

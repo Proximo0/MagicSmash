@@ -51,6 +51,13 @@ pub enum HReq {
     /// The furniture the carpenter sells for coin alone (`HResp::Shop`), and buying one.
     Shop { hero: i64 },
     BuyPiece { hero: i64, kind: u16 },
+    /// Turns a placed piece to face another way (0 as made, 1..3 a quarter turn each).
+    Turn { hero: i64, item: i64, turn: u8 },
+    /// An item from her bag onto a page of her strongbox (0 the box, 1..4 a chest placed in her house).
+    StowTo { hero: i64, item: i64, tab: u8 },
+    /// The tavern's fare and its talk (`HResp::Tavern`), and a meal from it.
+    Tavern { hero: i64 },
+    Eat { hero: i64, dish: u8 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -86,6 +93,8 @@ pub struct HouseView {
     /// Furniture and trophies in the house; each `slot` is its cell.
     pub items: Vec<ItemInfo>,
     pub book: Vec<EntryInfo>,
+    /// The pieces turned from the way they were made: (item, turn 1..3).
+    pub turns: Vec<(i64, u8)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -117,9 +126,13 @@ pub enum HResp {
     /// ends soon (a: ms left), 3 a hero in the yard finished a round (text: name, a: dps).
     Notice { kind: u8, a: i64, text: String },
     /// Her strongbox: its items (`slot` is the box's slot) and its stacks.
-    Chest { items: Vec<ItemInfo>, stacks: Vec<(u32, u64)> },
+    Chest { items: Vec<ItemInfo>, stacks: Vec<(u32, u64)>, tabs: u8 },
     /// The coin pieces: (furniture kind, coin).
     Shop(Vec<(u16, u64)>),
+    /// The tavern: its dishes (dish, coin, minutes of RESTED) and what is said by the fire today.
+    Tavern { dishes: Vec<(u8, u64, u32)>, rumours: Vec<String> },
+    /// A piece turned.
+    Turned { item: i64, turn: u8 },
 }
 
 fn hero(r: &mut Rd) -> Option<i64> {
@@ -228,6 +241,21 @@ impl HReq {
                 h(w, 30, *hero);
                 put_u16(w, *kind);
             }
+            HReq::Turn { hero, item, turn } => {
+                h(w, 31, *hero);
+                put_u64(w, *item as u64);
+                w.push(*turn);
+            }
+            HReq::StowTo { hero, item, tab } => {
+                h(w, 32, *hero);
+                put_u64(w, *item as u64);
+                w.push(*tab);
+            }
+            HReq::Tavern { hero } => h(w, 33, *hero),
+            HReq::Eat { hero, dish } => {
+                h(w, 34, *hero);
+                w.push(*dish);
+            }
         }
     }
 
@@ -266,6 +294,10 @@ impl HReq {
             28 => HReq::TakeStack { hero, kind: r.u32()?, count: r.u64()? },
             29 => HReq::Shop { hero },
             30 => HReq::BuyPiece { hero, kind: r.u16()? },
+            31 => HReq::Turn { hero, item: self::hero(r)?, turn: r.u8()? },
+            32 => HReq::StowTo { hero, item: self::hero(r)?, tab: r.u8()? },
+            33 => HReq::Tavern { hero },
+            34 => HReq::Eat { hero, dish: r.u8()? },
             _ => return None,
         })
     }
@@ -321,6 +353,11 @@ impl HResp {
                     i.put(w);
                 }
                 put_entries(w, &v.book);
+                put_u16(w, v.turns.len() as u16);
+                for (i, t) in &v.turns {
+                    put_u64(w, *i as u64);
+                    w.push(*t);
+                }
             }
             HResp::Moved { item, house, cell } => {
                 w.push(4);
@@ -397,7 +434,7 @@ impl HResp {
                 put_u64(w, *a as u64);
                 put_str(w, text);
             }
-            HResp::Chest { items, stacks } => {
+            HResp::Chest { items, stacks, tabs } => {
                 w.push(15);
                 put_u16(w, items.len() as u16);
                 for i in items {
@@ -408,6 +445,7 @@ impl HResp {
                     put_u32(w, *k);
                     put_u64(w, *n);
                 }
+                w.push(*tabs);
             }
             HResp::Shop(v) => {
                 w.push(16);
@@ -416,6 +454,24 @@ impl HResp {
                     put_u16(w, *k);
                     put_u64(w, *c);
                 }
+            }
+            HResp::Tavern { dishes, rumours } => {
+                w.push(17);
+                put_u16(w, dishes.len() as u16);
+                for (d, c, m) in dishes {
+                    w.push(*d);
+                    put_u64(w, *c);
+                    put_u32(w, *m);
+                }
+                put_u16(w, rumours.len() as u16);
+                for t in rumours {
+                    put_str(w, t);
+                }
+            }
+            HResp::Turned { item, turn } => {
+                w.push(18);
+                put_u64(w, *item as u64);
+                w.push(*turn);
             }
         }
     }
@@ -446,7 +502,10 @@ impl HResp {
                 let (rule, status, mine, until) = (r.u8()?, r.u8()?, r.flag()?, r.u64()? as i64);
                 let n = r.count16()?;
                 let items = (0..n).map(|_| ItemInfo::read(r)).collect::<Option<Vec<_>>>()?;
-                HResp::House(HouseView { plot, owner, name, rule, status, until, mine, items, book: read_entries(r)? })
+                let book = read_entries(r)?;
+                let n = r.count16()?;
+                let turns = (0..n).map(|_| Some((r.u64()? as i64, r.u8()?))).collect::<Option<Vec<_>>>()?;
+                HResp::House(HouseView { plot, owner, name, rule, status, until, mine, items, book, turns })
             }
             4 => HResp::Moved { item: r.u64()? as i64, house: r.flag()?, cell: r.u16()? },
             5 => HResp::Crafted(ItemInfo::read(r)?),
@@ -472,12 +531,20 @@ impl HResp {
                 let n = r.count16()?;
                 let items = (0..n).map(|_| ItemInfo::read(r)).collect::<Option<Vec<_>>>()?;
                 let n = r.count16()?;
-                HResp::Chest { items, stacks: (0..n).map(|_| Some((r.u32()?, r.u64()?))).collect::<Option<_>>()? }
+                let stacks = (0..n).map(|_| Some((r.u32()?, r.u64()?))).collect::<Option<_>>()?;
+                HResp::Chest { items, stacks, tabs: r.u8()? }
             }
             16 => {
                 let n = r.count16()?;
                 HResp::Shop((0..n).map(|_| Some((r.u16()?, r.u64()?))).collect::<Option<_>>()?)
             }
+            17 => {
+                let n = r.count16()?;
+                let dishes = (0..n).map(|_| Some((r.u8()?, r.u64()?, r.u32()?))).collect::<Option<Vec<_>>>()?;
+                let n = r.count16()?;
+                HResp::Tavern { dishes, rumours: (0..n).map(|_| read_str(r)).collect::<Option<_>>()? }
+            }
+            18 => HResp::Turned { item: r.u64()? as i64, turn: r.u8()? },
             _ => return None,
         })
     }
@@ -525,6 +592,10 @@ mod tests {
             HReq::TakeStack { hero: 1, kind: 1, count: 300 },
             HReq::Shop { hero: 1 },
             HReq::BuyPiece { hero: 1, kind: 8 },
+            HReq::Turn { hero: 1, item: 9, turn: 3 },
+            HReq::StowTo { hero: 1, item: 9, tab: 2 },
+            HReq::Tavern { hero: 1 },
+            HReq::Eat { hero: 1, dish: 2 },
         ];
         for q in reqs {
             let mut w = Vec::new();
@@ -540,7 +611,7 @@ mod tests {
             HResp::Streets { open: 2, taken: vec![24, 3], mine: Some(5) },
             HResp::Streets { open: 1, taken: vec![0], mine: None },
             HResp::Street { street: 1, plots: vec![PlotInfo { index: 2, owner: "Ann".into(), status: 2, rule: 1, name: "Home".into(), buy: 5, rent: 6, until: 77 }] },
-            HResp::House(HouseView { plot: 4, owner: "Ann".into(), name: "H".into(), rule: 0, status: 1, until: 0, mine: true, items: vec![item(12)], book: vec![e.clone()] }),
+            HResp::House(HouseView { plot: 4, owner: "Ann".into(), name: "H".into(), rule: 0, status: 1, until: 0, mine: true, items: vec![item(12)], book: vec![e.clone()], turns: vec![(5, 2)] }),
             HResp::Moved { item: 5, house: true, cell: 12 },
             HResp::Crafted(item(0)),
             HResp::Paid { plot: 1, until: 5, coin: 6 },
@@ -552,8 +623,10 @@ mod tests {
             HResp::Catalogue(vec![(0, 1001, 4, 60)]),
             HResp::Book(vec![e]),
             HResp::Notice { kind: 0, a: 1, text: "Bob".into() },
-            HResp::Chest { items: vec![item(3)], stacks: vec![(1001, 8), (1, 300)] },
+            HResp::Chest { items: vec![item(3)], stacks: vec![(1001, 8), (1, 300)], tabs: 3 },
             HResp::Shop(vec![(0, 300), (8, 1500)]),
+            HResp::Tavern { dishes: vec![(0, 40, 15), (2, 400, 60)], rumours: vec!["a rumour".into()] },
+            HResp::Turned { item: 5, turn: 1 },
         ];
         for p in rs {
             let mut w = Vec::new();

@@ -43,6 +43,17 @@ pub struct Config {
     pub dev_grant: bool,
     /// Copies, the queue, the realm clock, vaults (`world`).
     pub world: WorldConfig,
+    /// The friends server's login (`--invite-file`, `login`): password login on, a new account needs a code from
+    /// this file, and dev login is served only to this PC.
+    pub invite_file: Option<std::path::PathBuf>,
+    /// PBKDF2 rounds for a new password hash (0: `login::ITERS`; tests set fewer).
+    pub pass_iters: u32,
+}
+
+impl Config {
+    pub fn pass_iters(&self) -> u32 {
+        if self.pass_iters == 0 { crate::login::ITERS } else { self.pass_iters }
+    }
 }
 
 /// The loot secret kept in `path`: 32 bytes from the OS's secure random source the first time (64 hex digits,
@@ -143,11 +154,15 @@ pub struct Session {
     pub account: Option<i64>,
     pub town: Option<(u32, u16, i64)>,
     pub out: Sender<Vec<u8>>,
+    /// The peer's address (None: in the same process, a test or the harness).
+    pub peer: Option<std::net::IpAddr>,
+    /// The connection is TLS (password login needs it).
+    pub tls: bool,
 }
 
 impl Session {
     pub fn new(conn: u64, out: Sender<Vec<u8>>) -> Session {
-        Session { conn, account: None, town: None, out }
+        Session { conn, account: None, town: None, out, peer: None, tls: false }
     }
 }
 
@@ -202,6 +217,8 @@ pub struct Gateway {
     pub homes: crate::homes::Homes,
     /// The life skills in town: casts in the water (`life`).
     pub life: crate::life::Life,
+    /// Failed password tries and the lock around setting one (`login`).
+    pub(crate) login_guard: crate::login::Guard,
 }
 
 pub fn now_ms() -> i64 {
@@ -313,6 +330,7 @@ impl Gateway {
             social: crate::social::Social::default(),
             homes: crate::homes::Homes::default(),
             life: crate::life::Life::default(),
+            login_guard: crate::login::Guard::default(),
         });
         let g = gw.clone();
         let applier = std::thread::Builder::new().name("applier".into()).spawn(move || g.applier(rx)).expect("thread");
@@ -387,7 +405,7 @@ impl Gateway {
 
     // ---- store calls
 
-    fn meta(&self, actor: AccountId) -> Meta {
+    pub(crate) fn meta(&self, actor: AccountId) -> Meta {
         Meta::new(self.ids.next(), actor, now_ms())
     }
 
@@ -468,10 +486,11 @@ impl Gateway {
     fn dispatch(&self, s: &mut Session, req: Req) -> Result<Resp> {
         match req {
             Req::Ping => return Ok(Resp::Pong),
-            Req::LoginDev { .. } | Req::LoginSteam { .. } if realm_ops::switches::refuse_login() => {
+            Req::LoginDev { .. } | Req::LoginSteam { .. } | Req::LoginPassword { .. } if realm_ops::switches::refuse_login() => {
                 return Ok(Resp::Err { code: code::DISABLED, msg: "the realm is closed for the moment; try again soon".into() });
             }
             Req::LoginDev { name } => return self.login_dev(s, &name),
+            Req::LoginPassword { name, password, invite } => return self.login_password(s, &name, &password, &invite),
             Req::LoginSteam { .. } => return Ok(Resp::Err { code: code::DISABLED, msg: "Steam login comes with the Steam job".into() }),
             _ => {}
         }
@@ -633,6 +652,9 @@ impl Gateway {
     fn login_dev(&self, s: &mut Session, name: &str) -> Result<Resp> {
         if !self.cfg.dev_login {
             return Ok(Resp::Err { code: code::DISABLED, msg: "dev login is off".into() });
+        }
+        if !self.dev_login_allowed(s) {
+            return Ok(Resp::Err { code: code::DISABLED, msg: "this realm needs a password: sign in with your name and password".into() });
         }
         // An account is found or made: only the server may, so this is the gateway's own call.
         let account = self.store.account_by_dev_name(self.meta(0), name)?;
