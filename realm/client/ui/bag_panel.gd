@@ -18,6 +18,8 @@ func paint_body(inner: Rect2) -> void:
 	var x: float = inner.position.x
 	var y: float = inner.position.y - 8
 	UiKit.text(self, Vector2(x, y), "BAG  %d / %d" % [shell.items_at(GameNames.PLACE_BAG).size(), GameNames.BAG_SLOTS], 14, UiKit.GOLD)
+	# The stable's tab: her mounts and pets.
+	button("stable", Rect2(x + 236, y - 5, 98, 24), "STABLE", not busy, false, 12)
 	item_grid("it:", shell.items_at(GameNames.PLACE_BAG), Vector2(x, y + 22), 8, 5, 42.0, sel_item)
 	var rows: Array[Array] = shell.stacks_at(GameNames.PLACE_BAG)
 	stack_rows("stk:", rows, Vector2(x, y + 22 + 5 * 42.0 + 10), 334.0, 22.0, 6, -1, "stacks")
@@ -71,6 +73,9 @@ func press_body(id: String) -> void:
 			last_result = "TAKEN OFF"
 	elif id == "equip":
 		await equip(sel_item)
+	elif id == "stable":
+		if shell.panel_of("StablePanel") == null:
+			shell.open_panel(StablePanel.new())
 
 
 func wheel_body(dir: int) -> void:

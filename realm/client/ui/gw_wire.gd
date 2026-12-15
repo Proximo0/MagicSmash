@@ -12,7 +12,8 @@ extends RefCounted
 #   social   T1   0x40..0x5F    0x90        0xB0         (this file, T_SOC_*)
 #   world    W2   0x60..0x6F    0x91        0xB1         (world_wire.gd)
 #   homes    H1   0x70..0x73    0x8C        0xA9         (homes/home_wire.gd)
-#   pvp      R3   0x74..0x76    0x8D        0xAA         (reserved)
+#   pvp      R3   0x74..0x75    0x8D        0xAA         (reserved)
+#   stable   S1   0x76          0x93        0xAE
 #   life     L1   0x77          0x92        0xAD         (life_wire.gd)
 #   steam    P1   0x78..0x7B    0x8E        0xAB         (reserved)
 #   debug    D1   0x7C..0x7F    0x8F        0xAC         (this file, T_CHEAT: test servers only)
@@ -717,6 +718,8 @@ static func decode(t: int, body: PackedByteArray) -> Dictionary:
 			WorldWire.decode_body(b, d)
 		LifeWire.R_LIFE:
 			LifeWire.decode_body(b, d)
+		StableWire.R_STABLE, StableWire.P_STABLE:
+			StableWire.decode_body(b, d)
 		P_SOCIAL:
 			_social_push(b, d)
 		P_TOWN_SNAPSHOT:
@@ -726,7 +729,8 @@ static func decode(t: int, body: PackedByteArray) -> Dictionary:
 				var id: int = b.get_u16()
 				var x: int = b.get_u16()
 				var y: int = b.get_u16()
-				at.append([id, x, y, b.get_u8()])
+				var d8: int = b.get_u8()
+				at.append([id, x, y, d8, b.get_u16()])
 			d["at"] = at
 		P_TOWN_CHAT:
 			d["from"] = b.get_u16()

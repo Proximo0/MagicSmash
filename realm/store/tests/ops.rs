@@ -596,6 +596,47 @@ fn kills_add_up_in_her_bestiary() {
 	assert_eq!(who_may(&Cmd::HeroKills { hero: h, kills: vec![] }), Who::Server);
 }
 
+/// The stable (schema 15): a grant is the account's for good and a second is a no-op, a purchase takes the coin once
+/// and never twice, the choices must be owned, and another hero of the account rides what it owns.
+#[test]
+fn the_stable_grants_sells_and_lets_her_choose() {
+	let mut t = T::new("stable");
+	let a = t.account(1);
+	let h = t.hero(a, "Rider");
+	let g = t.hero(a, "Sister");
+	let b = t.account(2);
+	let o = t.hero(b, "Stranger");
+	assert_eq!(t.s.stable(h).unwrap(), Stable::default());
+	let m = t.m();
+	t.s.stable_act(m, h, StableAct::Grant { beast: 4 }).unwrap();
+	let m = t.m();
+	t.s.stable_act(m, h, StableAct::Grant { beast: 4 }).unwrap();
+	t.credit(Owner::bag(h), StackKind::COIN, 1000);
+	let m = t.m();
+	assert!(matches!(t.s.stable_act(m, h, StableAct::Buy { beast: beasts::PET + 1, price: 1001 }), Err(Error::Insufficient { .. })));
+	let m = t.m();
+	t.s.stable_act(m, h, StableAct::Buy { beast: beasts::PET + 1, price: 400 }).unwrap();
+	let m = t.m();
+	assert!(t.s.stable_act(m, h, StableAct::Buy { beast: beasts::PET + 1, price: 400 }).is_err(), "never paid twice");
+	assert_eq!(t.s.stack(Owner::bag(h), StackKind::COIN).unwrap(), 600);
+	assert_eq!(t.s.stable(g).unwrap().owned, vec![4, beasts::PET + 1], "the account's, for each of its heroes");
+	assert!(t.s.stable(o).unwrap().owned.is_empty(), "not another account's");
+	let m = t.m();
+	assert!(t.s.stable_act(m, h, StableAct::Choose { mount: 5, pet: 0 }).is_err(), "not in the stable");
+	let m = t.m();
+	assert!(t.s.stable_act(m, o, StableAct::Choose { mount: 4, pet: 0 }).is_err(), "nor in a stranger's");
+	let m = t.m();
+	t.s.stable_act(m, g, StableAct::Choose { mount: 4, pet: 1 }).unwrap();
+	assert_eq!(t.s.stable(g).unwrap(), Stable { owned: vec![4, beasts::PET + 1], mount: 4, pet: 1 });
+	assert_eq!((t.s.stable(h).unwrap().mount, t.s.stable(h).unwrap().pet), (0, 0), "a choice is the hero's");
+	let m = t.m();
+	assert!(t.s.stable_act(m, h, StableAct::Grant { beast: 0 }).is_err() && !beasts::valid(200) && !beasts::valid(100));
+	assert_eq!(who_may(&Cmd::Stable { hero: h, act: StableAct::Choose { mount: 0, pet: 0 } }), Who::Server);
+	let flows = t.s.coin_flows().unwrap();
+	assert!(flows.iter().any(|(op, reason, _, _, total)| op == "DEBIT" && reason == "stable" && *total == 400), "{flows:?}");
+	t.ok();
+}
+
 #[test]
 fn a_feat_is_kept_and_a_job_is_taken_for_coin() {
 	let mut t = T::new("feat");

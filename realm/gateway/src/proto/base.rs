@@ -262,25 +262,27 @@ impl Member {
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct TownSnapshot {
     pub tick: u32,
-    /// (member id, x px, y px, direction 0..8)
-    pub at: Vec<(u16, u16, u16, u8)>,
+    /// (member id, x px, y px, direction 0..8, beasts): `beasts` is the mount she shows in the low byte (0 on foot,
+    /// `town::SUMMONING_BIT` set while it comes) and her pet in the high byte (`town::beasts_word`).
+    pub at: Vec<(u16, u16, u16, u8, u16)>,
 }
 
 impl TownSnapshot {
     pub fn put(&self, w: &mut Vec<u8>) {
         put_u32(w, self.tick);
         put_u16(w, self.at.len() as u16);
-        for &(id, x, y, d) in &self.at {
+        for &(id, x, y, d, b) in &self.at {
             put_u16(w, id);
             put_u16(w, x);
             put_u16(w, y);
             w.push(d);
+            put_u16(w, b);
         }
     }
     pub fn read(r: &mut Rd) -> Option<TownSnapshot> {
         let tick = r.u32()?;
         let n = r.count16()?;
-        let at = (0..n).map(|_| Some((r.u16()?, r.u16()?, r.u16()?, r.u8()?))).collect::<Option<Vec<_>>>()?;
+        let at = (0..n).map(|_| Some((r.u16()?, r.u16()?, r.u16()?, r.u8()?, r.u16()?))).collect::<Option<Vec<_>>>()?;
         Some(TownSnapshot { tick, at })
     }
 }
@@ -662,7 +664,7 @@ pub(super) fn examples() -> (Vec<Req>, Vec<Resp>) {
         Resp::Inventory(inv),
         Resp::Pong,
         Resp::Smith { item: 5, plus: 3, success: true, amount: 120 },
-        Resp::Snapshot(TownSnapshot { tick: 77, at: vec![(1, 100, 200, 3), (2, 4000, 5, 0)] }),
+        Resp::Snapshot(TownSnapshot { tick: 77, at: vec![(1, 100, 200, 3, 0), (2, 4000, 5, 0, 0x0284)] }),
         Resp::Chat { from: 1, name: "Bo".into(), text: "hi".into() },
         Resp::Arrive(Member { id: 4, name: "Zed".into(), class: 1, race: 0, level: 3, look: 0 }),
         Resp::Depart(4),

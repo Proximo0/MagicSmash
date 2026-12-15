@@ -50,7 +50,7 @@ pub struct WireModule {
 }
 
 /// Every module on the wire but the gateway's own. A new module: its `gate.rs` and one line here.
-pub static MODULES: &[&WireModule] = &[&crate::economy::gate::WIRE, &crate::social::gate::WIRE, &crate::world::gate::WIRE, &crate::homes::gate::WIRE, &crate::debug::gate::WIRE, &crate::life::gate::WIRE];
+pub static MODULES: &[&WireModule] = &[&crate::economy::gate::WIRE, &crate::social::gate::WIRE, &crate::world::gate::WIRE, &crate::homes::gate::WIRE, &crate::debug::gate::WIRE, &crate::life::gate::WIRE, &crate::stable::gate::WIRE];
 
 fn module_of(t: u8) -> Option<&'static WireModule> {
     let row = ranges::owner(t)?;
@@ -212,6 +212,8 @@ pub enum Req {
     Debug(crate::debug::wire::DReq),
     /// The life skills in town (`life::gate`): fishing, cooking, smelting, the anvil, the binding stone.
     Life(crate::life::wire::LReq),
+    /// The stable (`stable::gate`): mounts and pets, bought, chosen and ridden in town.
+    Stable(crate::stable::wire::StReq),
 }
 
 impl Req {
@@ -280,6 +282,9 @@ pub enum Resp {
     Debug(crate::debug::wire::DResp),
     /// A life skill's answer (tag 0x92): `life::wire`.
     Life(crate::life::wire::LResp),
+    /// The stable's answer (tag 0x93) and push (0xAE): `stable::wire`.
+    Stable(crate::stable::wire::StResp),
+    StablePush(crate::stable::wire::StResp),
 }
 
 impl Resp {

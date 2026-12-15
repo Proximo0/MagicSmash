@@ -55,6 +55,26 @@ struct Mem {
     dir: u8,
     out: Sender<Vec<u8>>,
     tokens: u32,
+    /// Her mount and pet from the stable (0 none), and whether she rides: on foot, summoning (with the steps
+    /// left) or in the saddle, the core's ride states (`realm_core::ride`).
+    mount: u8,
+    pet: u8,
+    ride: u16,
+    wait: u16,
+}
+
+/// Set in a snapshot's mount byte while her mount is coming.
+pub const SUMMONING_BIT: u16 = 0x80;
+
+/// A snapshot's beasts word: the mount she shows (0 on foot; `SUMMONING_BIT` while it comes) and her pet.
+pub fn beasts_word(mount: u8, pet: u8, ride: u16) -> u16 {
+    use realm_core::ride::{RIDING, SUMMONING};
+    let shown = match ride {
+        RIDING => mount as u16,
+        SUMMONING => mount as u16 | SUMMONING_BIT,
+        _ => 0,
+    };
+    shown | (pet as u16) << 8
 }
 
 struct Room {
@@ -115,7 +135,7 @@ impl Towns {
         for m in room.members.values() {
             let _ = m.out.send(arrive.clone());
         }
-        room.members.insert(id, Mem { info, x, y, dir: 0, out, tokens: CHAT_BURST });
+        room.members.insert(id, Mem { info, x, y, dir: 0, out, tokens: CHAT_BURST, mount: 0, pet: 0, ride: 0, wait: 0 });
         let members = room.members.values().map(|m| m.info.clone()).collect();
         Some((room.id, id, members))
     }
@@ -167,6 +187,34 @@ impl Towns {
         }
     }
 
+    /// Her mount and pet from the stable (at each entry, and when she chooses again): a changed mount gets her down.
+    pub fn set_beasts(&self, room: u32, id: u16, mount: u8, pet: u8) {
+        let mut g = self.inner.lock().unwrap();
+        if let Some(m) = g.rooms.iter_mut().find(|r| r.id == room).and_then(|r| r.members.get_mut(&id)) {
+            if m.mount != mount {
+                m.ride = realm_core::ride::ON_FOOT;
+            }
+            (m.mount, m.pet) = (mount, pet);
+        }
+    }
+
+    /// The ride button in town: summon her mount (`TOWN_SUMMON_STEPS` standing still) or get down. False when she
+    /// has no mount.
+    pub fn ride(&self, room: u32, id: u16) -> bool {
+        use realm_core::ride::{ON_FOOT, SUMMONING};
+        let mut g = self.inner.lock().unwrap();
+        let Some(m) = g.rooms.iter_mut().find(|r| r.id == room).and_then(|r| r.members.get_mut(&id)) else { return false };
+        if realm_core::tables::mount_row(m.mount).is_none() {
+            return false;
+        }
+        if m.ride == ON_FOOT {
+            (m.ride, m.wait) = (SUMMONING, realm_core::tables::TOWN_SUMMON_STEPS);
+        } else {
+            m.ride = ON_FOOT;
+        }
+        true
+    }
+
     pub fn chat(&self, room: u32, id: u16, text: &str) -> Result<(), ChatError> {
         let text = clean_chat(text);
         if text.is_empty() {
@@ -195,15 +243,22 @@ impl Towns {
         for r in g.rooms.iter_mut() {
             let mut snap = TownSnapshot { tick, at: Vec::with_capacity(r.members.len()) };
             for (&id, m) in r.members.iter_mut() {
+                use realm_core::ride::{ON_FOOT, RIDING, SUMMONING};
+                // Her mount: a summon stops if she walks and ends in the saddle when its steps are done.
+                if m.ride == SUMMONING {
+                    m.wait = m.wait.saturating_sub(1);
+                    m.ride = if m.dir != 0 { ON_FOOT } else if m.wait == 0 { RIDING } else { SUMMONING };
+                }
                 let (ux, uy) = DIRS[m.dir as usize];
-                let s = HERO_STEP * TICKS_PER_STEP;
+                let ride_pct = if m.ride == RIDING { realm_core::tables::mount_speed_pct(m.mount) } else { 0 };
+                let s = HERO_STEP * TICKS_PER_STEP * (100 + ride_pct) / 100;
                 let s = if ux != 0 && uy != 0 { s * DIAG_NUM / DIAG_DEN } else { s };
                 m.x = (m.x + ux * s).clamp(0, lim);
                 m.y = (m.y + uy * s).clamp(0, lim);
                 if tick % CHAT_REFILL_STEPS == 0 && m.tokens < CHAT_BURST {
                     m.tokens += 1;
                 }
-                snap.at.push((id, (m.x / SUB) as u16, (m.y / SUB) as u16, m.dir));
+                snap.at.push((id, (m.x / SUB) as u16, (m.y / SUB) as u16, m.dir, beasts_word(m.mount, m.pet, m.ride)));
             }
             if r.members.is_empty() {
                 continue;
@@ -290,22 +345,60 @@ mod tests {
             Some(Resp::Snapshot(s)) => s.at[0],
             other => panic!("{other:?}"),
         };
-        let (_, x0, y0, _) = at(&rx);
+        let (_, x0, y0, _, _) = at(&rx);
         towns.input(room, me, 1);
         for _ in 0..STEP_HZ {
             towns.step();
         }
-        let (_, x1, y1, d) = at(&rx);
+        let (_, x1, y1, d, _) = at(&rx);
         // One second east is the hero's 60 px.
         assert_eq!((x1 as i32 - x0 as i32, y1, d), (60, y0, 1));
         // Walls: a long walk stops at the edge.
         for _ in 0..STEP_HZ * 120 {
             towns.step();
         }
-        let (_, x2, _, _) = at(&rx);
+        let (_, x2, _, _, _) = at(&rx);
         assert_eq!(x2, TOWN_PX - 1);
         towns.leave(room, me);
         assert_eq!(towns.population(), 0);
+    }
+
+    #[test]
+    fn a_mount_comes_standing_still_and_carries_her_faster_and_the_snapshot_shows_it() {
+        use realm_core::tables::{mount_speed_pct, TOWN_SUMMON_STEPS};
+        let towns = Towns::default();
+        let (tx, rx) = channel();
+        let (room, me, _) = towns.enter(member("rider"), tx);
+        assert!(!towns.ride(room, me), "no mount, no ride");
+        towns.set_beasts(room, me, 4, 2);
+        let at = |rx: &Receiver<Vec<u8>>| match drain(rx).pop() {
+            Some(Resp::Snapshot(s)) => s.at[0],
+            other => panic!("{other:?}"),
+        };
+        towns.step();
+        assert_eq!(at(&rx).4, 2 << 8, "on foot: only her pet shows");
+        assert!(towns.ride(room, me));
+        towns.step();
+        assert_eq!(at(&rx).4, 2 << 8 | 4 | SUMMONING_BIT, "the mount is coming");
+        towns.input(room, me, 1);
+        towns.step();
+        assert_eq!(at(&rx).4, 2 << 8, "walking stops the summon");
+        towns.input(room, me, 0);
+        assert!(towns.ride(room, me));
+        for _ in 0..TOWN_SUMMON_STEPS {
+            towns.step();
+        }
+        let (_, x0, _, _, b) = at(&rx);
+        assert_eq!(b, 2 << 8 | 4, "in the saddle");
+        towns.input(room, me, 1);
+        for _ in 0..STEP_HZ {
+            towns.step();
+        }
+        let (_, x1, _, _, _) = at(&rx);
+        assert!((x1 as i32 - x0 as i32 - 60 * (100 + mount_speed_pct(4)) / 100).abs() <= 1, "a second east at the mount's speed");
+        towns.set_beasts(room, me, 1, 2);
+        towns.step();
+        assert_eq!(at(&rx).4, 2 << 8, "another mount chosen: she is down");
     }
 
     #[test]

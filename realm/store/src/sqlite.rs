@@ -404,6 +404,9 @@ impl Store for SqliteStore {
 	fn feats(&self, hero: HeroId) -> Result<Vec<u8>> {
 		self.with_read(|c| read::feats(c, hero))
 	}
+	fn stable(&self, hero: HeroId) -> Result<Stable> {
+		self.with_read(|c| read::stable(c, hero))
+	}
 	fn kills(&self, hero: HeroId) -> Result<Vec<(u8, u64)>> {
 		self.with_read(|c| read::kills(c, hero))
 	}

@@ -65,6 +65,7 @@ fn case_name(c: &Cmd) -> &'static str {
 		| Cmd::BuyEntitlement { .. }
 		| Cmd::HeroFeat { .. }
 		| Cmd::HeroKills { .. }
+		| Cmd::Stable { .. }
 		| Cmd::TakeJob { .. }
 		| Cmd::Craft { .. }
 		| Cmd::ParcelPut { .. }
@@ -119,6 +120,7 @@ fn cases(w: &W) -> Vec<Cmd> {
 		Cmd::BuyEntitlement { hero: w.hy, kind: EntitlementKind::BankTab, have: 0, price: 5, reason: "bank tab".into() },
 		Cmd::HeroFeat { hero: w.hy, feat: feats::CLASS_TRIAL },
 		Cmd::HeroKills { hero: w.hy, kills: vec![(3, 10)] },
+		Cmd::Stable { hero: w.hy, act: StableAct::Grant { beast: 1 } },
 		Cmd::TakeJob { hero: w.hy, job: 2, price: 5 },
 		Cmd::Craft { hero: w.hy, takes: vec![(StackKind::COIN, 5)], gives: vec![(StackKind::material(130), 1)], item: Some(spec(1)), life: [0, 0, 0, 40], reason: "forge".into() },
 		Cmd::Clawback { items: vec![w.iy], stacks: vec![(Owner::bag(w.hy), StackKind::COIN, 500)], reason: "grief".into() },

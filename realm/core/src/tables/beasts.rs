@@ -32,6 +32,8 @@ pub struct MountRow {
     /// Percent more walking speed while she rides (added to her AGILITY, the road's and the rest).
     pub speed_pct: i32,
     pub from: u8,
+    /// By `from`: the stable's price in coin, a drop's one in so many, or the bestiary's count of kills.
+    pub n: u32,
     /// The client's picture: `art/mount_<art>_walk.png`.
     pub art: &'static str,
     pub about: &'static str,
@@ -42,39 +44,41 @@ pub struct PetRow {
     pub name: &'static str,
     pub rarity: u8,
     pub from: u8,
+    pub n: u32,
+    /// The client's picture: `art/pet_<art>_walk.png`.
     pub art: &'static str,
     pub about: &'static str,
 }
 
-const fn mount(name: &'static str, rarity: u8, speed_pct: i32, from: u8, art: &'static str, about: &'static str) -> MountRow {
-    MountRow { name, rarity, speed_pct, from, art, about }
+const fn mount(name: &'static str, rarity: u8, speed_pct: i32, from: u8, n: u32, art: &'static str, about: &'static str) -> MountRow {
+    MountRow { name, rarity, speed_pct, from, n, art, about }
 }
 
-const fn pet(name: &'static str, rarity: u8, from: u8, art: &'static str, about: &'static str) -> PetRow {
-    PetRow { name, rarity, from, art, about }
+const fn pet(name: &'static str, rarity: u8, from: u8, n: u32, art: &'static str, about: &'static str) -> PetRow {
+    PetRow { name, rarity, from, n, art, about }
 }
 
 /// Mount 1..=MOUNTS.len() is row 0..; 0 is none. Steps of 4 percent from COMMON to PRISMATIC: the finest is a
 /// fifth faster than the plainest, never a different game.
 pub const MOUNTS: [MountRow; 6] = [
-    mount("PIT PONY", R_COMMON, 20, FROM_STABLE, "pony", "A shaggy pony from the mine carts. Slow to start, never tired."),
-    mount("BAY PALFREY", R_UNCOMMON, 24, FROM_ELITE, "palfrey", "A riding horse with an easy gait. Some elites ride them; some leave them behind."),
-    mount("MARSH ELK", R_RARE, 28, FROM_BESTIARY, "elk", "Broad hooves for the mire. The marsh folk give one to a hunter of a thousand beasts."),
-    mount("GREY WARG", R_EPIC, 32, FROM_BOSS, "warg", "A wolf as big as a horse, taken from a field boss's kennel. It will not bark."),
-    mount("BLACK DESTRIER", R_RELIC, 36, FROM_BOSS, "destrier", "A barded warhorse from the Archlich's stables. Its iron has not rusted."),
-    mount("PALE STEED", R_PRISMATIC, 40, FROM_BOSS, "pale", "A horse of mist and old light. Few have seen one leave a boss's chest."),
+    mount("PIT PONY", R_COMMON, 20, FROM_STABLE, 5_000, "pony", "A shaggy pony from the mine carts. Slow to start, never tired."),
+    mount("BAY PALFREY", R_UNCOMMON, 24, FROM_ELITE, 800, "palfrey", "A riding horse with an easy gait. Now and then an elite's kill leaves one behind."),
+    mount("MARSH ELK", R_RARE, 28, FROM_BESTIARY, 2_000, "elk", "Broad hooves for the mire. The marsh folk give one to a hunter of two thousand beasts."),
+    mount("GREY WARG", R_EPIC, 32, FROM_BOSS, 30, "warg", "A wolf as big as a horse, taken from a boss's kennel. It will not bark."),
+    mount("BLACK DESTRIER", R_RELIC, 36, FROM_BOSS, 80, "destrier", "A barded warhorse from a boss's stables. Its iron has not rusted."),
+    mount("PALE STEED", R_PRISMATIC, 40, FROM_BOSS, 500, "pale", "A horse of mist and old light. Few have seen one leave a boss's chest."),
 ];
 
 /// Pet 1..=PETS.len() is row 0..; 0 is none.
 pub const PETS: [PetRow; 8] = [
-    pet("BARN CAT", R_COMMON, FROM_STABLE, "cat", "Keeps the granary clear. Follows you because you have pockets."),
-    pet("MONGREL", R_COMMON, FROM_STABLE, "dog", "A village dog of no breed at all. Loyal past sense."),
-    pet("RAVEN", R_UNCOMMON, FROM_ELITE, "raven", "Hops after the fighting. Sometimes an elite drops one's cage."),
-    pet("MIRE TOAD", R_UNCOMMON, FROM_ELITE, "toad", "Fat, warty and fond of you. Found in the packs of the marsh's elites."),
-    pet("FERRET", R_RARE, FROM_BESTIARY, "ferret", "Given by the rat-catchers to a hero of five hundred kills."),
-    pet("BARN OWL", R_EPIC, FROM_BOSS, "owl", "Silent wings. Sometimes found roosting in a boss's chest."),
-    pet("BONE HOUND", R_RELIC, FROM_BESTIARY, "bonehound", "A hound's bones that still come when called. For a slayer of five thousand."),
-    pet("MARSH LIGHT", R_PRISMATIC, FROM_BOSS, "wisp", "A wandering light from the mire. Rarely, a boss's chest holds one."),
+    pet("BARN CAT", R_COMMON, FROM_STABLE, 1_500, "cat", "Keeps the granary clear. Follows you because you have pockets."),
+    pet("MONGREL", R_COMMON, FROM_STABLE, 1_500, "dog", "A village dog of no breed at all. Loyal past sense."),
+    pet("RAVEN", R_UNCOMMON, FROM_ELITE, 600, "raven", "Hops after the fighting. Now and then an elite drops one's cage."),
+    pet("MIRE TOAD", R_UNCOMMON, FROM_ELITE, 600, "toad", "Fat, warty and fond of you. Found in the packs of elites."),
+    pet("FERRET", R_RARE, FROM_BESTIARY, 500, "ferret", "Given by the rat-catchers to a hero of five hundred kills."),
+    pet("BARN OWL", R_EPIC, FROM_BOSS, 25, "owl", "Silent wings. Sometimes found roosting in a boss's chest."),
+    pet("BONE HOUND", R_RELIC, FROM_BESTIARY, 5_000, "bonehound", "A hound's bones that still come when called. For a slayer of five thousand."),
+    pet("MARSH LIGHT", R_PRISMATIC, FROM_BOSS, 600, "wisp", "A wandering light from the mire. Rarely, a boss's chest holds one."),
 ];
 
 /// Ticks of standing still to summon a mount (a second and a half): moving, a blow or a skill stops it.
@@ -97,4 +101,18 @@ pub fn pet_row(p: u8) -> Option<&'static PetRow> {
 /// The speed a mount adds while she rides (0 without one).
 pub fn mount_speed_pct(m: u8) -> i32 {
     mount_row(m).map_or(0, |r| r.speed_pct)
+}
+
+/// The store numbers a beast as one byte (realm_store `beasts`): mount m is m, pet p is `PET_BEAST + p`.
+pub const PET_BEAST: u8 = 100;
+
+/// Every mount and pet as the store numbers it: (beast, rarity, how it is earned, its number for that way).
+pub fn every_beast() -> impl Iterator<Item = (u8, u8, u8, u32)> {
+    let m = MOUNTS.iter().enumerate().map(|(i, r)| (i as u8 + 1, r.rarity, r.from, r.n));
+    m.chain(PETS.iter().enumerate().map(|(i, r)| (PET_BEAST + i as u8 + 1, r.rarity, r.from, r.n)))
+}
+
+/// A beast's name as the store numbers it ("" for none).
+pub fn beast_name(b: u8) -> &'static str {
+    if b > PET_BEAST { pet_row(b - PET_BEAST).map_or("", |r| r.name) } else { mount_row(b).map_or("", |r| r.name) }
 }

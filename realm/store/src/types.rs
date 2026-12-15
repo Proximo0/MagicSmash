@@ -354,6 +354,41 @@ pub mod feats {
 	pub const PRISMATIC: u8 = 2;
 }
 
+/// The stable's beasts (version 15; the rows are the core's `tables::beasts`): a mount is beast 1..=`MOUNT_MAX`,
+/// pet p is beast `PET + p`. An account owns a beast for good; each hero rides one of its mounts and walks one of
+/// its pets (0 none).
+pub mod beasts {
+	pub const MOUNT_MAX: u8 = 99;
+	pub const PET: u8 = 100;
+	pub const PET_MAX: u8 = 99;
+	/// A beast number names a mount or a pet.
+	pub fn valid(b: u8) -> bool {
+		(1..=MOUNT_MAX).contains(&b) || (PET + 1..=PET + PET_MAX).contains(&b)
+	}
+}
+
+/// What the stable does (`Cmd::Stable`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StableAct {
+	/// The beast becomes her account's for good (a drop, a bestiary milestone): a STABLE row. Owning it already is a
+	/// no-op.
+	Grant { beast: u8 },
+	/// Bought at the stable: `price` coin is debited from her bag and destroyed (a DEBIT row, reason "stable"), and
+	/// the beast is her account's. Owning it already is refused (`Invalid`), so nothing is paid twice.
+	Buy { beast: u8, price: u64 },
+	/// The mount (1..=`beasts::MOUNT_MAX`) and the pet (1..=`beasts::PET_MAX`) she uses, 0 for none; each must be
+	/// her account's.
+	Choose { mount: u8, pet: u8 },
+}
+
+/// A hero's stable as `Store::stable` reads it: the beasts her account owns (ascending) and her choices.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Stable {
+	pub owned: Vec<u8>,
+	pub mount: u8,
+	pub pet: u8,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum EntitlementKind {
 	BankTab = 1,
@@ -521,6 +556,9 @@ pub enum Cmd {
 	/// added to what she has; kinds over `MAX_KILL_KIND` or more than `MAX_KILL_ROWS` rows are refused. Not value:
 	/// no ledger row (the request id still makes a repeat a no-op).
 	HeroKills { hero: HeroId, kills: Vec<(u8, u32)> },
+	/// The stable (the server only, after its checks; version 15): a beast granted or bought for her account, or
+	/// her mount and pet chosen.
+	Stable { hero: HeroId, act: StableAct },
 	/// A hero takes a job (the server only, after its checks): `price` coin is debited from her bag and destroyed
 	/// (a DEBIT row, reason "job") and her job set, in one transaction. `price` 0 debits nothing.
 	TakeJob { hero: HeroId, job: u8, price: u64 },
@@ -621,6 +659,7 @@ impl Cmd {
 			Cmd::BuyEntitlement { .. } => "buy_entitlement",
 			Cmd::HeroFeat { .. } => "hero_feat",
 			Cmd::HeroKills { .. } => "hero_kills",
+			Cmd::Stable { .. } => "stable",
 			Cmd::TakeJob { .. } => "take_job",
 			Cmd::Craft { .. } => "craft",
 			Cmd::ParcelPut { .. } => "parcel_put",

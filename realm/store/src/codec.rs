@@ -216,6 +216,14 @@ impl Enc {
 				}
 				self
 			}
+			Cmd::Stable { hero, act } => {
+				self.i(*hero);
+				match act {
+					StableAct::Grant { beast } => self.w("grant").u(*beast as u64),
+					StableAct::Buy { beast, price } => self.w("buy").u(*beast as u64).u(*price),
+					StableAct::Choose { mount, pet } => self.w("choose").u(*mount as u64).u(*pet as u64),
+				}
+			}
 			Cmd::TakeJob { hero, job, price } => self.i(*hero).u(*job as u64).u(*price),
 			Cmd::Craft { hero, takes, gives, item, life, reason } => {
 				self.i(*hero).stacks(takes).stacks(gives);
@@ -648,6 +656,16 @@ impl<'a> Dec<'a> {
 					kills.push((self.u8()?, self.u32()?));
 				}
 				Cmd::HeroKills { hero, kills }
+			}
+			"stable" => {
+				let hero = self.i()?;
+				let act = match self.word()? {
+					"grant" => StableAct::Grant { beast: self.u8()? },
+					"buy" => StableAct::Buy { beast: self.u8()?, price: self.u()? },
+					"choose" => StableAct::Choose { mount: self.u8()?, pet: self.u8()? },
+					_ => return Err(bad("stable")),
+				};
+				Cmd::Stable { hero, act }
 			}
 			"take_job" => Cmd::TakeJob { hero: self.i()?, job: self.u8()?, price: self.u()? },
 			"craft" => {

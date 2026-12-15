@@ -53,6 +53,12 @@ pub struct HeroView {
     /// The emote she is doing (1..8, 0 none) and its strip's frame now (`realm_core::emote::frame`).
     pub emote: i32,
     pub emote_frame: i32,
+    /// On foot 0, summoning 1, riding 2 (`realm_core::ride`), the ticks left of a summon or a throw's wait, and
+    /// her mount and pet from the stable.
+    pub ride: i32,
+    pub ride_ticks: i32,
+    pub mount: i32,
+    pub pet: i32,
     pub class: i32,
     pub job: i32,
     pub race: i32,
@@ -171,6 +177,8 @@ pub struct Frame {
     /// Damage numbers of this frame (DrawState::damage): `[x px, y px, amount, rank]` rows.
     pub damage: Vec<i32>,
     pub player_buf: Vec<f32>,
+    /// The stable's beasts in view (`draw::beasts`).
+    pub beasts: Vec<f32>,
     pub hero: Option<HeroView>,
     pub fx: Vec<f32>,
     pub events: Vec<i32>,
@@ -188,6 +196,10 @@ fn hero_view(h: &Hero, id: u16) -> HeroView {
         id: i32::from(id),
         emote: i32::from(h.emote),
         emote_frame: if h.emote == 0 { 0 } else { realm_core::emote::frame(h.emote, h.emote_age) as i32 },
+        ride: i32::from(realm_core::ride::ride_state(h)),
+        ride_ticks: i32::from(realm_core::ride::ride_ticks(h)),
+        mount: i32::from(h.sheet.mount),
+        pet: i32::from(h.sheet.pet),
         class: i32::from(h.class),
         job: if h.job == u8::MAX { -1 } else { i32::from(h.job) },
         race: i32::from(h.race),
@@ -455,6 +467,7 @@ pub fn build(c: &LockstepClient, view: SubRect, draw: &mut DrawState) -> Frame {
         bar_buf: std::mem::take(&mut draw.bars),
         damage: std::mem::take(&mut draw.damage),
         player_buf: draw.players(f, view, me),
+        beasts: draw::beasts(f, view),
         hero: c.hero_player().zip(me).map(|(h, id)| hero_view(h, id)),
         ..Frame::default()
     };

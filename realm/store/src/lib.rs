@@ -69,6 +69,8 @@ pub trait Store: Send + Sync {
 	fn feats(&self, hero: HeroId) -> Result<Vec<u8>>;
 	/// Her bestiary (`Cmd::HeroKills`): `(kind, count)` of every monster kind she has slain, by kind.
 	fn kills(&self, hero: HeroId) -> Result<Vec<(u8, u64)>>;
+	/// Her stable (`Cmd::Stable`): the beasts her account owns and the mount and pet she uses.
+	fn stable(&self, hero: HeroId) -> Result<Stable>;
 	/// Everything the account minted and where it is, and per stack kind minted, spent, sent, received, held.
 	fn trace(&self, account: AccountId) -> Result<Trace>;
 	/// What the account sent, and what its receivers sent onward of it, to `depth` hops.
@@ -264,6 +266,10 @@ pub trait Store: Send + Sync {
 	/// Adds an outing's kills to her bestiary.
 	fn hero_kills(&self, m: Meta, hero: HeroId, kills: Vec<(u8, u32)>) -> Result<()> {
 		self.run(m, Cmd::HeroKills { hero, kills }).map(|_| ())
+	}
+	/// The stable: a beast granted or bought for her account, or her mount and pet chosen.
+	fn stable_act(&self, m: Meta, hero: HeroId, act: StableAct) -> Result<()> {
+		self.run(m, Cmd::Stable { hero, act }).map(|_| ())
 	}
 	/// Debits `price` coin from her bag and sets her job, in one transaction.
 	fn take_job(&self, m: Meta, hero: HeroId, job: u8, price: u64) -> Result<()> {
