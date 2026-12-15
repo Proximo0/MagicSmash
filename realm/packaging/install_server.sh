@@ -16,23 +16,29 @@
 #   --enable-ufw                also switch the firewall on (SSH stays allowed)
 #   --reach=tailscale|public    how friends get in (kept in kit.conf as HH_REACH; public the first time): tailscale for
 #                               an internet line that lets nothing in (README.md, Friends over Tailscale)
+#   --cloud=oracle              an Oracle Cloud VM (README.md, Server on Oracle Cloud): no router, no port opener; the
+#                               ports go into its iptables rules (ufw stays off). --cloud=direct: another machine that
+#                               holds its internet address itself (found on its own too). Kept in kit.conf as HH_CLOUD
 #   --kit=REF                   the kit's scripts (realm/playtest/server) from this branch or commit of the repository
 #                               instead of the ones in the download (a kit fix before its release; the programs stay)
 #   --release=TAG               another release than hh-friends (the newest), e.g. hh-v0.2.0
 #   --from=FILE                 a server download already on this PC instead of the internet
 #   --dry-run                   print every change instead of making it
+# The download is the one for this PC's processor (uname -m): HordeAndHearth-server-linux.tar.gz on x86_64,
+# HordeAndHearth-server-linux-arm64.tar.gz on aarch64 (an Oracle Cloud Ampere VM, a Raspberry Pi 4 or 5 on 64 bits).
 set -euo pipefail
 repo=Proximo0/MagicSmash
 release=hh-friends
-from="" kit="" dry=0 pass=()
+from="" kit="" cloud="" dry=0 pass=()
 for a in "$@"; do
 	case "$a" in
 	--release=*) release="${a#*=}" ;;
 	--from=*) from="${a#*=}" ;;
 	--kit=*) kit="${a#*=}" ;;
 	--dry-run) dry=1; pass+=("$a") ;;
+	--cloud=*) cloud="${a#*=}"; pass+=("$a") ;;
 	--domain=* | --email=* | --reach=* | --enable-ufw) pass+=("$a") ;;
-	-h | --help) sed -n '2,26p' "$0" 2>/dev/null || echo "see the top of install_server.sh"; exit 0 ;;
+	-h | --help) sed -n '2,32p' "$0" 2>/dev/null || echo "see the top of install_server.sh"; exit 0 ;;
 	*) echo "install_server.sh: unknown argument $a (try --help)" >&2; exit 2 ;;
 	esac
 done
@@ -44,19 +50,37 @@ if [ "$dry" = 0 ] && [ "$(id -u)" != 0 ]; then
 	[ -f "$0" ] && exec sudo bash "$0" "$@"
 	die "run it as root (sudo bash -s ...)"
 fi
+# The server download for this processor (HH_ARCH stands in for uname -m: the kit's test).
+case "${HH_ARCH:-$(uname -m)}" in
+x86_64 | amd64) tarball=HordeAndHearth-server-linux.tar.gz ;;
+aarch64 | arm64) tarball=HordeAndHearth-server-linux-arm64.tar.gz ;;
+*) die "no server build for this processor ($(uname -m)): there are x86_64 and aarch64 ones" ;;
+esac
 tty_ok() { [ -r /dev/tty ] && [ -w /dev/tty ] && { : </dev/tty; } 2>/dev/null; }
 
-# The tools the kit needs (Ubuntu or Debian).
+# The tools the kit needs (Ubuntu or Debian). Oracle Cloud keeps its firewall in iptables (saved by
+# netfilter-persistent) instead of ufw.
 need=()
+pkgs=(curl tar openssl iproute2 ufw ca-certificates)
 for t in curl tar openssl ss awk runuser sha256sum; do command -v "$t" >/dev/null || need+=("$t"); done
-command -v ufw >/dev/null || need+=(ufw)
+if [ "$cloud" = oracle ]; then
+	pkgs=(curl tar openssl iproute2 iptables iptables-persistent ca-certificates)
+	for t in iptables netfilter-persistent; do command -v "$t" >/dev/null || need+=("$t"); done
+else
+	command -v ufw >/dev/null || need+=(ufw)
+fi
 if [ "${#need[@]}" -gt 0 ]; then
 	if [ "$dry" = 1 ]; then
-		say "DRY apt-get install curl tar openssl iproute2 ufw ca-certificates (missing: ${need[*]})"
+		say "DRY apt-get install ${pkgs[*]} (missing: ${need[*]})"
 	else
 		command -v apt-get >/dev/null || die "missing ${need[*]} and this PC has no apt-get"
-		DEBIAN_FRONTEND=noninteractive apt-get update -qq
-		DEBIAN_FRONTEND=noninteractive apt-get install -y -qq curl tar openssl iproute2 ufw ca-certificates >/dev/null
+		# A fresh cloud machine runs its first updates on boot: wait for apt's lock instead of failing on it.
+		apt=(apt-get -o DPkg::Lock::Timeout=600 -qq)
+		DEBIAN_FRONTEND=noninteractive "${apt[@]}" update
+		# iptables-persistent asks whether to save the rules now: no (the install saves them itself).
+		echo 'iptables-persistent iptables-persistent/autosave_v4 boolean false' | debconf-set-selections 2>/dev/null || true
+		echo 'iptables-persistent iptables-persistent/autosave_v6 boolean false' | debconf-set-selections 2>/dev/null || true
+		DEBIAN_FRONTEND=noninteractive "${apt[@]}" install -y "${pkgs[@]}" >/dev/null
 	fi
 fi
 
@@ -93,16 +117,17 @@ fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 if [ -n "$from" ]; then
-	cp "$from" "$work/HordeAndHearth-server-linux.tar.gz"
+	cp "$from" "$work/$tarball"
 	say "server download: $from"
 else
 	base="https://github.com/$repo/releases/download/$release"
-	say "downloading $base/HordeAndHearth-server-linux.tar.gz"
-	curl -fsSL --retry 3 -o "$work/HordeAndHearth-server-linux.tar.gz" "$base/HordeAndHearth-server-linux.tar.gz" || die "download failed (is there a release $release?)"
+	say "downloading $base/$tarball"
+	curl -fsSL --retry 3 -o "$work/$tarball" "$base/$tarball" || die "download failed (is there a release $release, with $tarball in it?)"
 	curl -fsSL --retry 3 -o "$work/SHA256SUMS.txt" "$base/SHA256SUMS.txt" || die "no SHA256SUMS.txt in release $release"
-	(cd "$work" && grep ' HordeAndHearth-server-linux.tar.gz$' SHA256SUMS.txt | sha256sum -c --quiet -) || die "the download does not match SHA256SUMS.txt"
+	grep -q " $tarball\$" "$work/SHA256SUMS.txt" || die "SHA256SUMS.txt of $release does not list $tarball"
+	(cd "$work" && grep " $tarball\$" SHA256SUMS.txt | sha256sum -c --quiet -) || die "the download does not match SHA256SUMS.txt"
 fi
-tar -xzf "$work/HordeAndHearth-server-linux.tar.gz" -C "$work"
+tar -xzf "$work/$tarball" -C "$work"
 [ -x "$work/hordehearth-server/install.sh" ] || die "the download has no hordehearth-server/install.sh"
 if [ -n "$kit" ]; then
 	# The kit's scripts from the repository at $kit over the download's (HH_KIT_BASE: another copy, for the kit's test).

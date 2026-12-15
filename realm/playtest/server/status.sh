@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # One look at the friends server: up or down, players online, the certificate's days left, the last backup, the
 # DuckDNS name against this PC's internet address, whether the router opened the ports (and the hand steps if not),
-# or with HH_REACH=tailscale the Tailscale address and whether Tailscale is up instead of the router, and the invite
-# codes. Anyone on the PC may run it:
-#   /opt/realm/kit/status.sh
+# or with HH_REACH=tailscale the Tailscale address and whether Tailscale is up instead of the router, or on a cloud
+# machine (HH_CLOUD) the game's ports seen from the machine itself: listening, let in by the firewall (Oracle: the
+# iptables rules, which only root may read) and reached at the internet address; and the invite codes. Anyone on the
+# PC may run it (sudo for the firewall check):
+#   sudo /opt/realm/kit/status.sh
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=lib.sh
@@ -58,7 +60,7 @@ if [ "$HH_REACH" = tailscale ]; then
 	mine=$(tailscale_ip)
 	where="this PC's Tailscale address is"
 else
-	mine=$(curl -fsS --max-time 5 https://api.ipify.org 2>/dev/null)
+	mine=$(public_ip)
 	where="this PC is"
 fi
 if [ -z "$dns" ]; then
@@ -85,6 +87,39 @@ if [ "$HH_REACH" = tailscale ]; then
 	if [ "$ts_state" != up ]; then
 		say "             nobody can connect until Tailscale is up on this PC: sudo tailscale up (systemctl status tailscaled)"
 		flag
+	fi
+elif [ -n "$HH_CLOUD" ]; then
+	# A cloud machine: no router. The game's ports from the host side: the realm listens on them, the host firewall
+	# lets them in, and the internet address answers on TCP (that last one goes out and back in through the cloud's
+	# network, so its own firewall, Oracle's VCN security list, is in the way too; some clouds do not loop back).
+	say "reach:       public cloud ($HH_CLOUD), internet address ${mine:-unknown}, no router (no port opener)"
+	tcp_on=$(ss -Hltn "( sport = :$HH_PORT )" 2>/dev/null | grep -c .)
+	fields_n=$((HH_FIELDS_LAST - HH_UDP_FIRST + 1))
+	udp_on=$(ss -Hlun 2>/dev/null | awk -v a="$HH_UDP_FIRST" -v b="$HH_UDP_LAST" '{ n = split($4, p, ":"); if (p[n] + 0 >= a && p[n] + 0 <= b) c++ } END { print c + 0 }')
+	if [ "$tcp_on" -gt 0 ] && [ "$udp_on" -ge "$fields_n" ]; then
+		say "listening:   TCP $HH_PORT, UDP $udp_on of $HH_UDP_RANGE (the $fields_n fields' ones at least)"
+	else
+		say "listening:   TCP $HH_PORT $([ "$tcp_on" -gt 0 ] && echo yes || echo NO), UDP $udp_on of the $fields_n fields' ports: is the realm up? (journalctl -u hordehearth)"
+		flag
+	fi
+	if [ "$HH_CLOUD" = oracle ]; then
+		if [ "$(id -u)" != 0 ] && [ -z "${HH_IPTABLES:-}" ]; then
+			say "firewall:    run with sudo to check the iptables rules"
+		elif oracle_rules_ok; then
+			say "firewall:    iptables lets TCP $HH_PORT and UDP $HH_UDP_RANGE in, ahead of the image's REJECT"
+		else
+			say "firewall:    iptables does NOT let the game in ahead of the REJECT: run the install again (sudo iptables -L INPUT -n --line-numbers)"
+			flag
+		fi
+	fi
+	if [ -n "$mine" ] && [ "$tcp_on" -gt 0 ]; then
+		if timeout 4 bash -c "exec 3<>/dev/tcp/$mine/$HH_PORT" 2>/dev/null; then
+			say "outside:     TCP $HH_PORT answers at $mine"
+		else
+			# Not counted as a problem: a cloud that does not loop back fails this with everything right.
+			say "outside:     TCP $HH_PORT does not answer at $mine from here: the cloud's firewall (Oracle: the VCN security list,"
+			say "             README.md, Server on Oracle Cloud) may lack the rules; try from home: nc -vz $HH_DOMAIN $HH_PORT"
+		fi
 	fi
 elif [ "$HH_PORTMAP" != yes ]; then
 	say "ports:       by hand (HH_PORTMAP=no): in the router, $hand"

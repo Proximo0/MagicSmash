@@ -43,3 +43,11 @@ HH_PORTMAP=yes
 # is left alone, the firewall lets the game in on tailscale0 only, and every player (home PCs too) runs Tailscale
 # with this PC shared to them (README.md, Friends over Tailscale). install.sh --reach=tailscale|public sets it.
 HH_REACH=public
+
+# A cloud machine with its own internet address (needs HH_REACH=public). oracle: an Oracle Cloud VM (README.md, Server
+# on Oracle Cloud): no router and no port opener; the game's ports go into the VM's iptables rules, ahead of the REJECT
+# Oracle's Ubuntu image ends with, and are saved for the next boot (ufw stays off there). The VCN security list in the
+# Oracle console must let them in too. direct: any other machine that holds its internet address itself (install.sh
+# finds that on its own and sets it): no port opener, ufw as at home. Empty: a home PC behind a router.
+# install.sh --cloud=oracle|direct sets it (--cloud= clears it).
+HH_CLOUD=

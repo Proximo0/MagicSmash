@@ -46,11 +46,12 @@ load_conf() {
 	HH_ACME_VERSION=3.1.1
 	HH_PORTMAP=yes
 	HH_REACH=public
+	HH_CLOUD=
 	local key val
 	if [ -f "$HH_CONF" ]; then
 		while IFS='=' read -r key val; do
 			case "$key" in
-			HH_DOMAIN | HH_EMAIL | HH_TOKEN_FILE | HH_ROOT | HH_USER | HH_PORT | HH_FIELD_PORT | HH_FIELDS | HH_SPARE | HH_MONSTERS | HH_BACKUP_COPY_DIR | HH_BACKUP_COPY_KEEP | HH_ACME_VERSION | HH_PORTMAP | HH_REACH)
+			HH_DOMAIN | HH_EMAIL | HH_TOKEN_FILE | HH_ROOT | HH_USER | HH_PORT | HH_FIELD_PORT | HH_FIELDS | HH_SPARE | HH_MONSTERS | HH_BACKUP_COPY_DIR | HH_BACKUP_COPY_KEEP | HH_ACME_VERSION | HH_PORTMAP | HH_REACH | HH_CLOUD)
 				val="${val%%#*}"
 				val="${val%"${val##*[![:space:]]}"}"
 				val="${val#\"}"
@@ -65,9 +66,13 @@ load_conf() {
 	[[ "$HH_FIELDS" =~ ^[0-5](,[0-5])*$ ]] || die "HH_FIELDS must be field numbers 0-5 separated by commas, got '$HH_FIELDS'"
 	case "$HH_PORTMAP" in yes | no) ;; *) die "HH_PORTMAP must be yes or no, got '$HH_PORTMAP'" ;; esac
 	case "$HH_REACH" in public | tailscale) ;; *) die "HH_REACH must be public or tailscale, got '$HH_REACH'" ;; esac
-	# Over Tailscale nothing comes in through the router, so the port opener has nothing to do.
+	case "$HH_CLOUD" in "" | oracle | direct) ;; *) die "HH_CLOUD must be empty, oracle or direct, got '$HH_CLOUD'" ;; esac
+	[ -n "$HH_CLOUD" ] && [ "$HH_REACH" = tailscale ] && die "HH_CLOUD=$HH_CLOUD needs HH_REACH=public (a cloud machine has its own internet address)"
+	# Over Tailscale nothing comes in through the router, so the port opener has nothing to do; nor on a cloud
+	# machine, which has no router of its own (its ports are opened in its firewall instead).
 	HH_PORTMAP_ON="$HH_PORTMAP"
 	[ "$HH_REACH" = tailscale ] && HH_PORTMAP_ON=no
+	[ -n "$HH_CLOUD" ] && HH_PORTMAP_ON=no
 	HH_SUB="${HH_DOMAIN%.duckdns.org}"
 	HH_ACME_HOME="$HH_ROOT/acme"
 	HH_TLS_DIR="$HH_ROOT/tls"
@@ -101,6 +106,48 @@ tailscale_ip() {
 	fi
 	[[ "$ip" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] && printf '%s\n' "$ip"
 	return 0
+}
+
+# This PC's internet address as the internet sees it ("" when it cannot be asked). HH_PUBLIC_IP overrides it (tests).
+public_ip() {
+	local ip="${HH_PUBLIC_IP:-}"
+	[ -n "$ip" ] || ip=$(curl -fsS --max-time 5 https://api.ipify.org 2>/dev/null)
+	[[ "$ip" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] && printf '%s\n' "$ip"
+	return 0
+}
+
+# Whether one of this PC's own network interfaces holds the address $1 (a server rented with a public address on it,
+# no router in front). HH_LOCAL_IPS (addresses separated by spaces) stands in for the interfaces (tests).
+has_own_ip() {
+	local ips="${HH_LOCAL_IPS:-}"
+	[ -n "$ips" ] || ips=$(ip -4 -o addr show 2>/dev/null | awk '{ sub("/.*", "", $4); print $4 }')
+	[ -n "$1" ] && tr ' ' '\n' <<<"$ips" | grep -qxF -- "$1"
+}
+
+# The iptables program (HH_IPTABLES: a stand-in, for the kit's test).
+ipt() { "${HH_IPTABLES:-iptables}" "$@"; }
+
+# The game's rules in the host firewall of an Oracle Cloud machine, one a line (iptables -A form without the chain):
+# Oracle's Ubuntu images keep their own rules in /etc/iptables/rules.v4 and end INPUT with a REJECT, so ufw is left
+# off there and these go in just before that REJECT. The comment marks them as the kit's.
+oracle_rules() {
+	printf '%s\n' "-p tcp -m state --state NEW -m tcp --dport $HH_PORT -m comment --comment hordehearth -j ACCEPT" \
+		"-p udp -m udp --dport $HH_UDP_FIRST:$HH_UDP_LAST -m comment --comment hordehearth -j ACCEPT"
+}
+
+# The number of INPUT's first REJECT or DROP rule ("" when there is none: nothing to go before).
+first_reject() { ipt -L INPUT -n --line-numbers 2>/dev/null | awk '$2 == "REJECT" || $2 == "DROP" { print $1; exit }'; }
+
+# Whether INPUT lets the game's ports in ahead of its first REJECT or DROP (the kit's rules or anyone's).
+oracle_rules_ok() {
+	local listed n want at
+	listed=$(ipt -S INPUT 2>/dev/null) || return 1
+	n=$(awk '/^-A INPUT .*-j (REJECT|DROP)/ { print NR; exit }' <<<"$listed")
+	for want in "tcp .*--dport $HH_PORT " "udp .*--dport $HH_UDP_FIRST:$HH_UDP_LAST "; do
+		at=$(grep -nE -- "^-A INPUT -p $want.*-j ACCEPT" <<<"$listed" | head -1 | cut -d: -f1)
+		[ -n "$at" ] || return 1
+		[ -z "$n" ] || [ "$at" -lt "$n" ] || return 1
+	done
 }
 
 # A systemd unit of the kit with this PC's settings filled in: render_unit FILE > /etc/systemd/system/NAME.

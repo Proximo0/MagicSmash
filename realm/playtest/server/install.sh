@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
 # Horde & Hearth friends server: installs or updates the realm on this Linux PC (Ubuntu or Debian, systemd), run as root:
-#   sudo ./install.sh --domain=NAME.duckdns.org [--email=YOU@EXAMPLE.COM] [--reach=public|tailscale] [--enable-ufw] [--dry-run]
+#   sudo ./install.sh --domain=NAME.duckdns.org [--email=YOU@EXAMPLE.COM] [--reach=public|tailscale] [--cloud=oracle|direct]
+#                     [--enable-ufw] [--dry-run]
 # What it does (README.md has the whole story):
 #   1. settings: /etc/hordehearth/kit.conf (made from kit.conf.example the first time; --domain/--email/--reach fill
-#      it and are kept for the next runs). --reach=tailscale: friends come in over Tailscale, not through the router
+#      it and are kept for the next runs). --reach=tailscale: friends come in over Tailscale, not through the router.
+#      --cloud=oracle: an Oracle Cloud machine (README.md, Server on Oracle Cloud): no router, the ports go into its
+#      iptables rules instead of ufw. --cloud=direct: any other machine with its internet address on itself (found on
+#      its own too); --cloud= (empty) goes back to a home PC behind a router
 #   2. the account HH_USER and HH_ROOT; the realm's programs from host/ beside this script (a first install copies the
 #      whole host folder, an update installs and switches to the new release: the store and backups are kept)
 #   3. ops.conf: public name, certificate, ports, the public flood limits, invite codes (the first one is made and
@@ -13,14 +17,15 @@
 #      certificate renewal daily, apply a renewed certificate when nobody plays, nightly drill and copy
 #   5. acme.sh (pinned), then, if the DuckDNS token file exists: the DuckDNS update and the first certificate
 #   6. the firewall (ufw): allow TCP HH_PORT and the UDP range (on tailscale0 only with --reach=tailscale), nothing
-#      else; --enable-ufw also switches ufw on
+#      else; --enable-ufw also switches ufw on. On Oracle Cloud: iptables ACCEPT rules before the image's REJECT,
+#      saved with netfilter-persistent
 #   7. starts (or restarts) the realm once a certificate is there
 # --dry-run prints every change instead of making it (it still reads this folder and the settings).
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=lib.sh
 . "$here/lib.sh"
-domain="" email="" reach="" enable_ufw=0 pkg="$here/host"
+domain="" email="" reach="" cloud="-" enable_ufw=0 pkg="$here/host"
 for arg in "$@"; do
 	case "$arg" in
 	--domain=*) domain="${arg#*=}" ;;
@@ -29,12 +34,15 @@ for arg in "$@"; do
 	--dry-run) HH_DRY=1 ;;
 	--package=*) pkg="${arg#*=}" ;;
 	--reach=*) reach="${arg#*=}" ;;
-	-h | --help) sed -n '2,18p' "$0"; exit 0 ;;
+	--cloud=*) cloud="${arg#*=}" ;;
+	-h | --help) sed -n '2,23p' "$0"; exit 0 ;;
 	*) die "unknown argument $arg (try --help)" ;;
 	esac
 done
 export HH_DRY
 case "$reach" in "" | public | tailscale) ;; *) die "--reach must be public or tailscale, got '$reach'" ;; esac
+case "$cloud" in - | "" | oracle | direct) ;; *) die "--cloud must be oracle or direct (or empty for a home PC), got '$cloud'" ;; esac
+[ "$cloud" = oracle ] && [ "$enable_ufw" = 1 ] && die "--enable-ufw is not for Oracle Cloud: its image keeps its own iptables rules (ufw would fight them)"
 [ "$HH_DRY" = 1 ] || [ "$(id -u)" = 0 ] || die "run it as root: sudo $0 $*"
 [ "$HH_DRY" = 1 ] || command -v systemctl >/dev/null || die "this PC has no systemd"
 { [ -f "$pkg/current" ] && [ -d "$pkg/releases" ]; } || die "no host package at $pkg (it comes in the server download beside this script)"
@@ -74,6 +82,16 @@ if [ -n "$reach" ]; then
 		printf '\n# How friends reach this PC: public (the router) or tailscale (kit.conf.example says more).\nHH_REACH=%s\n' "$reach" >>"$HH_CONF"
 	fi
 fi
+if [ "$cloud" != - ]; then
+	# The same for HH_CLOUD (kit.conf.example says more).
+	if [ "$HH_DRY" = 1 ]; then
+		say "DRY kit.conf HH_CLOUD=$cloud"
+	elif grep -q '^HH_CLOUD=' "$HH_CONF"; then
+		sed -i "s|^HH_CLOUD=.*|HH_CLOUD=$cloud|" "$HH_CONF"
+	else
+		printf '\n# A cloud machine with its own internet address: oracle or direct; empty for a home PC (kit.conf.example says more).\nHH_CLOUD=%s\n' "$cloud" >>"$HH_CONF"
+	fi
+fi
 load_conf
 [ "$HH_DRY" = 1 ] && [ -n "$domain" ] && HH_DOMAIN="$domain"
 if [ "$HH_DRY" = 1 ] && [ -n "$reach" ]; then
@@ -81,7 +99,28 @@ if [ "$HH_DRY" = 1 ] && [ -n "$reach" ]; then
 	HH_PORTMAP_ON="$HH_PORTMAP"
 	[ "$reach" = tailscale ] && HH_PORTMAP_ON=no
 fi
-say "name $HH_DOMAIN, folder $HH_ROOT, account $HH_USER, TCP $HH_PORT, UDP $HH_UDP_FIRST-$HH_UDP_LAST, reach $HH_REACH"
+if [ "$HH_DRY" = 1 ] && [ "$cloud" != - ]; then
+	HH_CLOUD="$cloud"
+	[ -n "$cloud" ] && HH_PORTMAP_ON=no
+fi
+[ -n "$HH_CLOUD" ] && [ "$HH_REACH" = tailscale ] && die "--cloud=$HH_CLOUD needs --reach=public (a cloud machine has its own internet address)"
+if [ "$HH_REACH" = public ] && [ -z "$HH_CLOUD" ]; then
+	# A machine that holds its internet address itself has no router in front: nothing for the port opener to do.
+	pub=$(public_ip)
+	if has_own_ip "$pub"; then
+		say "this PC holds its internet address $pub itself (no router in front): no port opener; kit.conf HH_CLOUD=direct"
+		HH_CLOUD=direct
+		HH_PORTMAP_ON=no
+		if [ "$HH_DRY" != 1 ]; then
+			if grep -q '^HH_CLOUD=' "$HH_CONF"; then
+				sed -i "s|^HH_CLOUD=.*|HH_CLOUD=direct|" "$HH_CONF"
+			else
+				printf '\n# A cloud machine with its own internet address: oracle or direct; empty for a home PC (kit.conf.example says more).\nHH_CLOUD=direct\n' >>"$HH_CONF"
+			fi
+		fi
+	fi
+fi
+say "name $HH_DOMAIN, folder $HH_ROOT, account $HH_USER, TCP $HH_PORT, UDP $HH_UDP_FIRST-$HH_UDP_LAST, reach $HH_REACH${HH_CLOUD:+ cloud $HH_CLOUD}"
 ts_ip=""
 if [ "$HH_REACH" = tailscale ]; then
 	ts_ip=$(tailscale_ip)
@@ -209,35 +248,65 @@ else
 fi
 
 # 6. Firewall.
-step "firewall (ufw)"
-if command -v ufw >/dev/null || [ "$HH_DRY" = 1 ]; then
-	if [ "$HH_REACH" = tailscale ]; then
-		# Only players on Tailscale come in; the rules of a public install before are taken away.
-		run ufw allow in on tailscale0 to any port "$HH_PORT" proto tcp comment "Horde and Hearth gateway (Tailscale)"
-		run ufw allow in on tailscale0 to any port "$HH_UDP_FIRST:$HH_UDP_LAST" proto udp comment "Horde and Hearth fields (Tailscale)"
+if [ "$HH_CLOUD" = oracle ]; then
+	step "firewall (iptables, Oracle Cloud)"
+	# Oracle's Ubuntu image rejects everything but SSH (/etc/iptables/rules.v4, last rule of INPUT a REJECT). The
+	# game's rules go in just before that REJECT (taken out first, so a second run does not add them twice) and are
+	# saved so they come back on boot. The cloud's own firewall, the VCN security list, is opened in the Oracle
+	# console (README.md, Server on Oracle Cloud).
+	while IFS= read -r rule; do
+		read -ra spec <<<"$rule"
 		if [ "$HH_DRY" = 1 ]; then
-			say "DRY ufw delete allow $HH_PORT/tcp and $HH_UDP_FIRST:$HH_UDP_LAST/udp (the public rules, if there)"
-		else
-			ufw delete allow "$HH_PORT/tcp" >/dev/null 2>&1 || true
-			ufw delete allow "$HH_UDP_FIRST:$HH_UDP_LAST/udp" >/dev/null 2>&1 || true
+			say "DRY iptables -I INPUT <before the first REJECT> $rule"
+			continue
 		fi
-	else
-		run ufw allow "$HH_PORT/tcp" comment "Horde and Hearth gateway"
-		run ufw allow "$HH_UDP_FIRST:$HH_UDP_LAST/udp" comment "Horde and Hearth fields"
-	fi
+		while ipt -C INPUT "${spec[@]}" 2>/dev/null; do ipt -D INPUT "${spec[@]}" || break; done
+		at=$(first_reject)
+		if [ -n "$at" ]; then ipt -I INPUT "$at" "${spec[@]}"; else ipt -A INPUT "${spec[@]}"; fi || die "iptables refused: $rule"
+	done < <(oracle_rules)
 	if [ "$HH_DRY" = 1 ]; then
-		[ "$enable_ufw" = 1 ] && say "DRY ufw --force enable (and ufw allow OpenSSH when ssh runs)"
-	elif ufw status 2>/dev/null | grep -q "Status: active"; then
-		say "ufw is on; the game's ports are open"
-	elif [ "$enable_ufw" = 1 ]; then
-		# Keep a remote login working if this PC has one.
-		systemctl is-active --quiet ssh 2>/dev/null && run ufw allow OpenSSH
-		run ufw --force enable
+		say "DRY netfilter-persistent save"
+	elif command -v netfilter-persistent >/dev/null; then
+		netfilter-persistent save >/dev/null 2>&1 || die "netfilter-persistent save failed: the rules hold until a reboot"
 	else
-		say "ufw is off: the rules are added and wait. Switch it on with: sudo ufw enable (or run install.sh --enable-ufw)"
+		{ mkdir -p /etc/iptables && iptables-save >/etc/iptables/rules.v4; } || die "could not save the rules to /etc/iptables/rules.v4"
+		say "no netfilter-persistent: saved to /etc/iptables/rules.v4 (sudo apt install iptables-persistent loads it on boot)"
+	fi
+	if [ "$HH_DRY" != 1 ]; then
+		oracle_rules_ok || die "the game's iptables rules are not ahead of the REJECT: sudo iptables -L INPUT -n --line-numbers"
+		say "iptables: TCP $HH_PORT and UDP $HH_UDP_RANGE let in (saved for the next boot); ufw is left off"
 	fi
 else
-	say "no ufw on this PC (sudo apt install ufw, then run install.sh again): nothing changed"
+	step "firewall (ufw)"
+	if command -v ufw >/dev/null || [ "$HH_DRY" = 1 ]; then
+		if [ "$HH_REACH" = tailscale ]; then
+			# Only players on Tailscale come in; the rules of a public install before are taken away.
+			run ufw allow in on tailscale0 to any port "$HH_PORT" proto tcp comment "Horde and Hearth gateway (Tailscale)"
+			run ufw allow in on tailscale0 to any port "$HH_UDP_FIRST:$HH_UDP_LAST" proto udp comment "Horde and Hearth fields (Tailscale)"
+			if [ "$HH_DRY" = 1 ]; then
+				say "DRY ufw delete allow $HH_PORT/tcp and $HH_UDP_FIRST:$HH_UDP_LAST/udp (the public rules, if there)"
+			else
+				ufw delete allow "$HH_PORT/tcp" >/dev/null 2>&1 || true
+				ufw delete allow "$HH_UDP_FIRST:$HH_UDP_LAST/udp" >/dev/null 2>&1 || true
+			fi
+		else
+			run ufw allow "$HH_PORT/tcp" comment "Horde and Hearth gateway"
+			run ufw allow "$HH_UDP_FIRST:$HH_UDP_LAST/udp" comment "Horde and Hearth fields"
+		fi
+		if [ "$HH_DRY" = 1 ]; then
+			[ "$enable_ufw" = 1 ] && say "DRY ufw --force enable (and ufw allow OpenSSH when ssh runs)"
+		elif ufw status 2>/dev/null | grep -q "Status: active"; then
+			say "ufw is on; the game's ports are open"
+		elif [ "$enable_ufw" = 1 ]; then
+			# Keep a remote login working if this PC has one.
+			systemctl is-active --quiet ssh 2>/dev/null && run ufw allow OpenSSH
+			run ufw --force enable
+		else
+			say "ufw is off: the rules are added and wait. Switch it on with: sudo ufw enable (or run install.sh --enable-ufw)"
+		fi
+	else
+		say "no ufw on this PC (sudo apt install ufw, then run install.sh again): nothing changed"
+	fi
 fi
 
 # 7. Start.
@@ -258,7 +327,12 @@ else
 	say "the realm starts once the certificate is there (it refuses to run without one)"
 fi
 say ""
-if [ "$HH_REACH" = tailscale ]; then
+if [ "$HH_CLOUD" = oracle ]; then
+	say "Oracle Cloud: this VM's firewall lets the game in. The cloud's own firewall must too: the VCN's default security list"
+	say "needs ingress rules for TCP $HH_PORT and UDP $HH_UDP_RANGE from 0.0.0.0/0 (README.md, Server on Oracle Cloud)."
+elif [ -n "$HH_CLOUD" ]; then
+	say "Cloud: no router. Let TCP $HH_PORT and UDP $HH_UDP_RANGE in at the provider's firewall too, if it has one."
+elif [ "$HH_REACH" = tailscale ]; then
 	say "Tailscale: $HH_DOMAIN points at this PC's Tailscale address $ts_ip; the router is left alone. Share this PC with each"
 	say "friend in the Tailscale admin console (Share); every player, home PCs too, runs Tailscale (README.md, Friends over Tailscale)."
 elif [ "$HH_PORTMAP" = yes ]; then
