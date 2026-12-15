@@ -196,6 +196,7 @@ def quad(pic, q, f, nf, moving=True):
 
 # ---------------------------------------------------------------- the mounts
 M_COAT, M_DARK, M_MANE, M_HOOF, M_FHOOF, M_EYE, M_LEATHER, M_METAL, M_CLOTH, M_BELLY, M_HORN, M_FAR = range(1, 13)
+M_PAW, M_GUM, M_TOOTH = range(13, 16)
 
 
 def horse_head(size, eye=True):
@@ -287,6 +288,100 @@ def ghost_mane(pic, a, b, ph):
         pic.cap((x, y + 0.6), (x - 4.5 + sw, y + 1.5 - i * 0.2), 1.3, 0.3, M_MANE)
 
 
+# ---------------------------------------------------------------- the warg: a wolf, not a horse
+# A wolf's own shape: a deep chest and a high, ruffed shoulder, a tucked waist, the back falling to lower hips, hind
+# legs with a long hock, broad paws, a long low head carried forward with pricked ears, a heavy brush of a tail. It
+# trots (the diagonal pairs together), its head low and steady.
+TROT = {"lh": 0.0, "rf": 0.04, "rh": 0.5, "lf": 0.54}
+
+
+def warg(pic, q, f, nf, moving=True):
+    ph = f / nf if moving else 0.0
+    bob = math.cos(4 * math.pi * ph) * 0.7 if moving else 0.0
+    stride, lift = (13.0, 4.2) if moving else (0.0, 0.0)
+    sh = (6.0, 21.5 + bob)                     # the shoulder's top (withers)
+    hp = (-15.0, 18.0 + bob * 0.6)             # the hip
+    chest = (4.5, 15.5 + bob)
+
+    def leg(side, near):
+        fore = side[1] == "f"
+        m = M_COAT if near else M_FAR
+        g = 1.0 if near else 0.72
+        if moving:
+            fx, fy = foot_at(TROT[side], stride, lift, duty=0.55)
+        else:
+            fx, fy = ((0.8 if side[0] == "l" else -0.8), 0.0)
+        if fore:
+            top = (sh[0] - 1.5 + (0.6 if near else -0.4), sh[1] - 6.0)
+            foot = (top[0] + fx + 0.5, fy + 1.1)
+            elbow = ik(top, (foot[0], foot[1] + 4.0), 6.5, top[1] - foot[1] - 4.0 - 0.5, -1)
+            wrist = (foot[0] - 0.2, foot[1] + 3.6)
+            pic.cap(top, elbow, 3.6, 2.0, m, g)
+            pic.cap(elbow, wrist, 1.9, 1.4, m, g)
+            pic.cap(wrist, (foot[0] + 0.4, foot[1]), 1.4, 1.3, m, g)
+        else:
+            top = (hp[0] + (0.6 if near else -0.4), hp[1] - 1.0)
+            foot = (top[0] + fx - 0.5, fy + 1.1)
+            hock = (foot[0] - 2.6, foot[1] + 6.0)
+            knee = ik(top, hock, 7.5, 7.0, 1)
+            pic.cap(top, knee, 4.4, 2.6, m, g)              # the haunch
+            pic.cap(knee, hock, 2.3, 1.5, m, g)
+            pic.cap(hock, (foot[0] + 0.3, foot[1] + 0.3), 1.5, 1.3, m, g)
+        # a broad paw: the pad and the toes forward
+        pic.ell(foot[0] + 1.3, foot[1] - 0.2, 2.2, 1.25, M_PAW if near else M_FAR, gain=g)
+        pic.ell(foot[0] + 2.9, foot[1] - 0.35, 0.7, 0.55, M_DARK, flat=True)
+
+    leg("rh", False)
+    leg("rf", False)
+    # The tail: a heavy brush that hangs from the rump and sways.
+    sw = math.sin(2 * math.pi * ph * 2) * (1.0 if moving else 0.25)
+    t0 = (hp[0] - 4.5, hp[1] + 3.0)
+    t1 = (t0[0] - 3.6, t0[1] - 3.2)
+    t2 = (t1[0] - 1.4 + sw, t1[1] - 7.0)
+    pic.cap(t0, t1, 2.0, 3.1, M_MANE)
+    pic.cap(t1, t2, 3.1, 1.6, M_MANE)
+    pic.cap((t2[0] + 0.3, t2[1] + 1.4), (t2[0] - 0.2 + sw * 0.4, t2[1] - 0.6), 1.5, 0.7, M_DARK)
+    # The body: hips, a tucked waist, the deep chest; then the ruff over the shoulders.
+    pic.ell(hp[0], hp[1] - 0.5, 6.2, 5.4, M_COAT, rot=-0.15)
+    pic.cap((hp[0] + 2.0, hp[1] - 1.2), (chest[0] - 2.0, chest[1] - 1.5), 4.4, 5.6, M_COAT)
+    pic.ell(chest[0], chest[1], 7.4, 7.0, M_COAT, rot=0.25)
+    pic.ell(chest[0] + 1.5, chest[1] - 4.2, 4.2, 3.0, M_BELLY, gain=0.85)          # the pale chest
+    pic.cap((hp[0] + 3.5, hp[1] - 4.6), (chest[0] - 3.0, chest[1] - 6.2), 1.2, 1.8, M_BELLY, 0.7)
+    # Its hackles standing over the shoulders.
+    for i in range(6):
+        x = sh[0] - 4.5 + i * 2.2
+        y = sh[1] + 1.2 - abs(i - 2.2) * 0.5
+        pic.cap((x, y - 1.5), (x - 1.6, y + 2.4 - (0.5 if i % 2 else 0.0)), 1.6, 0.5, M_MANE)
+    # The neck, low and forward, the ruff round it, and the head.
+    nod = math.sin(4 * math.pi * ph + 0.6) * 0.35 if moving else 0.0
+    n0 = (sh[0] + 3.0, sh[1] - 3.5)
+    n1 = (n0[0] + 6.5, n0[1] - 0.5 + nod)
+    pic.cap(n0, n1, 5.6, 4.0, M_COAT)
+    for i in range(5):
+        x = n0[0] + 0.8 + i * 1.6
+        pic.cap((x, n0[1] - 3.0 - i * 0.2), (x - 2.2, n0[1] - 7.5 + i * 0.4), 1.7, 0.6, M_MANE)     # throat ruff
+    hx, hy = n1
+    for ear, m in ((-1.2, M_FAR), (0.6, M_DARK)):
+        pic.poly([(hx + ear - 1.4, hy + 3.0), (hx + ear + 1.6, hy + 3.2), (hx + ear - 0.6, hy + 7.6)], m, 0.55)
+    pic.ell(hx + 0.8, hy + 0.8, 4.4, 3.6, M_COAT, rot=-0.12)                        # the skull
+    pic.cap((hx + 3.0, hy + 0.6), (hx + 8.8, hy - 0.6), 2.5, 1.5, M_COAT)            # the muzzle
+    pic.cap((hx + 3.0, hy - 1.6), (hx + 8.0, hy - 2.6), 1.5, 0.9, M_BELLY, 0.8)      # the lower jaw, pale
+    pic.ell(hx + 9.0, hy - 0.3, 0.9, 0.8, M_DARK, flat=True)                         # the nose
+    pic.poly([(hx + 5.0, hy - 1.2), (hx + 8.4, hy - 1.7), (hx + 8.2, hy - 2.1), (hx + 5.2, hy - 1.9)], M_GUM, 0.6)  # the bared lip
+    pic.ell(hx + 6.4, hy - 1.75, 0.35, 0.5, M_TOOTH, flat=True)
+    pic.ell(hx + 7.6, hy - 1.95, 0.3, 0.45, M_TOOTH, flat=True)
+    pic.cap((hx + 1.4, hy + 2.0), (hx + 3.6, hy + 1.3), 0.6, 0.4, M_DARK, 0.6)        # the brow
+    pic.ell(hx + 2.7, hy + 1.0, 0.75, 0.55, M_EYE, flat=True)
+    # A rider's seat: a fur pad on a leather saddle, the girth under the chest.
+    top = sh[1] + 0.6
+    pic.poly([(sh[0] - 9.0, top - 1.2), (sh[0] - 1.5, top - 0.4), (sh[0] - 1.0, top - 5.0), (sh[0] - 9.5, top - 5.6)], M_CLOTH, 0.62)
+    pic.ell(sh[0] - 5.2, top + 0.2, 4.8, 1.5, M_LEATHER)
+    pic.cap((sh[0] - 4.0, top - 1.0), (chest[0] - 4.0, chest[1] - 6.0), 0.5, 0.5, M_LEATHER, 0.6)
+    leg("lh", True)
+    leg("lf", True)
+    return (round(sh[0] - 5.2), round(top + 0.6))
+
+
 H = dict(leg=20.0, body_r=7.6, body_len=30.0, thigh=10.0, thigh_r=3.4, shin_r=1.5, hoof=2.2, stride=11.0, lift=4.0,
          neck=(6.0, 9.0), neck_r=(4.2, 3.0), leg_mat=M_COAT, far_mat=M_FAR, hoof_mat=M_HOOF, far_hoof=M_FHOOF, bob=0.8)
 
@@ -315,13 +410,13 @@ def mount_plans():
                    M_FHOOF: ramp((22, 20, 20), (36, 32, 30), (50, 46, 42)), M_EYE: ramp((12, 10, 12), (16, 12, 14), (24, 20, 22)),
                    M_LEATHER: ramp((40, 24, 18), (74, 44, 28), (108, 68, 44)), M_CLOTH: ramp((36, 54, 50), (58, 86, 78), (84, 116, 104)),
                    M_MANE: ramp((38, 28, 22), (64, 48, 36), (86, 66, 50))})
-    grey = ramp((52, 54, 60), (96, 98, 104), (144, 146, 150))
-    out["warg"] = (dict(H, leg=15.0, body_r=7.4, body_len=31.0, thigh=7.5, thigh_r=3.6, shin_r=1.6, hoof=1.0, stride=13.0, lift=4.5,
-                        neck=(5.0, 4.5), neck_r=(5.0, 4.2), head=warg_head(5.2), mane=mane_of(M_MANE, 1.8, 2.4),
-                        tail=tail_of(M_MANE, 14, 2.4, 0.55), dress=saddle_of(False), hoof_mat=None, paw=1.8, body_tilt=0.06, bob=1.1),
-                   {M_COAT: grey, M_FAR: ramp((36, 38, 44), (62, 64, 70), (88, 90, 96)), M_MANE: ramp((40, 42, 48), (72, 74, 80), (110, 112, 118)),
-                    M_DARK: ramp((20, 20, 24), (36, 36, 42), (54, 54, 60)), M_EYE: ramp((150, 120, 30), (210, 170, 50), (240, 210, 90)),
-                    M_LEATHER: ramp((40, 24, 18), (74, 44, 28), (108, 68, 44))})
+    out["warg"] = (dict(draw=warg, k=1.12),
+                   {M_COAT: ramp((50, 50, 54), (88, 88, 92), (130, 128, 128)), M_FAR: ramp((30, 30, 34), (52, 52, 56), (74, 72, 74)),
+                    M_MANE: ramp((40, 40, 44), (70, 70, 74), (112, 110, 110)), M_DARK: ramp((20, 18, 22), (34, 32, 36), (50, 48, 52)),
+                    M_BELLY: ramp((96, 92, 86), (140, 136, 126), (178, 172, 160)), M_PAW: ramp((34, 32, 36), (58, 56, 60), (84, 82, 84)),
+                    M_EYE: ramp((200, 150, 40), (236, 190, 60), (255, 226, 120)), M_GUM: ramp((70, 22, 26), (96, 32, 34), (120, 44, 44)),
+                    M_TOOTH: ramp((190, 182, 160), (214, 206, 184), (234, 228, 210)),
+                    M_LEATHER: ramp((40, 24, 18), (74, 44, 28), (108, 68, 44)), M_CLOTH: ramp((46, 34, 28), (74, 58, 46), (100, 82, 64))})
     out["destrier"] = (dict(H, leg=21.0, body_r=8.4, body_len=33.0, thigh_r=3.8, shin_r=1.7, neck=(6.0, 9.5), neck_r=(4.8, 3.4),
                             head=horse_head(5.4), mane=mane_of(M_MANE, 1.1, 1.8), tail=tail_of(M_MANE, 15, 1.9),
                             dress=barding, belly=None),
@@ -537,8 +632,12 @@ def strip(draw, w, h, n, pal, moving=True, k=1.0):
 
 def mount_frame(plan, pal):
     def draw(p, f, n, moving):
-        x, y = quad(p, dict(plan, body_mat=M_COAT), f, n, moving)
-        return [round(x * MK, 2), round(y * MK, 2)]
+        if "draw" in plan:
+            x, y = plan["draw"](p, plan, f, n, moving)
+        else:
+            x, y = quad(p, dict(plan, body_mat=M_COAT), f, n, moving)
+        k = MK * plan.get("k", 1.0)
+        return [round(x * k, 2), round(y * k, 2)]
     return draw
 
 
@@ -572,8 +671,9 @@ def main():
     rows = []
     MW, MH, N = 90, 78, 8
     for art, (plan, pal) in mount_plans().items():
-        walk, sad = strip(mount_frame(plan, pal), MW, MH, N, pal, k=MK)
-        still, s0 = strip(mount_frame(plan, pal), MW, MH, 1, pal, moving=False, k=MK)
+        k = MK * plan.get("k", 1.0)
+        walk, sad = strip(mount_frame(plan, pal), MW, MH, N, pal, k=k)
+        still, s0 = strip(mount_frame(plan, pal), MW, MH, 1, pal, moving=False, k=k)
         meta = {"frames": N, "fps": FPS, "scale": SCALE, "saddle": sad, "saddle_still": s0[0], "veil": 1 if art == "pale" else 0}
         write(out, "mount_" + art, walk, still, None, meta)
         rows.append(("mount_" + art, walk, MW))
