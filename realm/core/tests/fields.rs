@@ -136,6 +136,8 @@ fn mire_slows_heroes_30_percent_not_monsters() {
             (0..20).all(|k| t.map[cy * CELLS_W + cx + k] & (WALL | MIRE) == MIRE)
                 && (0..20).all(|k| t.map[(cy + 1) * CELLS_W + cx + k] & WALL == 0)
                 && (0..20).all(|k| t.map[(cy - 1) * CELLS_W + cx + k] & WALL == 0)
+                // Off neutral ground, where nobody is chased.
+                && (0..20).all(|k| !t.neutral((((cx + k) as i32) << CELL_SHIFT) + half, ((cy as i32) << CELL_SHIFT) + half))
         })
         .expect("a mire run");
     let y = ((row.1 as i32) << CELL_SHIFT) + half;
@@ -214,4 +216,23 @@ fn monster_levels_follow_where_they_are_born() {
         let want = level_at(0, m.x[i], m.y[i]) as i32;
         assert!((m.level[i] as i32 - want).abs() <= 1, "clutch members share their first's level");
     }
+}
+
+/// A test server's WALK FAST (`Sheet::walk_pct`) multiplies her whole walk, on top of the road and SWIFT, and a
+/// sheet at 100 walks as every hero always has; the state keeps it through a save.
+#[test]
+fn walk_fast_multiplies_her_walk_and_survives_a_save() {
+    let mut f = quiet(0);
+    let (x, y) = spot(&f, 6);
+    let a = add(&mut f, &bare(KNIGHT, 10), x, y);
+    let mut fast = bare(KNIGHT, 10);
+    assert_eq!(fast.walk_pct, WALK_PCT_NORMAL);
+    fast.walk_pct = WALK_FAST_PCT;
+    let b = add(&mut f, &fast, x, y);
+    idle(&mut f, 1);
+    let (ma, mb) = (f.mods(a).unwrap().move_pct, f.mods(b).unwrap().move_pct);
+    assert_eq!(100 + mb, (100 + ma) * WALK_FAST_PCT as i32 / 100, "four times her walk, whatever it was");
+    let g = Field::from_bytes(&f.to_bytes(), 1).expect("loads");
+    assert_eq!(g.players()[b as usize].sheet.walk_pct, WALK_FAST_PCT);
+    assert_eq!(f.hash(), g.hash());
 }

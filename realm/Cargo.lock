@@ -336,6 +336,7 @@ dependencies = [
  "realm-ops",
  "realm-server",
  "realm-store",
+ "ring",
  "rustls",
  "webpki-roots",
 ]

@@ -14,6 +14,8 @@ var _shots: int = 0
 var _done: bool = false
 var _shell: Shell = null
 var _gateway: String = "127.0.0.1:7700"
+## The friends server's invite code (a gateway with --invite-file holding it); empty skips the password sign-in.
+var _invite: String = ""
 
 
 func _initialize() -> void:
@@ -23,6 +25,8 @@ func _initialize() -> void:
 			_gateway = kv[1]
 		elif kv[0] == "shots" and kv.size() > 1:
 			_shots_dir = kv[1]
+		elif kv[0] == "invite" and kv.size() > 1:
+			_invite = kv[1]
 	ShellSettings.persist = false
 	# The realm's feat lines (a world push the gateway sends when a rare falls, a rite is won, a camp breaks).
 	_check(Shell.feat_line({"fkind": WorldWire.FEAT_RITE, "field": 2, "heroes": 3, "name": "Vesper"}) == "VESPER AND 2 OTHERS WON A RITE IN THE MOON MARSH", "a rite's feat line")
@@ -173,8 +177,8 @@ func _unit() -> void:
 	var hd: Dictionary = GwWire.decode(HomeWire.R_HOME, hb.data_array)
 	_check(int(hd["k"]) == HomeWire.K_WHERE and int(hd["kind"]) == HomeMap.HOUSE and int(hd["arg"]) == 9, "a homes reply decodes")
 	_check(HomeWire.go(7, HomeMap.STREET, 3)[0] == HomeWire.T_HOME and (HomeWire.go(7, HomeMap.STREET, 3)[1] as PackedByteArray).size() == 1 + 8 + 1 + 4, "a Go request is sub, hero, kind, arg")
-	_check(HomeMap.cell_of(1, 2, 3) == 132 and HomeMap.street_of(HomeMap.plot_id(2, 5)) == 2 and HomeMap.cell_px(0) == Vector2(1472, 1472), "cells and plots count as the gateway does")
-	_check(HomeMap.FURNITURE.size() == 24 and GameNames.base_name(9000) == "CHAIR" and GameNames.base_name(9107).begins_with("PLAQUE"), "furniture and plaques have names")
+	_check(HomeMap.cell_of(1, 2, 3) == 132 and HomeMap.street_of(HomeMap.plot_id(2, 5)) == 2 and HomeMap.cell_px(0) == Vector2(1832, 1832), "cells and plots count as the gateway does")
+	_check(HomeMap.FURNITURE.size() == 26 and GameNames.base_name(9000) == "CHAIR" and GameNames.base_name(9107).begins_with("PLAQUE"), "furniture and plaques have names")
 
 	# Names and prices.
 	_check(GameNames.base_name(0) == "PILGRIM'S DIRK" and GameNames.base_name(521) == "BOG RING" and GameNames.base_name(999) == "BASE 999", "a base has a name")
@@ -379,6 +383,11 @@ func _run() -> void:
 	await _frames(3)
 	_check(_shell.base_name == "login", "ENTER goes to the login")
 	var login: LoginScreen = _shell.base as LoginScreen
+	_check(login.has_hit("field:name") and login.has_hit("field:pass") and login.has_hit("field:invite"), "the sign-in has name, password and invite fields")
+	if not _invite.is_empty():
+		await _friends_login()
+		login = _shell.base as LoginScreen
+	_check(login != null and login.focus == "name" and login.value("pass").is_empty(), "the sign-in starts on the name with no password")
 	login.board.text = ""
 	await _type(login.board, "SHELLTEST")
 	await _shot("03_login")
@@ -518,6 +527,13 @@ func _run() -> void:
 		await _frames(3)
 		await _shot("07_town_" + String(spot[0]))
 	town.look_at = Vector2(-1, -1)
+	# At the hall's hearth, by where she came in: its prompt stands over her name, never on it (Curtis, 15 Dec).
+	var hearth: Vector2 = TownMap.station("hearth")["at"]
+	town.on_click_empty(town.w2s(hearth + Vector2(0, 26)))
+	_check(await _until(func() -> bool: return not town.walking_by_click() and town.shown(town.me).distance_to(hearth) < 38.0, 15.0), "she walks to the hearth: %s" % town.shown(town.me))
+	await _frames(4)
+	_check(town.hint_plate.size.x > 0.0 and not town.hint_plate.intersects(town.my_label_rect()), "the hearth's prompt and her name do not overlap: %s %s" % [town.hint_plate, town.my_label_rect()])
+	await _shot("07_town_hearth_prompt")
 
 	# Bank: deposit coin and an item.
 	await town.open_station("bank")
@@ -571,7 +587,7 @@ func _run() -> void:
 	await _frames(3)
 	await _press("house")
 	var housep: HousePanel = _shell.panel_of("HousePanel") as HousePanel
-	_check(housep != null and await _until(func() -> bool: return housep.recipes.size() == 32), "the house screen has the carpenter's 32 pieces")
+	_check(housep != null and await _until(func() -> bool: return housep.recipes.size() == 34), "the house screen has the carpenter's 34 pieces")
 	await _press("craft:0")
 	_check(await _until(func() -> bool: return _shell.items_at(GameNames.PLACE_BAG).any(func(i: Dictionary) -> bool: return int(i["base"]) == HomeMap.FURNITURE_BASE)), "the carpenter made a chair")
 	var chair: int = 0
@@ -590,11 +606,11 @@ func _run() -> void:
 	await _press("pickup")
 	_check(await _until(func() -> bool: return _shell.house.get("items", []).is_empty() and _shell.items_at(GameNames.PLACE_BAG).any(func(i: Dictionary) -> bool: return int(i["id"]) == chair)), "picking it up puts the same item back in her bag")
 	await _press("bag:%d" % chair)
-	await _press("cell:0:2:2")
+	await _press("cell:0:3:8")
 	_check(await _until(func() -> bool: return _shell.house.get("items", []).size() == 1 and _shell.items_at(GameNames.PLACE_BAG).size() == 3), "the chair stays in the house, her bag is as it was")
 	# The carpenter's coin pieces: a straw bed for coin alone, placed beside the chair.
 	await _press("tab:%d" % HousePanel.COIN_TAB)
-	_check(await _until(func() -> bool: return housep.pieces.size() == 8), "the carpenter sells 8 plain pieces for coin")
+	_check(await _until(func() -> bool: return housep.pieces.size() == 10), "the carpenter sells 10 plain pieces for coin")
 	var coin_b: int = _shell.coin()
 	await _press("buy:1")
 	_check(await _until(func() -> bool: return _shell.items_at(GameNames.PLACE_BAG).any(func(i: Dictionary) -> bool: return int(i["base"]) == HomeMap.FURNITURE_BASE + 1)), "she bought a straw bed")
@@ -604,7 +620,7 @@ func _run() -> void:
 		if int(it["base"]) == HomeMap.FURNITURE_BASE + 1:
 			bed = int(it["id"])
 	await _press("bag:%d" % bed)
-	await _press("cell:0:3:3")
+	await _press("cell:0:6:8")
 	_check(await _until(func() -> bool: return _shell.house.get("items", []).size() == 2), "the bed is in the house")
 	await _press("tab:0")
 	await _frames(3)
@@ -622,15 +638,21 @@ func _run() -> void:
 	_check(await _until(func() -> bool: return housep.chest.get("items", []).is_empty() and _shell.items_at(GameNames.PLACE_BAG).any(func(i: Dictionary) -> bool: return int(i["id"]) == int(kept["id"]))), "taken back, the same thing")
 	await _press("sec:2")
 	await _frames(2)
+	await _shot("26c_house_trophies")
+	await _press("sec:3")
+	await _frames(2)
 	await _shot("26c_house_door")
 	await _press("sec:0")
 	await _press("close")
 	await _frames(4)
 	await _shot("26d_house_room")
+	await _build_mode(chair)
 	await _press("places")
 	await _press("go:%d:0" % HomeMap.YARD)
 	_check(await _until(func() -> bool: return _shell.place == [HomeMap.YARD, 0]), "she walks to the training yard")
+	_check(Village.current() == "yard" and TownMap.station("trainer", (_shell.base as TownScreen).stations).size() > 0, "the yard is its own baked room, with a trainer")
 	await _frames(3)
+	await _shot("27_yard_room")
 	await (_shell.base as TownScreen).open_station("dummy")
 	var yard: YardPanel = _shell.panel_of("YardPanel") as YardPanel
 	_check(yard != null, "the dummy opens")
@@ -639,6 +661,7 @@ func _run() -> void:
 	await _frames(3)
 	await _shot("27_yard")
 	await _press("close")
+	await _tavern_and_hall()
 	await _press("places")
 	await _press("go:%d:0" % HomeMap.PLAZA)
 	_check(await _until(func() -> bool: return _shell.place == [HomeMap.PLAZA, 0] and _shell.base is TownScreen), "and back to the plaza")
@@ -930,6 +953,7 @@ func _run() -> void:
 		_finish()
 		return
 	await _gems()
+	await _debug_top()
 	await _press("leave")
 	_check(await _until(func() -> bool: return _shell.base_name == "hero_list"), "she can go back to the hero list")
 	_finish()
@@ -1208,6 +1232,25 @@ func _gems() -> void:
 	await _mouse_reaches("tab:%d" % SheetPanel.T_ATTRIBUTES)
 	await _hush()
 	await _shot("46_sheet_attributes")
+	# Her points are spent here, anywhere in town (Curtis, December): + sets them aside, UNDO drops them, CONFIRM
+	# spends them on the server, which checks each.
+	var unspent0: int = int(_shell.hero.get("unspent", 0))
+	var power0: int = int(_shell.hero["stats"][0])
+	_check(unspent0 >= 3 and sheet.has_hit("add:0") and not sheet.has_hit("confirm"), "with %d points to spend the sheet has + on her attributes and nothing to confirm yet" % unspent0)
+	await _press("add:0")
+	await _press("add:0")
+	await _press("add:2")
+	await _frames(2)
+	_check(sheet.pending_total() == 3 and sheet.points_left(_shell.hero) == unspent0 - 3 and sheet.has_hit("confirm") and sheet.has_hit("sub:0"), "three points set aside, CONFIRM and - shown")
+	await _hush()
+	await _shot("46c_sheet_points_set_aside")
+	await _press("undo")
+	await _frames(2)
+	_check(sheet.pending_total() == 0 and int(_shell.hero["unspent"]) == unspent0 and int(_shell.hero["stats"][0]) == power0, "UNDO spends nothing")
+	await _press("add:0")
+	await _press("add:0")
+	await _press("confirm")
+	_check(await _until(func() -> bool: return not sheet.busy and sheet.pending_total() == 0 and int(_shell.hero["stats"][0]) == power0 + 2 and int(_shell.hero["unspent"]) == unspent0 - 2), "CONFIRM spends them and nothing is left set aside: %s" % sheet.last_result)
 	_check(await _mouse_reaches("wornit:%d" % int(prism["id"])), "the mouse rests on her weapon on the sheet")
 	await _shot("46b_sheet_worn_tip")
 	for page in [[SheetPanel.T_BONUSES, "47_sheet_bonuses"], [SheetPanel.T_SKILLS, "48_sheet_skills"], [SheetPanel.T_GATHERING, "49_sheet_gathering"]]:
@@ -1225,6 +1268,34 @@ func _gems() -> void:
 	await _shot("50_trainer_stat_tip")
 	_check(await _mouse_reaches("skill:0"), "and on her first skill")
 	await _shot("51_trainer_skill_tip")
+	await _press("close")
+	await _frames(2)
+
+
+## The debug menu's WALK FAST and MAX HERO (Curtis, December): the test server serves both; MAX HERO leaves her a
+## level 60 of her class's job in six PRISMATIC pieces, every socket holding a PERFECT gem, no point left to spend.
+func _debug_top() -> void:
+	var town: TownScreen = _shell.base as TownScreen
+	_shell.open_panel(DebugPanel.new())
+	await _frames(3)
+	await _press("walk1")
+	_check(await _until(func() -> bool: return DebugPanel.walk_fast and (_shell.top() as DebugPanel).last.contains("four times")), "WALK FAST is on")
+	await _press("maxhero")
+	_check(await _until(func() -> bool: return _shell.items_at(GameNames.PLACE_WORN).size() == 6 and int(_shell.hero.get("job", GameNames.NO_JOB)) != GameNames.NO_JOB), "MAX HERO: six pieces worn and a job")
+	var all_prism: bool = true
+	for it in _shell.items_at(GameNames.PLACE_WORN):
+		all_prism = all_prism and int(it["rarity"]) == GameNames.PRISMATIC and int(it["level"]) == 60
+	_check(all_prism and int(_shell.hero["level"]) == 60 and int(_shell.hero.get("unspent", 0)) == 0, "every piece is PRISMATIC of level 60, every point spent")
+	await _hush()
+	await _shot("60_debug_max_hero")
+	await _press("walk0")
+	_check(await _until(func() -> bool: return not DebugPanel.walk_fast), "WALK FAST is off again")
+	await _press("close")
+	await _frames(2)
+	town.open_sheet()
+	await _frames(3)
+	await _hush()
+	await _shot("61_sheet_max_hero")
 	await _press("close")
 	await _frames(2)
 
@@ -1318,6 +1389,59 @@ func _focused_in(panel: Control) -> bool:
 	return f != null and panel.is_ancestor_of(f)
 
 
+## Build mode in her own house: a click takes up the chair, R turns it a quarter, a click on an empty cell sets it
+## down there; the turn is the server's and shows in the house's view.
+func _build_mode(chair: int) -> void:
+	var town: TownScreen = _shell.base as TownScreen
+	await _press("build")
+	_check(town.build, "BUILD puts her house in build mode")
+	var from: int = HomeMap.cell_of(0, 3, 8)
+	var to: int = HomeMap.cell_of(0, 4, 7)
+	await HomeBuild.click(town, town.w2s(HomeMap.cell_px(from)))
+	_check(town.build_pick == chair and town.build_house, "a click on the chair takes it up")
+	await _press("b:turn")
+	_check(await _until(func() -> bool: return int((_shell.house.get("turns", {}) as Dictionary).get(chair, 0)) == 1), "turned a quarter, and the house keeps the turn")
+	await _frames(3)
+	await _shot("26e_house_build")
+	await HomeBuild.click(town, town.w2s(HomeMap.cell_px(to)))
+	_check(await _until(func() -> bool: return _shell.house.get("items", []).any(func(i: Dictionary) -> bool: return int(i["id"]) == chair and int(i["slot"]) == to)), "set down on another cell: the same chair")
+	_check(int((_shell.house.get("turns", {}) as Dictionary).get(chair, 0)) == 1, "still turned")
+	await _press("b:done")
+	_check(not town.build, "DONE leaves build mode")
+
+
+## The tavern (food for RESTED, the talk, the tales) and the guild hall: rooms of their own, baked like the village.
+func _tavern_and_hall() -> void:
+	await _press("places")
+	await _press("go:%d:0" % HomeMap.TAVERN)
+	_check(await _until(func() -> bool: return _shell.place == [HomeMap.TAVERN, 0] and _shell.base is TownScreen), "she walks into the tavern")
+	_check(Village.current() == "tavern", "the tavern is its baked room")
+	await _frames(3)
+	await _shot("27a_tavern_room")
+	await (_shell.base as TownScreen).open_station("bar")
+	var tav: TavernPanel = _shell.panel_of("TavernPanel") as TavernPanel
+	_check(tav != null and await _until(func() -> bool: return tav.dishes.size() == 3), "the barkeep has three dishes")
+	var coin_t: int = _shell.coin()
+	await _press("eat:0")
+	_check(await _until(func() -> bool: return int(_shell.rest.get("rested_ms", 0)) > 0 and _shell.coin() == coin_t - int(tav.dishes[0]["coin"])), "a meal is paid for and leaves her rested")
+	await _frames(2)
+	await _shot("27b_tavern_food")
+	await _press("page:2")
+	_check(await _until(func() -> bool: return tav.tales().size() == 2), "the storyteller has two tales tonight")
+	await _frames(2)
+	await _shot("27c_tavern_tales")
+	await _press("close")
+	await _press("places")
+	await _press("go:%d:0" % HomeMap.GUILD_HALL)
+	_check(await _until(func() -> bool: return _shell.place[0] == HomeMap.GUILD_HALL and _shell.base is TownScreen), "she walks into her guild's hall")
+	_check(Village.current() == "hall", "the hall is its baked room")
+	await _frames(3)
+	await _shot("27d_guild_hall")
+	await (_shell.base as TownScreen).open_station("guild")
+	_check(_shell.panel_of("GuildPanel") != null, "the guild board opens the guild")
+	await _press("close")
+
+
 func _bank_tabs(bank: BankPanel, item: Dictionary) -> void:
 	_check(_focused_in(bank), "the bank has keyboard focus on a control")
 	# The gateway says how many tabs the account owns: one, the other seven locked, the second for 3,000 coin.
@@ -1350,6 +1474,54 @@ func _bank_tabs(bank: BankPanel, item: Dictionary) -> void:
 	await _press("bankit:%d" % int(item["id"]))
 	await _press("move")
 	_check(await _until(func() -> bool: return _shell.items_at(GameNames.PLACE_BANK).is_empty() and _shell.items_at(GameNames.PLACE_BAG).size() == 3), "and she takes it out of tab 2 again")
+
+
+## The friends server's sign-in (a gateway with --invite-file): a new name with a password is told it needs an
+## invite code, signs in with one, signs out, is refused a wrong password and signs in with the right one with no
+## code. Ends on a fresh sign-in screen, signed out.
+func _friends_login() -> void:
+	var login: LoginScreen = _shell.base as LoginScreen
+	login.board.text = ""
+	await _type(login.board, "FRIENDTEST")
+	await _press("field:pass")
+	_check(login.focus == "pass" and login.board.mask and login.value("name") == "FRIENDTEST", "a click picks the password field; the name is kept")
+	await _type(login.board, "OPEN-SESAME-7")
+	_check(login.board.shown() == "*************" and login.value("pass") == "OPEN-SESAME-7", "the password is drawn as stars")
+	await _shot("03a_login_password")
+	await _press("go")
+	_check(await _until(func() -> bool: return not login.busy and login.toast_text.contains("INVITE")), "a new name with no code is told it needs an invite: " + login.toast_text)
+	await _shot("03b_login_invite_needed")
+	login.on_key(_key(KEY_TAB))
+	_check(login.focus == "invite" and not login.board.mask, "TAB goes on to the invite code")
+	await _type(login.board, _invite)
+	await _shot("03c_login_invite")
+	await _press("go")
+	var opened: bool = await _until(func() -> bool: return _shell.base_name == "hero_builder")
+	_check(opened, "with the code a new friend's account opens the builder: " + (login.toast_text if is_instance_valid(login) else ""))
+	var friend: int = _shell.account
+	_check(friend > 0 and _shell.heroes.is_empty(), "the friend has a new account")
+	_shell.logout()
+	await _frames(3)
+	await _press("enter")
+	_check(await _until(func() -> bool: return _shell.base_name == "login"), "signed out, ENTER goes back to the sign-in")
+	await _frames(3)
+	login = _shell.base as LoginScreen
+	login.board.text = ""
+	await _type(login.board, "FRIENDTEST")
+	await _press("field:pass")
+	await _type(login.board, "WRONG-PASS-1")
+	await _press("go")
+	_check(await _until(func() -> bool: return not login.busy and login.toast_text == "WRONG PASSWORD"), "a wrong password says so: " + login.toast_text)
+	await _shot("03d_login_wrong_password")
+	login.board.text = ""
+	await _type(login.board, "OPEN-SESAME-7")
+	await _press("go")
+	_check(await _until(func() -> bool: return _shell.base_name == "hero_builder" and _shell.account == friend), "the right password with no code signs her in again")
+	_shell.logout()
+	await _frames(3)
+	await _press("enter")
+	_check(await _until(func() -> bool: return _shell.base_name == "login"), "signed out, ENTER goes back to the sign-in")
+	await _frames(3)
 
 
 ## A second player in the same town (hidden: only the first shell draws).

@@ -31,6 +31,10 @@ const OUT_TRIAL: int = 7
 const MEET_PX: float = 72.0
 const LEAVE_PX: float = 300.0
 const READ_S: float = 2.0
+## While a tale is read (met) a story ward of this radius stands round it, with the neutral ring past it (realm/core
+## TALE_WARD_PX, ward.rs): monsters are held outside and nobody in it strikes or is struck.
+const WARD_PX: float = 128.0
+const WARD_COL: Color = Color(1.0, 0.86, 0.6)
 ## How long the card tells what came of a choice (s).
 const TOLD_S: float = 7.0
 ## The card's foot stands this far over the screen's (clear of the skill bar), and a line's height (canvas px).
@@ -202,12 +206,17 @@ func _card(r: Rect2) -> void:
 static func draw_world(ci: CanvasItem, tales: PackedFloat32Array, hero: int, view: Rect2, w: float, wall: float) -> void:
 	for i in range(0, tales.size() - STRIDE + 1, STRIDE):
 		var p := Vector2(tales[i], tales[i + 1]).round()
-		if not view.grow(80).has_point(p):
+		if not view.grow(WARD_PX + FieldWorld.NEUTRAL_PX).has_point(p):
 			continue
 		var own: bool = int(tales[i + 4]) == hero
 		var state: int = int(tales[i + 3])
 		var beat: float = 0.5 + 0.5 * sin(wall * 2.6 + p.x * 0.01)
 		var col: Color = FLAME if own else OTHERS
+		if state == MET:
+			var rise: float = 0.85 + 0.15 * beat
+			ci.draw_circle(p, WARD_PX, Color(WARD_COL.r, WARD_COL.g, WARD_COL.b, 0.06 * rise))
+			ci.draw_arc(p, WARD_PX, 0.0, TAU, 64, Color(WARD_COL.r, WARD_COL.g, WARD_COL.b, 0.5 * rise), 2.0 * w, true)
+			FieldWorld.draw_neutral(ci, p, WARD_PX, WARD_COL, w, wall)
 		if own and state != TRIAL:
 			ci.draw_circle(p, MEET_PX, Color(col.r, col.g, col.b, 0.03 + 0.03 * beat))
 			ci.draw_arc(p, MEET_PX, 0.0, TAU, 40, Color(col.r, col.g, col.b, 0.25 + 0.25 * beat), 1.5 * w, true)

@@ -807,6 +807,8 @@ func _on_frame() -> void:
 			lvl = _last_level + 1
 		if _last_level > 0 and lvl > _last_level:
 			_fx_over.level_up(_hero_at(_now()), lvl)
+			# Her point comes home with her: the sheet spends it anywhere in town.
+			_fx_over.say(_hero_at(_now()) + Vector2(0, -16), "+1 POINT FOR THE HERO SHEET", Color(0.72, 0.9, 0.62), true)
 			Sfx.play("level_up")
 		_last_level = maxi(lvl, _last_level) if _fake.has("levelup") else lvl
 	if (_fake.has("grave") or _fake.has("fall")) and not _info.is_empty() and not _world_info.is_empty() and _hero_ready:

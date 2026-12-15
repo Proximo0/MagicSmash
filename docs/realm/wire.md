@@ -59,7 +59,9 @@ What goes between a player and the realm, every number chosen and why. Code: `re
 
 - Frame: `u32 len, u8 type, u32 tag, body`, `FRAME_MAX` 1 MiB. `tag` pairs a reply with its request; pushes have tag 0. Thread
   per connection (reader and writer), no async runtime; TLS through rustls (Transport security, below).
-- Login: dev (name only, `--dev-login`); Steam answers DISABLED until the Steam job. Character list, create, rename, delete and
+- Login: dev (name only, `--dev-login`); the friends server's `T_LOGIN_PASSWORD` 0x21 (`str name, str password, str
+  invite`, only with `--invite-file` and over TLS; errors 18 WRONG_PASSWORD, 19 INVITE_NEEDED, 20 BAD_PASSWORD; ops.md
+  "Friends server login"); Steam answers DISABLED until the Steam job. Character list, create, rename, delete and
   undelete heroes (the store's rules: name 3 to 16 letters, digits, `'` `-`, first a letter).
 - Town: rooms of `ROOM_MAX` 100 heroes, `STEP_HZ` 10 steps a second with a snapshot to every member (id, x, y in whole px,
   direction). Town is `TOWN_PX` 4096 square, walking at the field speed. Chat: `CHAT_MAX` 200 chars, a burst of
@@ -85,7 +87,10 @@ What goes between a player and the realm, every number chosen and why. Code: `re
   `proto/fuzz.rs` checks it with 200 000 seeded cases a test run (`REALM_FUZZ_CASES`, `REALM_FUZZ_SEED` for more).
 - The debug menu (job D1): request `T_CHEAT` 0x7C `u64 hero, u8 kind, u32 arg`, reply `R_CHEAT` 0x8F `u8 kind, str text`
   (`gateway/src/debug/`). Kinds 0 class levels, 1 coin, 2 gear (`arg` rarity << 8 | count), 4 the dev
-  kit (3 was every page of the per-field deck: retired, refused); 32..37 the field's (heal, cannot die, spawn, teleport, the tide, bots), refused until built. Served only when
+  kit (3 was every page of the per-field deck: retired, refused), 5 gems, 6 a PRISMATIC item, 7 the life kit, 8 life
+  levels, 9 WALK FAST (`arg` 1 on, 0 off: four times her walk in town at once and in her next field, the sheet's own
+  `walk_pct`, `STATE_VERSION` 20, apart from SWIFT and mounts), 10 MAX HERO (level 60, her class's first job and the trial's feat, six
+  PRISMATIC pieces of level 60 at +10 with a PERFECT gem in every socket, the points spent; `debug/max_hero.rs`); 32..37 the field's (heal, cannot die, spawn, teleport, the tide, bots), refused until built. Served only when
   the gateway runs `--dev-login` and `--dev-grant`; any other server answers `REFUSED` to every kind.
 - Social calls (job T1): requests 0x40..0x5B, reply 0x90, push 0xB0, error `MUTED` 17; see `social.md`. A connection's writer
   ends on an empty frame (the moderators' "end this session").

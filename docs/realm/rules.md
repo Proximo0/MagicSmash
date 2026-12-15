@@ -446,9 +446,21 @@ Every field has QUIET zones, placed by its map generator from the seed (so every
 Each zone is cleared of walls 6 cells beyond its edge, so monsters walk round it. Inside a zone nothing is born, no
 monster walks in (its edge is a wall to monsters and to the flow field; a hero inside is not chased), no monster
 strikes a hero inside it (contact, bolts, lobbed and bursting circles), and a monster found inside walks out.
-The NEUTRAL RING is the zone and 3 cells past its edge (`NEUTRAL_RING`, `Terrain::neutral`): a hero there strikes
-nothing (weapon and skills) and regains no health of her own (the 1% a second every hero has, HEALTH REGEN from gear
-and gems), so the zone's edge cannot be worked from safety. Shrines, potions and SECOND WIND still heal there.
+The NEUTRAL RING is the zone and 3 cells past its edge (`NEUTRAL_RING`, `Terrain::neutral`; with the story wards
+below, `Field::neutral_at` in the core's `ward.rs`). It holds for heroes and monsters alike (15 Dec 2026, Curtis:
+"the neutral zones should be for monsters and players, and the neutral zones should go around all safe zones"):
+- a hero there strikes nothing (weapon and skills) and regains no health of her own (the 1% a second every hero has,
+  HEALTH REGEN from gear and gems); shrines, potions and SECOND WIND still heal there;
+- a monster there strikes nothing: no contact, no bolt thrown, no leap, no spell begun;
+- nobody there is struck: no hero's blow lands on a monster in it, no monster's blow, bolt, lobbed or bursting circle
+  or spell lands on a hero in it, and a monster's bolt or arrow stops where it meets the ring;
+- a hero there is not chased (the flow does not lead to her), and a monster in a ring with nobody to chase walks out
+  of it, away from the zone, so a crowd never camps the ring waiting for her to step out. A monster chasing a hero
+  past the ring may cross it on the way; it cannot strike while in it.
+So the zone's edge cannot be worked from either side. Every kind of safe ground has the ring: the entrance (the
+town's field gate), the intermissions and their shrines, the waystones' wards, the glades (each a quiet zone) and
+the story wards (rules 6, story encounters). The client draws the ring's outer edge as a faint dashed circle. The
+class bots walk out of neutral ground to fight (the delve goes in and out of the zones on its own).
 The entrance and each intermission have a SHRINE at their centre. A hero up who comes within 28 px of one is
 BLESSED (`touch_shrines` in the core's `quiet.rs`, event SHRINE): her health is made whole and for two minutes she
 deals 10% more damage, takes 10% less and earns 10% more class XP (the effect SHRINE'S BLESSING; it does not stack
@@ -621,6 +633,13 @@ reached, stood, faded). State: `Realm::tales` (`STATE_VERSION` 18, after the loo
 others' dim), a card at the foot of the screen with the tale's name, lines and the two choices (the interact key's
 name, and a bar that fills as she walks away), a STAND count in a trial, and what came of it for 7 s.
 
+While she reads a tale (met, until her choice or her walking away) a STORY WARD stands round it: `TALE_WARD_PX`
+(128 px) of safe ground with its neutral ring past it (15 Dec 2026, Curtis: "the story encounter got me killed").
+No monster walks into the ward (one found inside is pushed out; one with nobody to chase leaves the ring too), and
+the neutral ring's rules hold in it. It is no state of its own: it stands while the tale's state is met, so it ends
+the tick she chooses, walks off or the tale times out; an ambush or a trial's pack comes after it is gone. The
+client draws it as a warm disc and ring round the tale's candle, with the dashed neutral edge past it.
+
 ## 7. The haul, falling and rising
 
 - **The haul** is what a hero carries and has not banked: coin and class XP (in the simulation) and common and
@@ -683,6 +702,8 @@ name, and a bar that fills as she walks away), a STAND count in a trial, and wha
   `slam` (ring on the boss), `candles` (circles on random heroes in reach), `sweep` (a beam that turns), `lanes`
   (the boss rides a line across its ground), `call` (a clutch of a named kind), `mire` (zones that slow), `pull`
   (heroes within reach dragged inward), `wall` (a ring of fire that closes).
+- **A boss that walks** goes straight at the nearest hero while no wall stands between them, else down the horde's
+  flow field round the wall or pillar in the way (`core/src/boss_walk.rs`), and stops 40 px short of her.
 
 | Boss | Field | Moves | Attacks |
 |---|---|---|---|
@@ -777,7 +798,10 @@ field's: an arena of 2,048 px, 15 minutes, a timeline of what is born each minut
 and THE ARCHLICH at 15. Entering costs the party leader a VAULT KEY. Five vaults by level (20, 30, 40, 50, 60), each
 with SEALS I to VIII: every seal adds 25% monster health and damage and one more reward roll. There are no waystones: the downed are raised or the party fails when all eight are
 down. A win pays each hero a VAULT CHEST (rolls starting at RARE, the Archlich's card roll, a trophy roll); a loss
-pays coin for the minutes survived. The class trial is a vault row for one hero. A hero who leaves a vault before
+pays coin for the minutes survived. The class trial is a vault row for one hero: THE TRIAL WARDEN rises at minute 3 at the arena's heart, where she
+arrived, and walks to her at 30 px a second (half her walk), slamming 150 px round it and calling six swords. It once
+stood rooted on that first ground, so a hero who stepped away shot it down from out of its reach (fixed December 2026,
+`core/tests/vaults.rs` `the_trial_warden_walks_from_the_heart_to_the_hero_and_fights_her`). A hero who leaves a vault before
 its end (FLEE, a lost connection) loses what the run gave her so far; her bag is not touched and no gravestone is
 raised (section 7).
 

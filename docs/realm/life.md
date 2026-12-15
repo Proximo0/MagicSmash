@@ -43,7 +43,7 @@ a cast waits for a bite, the bite must be struck in time, and the fish must be r
 - **Wire** (`life::wire`): `Cast` -> `Line {bite_ms, hook_ms, misses}`; `Hook` -> `Hooked {fish, seed, level,
   gate}` or `Missed {why: 1 too soon, 2 too late, 3 lost}`; `Reel {steps, bits (50 bytes)}` -> `Caught {fish,
   count, xp, total}` or `Missed`. Field events: `GATHER` states 5 (a bite) and 6 (missed); the node's line
-  (`FISH_*` phase, the ticks to the bite or since it, the reel) is field state (`STATE_VERSION` 20).
+  (`FISH_*` phase, the ticks to the bite or since it, the reel) is field state (`STATE_VERSION` 21).
 
 ## Gathering in a field
 A vein, a seam, nightshade and a cairn are worked by holding interact by them, as before, but the work begins only

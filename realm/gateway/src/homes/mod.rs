@@ -12,9 +12,11 @@
 
 pub mod catalogue;
 mod chest;
+mod furnish;
 pub mod place;
 pub mod plots;
 mod rest;
+mod tavern;
 pub mod wire;
 /// Its messages on the gateway wire and its dispatch (`proto::WireModule`).
 pub mod gate;
@@ -182,7 +184,7 @@ impl Homes {
 
     fn run(&self, gw: &Gateway, s: &mut Session, account: i64, req: HReq, now: i64) -> R {
         let hero_id = match &req {
-            HReq::Streets { hero } | HReq::Street { hero, .. } | HReq::Buy { hero, .. } | HReq::Rent { hero, .. } | HReq::Renew { hero, .. } | HReq::Release { hero } | HReq::Rule { hero, .. } | HReq::Name { hero, .. } | HReq::Go { hero, .. } | HReq::House { hero } | HReq::Place { hero, .. } | HReq::Move { hero, .. } | HReq::Pickup { hero, .. } | HReq::Sign { hero, .. } | HReq::Wipe { hero, .. } | HReq::Craft { hero, .. } | HReq::Catalogue { hero } | HReq::Strike { hero } | HReq::YardBoard { hero } | HReq::Sit { hero } | HReq::Stand { hero } | HReq::Status { hero } | HReq::Stalls { hero, .. } | HReq::Where { hero } | HReq::Chest { hero } | HReq::Stow { hero, .. } | HReq::Take { hero, .. } | HReq::StowStack { hero, .. } | HReq::TakeStack { hero, .. } | HReq::Shop { hero } | HReq::BuyPiece { hero, .. } => *hero,
+            HReq::Streets { hero } | HReq::Street { hero, .. } | HReq::Buy { hero, .. } | HReq::Rent { hero, .. } | HReq::Renew { hero, .. } | HReq::Release { hero } | HReq::Rule { hero, .. } | HReq::Name { hero, .. } | HReq::Go { hero, .. } | HReq::House { hero } | HReq::Place { hero, .. } | HReq::Move { hero, .. } | HReq::Pickup { hero, .. } | HReq::Sign { hero, .. } | HReq::Wipe { hero, .. } | HReq::Craft { hero, .. } | HReq::Catalogue { hero } | HReq::Strike { hero } | HReq::YardBoard { hero } | HReq::Sit { hero } | HReq::Stand { hero } | HReq::Status { hero } | HReq::Stalls { hero, .. } | HReq::Where { hero } | HReq::Chest { hero } | HReq::Stow { hero, .. } | HReq::Take { hero, .. } | HReq::StowStack { hero, .. } | HReq::TakeStack { hero, .. } | HReq::Shop { hero } | HReq::BuyPiece { hero, .. } | HReq::Turn { hero, .. } | HReq::StowTo { hero, .. } | HReq::Tavern { hero } | HReq::Eat { hero, .. } => *hero,
         };
         let h = self.me(gw, s, account, hero_id, now)?;
         let here = self.place_of(hero_id);
@@ -246,7 +248,8 @@ impl Homes {
                 ok(HResp::Moved { item, house: true, cell: p.slot as u16 })
             }
             HReq::Pickup { item, .. } => {
-                self.house_item(gw, account, item)?;
+                let it = self.house_item(gw, account, item)?;
+                self.may_lift(gw, account, &it)?;
                 gw.store.move_item(self.meta(account, now), item, Dest::bag(hero_id)).map_err(serr)?;
                 ok(HResp::Moved { item, house: false, cell: 0 })
             }
@@ -269,7 +272,10 @@ impl Homes {
                 }
                 ok(HResp::Ok)
             }
-            HReq::Craft { kind, .. } => self.craft(gw, &h, kind, now),
+            HReq::Craft { kind, .. } => {
+                let bench = self.at_workbench(gw, s, account, here, now);
+                self.craft(gw, &h, kind, bench, now)
+            }
             HReq::Catalogue { .. } => ok(HResp::Catalogue(catalogue::all().iter().map(|r| (r.kind, r.material, r.count, r.coin)).collect())),
             HReq::Strike { .. } => self.strike(gw, &h, here, now),
             HReq::YardBoard { .. } => ok(HResp::Board(self.st.lock().unwrap().board.top())),
@@ -292,12 +298,16 @@ impl Homes {
             }
             HReq::Stalls { offset, .. } => self.stalls(gw, here, offset, now),
             HReq::Chest { .. } => self.chest(gw, account, here, now),
-            HReq::Stow { item, .. } => self.chest_item(gw, account, &h, here, item, true, now),
-            HReq::Take { item, .. } => self.chest_item(gw, account, &h, here, item, false, now),
+            HReq::Stow { item, .. } => self.chest_item(gw, account, &h, here, item, Some(0), now),
+            HReq::StowTo { item, tab, .. } => self.chest_item(gw, account, &h, here, item, Some(tab), now),
+            HReq::Take { item, .. } => self.chest_item(gw, account, &h, here, item, None, now),
             HReq::StowStack { kind, count, .. } => self.chest_stack(gw, account, &h, here, kind, count, true, now),
             HReq::TakeStack { kind, count, .. } => self.chest_stack(gw, account, &h, here, kind, count, false, now),
             HReq::Shop { .. } => ok(HResp::Shop(catalogue::SHOP.to_vec())),
             HReq::BuyPiece { kind, .. } => self.buy_piece(gw, &h, kind, now),
+            HReq::Turn { item, turn, .. } => self.turn(gw, account, here, item, turn, now),
+            HReq::Tavern { .. } => self.tavern(here, now),
+            HReq::Eat { dish, .. } => self.eat(gw, &h, here, dish, now),
         }
     }
 
@@ -425,6 +435,7 @@ impl Homes {
         let Some((room, me, members)) = gw.towns.enter_at(key(kind, arg), cap, overflow, info, s.out.clone()) else {
             return Err(fail(code::FULL, "that place is full"));
         };
+        gw.towns.set_walk(room, me, gw.walk_pct(hero));
         let at = gw.towns.position(old_room, old_me).map(|p| (p.0, p.1));
         gw.towns.leave(old_room, old_me);
         s.town = Some((room, me, hero));
@@ -537,20 +548,26 @@ impl Homes {
             mine: p.owner == account,
             items: items.iter().map(|i| crate::economy::wire::EItem::of(i).info).collect(),
             book: book.into_iter().map(|e| wire::EntryInfo { id: e.id, at: e.at, name: e.name, text: e.text }).collect(),
+            turns: self.turns_of(&items),
         }))
     }
 
     // ---- the carpenter
 
-    fn craft(&self, gw: &Gateway, h: &Hero, kind: u16, now: i64) -> R {
-        let r = catalogue::recipe(kind).ok_or_else(|| bad("no such piece"))?;
+    /// The carpenter makes a piece from the field's material and his coin; at her own workbench she makes it herself
+    /// and pays the material only.
+    fn craft(&self, gw: &Gateway, h: &Hero, kind: u16, bench: bool, now: i64) -> R {
+        let mut r = catalogue::recipe(kind).ok_or_else(|| bad("no such piece"))?;
+        if bench {
+            r.coin = 0;
+        }
         let bag = gw.store.items_at(PlaceKind::Bag, h.id).map_err(serr)?;
         if bag.len() as u32 >= limits::BAG_SLOTS {
             return Err(serr(Error::Full("her bag is full".into())));
         }
         let mat = StackKind(r.material);
         self.pay_stack(gw, h.id, mat, r.count, now)?;
-        if let Err(e) = self.pay(gw, h.id, r.coin, "furniture", now) {
+        if let Err(e) = if r.coin > 0 { self.pay(gw, h.id, r.coin, "furniture", now) } else { Ok(()) } {
             self.refund(gw, h.id, mat, r.count, now);
             return Err(e);
         }
@@ -561,7 +578,9 @@ impl Homes {
             }
             Err(e) => {
                 self.refund(gw, h.id, mat, r.count, now);
-                self.refund(gw, h.id, StackKind::COIN, r.coin, now);
+                if r.coin > 0 {
+                    self.refund(gw, h.id, StackKind::COIN, r.coin, now);
+                }
                 Err(serr(e))
             }
         }

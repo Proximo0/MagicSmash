@@ -109,6 +109,7 @@ impl Enc {
 		match c {
 			Cmd::AccountBySteam { steam_id } => self.u(*steam_id),
 			Cmd::AccountByDevName { name } => self.s(name),
+			Cmd::SetPassword { account, hash } => self.i(*account).s(hash),
 			Cmd::ApplyFlags { changes, reason } => {
 				self.u(changes.len() as u64);
 				for c in changes {
@@ -479,6 +480,7 @@ impl<'a> Dec<'a> {
 		Ok(match name {
 			"account_by_steam" => Cmd::AccountBySteam { steam_id: self.u()? },
 			"account_by_dev_name" => Cmd::AccountByDevName { name: self.s()? },
+			"set_password" => Cmd::SetPassword { account: self.i()?, hash: self.s()? },
 			"apply_flags" => {
 				let n = self.count()?;
 				let mut changes = Vec::with_capacity(n);

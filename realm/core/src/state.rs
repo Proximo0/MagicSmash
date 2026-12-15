@@ -17,7 +17,7 @@ use crate::vault::VaultRun;
 use crate::{Config, Drop, Field, Shot, Zone, terrain};
 
 /// Format version of `to_bytes`.
-pub const STATE_VERSION: u32 = 20;
+pub const STATE_VERSION: u32 = 21;
 /// The vault byte of a field (not a vault).
 const NO_VAULT: u8 = u8::MAX;
 
@@ -295,6 +295,7 @@ impl W {
         self.u64(s.class_xp);
         self.u8(s.picks);
         s.gather.iter().for_each(|&g| self.u8(g));
+        self.u16(s.walk_pct);
     }
     fn hero(&mut self, h: &Hero) {
         self.u8(h.present as u8);
@@ -465,7 +466,8 @@ impl R<'_> {
         let look = self.u32()?;
         let class_xp = self.u64()?;
         let (picks, gather) = (self.u8()?, [self.u8()?, self.u8()?, self.u8()?, self.u8()?, self.u8()?]);
-        Some(Sheet { class, job, race, class_level, points, gear, bonus, gear_level, belt, look, class_xp, picks, gather })
+        let walk_pct = self.u16()?;
+        Some(Sheet { class, job, race, class_level, points, gear, bonus, gear_level, belt, look, class_xp, picks, gather, walk_pct })
     }
     fn hero(&mut self) -> Option<Hero> {
         if self.u8()? == 0 {

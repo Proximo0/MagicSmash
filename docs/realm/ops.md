@@ -130,6 +130,50 @@ When the store has moved to a newer schema, a plain rollback is refused with the
 `rollback --restore-pre-switch`, which restores the backup taken before the switch that migrated it (play since is lost, which is the
 price; the message says so). `release.txt` is written by `package` from the store crate's `schema::STEPS`.
 
+## Friends server login
+
+For a realm on the home PC that friends and family reach from the internet. Without it the only login is
+`--dev-login` (any name, no password): anyone who finds the port could play as anyone. Code: `realm/gateway/src/login.rs`;
+tests: `gateway/tests/login.rs`, `store/tests/schema.rs` (schema 15), the shell test's friends sign-in.
+
+**Turn it on.** Make a text file of invite codes, one a line (blank lines and `# notes` are skipped), e.g.
+`data/invites.txt` holding `FAMILY-7Q4K`. Use capitals, digits and `-` so a code can be typed on the sign-in board.
+Then start the gateway with TLS and the file:
+```
+realm-gateway --db=data/realm.db --tls-cert=fullchain.pem --tls-key=privkey.pem --invite-file=data/invites.txt --admin-port=7701
+realm-gateway --db=data/realm.db --dev-cert --invite-file=data/invites.txt --admin-port=7701      (a self-signed certificate)
+```
+or in `ops.conf`: `invite_file = data/invites.txt` (with `tls_cert`/`tls_key` or `tls_dev_cert = yes`). The gateway
+refuses `--invite-file` without TLS (`--plain`), so a password never crosses the network in clear text. The file is
+read again at every sign-in that needs a code: add a code or take one out (to retire it) without a restart. A code
+may be shared by several people (one for the family); a code only makes a new account, it never opens an existing one.
+
+**What a player does.** On the sign-in screen: NAME, PASSWORD (drawn as stars), and the first time the INVITE CODE.
+A new name with a password and a valid code makes the account; after that the name and password are enough (the name in
+any case; the password exactly as typed, 8 to 128 characters). The client remembers the name, never the password. The
+errors say WRONG PASSWORD, A NEW ACCOUNT NEEDS AN INVITE CODE, THAT INVITE CODE IS NOT VALID, or TOO MANY TRIES: WAIT N MIN.
+
+**Reset a friend's password** (she forgot it): with the realm running,
+```
+realm-gateway admin --connect=127.0.0.1:7701 --token-file=data/realm.db.admin reset-password ANN
+```
+(or `admin --db=data/realm.db reset-password ANN` while the realm is stopped). ANN is her login name, one of her heroes'
+names or `#ACCOUNT`. The next sign-in as ANN sets a new password, with no code needed, so tell her to sign in soon. An
+account that never had a password (a dev login of local play) has nothing to reset and is refused. The reset is in the
+operators' log (`admin log`).
+
+**Safety.**
+- Passwords are kept only as PBKDF2-HMAC-SHA256 hashes, 600,000 rounds, a random 16-byte salt each (ring, the TLS
+  library already in the gateway; no new crate), in `accounts.pass` (store schema 15). They are never logged; the
+  checks compare in constant time (the hash with ring's `pbkdf2::verify`, invite codes byte by byte with no early out).
+- Failed tries (a wrong password or a wrong code) are counted per login name (5) and per IP (20) in a 15-minute window;
+  past either the name or the IP is refused until the window ends (`login_failed`, `login_slowed` log lines). A right
+  password clears the name's count. The flood limits above still apply to the connections themselves; turn them on too.
+- `--dev-login` may stay on for local play: with `--invite-file` it is served only to this PC (a loopback address). An
+  old dev account (e.g. Curtis's own) is claimed from elsewhere only with a code: sign in once with its name, a new
+  password and a code, and its heroes are kept.
+- Steam login is still a stub; this is the login until it comes.
+
 ## Flood protection
 
 `flood.rs`, per IP, fixed windows of `flood_window_secs` (10): gateway TCP `flood_conn_per_ip` simultaneous connections,
