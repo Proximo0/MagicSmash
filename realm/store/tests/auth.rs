@@ -43,6 +43,7 @@ fn case_name(c: &Cmd) -> &'static str {
 	match c {
 		Cmd::AccountBySteam { .. }
 		| Cmd::AccountByDevName { .. }
+		| Cmd::SetPassword { .. }
 		| Cmd::ApplyFlags { .. }
 		| Cmd::HeroCreate { .. }
 		| Cmd::HeroRename { .. }
@@ -74,7 +75,7 @@ fn case_name(c: &Cmd) -> &'static str {
 	}
 }
 
-const VARIANTS: usize = 30;
+const VARIANTS: usize = 31;
 
 /// One command of every kind, each aimed at y's things.
 fn cases(w: &W) -> Vec<Cmd> {
@@ -94,6 +95,7 @@ fn cases(w: &W) -> Vec<Cmd> {
 	vec![
 		Cmd::AccountBySteam { steam_id: 99 },
 		Cmd::AccountByDevName { name: "made-up".into() },
+		Cmd::SetPassword { account: w.y, hash: String::new() },
 		Cmd::ApplyFlags { changes: vec![FlagChange { account: w.y, flags: 0, drops_percent: 100, banned_until: Some(i64::MAX) }], reason: "grief".into() },
 		Cmd::HeroCreate { account: w.y, name: "Planted".into(), race: 0, class: 0, look: 0, self_found: false },
 		Cmd::HeroRename { hero: w.hy, name: "Renamed".into() },

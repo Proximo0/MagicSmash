@@ -369,3 +369,32 @@ fn migrating_a_version_10_store_keeps_items_and_opens_the_strongbox() {
 	assert!(r.ok(), "{:?}", r.problems);
 	assert_eq!(s.items_at(PlaceKind::Chest, 1).unwrap().len(), 2);
 }
+
+/// Schema 15 (the friends server's login): a version 14 account keeps its name and has no password; the server
+/// sets a hash, an operator's reset empties it, a player may not set one, and the name is found in any case.
+#[test]
+fn migrating_a_version_14_store_adds_the_password_column() {
+	let path = fresh("v14");
+	{
+		let c = Connection::open(&path).unwrap();
+		c.execute_batch("PRAGMA journal_mode = WAL").unwrap();
+		assert_eq!(schema::migrate_to(&c, 14).unwrap(), (1..=14).collect::<Vec<i64>>());
+		c.execute("INSERT INTO accounts (id, dev_name, created) VALUES (1, 'Ann', 0)", []).unwrap();
+		assert!(c.execute("UPDATE accounts SET pass = 'x' WHERE id = 1", []).is_err(), "version 14 has no password");
+	}
+	let s = SqliteStore::open(&path).unwrap();
+	assert_eq!(s.stats().unwrap().schema_version, schema::LATEST);
+	assert_eq!(s.login_by_name("Ann").unwrap(), Some((1, None)), "an old account has never set a password");
+	assert_eq!(s.login_by_name("ANN").unwrap(), Some((1, None)), "a login name is found in any case");
+	assert_eq!(s.login_by_name("Bo").unwrap(), None);
+	s.set_password(Meta::system(10, 5), 1, "pbkdf2-sha256$1$00$00").unwrap();
+	assert_eq!(s.login_by_name("ann").unwrap(), Some((1, Some("pbkdf2-sha256$1$00$00".into()))));
+	let mut player = Meta::system(11, 6);
+	player.actor = 1;
+	assert!(matches!(s.set_password(player, 1, ""), Err(Error::NotYours(_))), "only the server sets a password");
+	s.set_password(Meta::system(12, 7), 1, "").unwrap();
+	assert_eq!(s.login_by_name("ann").unwrap(), Some((1, Some(String::new()))), "a reset leaves an empty hash");
+	assert!(matches!(s.set_password(Meta::system(13, 8), 99, "x"), Err(Error::Missing(_))));
+	let r = s.verify().unwrap();
+	assert!(r.ok(), "{:?}", r.problems);
+}
