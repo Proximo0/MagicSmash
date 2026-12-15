@@ -44,6 +44,8 @@ var _carry: float = 0.0
 var fish_on: int = -1
 ## The last casts' lines: [text, colour].
 var notes: Array[Array] = []
+## How many notes there were when the line now out was cast: while it is out, older ones (a miss before it) are not shown.
+var notes_at_cast: int = 0
 ## Seconds since the last catch (the float's splash), large when none.
 var splash: float = 9.0
 ## Autotest: play the strike and the reel with a steady hand (`--shots` scripted runs only).
@@ -147,7 +149,8 @@ func paint_body(inner: Rect2) -> void:
 	button("cast", Rect2(x, y, w * 0.62, 34), label, line != Line.REEL, line == Line.BITE, 15)
 	button("stop", Rect2(x + w * 0.65, y, w * 0.35, 34), "REEL IN", fishing, false, 13)
 	y += 44.0
-	for i in mini(LOG_LINES, notes.size()):
+	var shown: int = notes.size() if line == Line.NONE else maxi(0, notes.size() - notes_at_cast)
+	for i in mini(LOG_LINES, shown):
 		var row: Array = notes[notes.size() - 1 - i]
 		UiKit.text(self, Vector2(x, y + i * 16.0), String(row[0]), 12, Color(row[1] as Color, 1.0 - 0.17 * i))
 	UiKit.text(self, Vector2(x, inner.end.y - 16.0), "Cook them at THE HEARTH, or sell them raw.", 11, UiKit.BONE_DIM)
@@ -207,9 +210,11 @@ func _note(s: String, col: Color) -> void:
 	notes.append([s, col])
 	if notes.size() > 12:
 		notes.pop_front()
+		notes_at_cast = maxi(0, notes_at_cast - 1)
 
 
 func _cast() -> void:
+	notes_at_cast = notes.size()
 	line = Line.ASKING
 	var r: Dictionary = await shell.link.call_req(LifeWire.cast(shell.hero_id()))
 	if not is_instance_valid(self):

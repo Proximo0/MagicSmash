@@ -1138,6 +1138,7 @@ func _life(town: TownScreen) -> void:
 	_check(await _until(func() -> bool: return fish.misses == 1, 5.0) and String(fish.notes.back()[0]).begins_with("TOO SOON"), "too soon: %s" % str(fish.notes))
 	# The next bite is let go: two misses in a row and the line goes slack; she waits for you.
 	_check(await _until(func() -> bool: return fish.line == FishPanel.Line.BITE, 15.0), "the next fish bites")
+	_check(fish.notes_at_cast == fish.notes.size(), "the miss before this cast is not shown under the line now out: %d of %d" % [fish.notes_at_cast, fish.notes.size()])
 	await _shot("12h2_jetty_bite")
 	_check(await _until(func() -> bool: return not fish.fishing, 20.0), "a bite let go: she stops after two misses")
 	_check(fish.misses >= 2 and fish.line == FishPanel.Line.NONE and String(fish.notes.back()[0]).begins_with("THE LINE WENT SLACK"), "the line went slack: %s" % str(fish.notes))

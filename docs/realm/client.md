@@ -239,6 +239,16 @@ server (UDP) -> worker thread (realm/godot/src/worker.rs)          main thread (
   a fire line glows as a dashed strip with embers rising (`bomb_fuse`'s hiss) and then flames leap point by point
   (`fire_roar`). `--fake=volleys` shows every stage round the hero (`FieldVolleys.card`), `--fake=bands` stands the
   six kinds by her (`FieldVolleys.band_card`).
+- **Bone shards and poison bolts** (15 Dec 2026; `FieldShards`, `field/field_shards.gd`, handed stages 20 and up by
+  `FieldVolleys`). The bone wraith (a hooded wraith of bones, the peaks) and the plague doctor (beaked mask, wide
+  hat, the marsh), sprites from `tools/char3d` as the other bands. A wraith's raise: shards rise off the ground and
+  circle over its head, turning to face the fan while the fan's three ways are dashed lines and faint wedges on the
+  ground (`shard_raise`); the shards spin end over end with a trail of bone dust (`shard_fling`) and break into
+  splinters (the wraith's spark). A doctor's aim: a dripping dashed green line, beads sliding down it and a glob
+  gathering at its hand (`poison_aim`); the bolt is a wobbling green glob with a dark heart, dripping (`poison_spit`);
+  a hero it struck wears the venom: a green splash, then bubbles rising off her and a ring at her feet that swells
+  on each bite (`poison_hiss` as it takes, again when a second bolt starts it over). `--fake=shards` shows both
+  kinds and every stage round the hero (`FieldShards.band_card`, `FieldShards.card`).
 - **Cursed chests** (`FieldWorld`, `world().chests`): shut, waking (its 420 px reach ring), spent; the HUD says how to
   wake one and counts the curse down.
 - **The field map** (`FieldMap`, M, rebindable): the terrain a cell a pixel (`RealmLink.terrain_map`), the heart's

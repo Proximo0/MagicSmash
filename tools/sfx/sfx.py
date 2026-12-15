@@ -884,6 +884,64 @@ def fire_roar(ctx, v):
     return finish(drive(out, 1.6), 0.65, 0.06)
 
 
+# ---- the second bands (15 Dec 2026): bone shards and poison bolts
+
+def shard_raise(ctx, v):
+    """A bone wraith raises its shards: dry bones clicking together as they rise, over a hollow breath."""
+    n = 0.8
+    t = tt(n)
+    out = biquad(ctx.noise(n), "bp", [700, 620][v], 1.2) * np.sin(np.pi * t / n) * 0.18
+    for k in range(14):
+        click = biquad(ctx.noise(0.012), "bp", 1800 + 1600 * ctx.rng.uniform(), 3.0) * env(int(0.012 * SR), 0.0003, 0.004)
+        out += at(click * (0.35 + 0.35 * k / 14), 0.04 + 0.05 * k + 0.015 * ctx.rng.uniform(), len(t))
+    return finish(reverb(out, 0.25, 0.8, 0.3), 0.45, 0.06)
+
+
+def shard_fling(ctx, v):
+    """The shards are flung: a whip of air and a brittle rattle going away."""
+    n = 0.4
+    t = tt(n)
+    whip = biquad(ctx.noise(n), "bp", [3200, 2800][v], 1.0) * np.minimum(1, t / 0.01) * np.exp(-11 * t)
+    out = whip * 0.7
+    for k in range(5):
+        tick_ = metal(ctx, 2400 + 500 * k, 0.05, 0.012, (1.0, 2.7)) * 0.25
+        out += at(tick_, 0.03 + 0.035 * k, len(t))
+    return finish(out, 0.55, 0.03)
+
+
+def poison_aim(ctx, v):
+    """A plague doctor aims: a thick bubbling gurgle gathering, rising slowly."""
+    n = 0.7
+    t = tt(n)
+    out = biquad(ctx.noise(n), "lp", 500, 0.8) * 0.15 * (t / n)
+    for k in range(10):
+        f0 = [260, 300][v] + 40 * k + 60 * ctx.rng.uniform()
+        bub = osc(sweep(f0, f0 * 1.8, 0.05), "sine") * env(int(0.05 * SR), 0.004, 0.025)
+        out += at(bub * (0.25 + 0.3 * k / 10), 0.05 + 0.06 * k + 0.02 * ctx.rng.uniform(), len(t))
+    return finish(out, 0.4, 0.05)
+
+
+def poison_spit(ctx, v):
+    """A poison bolt loosed: a wet spit and a sticky slurp of the glob leaving."""
+    n = 0.4
+    t = tt(n)
+    spit_ = biquad(ctx.noise(0.08), "bp", [1600, 1400][v], 1.5) * env(int(0.08 * SR), 0.001, 0.03)
+    slurp = osc(sweep([520, 460][v], 180, 0.2), "sine") * env(int(0.2 * SR), 0.004, 0.08) * 0.5
+    hiss = biquad(ctx.noise(n), "hp", 3500, 0.7) * np.exp(-9 * t) * 0.15
+    return finish(at(spit_, 0, len(t)) + at(slurp, 0.01, len(t)) + hiss, 0.55, 0.03)
+
+
+def poison_hiss(ctx, v):
+    """A poison bolt strikes and the venom takes: a wet splash, then a sour sizzle on the skin."""
+    n = 0.7
+    t = tt(n)
+    splash = biquad(ctx.noise(0.12), "bp", 900, 0.9) * env(int(0.12 * SR), 0.001, 0.04)
+    thud = thump([180, 200][v], 90, 0.1, 0.03) * 0.5
+    sizzle = biquad(ctx.noise(n), "hp", [5200, 4800][v], 0.8) * np.minimum(1, t / 0.08) * np.exp(-3.5 * t) * 0.3
+    sizzle *= 0.7 + 0.3 * np.sin(2 * np.pi * 23 * t)
+    return finish(at(splash, 0, len(t)) + at(thud, 0, len(t)) + sizzle, 0.55, 0.05)
+
+
 def kill_tick(ctx, v):
     """A kill in a quick run (the game raises its pitch as the run goes on): a short glassy pluck over a soft knock."""
     n = 0.16
@@ -969,7 +1027,8 @@ SOUNDS = [
     ("cairn", cairn, 1), ("skill_up", skill_up, 1),
     ("bow_draw", bow_draw, 2), ("arrow_loose", arrow_loose, 2), ("arrow_thud", arrow_thud, 2), ("axe_throw", axe_throw, 2),
     ("axe_land", axe_land, 2), ("bomb_fuse", bomb_fuse, 2), ("bomb_boom", bomb_boom, 2), ("wisp_call", wisp_call, 2),
-    ("fire_roar", fire_roar, 2),
+    ("fire_roar", fire_roar, 2), ("shard_raise", shard_raise, 2), ("shard_fling", shard_fling, 2), ("poison_aim", poison_aim, 2),
+    ("poison_spit", poison_spit, 2), ("poison_hiss", poison_hiss, 2),
 
     ("kill_tick", kill_tick, 2), ("pickup", pickup, 2), ("streak", streak, 3),
     ("drop_magic", drop_magic, 1), ("drop_epic", drop_epic, 1), ("drop_prismatic", drop_prismatic, 1),

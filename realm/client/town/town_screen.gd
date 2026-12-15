@@ -691,7 +691,7 @@ func _hud() -> void:
 		draw_rect(pr, Color(UiKit.GOOD, 0.3 + 0.4 * glow), false, 1.0)
 		UiKit.text(self, pr.position + Vector2(8, 4), words, 12, UiKit.GOOD if hover_id != "points" else UiKit.BONE)
 		hit("points", pr)
-	button("bestiary", Rect2(UiKit.W - 330, 44, 76, 26), "BEASTS", true, false, 12, UiArt.glyph("beasts"))
+	button("bestiary", Rect2(UiKit.W - 330, 44, 76, 26), "BESTIARY", true, false, 11, UiArt.glyph("beasts"))
 	button("sheet", Rect2(UiKit.W - 330, 10, 76, 30), "SHEET", true, false, 13, UiArt.glyph("sheet"))
 	button("bag", Rect2(UiKit.W - 250, 10, 76, 30), "BAG", true, false, 13, UiArt.glyph("bag"))
 	button("settings", Rect2(UiKit.W - 170, 10, 76, 30), "MENU", true, false, 13, UiArt.glyph("menu"))
@@ -961,7 +961,7 @@ func open_sheet() -> void:
 		shell.open_panel(SheetPanel.new())
 
 
-## The bestiary (B, or BEASTS under SHEET).
+## The bestiary (B, or BESTIARY under SHEET).
 func open_bestiary() -> void:
 	if shell.panel_of("BestiaryPanel") == null:
 		shell.open_panel(BestiaryPanel.new())

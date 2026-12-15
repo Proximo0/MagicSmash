@@ -183,7 +183,7 @@ func _glades() -> void:
 
 
 func _art() -> void:
-	_check(RealmLink.kind_count() == 51, "the core has 51 kinds (42, the three of the night, the six bands), got %d" % RealmLink.kind_count())
+	_check(RealmLink.kind_count() == 53, "the core has 53 kinds (42, the three of the night, the eight bands), got %d" % RealmLink.kind_count())
 	_check(FieldArt.kind_key("plague rat") == "enemy_plague_rat", "kind key of a two-word name")
 	_check(FieldArt.boss_key("THE GOAT PROPHET") == "boss_goat_prophet" and FieldArt.boss_key("MOTHER OF LEECHES") == "boss_mother_of_leeches", "a boss's art key is its slug")
 	var kinds: Array[Dictionary] = FieldArt.monster_entries()
@@ -795,7 +795,7 @@ func _fx() -> void:
 ## The bands (rules 4, the bands): their pictures, the missiles' rows, card, shapes and sounds.
 func _volleys() -> void:
 	var kinds: Array[Dictionary] = FieldArt.monster_entries()
-	for band in ["skeleton archer", "brigand", "bog reaver", "goblin sapper", "lantern monk", "ash colossus"]:
+	for band in ["skeleton archer", "brigand", "bog reaver", "goblin sapper", "lantern monk", "ash colossus", "bone wraith", "plague doctor"]:
 		var k: int = FieldCasts.kind_named(band)
 		_check(k >= 45, "%s is a band kind: %d" % [band, k])
 		if k < 0:
@@ -840,6 +840,44 @@ func _volleys() -> void:
 	for hook in ["bow_draw", "arrow_loose", "arrow_thud", "axe_throw", "axe_land", "bomb_fuse", "bomb_boom", "wisp_call", "fire_roar"]:
 		heard = heard and int(snd.played.get(hook, 0)) == 1
 	_check(heard, "a draw, a loosed arrow, a thud, an axe thrown and landing, a fuse, a burst, a call and fire each have their sound: %s" % str(snd.played))
+	snd.free()
+	_shards()
+
+
+## Bone shards and poison bolts (FieldShards): the core's numbers, the card's stages, the wraith's splinters, sounds.
+func _shards() -> void:
+	var info: Dictionary = RealmLink.spell_info(FieldShards.S_SHARDS)
+	_check(info.get("name", "") == "shards" and int(info.get("shards", 0)) == FieldShards.SHARDS
+		and is_equal_approx(float(info.get("shard_spread_deg", 0)), FieldShards.SHARD_SPREAD_DEG)
+		and is_equal_approx(float(info.get("poison_bite_every", 0)), FieldShards.POISON_BITE_EVERY), "the shards' and the poison's numbers are the core's: %s" % info)
+	_check(RealmLink.spell_info(FieldShards.S_POISON).get("name", "") == "poison", "spell 11 is the poison bolt")
+	for s in [FieldShards.S_SHARDS, FieldShards.S_POISON]:
+		_check(is_equal_approx(FieldCasts.spell_px(s), float(RealmLink.spell_info(s).get("px", -1))), "spell %d's radius is the core's" % s)
+	var ways: Array[Vector2] = FieldShards.fan(Vector2.ZERO, Vector2(100, 0), 3)
+	_check(ways.size() == 3 and ways[0].is_equal_approx(Vector2.RIGHT) and ways[1].y > 0.0 and ways[2].y < 0.0
+		and is_equal_approx(rad_to_deg(ways[1].angle()), FieldShards.SHARD_SPREAD_DEG), "the fan: the middle way, then one either side")
+	var wraith: int = FieldCasts.kind_named("bone wraith")
+	_check(FieldShards.owns_spark(wraith) and not FieldShards.owns_spark(FieldCasts.kind_named("plague doctor")), "a wraith's shard breaks into splinters")
+	var card: PackedFloat32Array = FieldShards.card(Vector2(1000, 1000))
+	var stages: Dictionary = {}
+	var real: bool = card.size() % FieldFx.STRIDE == 0
+	for o in range(0, card.size(), FieldFx.STRIDE):
+		stages[FieldCasts.stage_of(card, o)] = true
+		real = real and FieldCasts.kind_of(card, o) >= 51 and card[o + 4] > 0.0 and card[o + 4] <= card[o + 5]
+	_check(real and stages.size() == 6, "the card shows the five stages and the spark: %s" % str(stages.keys()))
+	_check(FieldShards.band_card(Vector2(500, 500)).size() == FieldShards.BAND_CARD.size() * RealmBatch.STRIDE, "both kinds stand on their card")
+	var snd := FieldSound.new()
+	snd.muted = true
+	snd.listener = Vector2(100, 100)
+	snd.from_rows(PackedFloat32Array(), 10)
+	var each := PackedFloat32Array()
+	for stage in [FieldShards.RAISE, FieldShards.SHARD, FieldShards.PAIM, FieldShards.PBOLT, FieldShards.VENOM]:
+		each.append_array(FieldCasts.row(stage, wraith, Vector2(110, 100), Vector2(300, 100), 8.0, 8.0))
+	snd.from_rows(each, 11)
+	var heard: bool = true
+	for hook in ["shard_raise", "shard_fling", "poison_aim", "poison_spit", "poison_hiss"]:
+		heard = heard and int(snd.played.get(hook, 0)) == 1 and Sfx.GROUPS.has(String(FieldSound.HOOKS[hook][0]))
+	_check(heard, "a raise, a fling, an aim, a loosed poison bolt and the venom taking each have their sound: %s" % str(snd.played))
 	snd.free()
 
 

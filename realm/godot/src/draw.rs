@@ -155,7 +155,9 @@ struct Seen {
 fn cast_pose(s: &realm_core::Spell) -> Option<(u32, u32)> {
     let age = u32::from(s.total.saturating_sub(s.left));
     match s.what {
-        realm_core::S_AIM | realm_core::S_DRAW | realm_core::S_CALL | realm_core::S_FLINE => Some((s.who, ATK_PERIOD.saturating_sub(u32::from(s.left)))),
+        realm_core::S_AIM | realm_core::S_DRAW | realm_core::S_CALL | realm_core::S_FLINE | realm_core::S_RAISE | realm_core::S_PAIM => {
+            Some((s.who, ATK_PERIOD.saturating_sub(u32::from(s.left))))
+        }
         realm_core::S_GLOB | realm_core::S_RUNE | realm_core::S_AXE | realm_core::S_BOMB if age < ATK_PERIOD => Some((s.who, age)),
         _ => None,
     }

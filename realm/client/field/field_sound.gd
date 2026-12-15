@@ -9,7 +9,8 @@ extends Node
 ## camp_wake, camp_broken, gather_strike, gather_rustle (her own work on a node), gather_done, gather_woke (a node woke a pack),
 ## mon_shot (monster shots loosed near her), mon_splat (a lobbed or bursting circle landing near her),
 ## and the casters' spells near her: acid_spit, acid_land, bolt_charge, bolt_fire, rune_hum, rune_blast, and the bands'
-## bow_draw, arrow_loose, arrow_thud, axe_throw, axe_land, bomb_fuse, bomb_boom, wisp_call, fire_roar.
+## bow_draw, arrow_loose, arrow_thud, axe_throw, axe_land, bomb_fuse, bomb_boom, wisp_call, fire_roar, shard_raise,
+## shard_fling, poison_aim, poison_spit, poison_hiss.
 ## The night kinds call as they come into view: night_howl, night_moan, night_hiss.
 ## The glades: wings (a flock rises as she comes near). The life skills: fish_cast (her line goes out), fish_bite
 ## (a fish took the bait: strike now), line_slack (it got away), fish_catch,
@@ -75,6 +76,11 @@ const HOOKS: Dictionary = {
 	"bomb_boom": ["bomb_boom", 0.15],
 	"wisp_call": ["wisp_call", 0.5],
 	"fire_roar": ["fire_roar", 0.3],
+	"shard_raise": ["shard_raise", 0.4],
+	"shard_fling": ["shard_fling", 0.12],
+	"poison_aim": ["poison_aim", 0.3],
+	"poison_spit": ["poison_spit", 0.12],
+	"poison_hiss": ["poison_hiss", 0.25],
 	"night_howl": ["wolf_howl", 12.0],
 	"night_moan": ["ghost_moan", 10.0],
 	"night_hiss": ["vampire_hiss", 8.0],
@@ -94,9 +100,11 @@ const SITE_PX: float = 2000.0
 ## Monster shots and globs sound only this near the listener (px).
 const ATTACK_PX: float = 420.0
 ## The hook a spell's stage plays as it begins (FieldCasts' stages: glob, pool, aim, bolt, rune, blast, spark, then
-## FieldVolleys': draw, arrow, thud, axe, stuck, bomb, fuse, boom, call, wisp, fire line, flame).
+## FieldVolleys': draw, arrow, thud, axe, stuck, bomb, fuse, boom, call, wisp, fire line, flame, then FieldShards':
+## raise, shard, poison aim, poison bolt, venom: the venom's sound is the strike that poisons her, or poisons her again).
 const SPELL_HOOKS: Array[String] = ["", "acid_spit", "acid_land", "bolt_charge", "bolt_fire", "rune_hum", "rune_blast", "",
-	"bow_draw", "arrow_loose", "arrow_thud", "axe_throw", "axe_land", "axe_throw", "bomb_fuse", "bomb_boom", "wisp_call", "", "bomb_fuse", "fire_roar"]
+	"bow_draw", "arrow_loose", "arrow_thud", "axe_throw", "axe_land", "axe_throw", "bomb_fuse", "bomb_boom", "wisp_call", "", "bomb_fuse", "fire_roar",
+	"shard_raise", "shard_fling", "poison_aim", "poison_spit", "poison_hiss"]
 ## The call of each night kind as it comes into view (RealmLink.night_seen's order: werewolf, ghost, vampire).
 const NIGHT_HOOKS: Array[String] = ["night_howl", "night_moan", "night_hiss"]
 ## Kills farther than this from the listener are silent (px).

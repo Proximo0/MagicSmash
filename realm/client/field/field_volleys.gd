@@ -5,7 +5,8 @@ extends RefCounted
 ## to a marked spot whose fuse burns before it bursts, a lantern monk's call and the wisps that turn after a hero,
 ## and a fire line that glows along the ground and then bursts point by point. FieldCasts hands every spell row of
 ## stage 8 and up here; the row is FieldCasts' (`[10, x, y, stage + 32 x kind, left, total, tx, ty]`).
-## Each has its own warning, shape, trail and colour (the caster's, FieldCasts.tint).
+## Each has its own warning, shape, trail and colour (the caster's, FieldCasts.tint). Stages 20 and up (bone shards,
+## poison bolts) are FieldShards'.
 
 ## Stages (the core's `S_` numbers of band_cast.rs).
 const DRAW: int = 8
@@ -71,6 +72,9 @@ static func fire_points(from: Vector2, to: Vector2) -> int:
 
 static func ground(fx: FieldFx, rows: PackedFloat32Array, o: int, sub: float, wall: float) -> void:
 	var stage: int = FieldCasts.stage_of(rows, o)
+	if stage >= FieldShards.RAISE:
+		FieldShards.ground(fx, rows, o, sub, wall)
+		return
 	var p := Vector2(rows[o + 1], rows[o + 2])
 	var q := Vector2(rows[o + 6], rows[o + 7])
 	var col: Color = FieldCasts.tint(FieldCasts.kind_of(rows, o), stage)
@@ -112,6 +116,9 @@ static func ground(fx: FieldFx, rows: PackedFloat32Array, o: int, sub: float, wa
 
 static func over(fx: FieldFx, rows: PackedFloat32Array, o: int, sub: float, wall: float, w: float) -> void:
 	var stage: int = FieldCasts.stage_of(rows, o)
+	if stage >= FieldShards.RAISE:
+		FieldShards.over(fx, rows, o, sub, wall, w)
+		return
 	var p := Vector2(rows[o + 1], rows[o + 2])
 	var q := Vector2(rows[o + 6], rows[o + 7])
 	var col: Color = FieldCasts.tint(FieldCasts.kind_of(rows, o), stage)

@@ -743,6 +743,9 @@ func _on_frame() -> void:
 	if _fake.has("bands") and _hero_ready:
 		# Screenshots: the bands by her, walking in place.
 		mons.append_array(FieldVolleys.band_card(_hero_at(_now())))
+	if _fake.has("shards") and _hero_ready:
+		# Screenshots: the bone wraiths and plague doctors by her, walking in place.
+		mons.append_array(FieldShards.band_card(_hero_at(_now())))
 	# The bars: the barred monsters near her (the game), or every drawn monster (--bars=all, the bench's worst case).
 	var barred: PackedFloat32Array = mons.duplicate() if _bars == "all" else link.bar_buffer()
 	_monsters.fill(mons)
@@ -756,6 +759,9 @@ func _on_frame() -> void:
 	if _fake.has("volleys") and _hero_ready:
 		# Screenshots: every missile of the bands round her at once.
 		rows.append_array(FieldVolleys.card(_hero_at(_now())))
+	if _fake.has("shards") and _hero_ready:
+		# And their missiles: shards raised and flung, poison aimed, loosed and biting.
+		rows.append_array(FieldShards.card(_hero_at(_now())))
 	if _fake.has("arms") and _hero_ready:
 		# And every hero attack, each beginning again in its turn.
 		rows.append_array(FieldArms.card(_hero_at(_now()), int(_world_info.get("tick", 0))))
