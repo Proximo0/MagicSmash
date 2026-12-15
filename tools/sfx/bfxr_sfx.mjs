@@ -178,7 +178,17 @@ function render_layer(bfxr, p, vary, v) {
 	const params = { masterVolume: 0.5 };
 	for (const [k, val] of Object.entries(p)) params[k] = k === 'waveType' ? WAVE[val] : val;
 	for (const [k, d] of Object.entries(vary || {})) params[k] = (params[k] || 0) + d * v;
-	return Float32Array.from(bfxr.createCustomSound(params).getBuffer());
+	const x = Float32Array.from(bfxr.createCustomSound(params).getBuffer());
+	// bfxr stops a layer wherever its envelope ends, often off zero: a 4 ms fade at each edge keeps it from clicking.
+	// The end is its last sounding sample (bfxr may pad zeros after it).
+	let end = x.length;
+	while (end > 0 && Math.abs(x[end - 1]) < 1e-6) end--;
+	const edge = Math.min(Math.floor(0.004 * SR), end >> 1);
+	for (let i = 0; i < edge; i++) {
+		x[i] *= i / edge;
+		x[end - 1 - i] *= i / edge;
+	}
+	return x;
 }
 
 // Biquad (RBJ) low- or high-pass, run twice for a 24 dB slope.
@@ -196,11 +206,12 @@ function biquad(x, kind, f, q = 0.707) {
 	return y;
 }
 
-// A small stone room: four damped combs in parallel, then an all-pass; `wet` of it under the dry sound.
+// A small stone room: four damped combs in parallel, then an all-pass; `wet` of it under the dry sound. `x` already
+// carries TAIL_S of silence at its end (render pads it), so the filters and the room ring out into it.
+const TAIL_S = 0.35;
 function room(x, wet) {
 	if (wet <= 0) return x;
-	const tail = Math.floor(0.35 * SR);
-	const n = x.length + tail;
+	const n = x.length;
 	const out = new Float32Array(n);
 	const combs = [0.0297, 0.0371, 0.0411, 0.0437];
 	for (const d of combs) {
@@ -208,7 +219,7 @@ function room(x, wet) {
 		const buf = new Float32Array(len);
 		let idx = 0, lp = 0;
 		for (let i = 0; i < n; i++) {
-			const inp = i < x.length ? x[i] : 0;
+			const inp = x[i];
 			const o = buf[idx];
 			lp = o * 0.6 + lp * 0.4;
 			buf[idx] = inp + lp * 0.72;
@@ -224,7 +235,7 @@ function room(x, wet) {
 		out[i] = b - v * 0.5;
 		ai = (ai + 1) % ap;
 	}
-	for (let i = 0; i < n; i++) out[i] = (i < x.length ? x[i] : 0) + out[i] * wet;
+	for (let i = 0; i < n; i++) out[i] = x[i] + out[i] * wet;
 	return out;
 }
 
@@ -233,7 +244,7 @@ function render(bfxr, file) {
 	const s = SOUNDS[name];
 	Math.random = seeded(crc32(file));
 	const parts = s.layers.map((l) => [render_layer(bfxr, l.p, l.vary, v), Math.floor((l.at || 0) * SR), l.gain]);
-	const len = Math.max(...parts.map(([b, at]) => b.length + at));
+	const len = Math.max(...parts.map(([b, at]) => b.length + at)) + Math.floor(TAIL_S * SR);
 	let x = new Float32Array(len);
 	for (const [b, at, g] of parts) for (let i = 0; i < b.length; i++) x[i + at] += b[i] * g;
 	x = biquad(biquad(x, 'lp', s.lp), 'lp', s.lp);
