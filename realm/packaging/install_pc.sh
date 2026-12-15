@@ -65,13 +65,13 @@ tar -xzf "$tarball" -C "$work/new"
 new="$work/new/horde-and-hearth"
 { [ -x "$new/HordeAndHearth.x86_64" ] && [ -f "$new/server.cfg" ]; } || die "the download is not the Linux game"
 [ -z "$host" ] || printf '# Horde and Hearth: the server this copy of the game plays on (install_pc.sh --server).\nhost = %s\nport = %s\n' "$host" "$port" >"$new/server.cfg"
-[ "$direct" = 0 ] || sed -i '/^connect = /d' "$new/server.cfg"
+[ "$direct" = 0 ] || sed -i -e '/^connect = /d' -e '/^# The game connects through this tunnel/d' -e "/^# A PC on the server's own network/d" "$new/server.cfg"
 cfg_host=$(awk -F' = ' '$1 == "host" { print $2 }' "$new/server.cfg")
 cfg_dial=$(awk -F' = ' '$1 == "connect" { print $2 }' "$new/server.cfg")
 # Played directly on the home network, the server's name must lead to its LAN address (the public name leads to a
 # tunnel that only passes the tunnel's ports).
 if [ "$direct" = 1 ]; then
-	lan=$(getent ahostsv4 "$cfg_host" 2>/dev/null | awk 'NR == 1 { print $1 }')
+	lan=$(getent ahostsv4 "$cfg_host" 2>/dev/null | awk 'NR == 1 { print $1 }' || true)
 	case "$lan" in
 	10.* | 192.168.* | 172.1[6-9].* | 172.2[0-9].* | 172.3[01].*) say "$cfg_host is $lan here: the game plays on the home network" ;;
 	*) say "NOTE: $cfg_host is not a home-network address on this PC (${lan:-unknown}). Add the server's LAN address once:"

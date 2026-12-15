@@ -29,7 +29,7 @@ if [ "$show" = 1 ]; then
 	say "reach $HH_REACH, TCP tunnel ${HH_TUNNEL_TCP:-not set}, UDP tunnel ${HH_TUNNEL_UDP:-not set}"
 	exit 0
 fi
-[ -n "$tcp" ] && [ -n "$udp" ] || die "give both tunnels: --tcp=HOST:PORT --udp=HOST:PORT (the playit.gg dashboard, Tunnels)"
+{ [ -n "$tcp" ] && [ -n "$udp" ]; } || die "give both tunnels: --tcp=HOST:PORT --udp=HOST:PORT (the playit.gg dashboard, Tunnels)"
 tunnel_ok "$tcp" || die "--tcp is not HOST:PORT: $tcp"
 tunnel_ok "$udp" || die "--udp is not HOST:PORT: $udp"
 [ "$HH_DRY" = 1 ] || [ "$(id -u)" = 0 ] || [ -w "$HH_CONF" ] || die "run it as root: sudo $0 $*"

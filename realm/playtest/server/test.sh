@@ -124,7 +124,7 @@ piplan() { check "grep -qF -- '$1' $work/plan-pi.txt" "playit plan: $1"; }
 piplan "INSTALL ok kit-test.duckdns.org release kit"
 piplan "DRY kit.conf HH_REACH=playit"
 piplan "reach playit"
-piplan "kit-test.duckdns.org will point at this PC's home address 192.168.12.22"
+piplan "home address 192.168.12.22"
 piplan "https://playit-cloud.github.io/ppa/key.gpg"
 piplan "DRY apt-get update && apt-get install -y playit"
 piplan "DRY systemctl enable --now playit.service"
@@ -247,7 +247,7 @@ for _ in $(seq 1 60); do
 	sleep 1
 done
 check "[ $up = 1 ]" "the realm came up under the supervisor"
-check "[ \"\$(ss -Hulnp 2>/dev/null | grep realm-gateway | awk '{ print \$4 }' | sort -u)\" = 0.0.0.0:$((port + 100)) ]" "the gateway's fields share one UDP port ($(ss -Hulnp 2>/dev/null | grep realm-gateway | awk '{ print $4 }' | tr '\n' ' '))"
+check "grep '^LISTEN ' $work/root/logs/console.log | tail -1 | grep -q ' udp=$((port + 100)) tls=on'" "the gateway's fields share one UDP port ($(grep '^LISTEN ' "$work/root/logs/console.log" | tail -1))"
 check "echo | openssl s_client -connect 127.0.0.1:$port -servername localhost -CAfile $work/ca.pem -verify_return_error 2>&1 | grep -q 'Verify return code: 0'" "the TLS port verifies against the CA"
 check "HH_CONF=$work/kit.conf $here/status.sh | grep -q 'gateway answering'" "status.sh: gateway answering"
 check "HH_CONF=$work/kit.conf $here/status.sh | grep -qE 'certificate: kit-test.duckdns.org, (29|30) days left'" "status.sh: certificate days"
@@ -318,13 +318,16 @@ HH_LAN_IP=192.168.12.22 HH_CONF="$work/kit-pi.conf" "$here/set-public.sh" --tcp=
 check "grep -q 'SET_PUBLIC ok tcp=localhost:41234 udp=localhost:51234' $work/setpub.txt && grep -q 'connect = localhost:41234' $work/setpub.txt" "set-public.sh ($(grep -m1 ERROR "$work/setpub.txt"))"
 check "grep -q '^HH_REACH=playit' $work/kit-pi.conf && grep -q '^HH_TUNNEL_TCP=localhost:41234' $work/kit-pi.conf && grep -q '^HH_TUNNEL_UDP=localhost:51234' $work/kit-pi.conf" "set-public.sh: kit.conf has the tunnels"
 check "grep -q '^public_host = localhost\$' $work/root/ops.conf && grep -q '^public_udp_port = 51234' $work/root/ops.conf && grep -q '^public_tcp_port = 41234' $work/root/ops.conf" "set-public.sh: ops.conf tells the tunnels"
-"$work/root/releases/kit/realm-ops" restart --root="$work/root" >/dev/null 2>&1
+# As systemctl restart hordehearth does it: the supervisor stops (banking the fields) and starts again, reading ops.conf.
+"$work/root/releases/kit/realm-ops" stop --root="$work/root" >/dev/null 2>&1
+"$work/root/releases/kit/realm-ops" run --root="$work/root" >>"$work/supervisor.out" 2>&1 &
+pids+=($!)
 moved=0
 for _ in $(seq 1 60); do
-	pgrep -af realm-gateway | grep -q -- '--public-udp-port=51234' && curl -fsS "http://127.0.0.1:$((port + 50))/health" >/dev/null 2>&1 && { moved=1; break; }
+	grep '^LISTEN ' "$work/root/logs/console.log" | tail -1 | grep -q 'public_udp=51234' && curl -fsS "http://127.0.0.1:$((port + 50))/health" >/dev/null 2>&1 && { moved=1; break; }
 	sleep 1
 done
-check "[ $moved = 1 ] && pgrep -af realm-gateway | grep -q -- '--public-tcp-port=41234'" "the restarted gateway took the tunnels"
+check "[ $moved = 1 ] && grep '^LISTEN ' $work/root/logs/console.log | tail -1 | grep -q ' udp=$((port + 100)) tls=on public=localhost public_tcp=41234 public_udp=51234'" "the restarted gateway took the tunnels ($(grep '^LISTEN ' "$work/root/logs/console.log" | tail -1))"
 HH_PLAYIT_STATE=up HH_PLAYIT_LOG=/dev/null HH_CONF="$work/kit-pi.conf" "$here/status.sh" >"$work/status-pi.txt" 2>&1
 check "grep -q 'reach:       playit.gg, agent up' $work/status-pi.txt && grep -q 'tunnels:     TCP localhost:41234 -> 127.0.0.1:$port, UDP localhost:51234 -> 127.0.0.1:$((port + 100))' $work/status-pi.txt && ! grep -q 'the realm tells games' $work/status-pi.txt && ! grep -q '^ports:' $work/status-pi.txt" "status.sh playit: agent and tunnels ($(grep -m2 -E 'reach|tunnels' "$work/status-pi.txt" | tr '\n' ' '))"
 sed '/^HH_TUNNEL_/d' "$work/kit-pi.conf" >"$work/kit-pi0.conf"

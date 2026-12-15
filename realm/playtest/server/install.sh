@@ -229,7 +229,9 @@ if [ "$HH_REACH" = playit ]; then
 			command -v gpg >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -qq gpg >/dev/null || die "gpg is missing (sudo apt install gpg)"
 			curl -fsSL https://playit-cloud.github.io/ppa/key.gpg | gpg --dearmor >/etc/apt/trusted.gpg.d/playit.gpg || die "could not fetch playit's package key"
 			echo "deb [signed-by=/etc/apt/trusted.gpg.d/playit.gpg] https://playit-cloud.github.io/ppa/data ./" >/etc/apt/sources.list.d/playit-cloud.list
-			DEBIAN_FRONTEND=noninteractive apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq playit >/dev/null || die "apt-get install playit failed"
+			if ! DEBIAN_FRONTEND=noninteractive apt-get update -qq || ! DEBIAN_FRONTEND=noninteractive apt-get install -y -qq playit >/dev/null; then
+				die "apt-get install playit failed"
+			fi
 		fi
 	else
 		say "the playit agent is installed ($(playit_state))"
@@ -316,7 +318,7 @@ fi
 say ""
 if [ "$HH_REACH" = playit ]; then
 	say "playit.gg: friends come in through the two tunnels above; their games need nothing but the release's server.cfg"
-	say "(set-public.sh prints its connect line). PCs at home play directly on $HH_DOMAIN (${lan:-this PC's address})."
+	say "(set-public.sh prints its connect line). PCs at home play directly on $HH_DOMAIN (${lan:-its home address})."
 elif [ "$HH_REACH" = tailscale ]; then
 	say "Tailscale: $HH_DOMAIN points at this PC's Tailscale address $ts_ip; the router is left alone. Share this PC with each"
 	say "friend in the Tailscale admin console (Share); every player, home PCs too, runs Tailscale (README.md, Friends over Tailscale)."
