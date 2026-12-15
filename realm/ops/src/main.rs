@@ -26,6 +26,9 @@ const USAGE: &str = "realm-ops <command> [--root=DIR]      (--root defaults to t
   wave FILE lock|shadow|ban|clear --reason TEXT [--yes]    one account per line
                             by hand only; without --yes nothing changes. Through the running realm's admin port, or
                             --db=FILE for a stopped realm or a backup copy (docs/realm/ops.md, Pulling the rug)
+  portmap run|once|remove --tcp=PORTS --udp=PORTS [--status=FILE] [--lease=S] [--ssdp=ADDR] [--natpmp=ADDR]
+                            open the ports on the home router (UPnP, else NAT-PMP); run renews them for ever, remove
+                            closes them; PORTS like 7800-7815 (docs/realm/ops.md, Friends server)
   config-template           print ops.conf with every setting documented
   rehearse [--dir=DIR]      backup, wreck, restore, drill, release, rollback on a scratch folder (prints OPS ok ...)";
 
@@ -132,12 +135,68 @@ fn rug(args: &[String], root: &Path, now: i64) -> Result<String, String> {
     r.map(|d| d.text)
 }
 
+/// `portmap run|once|remove`: the friends server's router ports (realm_ops::portmap). `run` never returns.
+fn portmap_cmd(args: &[String]) -> Result<String, String> {
+    use realm_ops::portmap::{self, Opts};
+    let sub = args.get(1).map(|s| s.as_str()).unwrap_or("");
+    let ports = |k: &str| portmap::parse_ports(&flag(args, k).unwrap_or_default());
+    let mut o = Opts::new(ports("tcp")?, ports("udp")?);
+    if o.tcp.is_empty() && o.udp.is_empty() {
+        return Err("portmap: give --tcp=PORTS and/or --udp=PORTS".into());
+    }
+    if let Some(l) = flag(args, "lease") {
+        o.lease = l.parse().map_err(|_| format!("bad --lease={l}"))?;
+    }
+    let addr = |k: &str| flag(args, k).map(|v| v.parse::<SocketAddr>().map_err(|_| format!("bad --{k}={v}"))).transpose();
+    if let Some(a) = addr("ssdp")? {
+        o.ssdp = a;
+    }
+    o.natpmp = addr("natpmp")?;
+    if let Some(w) = flag(args, "wait-ms") {
+        o.wait = std::time::Duration::from_millis(w.parse().map_err(|_| format!("bad --wait-ms={w}"))?);
+    }
+    let status = flag(args, "status").map(PathBuf::from);
+    let once = |o: &Opts| {
+        let r = portmap::map_all(o);
+        if let Some(f) = &status {
+            let tmp = f.with_extension("tmp");
+            if std::fs::write(&tmp, r.status_file((time::now_ms() / 1000) as u64)).and_then(|_| std::fs::rename(&tmp, f)).is_err() {
+                eprintln!("portmap: cannot write {}", f.display());
+            }
+        }
+        if !r.ok() {
+            let local = if r.local_ip.is_empty() { "this PC".to_string() } else { r.local_ip.clone() };
+            eprintln!("{}\nportmap: {}", r.line(), portmap::manual_steps(&portmap::ranges(&o.tcp), &portmap::ranges(&o.udp), &local));
+        }
+        r
+    };
+    match sub {
+        "once" => {
+            let r = once(&o);
+            if r.ok() { Ok(r.line()) } else { Err(r.line()) }
+        }
+        "remove" => Ok(portmap::unmap_all(&o)),
+        "run" => loop {
+            let r = once(&o);
+            println!("{}", r.line());
+            let secs = match (r.ok(), r.lease) {
+                (false, _) => portmap::RETRY_S,
+                (true, 0) => portmap::PERMANENT_RECHECK_S,
+                (true, l) => (u64::from(l) / 2).max(30),
+            };
+            std::thread::sleep(std::time::Duration::from_secs(secs));
+        },
+        _ => Err("portmap run|once|remove --tcp=PORTS --udp=PORTS [--status=FILE]".into()),
+    }
+}
+
 fn go(args: &[String]) -> Result<String, String> {
     let cmd = args.first().map(|s| s.as_str()).unwrap_or("help");
     let root = root_of(args);
     let now = time::now_ms();
     match cmd {
         "help" | "--help" | "-h" => Ok(USAGE.to_string()),
+        "portmap" => portmap_cmd(args),
         "config-template" => Ok(config::template().trim_end().to_string()),
         "rehearse" => {
             let dir = flag(args, "dir").map(PathBuf::from).unwrap_or_else(|| std::env::temp_dir().join(format!("realm-ops-rehearse-{}", std::process::id())));

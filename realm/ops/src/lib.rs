@@ -8,6 +8,7 @@ pub mod config;
 pub mod flood;
 pub mod log;
 pub mod metrics;
+pub mod portmap;
 pub mod runtime;
 pub mod sides;
 pub mod switches;
