@@ -158,6 +158,44 @@ Curtis plays against the same LAN host (`lanhost` on ubuntu). Code: `realm/playt
   old one cleanly first). `touch ~/HordeAndHearthServer/stop` stops it for good. It replaced the forever lanhost job on
   ubuntu (same ports); a lanhost rehearsal must not run on that PC while playhost serves.
 
+## Friends server and downloads (internet play)
+
+Curtis's home Linux PC runs the realm for friends on the internet; friends install the normal release game. Code:
+`realm/playtest/server/` (the kit; its `README.md` is Curtis's step-by-step), `realm/packaging/` (`server_cfg.sh`,
+`linux/`, `windows/horde_and_hearth.iss`, `server_pack.sh`, `release_notes.md`), the `friends-*` jobs of realm.yml.
+- **Name and certificate:** a free DuckDNS name (`HH_DOMAIN` in `/etc/hordehearth/kit.conf`; the token is a file Curtis
+  makes, `/etc/hordehearth/duckdns.token`, never in git) updated every 5 min (`hordehearth-duckdns.timer`), and a Let's
+  Encrypt certificate for it by acme.sh's DNS-01 through the DuckDNS API (no port 80), pinned version, renewed daily when
+  30 days are left (`hordehearth-cert.timer`); the server restarts on a renewed one when nobody is connected (at most
+  6 h later; `hordehearth-cert-apply.timer`). The gateway runs with `tls_cert`/`tls_key`, so the release client checks
+  it against the public roots like any website: no `--dev-cert`.
+- **Address in the game:** `server.cfg` beside the program (`host = ...`, `port = 7700`; `ServerCfg`,
+  `realm/client/ui/server_cfg.gd`). `--gateway=` beats it; with no file a release build uses `ServerCfg.FRIENDS_HOST`
+  and a dev build 127.0.0.1:7700. `HordeAndHearth -- --check-server` connects as the login does and prints
+  `CHECK_SERVER ok|failed addr= release= error=`.
+- **Ports:** TCP 7700; UDP one per field from 7800, then `spare_ports` (ops.conf; gateway `--spare-ports=FIRST-LAST`)
+  for vaults, the class trial and extra copies, which otherwise take random ports a router cannot forward. The kit's
+  default (six fields, ten spare) is UDP 7800-7815. `install.sh` adds exactly these ufw rules.
+- **Service:** `hordehearth.service` (system, user `realm`, `/opt/realm` = the host package): `Restart=always`, on boot,
+  stop through `realm-ops stop` (heroes banked), a stale `running` file after a power cut cleared by `prestart.sh`.
+  Public flood limits (20/10/100/400). Invite codes: `invite_file = data/invites.txt` only when the release's gateway
+  knows `--invite-file` (`configure_ops` asks its `--help`).
+- **Backups:** the realm's own hourly verified backups (above) plus `hordehearth-nightly.timer`: the restore drill and a
+  copy to `HH_BACKUP_COPY_DIR`, keeping `HH_BACKUP_COPY_KEEP` nights. `status.sh`: up/down, players, certificate days,
+  last backup, DuckDNS against the public address, ports; `STATUS ok|problems=N`.
+- **Downloads:** a `hh-v*` tag (or realm.yml by hand with `friends`, artifacts only) builds `HordeAndHearth-Setup.exe`
+  (Inno Setup: per-user install, Start menu and desktop shortcut, uninstaller, unsigned), `HordeAndHearth-linux.tar.gz`
+  (launcher, `install-desktop.sh` menu entry) and `HordeAndHearth-server-linux.tar.gz` (the kit and the host package),
+  each with `server.cfg` naming `inputs.server_host`, else the repository variable `HH_SERVER_HOST`, else
+  hordeandhearth.duckdns.org. Published as release `hh-vX` and the moving release `hh-friends` (fixed links
+  `releases/download/hh-friends/<file>`). The pack scripts refuse a key, store or token file.
+- **Proof:** `realm/playtest/server/test.sh` (in client-linux on every realm change): shellcheck, the units verify, the
+  dry-run install plan, DuckDNS against a stand-in, a real realm from the host package with a test CA's certificate
+  (TLS verifies, status, nightly drill and rotation, clean stop, stale `running`), the Linux download's release game
+  connecting with the CA trusted (`override.cfg`) and refused without it, and the pinned acme.sh's flags. friends-windows
+  installs the installer silently, checks files and shortcuts, starts the game and uninstalls.
+- **Not covered:** a real Let's Encrypt issue (needs the real token), a real router, NAT loopback (README: hosts file).
+
 ## Player-like bots (playbot)
 
 Bots that play the REAL client the way Curtis does, for realistic data (frame times, stutters, errors, screens, flows).

@@ -12,6 +12,9 @@ name: realm
 on:
   push:
     branches: [main]
+    # A tag hh-v* (e.g. hh-v0.3.0) builds everything and publishes the friends downloads as a GitHub release
+    # (friends-windows, friends-release; realm/playtest/server/README.md).
+    tags: ["hh-v*"]
   pull_request:
   # Nightly (off since 27 Nov 2026, Horde & Hearth is shelved): the whole Windows suite, including the slow determinism
   # gates the push/PR Windows job skips. Run it by hand (workflow_dispatch), or put the schedule back when work resumes:
@@ -23,6 +26,14 @@ on:
         description: "Build the Linux programs with cargo-zigbuild as well (the linux-zig job, the fallback for the sniper container), and ship those"
         type: boolean
         default: false
+      friends:
+        description: "Build the friends downloads (Windows installer, Linux .tar.gz, server kit) as artifacts; published only from a hh-v* tag"
+        type: boolean
+        default: false
+      server_host:
+        description: "Server name in the downloads' server.cfg (empty: the repository variable HH_SERVER_HOST, else hordeandhearth.duckdns.org)"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -63,9 +74,12 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
+          REF: ${{ github.ref }}
         run: |
           realm=true; animator=true; files=""; known=0
-          if [ "$EVENT" = pull_request ]; then
+          if [[ "$REF" == refs/tags/* ]]; then
+            : # a release tag builds everything
+          elif [ "$EVENT" = pull_request ]; then
             # HEAD is the merge of the pull request into its base, so its first parent is the base.
             if files=$(git diff --name-only HEAD^1 HEAD); then known=1; fi
           elif [ "$EVENT" = push ]; then
@@ -503,6 +517,23 @@ jobs:
           echo "$line"
           if [ "$code" != 0 ]; then echo "::error title=smoke-opengl::$(echo "$line" | tail -1)"; exit 1; fi
           echo "::notice title=smoke-opengl::$(echo "$line" | tail -1)"
+      # The friends server kit (realm/playtest/server/test.sh): the dry-run install, DuckDNS against a stand-in, a real
+      # realm from the host package with a test CA's certificate, and the Linux download (realm/packaging/linux) whose
+      # release game reads server.cfg and connects over verified TLS (and is refused without the CA); acme.sh as pinned.
+      - uses: actions/download-artifact@v4
+        with:
+          name: realm-host-linux-${{ env.V }}
+          path: host-kit
+      - name: Friends server kit and the Linux download
+        run: |
+          tar -xzf host-kit/realm-host-linux.tar.gz -C host-kit
+          realm/packaging/linux/pack.sh build/realm-client-linux friends-test localhost
+          realm/packaging/server_pack.sh host-kit/realm-host-linux friends-test
+          code=0
+          line=$(realm/playtest/server/test.sh --bins="$(ls -d host-kit/realm-host-linux/releases/*/ | head -1)" --client=friends-test/HordeAndHearth-linux.tar.gz --acme) || code=$?
+          echo "$line"
+          if [ "$code" != 0 ]; then echo "::error title=friends-kit::$(echo "$line" | tail -1)"; exit 1; fi
+          echo "::notice title=friends-kit::$(echo "$line" | tail -1)"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -519,6 +550,145 @@ jobs:
           name: realm-playtest-linux-${{ env.V }}
           path: build/realm-playtest-linux.tar.gz
           if-no-files-found: error
+
+  # The friends downloads (realm/playtest/server/README.md): on a hh-v* tag, or by hand with `friends`. The Windows
+  # installer (Inno Setup, free) wraps client-windows's release export with server.cfg; it is installed silently, its
+  # files and shortcuts checked, the game started once, and uninstalled. Unsigned on purpose.
+  friends-windows:
+    needs: [client-windows]
+    if: startsWith(github.ref, 'refs/tags/hh-v') || (github.event_name == 'workflow_dispatch' && inputs.friends)
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: realm-client-windows-*
+          path: dl
+      - id: cfg
+        name: Server name, version and server.cfg
+        shell: bash
+        env:
+          IN_HOST: ${{ inputs.server_host }}
+          VAR_HOST: ${{ vars.HH_SERVER_HOST }}
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          host="${IN_HOST:-${VAR_HOST:-hordeandhearth.duckdns.org}}"
+          if [[ "$REF" == refs/tags/hh-v* ]]; then v="${REF_NAME#hh-v}"; else v="0.0.0-${GITHUB_SHA::7}"; fi
+          src=$(dirname "$(find dl -name HordeAndHearth.exe | head -1)")
+          test -f "$src/realm_godot.dll"
+          realm/packaging/server_cfg.sh "$host" 7700 > "$src/server.cfg"
+          cat "$src/server.cfg"
+          { echo "host=$host"; echo "v=$v"; echo "src=$src"; } >> "$GITHUB_OUTPUT"
+      - name: Build the installer (Inno Setup 6)
+        shell: pwsh
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y | Out-Null }
+          & $iscc /Qp "/DAppVersion=${{ steps.cfg.outputs.v }}" "/DSourceDir=$PWD\${{ steps.cfg.outputs.src }}" "/DOutputDir=$PWD\out" realm\packaging\windows\horde_and_hearth.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
+          Get-ChildItem out
+      - name: Install it as a friend would (silently), check, start the game once, uninstall
+        shell: pwsh
+        run: |
+          $p = Start-Process out\HordeAndHearth-Setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=desktopicon' -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw "setup exit $($p.ExitCode)" }
+          $dir = Join-Path $env:LOCALAPPDATA 'Programs\Horde and Hearth'
+          foreach ($f in 'HordeAndHearth.exe','realm_godot.dll','server.cfg','unins000.exe') { if (-not (Test-Path (Join-Path $dir $f))) { throw "not installed: $f" } }
+          $menu = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Horde and Hearth.lnk'
+          $desk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Horde and Hearth.lnk'
+          foreach ($l in $menu, $desk) { if (-not (Test-Path $l)) { throw "no shortcut: $l" } }
+          if ((Get-Content (Join-Path $dir 'server.cfg') -Raw) -notmatch 'host = ${{ steps.cfg.outputs.host }}') { throw 'server.cfg does not name the server' }
+          # The game reads server.cfg and tries the server (it may be off: only the line matters).
+          $g = Start-Process (Join-Path $dir 'HordeAndHearth.exe') -ArgumentList '--headless','--','--check-server' -RedirectStandardOutput game.log -PassThru
+          if (-not $g.WaitForExit(90000)) { $g.Kill(); Write-Host 'the game did not quit in 90 s' }
+          Get-Content game.log -ErrorAction SilentlyContinue
+          $line = Select-String -Path game.log -Pattern '^CHECK_SERVER' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($line) { Write-Host "::notice title=windows-check-server::$($line.Line)" } else { Write-Host '::warning title=windows-check-server::no CHECK_SERVER line (a GUI program may not write to a redirected stdout)' }
+          $u = Start-Process (Join-Path $dir 'unins000.exe') -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -PassThru -Wait
+          Start-Sleep -Seconds 3
+          if (Test-Path (Join-Path $dir 'HordeAndHearth.exe')) { throw 'the uninstaller left the game' }
+          if (Test-Path $menu) { throw 'the uninstaller left the Start menu entry' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hh-friends-windows
+          path: out/HordeAndHearth-Setup.exe
+          if-no-files-found: error
+
+  # The Linux download and the server download beside the installer, their checksums, and on a hh-v* tag the GitHub
+  # releases: hh-vX (this version) and hh-friends (always the newest, so its download links never change). Nothing
+  # secret is in any of them (the pack scripts refuse keys, stores and tokens; the store and certificates live only on
+  # the server PC).
+  friends-release:
+    needs: [friends-windows, client-linux, linux, linux-zig]
+    if: ${{ always() && needs.friends-windows.result == 'success' && needs.client-linux.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      V: ${{ needs.linux-zig.outputs.v || needs.linux.outputs.v }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: realm-client-linux-${{ env.V }}
+          path: dl/linux
+      - uses: actions/download-artifact@v4
+        with:
+          name: realm-host-linux-${{ env.V }}
+          path: dl/host
+      - uses: actions/download-artifact@v4
+        with:
+          name: hh-friends-windows
+          path: out
+      - name: Pack the Linux and server downloads
+        env:
+          IN_HOST: ${{ inputs.server_host }}
+          VAR_HOST: ${{ vars.HH_SERVER_HOST }}
+        run: |
+          host="${IN_HOST:-${VAR_HOST:-hordeandhearth.duckdns.org}}"
+          echo "HOST=$host" >> "$GITHUB_ENV"
+          tar -xzf dl/linux/realm-client-linux.tar.gz -C dl/linux
+          tar -xzf dl/host/realm-host-linux.tar.gz -C dl/host
+          realm/packaging/linux/pack.sh dl/linux/realm-client-linux out "$host"
+          realm/packaging/server_pack.sh dl/host/realm-host-linux out
+          (cd out && sha256sum HordeAndHearth-Setup.exe HordeAndHearth-linux.tar.gz HordeAndHearth-server-linux.tar.gz > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          for t in out/*.tar.gz; do echo "== $t"; tar -tzf "$t" | grep -vE '^[^/]+/host/releases/' | head -40; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hh-friends-downloads
+          path: out
+          if-no-files-found: error
+      - name: Publish (hh-v* tags only)
+        if: startsWith(github.ref, 'refs/tags/hh-v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          sed -e "s|@VERSION@|${TAG#hh-v}|g" -e "s|@SERVER@|$HOST|g" realm/packaging/release_notes.md > notes.md
+          files=(out/HordeAndHearth-Setup.exe out/HordeAndHearth-linux.tar.gz out/HordeAndHearth-server-linux.tar.gz out/SHA256SUMS.txt)
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${files[@]}" --clobber
+          else
+            gh release create "$TAG" "${files[@]}" --title "Horde & Hearth ${TAG#hh-v}" --notes-file notes.md --latest=false
+          fi
+          # The fixed links: .../releases/download/hh-friends/HordeAndHearth-Setup.exe always holds the newest.
+          if gh release view hh-friends >/dev/null 2>&1; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/hh-friends" -f sha="$GITHUB_SHA" -F force=true >/dev/null
+            gh release upload hh-friends "${files[@]}" --clobber
+            gh release edit hh-friends --title "Horde & Hearth for friends (newest: ${TAG#hh-v})" --notes-file notes.md
+          else
+            gh release create hh-friends "${files[@]}" --target "$GITHUB_SHA" --title "Horde & Hearth for friends (newest: ${TAG#hh-v})" --notes-file notes.md --latest=false
+          fi
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/hh-friends"
+          {
+            echo "### Horde & Hearth ${TAG#hh-v} for friends (server $HOST)"
+            echo "- Windows: $base/HordeAndHearth-Setup.exe"
+            echo "- Linux: $base/HordeAndHearth-linux.tar.gz"
+            echo "- Server PC: $base/HordeAndHearth-server-linux.tar.gz"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   # SKETCH, never run (the repository was archived when it was written, 11 Dec 2026): Horde & Hearth as a Flatpak for the
   # owner's own store, from the kit client-linux has just packed (realm/packaging/flatpak/README.md). It stays in
