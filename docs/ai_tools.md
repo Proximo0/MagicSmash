@@ -43,6 +43,8 @@ Windows: not covered. `.mcp.json` launches `npx` and uses `${HOME}`, which need 
   shows it as failed; nothing else breaks. It returns WAV data; ask Claude to save it. The script pins
   bfxr2-mcp and its `bfxr2` git dependency to fixed commits (upstream leaves `bfxr2` floating, and bfxr2-mcp
   `eval`s its files) and installs with `npm ci --ignore-scripts`.
+  The same clone also serves `tools/sfx/bfxr_sfx.mjs`, which makes Horde & Hearth's bfxr sounds from a fixed table
+  without the MCP (`node tools/sfx/bfxr_sfx.mjs`; `realm/client/audio/sfx/SOURCES.md`).
 - **godot-ai** (optional): copies the addon into `addons/godot_ai/` of your clone, adds that path to
   `.git/info/exclude` (local, never committed), and adds a local-scope MCP entry (`claude mcp add --scope local`)
   with telemetry off (`GODOT_AI_DISABLE_TELEMETRY=true`, `DISABLE_TELEMETRY=true`, `--disable-telemetry`).
