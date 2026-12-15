@@ -18,8 +18,8 @@ const SIDE_W: float = 196.0
 const PAGE_W: float = 622.0
 const DIM: Color = Color(0.45, 0.4, 0.38)
 ## An attribute's row on the ATTRIBUTES page, and the strip over the rows that says what is left to spend.
-const ROW_H: float = 52.0
-const STRIP_H: float = 30.0
+const ROW_H: float = 50.0
+const STRIP_H: float = 26.0
 
 var tab: int = T_ATTRIBUTES
 ## Points set aside on each attribute and not yet confirmed.
@@ -165,11 +165,13 @@ func _spend_strip(h: Dictionary, px: float, y: float) -> void:
 	draw_rect(r, Color(0.09, 0.075, 0.05) if left > 0 or set_aside > 0 else Color(0.05, 0.043, 0.05))
 	draw_rect(r, Color(UiKit.GOLD, 0.35 + 0.35 * glow) if left > 0 else Color(UiKit.GOLD_DIM, 0.35), false, 1.0)
 	var words: String = "NO POINTS TO SPEND: ONE COMES WITH EVERY LEVEL"
-	if left > 0:
+	if left > 0 and set_aside > 0:
+		words = "%d OF %d POINTS LEFT TO SPEND: + ON AN ATTRIBUTE" % [left, left + set_aside]
+	elif left > 0:
 		words = ("%d POINT TO SPEND" if left == 1 else "%d POINTS TO SPEND") % left + ": + ON AN ATTRIBUTE"
 	elif set_aside > 0:
 		words = "EVERY POINT IS SET ASIDE"
-	UiKit.text(self, Vector2(px + 4, y + 7), words, 13, UiKit.GOLD if left > 0 else UiKit.BONE_DIM)
+	UiKit.text(self, Vector2(px + 4, y + 5), words, 13, UiKit.GOLD if left > 0 else UiKit.BONE_DIM)
 	if set_aside > 0:
 		button("confirm", Rect2(r.end.x - 196, y + 3, 110, STRIP_H - 6), "CONFIRM %d" % set_aside, not busy, true, 12)
 		button("undo", Rect2(r.end.x - 80, y + 3, 76, STRIP_H - 6), "UNDO", not busy, false, 12)
@@ -289,6 +291,7 @@ func _gathering(h: Dictionary, px: float, y: float) -> void:
 
 func press_body(id: String) -> void:
 	if id.begins_with("add:"):
+		last_result = ""
 		if points_left(shell.hero) > 0:
 			pending[int(id.trim_prefix("add:"))] += 1
 	elif id.begins_with("sub:"):
@@ -298,6 +301,7 @@ func press_body(id: String) -> void:
 		pending = [0, 0, 0, 0, 0, 0]
 		last_result = "NOTHING SPENT"
 	elif id == "confirm":
+		last_result = ""
 		await confirm_points()
 	elif id.begins_with("tab:"):
 		tab = int(id.trim_prefix("tab:"))
