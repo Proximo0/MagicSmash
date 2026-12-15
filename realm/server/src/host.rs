@@ -81,6 +81,9 @@ pub struct HostOpts {
     /// A story encounter is posted on every bench hero where she appears (the bare server's `--tale`, for screenshots
     /// of its ward): she stands on it, so it is met at once.
     pub tale: bool,
+    /// A Blood Moon raised at the first tick for this many seconds (the bare server's `--moon`, for screenshots and
+    /// play tests; 0: none, the gateway raises them).
+    pub moon: u32,
 }
 
 /// A place a bare server sets its bench heroes down: a point (px), the middle of a glade by its index, or beside a
@@ -118,6 +121,7 @@ impl Default for HostOpts {
             ticket_ttl: TICKET_TTL,
             entry: None,
             tale: false,
+            moon: 0,
         }
     }
 }
@@ -971,6 +975,9 @@ fn run(opts: HostOpts, route: Route, rx: Receiver<Datagram>, cmds: Receiver<Host
         if vault_row.is_none() {
             if let Some(c) = &opts.clock {
                 sim.next_clock = clock_fix(sim.field.clock(), c.now());
+            }
+            if opts.moon > 0 && sim.field.tick() == 0 {
+                sim.next_moon = Some(sim.next_clock.unwrap_or(sim.field.clock()) + opts.moon as u64 * realm_core::TICK_HZ as u64);
             }
         }
         let mut row = [0f64; NCOL];

@@ -853,15 +853,13 @@ func _on_frame() -> void:
 	if _fake.has("moon") and not _world_info.is_empty():
 		# Screenshots: a Blood Moon two minutes and fifty seconds from setting, told as the realm hears it.
 		_world_info["moon"] = maxf(170.0 - _now(), 1.0)
-		if not _fake_moon_told and _hero_ready:
+		if _hero_ready and (not _fake_moon_told or _warn_until < _now()):
 			_fake_moon_told = true
 			warn(Shell.MOON_LINE)
 	if (_fake.has("curse") or _fake.has("shrine")) and not _world_info.is_empty() and _hero_ready:
 		# Screenshots: `curse`, she bears a curse a shrine beside her gave (its pillar stands, her countdown runs);
 		# `shrine`, a resting shrine at her feet with the line that says what taking it does, a sleeping one beyond.
-		if _fake_rite_at == Vector2.INF:
-			_fake_rite_at = _hero_at(_now()) + Vector2(70, -40)
-		var sp: Vector2 = _fake_rite_at if _fake.has("curse") else (_hero_at(_now()) + Vector2(10, -8)).round()
+		var sp: Vector2 = (_hero_at(_now()) + (Vector2(70, -30) if _fake.has("curse") else Vector2(22, -6))).round()
 		if _fake.has("curse"):
 			var left: float = maxf(97.0 - _now(), 1.0)
 			_world_info["curses"] = PackedFloat32Array([sp.x, sp.y, FieldCurses.CURSING, left, float(link.hero_id())])

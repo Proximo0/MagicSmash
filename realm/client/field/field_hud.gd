@@ -646,11 +646,12 @@ func _draw_omens() -> void:
 	var rows: Array = FieldCurses.hud_rows(float(world.get("moon", 0.0)), float(world.get("curse_left", 0.0)))
 	var y: float = 4.0
 	for row: Array in rows:
-		var bw: float = maxf(_width(row[0], GOTHIC_S), _width(row[1])) + 14.0
+		# Narrow enough to stay clear of the world clock in the middle.
+		var bw: float = minf(maxf(_width(row[0], GOTHIC_S), _width(row[1])) + 14.0, W / 2.0 - 62.0)
 		var r := Rect2(4, y, roundf(bw), 36)
 		_box(r, Color(0.16, 0.02, 0.03, 0.9), FieldCurses.MOON_RED)
-		_txt(Vector2(r.position.x + 7, y + 2), row[0], Color(1.0, 0.35, 0.3), GOTHIC_S)
-		_txt(Vector2(r.position.x + 7, y + 20), row[1], Color(1.0, 0.75, 0.65))
+		_txt(Vector2(r.position.x + 7, y + 2), _fit(row[0], r.size.x - 14.0, GOTHIC_S), Color(1.0, 0.35, 0.3), GOTHIC_S)
+		_txt(Vector2(r.position.x + 7, y + 20), _fit(row[1], r.size.x - 14.0), Color(1.0, 0.75, 0.65))
 		_bar(Rect2(r.position.x + 7, y + 31, r.size.x - 14, 2), float(row[2]), FieldCurses.MOON_RED)
 		y += 40.0
 	if not bool(hero["alive"]) or float(world.get("curse_left", 0.0)) > 0.0 or near_stone >= 0:

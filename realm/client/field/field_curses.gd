@@ -22,6 +22,8 @@ const GLOW: Color = Color(0.95, 0.16, 0.2)
 const RUNE: Color = Color(1.0, 0.42, 0.3)
 const MOON_RED: Color = Color(0.9, 0.1, 0.12)
 const LABEL_MAX: float = 1.5
+## The monolith is drawn this many times its pixel size, so it stands out of a crowd.
+const SIZE: float = 1.6
 
 
 ## The shrines in view, drawn on `ci` (FieldWorld): `w` one screen pixel in world px, `wall` seconds of wall time.
@@ -39,14 +41,16 @@ static func draw_world(ci: CanvasItem, curses: PackedFloat32Array, view: Rect2, 
 			var a: float = TAU * float(k) / 6.0 + 0.4
 			ci.draw_line(c + Vector2(cos(a), sin(a)) * 8.0, c + Vector2(cos(a + 0.3), sin(a + 0.3)) * 28.0, Color(GLOW.r, GLOW.g, GLOW.b, 0.25 + 0.5 * lit), 1.0 * w)
 		if lit > 0.0:
-			ci.draw_circle(c + Vector2(0, -14), 46.0, Color(GLOW.r, GLOW.g, GLOW.b, 0.05 + 0.06 * lit))
-			ci.draw_circle(c + Vector2(0, -14), 26.0, Color(GLOW.r, GLOW.g, GLOW.b, 0.08 + 0.1 * lit))
-			ci.draw_arc(c, 34.0, 0.0, TAU, 48, Color(GLOW.r, GLOW.g, GLOW.b, 0.25 + 0.35 * lit), 1.5 * w, true)
+			ci.draw_circle(c + Vector2(0, -22), 70.0, Color(GLOW.r, GLOW.g, GLOW.b, 0.06 + 0.07 * lit))
+			ci.draw_circle(c + Vector2(0, -22), 40.0, Color(GLOW.r, GLOW.g, GLOW.b, 0.1 + 0.12 * lit))
+			ci.draw_arc(c, 40.0, 0.0, TAU, 48, Color(GLOW.r, GLOW.g, GLOW.b, 0.3 + 0.4 * lit), 2.0 * w, true)
 		if state == CURSING:
 			# A pillar of red light while its curse runs.
 			ci.draw_rect(Rect2(c + Vector2(-5, -150), Vector2(10, 150)), Color(GLOW.r, GLOW.g, GLOW.b, 0.18 + 0.12 * beat))
 			ci.draw_rect(Rect2(c + Vector2(-2, -150), Vector2(4, 150)), Color(1.0, 0.6, 0.5, 0.25 + 0.2 * beat))
-		_monolith(ci, c, lit)
+		ci.draw_set_transform(c, 0.0, Vector2(SIZE, SIZE))
+		_monolith(ci, Vector2.ZERO, lit)
+		ci.draw_set_transform(Vector2.ZERO)
 		_label(ci, c, state, curses[i + 3], w)
 
 
@@ -80,7 +84,7 @@ static func _label(ci: CanvasItem, c: Vector2, state: int, left: float, w: float
 		col = Color(0.6, 0.5, 0.55)
 	var s: float = minf(w, LABEL_MAX)
 	var lw: float = UiKit.font().get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x * s
-	ci.draw_set_transform(c + Vector2(0, -54), 0.0, Vector2(s, s))
+	ci.draw_set_transform(c + Vector2(0, -50.0 * SIZE), 0.0, Vector2(s, s))
 	ci.draw_string(UiKit.font(), Vector2(-lw / s / 2.0 + 1, 1).round(), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0, 0, 0, 0.85))
 	ci.draw_string(UiKit.font(), Vector2(-lw / s / 2.0, 0).round(), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
 	ci.draw_set_transform(Vector2.ZERO)
@@ -99,9 +103,9 @@ static func ready_near(curses: PackedFloat32Array, at: Vector2) -> int:
 static func hud_rows(moon_s: float, curse_s: float) -> Array:
 	var rows: Array = []
 	if moon_s > 0.0:
-		rows.append(["BLOOD MOON  %s" % FieldCurses.mm_ss(moon_s), "MORE FOES  HARDER  BETTER FINDS", clampf(moon_s / MOON_S, 0.0, 1.0)])
+		rows.append(["BLOOD MOON  %s" % FieldCurses.mm_ss(moon_s), "MORE FOES  BETTER LOOT", clampf(moon_s / MOON_S, 0.0, 1.0)])
 	if curse_s > 0.0:
-		rows.append(["CURSED  %s" % FieldCurses.mm_ss(curse_s), "FOES HUNT YOU  BETTER FINDS", clampf(curse_s / CURSE_S, 0.0, 1.0)])
+		rows.append(["CURSED  %s" % FieldCurses.mm_ss(curse_s), "HUNTED  BETTER LOOT", clampf(curse_s / CURSE_S, 0.0, 1.0)])
 	return rows
 
 
