@@ -372,13 +372,13 @@ mod tests {
         for _ in 0..STEP_HZ {
             towns.step();
         }
-        let (_, xf, _, _) = at(&rx);
+        let (_, xf, _, _, _) = at(&rx);
         assert_eq!(xf as i32 - x1 as i32, 240);
         towns.set_walk(room, me, u16::MAX);
         for _ in 0..STEP_HZ {
             towns.step();
         }
-        let (_, xm, _, _) = at(&rx);
+        let (_, xm, _, _, _) = at(&rx);
         assert_eq!(xm as i32 - xf as i32, 60 * realm_core::tables::WALK_PCT_MAX as i32 / 100);
         // Walls: a long walk stops at the edge.
         for _ in 0..STEP_HZ * 120 {
