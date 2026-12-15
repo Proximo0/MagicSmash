@@ -29,6 +29,8 @@ const FEAT_RARE := 7
 const FEAT_RITE := 8
 const FEAT_CAMP := 9
 const FEAT_PRISMATIC := 100
+## A Blood Moon risen over the fields (rules 6, omens): no field, hero or name.
+const FEAT_BLOOD_MOON := 101
 ## A gathering skill reached a new level (skill 0 mining, 1 harvesting, 2 herblore).
 const K_SKILL := 8
 ## Her bounty board: the day, three rows [job, count, asked], what one pays, the row that just moved (255 none).

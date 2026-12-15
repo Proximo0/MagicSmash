@@ -624,3 +624,39 @@ stages 8 to 19 of `Spell`), and what they do in the move phase in `core/src/band
   32 x kind (was 8 x kind: 19 stages no longer fit three bits).
 - `core/tests/night.rs`: the horde on a pack's beat tick is now asserted no smaller than the tick before (it was
   asserted equal; with bands about, a horde short after kills can fill on that tick too).
+
+## Omens: the Blood Moon and curse shrines (15 Dec 2026, Curtis's idea list)
+
+- **The Blood Moon** (`core/src/moon.rs`, `gateway/src/world/moon.rs`). The gateway counts every kill its hosts send
+  for rolling (kills that credit a ticketed hero, all fields and copies). Each `MOON_KILLS` (25,000) more, when none
+  stands and the last set `MOON_REST` (20 min) ago or more, it raises one for `MOON_TICKS` (4 min) of the realm's
+  clock, tells the realm (`WResp::Feat`, kind `FEAT_BLOOD_MOON` 101) and tells each open copy once
+  (`HostCmd::Moon(until)`, a copy opened during it when it opens). The host puts it in its next tick record
+  (flags bit 3, `u64 until`), so every follower raises it at the same tick (`Field::set_moon`; saying it again
+  changes nothing). `WorldConfig::moon_kills` 0 turns it off; `realm-server --moon=SECS` raises one at the first tick
+  for screenshots and play tests.
+- Under it, in a field proper (never a vault or the yard): the horde is born `MOON_LEVEL_UP` (2) over the ground;
+  a pack of the field's kinds (`OMEN_PACK` clutches, one member in `MOON_ELITE_ONE_IN` ELITE) comes for each hero
+  every `MOON_EVERY` (5 s), while fewer than `MOON_CAP_PER_HERO` (36) omen monsters a hero are up; every hero's luck
+  is `MOON_LUCK` (50) more (one point is a percent on the server's item rolls, so better loot with no change to the
+  loot crate). The MOON event says when it rises and sets over the field.
+- **The vale is spared**: no pack comes for a hero standing on `TAME` ground and nothing born there is raised, so a
+  new hero alone at the gate meets the field as before (the lone-novice gate runs with no gateway and no moon anyway).
+- **Curse shrines** (`core/src/cursed.rs`): `CURSE_SHRINES` (2) a field, one in the edge ring and one in the middle,
+  placed from the seed and the map's hash on the finished map (not in the map's hash), `CURSE_CLEAR_CELLS` (6)
+  cells past every quiet zone's neutral ring (so never on safe ground or its ring), off the vale, and
+  `CURSE_APART_PX` from every site, chest, camp and node. A hero on her feet who presses interact (a press, not a
+  hold) within `CURSE_PX` of a resting one takes its curse: for `CURSE_TICKS` (2 min) a pack comes for her every
+  `CURSE_EVERY` (3 s), `CURSE_LEVEL_UP` over the ground, while fewer than `CURSE_CAP` (48) omen monsters are up for
+  the cursed; her luck is `CURSE_LUCK` (100) more. It ends when its time runs out and is lifted when she falls or
+  her slot is emptied (`forget_slot`); the shrine then sleeps `CURSE_REST` (6 min). Opt-in: nothing happens to a hero
+  who does not press interact at one.
+- **Determinism**: the omen packs (`phase_omen`, after the night's) draw from their own stream (`mix` of the field's
+  seed, the map's hash, the tick, the hero and the try), never `Field::rng`. Their monsters carry the flag `OMEN`
+  (32) and are counted over the horde's target after `tide_target`, as the night kinds are. Luck feeds only the
+  server's rolls, never the sim.
+- **State**: `STATE_VERSION` 23 (the realm's `moon_until`, `moon_lit` and each shrine's state, ticks left and hero,
+  at the end of the sites codec). Tests: `core/tests/omens.rs` (placement off neutral ground, the curse's press, timer,
+  luck, lifting and the state; the moon's packs, levels, luck, setting and the vale), the lockstep test
+  `a_blood_moon_rides_a_record_and_a_record_without_one_keeps_its_bytes`, the wire fuzz (a moon now and then), and
+  `gateway` `the_realms_kills_raise_a_blood_moon_told_once_then_it_rests`.

@@ -29,6 +29,7 @@ struct Args {
     level: u8,
     entry: Option<EntryAt>,
     tale: bool,
+    moon: u32,
 }
 
 impl Args {
@@ -38,7 +39,7 @@ impl Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { port: DEFAULT_PORT, seed: 1, bots: 0, monsters: 20_000, rally_permille: 300, threads: 1, report: 5, ticks: None, bench: false, follow: false, zoom: 1, warmup: 100, field: 0, level: 0, entry: None, tale: false };
+    let mut a = Args { port: DEFAULT_PORT, seed: 1, bots: 0, monsters: 20_000, rally_permille: 300, threads: 1, report: 5, ticks: None, bench: false, follow: false, zoom: 1, warmup: 100, field: 0, level: 0, entry: None, tale: false, moon: 0 };
     for arg in std::env::args().skip(1) {
         let (k, v) = arg.split_once('=').unwrap_or((arg.as_str(), ""));
         let num = |v: &str| v.parse::<u64>().unwrap_or_else(|_| die(&format!("bad value in {arg}")));
@@ -59,9 +60,10 @@ fn parse_args() -> Args {
             "--field" => a.field = (num(v) as u8).min(5),
             "--level" => a.level = (num(v) as u8).min(60),
             "--tale" => a.tale = true,
+            "--moon" => a.moon = num(v) as u32,
             "--entry" => a.entry = Some(entry_at(v).unwrap_or_else(|| die("bad --entry (glade, glade:1, vale:2 or X,Y px)"))),
             "--help" | "-h" => {
-                println!("realm-server [--port=7777] [--seed=1] [--bots=N] [--monsters=M] [--rally=0.3] [--beasts=0.5 (that share of bots ride and walk a pet; bare clients too)] [--threads=T] [--report=secs] [--ticks=N] [--bench] [--follow] [--zoom=1] [--warmup=100] [--field=0..5] [--level=N (0: the field's top)] [--entry=glade|glade:K|vale:K|X,Y (where bench heroes appear instead of by the heart, px)] [--tale (a story encounter met where each bench hero appears)]");
+                println!("realm-server [--port=7777] [--seed=1] [--bots=N] [--monsters=M] [--rally=0.3] [--beasts=0.5 (that share of bots ride and walk a pet; bare clients too)] [--threads=T] [--report=secs] [--ticks=N] [--bench] [--follow] [--zoom=1] [--warmup=100] [--field=0..5] [--level=N (0: the field's top)] [--entry=glade|glade:K|vale:K|X,Y (where bench heroes appear instead of by the heart, px)] [--tale (a story encounter met where each bench hero appears)] [--moon=SECS (a Blood Moon from the first tick)]");
                 std::process::exit(0);
             }
             _ => die(&format!("unknown flag {arg}")),
@@ -250,7 +252,7 @@ fn main() {
     if args.bench {
         bench(&args);
     } else {
-        let opts = HostOpts { sim: args.sim_opts(), port: args.port, report_secs: args.report, ticks: args.ticks, entry: args.entry, tale: args.tale, ..HostOpts::default() };
+        let opts = HostOpts { sim: args.sim_opts(), port: args.port, report_secs: args.report, ticks: args.ticks, entry: args.entry, tale: args.tale, moon: args.moon, ..HostOpts::default() };
         if let Err(e) = run_here(opts) {
             die(&format!("bind {}: {e}", args.port));
         }
