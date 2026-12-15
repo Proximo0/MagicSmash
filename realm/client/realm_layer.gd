@@ -82,7 +82,8 @@ func _draw_grid() -> void:
 		while y <= y1:
 			draw_line(Vector2(x0, y), Vector2(x1, y), GRID_COL, w)
 			y += step
-	draw_rect(Rect2(Vector2.ZERO, FIELD), EDGE_COL, false, 2.0 * w)
+		# The field's edge (debug only: the ground draws it as a cliff).
+		draw_rect(Rect2(Vector2.ZERO, FIELD), EDGE_COL, false, 2.0 * w)
 
 
 func _draw_hero() -> void:
@@ -144,7 +145,9 @@ func _draw_hero() -> void:
 	# On foot her feet stand on her place (the strip's clear rows under them dropped); in the saddle the mount's
 	# lift, measured from the frame's bottom edge, places her.
 	var drop: float = 0.0 if riding else pad * sc
-	draw_set_transform(hero_pos + seat + Vector2(0, drop), FieldAnim.tilt(state, strip != null, since_death, hero_flip), Vector2(-1.0 if hero_flip else 1.0, 1.0))
+	# Her feet across the frame (a staff or a cloak to one side): drawn that much the other way, as in town.
+	var dx: float = 0.0 if riding else -float(hero_entry.get("still_dx" if state == FieldAnim.IDLE else "walk_dx", 0.0)) * sc * (-1.0 if hero_flip else 1.0)
+	draw_set_transform(hero_pos + seat + Vector2(dx, drop), FieldAnim.tilt(state, strip != null, since_death, hero_flip), Vector2(-1.0 if hero_flip else 1.0, 1.0))
 	last_state = state
 	last_tint = FieldAnim.tint(state, strip != null, since_death, DEAD_COL)
 	draw_texture_rect_region(tex, Rect2(Vector2(-size.x / 2.0, -size.y), size), Rect2(Vector2(fw * step, 0), Vector2(fw, tex.get_height())), last_tint)

@@ -272,7 +272,7 @@ func _art() -> void:
 	_check(soil.field == -1 and soil.material == null, "no ground before a field is known")
 	for f in 6:
 		soil.set_field(f, 1000.0)
-		_check(soil.field == f and soil.material != null and soil.size == Vector2(1000, 1000), "field %d has its ground tile" % f)
+		_check(soil.field == f and soil.material != null and soil.size == Vector2(1000, 1000) + Vector2.ONE * 2.0 * FieldGround.BEYOND_PX and soil.position == -Vector2.ONE * FieldGround.BEYOND_PX, "field %d has its ground tile, reaching past the edge" % f)
 	soil.set_field(77, 1000.0)
 	_check(soil.field == 5, "a field with no tile keeps the ground that was shown")
 	soil.set_scale_px(0.1)

@@ -58,6 +58,28 @@ static func foot_pad(e: Dictionary) -> float:
 	return float(img.get_height() - used.end.y) if used.has_area() else 0.0
 
 
+## A strip's feet in one float for the shader (figures_hero.gdshader `feet`): its clear rows under the feet (`foot_pad`,
+## under FEET_STEP) plus FEET_STEP times (HeroLooks.foot_dx in whole texels, how far right of the frame's middle her
+## feet stand, plus FEET_MID): the shader draws her that far the other way, so her feet are on her place as in town.
+const FEET_STEP: float = 64.0
+const FEET_MID: float = 256.0
+
+
+static func feet_of(e: Dictionary) -> float:
+	if e.get("image") == null:
+		return FEET_STEP * FEET_MID
+	var dx: float = HeroLooks.foot_dx(e["image"] as Image, int(e.get("frames", 1)))
+	return minf(foot_pad(e), FEET_STEP - 1.0) + FEET_STEP * (clampf(roundf(dx), -FEET_MID, FEET_MID - 1.0) + FEET_MID)
+
+
+## Where the shader draws a strip's frame from the feet's place, in texels before the mirror (x right, y down):
+## `feet_of` decoded.
+static func feet_shift(e: Dictionary) -> Vector2i:
+	var f: float = feet_of(e)
+	var q: float = floorf((f + 0.5) / FEET_STEP)
+	return Vector2i(-int(q - FEET_MID), int(f - q * FEET_STEP))
+
+
 static func sizes_of(all: Array[Dictionary]) -> Array[Vector2i]:
 	var sizes: Array[Vector2i] = []
 	for e in all:
@@ -126,7 +148,7 @@ func _init(parent: Node, z: int) -> void:
 				float(places[i].x), float(places[i].y), float(fw), float(sizes[i].y),
 				float(n), scale, float(side.get("fps", FieldArt.WALK_FPS)), float(FIGHT_TICKS.get(names[s], 1.0)),
 				float(places[sheets + race * 2].x), float(places[sheets + race * 2].y), float(places[sheets + race * 2 + 1].x), float(places[sheets + race * 2 + 1].y),
-				float(race), float(gear_row + cls) if HeroLooks.has_gear(cls, race) else -1.0, float(hides[cls]) if cls < hides.size() else 0.0, foot_pad(e)]
+				float(race), float(gear_row + cls) if HeroLooks.has_gear(cls, race) else -1.0, float(hides[cls]) if cls < hides.size() else 0.0, feet_of(e)]
 			for k in row.size():
 				table[at + k] = row[k]
 			var marks: PackedInt32Array = e["marks"]

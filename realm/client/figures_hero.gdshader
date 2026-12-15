@@ -19,9 +19,12 @@ const float BOB_STEP = 32.0;
 // A strip's row in `strips`: texel 0 its first frame's top left in the atlas and a frame's size; texel 1 its frames,
 // the scale it is drawn at, its frames a second and the ticks one play takes (0: it follows the clock); texel 2 where
 // the race's head tiles and cloak tiles start in the atlas; texel 3 the race, the row of the class's headgear (-1:
-// none drawn), what it hides (1 hair, 2 face) and the clear rows under the feet in its picture; then two texels a frame: the head tile's top left in the frame and
+// none drawn), what it hides (1 hair, 2 face) and where its feet are (HeroBatch.feet_of: the clear rows under them, plus
+// FEET_STEP times their offset right of the frame's middle in whole texels, plus FEET_MID); then two texels a frame: the head tile's top left in the frame and
 // its turn, the cloak's top left, and its turn.
 const int HEAD = 4;
+const float FEET_STEP = 64.0;
+const float FEET_MID = 256.0;
 // The rows of the palette where the look's choices start, and the pictures' placeholder rows (realm_core::looks).
 uniform float row_skin = 120.0;
 uniform float row_hair = 184.0;
@@ -98,10 +101,12 @@ void vertex() {
 	}
 	vec4 who = texelFetch(strips, ivec2(3, row), 0);
 	// On foot her feet stand on her place: the picture's clear rows under them are dropped below it.
+	// (Riding, the link placed her from the frame's bottom middle: no move.)
 	bool riding = state < 0.5 && age > 0.5;
-	float drop = riding ? 0.0 : who.w * inf.y;
+	float fq = floor((who.w + 0.5) / FEET_STEP);
+	vec2 feet = riding ? vec2(0.0) : vec2(-(fq - FEET_MID), who.w - fq * FEET_STEP) * inf.y;
 	// The quad spans x -cell.x/2..cell.x/2 and y -cell.y..0 (feet at the origin): shrink it to the frame.
-	VERTEX = VERTEX * (r.zw / cell) * inf.y + vec2(0.0, drop) + INSTANCE_CUSTOM.xy * (1.0 - blend);
+	VERTEX = VERTEX * (r.zw / cell) * inf.y + feet + INSTANCE_CUSTOM.xy * (1.0 - blend);
 	// A QuadMesh is built for 3D (y up): in 2D its picture would stand on its head.
 	px = vec2(UV.x, 1.0 - UV.y) * r.zw;
 	frame = vec4(r.xy + vec2(step_x * r.z, 0.0), r.zw);
