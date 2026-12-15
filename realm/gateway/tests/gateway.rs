@@ -543,7 +543,11 @@ fn walk_fast_and_max_hero_on_a_test_server() {
     assert_eq!(w.gw.field_sheet(&w.store.hero(h).unwrap().unwrap()).unwrap().walk_pct, WALK_FAST_PCT);
     cheat(&mut ann, WALK_FAST, 0);
     assert_eq!(w.gw.field_sheet(&w.store.hero(h).unwrap().unwrap()).unwrap().walk_pct, WALK_PCT_NORMAL);
-    // Something worn before: it ends in her bag.
+    // Something worn before: it ends in her bag. (The dev kit she starts in is taken off first, so the piece below
+    // finds its slot free.)
+    for it in ann.inventory(h).unwrap().items.iter().filter(|i| i.kind == PlaceKind::Worn as u8) {
+        assert_eq!(ann.call(Req::Unequip { hero: h, item: it.id }).unwrap(), Resp::Ok);
+    }
     cheat(&mut ann, GEAR, 4);
     let old = ann.inventory(h).unwrap().items[0].clone();
     assert_eq!(ann.call(Req::Equip { hero: h, item: old.id }).unwrap(), Resp::Ok);
