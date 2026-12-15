@@ -633,9 +633,11 @@ func _draw_rite() -> void:
 	var bw: float = 0.0
 	for l in lines:
 		bw = maxf(bw, _width(l) + 14.0)
-	_box(Rect2(roundf(W / 2.0 - bw / 2.0), 52, roundf(bw), 4 + lines.size() * LINE), PANEL, Color(0.9, 0.12, 0.16))
+	# A second row grows it upward, under the tide's clock: below, the gravestone's box stands at the corner map.
+	var top: float = 52.0 - (lines.size() - 1) * LINE
+	_box(Rect2(roundf(W / 2.0 - bw / 2.0), top, roundf(bw), 4 + lines.size() * LINE), PANEL, Color(0.9, 0.12, 0.16))
 	for i in lines.size():
-		_ctxt(W / 2.0, 56 + i * LINE, lines[i], Color(1.0, 0.72, 0.28))
+		_ctxt(W / 2.0, top + 4.0 + i * LINE, lines[i], Color(1.0, 0.72, 0.28))
 
 
 ## The vale's lesson while she stands by its stone: a title and three lines, under the world clock (clear of her).
