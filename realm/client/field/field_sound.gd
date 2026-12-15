@@ -9,7 +9,9 @@ extends Node
 ## camp_wake, camp_broken, gather_strike, gather_rustle (her own work on a node), gather_done, gather_woke (a node woke a pack),
 ## mon_shot (monster shots loosed near her), mon_splat (a lobbed or bursting circle landing near her),
 ## and the casters' spells near her: acid_spit, acid_land, bolt_charge, bolt_fire, rune_hum, rune_blast, and the bands'
-## bow_draw, arrow_loose, arrow_thud, axe_throw, axe_land, bomb_fuse, bomb_boom, wisp_call, fire_roar.
+## bow_draw, arrow_loose, arrow_thud, axe_throw, axe_land, bomb_toss, bomb_fuse, bomb_boom, wisp_call, wisp_fly,
+## ground_fire, fire_roar (bfxr sounds, tools/sfx/bfxr_sfx.mjs): quieter the farther from her they are (ATTACK_FAR_DB).
+## crit_hit: her own critical blow (a damage row's rank +8), a heavy crunch.
 ## The night kinds call as they come into view: night_howl, night_moan, night_hiss.
 ## The glades: wings (a flock rises as she comes near). The life skills: fish_cast (her line goes out), fish_bite
 ## (a fish took the bait: strike now), line_slack (it got away), fish_catch,
@@ -26,6 +28,7 @@ const HOOKS: Dictionary = {
 	"melee": ["hit", 0.05],
 	"skill": ["spell", 0.1],
 	"ult": ["crit", 0.3],
+	"crit_hit": ["crit_hit", 0.12],
 	"bless": ["level_up", 0.3],
 	"down": ["hero_death", 0.4],
 	"ally_down": ["hurt", 0.3],
@@ -71,9 +74,12 @@ const HOOKS: Dictionary = {
 	"arrow_thud": ["arrow_thud", 0.12],
 	"axe_throw": ["axe_throw", 0.2],
 	"axe_land": ["axe_land", 0.15],
+	"bomb_toss": ["bomb_toss", 0.2],
 	"bomb_fuse": ["bomb_fuse", 0.3],
 	"bomb_boom": ["bomb_boom", 0.15],
 	"wisp_call": ["wisp_call", 0.5],
+	"wisp_fly": ["wisp_fly", 0.25],
+	"ground_fire": ["ground_fire", 0.35],
 	"fire_roar": ["fire_roar", 0.3],
 	"night_howl": ["wolf_howl", 12.0],
 	"night_moan": ["ghost_moan", 10.0],
@@ -93,10 +99,12 @@ const RUNS: Dictionary = {"kill_tick": 0.9, "melee": 0.8, "pickup": 1.2}
 const SITE_PX: float = 2000.0
 ## Monster shots and globs sound only this near the listener (px).
 const ATTACK_PX: float = 420.0
+## A monster's attack at the edge of ATTACK_PX is this many dB under one at her feet.
+const ATTACK_FAR_DB: float = -9.0
 ## The hook a spell's stage plays as it begins (FieldCasts' stages: glob, pool, aim, bolt, rune, blast, spark, then
 ## FieldVolleys': draw, arrow, thud, axe, stuck, bomb, fuse, boom, call, wisp, fire line, flame).
 const SPELL_HOOKS: Array[String] = ["", "acid_spit", "acid_land", "bolt_charge", "bolt_fire", "rune_hum", "rune_blast", "",
-	"bow_draw", "arrow_loose", "arrow_thud", "axe_throw", "axe_land", "axe_throw", "bomb_fuse", "bomb_boom", "wisp_call", "", "bomb_fuse", "fire_roar"]
+	"bow_draw", "arrow_loose", "arrow_thud", "axe_throw", "axe_land", "bomb_toss", "bomb_fuse", "bomb_boom", "wisp_call", "wisp_fly", "ground_fire", "fire_roar"]
 ## The call of each night kind as it comes into view (RealmLink.night_seen's order: werewolf, ghost, vampire).
 const NIGHT_HOOKS: Array[String] = ["night_howl", "night_moan", "night_hiss"]
 ## Kills farther than this from the listener are silent (px).
@@ -121,7 +129,7 @@ var _near_shots: int = 0
 var _night_seen: PackedInt32Array = PackedInt32Array()
 
 
-func hook(name: String, pitch: float = 1.0) -> void:
+func hook(name: String, pitch: float = 1.0, gain_db: float = 0.0) -> void:
 	if not HOOKS.has(name):
 		return
 	var now: float = Time.get_ticks_usec() / 1000000.0
@@ -135,7 +143,15 @@ func hook(name: String, pitch: float = 1.0) -> void:
 		pitch *= FieldFeel.pitch_of(feel.run_step(name, now, float(RUNS[name])))
 	pitched[name] = pitch
 	if not muted:
-		Sfx.play(String(HOOKS[name][0]), 0.0, pitch)
+		Sfx.play(String(HOOKS[name][0]), gain_db, pitch)
+
+
+## Her critical blows in a frame's damage rows (RealmLink.damage_rows: 4 ints, rank +8 her crit) crunch once.
+func from_damage(rows: PackedInt32Array) -> void:
+	for i in rows.size() / 4:
+		if rows[i * 4 + 3] & 8 != 0:
+			hook("crit_hit")
+			return
 
 
 ## Plays the hooks the event rows of one frame call for. `me` is this hero's id.
@@ -233,6 +249,11 @@ static func spell_began(rows: PackedFloat32Array, o: int, tick: int, last: int) 
 	return tick - int(rows[o + 5] - rows[o + 4]) > last
 
 
+## The gain (dB) of a monster's attack `d` px from her: 0 at her feet, ATTACK_FAR_DB at ATTACK_PX.
+static func attack_gain(d: float) -> float:
+	return ATTACK_FAR_DB * clampf(d / ATTACK_PX, 0.0, 1.0)
+
+
 ## Monster attacks from the effect rows (FieldFx shots: a bolt has radius 0, a lobbed or bursting circle lands when
 ## its ticks left reach 0): more shots in flight near the listener than last tick means some were loosed (a spit); a
 ## circle about to land near her is a splat. Read once a tick.
@@ -249,8 +270,9 @@ func from_rows(rows: PackedFloat32Array, tick: int) -> void:
 			landing = landing or (rows[o + 3] > 0.0 and rows[o + 4] <= 1.0)
 		elif int(rows[o]) == FieldFx.FX_SPELL and spell_began(rows, o, tick, last):
 			# A spell's stage that began since the rows were last read, near her.
-			if Vector2(rows[o + 1], rows[o + 2]).distance_to(listener) <= ATTACK_PX:
-				hook(SPELL_HOOKS[clampi(FieldCasts.stage_of(rows, o), 0, SPELL_HOOKS.size() - 1)])
+			var d: float = Vector2(rows[o + 1], rows[o + 2]).distance_to(listener)
+			if d <= ATTACK_PX:
+				hook(SPELL_HOOKS[clampi(FieldCasts.stage_of(rows, o), 0, SPELL_HOOKS.size() - 1)], 1.0, attack_gain(d))
 	if shots > _near_shots:
 		hook("mon_shot")
 	if landing:
