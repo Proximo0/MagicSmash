@@ -33,7 +33,8 @@ What goes between a player and the realm, every number chosen and why. Code: `re
 
 ## Field hosts
 
-- One host per field copy: its own UDP socket and thread group (`--copies`, `--fields`). It runs the 20 Hz loop.
+- One host per field copy: its own thread group (`--copies`, `--fields`), on the realm's one UDP port (below). It runs the
+  20 Hz loop.
   Joining needs a ticket the gateway issued (`HostCmd::Admit`); a ticket lives `TICKET_TTL` 30 s unused, and an unused one is
   handed back (`HostMsg::Unused`) so the hero is free again.
 - A hero enters at the gate (`GATE_ENTRY_PX` 120 from it) or at her waystone for that field, with a scatter of
@@ -54,6 +55,28 @@ What goes between a player and the realm, every number chosen and why. Code: `re
 - The join record (`HostCmd::Admit`, and a move to another copy) carries her outing state with the class XP she has
   not banked (`Outing::xp`) and her gravestone (`Outing::grave`: field, x, y, ticks left, coin, XP, the belt's
   charges), so a stone goes with her from copy to copy and from one outing to the next.
+
+### One UDP port
+
+Every field host of a `realm-gateway` (each copy, vault and trial) shares one UDP socket, `--field-port` (7800), so a router
+or a tunnel (playit.gg) forwards one port, not a range (`server/src/mux.rs`, 15 Dec 2026; before it one port per copy
+from 7800 plus `--spare-ports`). One thread reads it and hands each datagram to its host's channel: a HELLO carrying a
+ticket goes to the host that ticket was admitted to (the host claims it on `HostCmd::Admit`, drops it when used, handed back
+or expired); everything else goes by the sender's address, which the host binds when her HELLO proved the ticket's key and
+unbinds on BYE or timeout (a client opens a new socket for every field link, so an address is one session). A datagram
+nobody claims is dropped before any host sees it (`MuxStats::unknown`). A lone host (`realm-server`, a test on port 0)
+has a socket of its own the same way, as the open route that takes strangers. Hosts send from the shared socket, so
+replies come from the port the client sent to. Nothing on the wire changed (no version bump): the HELLO already named
+its ticket, and the gateway's ticket already named a port.
+- **Public address:** the ticket's host and port are `--public-host` and `--public-udp-port` (what a tunnel maps to the
+  shared port; 0: the shared port itself). A connection from the home network (a private, link-local or unique-local
+  peer address; not loopback, where a tunnel's agent delivers from) is told "" (the address it dialed the gateway at) and
+  the shared port instead, so LAN play never goes out through the tunnel (`Gateway::field_addr`). `--public-tcp-port`
+  (the tunnel's TCP port) only shows in the LISTEN line: `LISTEN tcp=ADDR udp=PORT tls=on [public=HOST public_tcp=P
+  public_udp=P]`.
+- **Flood limit:** `flood_udp_rate` counts per session (the sender's IP and port), after routing, and is never exempt:
+  behind a tunnel everyone is 127.0.0.1, so one flooding session is cut off and the rest play on, and junk from unbound
+  addresses never grows the limiter's table.
 
 ## Gateway (TCP)
 

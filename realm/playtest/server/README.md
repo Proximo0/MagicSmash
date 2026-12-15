@@ -46,11 +46,11 @@ prints the server up or down, players online, whether the router opened the port
 last backup, whether the DuckDNS name points at this house, the invite codes, and `STATUS ok` when all is well.
 
 **The router.** Nobody forwards ports by hand: `hordehearth-portmap` asks the router to open TCP 7700 and UDP
-7800-7815 (UPnP, which nearly every home router has on; NAT-PMP otherwise), renews them every half hour, and closes them
+7800 (UPnP, which nearly every home router has on; NAT-PMP otherwise), renews them every half hour, and closes them
 when the server stops. If the router refuses (UPnP switched off), `status.sh` says `ports: NOT all open` and prints the
 one-time steps: in the router's page either switch UPnP on, or forward those ports to the PC's local address and give
-the PC a fixed address there ("DHCP reservation"). The UDP range is one port for each of the six fields plus ten for
-vaults, the class trial and a second copy of a busy field.
+the PC a fixed address there ("DHCP reservation"). Every field, vault, the class trial and a second copy of a busy
+field share the one UDP port.
 
 Playing from the same house (not with `--reach=tailscale`, see below): the game connects to the DuckDNS name, which is the house's internet address. Most routers
 pass that back inside ("NAT loopback"); if yours does not, the PCs at home cannot connect while friends outside can. Then
@@ -86,7 +86,7 @@ Tailscale signs it out after 180 days and nobody can connect.
 
 1. In the Tailscale admin console (https://login.tailscale.com/admin/machines) find the server PC, click the `...`
    menu at the end of its line, **Share...**, enter the friend's email address and send. (If you ever changed the
-   access rules, "Access controls", from the default, they must let shared users reach TCP 7700 and UDP 7800-7815.)
+   access rules, "Access controls", from the default, they must let shared users reach TCP 7700 and UDP 7800.)
 2. The friend installs Tailscale and signs in with any account (Google, Microsoft, GitHub or an email):
    Windows https://tailscale.com/download/windows, Linux https://tailscale.com/download/linux
    (`curl -fsSL https://tailscale.com/install.sh | sh`, then `sudo tailscale up`).
@@ -97,6 +97,54 @@ Tailscale signs it out after 180 days and nobody can connect.
 **Your own PCs at home** need Tailscale too: the name points at the 100.x address, which only Tailscale reaches, even
 from the same house. Yours already run it (the same account as the server, so nothing to share). The hosts-file trick
 in step 3 is not needed with Tailscale.
+
+## Friends behind CGNAT: playit.gg (friends set up nothing)
+
+For a line that lets nothing in (T-Mobile Home Internet: CGNAT, no UPnP) without asking friends to install anything:
+playit.gg, a free tunnel service. Its small program (the "agent", from playit's own package repository) runs on the
+server PC and keeps a connection out to playit.gg; playit gives you two internet addresses that lead back to the
+server's two ports. Friends' games connect to those addresses; the login is still encrypted end to end with the real
+certificate of `hordeandhearth.duckdns.org` (playit only passes the bytes on). The server's one UDP port carries every
+field, so two tunnels are all it takes.
+
+**On the server PC, once** (it keeps the store, the settings, the token and the invite codes, and remembers the choice):
+
+1. Install with `--reach=playit` (from another PC: put `ssh -t hp '...'` round it as in step 2):
+   ```
+   curl -fsSL https://github.com/Proximo0/MagicSmash/releases/download/hh-friends/install_server.sh -o /tmp/hh-install.sh && sudo bash /tmp/hh-install.sh --reach=playit
+   ```
+   Until a release holds this option, take the script and kit from the branch instead: use
+   `https://raw.githubusercontent.com/Proximo0/MagicSmash/hh-one-port/realm/packaging/install_server.sh` and add
+   `--kit=hh-one-port` (the server programs must be a release with the one UDP port too: wait for that release).
+   It installs the playit agent (`playit.service`), points `hordeandhearth.duckdns.org` at the PC's home address
+   (192.168.12.22) for the PCs at home, stops the router port opener, and lets TCP 7700 and UDP 7800 in from the home
+   network only.
+2. **Claim the agent:** the install prints a link `https://playit.gg/claim/...` (or says to run `sudo playit setup`,
+   which prints it). Open it in a browser, make a free playit.gg account or log in, press **Claim**.
+3. **Make two tunnels** on playit.gg (**Tunnels**, **Add tunnel**), both to this PC, local address `127.0.0.1`:
+   - **UDP**, local port **7800** (the fields);
+   - **TCP**, local port **7700** (login, towns, chat). If plain TCP is marked Premium on the free plan, pick a TCP game
+     type such as **Minecraft Java** and set the local port to 7700: it only carries bytes. (Or playit Premium.)
+   Each tunnel then shows its address, like `abc-def.gl.at.ply.gg:41234`.
+4. Tell the server both addresses:
+   ```
+   sudo /opt/realm/kit/set-public.sh --tcp=TCP_TUNNEL_ADDRESS --udp=UDP_TUNNEL_ADDRESS
+   ```
+   It writes them into `/etc/hordehearth/kit.conf`, sets what the server tells games, restarts it (heroes in fields are
+   banked first) and prints the line the friends' games need: `connect = TCP_TUNNEL_ADDRESS`.
+5. Give that address to the release: on GitHub, the repository's Settings > Secrets and variables > Actions >
+   Variables, set **HH_SERVER_CONNECT** to the TCP tunnel address. Every download built after that (Windows installer,
+   Linux download) has it in its `server.cfg`, so friends just install, make an account with the invite code and play.
+   (A copy already installed: add the line `connect = TCP_TUNNEL_ADDRESS` to its `server.cfg`.)
+6. `status.sh` shows `reach: playit.gg, agent up` and both tunnels where the router line was.
+
+**Your own PCs at home** play directly, not through playit: install with `install_pc.sh --direct` (it drops the
+`connect` line), and if the router hides private addresses from DNS add `192.168.12.22 hordeandhearth.duckdns.org` to
+`/etc/hosts` (Windows: `C:\Windows\System32\drivers\etc\hosts`; delete the `connect` line of its `server.cfg`). The
+server sees they are at home and keeps their field traffic at home too.
+
+The tunnel addresses stay the same while the tunnels exist. Deleting and remaking a tunnel gives a new address: run
+step 4 again (and 5 for the TCP one).
 
 ## Invite codes and passwords
 
@@ -134,11 +182,12 @@ server. It never touches `~/HordeAndHearthPlaytest`. Saved settings live outside
 | Store (heroes, items) | `/opt/realm/data/realm.db` |
 | Backups | every hour to `/opt/realm/backups` (verified; 48 hourly and 14 daily kept). Nightly: a restore drill, and a copy to `HH_BACKUP_COPY_DIR` if you set one in kit.conf (best: another disk), keeping 14 nights. |
 | Router ports | `systemctl status hordehearth-portmap` (starts and stops with the server; `journalctl -u hordehearth-portmap` shows what the router said); `HH_PORTMAP=no` in kit.conf turns it off, and `HH_REACH=tailscale` does not use it |
-| Reach | `HH_REACH` in kit.conf: `public` (through the router) or `tailscale` (Friends over Tailscale); set by `install_server.sh --reach=` |
+| Reach | `HH_REACH` in kit.conf: `public` (through the router), `tailscale` (Friends over Tailscale) or `playit` (Friends behind CGNAT: playit.gg, the tunnels in `HH_TUNNEL_TCP`/`HH_TUNNEL_UDP`); set by `install_server.sh --reach=` and `kit/set-public.sh` |
+| playit agent | `systemctl status playit`, `journalctl -u playit` (with `HH_REACH=playit`) |
 | Invite codes | `/opt/realm/data/invites.txt`, one a line, read at each sign-up (`kit/invite.sh`) |
 | DuckDNS update | every 5 minutes: `systemctl status hordehearth-duckdns.timer` |
 | Certificate | `/opt/realm/tls`, renewed by acme.sh 30 days before it runs out (`hordehearth-cert.timer`, daily). The server restarts on the new one when nobody is connected (`hordehearth-cert-apply.timer`). `/opt/realm/kit/cert.sh show` |
-| Flood limits | in ops.conf: 20 connections, 10 new connections per 10 s, 100 requests/s and 400 field packets/s per address; an address over a limit is shut out for 60 s |
+| Flood limits | in ops.conf: 20 connections, 10 new connections per 10 s, 100 requests/s per address, and 400 field packets/s per game connection (counted per connection, so it holds behind playit); one over a limit is shut out for 60 s |
 
 Restore a backup: `sudo systemctl stop hordehearth`, `sudo -u realm /opt/realm/ops.sh restore`, `sudo systemctl start
 hordehearth` (the newest backup; name a file to pick another). Kill switches (close logins, freeze trade) and the rest:
@@ -155,3 +204,6 @@ hordehearth` (the newest backup; name a file to pick another). Kill switches (cl
   Friends over Tailscale.
 - With Tailscale, a friend cannot connect: their Tailscale must be running and show the server PC (the share was
   accepted); `ping` the 100.x address from their PC to check.
+- With playit, nobody from outside can connect: `status.sh` (agent up? tunnels set?), `journalctl -u playit`, and on
+  playit.gg that both tunnels point at 127.0.0.1 ports 7700 (TCP) and 7800 (UDP). A friend's game can check the login
+  path itself: `HordeAndHearth -- --check-server` prints `CHECK_SERVER ok` when the tunnel and certificate work.
