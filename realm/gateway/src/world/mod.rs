@@ -68,6 +68,9 @@ pub struct WorldConfig {
     pub ticket_ttl: Duration,
     /// Dev only: heroes the host plays (`WReq::BotTicket`, a vault's `drive_ticks`).
     pub dev_bots: bool,
+    /// UDP ports (first, last) a host opened later (a vault, another copy of a field) takes, the first free one, so a
+    /// router can forward them. None: any port the system gives (only reachable on the same network).
+    pub spare_ports: Option<(u16, u16)>,
 }
 
 impl Default for WorldConfig {
@@ -86,6 +89,7 @@ impl Default for WorldConfig {
             vault_tick_us: 50_000,
             ticket_ttl: host::TICKET_TTL,
             dev_bots: false,
+            spare_ports: None,
         }
     }
 }
@@ -262,7 +266,10 @@ impl Gateway {
         opts.tick_us = if vault.is_some() { self.world.cfg.vault_tick_us } else { self.world.cfg.tick_us };
         let field = opts.sim.field;
         let sim_opts = opts.sim.clone();
-        let handle = host::spawn(opts, Some(self.msgs.clone()))?;
+        let handle = match self.world.cfg.spare_ports {
+            Some((lo, hi)) if opts.port == 0 => self.spawn_on_spare(opts, lo, hi)?,
+            _ => host::spawn(opts, Some(self.msgs.clone()))?,
+        };
         let addr = handle.addr;
         let mut hosts = self.hosts.lock().unwrap();
         let copy = if vault.is_some() {
@@ -279,6 +286,20 @@ impl Gateway {
         }
         hosts.push(HostSlot { handle, id, field, copy, vault, closing: None, stopping: false });
         Ok((addr, id))
+    }
+
+    /// Starts a host on the first free port of `lo..=hi` (`WorldConfig::spare_ports`); every one taken is an error, not a
+    /// random port the router does not forward.
+    fn spawn_on_spare(&self, opts: HostOpts, lo: u16, hi: u16) -> std::io::Result<host::HostHandle> {
+        let held: HashSet<u16> = self.hosts.lock().unwrap().iter().map(|h| h.handle.addr.port()).collect();
+        for p in (lo..=hi).filter(|p| !held.contains(p)) {
+            match host::spawn(HostOpts { port: p, ..opts.clone() }, Some(self.msgs.clone())) {
+                Ok(h) => return Ok(h),
+                Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => continue,
+                Err(e) => return Err(e),
+            }
+        }
+        Err(std::io::Error::new(std::io::ErrorKind::AddrInUse, format!("every spare UDP port {lo}-{hi} is taken")))
     }
 
     /// Opens a field's first copy with the world's numbers (`realm-gateway` does this for each `--fields`).
@@ -1304,6 +1325,39 @@ mod tests {
         assert_eq!(left.unwrap(), Some(3), "her outing ended by the recall (3: kicked or recalled)");
         assert_eq!(gw.ticket_count(), 0);
         drop(l);
+        gw.shutdown();
+        let _ = std::fs::remove_file(&db);
+    }
+
+    /// A home server forwards a fixed UDP range on its router: with `spare_ports` every host opened later takes the
+    /// first free port of the range (one already bound by another program is skipped), and none is left is an error.
+    #[test]
+    fn later_hosts_take_the_spare_ports_in_order_and_run_out_cleanly() {
+        let db = std::env::temp_dir().join(format!("realm-spare-{}.db", std::process::id()));
+        for s in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{s}", db.display()));
+        }
+        // Three free ports in a row, the middle one held by someone else.
+        let (lo, other) = loop {
+            let a = std::net::UdpSocket::bind("0.0.0.0:0").unwrap();
+            let lo = a.local_addr().unwrap().port();
+            if lo < u16::MAX - 2 {
+                if let (Ok(b), Ok(_)) = (std::net::UdpSocket::bind(("0.0.0.0", lo + 1)), std::net::UdpSocket::bind(("0.0.0.0", lo + 2))) {
+                    drop(a);
+                    break (lo, b);
+                }
+            }
+        };
+        let mut cfg = Config { dev_login: true, secret: 5, ..Config::default() };
+        cfg.world.monsters = 50;
+        cfg.world.spare_ports = Some((lo, lo + 2));
+        let gw = Gateway::start(Arc::new(SqliteStore::open(&db).unwrap()), cfg);
+        let (a, _) = gw.open_copy(1, 0).unwrap();
+        let (b, _) = gw.open_copy(1, 0).unwrap();
+        assert_eq!((a.port(), b.port()), (lo, lo + 2), "the held port is skipped");
+        let e = gw.open_copy(1, 0).unwrap_err();
+        assert!(e.to_string().contains("spare UDP port"), "{e}");
+        drop(other);
         gw.shutdown();
         let _ = std::fs::remove_file(&db);
     }
