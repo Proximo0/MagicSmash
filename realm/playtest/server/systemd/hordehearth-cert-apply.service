@@ -1,0 +1,6 @@
+[Unit]
+Description=Horde & Hearth: restart the realm on a renewed certificate when nobody is playing
+
+[Service]
+Type=oneshot
+ExecStart=@ROOT@/kit/cert-apply.sh

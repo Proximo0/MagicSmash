@@ -1,0 +1,10 @@
+[Unit]
+Description=Horde & Hearth: certificate renewal check, daily
+
+[Timer]
+OnCalendar=*-*-* 03:40
+RandomizedDelaySec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

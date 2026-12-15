@@ -1,0 +1,25 @@
+# Horde & Hearth friends server: the realm supervisor (realm-ops run), which keeps the gateway up. Installed by
+# install.sh with @ROOT@ and @USER@ filled in. Stop (and every shutdown of the PC) goes through `realm-ops stop`: the
+# gateway banks every hero in a field with her haul before it exits (docs/realm/ops.md).
+[Unit]
+Description=Horde & Hearth realm (friends server)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=@USER@
+WorkingDirectory=@ROOT@
+ExecStartPre=@ROOT@/kit/prestart.sh @ROOT@
+ExecStart=/bin/sh -c 'exec @ROOT@/releases/$(cat @ROOT@/current)/realm-ops run --root=@ROOT@'
+ExecStop=/bin/sh -c '@ROOT@/releases/$(cat @ROOT@/current)/realm-ops stop --root=@ROOT@'
+Restart=always
+RestartSec=5
+# `realm-ops stop` waits for the gateway to bank every field and exit (at most 25 s); keep this above it.
+TimeoutStopSec=40
+LimitNOFILE=65536
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,34 @@
+# Horde & Hearth friends server: the settings of this PC's server kit. install.sh copies this file to
+# /etc/hordehearth/kit.conf the first time (with --domain and --email filled in); edit that copy, then run
+# install.sh again to apply it. No secret goes in here: the DuckDNS token is its own file (HH_TOKEN_FILE).
+
+# The server's internet name: a free DuckDNS name (duckdns.org, sign in, add a subdomain). Players' games connect to
+# it, the Let's Encrypt certificate is made for it, and the realm tells players' games to send field traffic to it.
+HH_DOMAIN=hordeandhearth.duckdns.org
+# Optional: Let's Encrypt mails this address if the certificate is about to run out (it renews itself long before).
+HH_EMAIL=
+# The file holding the DuckDNS token (one line). Curtis makes it himself; it is never in git or in a download.
+HH_TOKEN_FILE=/etc/hordehearth/duckdns.token
+
+# Where the server lives and the account it runs as.
+HH_ROOT=/opt/realm
+HH_USER=realm
+
+# Ports. Forward these on the router to this PC: TCP HH_PORT and the UDP range status.sh prints
+# (HH_FIELD_PORT, one port per field, then the HH_SPARE count for vaults, the class trial and extra copies).
+HH_PORT=7700
+HH_FIELD_PORT=7800
+# The fields this PC hosts (0 THE FOOL'S ROAD .. 5). All six is the whole game; leave some out on a weak PC.
+HH_FIELDS=0,1,2,3,4,5
+# UDP ports after the fields' ones for vaults, the class trial and a second copy of a busy field.
+HH_SPARE=10
+# Monsters in each field's horde (20000 is the design size; 8000 is lighter on an older PC).
+HH_MONSTERS=20000
+
+# Nightly copy of the newest verified backup to another folder (best: another disk or a USB drive), keeping this many
+# nights. Empty: no copy (the realm still backs up every hour into HH_ROOT/backups and keeps 14 daily ones).
+HH_BACKUP_COPY_DIR=
+HH_BACKUP_COPY_KEEP=14
+
+# acme.sh (free, GPL-3.0), the Let's Encrypt client this kit uses; pinned to a release.
+HH_ACME_VERSION=3.1.1
