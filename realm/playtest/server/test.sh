@@ -99,6 +99,19 @@ plan "DRY systemctl enable hordehearth.service"
 plan "DRY systemctl enable hordehearth-portmap.service"
 plan "the server opens TCP 7700 and UDP 7800-7815 on it itself (UPnP)"
 check "! grep -q '^ERROR' $work/plan.txt" "install plan has no error"
+# Friends over Tailscale: DuckDNS names the 100.x address, no port opener, the game's ports on tailscale0 only.
+HH_TAILSCALE_IP=100.64.0.7 HH_CONF="$work/none/kit.conf" "$here/install.sh" --dry-run --domain=kit-test.duckdns.org --reach=tailscale --package="$work/pkg" >"$work/plan-ts.txt" 2>&1
+tsplan() { check "grep -qF -- '$1' $work/plan-ts.txt" "tailscale plan: $1"; }
+tsplan "INSTALL ok kit-test.duckdns.org release kit"
+tsplan "DRY kit.conf HH_REACH=tailscale"
+tsplan "reach tailscale"
+tsplan "Tailscale: this PC is 100.64.0.7"
+tsplan "DRY systemctl disable --now hordehearth-portmap.service"
+tsplan "DRY ufw allow in on tailscale0 to any port 7700 proto tcp"
+tsplan "DRY ufw allow in on tailscale0 to any port 7800:7815 proto udp"
+tsplan "DRY ops.conf public_host = kit-test.duckdns.org"
+check "! grep -qE 'DRY ufw allow 7700/tcp|enable hordehearth-portmap|^ERROR' $work/plan-ts.txt" "tailscale plan: no public rule, no port opener, no error"
+check "! $here/install.sh --dry-run --reach=lan --package=$work/pkg" "install.sh refuses an unknown --reach"
 # The one-go script (install_server.sh) with the server download made from this package, as the release has it.
 "$realm/packaging/server_pack.sh" "$work/pkg" "$work/dl" >/dev/null || echo "FAIL server_pack.sh"
 HH_CONF="$work/none/kit.conf" "$realm/packaging/install_server.sh" --dry-run --domain=kit-test.duckdns.org --from="$work/dl/HordeAndHearth-server-linux.tar.gz" >"$work/boot.txt" 2>&1
@@ -106,6 +119,10 @@ check "grep -q 'INSTALL ok kit-test.duckdns.org release kit' $work/boot.txt" "in
 check "grep -q 'DRY ask for the DuckDNS token' $work/boot.txt && ! grep -q '^ERROR' $work/boot.txt" "install_server.sh plan"
 check "tar -tzf $work/dl/HordeAndHearth-server-linux.tar.gz | grep -q 'hordehearth-server/invite.sh' && tar -tzf $work/dl/HordeAndHearth-server-linux.tar.gz | grep -q 'hordehearth-server/systemd/hordehearth-portmap.service'" "server download holds invite.sh and the portmap unit"
 check "! $realm/packaging/install_server.sh --release='a b' --dry-run" "install_server.sh refuses a bad release tag"
+# --kit: the kit's scripts from the repository (here this checkout through file://) over the download's.
+HH_KIT_BASE="file://$(cd "$realm/.." && pwd)" HH_TAILSCALE_IP=100.64.0.7 HH_CONF="$work/none/kit.conf" "$realm/packaging/install_server.sh" --dry-run --domain=kit-test.duckdns.org --reach=tailscale --kit=main --from="$work/dl/HordeAndHearth-server-linux.tar.gz" >"$work/boot-kit.txt" 2>&1
+check "grep -q 'kit scripts from file://' $work/boot-kit.txt && grep -q 'INSTALL ok kit-test.duckdns.org' $work/boot-kit.txt && grep -q 'ufw allow in on tailscale0' $work/boot-kit.txt" "install_server.sh --kit --reach=tailscale ($(grep -m1 ERROR "$work/boot-kit.txt"))"
+check "[ \"\$(sed -n '/for f in lib.sh/,/; do\$/p' $realm/packaging/install_server.sh | grep -oE '[A-Za-z.-]+\.(sh|md|example|service|timer)' | sort)\" = \"\$(cd $here && { ls ./*.sh README.md kit.conf.example | sed 's|^./||' | grep -v '^test.sh\$'; ls systemd; } | sort)\" ]" "install_server.sh --kit fetches every kit file"
 # The player PC script, with a stand-in download (the real game is in part 5).
 mkdir -p "$work/fakegame/horde-and-hearth" "$work/pc/HordeAndHearthPlaytest" "$work/pc/Desktop"
 cp "$realm/packaging/linux/horde-and-hearth.desktop" "$realm/packaging/linux/horde-and-hearth.sh" "$work/fakegame/horde-and-hearth/"
@@ -142,12 +159,13 @@ class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
         ok = q.get("domains") == ["kit-test"] and q.get("token") == [sys.argv[2]]
+        open(sys.argv[3], "w").write(q.get("ip", [""])[0])
         self.send_response(200); self.end_headers(); self.wfile.write(b"OK" if ok else b"KO")
     def log_message(self, *a): pass
 http.server.HTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()
 PY
 duck=$((20000 + RANDOM % 20000))
-python3 -I "$work/duck.py" "$duck" "$token" &
+python3 -I "$work/duck.py" "$duck" "$token" "$work/duck.ip" &
 pids+=($!)
 sleep 1
 export HH_CONF="$work/kit.conf"
@@ -155,6 +173,10 @@ check "HH_DUCKDNS_URL=http://127.0.0.1:$duck/update $here/duckdns.sh | grep -q '
 printf 'ffffffff-4567-89ab-cdef-0123456789ab\n' >"$work/token.bad"
 check "! HH_TOKEN_FILE=$work/token.bad HH_CONF=<(sed 's|/token$|/token.bad|' $work/kit.conf) HH_DUCKDNS_URL=http://127.0.0.1:$duck/update $here/duckdns.sh" "duckdns KO is an error"
 check "$here/duckdns.sh --dry-run | grep -q 'token=<from' && ! $here/duckdns.sh --dry-run | grep -q $token" "duckdns dry run hides the token"
+check "HH_DUCKDNS_URL=http://127.0.0.1:$duck/update $here/duckdns.sh >/dev/null && [ ! -s $work/duck.ip ]" "duckdns public: DuckDNS takes the caller's address"
+{ cat "$work/kit.conf"; echo HH_REACH=tailscale; } >"$work/kit-duck-ts.conf"
+check "HH_TAILSCALE_IP=100.64.0.7 HH_CONF=$work/kit-duck-ts.conf HH_DUCKDNS_URL=http://127.0.0.1:$duck/update $here/duckdns.sh | grep -q 'duckdns ok kit-test.duckdns.org -> 100.64.0.7' && [ \"\$(cat $work/duck.ip)\" = 100.64.0.7 ]" "duckdns tailscale: publishes the Tailscale address"
+check "! HH_TAILSCALE_IP=not-an-ip HH_CONF=$work/kit-duck-ts.conf HH_DUCKDNS_URL=http://127.0.0.1:$duck/update $here/duckdns.sh" "duckdns tailscale: no address is an error"
 check "$here/cert.sh issue --dry-run | grep -q -- '--issue --dns dns_duckdns -d kit-test.duckdns.org' && ! $here/cert.sh issue --dry-run | grep -q $token" "cert issue plan, no token shown"
 check "$here/cert.sh issue --dry-run | grep -q -- '--install-cert -d kit-test.duckdns.org --ecc --key-file $work/root/tls/privkey.pem'" "cert install plan"
 
@@ -202,6 +224,12 @@ check "HH_CONF=$work/kit.conf $here/status.sh | grep -q 'NOT all open' && HH_CON
 printf 'state=mapped\nmethod=upnp\nlocal_ip=192.168.1.50\nexternal_ip=192.168.0.2\nexternal_private=yes\nlease=3600\ntcp=%s\nudp=%s\ntime=%s\n' "$port" "$((port + 100))-$((port + 102))" "$(date +%s)" >"$work/root/portmap.status"
 check "HH_CONF=$work/kit.conf $here/status.sh | grep -q 'open on the router by upnp (TCP $port, UDP $((port + 100))-$((port + 102)))'" "status.sh: ports open"
 check "HH_CONF=$work/kit.conf $here/status.sh | grep -q 'another router sits in front'" "status.sh: a private outside address is flagged"
+cp "$work/kit.conf" "$work/kit-ts.conf" && echo HH_REACH=tailscale >>"$work/kit-ts.conf"
+HH_TAILSCALE_IP=100.64.0.7 HH_CONF="$work/kit-ts.conf" "$here/status.sh" >"$work/status-ts.txt" 2>&1
+check "grep -q 'reach:       tailscale (100.64.0.7), tailscale up' $work/status-ts.txt && ! grep -q '^ports:' $work/status-ts.txt && ! grep -q 'another router' $work/status-ts.txt" "status.sh tailscale: reach line instead of the router"
+pub_n=$(HH_CONF="$work/kit.conf" "$here/status.sh" | grep -o 'problems=[0-9]*' | cut -d= -f2)
+ts_n=$(grep -o 'problems=[0-9]*' "$work/status-ts.txt" | cut -d= -f2)
+check "[ ${ts_n:-0} -lt ${pub_n:-0} ]" "status.sh tailscale: the router's problems are not counted (${ts_n:-0} < ${pub_n:-0})"
 # Invite codes.
 check "HH_CONF=$work/kit.conf $here/invite.sh new | grep -qE '^INVITE [A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}\$'" "invite.sh new"
 code=$(HH_CONF="$work/kit.conf" "$here/invite.sh" | head -1)

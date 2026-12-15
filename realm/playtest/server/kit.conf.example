@@ -34,5 +34,12 @@ HH_BACKUP_COPY_KEEP=14
 HH_ACME_VERSION=3.1.1
 
 # yes: the server opens its ports on the router itself (UPnP, else NAT-PMP; hordehearth-portmap.service) and closes
-# them when it stops. no: forward them by hand in the router (status.sh prints how).
+# them when it stops. no: forward them by hand in the router (status.sh prints how). Not used with HH_REACH=tailscale.
 HH_PORTMAP=yes
+
+# How friends reach this PC. public: through the router (the ports above, opened by HH_PORTMAP or by hand), with
+# DuckDNS pointing at the house's internet address. tailscale: through Tailscale (for an internet line that lets
+# nothing in, such as T-Mobile Home Internet): DuckDNS points at this PC's Tailscale address (100.x.y.z), the router
+# is left alone, the firewall lets the game in on tailscale0 only, and every player (home PCs too) runs Tailscale
+# with this PC shared to them (README.md, Friends over Tailscale). install.sh --reach=tailscale|public sets it.
+HH_REACH=public

@@ -45,11 +45,12 @@ load_conf() {
 	HH_BACKUP_COPY_KEEP=14
 	HH_ACME_VERSION=3.1.1
 	HH_PORTMAP=yes
+	HH_REACH=public
 	local key val
 	if [ -f "$HH_CONF" ]; then
 		while IFS='=' read -r key val; do
 			case "$key" in
-			HH_DOMAIN | HH_EMAIL | HH_TOKEN_FILE | HH_ROOT | HH_USER | HH_PORT | HH_FIELD_PORT | HH_FIELDS | HH_SPARE | HH_MONSTERS | HH_BACKUP_COPY_DIR | HH_BACKUP_COPY_KEEP | HH_ACME_VERSION | HH_PORTMAP)
+			HH_DOMAIN | HH_EMAIL | HH_TOKEN_FILE | HH_ROOT | HH_USER | HH_PORT | HH_FIELD_PORT | HH_FIELDS | HH_SPARE | HH_MONSTERS | HH_BACKUP_COPY_DIR | HH_BACKUP_COPY_KEEP | HH_ACME_VERSION | HH_PORTMAP | HH_REACH)
 				val="${val%%#*}"
 				val="${val%"${val##*[![:space:]]}"}"
 				val="${val#\"}"
@@ -63,6 +64,10 @@ load_conf() {
 	[[ "$HH_PORT$HH_FIELD_PORT$HH_SPARE$HH_MONSTERS$HH_BACKUP_COPY_KEEP" =~ ^[0-9]+$ ]] || die "a port or count in $HH_CONF is not a whole number"
 	[[ "$HH_FIELDS" =~ ^[0-5](,[0-5])*$ ]] || die "HH_FIELDS must be field numbers 0-5 separated by commas, got '$HH_FIELDS'"
 	case "$HH_PORTMAP" in yes | no) ;; *) die "HH_PORTMAP must be yes or no, got '$HH_PORTMAP'" ;; esac
+	case "$HH_REACH" in public | tailscale) ;; *) die "HH_REACH must be public or tailscale, got '$HH_REACH'" ;; esac
+	# Over Tailscale nothing comes in through the router, so the port opener has nothing to do.
+	HH_PORTMAP_ON="$HH_PORTMAP"
+	[ "$HH_REACH" = tailscale ] && HH_PORTMAP_ON=no
 	HH_SUB="${HH_DOMAIN%.duckdns.org}"
 	HH_ACME_HOME="$HH_ROOT/acme"
 	HH_TLS_DIR="$HH_ROOT/tls"
@@ -82,6 +87,20 @@ load_conf() {
 	HH_UDP_RANGE="$HH_UDP_FIRST-$HH_UDP_LAST"
 	HH_INVITE_FILE="$HH_ROOT/data/invites.txt"
 	HH_PORTMAP_STATUS="$HH_ROOT/portmap.status"
+}
+
+# This PC's Tailscale IPv4 address (100.x.y.z), "" when Tailscale is not up. `tailscale ip -4` first, else the
+# tailscale0 interface's address (it needs no access to the Tailscale daemon). HH_TAILSCALE_IP overrides both (tests).
+tailscale_ip() {
+	local ip=""
+	if [ -n "${HH_TAILSCALE_IP:-}" ]; then
+		ip="$HH_TAILSCALE_IP"
+	else
+		command -v tailscale >/dev/null && ip=$(tailscale ip -4 2>/dev/null | head -1)
+		[ -n "$ip" ] || ip=$(ip -4 -o addr show dev tailscale0 2>/dev/null | awk '{ sub("/.*", "", $4); print $4; exit }')
+	fi
+	[[ "$ip" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] && printf '%s\n' "$ip"
+	return 0
 }
 
 # A systemd unit of the kit with this PC's settings filled in: render_unit FILE > /etc/systemd/system/NAME.

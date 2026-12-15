@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Horde & Hearth friends server: installs or updates the realm on this Linux PC (Ubuntu or Debian, systemd), run as root:
-#   sudo ./install.sh --domain=NAME.duckdns.org [--email=YOU@EXAMPLE.COM] [--enable-ufw] [--dry-run]
+#   sudo ./install.sh --domain=NAME.duckdns.org [--email=YOU@EXAMPLE.COM] [--reach=public|tailscale] [--enable-ufw] [--dry-run]
 # What it does (README.md has the whole story):
-#   1. settings: /etc/hordehearth/kit.conf (made from kit.conf.example the first time; --domain/--email fill it)
+#   1. settings: /etc/hordehearth/kit.conf (made from kit.conf.example the first time; --domain/--email/--reach fill
+#      it and are kept for the next runs). --reach=tailscale: friends come in over Tailscale, not through the router
 #   2. the account HH_USER and HH_ROOT; the realm's programs from host/ beside this script (a first install copies the
 #      whole host folder, an update installs and switches to the new release: the store and backups are kept)
 #   3. ops.conf: public name, certificate, ports, the public flood limits, invite codes (the first one is made and
@@ -11,14 +12,15 @@
 #      (opens the ports on the router by UPnP or NAT-PMP while the realm runs) and four timers: DuckDNS every 5 min,
 #      certificate renewal daily, apply a renewed certificate when nobody plays, nightly drill and copy
 #   5. acme.sh (pinned), then, if the DuckDNS token file exists: the DuckDNS update and the first certificate
-#   6. the firewall (ufw): allow TCP HH_PORT and the UDP range, nothing else; --enable-ufw also switches ufw on
+#   6. the firewall (ufw): allow TCP HH_PORT and the UDP range (on tailscale0 only with --reach=tailscale), nothing
+#      else; --enable-ufw also switches ufw on
 #   7. starts (or restarts) the realm once a certificate is there
 # --dry-run prints every change instead of making it (it still reads this folder and the settings).
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=lib.sh
 . "$here/lib.sh"
-domain="" email="" enable_ufw=0 pkg="$here/host"
+domain="" email="" reach="" enable_ufw=0 pkg="$here/host"
 for arg in "$@"; do
 	case "$arg" in
 	--domain=*) domain="${arg#*=}" ;;
@@ -26,11 +28,13 @@ for arg in "$@"; do
 	--enable-ufw) enable_ufw=1 ;;
 	--dry-run) HH_DRY=1 ;;
 	--package=*) pkg="${arg#*=}" ;;
-	-h | --help) sed -n '2,16p' "$0"; exit 0 ;;
+	--reach=*) reach="${arg#*=}" ;;
+	-h | --help) sed -n '2,18p' "$0"; exit 0 ;;
 	*) die "unknown argument $arg (try --help)" ;;
 	esac
 done
 export HH_DRY
+case "$reach" in "" | public | tailscale) ;; *) die "--reach must be public or tailscale, got '$reach'" ;; esac
 [ "$HH_DRY" = 1 ] || [ "$(id -u)" = 0 ] || die "run it as root: sudo $0 $*"
 [ "$HH_DRY" = 1 ] || command -v systemctl >/dev/null || die "this PC has no systemd"
 { [ -f "$pkg/current" ] && [ -d "$pkg/releases" ]; } || die "no host package at $pkg (it comes in the server download beside this script)"
@@ -59,9 +63,35 @@ elif [ -n "$domain$email" ]; then
 	[ -n "$domain" ] && run sed -i "s|^HH_DOMAIN=.*|HH_DOMAIN=$domain|" "$HH_CONF"
 	[ -n "$email" ] && run sed -i "s|^HH_EMAIL=.*|HH_EMAIL=$email|" "$HH_CONF"
 fi
+if [ -n "$reach" ]; then
+	# Kept in kit.conf, so a later run without --reach (an update) stays on it. A kit.conf from before HH_REACH gets
+	# the line added.
+	if [ "$HH_DRY" = 1 ]; then
+		say "DRY kit.conf HH_REACH=$reach"
+	elif grep -q '^HH_REACH=' "$HH_CONF"; then
+		sed -i "s|^HH_REACH=.*|HH_REACH=$reach|" "$HH_CONF"
+	else
+		printf '\n# How friends reach this PC: public (the router) or tailscale (kit.conf.example says more).\nHH_REACH=%s\n' "$reach" >>"$HH_CONF"
+	fi
+fi
 load_conf
 [ "$HH_DRY" = 1 ] && [ -n "$domain" ] && HH_DOMAIN="$domain"
-say "name $HH_DOMAIN, folder $HH_ROOT, account $HH_USER, TCP $HH_PORT, UDP $HH_UDP_FIRST-$HH_UDP_LAST"
+if [ "$HH_DRY" = 1 ] && [ -n "$reach" ]; then
+	HH_REACH="$reach"
+	HH_PORTMAP_ON="$HH_PORTMAP"
+	[ "$reach" = tailscale ] && HH_PORTMAP_ON=no
+fi
+say "name $HH_DOMAIN, folder $HH_ROOT, account $HH_USER, TCP $HH_PORT, UDP $HH_UDP_FIRST-$HH_UDP_LAST, reach $HH_REACH"
+ts_ip=""
+if [ "$HH_REACH" = tailscale ]; then
+	ts_ip=$(tailscale_ip)
+	if [ -z "$ts_ip" ]; then
+		[ "$HH_DRY" = 1 ] || die "reach=tailscale but Tailscale is not up on this PC: install it (curl -fsSL https://tailscale.com/install.sh | sh), sudo tailscale up, then run this again"
+		say "DRY note: Tailscale is not up on this PC (a real install stops here)"
+		ts_ip="100.x.y.z"
+	fi
+	say "Tailscale: this PC is $ts_ip; $HH_DOMAIN will point there"
+fi
 
 # 2. Account, folders, programs.
 step "account and folders"
@@ -141,7 +171,7 @@ done
 run systemctl daemon-reload
 run systemctl enable hordehearth.service hordehearth-duckdns.timer hordehearth-cert.timer hordehearth-cert-apply.timer hordehearth-nightly.timer
 run systemctl start hordehearth-duckdns.timer hordehearth-cert.timer hordehearth-cert-apply.timer hordehearth-nightly.timer
-if [ "$HH_PORTMAP" = yes ]; then
+if [ "$HH_PORTMAP_ON" = yes ]; then
 	run systemctl enable hordehearth-portmap.service
 else
 	run systemctl disable --now hordehearth-portmap.service
@@ -181,8 +211,20 @@ fi
 # 6. Firewall.
 step "firewall (ufw)"
 if command -v ufw >/dev/null || [ "$HH_DRY" = 1 ]; then
-	run ufw allow "$HH_PORT/tcp" comment "Horde and Hearth gateway"
-	run ufw allow "$HH_UDP_FIRST:$HH_UDP_LAST/udp" comment "Horde and Hearth fields"
+	if [ "$HH_REACH" = tailscale ]; then
+		# Only players on Tailscale come in; the rules of a public install before are taken away.
+		run ufw allow in on tailscale0 to any port "$HH_PORT" proto tcp comment "Horde and Hearth gateway (Tailscale)"
+		run ufw allow in on tailscale0 to any port "$HH_UDP_FIRST:$HH_UDP_LAST" proto udp comment "Horde and Hearth fields (Tailscale)"
+		if [ "$HH_DRY" = 1 ]; then
+			say "DRY ufw delete allow $HH_PORT/tcp and $HH_UDP_FIRST:$HH_UDP_LAST/udp (the public rules, if there)"
+		else
+			ufw delete allow "$HH_PORT/tcp" >/dev/null 2>&1 || true
+			ufw delete allow "$HH_UDP_FIRST:$HH_UDP_LAST/udp" >/dev/null 2>&1 || true
+		fi
+	else
+		run ufw allow "$HH_PORT/tcp" comment "Horde and Hearth gateway"
+		run ufw allow "$HH_UDP_FIRST:$HH_UDP_LAST/udp" comment "Horde and Hearth fields"
+	fi
 	if [ "$HH_DRY" = 1 ]; then
 		[ "$enable_ufw" = 1 ] && say "DRY ufw --force enable (and ufw allow OpenSSH when ssh runs)"
 	elif ufw status 2>/dev/null | grep -q "Status: active"; then
@@ -207,7 +249,7 @@ if [ "$HH_DRY" = 1 ] || [ -f "$HH_CERT" ]; then
 		run systemctl start hordehearth.service
 	fi
 	say "the realm runs: $HH_ROOT/kit/status.sh"
-	if [ "$HH_PORTMAP" = yes ] && [ "$HH_DRY" != 1 ]; then
+	if [ "$HH_PORTMAP_ON" = yes ] && [ "$HH_DRY" != 1 ]; then
 		# The router answers within seconds; show what it said.
 		for _ in $(seq 1 20); do [ -f "$HH_PORTMAP_STATUS" ] && break; sleep 1; done
 		say "router: $(grep -m1 '^state=' "$HH_PORTMAP_STATUS" 2>/dev/null | cut -d= -f2 || echo 'no answer yet') (journalctl -u hordehearth-portmap)"
@@ -216,7 +258,10 @@ else
 	say "the realm starts once the certificate is there (it refuses to run without one)"
 fi
 say ""
-if [ "$HH_PORTMAP" = yes ]; then
+if [ "$HH_REACH" = tailscale ]; then
+	say "Tailscale: $HH_DOMAIN points at this PC's Tailscale address $ts_ip; the router is left alone. Share this PC with each"
+	say "friend in the Tailscale admin console (Share); every player, home PCs too, runs Tailscale (README.md, Friends over Tailscale)."
+elif [ "$HH_PORTMAP" = yes ]; then
 	say "Router: the server opens TCP $HH_PORT and UDP $HH_UDP_RANGE on it itself (UPnP); $HH_ROOT/kit/status.sh says if the router allowed it."
 else
 	say "Router: forward TCP $HH_PORT and UDP $HH_UDP_RANGE to this PC's local address ($(hostname -I 2>/dev/null | awk '{ print $1 }'))."
