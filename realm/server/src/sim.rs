@@ -121,6 +121,9 @@ impl Sim {
                 // Each bot in a look of her own (rules 2, looks), so a field of bots shows what a field of players will.
                 let mut sheet = Sheet::bench(class, race, level);
                 sheet.look = realm_core::looks::varied(sheet.race, sheet.class, k);
+                if let Some((m, pet)) = crate::bots::beasts_of(k as u64, self.opts.bots as u64) {
+                    (sheet.mount, sheet.pet) = (m, pet);
+                }
                 all.push(JoinReq { sheet, outing: Outing::new(), x, y, guild: 0 });
                 new_bots += 1;
             }
@@ -132,7 +135,9 @@ impl Sim {
         let ids = self.predict_ids(leaves, all.len());
         for (k, &id) in ids.iter().take(new_bots).enumerate() {
             let rally = (k as u64 * 1000 / self.opts.bots.max(1) as u64) < self.opts.rally_permille as u64;
-            self.bots.push(Bot::new(id, rally, self.opts.seed));
+            let mut bot = Bot::new(id, rally, self.opts.seed);
+            bot.rides = crate::bots::beasts_of(k as u64, self.opts.bots as u64).is_some();
+            self.bots.push(bot);
         }
         let t_bots = Instant::now();
         let mut rec = TickRec { tick: self.field.tick() + 1, leaves: leaves.to_vec(), clock: self.next_clock.take(), ..TickRec::default() };

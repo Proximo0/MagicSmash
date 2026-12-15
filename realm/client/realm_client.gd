@@ -110,6 +110,9 @@ var _port: int = 7777
 var _hero_class: int = 0
 var _race: int = 0
 var _bot: bool = false
+## --fake=ride: when she began calling her mount, and how long she stands for it (the summon is 30 ticks).
+var _ride_from: float = -1.0
+const RIDE_CALL_S: float = 2.5
 var _zoom: int = 1
 var _extra_zoom: int = 0
 var _shot_zooms: Array[int] = []
@@ -281,7 +284,8 @@ func _ready() -> void:
 	_monsters.set_bars(_bars != "0", _bars == "all")
 	var heroes: Array[Dictionary] = FieldArt.hero_entries()
 	_players = HeroBatch.new(_world, 2)
-	_mounts.z_index = 2
+	# Over the other heroes (HeroBatch draws on z 2), so a rider sits in her saddle; under her own figure.
+	_mounts.z_index = 3
 	_world.add_child(_mounts)
 	link.set_ride_lifts(BeastArt.lifts())
 	_art = {"monsters": FieldArt.art_summary(kinds), "heroes": FieldArt.art_summary(heroes)}
@@ -976,6 +980,15 @@ func _read_keys(now: float) -> void:
 		_bot_choices(now)
 		_move = 0
 		_buttons = 0
+	elif _bot and _fake.has("ride"):
+		# Screenshots of the stable: she stands and calls her mount (a server with --beasts gives her one), then
+		# wanders in the saddle with no skill (a skill would put her on foot).
+		if _ride_from < 0.0:
+			_ride_from = now
+		var since: float = now - _ride_from
+		_move = 0 if since < RIDE_CALL_S else 1 + (int(now / 3.0) * 3) % 8
+		_buttons = BTN_RIDE if since > 0.3 and since < 0.6 else 0
+		_bot_choices(now)
 	elif _bot:
 		# A slow wander: eight headings, each held a few seconds; every skill whenever it is ready, a healing
 		# potion when hurt.

@@ -213,7 +213,7 @@ func _unit() -> void:
 	# The first town's village (tools/town/plan.py, baked): its stations and doors stand on open ground joined to
 	# the green where she arrives, the houses and the river are walls, and every stretch the townsfolk walk is open.
 	var plaza: Array[Dictionary] = HomeMap.stations_for([HomeMap.PLAZA, 0])
-	_check(Village.built() and plaza.size() == 20 and TownMap.station("to_tavern", plaza)["go"] == [HomeMap.TAVERN, 0] and not TownMap.station("bank", plaza).has("go"), "the village is baked: fifteen stations and five doors that lead on")
+	_check(Village.built() and plaza.size() == 21 and TownMap.station("to_tavern", plaza)["go"] == [HomeMap.TAVERN, 0] and not TownMap.station("bank", plaza).has("go"), "the village is baked: sixteen stations and five doors that lead on")
 	var joined: bool = Village.open_at(Village.arrive())
 	for s in plaza:
 		var way: PackedVector2Array = Village.route(Village.arrive(), s["at"])
@@ -813,6 +813,7 @@ func _run() -> void:
 	await _frames(2)
 
 	await _life(town)
+	await _stable(town)
 
 	# The field gate.
 	await town.open_station("gate")
@@ -934,6 +935,53 @@ func _run() -> void:
 	_check(await _until(func() -> bool: return _shell.base_name == "hero_list"), "she can go back to the hero list")
 	_finish()
 
+
+
+## The life skills in the village (docs/realm/life.md): the debug kit's fish, ore and essence through the hearth,
+## The stable master's: the COMMON beasts sold for coin, a mount and a pet chosen, nothing rarer for sale; in town
+## the mount comes while she stands, the snapshot shows her in the saddle and her pet at her heel.
+func _stable(town: TownScreen) -> void:
+	var plaza: Array[Dictionary] = HomeMap.stations_for([HomeMap.PLAZA, 0])
+	_check(not TownMap.station("stable", plaza).is_empty() and TownScreen.STATION_PANELS.has("stable"), "the village has the stable")
+	var no_mount: Dictionary = await _shell.link.call_req(StableWire.ride(_shell.hero_id()))
+	_check(int(no_mount["t"]) == GwWire.R_ERR, "with no mount, the ride key is refused")
+	await town.open_station("stable")
+	var stable: StablePanel = _shell.panel_of("StablePanel") as StablePanel
+	_check(stable != null and stable.at_station and stable.title == "THE STABLE MASTER", "the stable master's panel opens")
+	_check(await _until(func() -> bool: return not stable.st.is_empty()), "it reads her stable")
+	_check((stable.st["owned"] as Array).is_empty(), "a new account's stable is empty")
+	var coin0: int = _shell.coin()
+	var pony: Dictionary = BeastArt.mount_row(1)
+	await _press("b:%d" % int(pony["beast"]))
+	await _press("buy")
+	_check(await _until(func() -> bool: return stable.owns(int(pony["beast"]))), "the PIT PONY is bought")
+	await _shell.refresh_all()
+	_check(_shell.coin() == coin0 - int(pony["n"]), "for its price (%d)" % (coin0 - _shell.coin()))
+	var cat: Dictionary = BeastArt.pet_row(1)
+	await _press("b:%d" % int(cat["beast"]))
+	await _press("buy")
+	_check(await _until(func() -> bool: return stable.owns(int(cat["beast"]))), "and the BARN CAT")
+	await _press("use")
+	_check(await _until(func() -> bool: return int(stable.st["pet"]) == 1), "the cat walks with her")
+	await _press("b:%d" % int(pony["beast"]))
+	await _press("use")
+	_check(await _until(func() -> bool: return int(stable.st["mount"]) == 1), "the pony is her mount")
+	var elite: Dictionary = await _shell.link.call_req(StableWire.buy(_shell.hero_id(), int(BeastArt.mount_row(2)["beast"])))
+	_check(int(elite["t"]) == GwWire.R_ERR, "the stable master does not sell an elite's mount")
+	await _press("b:%d" % int(BeastArt.mount_row(6)["beast"]))
+	await _frames(3)
+	await _shot("52_stable")
+	await _press("close")
+	await _frames(2)
+	await town.ride()
+	var riding := func() -> bool:
+		var m: Dictionary = town.members.get(town.me, {})
+		return int(m.get("beasts", 0)) & 0xFF == 1 and int(m.get("beasts", 0)) >> 8 == 1
+	_check(await _until(riding, 10.0), "in town her pony comes and the snapshot has her in the saddle, the cat at her heel")
+	await _frames(20)
+	await _shot("53_town_riding")
+	await town.ride()
+	_check(await _until(func() -> bool: return int(town.members.get(town.me, {}).get("beasts", 0)) & 0xFF == 0, 10.0), "the ride key again: she is down")
 
 
 ## The life skills in the village (docs/realm/life.md): the debug kit's fish, ore and essence through the hearth,

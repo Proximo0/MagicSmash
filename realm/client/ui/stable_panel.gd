@@ -12,6 +12,8 @@ const ROW_P: float = 46.0
 const COL_W: float = 268.0
 const DETAIL_X: float = 556.0
 const DIM: Color = Color(0.42, 0.39, 0.36)
+## Sprite px kept round a walking beast's still outline (its legs reach farther than standing).
+const PIC_MARGIN: float = 3.0
 
 ## At the stable master's: the COMMON beasts can be bought here.
 var at_station: bool = false
@@ -51,7 +53,7 @@ func paint_body(inner: Rect2) -> void:
 		_row(ps[i], Rect2(x + COL_W + 10.0, y + 22.0 + i * ROW_P, COL_W, ROW_P - 4.0))
 	var mine: int = (st.get("owned", []) as Array).size()
 	UiKit.text(self, Vector2(x, y + 22.0 + ms.size() * ROW_M + 8.0), "IN YOUR STABLE: %d OF %d" % [mine, ms.size() + ps.size()], 12, UiKit.BONE_DIM)
-	UiKit.paragraph(self, Vector2(x, y + 22.0 + ms.size() * ROW_M + 30.0), "[%s] summons your mount: stand still a moment. A skill or [%s] again gets you down; a blow throws you, and the mount stays away a while. Mounted, your weapon is still." % [ShellSettings.key_label(ShellSettings.key("ride")), ShellSettings.key_label(ShellSettings.key("ride"))], COL_W - 4.0, 11)
+	UiKit.paragraph(self, Vector2(x, y + 22.0 + ms.size() * ROW_M + 30.0), "[%s] calls your mount: stand still a moment. A skill or [%s] gets you down; a blow throws you. Riding, your weapon is still." % [ShellSettings.key_label(ShellSettings.key("ride")), ShellSettings.key_label(ShellSettings.key("ride"))], COL_W - 4.0, 11)
 	_detail(BeastArt.beast_row(picked), Rect2(x + DETAIL_X, y, inner.end.x - x - DETAIL_X, inner.size.y))
 
 
@@ -93,7 +95,7 @@ func _detail(r: Dictionary, area: Rect2) -> void:
 	y += 24.0
 	var sub: String = GameNames.RARITIES[clampi(int(r["rarity"]), 0, GameNames.PRISMATIC)] + (" PET" if bool(r["pet"]) else " MOUNT")
 	if not bool(r["pet"]):
-		sub += ":  +%d%% WALKING SPEED WHILE RIDDEN" % int(r["speed"])
+		sub += ":  +%d%% SPEED RIDDEN" % int(r["speed"])
 	UiKit.text(self, Vector2(area.position.x, y), sub, 11, UiKit.BONE)
 	y += 20.0
 	y += UiKit.paragraph(self, Vector2(area.position.x, y), String(r["about"]), area.size.x, 12) + 8.0
@@ -113,23 +115,29 @@ func _detail(r: Dictionary, area: Rect2) -> void:
 		button("buy", Rect2(area.position.x, by, 200, 32), "BUY: %s COIN" % GameNames.commas(price) if at_station else "SOLD AT THE STABLE", can)
 
 
-## A beast's picture fitted into `r` at a whole-number scale: walking in the detail, standing in a row; a beast she
-## has not got is drawn dark.
+## A beast's picture fitted into `r` at a whole-number scale, cut to where it is drawn (a pet is small in its frame):
+## walking in the detail, standing in a row; a beast she has not got is drawn dark.
 func _picture(r: Dictionary, box: Rect2, walking: bool, dark: bool) -> void:
 	var e: Dictionary = BeastArt.entry(("pet_" if bool(r["pet"]) else "mount_") + String(r["art"]))
 	if e.is_empty():
 		return
-	var tex: Texture2D = e["tex"]
-	var n: int = int(e["n"])
+	var tex: Texture2D = e["tex"] if walking else e["still"]
+	var n: int = int(e["n"]) if walking else 1
 	var fw: float = float(tex.get_width()) / float(n)
-	var s: float = maxf(floorf(minf(box.size.x / fw, box.size.y / float(tex.get_height()))), 1.0)
+	var used: Rect2 = _used(e).grow(PIC_MARGIN if walking else 0.0).intersection(Rect2(0, 0, fw, tex.get_height()))
+	var s: float = maxf(floorf(minf(box.size.x / used.size.x, box.size.y / used.size.y)), 1.0)
 	var f: int = BeastArt.frame_at(e, time, true) if walking else 0
-	if not walking:
-		tex = e["still"]
-		fw = float(tex.get_width())
-	var sz := Vector2(fw, tex.get_height()) * s
+	var sz: Vector2 = used.size * s
 	var tint: Color = Color(0.16, 0.14, 0.16, 0.9) if dark else Color.WHITE
-	draw_texture_rect_region(tex, Rect2((box.get_center() - sz / 2.0).round(), sz), Rect2(Vector2(fw * f, 0), Vector2(fw, tex.get_height())), tint)
+	draw_texture_rect_region(tex, Rect2((box.get_center() - sz / 2.0).round(), sz), Rect2(Vector2(fw * f, 0) + used.position, used.size), tint)
+
+
+## Where the beast's still picture has pixels (cached in its entry).
+func _used(e: Dictionary) -> Rect2:
+	if not e.has("used"):
+		var img: Image = (e["still"] as Texture2D).get_image()
+		e["used"] = Rect2(img.get_used_rect()) if img != null and img.get_used_rect().has_area() else Rect2(0, 0, (e["still"] as Texture2D).get_width(), (e["still"] as Texture2D).get_height())
+	return e["used"]
 
 
 func press_body(id: String) -> void:
