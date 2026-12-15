@@ -176,6 +176,12 @@ pub enum Event {
         x: i32,
         y: i32,
     },
+    /// Rules 2, stat points: `hero` spent `n` points on attribute `stat` (`Field::spend_points`, before this tick).
+    Points {
+        hero: u16,
+        stat: u8,
+        n: u16,
+    },
 }
 
 impl Event {
@@ -209,6 +215,8 @@ impl Event {
             Event::Gather { .. } => 26,
             Event::Grave { .. } => 27,
             Event::Tale { .. } => 28,
+            // 29 and 30 are the omens' (Blood Moon, curse shrines).
+            Event::Points { .. } => 31,
         }
     }
 }
