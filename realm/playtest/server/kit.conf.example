@@ -14,14 +14,14 @@ HH_TOKEN_FILE=/etc/hordehearth/duckdns.token
 HH_ROOT=/opt/realm
 HH_USER=realm
 
-# Ports. Forward these on the router to this PC: TCP HH_PORT and the UDP range status.sh prints
-# (HH_FIELD_PORT, one port per field, then the HH_SPARE count for vaults, the class trial and extra copies).
+# Ports: TCP HH_PORT (login, towns) and UDP HH_FIELD_PORT, the one port every field, vault, trial and extra copy
+# shares. With HH_REACH=public forward these two on the router to this PC; with playit they are the tunnels' targets.
 HH_PORT=7700
 HH_FIELD_PORT=7800
 # The fields this PC hosts (0 THE FOOL'S ROAD .. 5). All six is the whole game; leave some out on a weak PC.
 HH_FIELDS=0,1,2,3,4,5
-# UDP ports after the fields' ones for vaults, the class trial and a second copy of a busy field.
-HH_SPARE=10
+# Not used any more (every host shares HH_FIELD_PORT); an older kit.conf may still have it.
+HH_SPARE=0
 # Monsters in each field's horde (20000 is the design size; 8000 is lighter on an older PC).
 HH_MONSTERS=20000
 
@@ -34,12 +34,20 @@ HH_BACKUP_COPY_KEEP=14
 HH_ACME_VERSION=3.1.1
 
 # yes: the server opens its ports on the router itself (UPnP, else NAT-PMP; hordehearth-portmap.service) and closes
-# them when it stops. no: forward them by hand in the router (status.sh prints how). Not used with HH_REACH=tailscale.
+# them when it stops. no: forward them by hand in the router (status.sh prints how). Only used with HH_REACH=public.
 HH_PORTMAP=yes
 
 # How friends reach this PC. public: through the router (the ports above, opened by HH_PORTMAP or by hand), with
 # DuckDNS pointing at the house's internet address. tailscale: through Tailscale (for an internet line that lets
 # nothing in, such as T-Mobile Home Internet): DuckDNS points at this PC's Tailscale address (100.x.y.z), the router
 # is left alone, the firewall lets the game in on tailscale0 only, and every player (home PCs too) runs Tailscale
-# with this PC shared to them (README.md, Friends over Tailscale). install.sh --reach=tailscale|public sets it.
+# with this PC shared to them (README.md, Friends over Tailscale). playit: through two free playit.gg tunnels (also
+# for a line that lets nothing in; friends need nothing): the playit agent runs here (playit.service), DuckDNS points
+# at this PC's home address (for PCs at home and the certificate), the firewall lets the game in from the home network
+# only (README.md, Friends behind CGNAT: playit.gg). install.sh --reach=public|tailscale|playit sets it.
 HH_REACH=public
+
+# The playit.gg tunnels (HH_REACH=playit), HOST:PORT as the playit.gg dashboard shows them: TCP to 127.0.0.1:HH_PORT,
+# UDP to 127.0.0.1:HH_FIELD_PORT. set-public.sh writes them (and tells the realm); empty until the tunnels exist.
+HH_TUNNEL_TCP=
+HH_TUNNEL_UDP=

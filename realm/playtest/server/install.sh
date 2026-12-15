@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Horde & Hearth friends server: installs or updates the realm on this Linux PC (Ubuntu or Debian, systemd), run as root:
-#   sudo ./install.sh --domain=NAME.duckdns.org [--email=YOU@EXAMPLE.COM] [--reach=public|tailscale] [--enable-ufw] [--dry-run]
+#   sudo ./install.sh --domain=NAME.duckdns.org [--email=YOU@EXAMPLE.COM] [--reach=public|tailscale|playit] [--enable-ufw] [--dry-run]
 # What it does (README.md has the whole story):
 #   1. settings: /etc/hordehearth/kit.conf (made from kit.conf.example the first time; --domain/--email/--reach fill
-#      it and are kept for the next runs). --reach=tailscale: friends come in over Tailscale, not through the router
+#      it and are kept for the next runs). --reach=tailscale: friends come in over Tailscale, not through the router;
+#      --reach=playit: through two playit.gg tunnels (TCP and UDP), friends need nothing (README.md, Friends behind
+#      CGNAT: playit.gg); the playit agent is installed from playit's own apt repository as playit.service
 #   2. the account HH_USER and HH_ROOT; the realm's programs from host/ beside this script (a first install copies the
 #      whole host folder, an update installs and switches to the new release: the store and backups are kept)
 #   3. ops.conf: public name, certificate, ports, the public flood limits, invite codes (the first one is made and
@@ -12,8 +14,8 @@
 #      (opens the ports on the router by UPnP or NAT-PMP while the realm runs) and four timers: DuckDNS every 5 min,
 #      certificate renewal daily, apply a renewed certificate when nobody plays, nightly drill and copy
 #   5. acme.sh (pinned), then, if the DuckDNS token file exists: the DuckDNS update and the first certificate
-#   6. the firewall (ufw): allow TCP HH_PORT and the UDP range (on tailscale0 only with --reach=tailscale), nothing
-#      else; --enable-ufw also switches ufw on
+#   6. the firewall (ufw): allow TCP HH_PORT and UDP HH_FIELD_PORT (on tailscale0 only with --reach=tailscale, from
+#      the home network only with --reach=playit), nothing else; --enable-ufw also switches ufw on
 #   7. starts (or restarts) the realm once a certificate is there
 # --dry-run prints every change instead of making it (it still reads this folder and the settings).
 set -u
@@ -29,12 +31,12 @@ for arg in "$@"; do
 	--dry-run) HH_DRY=1 ;;
 	--package=*) pkg="${arg#*=}" ;;
 	--reach=*) reach="${arg#*=}" ;;
-	-h | --help) sed -n '2,18p' "$0"; exit 0 ;;
+	-h | --help) sed -n '2,21p' "$0"; exit 0 ;;
 	*) die "unknown argument $arg (try --help)" ;;
 	esac
 done
 export HH_DRY
-case "$reach" in "" | public | tailscale) ;; *) die "--reach must be public or tailscale, got '$reach'" ;; esac
+case "$reach" in "" | public | tailscale | playit) ;; *) die "--reach must be public, tailscale or playit, got '$reach'" ;; esac
 [ "$HH_DRY" = 1 ] || [ "$(id -u)" = 0 ] || die "run it as root: sudo $0 $*"
 [ "$HH_DRY" = 1 ] || command -v systemctl >/dev/null || die "this PC has no systemd"
 { [ -f "$pkg/current" ] && [ -d "$pkg/releases" ]; } || die "no host package at $pkg (it comes in the server download beside this script)"
@@ -71,7 +73,7 @@ if [ -n "$reach" ]; then
 	elif grep -q '^HH_REACH=' "$HH_CONF"; then
 		sed -i "s|^HH_REACH=.*|HH_REACH=$reach|" "$HH_CONF"
 	else
-		printf '\n# How friends reach this PC: public (the router) or tailscale (kit.conf.example says more).\nHH_REACH=%s\n' "$reach" >>"$HH_CONF"
+		printf '\n# How friends reach this PC: public (the router), tailscale or playit (kit.conf.example says more).\nHH_REACH=%s\n' "$reach" >>"$HH_CONF"
 	fi
 fi
 load_conf
@@ -79,9 +81,9 @@ load_conf
 if [ "$HH_DRY" = 1 ] && [ -n "$reach" ]; then
 	HH_REACH="$reach"
 	HH_PORTMAP_ON="$HH_PORTMAP"
-	[ "$reach" = tailscale ] && HH_PORTMAP_ON=no
+	[ "$reach" = public ] || HH_PORTMAP_ON=no
 fi
-say "name $HH_DOMAIN, folder $HH_ROOT, account $HH_USER, TCP $HH_PORT, UDP $HH_UDP_FIRST-$HH_UDP_LAST, reach $HH_REACH"
+say "name $HH_DOMAIN, folder $HH_ROOT, account $HH_USER, TCP $HH_PORT, UDP $HH_FIELD_PORT, reach $HH_REACH"
 ts_ip=""
 if [ "$HH_REACH" = tailscale ]; then
 	ts_ip=$(tailscale_ip)
@@ -91,6 +93,11 @@ if [ "$HH_REACH" = tailscale ]; then
 		ts_ip="100.x.y.z"
 	fi
 	say "Tailscale: this PC is $ts_ip; $HH_DOMAIN will point there"
+fi
+lan=""
+if [ "$HH_REACH" = playit ]; then
+	lan=$(lan_ip)
+	say "playit.gg: friends come in through its tunnels; $HH_DOMAIN will point at this PC's home address ${lan:-(none found)}"
 fi
 
 # 2. Account, folders, programs.
@@ -127,7 +134,7 @@ else
 	done
 fi
 run mkdir -p "$HH_ROOT/kit" "$HH_TLS_DIR"
-run cp -a "$here/lib.sh" "$here/duckdns.sh" "$here/cert.sh" "$here/cert-apply.sh" "$here/nightly.sh" "$here/prestart.sh" "$here/status.sh" "$here/invite.sh" "$here/README.md" "$HH_ROOT/kit/"
+run cp -a "$here/lib.sh" "$here/duckdns.sh" "$here/cert.sh" "$here/cert-apply.sh" "$here/nightly.sh" "$here/prestart.sh" "$here/status.sh" "$here/invite.sh" "$here/set-public.sh" "$here/README.md" "$HH_ROOT/kit/"
 [ -n "$HH_BACKUP_COPY_DIR" ] && run mkdir -p "$HH_BACKUP_COPY_DIR" && run chown "$HH_USER:$HH_USER" "$HH_BACKUP_COPY_DIR"
 
 # 3. ops.conf.
@@ -208,22 +215,71 @@ else
 	say "no DuckDNS token in $HH_TOKEN_FILE yet: README.md step 2, then run install.sh again"
 fi
 
+# 5b. The playit.gg agent (free; the official package from playit's own apt repository, as playit.gg/support/run-on-linux
+# shows it): it keeps an outgoing connection to playit.gg and hands what comes in on the tunnels to this PC's ports.
+if [ "$HH_REACH" = playit ]; then
+	step "playit.gg agent"
+	if [ "$(playit_state)" = missing ]; then
+		if [ "$HH_DRY" = 1 ]; then
+			say "DRY curl -SsL https://playit-cloud.github.io/ppa/key.gpg | gpg --dearmor > /etc/apt/trusted.gpg.d/playit.gpg"
+			say "DRY write /etc/apt/sources.list.d/playit-cloud.list (deb [signed-by=/etc/apt/trusted.gpg.d/playit.gpg] https://playit-cloud.github.io/ppa/data ./)"
+			say "DRY apt-get update && apt-get install -y playit"
+		else
+			command -v apt-get >/dev/null || die "the playit agent comes from an apt repository and this PC has no apt-get (playit.gg/download for others)"
+			command -v gpg >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -qq gpg >/dev/null || die "gpg is missing (sudo apt install gpg)"
+			curl -fsSL https://playit-cloud.github.io/ppa/key.gpg | gpg --dearmor >/etc/apt/trusted.gpg.d/playit.gpg || die "could not fetch playit's package key"
+			echo "deb [signed-by=/etc/apt/trusted.gpg.d/playit.gpg] https://playit-cloud.github.io/ppa/data ./" >/etc/apt/sources.list.d/playit-cloud.list
+			DEBIAN_FRONTEND=noninteractive apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq playit >/dev/null || die "apt-get install playit failed"
+		fi
+	else
+		say "the playit agent is installed ($(playit_state))"
+	fi
+	run systemctl enable --now playit.service
+	claim=$(playit_claim_link)
+	say ""
+	say "PLAYIT, once: tie this PC's agent to your free playit.gg account."
+	if [ -n "$claim" ]; then
+		say "  Open this link in a browser, sign up or log in, and press Claim:  $claim"
+	else
+		say "  Run: sudo playit setup   (it prints a link: open it in a browser, sign up or log in, press Claim; then Ctrl+C)"
+	fi
+	say "Then make two tunnels on playit.gg (Tunnels, Add tunnel), both to this PC (local address 127.0.0.1):"
+	say "  1. UDP, local port $HH_FIELD_PORT   (every field: the game's moves)"
+	say "  2. TCP, local port $HH_PORT   (the login, towns, chat; TLS end to end, playit cannot read it)"
+	say "  (On the free plan plain TCP may be marked Premium: pick a TCP game type such as Minecraft Java instead; it only"
+	say "  carries bytes. Or playit Premium.) Each tunnel shows an address like name.gl.at.ply.gg:41234. Then:"
+	say "  sudo $HH_ROOT/kit/set-public.sh --tcp=TCP_TUNNEL_ADDRESS --udp=UDP_TUNNEL_ADDRESS"
+	if [ -n "$HH_TUNNEL_TCP$HH_TUNNEL_UDP" ]; then
+		say "tunnels set: TCP ${HH_TUNNEL_TCP:-none} UDP ${HH_TUNNEL_UDP:-none} (set-public.sh changes them)"
+	fi
+fi
+
 # 6. Firewall.
 step "firewall (ufw)"
 if command -v ufw >/dev/null || [ "$HH_DRY" = 1 ]; then
 	if [ "$HH_REACH" = tailscale ]; then
 		# Only players on Tailscale come in; the rules of a public install before are taken away.
 		run ufw allow in on tailscale0 to any port "$HH_PORT" proto tcp comment "Horde and Hearth gateway (Tailscale)"
-		run ufw allow in on tailscale0 to any port "$HH_UDP_FIRST:$HH_UDP_LAST" proto udp comment "Horde and Hearth fields (Tailscale)"
-		if [ "$HH_DRY" = 1 ]; then
-			say "DRY ufw delete allow $HH_PORT/tcp and $HH_UDP_FIRST:$HH_UDP_LAST/udp (the public rules, if there)"
-		else
-			ufw delete allow "$HH_PORT/tcp" >/dev/null 2>&1 || true
-			ufw delete allow "$HH_UDP_FIRST:$HH_UDP_LAST/udp" >/dev/null 2>&1 || true
-		fi
+		run ufw allow in on tailscale0 to any port "$HH_FIELD_PORT" proto udp comment "Horde and Hearth fields (Tailscale)"
+	elif [ "$HH_REACH" = playit ]; then
+		# The tunnels arrive from the agent on this PC (loopback, always allowed); only PCs at home come in directly.
+		for net in 192.168.0.0/16 10.0.0.0/8 172.16.0.0/12; do
+			run ufw allow from "$net" to any port "$HH_PORT" proto tcp comment "Horde and Hearth gateway (home)"
+			run ufw allow from "$net" to any port "$HH_FIELD_PORT" proto udp comment "Horde and Hearth fields (home)"
+		done
 	else
 		run ufw allow "$HH_PORT/tcp" comment "Horde and Hearth gateway"
-		run ufw allow "$HH_UDP_FIRST:$HH_UDP_LAST/udp" comment "Horde and Hearth fields"
+		run ufw allow "$HH_FIELD_PORT/udp" comment "Horde and Hearth fields"
+	fi
+	if [ "$HH_REACH" != public ]; then
+		# The rules of a public install before are taken away (the range is the older kit's one port per field).
+		if [ "$HH_DRY" = 1 ]; then
+			say "DRY ufw delete allow $HH_PORT/tcp and $HH_FIELD_PORT/udp (the public rules, if there)"
+		else
+			ufw delete allow "$HH_PORT/tcp" >/dev/null 2>&1 || true
+			ufw delete allow "$HH_FIELD_PORT/udp" >/dev/null 2>&1 || true
+			ufw delete allow "$HH_FIELD_PORT:$((HH_FIELD_PORT + 15))/udp" >/dev/null 2>&1 || true
+		fi
 	fi
 	if [ "$HH_DRY" = 1 ]; then
 		[ "$enable_ufw" = 1 ] && say "DRY ufw --force enable (and ufw allow OpenSSH when ssh runs)"
@@ -258,7 +314,10 @@ else
 	say "the realm starts once the certificate is there (it refuses to run without one)"
 fi
 say ""
-if [ "$HH_REACH" = tailscale ]; then
+if [ "$HH_REACH" = playit ]; then
+	say "playit.gg: friends come in through the two tunnels above; their games need nothing but the release's server.cfg"
+	say "(set-public.sh prints its connect line). PCs at home play directly on $HH_DOMAIN (${lan:-this PC's address})."
+elif [ "$HH_REACH" = tailscale ]; then
 	say "Tailscale: $HH_DOMAIN points at this PC's Tailscale address $ts_ip; the router is left alone. Share this PC with each"
 	say "friend in the Tailscale admin console (Share); every player, home PCs too, runs Tailscale (README.md, Friends over Tailscale)."
 elif [ "$HH_PORTMAP" = yes ]; then

@@ -34,6 +34,10 @@ on:
         description: "Server name in the downloads' server.cfg (empty: the repository variable HH_SERVER_HOST, else hordeandhearth.duckdns.org)"
         type: string
         default: ""
+      server_connect:
+        description: "Tunnel address the downloads dial, HOST:PORT (playit.gg's TCP tunnel; the certificate is still checked against the server name). Empty: the repository variable HH_SERVER_CONNECT, else none (dial the server name)"
+        type: string
+        default: ""
       release:
         description: "Publish the friends downloads as this GitHub release (hh-vX.Y.Z; implies friends). From main it also becomes hh-friends, the newest; from another branch it is a pre-release only"
         type: string
@@ -575,6 +579,8 @@ jobs:
         env:
           IN_HOST: ${{ inputs.server_host }}
           VAR_HOST: ${{ vars.HH_SERVER_HOST }}
+          IN_CONNECT: ${{ inputs.server_connect }}
+          VAR_CONNECT: ${{ vars.HH_SERVER_CONNECT }}
           REF: ${{ github.ref }}
           REF_NAME: ${{ github.ref_name }}
           IN_RELEASE: ${{ inputs.release }}
@@ -583,7 +589,7 @@ jobs:
           if [[ "$REF" == refs/tags/hh-v* ]]; then v="${REF_NAME#hh-v}"; elif [ -n "$IN_RELEASE" ]; then v="${IN_RELEASE#hh-v}"; else v="0.0.0-${GITHUB_SHA::7}"; fi
           src=$(dirname "$(find dl -name HordeAndHearth.exe | head -1)")
           test -f "$src/realm_godot.dll"
-          realm/packaging/server_cfg.sh "$host" 7700 > "$src/server.cfg"
+          realm/packaging/server_cfg.sh "$host" 7700 "${IN_CONNECT:-${VAR_CONNECT:-}}" > "$src/server.cfg"
           cat "$src/server.cfg"
           { echo "host=$host"; echo "v=$v"; echo "src=$src"; } >> "$GITHUB_OUTPUT"
       - name: Build the installer (Inno Setup 6)
@@ -659,12 +665,14 @@ jobs:
         env:
           IN_HOST: ${{ inputs.server_host }}
           VAR_HOST: ${{ vars.HH_SERVER_HOST }}
+          IN_CONNECT: ${{ inputs.server_connect }}
+          VAR_CONNECT: ${{ vars.HH_SERVER_CONNECT }}
         run: |
           host="${IN_HOST:-${VAR_HOST:-hordeandhearth.duckdns.org}}"
           echo "HOST=$host" >> "$GITHUB_ENV"
           tar -xzf dl/linux/realm-client-linux.tar.gz -C dl/linux
           tar -xzf dl/host/realm-host-linux.tar.gz -C dl/host
-          realm/packaging/linux/pack.sh dl/linux/realm-client-linux out "$host"
+          realm/packaging/linux/pack.sh dl/linux/realm-client-linux out "$host" 7700 "${IN_CONNECT:-${VAR_CONNECT:-}}"
           realm/packaging/server_pack.sh dl/host/realm-host-linux out
           # The one-go scripts for Curtis's PCs (server, and Linux players) download from the same release.
           cp realm/packaging/install_server.sh realm/packaging/install_pc.sh out/

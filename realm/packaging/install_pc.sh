@@ -8,6 +8,9 @@
 # or on the PC itself:            curl -fsSL https://github.com/Proximo0/MagicSmash/releases/download/hh-friends/install_pc.sh | bash
 #
 #   --server=HOST[:PORT]   write server.cfg for another server (default: the one the release names)
+#   --direct               a PC on the server's own network: play straight to the server, not through its tunnel
+#                          (drops server.cfg's connect line; /etc/hosts must map the server's name to its LAN address,
+#                          e.g. "192.168.12.22 hordeandhearth.duckdns.org": the script says so if it does not)
 #   --dest=DIR             another folder than ~/HordeAndHearth
 #   --release=TAG          another release than hh-friends (the newest), e.g. hh-v0.2.0
 #   --from=FILE            a Linux download already on this PC instead of the internet
@@ -16,7 +19,7 @@ set -euo pipefail
 repo=Proximo0/MagicSmash
 release=hh-friends
 dest="$HOME/HordeAndHearth"
-server="" from="" dry=0
+server="" from="" dry=0 direct=0
 for a in "$@"; do
 	case "$a" in
 	--server=*) server="${a#*=}" ;;
@@ -24,7 +27,8 @@ for a in "$@"; do
 	--release=*) release="${a#*=}" ;;
 	--from=*) from="${a#*=}" ;;
 	--dry-run) dry=1 ;;
-	-h | --help) sed -n '2,16p' "$0" 2>/dev/null || echo "see the top of install_pc.sh"; exit 0 ;;
+	--direct) direct=1 ;;
+	-h | --help) sed -n '2,19p' "$0" 2>/dev/null || echo "see the top of install_pc.sh"; exit 0 ;;
 	*) echo "install_pc.sh: unknown argument $a (try --help)" >&2; exit 2 ;;
 	esac
 done
@@ -61,7 +65,19 @@ tar -xzf "$tarball" -C "$work/new"
 new="$work/new/horde-and-hearth"
 { [ -x "$new/HordeAndHearth.x86_64" ] && [ -f "$new/server.cfg" ]; } || die "the download is not the Linux game"
 [ -z "$host" ] || printf '# Horde and Hearth: the server this copy of the game plays on (install_pc.sh --server).\nhost = %s\nport = %s\n' "$host" "$port" >"$new/server.cfg"
+[ "$direct" = 0 ] || sed -i '/^connect = /d' "$new/server.cfg"
 cfg_host=$(awk -F' = ' '$1 == "host" { print $2 }' "$new/server.cfg")
+cfg_dial=$(awk -F' = ' '$1 == "connect" { print $2 }' "$new/server.cfg")
+# Played directly on the home network, the server's name must lead to its LAN address (the public name leads to a
+# tunnel that only passes the tunnel's ports).
+if [ "$direct" = 1 ]; then
+	lan=$(getent ahostsv4 "$cfg_host" 2>/dev/null | awk 'NR == 1 { print $1 }')
+	case "$lan" in
+	10.* | 192.168.* | 172.1[6-9].* | 172.2[0-9].* | 172.3[01].*) say "$cfg_host is $lan here: the game plays on the home network" ;;
+	*) say "NOTE: $cfg_host is not a home-network address on this PC (${lan:-unknown}). Add the server's LAN address once:"
+	   say "  echo '192.168.12.22 $cfg_host' | sudo tee -a /etc/hosts     (the server PC's address)" ;;
+	esac
+fi
 
 # The menu entry's name: the usual one, unless it already starts the playtest kit (then this one gets its own).
 apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
@@ -69,7 +85,7 @@ entry=horde-and-hearth.desktop
 if grep -qs "HordeAndHearthPlaytest" "$apps/$entry"; then entry=horde-and-hearth-friends.desktop; fi
 
 if [ "$dry" = 1 ]; then
-	say "DRY install the game into $dest (server $cfg_host)"
+	say "DRY install the game into $dest (server $cfg_host${cfg_dial:+ through $cfg_dial})"
 	say "DRY menu entry $apps/$entry and a desktop shortcut"
 	say "PC_INSTALL dry-run $dest"
 	exit 0
@@ -94,4 +110,4 @@ if [ -d "$desk" ]; then
 fi
 if command -v update-desktop-database >/dev/null; then update-desktop-database "$apps" 2>/dev/null || true; fi
 say "Horde & Hearth is in $dest, in the applications menu$([ -d "$desk" ] && echo " and on the desktop"); it plays on $cfg_host"
-say "PC_INSTALL ok $dest server=$cfg_host"
+say "PC_INSTALL ok $dest server=$cfg_host${cfg_dial:+ connect=$cfg_dial}"

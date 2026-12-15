@@ -14,8 +14,10 @@
 #   --domain=NAME.duckdns.org   the first time (kept in /etc/hordehearth/kit.conf after)
 #   --email=ADDRESS             optional, for Let's Encrypt
 #   --enable-ufw                also switch the firewall on (SSH stays allowed)
-#   --reach=tailscale|public    how friends get in (kept in kit.conf as HH_REACH; public the first time): tailscale for
-#                               an internet line that lets nothing in (README.md, Friends over Tailscale)
+#   --reach=playit|tailscale|public   how friends get in (kept in kit.conf as HH_REACH; public the first time). For an
+#                               internet line that lets nothing in (CGNAT, T-Mobile Home Internet): playit (free
+#                               playit.gg tunnels, friends need nothing: README.md, Friends behind CGNAT: playit.gg)
+#                               or tailscale (every player runs Tailscale: README.md, Friends over Tailscale)
 #   --kit=REF                   the kit's scripts (realm/playtest/server) from this branch or commit of the repository
 #                               instead of the ones in the download (a kit fix before its release; the programs stay)
 #   --release=TAG               another release than hh-friends (the newest), e.g. hh-v0.2.0
@@ -32,7 +34,7 @@ for a in "$@"; do
 	--kit=*) kit="${a#*=}" ;;
 	--dry-run) dry=1; pass+=("$a") ;;
 	--domain=* | --email=* | --reach=* | --enable-ufw) pass+=("$a") ;;
-	-h | --help) sed -n '2,26p' "$0" 2>/dev/null || echo "see the top of install_server.sh"; exit 0 ;;
+	-h | --help) sed -n '2,28p' "$0" 2>/dev/null || echo "see the top of install_server.sh"; exit 0 ;;
 	*) echo "install_server.sh: unknown argument $a (try --help)" >&2; exit 2 ;;
 	esac
 done
@@ -109,7 +111,7 @@ if [ -n "$kit" ]; then
 	src="${HH_KIT_BASE:-https://raw.githubusercontent.com/$repo/$kit}/realm/playtest/server"
 	say "kit scripts from $src"
 	d="$work/hordehearth-server"
-	for f in lib.sh install.sh duckdns.sh cert.sh cert-apply.sh nightly.sh prestart.sh status.sh invite.sh README.md kit.conf.example \
+	for f in lib.sh install.sh duckdns.sh cert.sh cert-apply.sh nightly.sh prestart.sh status.sh invite.sh set-public.sh README.md kit.conf.example \
 		systemd/hordehearth.service systemd/hordehearth-portmap.service systemd/hordehearth-duckdns.service systemd/hordehearth-duckdns.timer \
 		systemd/hordehearth-cert.service systemd/hordehearth-cert.timer systemd/hordehearth-cert-apply.service systemd/hordehearth-cert-apply.timer \
 		systemd/hordehearth-nightly.service systemd/hordehearth-nightly.timer; do
