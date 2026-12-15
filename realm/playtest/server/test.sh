@@ -53,7 +53,8 @@ done_() {
 }
 
 # 1. Scripts and units.
-shellcheck -x "$here"/*.sh "$realm"/packaging/*.sh "$realm"/packaging/linux/*.sh >"$work/shellcheck.txt" 2>&1
+# From the kit's folder: shellcheck 0.9 looks for `. "$here/lib.sh"` (source=lib.sh) beside the working directory.
+(cd "$here" && shellcheck -x ./*.sh && shellcheck "$realm"/packaging/*.sh "$realm"/packaging/linux/*.sh) >"$work/shellcheck.txt" 2>&1
 check "[ ! -s $work/shellcheck.txt ]" "shellcheck $(shellcheck --version | grep -m1 '^version'): $(grep -m3 -E '^In |SC[0-9]+' "$work/shellcheck.txt" | tr '\n' ' ')"
 mkdir -p "$work/units"
 for u in "$here"/systemd/*; do sed -e "s|@ROOT@|$work/root|g" -e "s|@USER@|$(id -un)|g" "$u" >"$work/units/$(basename "$u")"; done
