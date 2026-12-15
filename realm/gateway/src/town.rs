@@ -429,19 +429,19 @@ mod tests {
     }
 
     #[test]
-    fn arrivals_stand_on_the_plazas_green_and_in_the_middle_of_other_places() {
-        let mid = TOWN_PX as i32 / 2;
+    fn arrivals_stand_on_the_plazas_green_and_inside_the_other_places_doors() {
         let mut spots = std::collections::HashSet::new();
         for id in 0..ROOM_MAX as u16 {
             let (x, y) = arrival(0, id);
             assert!((x - PLAZA_ARRIVE.0).abs() <= PLAZA_ARRIVE.2 && (y - PLAZA_ARRIVE.1).abs() <= PLAZA_ARRIVE.3, "the plaza: {x},{y}");
             assert!(spots.insert((x, y)), "two of a full room arrive on one spot: {x},{y}");
             let (x, y) = arrival(2 << 32, id);
-            assert!((x - mid).abs() <= ARRIVE_SCATTER_PX && (y - mid).abs() <= ARRIVE_SCATTER_PX, "the market square: {x},{y}");
+            assert!((x - 2048).abs() <= 40 && (y - 2170).abs() <= 12, "the market square, inside its gate: {x},{y}");
+            let (x, y) = arrival(5 << 32 | 3, id);
+            assert!((x - 1440).abs() <= 24 && (y - 2170).abs() <= 10, "a street, inside its gate at the plaza end: {x},{y}");
             let (x, y) = arrival(1 << 32, id);
             assert!((x - 2048).abs() <= 40 && (y - 2150).abs() <= 16, "the tavern, inside its door: {x},{y}");
         }
-        assert_eq!(arrival(2 << 32, 0), (mid - ARRIVE_SCATTER_PX, mid - ARRIVE_SCATTER_PX), "the market square is as it was");
         assert_eq!(arrival(0, 0), (PLAZA_ARRIVE.0, PLAZA_ARRIVE.1), "the first into the village stands before the hall's fire");
     }
 

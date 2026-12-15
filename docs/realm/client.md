@@ -321,10 +321,19 @@ every push on; `--fake=bounty` for shots). `--air=0` hides the field's air.
 
 The stable (rules 6.10): `BeastArt` reads the core's rows (`RealmLink.stable_rows`) and the pictures
 (`art/mount_*`, `art/pet_*`, made by `tools/char3d/beasts2d.py`: an eight-frame walk, a still, a pet's idle, and a
-sidecar with the saddle's place a frame). Her own mount is drawn by `RealmLayer` over her lifted figure; the other
+sidecar with the saddle's place a frame; the grey warg has a wolf's own body, `warg`: a deep ruffed chest, tucked waist,
+long hocks, broad paws, a brush of a tail, a snarl, and it trots). Her own mount is drawn by `RealmLayer` over her lifted figure; the other
 heroes' mounts and every pet by `FieldBeasts` from `RealmLink.beast_rows` (the bridge lifts a rider by
 `set_ride_lifts`, the saddle less the race's hip). A pet follows on the client alone. `StablePanel` (the village's
 stable, or the bag's STABLE button) lists every beast in its rarity's colour; the stable master sells the COMMON ones.
+
+On foot, standing, her hero is drawn from her still (the idle pose the town uses), never the walk's first frame. Every
+hero strip is cut with clear rows under the feet and its feet off its middle: her own figure (`RealmLayer`, HeroLooks'
+`foot_pad`, `still_pad`, `walk_dx`, `still_dx`) and the other heroes (`HeroBatch.feet_of`, read by `figures_hero.gdshader`
+from each strip's row) are moved by both, so feet stand on the shadow; a rider (the bridge marks her a walk of age 1) is
+placed by the saddle alone. The field's ground (`FieldGround`) reaches `BEYOND_PX` past each edge: there `ground.gdshader`
+draws rock, the same cliff top, face and shadow as the field's own walls, its line wandering in bays, fading into the dark
+(no void at the map's edge).
 
 The field's air (`FieldAir`, `field/field_air.gdshader`): one full-screen quad over the world and under the HUD, on
 the game's 480 x 270 grid and tied to world positions. Each field has its own mist and motes (`FieldAir.FIELDS`): dust

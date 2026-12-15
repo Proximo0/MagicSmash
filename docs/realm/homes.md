@@ -122,7 +122,7 @@ sooner than 90% of the weapon's interval (`every` ticks at 20 Hz) is refused (sl
 last 10 seconds over (round age plus one swing), at least 1 and at most 10 seconds. A round ends after 5 idle seconds. The best
 round of **5 seconds or more** goes on the board (top 20, one row a hero; one lucky blow is no record). Held in memory.
 
-## The rooms: tavern, guild hall, training yard, house
+## The rooms: tavern, guild hall, training yard, house, market square, street
 
 Each is a baked room like the plaza's village (`tools/town/rooms.py` writes `realm/client/town/<room>.json`, `_ground`, `_light`,
 `_mask`; pictures from `tools/char3d/room_models.py`): a back wall with its door south, a floor she walks on round the furniture,
@@ -131,6 +131,14 @@ tables. **Guild hall**: the guild board (opens the guild), tables, braziers. **T
 duel ring): the trainer, the dummy, the ring. **House**: the grid's floor and back wall. Each has a door back out (to the plaza,
 or the street). Where she arrives (`place::arrive_of`) and its fires are the plan's, held by `town.rs`'s test
 `the_rooms_are_their_plans`. The village's door to the yard is a roofed gateway in a palisade.
+Out of doors (15 Dec 2026), on cobbles worn to earth with puddles and weeds at the walls' feet (`rooms.py` kind `cobble`):
+**Market square**: a terrace of town houses on the north, THE STALLS (the big stall at its head) and eight more stalls in two
+rows round a well, lamps, a brazier, a cart; she arrives inside its south gate. **A street**: two terraces of twelve houses,
+each facing south onto its own cobbled lane so every door is seen (doors 0 to 11 on the north lane from the plaza end, 12 to
+23 on the back lane, an alley halfway), the street board and the gate back to the village at the west end, where she
+arrives. Each house is a picture tied to its door's station (`door:N`); the plan writes the 24 doors into `street.json`
+(`doors`) and `HomeMap.door_at` reads them. The stalls and the town houses are `room_models.py`'s `stall_a..c` and
+`terrace_a..d`, modelled from primitives like the village (no outside art).
 
 ## The tavern
 
