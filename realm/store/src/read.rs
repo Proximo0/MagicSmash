@@ -386,7 +386,7 @@ fn verify_inner(c: &Connection) -> Result<VerifyReport> {
 		("a stack below zero", "SELECT count(*) FROM stacks WHERE count < 0"),
 		("a stack held by worn gear", "SELECT count(*) FROM stacks WHERE owner_kind = 2"),
 		("a house slot out of range", "SELECT count(*) FROM items WHERE place_kind = 7 AND place_slot >= 200"),
-		("a strongbox slot out of range", "SELECT count(*) FROM items WHERE place_kind = 10 AND (place_slot >= 48 OR place_tab <> 0)"),
+		("a strongbox slot out of range", "SELECT count(*) FROM items WHERE place_kind = 10 AND (place_slot >= 48 OR place_tab >= 5)"),
 		("a guild slot out of range", "SELECT count(*) FROM items WHERE place_kind = 8 AND (place_slot >= 100 OR place_tab >= 8)"),
 		(
 			"a bag over 40 slots",

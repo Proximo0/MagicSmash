@@ -23,25 +23,36 @@ impl Homes {
 
     pub(super) fn chest(&self, gw: &Gateway, account: i64, here: (u8, u32), now: i64) -> R {
         self.chest_reach(account, here, now, false)?;
-        self.chest_view(gw, account)
+        self.chest_view(gw, account, now)
     }
 
-    fn chest_view(&self, gw: &Gateway, account: i64) -> R {
+    fn chest_view(&self, gw: &Gateway, account: i64, now: i64) -> R {
         let items = gw.store.items_at(PlaceKind::Chest, account).map_err(serr)?;
         let stacks = gw.store.stacks(Owner { kind: PlaceKind::Chest, id: account }).map_err(serr)?;
-        ok(HResp::Chest { items: items.iter().map(|i| crate::economy::wire::EItem::of(i).info).collect(), stacks: stacks.into_iter().map(|(k, n)| (k.0, n)).collect() })
+        let tabs = self.chest_tabs(gw, account, now)?;
+        ok(HResp::Chest { items: items.iter().map(|i| crate::economy::wire::EItem::of(i).info).collect(), stacks: stacks.into_iter().map(|(k, n)| (k.0, n)).collect(), tabs })
     }
 
-    /// An item from her bag into the strongbox (`stow`) or back; the reply is the strongbox as it is now.
-    pub(super) fn chest_item(&self, gw: &Gateway, account: i64, h: &Hero, here: (u8, u32), item: i64, stow: bool, now: i64) -> R {
-        self.chest_reach(account, here, now, stow)?;
+    /// An item from her bag onto a page of the strongbox (`stow` names the page: 0 the box, 1..4 a placed chest) or
+    /// back (None); the reply is the strongbox as it is now.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn chest_item(&self, gw: &Gateway, account: i64, h: &Hero, here: (u8, u32), item: i64, stow: Option<u8>, now: i64) -> R {
+        self.chest_reach(account, here, now, stow.is_some())?;
+        if let Some(tab) = stow {
+            if tab >= self.chest_tabs(gw, account, now)? {
+                return Err(fail(code::REFUSED, "that page is a chest you have not placed in your house"));
+            }
+        }
         let it = gw.store.item(item).map_err(serr)?.ok_or_else(|| fail(code::MISSING, "no such item"))?;
-        let (from, to) = if stow { ((PlaceKind::Bag, h.id), Dest::any(PlaceKind::Chest, account)) } else { ((PlaceKind::Chest, account), Dest::bag(h.id)) };
+        let (from, to) = match stow {
+            Some(tab) => ((PlaceKind::Bag, h.id), Dest { tab: tab as u32, ..Dest::any(PlaceKind::Chest, account) }),
+            None => ((PlaceKind::Chest, account), Dest::bag(h.id)),
+        };
         if (it.place.kind, it.place.owner) != from {
-            return Err(fail(code::NOT_YOURS, if stow { "that is not in her bag" } else { "that is not in your strongbox" }));
+            return Err(fail(code::NOT_YOURS, if stow.is_some() { "that is not in her bag" } else { "that is not in your strongbox" }));
         }
         gw.store.move_item(self.meta(account, now), item, to).map_err(serr)?;
-        self.chest_view(gw, account)
+        self.chest_view(gw, account, now)
     }
 
     /// A stack from her bag into the strongbox or back.
@@ -54,7 +65,7 @@ impl Homes {
         let (bag, chest) = (Owner::bag(h.id), Owner { kind: PlaceKind::Chest, id: account });
         let (from, to) = if stow { (bag, chest) } else { (chest, bag) };
         gw.store.stack_transfer(self.meta(account, now), from, to, StackKind(kind), count).map_err(serr)?;
-        self.chest_view(gw, account)
+        self.chest_view(gw, account, now)
     }
 
     /// A piece bought from the carpenter for coin alone (`catalogue::SHOP`), minted into her bag.

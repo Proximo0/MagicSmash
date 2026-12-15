@@ -66,6 +66,12 @@ impl Rest {
         self.bed = false;
     }
 
+    /// A meal at the tavern: `ms` more RESTED, up to the fire's cap; what a bed gave is never shortened.
+    pub fn feed(&mut self, now: i64, ms: i64) {
+        let cap = (now + RESTED_CAP_MS).max(self.rested_until);
+        self.rested_until = (self.rested_until.max(now) + ms).min(cap);
+    }
+
     pub fn pct(&self, now: i64) -> u64 {
         if self.rested_until > now {
             RESTED_XP_PCT
@@ -108,6 +114,18 @@ mod tests {
         q.sit(0, (1, 1), false);
         q.stand(SIT_MS - 1, Some((1, 1)));
         assert_eq!(q.pct(SIT_MS), 0);
+    }
+
+    #[test]
+    fn a_meal_adds_rest_up_to_the_fires_cap_and_never_cuts_a_beds() {
+        let mut r = Rest::default();
+        r.feed(0, 30 * 60_000);
+        assert_eq!(r.view(0).rested_ms as i64, 30 * 60_000);
+        r.feed(0, 60 * 60_000);
+        assert_eq!(r.view(0).rested_ms as i64, RESTED_CAP_MS, "two meals stop at the cap");
+        let mut b = Rest { rested_until: BED_CAP_MS, ..Rest::default() };
+        b.feed(0, 15 * 60_000);
+        assert_eq!(b.view(0).rested_ms as i64, BED_CAP_MS, "a bed's two hours stand");
     }
 
     #[test]

@@ -33,6 +33,9 @@ import home_models as H  # noqa: E402
 import field_models as F  # noqa: E402
 import prop_models as PM  # noqa: E402
 import village_models as V  # noqa: E402
+import room_models as RM  # noqa: E402
+
+V.BUILDERS.update(RM.BUILDERS)   # the rooms' pictures (the tavern, the guild hall, the yard, a house) are the village's
 
 E = os.environ.get
 HERE = os.path.dirname(os.path.abspath(__file__))

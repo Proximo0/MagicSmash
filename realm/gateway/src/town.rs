@@ -38,6 +38,9 @@ pub fn arrival(place: u64, id: u16) -> (i32, i32) {
         let (cx, cy, sx, sy) = PLAZA_ARRIVE;
         return (cx + (i * 7919 + sx) % (2 * sx + 1) - sx, cy + (i * 104729 + sy) % (2 * sy + 1) - sy);
     }
+    if let Some((cx, cy, sx, sy)) = crate::homes::place::arrive_of((place >> 32) as u8) {
+        return (cx + (i * 7919 + sx) % (2 * sx + 1) - sx, cy + (i * 104729 + sy) % (2 * sy + 1) - sy);
+    }
     let (mid, sc) = (TOWN_PX as i32 / 2, ARRIVE_SCATTER_PX);
     (mid + i * 7919 % (2 * sc + 1) - sc, mid + i * 104729 % (2 * sc + 1) - sc)
 }
@@ -316,10 +319,12 @@ mod tests {
             let (x, y) = arrival(0, id);
             assert!((x - PLAZA_ARRIVE.0).abs() <= PLAZA_ARRIVE.2 && (y - PLAZA_ARRIVE.1).abs() <= PLAZA_ARRIVE.3, "the plaza: {x},{y}");
             assert!(spots.insert((x, y)), "two of a full room arrive on one spot: {x},{y}");
+            let (x, y) = arrival(2 << 32, id);
+            assert!((x - mid).abs() <= ARRIVE_SCATTER_PX && (y - mid).abs() <= ARRIVE_SCATTER_PX, "the market square: {x},{y}");
             let (x, y) = arrival(1 << 32, id);
-            assert!((x - mid).abs() <= ARRIVE_SCATTER_PX && (y - mid).abs() <= ARRIVE_SCATTER_PX, "the tavern: {x},{y}");
+            assert!((x - 2048).abs() <= 40 && (y - 2150).abs() <= 16, "the tavern, inside its door: {x},{y}");
         }
-        assert_eq!(arrival(1 << 32, 0), (mid - ARRIVE_SCATTER_PX, mid - ARRIVE_SCATTER_PX), "other places are as they were");
+        assert_eq!(arrival(2 << 32, 0), (mid - ARRIVE_SCATTER_PX, mid - ARRIVE_SCATTER_PX), "the market square is as it was");
         assert_eq!(arrival(0, 0), (PLAZA_ARRIVE.0, PLAZA_ARRIVE.1), "the first into the village stands before the hall's fire");
     }
 

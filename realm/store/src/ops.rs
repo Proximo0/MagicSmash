@@ -364,6 +364,7 @@ impl<'c> Tx<'c> {
 		let tabs = match kind {
 			PlaceKind::Bank => self.bank_tabs(owner)?,
 			PlaceKind::Guild => GUILD_TABS,
+			PlaceKind::Chest => CHEST_TABS,
 			_ => 1,
 		};
 		if tab >= tabs {

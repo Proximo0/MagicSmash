@@ -365,6 +365,10 @@ fn migrating_a_version_10_store_keeps_items_and_opens_the_strongbox() {
 	assert!(s.move_item(Meta::system(21, 5), 4, Dest::at(PlaceKind::Chest, 1, 0, limits::CHEST_SLOTS)).is_err(), "no 49th slot");
 	let (id, _) = s.mint(Meta::system(22, 5), Dest::any(PlaceKind::Chest, 1), spec(2), "drop").unwrap();
 	assert_eq!(id, 5, "the id counter is carried over");
+	// The strongbox's pages (a chest placed in her house opens one): tabs 1..4 hold 48 each, there is no tab 5.
+	let p = s.move_item(Meta::system(23, 5), 5, Dest::at(PlaceKind::Chest, 1, limits::CHEST_TABS - 1, limits::CHEST_SLOTS - 1)).unwrap();
+	assert_eq!((p.tab, p.slot), (limits::CHEST_TABS - 1, limits::CHEST_SLOTS - 1), "the last page's last slot");
+	assert!(s.move_item(Meta::system(24, 5), 5, Dest::at(PlaceKind::Chest, 1, limits::CHEST_TABS, 0)).is_err(), "no sixth page");
 	let r = s.verify().unwrap();
 	assert!(r.ok(), "{:?}", r.problems);
 	assert_eq!(s.items_at(PlaceKind::Chest, 1).unwrap().len(), 2);
