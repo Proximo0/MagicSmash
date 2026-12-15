@@ -3,7 +3,7 @@
 
 use rusqlite::{Connection, OptionalExtension};
 
-pub const LATEST: i64 = 14;
+pub const LATEST: i64 = 15;
 
 pub const V1: &str = r#"
 CREATE TABLE schema_version (version INTEGER NOT NULL);
@@ -379,7 +379,15 @@ CREATE TABLE hero_kills (
 UPDATE schema_version SET version = 14;
 "#;
 
-pub const STEPS: [&str; 14] = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14];
+/// Version 15 (the friends server's login, docs/realm/ops.md "Friends server login"): an account's password, as
+/// the gateway's salted slow hash (`realm_gateway::login`; never the password itself). NULL: none was ever set (a
+/// dev or Steam account); '' (empty): reset by an operator, so the next login sets a new one.
+pub const V15: &str = r#"
+ALTER TABLE accounts ADD COLUMN pass TEXT;
+UPDATE schema_version SET version = 15;
+"#;
+
+pub const STEPS: [&str; 15] = [V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15];
 
 pub fn version(c: &Connection) -> rusqlite::Result<i64> {
 	let has: Option<String> = c
