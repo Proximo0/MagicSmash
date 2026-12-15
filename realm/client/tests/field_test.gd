@@ -28,6 +28,7 @@ func _initialize() -> void:
 	_hud()
 	_input()
 	_stable()
+	_omens()
 	var ok: bool = _problems.is_empty()
 	print("FIELD_TEST %s checks=%d%s" % ["ok" if ok else "FAILED", _checks, "" if ok else " problems=\"%s\"" % "; ".join(_problems)])
 	quit(0 if ok else 1)
@@ -1517,3 +1518,17 @@ func _stable() -> void:
 	fb.fill(PackedFloat32Array([7, 0, 0, 2, 0, 0, 1, 1]), 0.1)
 	_check(fb.pets.is_empty(), "a pet put away is gone")
 	fb.free()
+
+
+# ---- omens (rules 6): the curse shrines' reach and the HUD's rows of the Blood Moon and a curse
+func _omens() -> void:
+	var c := PackedFloat32Array([100, 100, FieldCurses.READY, 0, -1, 400, 100, FieldCurses.ASLEEP, 300, -1])
+	_check(FieldCurses.ready_near(c, Vector2(120, 110)) == 0, "a resting curse shrine within reach is offered")
+	_check(FieldCurses.ready_near(c, Vector2(100, 100 + FieldCurses.TOUCH_PX + 1.0)) == -1, "out of its reach it is not")
+	_check(FieldCurses.ready_near(c, Vector2(400, 100)) == -1, "a sleeping shrine is never offered")
+	_check(FieldCurses.hud_rows(0.0, 0.0).is_empty(), "no omen, no HUD row")
+	var rows: Array = FieldCurses.hud_rows(170.0, 61.0)
+	_check(rows.size() == 2 and String(rows[0][0]) == "BLOOD MOON  2:50" and String(rows[1][0]) == "CURSED  1:01", "the moon's banner then her curse's countdown (%s)" % str(rows))
+	_check(is_equal_approx(float(rows[1][2]), 61.0 / FieldCurses.CURSE_S), "the curse's bar is the time left")
+	_check(Shell.feat_line({"fkind": WorldWire.FEAT_BLOOD_MOON, "field": 0, "heroes": 0, "name": ""}) == Shell.MOON_LINE, "the Blood Moon's realm line")
+
