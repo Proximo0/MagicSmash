@@ -58,7 +58,7 @@ func paint(screen: UiScreen, r: Rect2) -> void:
 	var caret: String = "_" if int(screen.time * 2.0) % 2 == 0 and text.length() < max_len else " "
 	UiKit.text(screen, Vector2(field.get_center().x, field.position.y + 4.0), shown() + caret, 26, UiKit.BONE, HORIZONTAL_ALIGNMENT_CENTER)
 	if not mask:
-		UiKit.text(screen, Vector2(field.end.x - 6.0, field.end.y - 15.0), "%d/%d" % [text.length(), max_len], 10, UiKit.BONE_DIM, HORIZONTAL_ALIGNMENT_RIGHT)
+		UiKit.text(screen, Vector2(field.end.x - 6.0, field.end.y - 17.0), "%d/%d" % [text.length(), max_len], 10, UiKit.BONE_DIM, HORIZONTAL_ALIGNMENT_RIGHT)
 	for c in _cells(r):
 		var ch: String = c[0]
 		var at: Vector2 = c[1]
