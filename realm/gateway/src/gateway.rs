@@ -33,7 +33,14 @@ pub struct Config {
     /// Dev login (a name, no password): only with `--dev-login`.
     pub dev_login: bool,
     /// The address clients are told to send field UDP to; empty means the address they reached the gateway at.
+    /// Behind a tunnel (playit.gg) the tunnel's UDP host; never the bind address.
     pub public_host: String,
+    /// The field UDP port clients are told (a tunnel's port that leads to the shared port); 0: the shared port
+    /// itself. A client on the home network (`Gateway::field_addr`) is told the shared port and the address it
+    /// dialed instead, so LAN play never goes out through the tunnel.
+    pub public_udp_port: u16,
+    /// The gateway's TCP port as players dial it (a tunnel's), for the LISTEN line and the operator; 0: the same.
+    pub public_tcp_port: u16,
     /// The server's loot secret (`realm_loot::roll`): no client may know it. `load_secret` keeps one beside the db.
     pub secret: u64,
     /// Where first boss kills are kept (None: in memory).
@@ -200,6 +207,10 @@ pub struct Gateway {
     walk_fast: Mutex<std::collections::HashSet<i64>>,
     pub(crate) tickets: Mutex<HashMap<u64, Ticket>>,
     pub(crate) hosts: Mutex<Vec<HostSlot>>,
+    /// The one UDP port every field host shares (`realm_server::mux`), bound by `open_udp` or the first host.
+    udp: Mutex<Option<realm_server::mux::Mux>>,
+    /// Connections from the home network (a private peer address): their tickets name the shared port.
+    home_conns: Mutex<std::collections::HashSet<u64>>,
     pub(crate) msgs: Sender<HostMsg>,
     /// Copies, the queue, the clock, vaults.
     pub world: World,
@@ -223,6 +234,14 @@ pub struct Gateway {
     pub life: crate::life::Life,
     /// Failed password tries and the lock around setting one (`login`).
     pub(crate) login_guard: crate::login::Guard,
+}
+
+/// A peer on the home network: an RFC 1918 or link-local IPv4, or a unique-local or link-local IPv6.
+pub fn home_network(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(a) => a.is_private() || a.is_link_local(),
+        std::net::IpAddr::V6(a) => (a.segments()[0] & 0xfe00) == 0xfc00 || (a.segments()[0] & 0xffc0) == 0xfe80,
+    }
 }
 
 pub fn now_ms() -> i64 {
@@ -319,6 +338,8 @@ impl Gateway {
             walk_fast: Mutex::new(std::collections::HashSet::new()),
             tickets: Mutex::new(HashMap::new()),
             hosts: Mutex::new(Vec::new()),
+            udp: Mutex::new(None),
+            home_conns: Mutex::new(std::collections::HashSet::new()),
             msgs,
             world,
             loot: Mutex::new(HashMap::new()),
@@ -371,6 +392,43 @@ impl Gateway {
 
     /// Opens a field copy (or a vault, `opts.sim.vault`) on its own thread group, on the realm's clock; returns the
     /// UDP address it listens on. The world opens and closes copies by itself; this is the first copy of a field.
+    /// The shared field UDP port: bound on `port` (0: a free one) the first time, the same one after (then `port` is
+    /// not used). Every host the gateway starts (fields, copies, vaults, trials) is on it.
+    pub fn open_udp(&self, port: u16) -> std::io::Result<realm_server::mux::Mux> {
+        let mut u = self.udp.lock().unwrap();
+        if let Some(m) = u.as_ref() {
+            return Ok(m.clone());
+        }
+        let m = realm_server::mux::Mux::bind(port)?;
+        *u = Some(m.clone());
+        Ok(m)
+    }
+
+    /// Notes where a connection comes from (`conn::serve`): a peer on the home network (a private, link-local or
+    /// unique-local address, not loopback: a tunnel's agent on this PC delivers from loopback) is told the shared
+    /// UDP port directly.
+    pub fn conn_from(&self, conn: u64, peer: Option<std::net::IpAddr>) {
+        if peer.is_some_and(home_network) {
+            self.home_conns.lock().unwrap().insert(conn);
+        }
+    }
+
+    pub fn conn_ended(&self, conn: u64) {
+        self.home_conns.lock().unwrap().remove(&conn);
+    }
+
+    /// Where a ticket of connection `conn` tells its client to send field UDP: (host, port), host "" meaning the
+    /// address the client reached the gateway at. `port` is the shared port.
+    pub(crate) fn field_addr(&self, conn: u64, port: u16) -> (String, u16) {
+        if self.cfg.public_udp_port == 0 {
+            (self.cfg.public_host.clone(), port)
+        } else if self.home_conns.lock().unwrap().contains(&conn) {
+            (String::new(), port)
+        } else {
+            (self.cfg.public_host.clone(), self.cfg.public_udp_port)
+        }
+    }
+
     pub fn add_host(&self, opts: HostOpts) -> std::io::Result<std::net::SocketAddr> {
         self.spawn_host(opts, None).map(|(addr, _)| addr)
     }

@@ -25,7 +25,9 @@ func _ready() -> void:
 		return
 	var shell := Shell.new()
 	# No --gateway: the server.cfg beside the game (ServerCfg), else the friends server (release) or this PC (dev).
-	shell.set_gateway(ServerCfg.pick(gateway, ServerCfg.read_beside_game(), not OS.is_debug_build()))
+	var cfg_text: String = ServerCfg.read_beside_game()
+	var release: bool = not OS.is_debug_build()
+	shell.set_gateway(ServerCfg.pick(gateway, cfg_text, release), ServerCfg.pick_name(gateway, cfg_text, release))
 	add_child(shell)
 	shell.show_base(TitleScreen.new(), "title")
 	if check:

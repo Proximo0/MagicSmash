@@ -53,7 +53,9 @@ var frames_out: int = 0
 
 
 ## Opens the connection and waits until it is up (or fails). True when connected; `last_error` says why not.
-func open(h: String, p: int) -> bool:
+## `name`: what the certificate must name, when `h` is a tunnel to the server (playit.gg) and not the server's own
+## name; "" checks it against `h`.
+func open(h: String, p: int, name: String = "") -> bool:
 	close()
 	host = h
 	port = p
@@ -86,7 +88,8 @@ func open(h: String, p: int) -> bool:
 			_tcp.disconnect_from_host()
 			return false
 	_tls = StreamPeerTLS.new()
-	if _tls.connect_to_stream(_tcp, h, TLSOptions.client(trusted)) != OK:
+	var cn: String = h if name.is_empty() else name
+	if _tls.connect_to_stream(_tcp, cn, TLSOptions.client(trusted)) != OK:
 		last_error = "secure connection to %s failed to start" % h
 		_tcp.disconnect_from_host()
 		return false
@@ -100,7 +103,7 @@ func open(h: String, p: int) -> bool:
 			connected = true
 			return true
 		if st == StreamPeerTLS.STATUS_ERROR_HOSTNAME_MISMATCH:
-			last_error = "the gateway's certificate is not for %s" % h
+			last_error = "the gateway's certificate is not for %s" % cn
 			break
 		if st == StreamPeerTLS.STATUS_ERROR or st == StreamPeerTLS.STATUS_DISCONNECTED:
 			last_error = "secure connection to %s refused (its certificate is not trusted, or it does not speak TLS)" % h

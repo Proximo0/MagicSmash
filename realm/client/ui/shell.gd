@@ -30,6 +30,8 @@ var link: GwLink = GwLink.new()
 var layer: CanvasLayer = CanvasLayer.new()
 var gateway_host: String = "127.0.0.1"
 var gateway_port: int = 7700
+## The name the gateway's certificate is checked against when it is not the host dialed (a tunnel: ServerCfg).
+var gateway_name: String = ""
 
 var account: int = 0
 var dev_name: String = ""
@@ -128,7 +130,9 @@ func use_field_canvas() -> void:
 	w.content_scale_stretch = Window.CONTENT_SCALE_STRETCH_INTEGER
 
 
-func set_gateway(addr: String) -> void:
+## `name`: the certificate's name when `addr` is a tunnel to the server ("" : the host in `addr`).
+func set_gateway(addr: String, name: String = "") -> void:
+	gateway_name = name
 	var hp: PackedStringArray = addr.split(":")
 	gateway_host = hp[0]
 	if hp.size() > 1:
@@ -301,7 +305,7 @@ static func error_text(r: Dictionary) -> String:
 func connect_gateway() -> bool:
 	if link.connected:
 		return true
-	return await link.open(gateway_host, gateway_port)
+	return await link.open(gateway_host, gateway_port, gateway_name)
 
 
 ## Logs in and shows the hero list. Returns "" or the problem. With a password it is the friends server's login

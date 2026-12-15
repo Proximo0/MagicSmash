@@ -5,8 +5,9 @@
 //! `realm-gateway --db=realm.db --tls-cert=fullchain.pem --tls-key=privkey.pem` (launch) or `--dev-cert` (a
 //! self-signed pair beside the store, for local play): the TCP side speaks TLS only. With neither, the gateway
 //! starts only with `--dev-login` or `--plain`, and says loudly that it is unencrypted (`docs/realm/wire.md`).
-//! prints `LISTEN tcp=ADDR udp=PORT,PORT,...` when it is ready (with `--port=0` and `--field-port=0` the system
-//! picks free ports). It runs until it is stopped. The graceful stop is a file (the standard library has no signal
+//! prints `LISTEN tcp=ADDR udp=PORT tls=on|off [public=HOST public_tcp=PORT public_udp=PORT]` when it is ready: every
+//! field host, copy, vault and trial shares the one UDP port (with `--port=0` and `--field-port=0` the system picks
+//! free ports). It runs until it is stopped. The graceful stop is a file (the standard library has no signal
 //! handling): `--stop-file=PATH`, or with `--ops-conf` the host folder's `gateway.stop` (`realm-ops stop` and
 //! `restart` drop it through the supervisor). When it appears the gateway takes it, banks every hero in a field
 //! (her whole haul, as `Gateway::shutdown` does), ends its hosts and exits 0; `--secs=N` does the same after N
@@ -36,6 +37,8 @@ fn main() {
     let (mut db, mut port, mut fields, mut field_port) = ("realm.db".to_string(), 7700u16, vec![0u8, 1, 2, 3, 4, 5], 7800u16);
     let (mut monsters, mut threads, mut seed, mut dev, mut public_host, mut bind, mut secs) = (20_000u32, 1usize, 1u64, false, String::new(), "0.0.0.0".to_string(), 0u64);
     let mut copies = 1u32;
+    // What players dial when a tunnel or router maps other ports (docs/realm/ops.md, Friends behind CGNAT): 0 = the same.
+    let (mut public_udp_port, mut public_tcp_port) = (0u16, 0u16);
     let mut dev_grant = false;
     // The idle timeout (`life::idle`): minutes; 0 turns it off (load tests and soaks).
     let mut idle_min = (realm_gateway::life::idle::IDLE_MS / 60_000) as u64;
@@ -75,14 +78,10 @@ fn main() {
             "--vault-max" => world.vault_max = num(v) as u32,
             "--vault-monsters" => world.vault_monsters = num(v) as u32,
             "--dev-bots" => world.dev_bots = true,
-            "--spare-ports" => {
-                let (lo, hi) = v.split_once('-').unwrap_or((v, v));
-                let (lo, hi) = (num(lo) as u16, num(hi) as u16);
-                if lo == 0 || hi < lo {
-                    die(&format!("bad range in {arg}: give FIRST-LAST"));
-                }
-                world.spare_ports = Some((lo, hi));
-            }
+            // Every host shares --field-port now; an older command line still starts.
+            "--spare-ports" => eprintln!("realm-gateway: --spare-ports is not used any more (every field host shares --field-port)"),
+            "--public-udp-port" => public_udp_port = num(v) as u16,
+            "--public-tcp-port" => public_tcp_port = num(v) as u16,
             "--clock-speed" => speed = num(v).max(1) as u32,
             "--ops-conf" => ops_conf = Some(v.to_string()),
             "--stop-file" => stop_file = Some(std::path::PathBuf::from(v)),
@@ -92,7 +91,7 @@ fn main() {
             "--plain" => plain = true,
             "--invite-file" if !v.is_empty() => invite_file = Some(std::path::PathBuf::from(v)),
             "--help" | "-h" => {
-                println!("realm-gateway [--db=realm.db] [--dev-login] [--dev-grant] [--idle-minutes=30 (0: never)] [--bind=0.0.0.0] [--port=7700] [--fields=0,1,2,3,4,5] [--copies=1] [--field-port=7800] [--monsters=20000] [--threads=1] [--seed=1] [--public-host=ADDR] [--secret=N (default: kept in DB.secret)] [--admin-port=N (loopback console, token in DB.admin)] [--ops-conf=FILE (logs, metrics, alarms, backup clock, flood limits: docs/realm/ops.md)] [--stop-file=PATH (default with --ops-conf: gateway.stop beside it)] [--secs=N] [--realm-cap=4000] [--copy-cap=1000] [--open-at=800] [--merge-under=500] [--max-copies=4] [--vault-max=64] [--vault-monsters=4000] [--dev-bots] [--spare-ports=FIRST-LAST (UDP ports for vaults and extra copies; default: any)] [--clock-speed=1] [--tls-cert=PEM --tls-key=PEM | --dev-cert | --plain] [--invite-file=PATH (friends login: name + password, a new account needs a code from PATH; docs/realm/ops.md)]\n       realm-gateway admin (--db=FILE | --connect=ADDR --token-file=FILE) [--op=NAME] COMMAND... (try: help)");
+                println!("realm-gateway [--db=realm.db] [--dev-login] [--dev-grant] [--idle-minutes=30 (0: never)] [--bind=0.0.0.0] [--port=7700] [--fields=0,1,2,3,4,5] [--copies=1] [--field-port=7800] [--monsters=20000] [--threads=1] [--seed=1] [--public-host=ADDR (field UDP host players are told)] [--public-udp-port=N (the tunnel's UDP port; 0: --field-port)] [--public-tcp-port=N (the tunnel's TCP port, shown; 0: --port)] [--secret=N (default: kept in DB.secret)] [--admin-port=N (loopback console, token in DB.admin)] [--ops-conf=FILE (logs, metrics, alarms, backup clock, flood limits: docs/realm/ops.md)] [--stop-file=PATH (default with --ops-conf: gateway.stop beside it)] [--secs=N] [--realm-cap=4000] [--copy-cap=1000] [--open-at=800] [--merge-under=500] [--max-copies=4] [--vault-max=64] [--vault-monsters=4000] [--dev-bots] [--clock-speed=1] [--tls-cert=PEM --tls-key=PEM | --dev-cert | --plain] [--invite-file=PATH (friends login: name + password, a new account needs a code from PATH; docs/realm/ops.md)]\n       realm-gateway admin (--db=FILE | --connect=ADDR --token-file=FILE) [--op=NAME] COMMAND... (try: help)");
                 return;
             }
             _ => die(&format!("unknown flag {arg}")),
@@ -148,7 +147,7 @@ fn main() {
     world.clock = Some(realm_server::realm_clock::clock_from_epoch(&side(std::path::Path::new(&db), sides::EPOCH), speed));
     let idle_ms = idle_min as i64 * 60_000;
     let idle_warn_ms = idle_ms - (realm_gateway::life::idle::IDLE_MS - realm_gateway::life::idle::IDLE_WARN_MS).min(idle_ms / 2);
-    let gw = Gateway::start(store, Config { dev_login: dev, public_host, secret, first_kills, dev_grant, world, idle_ms, idle_warn_ms, invite_file, pass_iters: 0 });
+    let gw = Gateway::start(store, Config { dev_login: dev, public_host: public_host.clone(), public_udp_port, public_tcp_port, secret, first_kills, dev_grant, world, idle_ms, idle_warn_ms, invite_file, pass_iters: 0 });
     if let Err(e) = gw.social.persist(&side(std::path::Path::new(&db), sides::SOCIAL)) {
         die(&format!("social log {db}.social: {e}"));
     }
@@ -174,20 +173,23 @@ fn main() {
             Err(e) => die(&format!("ops: {e}")),
         }
     }
-    let mut udp = Vec::new();
-    let mut n = 0u16;
+    // One UDP port for every field host, copy, vault and trial (`realm_server::mux`): a tunnel or router forwards it.
+    let udp = gw.open_udp(field_port).unwrap_or_else(|e| die(&format!("field UDP port {field_port}: {e}"))).addr().map_or(0, |a| a.port());
     for _ in 0..copies {
         for &f in &fields {
-            let p = if field_port == 0 { 0 } else { field_port + n };
-            n += 1;
-            // Every copy of a field shares its seed (the same map); new copies the world opens pick free ports.
+            // Every copy of a field shares its seed (the same map).
             let sim = SimOpts { field: f, seed: seed + f as u64, monsters, threads, bots: 0, rally_permille: 0, level: 0, vault: None };
-            let addr = gw.add_host(HostOpts { sim, port: p, ..HostOpts::default() }).unwrap_or_else(|e| die(&format!("field {f} on {p}: {e}")));
-            udp.push(addr.port().to_string());
+            gw.add_host(HostOpts { sim, port: udp, ..HostOpts::default() }).unwrap_or_else(|e| die(&format!("field {f}: {e}")));
         }
     }
     let listener = listen_tls(gw.clone(), &format!("{bind}:{port}"), tls.clone()).unwrap_or_else(|e| die(&format!("listen {bind}:{port}: {e}")));
-    println!("LISTEN tcp={} udp={} tls={}", listener.addr, udp.join(","), if tls.is_some() { "on" } else { "off" });
+    // Where players come from when it differs (a tunnel): public=HOST tcp=PORT udp=PORT.
+    let public = if public_udp_port > 0 || public_tcp_port > 0 {
+        format!(" public={} public_tcp={} public_udp={}", if public_host.is_empty() { "-" } else { &public_host }, if public_tcp_port > 0 { public_tcp_port } else { listener.addr.port() }, if public_udp_port > 0 { public_udp_port } else { udp })
+    } else {
+        String::new()
+    };
+    println!("LISTEN tcp={} udp={udp} tls={}{public}", listener.addr, if tls.is_some() { "on" } else { "off" });
     use std::io::Write;
     let _ = std::io::stdout().flush();
     // A request made while the fields were being built is honoured at once.
