@@ -36,6 +36,9 @@ pub(crate) fn put_sites(s: &Realm, w: &mut W) {
     for n in &s.nodes {
         w.u8(n.state);
         [n.left, n.work, n.by as u32].into_iter().for_each(|v| w.u32(v));
+        w.u8(n.phase);
+        w.u32(n.wait);
+        n.reel.to_array().into_iter().for_each(|v| w.u64(v as u64));
     }
     crate::tale::put(s, w);
 }
@@ -52,8 +55,14 @@ pub(crate) fn get_sites(s: &mut Realm, r: &mut R) -> Option<()> {
         }
     }
     for n in s.nodes.iter_mut() {
-        *n = crate::Node { state: r.u8()?, left: r.u32()?, work: r.u32()?, by: r.u32()?.min(u16::MAX as u32) as u16, held: false };
-        if n.state > NODE_SPENT {
+        let (state, left, work, by) = (r.u8()?, r.u32()?, r.u32()?, r.u32()?.min(u16::MAX as u32) as u16);
+        let (phase, wait) = (r.u8()?, r.u32()?);
+        let mut a = [0i64; crate::reel::REEL_WORDS];
+        for v in a.iter_mut() {
+            *v = r.u64()? as i64;
+        }
+        *n = crate::Node { state, left, work, by, phase, wait, reel: crate::reel::Reel::from_array(&a)?, ..crate::Node::ready() };
+        if n.state > NODE_SPENT || n.phase > FISH_REEL {
             return None;
         }
     }

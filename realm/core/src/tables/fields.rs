@@ -357,3 +357,12 @@ pub const NODE_WAKE_LEVEL_UP: u8 = 1;
 pub const NODE_WAKE_MIN_PX: i32 = 110;
 pub const NODE_WAKE_MAX_PX: i32 = 220;
 pub const GATHER_WOKE: u8 = 4;
+/// A fishing spot's line (`gather.rs`, `fish_step`): a fish bit (strike now), and a fish missed (struck too soon,
+/// too late, or lost on the reel: the spot is ready again).
+pub const GATHER_BITE: u8 = 5;
+pub const GATHER_MISSED: u8 = 6;
+/// `Node::phase`: no line (every node but a fishing spot being fished), waiting for the bite, bitten, reeling.
+pub const FISH_NONE: u8 = 0;
+pub const FISH_WAIT: u8 = 1;
+pub const FISH_BITTEN: u8 = 2;
+pub const FISH_REEL: u8 = 3;

@@ -43,6 +43,7 @@ mod terrain;
 mod terrain_gen;
 mod quiet;
 mod rare;
+pub mod reel;
 mod rite;
 mod tale;
 mod tide;
