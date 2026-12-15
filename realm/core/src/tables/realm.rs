@@ -318,7 +318,12 @@ const ARCHLICH: [Atk; 8] = [
     from_phase(reach(dur(count(atk(A_LANES, 40, 500, 44), 2), 0), 1200), 1),
     reach(dur(atk(A_WALL, 40, 400, 420), 160), 28),
 ];
-const TRIAL: [Atk; 2] = [atk(A_SLAM, 40, 300, 150), call(atk(A_CALL, 40, 0, 0), K_SWORDS, 6)];
+/// THE TRIAL WARDEN's slam reaches this far round it (px), and it walks this fast (px a second, half a
+/// hero's walk) so it comes to her wherever she stands: rising at the heart where she arrived, a warden that
+/// stood still could be shot from out of its reach.
+pub const TRIAL_SLAM_PX: i32 = 150;
+pub const TRIAL_WARDEN_SPEED: u32 = 30;
+const TRIAL: [Atk; 2] = [atk(A_SLAM, 40, 300, TRIAL_SLAM_PX), call(atk(A_CALL, 40, 0, 0), K_SWORDS, 6)];
 
 const fn boss(name: &'static str, field: u8, tier: u8, carrier: u8, speed: u32, rest: u16, attacks: &'static [Atk]) -> BossRow {
     BossRow { name, field, tier, carrier, speed, rest, twice_from: 9, drain_pct: 0, health_pct: 100, attacks }
@@ -344,7 +349,7 @@ pub const BOSSES: [BossRow; 12] = [
     boss("THE GRAVE WARDEN", ANY_FIELD, TIER_ACT, K_ANCHORITE, 16, secs(4) as u16, &WARDEN),
     boss("THE BONE REGENT", ANY_FIELD, TIER_ACT, K_COFFIN, 16, secs(4) as u16, &REGENT),
     twice(boss("THE ARCHLICH", ANY_FIELD, TIER_ARCHLICH, K_BONE_PIPER, 20, secs(3) as u16, &ARCHLICH), 2),
-    boss("THE TRIAL WARDEN", ANY_FIELD, TIER_TRIAL, K_HANGED_MAN, 0, secs(4) as u16, &TRIAL),
+    boss("THE TRIAL WARDEN", ANY_FIELD, TIER_TRIAL, K_HANGED_MAN, TRIAL_WARDEN_SPEED, secs(4) as u16, &TRIAL),
 ];
 
 /// The Hanging Tree casts the pull and the slam in chain (`then`), then candles and its call.
