@@ -438,6 +438,7 @@ func _station_labels() -> void:
 			var hy: float = minf(r.end.y + 6.0, UiKit.H - 150.0)
 			if _village != null:
 				var hw: float = UiKit.text_width(hint, 12) + 14.0
+				hy = _hint_clear_of_me(Rect2(c.x - hw / 2.0, hy - 2.0, hw, 18.0))
 				draw_rect(Rect2(c.x - hw / 2.0, hy - 2.0, hw, 18.0), Color(0.04, 0.035, 0.045, 0.72))
 			UiKit.text(self, Vector2(c.x, hy), hint, 12, UiKit.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 
@@ -562,6 +563,28 @@ func _name(at: Vector2, s: String, size: int, col: Color, dark: float) -> void:
 		var lit: float = _village.light_at(s2w(plate.get_center()))
 		draw_rect(plate, Color(0.04, 0.035, 0.045, lerpf(dark, maxf(dark, PLATE_LIT), smoothstep(PLATE_LIT_FROM, PLATE_LIT_FULL, lit))))
 	UiKit.text(self, at, s, size, col, HORIZONTAL_ALIGNMENT_CENTER)
+
+
+## Her own name plate and what stands over it (an emote or speech), as `_hero_labels` draws them (screen px).
+func _my_label_rect() -> Rect2:
+	if not members.has(me):
+		return Rect2()
+	var m: Dictionary = members[me]
+	var p: Vector2 = w2s(shown(me))
+	var top: float = _head_y(p, FieldArt.hero_entry(int(m["class"]), int(m["race"]), int(m["look"]))) - NAME_UP
+	var label: String = "%s  %d" % [String(m["name"]), int(m["level"])]
+	var w: float = UiKit.text_width(label, 12) + 10.0
+	var over: float = 26.0 if not emote_of(me).is_empty() or float(m["say_until"]) > _clock else 0.0
+	return Rect2(p.x - w / 2.0, top - 1.0 - over, w, UiKit.line_height(12) + 2.0 + over)
+
+
+## A station's use prompt (its plate `plate`) never lies over her own name: when they would meet, the prompt
+## stands just over her name (and over what she says), stacked. Returns the prompt's text y.
+func _hint_clear_of_me(plate: Rect2) -> float:
+	var mine: Rect2 = _my_label_rect()
+	if mine.size == Vector2.ZERO or not plate.grow(2.0).intersects(mine):
+		return plate.position.y + 2.0
+	return maxf(mine.position.y - plate.size.y - 4.0, TITLE_BAR_Y + 6.0) + 2.0
 
 
 ## Every hero's name and speech, over everything.
