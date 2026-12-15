@@ -196,6 +196,10 @@ static func entry(cls: int, race: int, look: int = 0) -> Dictionary:
 	# Where her feet stand across a frame (texture px from its middle; a staff or a cloak to one side moves them off
 	# it): a figure is drawn that much the other way, so her feet are on her place and her shadow under them.
 	e["still_dx"] = foot_dx(img, 1)
+	# The clear rows under her feet in the walk strip (texture px): the pictures are cut with a margin, so the field
+	# drops her figure by this much to stand her feet on her place and her shadow (15 Dec playtest: she floated).
+	var walk_used: Rect2i = walk.get_image().get_used_rect()
+	e["foot_pad"] = float(walk.get_height() - walk_used.end.y) if walk_used.has_area() else 0.0
 	e["walk_dx"] = foot_dx(walk.get_image(), int(e["anim"]))
 	if _entries.size() >= KEEP:
 		for old: String in _entries.keys():

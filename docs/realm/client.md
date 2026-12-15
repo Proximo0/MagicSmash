@@ -225,6 +225,15 @@ server (UDP) -> worker thread (realm/godot/src/worker.rs)          main thread (
   view comes into it (rests of 12, 10 and 8 s; `tools/sfx/sfx.py` `wolf_howl`, `ghost_moan`, `vampire_hiss`). The
   werewolf leaves blood on the floor, the ghost and the vampire ash; the vampire's bolt is blood red.
   `--fake=night` stands a pair of werewolves, three ghosts and a vampire by the hero (`FieldArt.night_card`).
+- **Omens** (15 Dec 2026; `FieldCurses`, `field/field_curses.gd`). Curse shrines (`RealmLink.world().curses`, five
+  floats a shrine) are black horned monoliths on a cracked red disc with a breathing red glow and their name over
+  them; while a curse runs a pillar of red light stands on the shrine and its label counts down; asleep, dark. Beside a
+  resting one the HUD says what pressing interact does. Top left, the HUD shows the Blood Moon's banner (`moon`,
+  seconds left) and her own curse's countdown (`curse_left`), each with a bar. Under the moon `FieldAir` turns the
+  sky crimson, the motes blood red and the rim dark red (`moon` uniform, eased in and out; the air is the WEATHER
+  setting). Sounds: `blood_moon` (`tools/sfx/sfx.py`, a heartbeat under a low choir and a far bell) when it rises in
+  her field or is told in town, `curse_wake` when she takes a curse. The realm's line is `Shell.MOON_LINE`
+  (`WResp::Feat` kind 101). `--fake=moon`, `--fake=curse` and `--fake=shrine` for screenshots.
 - **The bands and their missiles** (14 Dec 2026; `FieldVolleys`, `field/field_volleys.gd`, handed every spell row of
   stage 8 and up by `FieldCasts`; a row's fourth float is now stage + 32 x kind). Six kinds with full sprite sets
   from `tools/char3d` (`monsters.txt`, kits in `build_hero.py`, parts in `band_extras.py`: a skeleton's ribs and lit
@@ -259,8 +268,8 @@ server (UDP) -> worker thread (realm/godot/src/worker.rs)          main thread (
   and its bar) from `world().boss`. See "Waiting for R2".
 - **Sound hooks** (`FieldSound`): hit (own health fell), kill, skill, level, down, raise, potion, bank, bless (a shrine), tide, bad,
   each rate limited per hook (0.07 to 1 s), plus boss roar and death and the field portal. They play WAVs from
-  `realm/client/audio/sfx/` (40 sounds in 60 files, made by our own seeded generator `tools/sfx/sfx.py`, numpy only; rerun it to
-  change them) through the `SfxBus` autoload (`audio/sfx.gd`): 24 voices, 1 to 3 plays per group per 100 ms, random
+  `realm/client/audio/sfx/` (made by our own seeded generators `tools/sfx/sfx.py`, numpy only, and
+  `tools/sfx/bfxr_sfx.mjs`, bfxr2; rerun them to change them; `audio/sfx/SOURCES.md` says which is which) through the `SfxBus` autoload (`audio/sfx.gd`): 24 voices, 1 to 3 plays per group per 100 ms, random
   variant and +-6% pitch; important sounds take the oldest voice. UI: click, panel open, bank chest, town bell. The casters' spells near her (within 420 px) each have a sound as a stage begins, read from the
   spell rows: a retch and a wet glob as acid is spat, a slap and a hiss as it lands, a whine that climbs while a bolt
   is aimed and a crack as it is loosed, a drone that swells while a rune fills and a deep blow as it erupts. Rites toll when posted, chant when begun and ring a
@@ -291,6 +300,16 @@ server (UDP) -> worker thread (realm/godot/src/worker.rs)          main thread (
   rarity of a tick's item drops for her, its slot, how many) and she hears it by rarity (UNCOMMON and RARE two
   chimes, EPIC and RELIC a gong under bells, PRISMATIC its own fanfare with a hit-stop) and reads it over her head.
   A boss rising shakes the screen. Tests: `tests/field_test.gd` `_feel`.
+- **Horde sounds** (15 Dec 2026, `tools/sfx/bfxr_sfx.mjs`, `audio/sfx/SOURCES.md`). The bands' and casters' attacks,
+  her crits and the level up are bfxr2 layers run through a low-pass, a soft saturation and a small stone room, dark
+  and organic under the music: a bowstring thrum and a wooden knock for arrows, a turning blade and a damped chop for
+  axes, a heave, a spitting fuse and a rolling blast for bombs, a breathy rise and a passing sigh for wisps, a
+  whoomph along the ground and a low roar for fire lines, a hawk and a hissing slap for acid, a crunch for her crit
+  (any damage row of the frame with rank +8, at most every 0.12 s), and a rising fifth on low reeds over a drum for a
+  level. Every volley stage has its own sound now (the bomb toss, the wisp in flight and the fire line had none of
+  their own). So a horde never stacks into noise: the monsters' attack groups (`Sfx.HORDE`) share at most 6 of the
+  24 voices, take +-12% pitch instead of +-6%, keep their per-group window and per-hook rests, and an attack at the
+  edge of its 420 px reach is 9 dB under one at her feet (`FieldSound.attack_gain`). Tests: `field_test` `_horde_sound`.
 - **The bestiary** (`Bestiary`, `BestiaryPanel`; B in town and in the field, BEASTS under SHEET in town). Every kind
   she has slain, from the core's table (`RealmLink.kind_count`, `kind_info`: a kind added to the table is listed
   when she first slays one), with its picture (its art's first frame), how many she has slain, and pages that open

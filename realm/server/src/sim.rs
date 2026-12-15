@@ -70,6 +70,8 @@ pub struct Sim {
     pub next_clock: Option<u64>,
     /// Wars to arm with the next ticks' records (at most `WARS_MAX` a record), so followers arm them too.
     pub next_wars: Vec<WarArm>,
+    /// A Blood Moon to raise with the next record (`HostCmd::Moon`).
+    pub next_moon: Option<u64>,
 }
 
 impl Sim {
@@ -79,7 +81,7 @@ impl Sim {
             Some((v, seals)) => Field::open_vault(v, seals, opts.seed, cfg),
             None => Field::open(opts.field, opts.seed, cfg),
         };
-        Sim { opts: opts.clone(), field, ls: Lockstep::default(), bots: Vec::new(), rng: opts.seed ^ 0xB07, history: VecDeque::new(), tick_time: 0, next_clock: None, next_wars: Vec::new() }
+        Sim { opts: opts.clone(), field, ls: Lockstep::default(), bots: Vec::new(), rng: opts.seed ^ 0xB07, history: VecDeque::new(), tick_time: 0, next_clock: None, next_wars: Vec::new(), next_moon: None }
     }
 
     /// Ids the next joins will get: the lowest free slots after this tick's leaves.
@@ -140,7 +142,7 @@ impl Sim {
             self.bots.push(bot);
         }
         let t_bots = Instant::now();
-        let mut rec = TickRec { tick: self.field.tick() + 1, leaves: leaves.to_vec(), clock: self.next_clock.take(), ..TickRec::default() };
+        let mut rec = TickRec { tick: self.field.tick() + 1, leaves: leaves.to_vec(), clock: self.next_clock.take(), moon: self.next_moon.take(), ..TickRec::default() };
         for (j, &id) in all.iter().zip(&ids) {
             rec.joins.push(Join { id, sheet: j.sheet.clone(), outing: j.outing.clone(), x: j.x, y: j.y, guild: j.guild });
         }

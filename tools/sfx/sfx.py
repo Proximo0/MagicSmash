@@ -288,18 +288,6 @@ def rare(ctx, v):
     return finish(reverb(out, 0.3, 1.3, 0.5), 0.7)
 
 
-def levelup(ctx, v):
-    n = 1.4
-    notes = (220.0, 261.63, 329.63, 440.0)
-    out = np.zeros(int(n * SR))
-    for k, fr in enumerate(notes):
-        d = 0.0 + k * 0.1
-        c = choir(fr, 1.0, 4, 0.01, ctx) * env(int(1.0 * SR), 0.05, 0.6, 3.0)
-        out += at(lp_sweep(c, 3000, 900, 1.0, 6), d, len(out)) * 0.5
-    out += at(metal(ctx, 880, 1.2, 0.5, (1.0, 2.0, 3.0)), 0.3, len(out)) * 0.5
-    return finish(reverb(out, 0.3, 1.3, 0.6), 0.75)
-
-
 def horn(ctx, v):
     n = 2.3
     t = tt(n)
@@ -427,6 +415,20 @@ def curse_wake(ctx, v):
     return finish(reverb(mix(creak * 0.9, wh * 0.5, lp_sweep(sw, 300, 1200, 1.5, 8)), 0.35, 1.3, 0.5), 0.75, 0.08)
 
 
+def blood_moon(ctx, v):
+    """A Blood Moon rises: a slow heartbeat under a low A minor choir that swells and darkens, and a far bell."""
+    n = 2.4
+    t = tt(n)
+    out = np.zeros(int(n * SR))
+    for d in (0.0, 0.3, 1.05, 1.35):
+        out += at(thump(70, 32, 0.5, 0.16), d, len(out)) * 1.1
+    swell = np.minimum(1, t / 0.7) * np.minimum(1, (n - t) / 0.6)
+    ch = (choir(110, n, 5, 0.02, ctx) + 0.8 * choir(130.81, n, 5, 0.02, ctx) + 0.6 * choir(82.41, n, 4, 0.02, ctx)) * swell
+    ch = lp_sweep(drive(ch, 1.4), 1300, 350, 2.0, 10) * 0.7
+    bell = at(metal(ctx, 155.56, 1.6, 1.0, (1.0, 2.0, 2.4, 3.0, 4.07)), 0.55, len(out)) * 0.45
+    return finish(reverb(out + ch + biquad(bell, "lp", 2200), 0.4, 1.6, 0.6), 0.8, 0.1)
+
+
 def rare_spot(ctx, v):
     """A named rare comes into sight: a low brass stab and a falling minor second."""
     n = 1.6
@@ -491,33 +493,6 @@ def splat(ctx, v):
     spat = biquad(ctx.noise(n), "bp", 800, 0.8) * env(int(n * SR), 0.002, 0.09) * 1.1
     hiss = biquad(ctx.noise(n), "hp", 3500) * np.minimum(1, tt(n) / 0.05) * np.exp(-6 * tt(n)) * 0.25
     return finish(drive(thud * 0.9 + spat + hiss, 1.8), 0.65, 0.03)
-
-
-def acid_spit(ctx, v):
-    """A caster hawks and spits acid: a throaty retch, then a wet glob let go."""
-    n = 0.42
-    t = tt(n)
-    retch = osc(sweep([190, 230][v], [95, 110][v], n, 0.5) * (1 + 0.12 * np.sin(2 * np.pi * 41 * t)), "saw")
-    retch = biquad(retch, "bp", [520, 640][v], 2.5) * np.minimum(1, t / 0.03) * np.exp(-7.0 * t)
-    glob = biquad(ctx.noise(0.2), "bp", [1100, 1350][v], 2.2) * env(int(0.2 * SR), 0.003, 0.06)
-    bub = osc(sweep(300, 900, 0.09), "sine") * env(int(0.09 * SR), 0.002, 0.03) * 0.5
-    out = retch * 0.9 + at(glob, 0.14, len(retch)) + at(bub, 0.16, len(retch))
-    return finish(drive(out, 1.8), 0.6, 0.03)
-
-
-def acid_land(ctx, v):
-    """Acid lands and eats the ground: a wet slap, then a hiss that sizzles away over a few bubbles."""
-    n = 1.1
-    t = tt(n)
-    slap = mix(thump([150, 130][v], 50, 0.25, 0.05) * 0.8, biquad(ctx.noise(0.12), "bp", 700, 0.9) * env(int(0.12 * SR), 0.001, 0.04))
-    hiss = biquad(ctx.noise(n), "bp", [3200, 3800][v], 0.6) * np.minimum(1, t / 0.04) * np.exp(-3.4 * t)
-    hiss *= 0.7 + 0.3 * np.sin(2 * np.pi * (23 + 5 * v) * t) ** 2
-    out = at(slap, 0, len(t)) + hiss * 0.4
-    for k in range(5):
-        f0 = 380 + 240 * ctx.rng.uniform()
-        pop = osc(sweep(f0, f0 * 2.2, 0.05), "sine") * env(int(0.05 * SR), 0.003, 0.02) * 0.28 * (1 - 0.12 * k)
-        out += at(pop, 0.15 + 0.16 * k + 0.05 * ctx.rng.uniform(), len(t))
-    return finish(drive(out, 1.5), 0.62, 0.05)
 
 
 def bolt_charge(ctx, v):
@@ -798,150 +773,6 @@ def bow_draw(ctx, v):
     return finish(creak * 0.7 + grain, 0.4, 0.05)
 
 
-def arrow_loose(ctx, v):
-    """An arrow is loosed: a bowstring's low twang and the hiss of the shaft going away."""
-    n = 0.45
-    t = tt(n)
-    twang = osc([110, 125][v] * (1 + 0.04 * np.exp(-30 * t)), "saw") * env(len(t), 0.001, 0.12)
-    twang = biquad(twang, "lp", 900, 1.4)
-    whoosh = biquad(ctx.noise(n), "bp", sweep([4200, 4600][v], 1600, n, 0.6).mean(), 1.0) * np.minimum(1, t / 0.02) * np.exp(-6 * t)
-    snap = biquad(ctx.noise(0.02), "hp", 2500, 0.8) * env(int(0.02 * SR), 0.0003, 0.006)
-    return finish(at(snap, 0, len(t)) + twang * 0.8 + whoosh * 0.45, 0.6, 0.03)
-
-
-def arrow_thud(ctx, v):
-    """An arrow sticks in the ground: a short woody thunk and a quiver."""
-    n = 0.3
-    t = tt(n)
-    thunk = thump([260, 300][v], 120, 0.12, 0.03) * 0.8
-    wood = biquad(ctx.noise(0.06), "bp", [1300, 1500][v], 2.0) * env(int(0.06 * SR), 0.001, 0.02)
-    quiver = osc(np.full(len(t), [340.0, 380.0][v]), "tri") * np.exp(-14 * t) * (0.5 + 0.5 * np.sin(2 * np.pi * 38 * t)) * 0.25
-    return finish(at(thunk, 0, len(t)) + at(wood, 0, len(t)) + quiver, 0.5, 0.03)
-
-
-def axe_throw(ctx, v):
-    """A thrown axe: a grunt of effort and the whirr of the blade turning over and over."""
-    n = 0.6
-    t = tt(n)
-    whirr = biquad(ctx.noise(n), "bp", [900, 1100][v], 1.4) * (0.3 + 0.7 * np.abs(np.sin(2 * np.pi * [9, 11][v] * t))) * np.minimum(1, t / 0.05) * np.exp(-2.8 * t)
-    grunt = biquad(osc(sweep(150, 100, 0.18), "saw"), "bp", 500, 2.0) * env(int(0.18 * SR), 0.005, 0.06) * 0.6
-    return finish(at(grunt, 0, len(t)) + whirr, 0.55, 0.04)
-
-
-def axe_land(ctx, v):
-    """The axe bites the ground: a heavy chop with grit and a ringing head."""
-    n = 0.5
-    chop = thump([130, 150][v], 45, 0.2, 0.05) * 0.9
-    grit = biquad(ctx.noise(0.15), "bp", 1800, 0.8) * env(int(0.15 * SR), 0.001, 0.04) * 0.6
-    ring = metal(ctx, [620, 700][v], n, 0.12) * 0.25
-    return finish(at(chop, 0, int(n * SR)) + at(grit, 0, int(n * SR)) + ring[: int(n * SR)], 0.65, 0.04)
-
-
-def bomb_fuse(ctx, v):
-    """A bomb lands and its fuse burns: a clunk, then a spitting hiss with crackles."""
-    n = 0.75
-    t = tt(n)
-    clunk = thump([200, 230][v], 90, 0.12, 0.03) * 0.6
-    hiss = biquad(ctx.noise(n), "hp", [4500, 5200][v], 0.7) * np.minimum(1, t / 0.08) * 0.35
-    out = at(clunk, 0, len(t)) + hiss
-    for k in range(9):
-        pop = biquad(ctx.noise(0.008), "bp", 3000 + 2000 * ctx.rng.uniform(), 2.0) * 0.5
-        out += at(pop, 0.1 + 0.07 * k + 0.03 * ctx.rng.uniform(), len(t))
-    return finish(out, 0.45, 0.04)
-
-
-def bomb_boom(ctx, v):
-    """A bomb bursts: a deep boom, a crack on top and a rumble of falling earth."""
-    n = 1.2
-    t = tt(n)
-    boom = thump([75, 85][v], 28, 0.7, 0.22) * 1.0
-    crack = biquad(ctx.noise(0.08), "hp", 1500, 0.7) * env(int(0.08 * SR), 0.0005, 0.03) * 1.1
-    rumble = lp_sweep(ctx.noise(n), 1800, 160, 0.9, 12) * np.minimum(1, t / 0.02) * np.exp(-3.2 * t) * 0.8
-    return finish(reverb(drive(at(boom, 0, len(t)) + at(crack, 0, len(t)) + rumble, 2.2), 0.2, 1.0, 0.3), 0.85, 0.06)
-
-
-def wisp_call(ctx, v):
-    """A lantern monk calls its wisps: glassy notes climbing in a ring, a breath under them."""
-    n = 1.0
-    t = tt(n)
-    out = biquad(ctx.noise(n), "bp", 1200, 0.8) * np.sin(np.pi * t / n) * 0.12
-    for k, f0 in enumerate(([660, 880, 990, 1320], [590, 790, 885, 1180])[v]):
-        note = osc(np.full(int(0.5 * SR), float(f0)), "sine") * env(int(0.5 * SR), 0.01, 0.25) * (1 + 0.3 * osc(np.full(int(0.5 * SR), 6.0), "sine"))
-        out += at(note * 0.35, 0.1 + 0.16 * k, len(t))
-    return finish(reverb(out, 0.35, 1.2, 0.4), 0.45, 0.08)
-
-
-def fire_roar(ctx, v):
-    """A fire line runs along the ground: a whump that catches, then a roar and crackle moving off."""
-    n = 1.0
-    t = tt(n)
-    whump = thump([110, 125][v], 40, 0.3, 0.08) * 0.7
-    roar = lp_sweep(ctx.noise(n), 600, 2600, 0.8, 12) * np.minimum(1, t / 0.06) * np.exp(-2.4 * t) * 0.7
-    out = at(whump, 0, len(t)) + roar
-    for k in range(10):
-        pop = biquad(ctx.noise(0.01), "bp", 2000 + 2500 * ctx.rng.uniform(), 2.0) * 0.45
-        out += at(pop, 0.08 * k + 0.04 * ctx.rng.uniform(), len(t))
-    return finish(drive(out, 1.6), 0.65, 0.06)
-
-
-# ---- the second bands (15 Dec 2026): bone shards and poison bolts
-
-def shard_raise(ctx, v):
-    """A bone wraith raises its shards: dry bones clicking together as they rise, over a hollow breath."""
-    n = 0.8
-    t = tt(n)
-    out = biquad(ctx.noise(n), "bp", [700, 620][v], 1.2) * np.sin(np.pi * t / n) * 0.18
-    for k in range(14):
-        click = biquad(ctx.noise(0.012), "bp", 1800 + 1600 * ctx.rng.uniform(), 3.0) * env(int(0.012 * SR), 0.0003, 0.004)
-        out += at(click * (0.35 + 0.35 * k / 14), 0.04 + 0.05 * k + 0.015 * ctx.rng.uniform(), len(t))
-    return finish(reverb(out, 0.25, 0.8, 0.3), 0.45, 0.06)
-
-
-def shard_fling(ctx, v):
-    """The shards are flung: a whip of air and a brittle rattle going away."""
-    n = 0.4
-    t = tt(n)
-    whip = biquad(ctx.noise(n), "bp", [3200, 2800][v], 1.0) * np.minimum(1, t / 0.01) * np.exp(-11 * t)
-    out = whip * 0.7
-    for k in range(5):
-        tick_ = metal(ctx, 2400 + 500 * k, 0.05, 0.012, (1.0, 2.7)) * 0.25
-        out += at(tick_, 0.03 + 0.035 * k, len(t))
-    return finish(out, 0.55, 0.03)
-
-
-def poison_aim(ctx, v):
-    """A plague doctor aims: a thick bubbling gurgle gathering, rising slowly."""
-    n = 0.7
-    t = tt(n)
-    out = biquad(ctx.noise(n), "lp", 500, 0.8) * 0.15 * (t / n)
-    for k in range(10):
-        f0 = [260, 300][v] + 40 * k + 60 * ctx.rng.uniform()
-        bub = osc(sweep(f0, f0 * 1.8, 0.05), "sine") * env(int(0.05 * SR), 0.004, 0.025)
-        out += at(bub * (0.25 + 0.3 * k / 10), 0.05 + 0.06 * k + 0.02 * ctx.rng.uniform(), len(t))
-    return finish(out, 0.4, 0.05)
-
-
-def poison_spit(ctx, v):
-    """A poison bolt loosed: a wet spit and a sticky slurp of the glob leaving."""
-    n = 0.4
-    t = tt(n)
-    spit_ = biquad(ctx.noise(0.08), "bp", [1600, 1400][v], 1.5) * env(int(0.08 * SR), 0.001, 0.03)
-    slurp = osc(sweep([520, 460][v], 180, 0.2), "sine") * env(int(0.2 * SR), 0.004, 0.08) * 0.5
-    hiss = biquad(ctx.noise(n), "hp", 3500, 0.7) * np.exp(-9 * t) * 0.15
-    return finish(at(spit_, 0, len(t)) + at(slurp, 0.01, len(t)) + hiss, 0.55, 0.03)
-
-
-def poison_hiss(ctx, v):
-    """A poison bolt strikes and the venom takes: a wet splash, then a sour sizzle on the skin."""
-    n = 0.7
-    t = tt(n)
-    splash = biquad(ctx.noise(0.12), "bp", 900, 0.9) * env(int(0.12 * SR), 0.001, 0.04)
-    thud = thump([180, 200][v], 90, 0.1, 0.03) * 0.5
-    sizzle = biquad(ctx.noise(n), "hp", [5200, 4800][v], 0.8) * np.minimum(1, t / 0.08) * np.exp(-3.5 * t) * 0.3
-    sizzle *= 0.7 + 0.3 * np.sin(2 * np.pi * 23 * t)
-    return finish(at(splash, 0, len(t)) + at(thud, 0, len(t)) + sizzle, 0.55, 0.05)
-
-
 def kill_tick(ctx, v):
     """A kill in a quick run (the game raises its pitch as the run goes on): a short glassy pluck over a soft knock."""
     n = 0.16
@@ -1012,24 +843,20 @@ def drop_prismatic(ctx, v):
 SOUNDS = [
     ("hit", hit, 3), ("spell", spell, 2), ("crit", crit, 1), ("hurt", hurt, 2), ("hero_death", hero_death, 1),
     ("mon_small", mon_small, 3), ("mon_big", mon_big, 2), ("gold", gold, 1), ("item", item, 1),
-    ("rare", rare, 1), ("level_up", levelup, 1), ("horn", horn, 1), ("boss_roar", boss_roar, 1),
+    ("rare", rare, 1), ("horn", horn, 1), ("boss_roar", boss_roar, 1),
     ("boss_death", boss_death, 1), ("portal", portal, 1), ("ui_click", ui_click, 1), ("ui_open", ui_open, 1),
     ("ui_error", ui_error, 1), ("bell", bell, 1), ("chest", chest, 1),
     ("rite_toll", rite_toll, 1), ("rite_chant", rite_chant, 1), ("rite_won", rite_won, 1),
-    ("curse_wake", curse_wake, 1), ("rare_spot", rare_spot, 1), ("camp_alarm", camp_alarm, 1),
+    ("curse_wake", curse_wake, 1), ("blood_moon", blood_moon, 1), ("rare_spot", rare_spot, 1), ("camp_alarm", camp_alarm, 1),
     ("pick_strike", pick_strike, 2), ("rustle", rustle, 2), ("spit", spit, 2), ("splat", splat, 2),
     ("anvil", anvil, 2), ("coins", coins, 2), ("card", card, 2), ("seal", seal, 1),
-    ("acid_spit", acid_spit, 2), ("acid_land", acid_land, 2), ("bolt_charge", bolt_charge, 2),
+    ("bolt_charge", bolt_charge, 2),
     ("bolt_fire", bolt_fire, 2), ("rune_hum", rune_hum, 2), ("rune_blast", rune_blast, 2),
     ("wolf_howl", wolf_howl, 2), ("ghost_moan", ghost_moan, 2), ("vampire_hiss", vampire_hiss, 2),
     ("wings", wings, 2),
     ("cast", cast, 2), ("fish_catch", fish_catch, 2), ("fish_bite", fish_bite, 2), ("line_slack", line_slack, 1), ("sizzle", sizzle, 2), ("smelt", smelt, 1), ("bind", bind, 1),
     ("cairn", cairn, 1), ("skill_up", skill_up, 1),
-    ("bow_draw", bow_draw, 2), ("arrow_loose", arrow_loose, 2), ("arrow_thud", arrow_thud, 2), ("axe_throw", axe_throw, 2),
-    ("axe_land", axe_land, 2), ("bomb_fuse", bomb_fuse, 2), ("bomb_boom", bomb_boom, 2), ("wisp_call", wisp_call, 2),
-    ("fire_roar", fire_roar, 2), ("shard_raise", shard_raise, 2), ("shard_fling", shard_fling, 2), ("poison_aim", poison_aim, 2),
-    ("poison_spit", poison_spit, 2), ("poison_hiss", poison_hiss, 2),
-
+    ("bow_draw", bow_draw, 2),
     ("kill_tick", kill_tick, 2), ("pickup", pickup, 2), ("streak", streak, 3),
     ("drop_magic", drop_magic, 1), ("drop_epic", drop_epic, 1), ("drop_prismatic", drop_prismatic, 1),
 ]

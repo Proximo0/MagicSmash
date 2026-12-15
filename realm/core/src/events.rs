@@ -176,6 +176,18 @@ pub enum Event {
         x: i32,
         y: i32,
     },
+    /// Rules 6, omens: the Blood Moon rose over the field (`on`, `left` ticks until it sets) or set.
+    Moon {
+        on: bool,
+        left: u32,
+    },
+    /// Rules 6, omens: curse shrine `index`'s curse was taken by `hero` (`CURSE_TAKEN`), ran out (`CURSE_ENDED`) or
+    /// was lifted (`CURSE_LIFTED`: she fell or left).
+    Curse {
+        index: u8,
+        state: u8,
+        hero: u16,
+    },
 }
 
 impl Event {
@@ -209,6 +221,8 @@ impl Event {
             Event::Gather { .. } => 26,
             Event::Grave { .. } => 27,
             Event::Tale { .. } => 28,
+            Event::Moon { .. } => 29,
+            Event::Curse { .. } => 30,
         }
     }
 }

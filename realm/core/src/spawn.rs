@@ -32,9 +32,9 @@ impl Field {
                 (target, row.first_kind as usize..(row.first_kind + row.kind_count) as usize, None)
             }
         };
-        // A sleeping camp's folk are over the horde (a tide's too), not part of it; so are the night kinds.
+        // A sleeping camp's folk are over the horde (a tide's too), not part of it; so are the night kinds and the omens'.
         let camps = if self.realm.vault.is_none() { (CAMP_GUARDS + 1) * self.camps().filter(|c| c.1.state == CAMP_ASLEEP).count() as u32 } else { 0 };
-        let target = (self.tide_target(target) + camps + self.night_alive()).min(self.cfg.monsters);
+        let target = (self.tide_target(target) + camps + self.night_alive() + self.omen_alive()).min(self.cfg.monsters);
         let total: u32 = KINDS[kinds.clone()].iter().map(|k| k.weight).sum();
         let mut fails = 0;
         while self.alive < target && !self.free.is_empty() {
@@ -55,7 +55,7 @@ impl Field {
                 }
                 pick -= KINDS[k].weight;
             }
-            let level = fixed_level.unwrap_or_else(|| level_at(self.field, x, y));
+            let level = fixed_level.unwrap_or_else(|| self.moon_level(level_at(self.field, x, y), x, y));
             let champ_one_in = if ring_of(x, y) == RING_HEART { CHAMPION_HEART_ONE_IN } else { CHAMPION_ONE_IN };
             for member in 0..KINDS[kind].clutch as i32 {
                 let (ox, oy) = clutch_offset(member);

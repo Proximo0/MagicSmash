@@ -37,6 +37,8 @@ pub struct Terrain {
     pub camps: Vec<(i32, i32)>,
     /// Gathering nodes (rules 6, gathering): centres in sub units and kind, placed after the camps (not in `hash`).
     pub nodes: Vec<(i32, i32, u8)>,
+    /// Curse shrines (rules 6, omens): centres in sub units, placed after the nodes (not in `hash`).
+    pub curse_shrines: Vec<(i32, i32)>,
     pub hash: u64,
     /// Per cell, which of its eight neighbours are closed to monsters (`EDGE_*` bits): one read keeps a monster's
     /// body off the walls. Derived from the map (not state).
@@ -421,11 +423,12 @@ pub fn build(field: u8, seed: u64) -> Terrain {
     crate::vale::lay_vale(&mut g.map, field, gate);
     let hash = map_hash(&g.map);
     let edges = edges_of(&g.map);
-    let mut t = Terrain { field, map: g.map, gate, waystones, altars, heart, quiet, glades, chests: Vec::new(), camps: Vec::new(), nodes: Vec::new(), hash, edges, near: Vec::new() };
+    let mut t = Terrain { field, map: g.map, gate, waystones, altars, heart, quiet, glades, chests: Vec::new(), camps: Vec::new(), nodes: Vec::new(), curse_shrines: Vec::new(), hash, edges, near: Vec::new() };
     t.near = near_of(&t.quiet);
     t.chests = crate::chest::place_chests(&t, seed);
     t.camps = crate::camp::place_camps(&t, seed);
     t.nodes = crate::gather::place_nodes(&t, seed);
+    t.curse_shrines = crate::cursed::place_curse_shrines(&t, seed);
     t
 }
 
@@ -453,7 +456,7 @@ pub fn build_vault(field: u8, seed: u64) -> Terrain {
     let hash = map_hash(&g.map);
     let heart = (FIELD / 2, FIELD / 2);
     let edges = edges_of(&g.map);
-    Terrain { field, map: g.map, gate: (0, 0), waystones: [(0, 0); 7], altars: [(0, 0); 6], heart, quiet: Vec::new(), glades: Vec::new(), chests: Vec::new(), camps: Vec::new(), nodes: Vec::new(), hash, edges, near: Vec::new() }
+    Terrain { field, map: g.map, gate: (0, 0), waystones: [(0, 0); 7], altars: [(0, 0); 6], heart, quiet: Vec::new(), glades: Vec::new(), chests: Vec::new(), camps: Vec::new(), nodes: Vec::new(), curse_shrines: Vec::new(), hash, edges, near: Vec::new() }
 }
 
 /// The town's training yard (job R3): an open square of `YARD_PX` walled round, no sites (no gate, no waystones,
@@ -471,7 +474,7 @@ pub fn build_yard(seed: u64) -> Terrain {
     let hash = map_hash(&map);
     let heart = (FIELD / 2, FIELD / 2);
     let edges = edges_of(&map);
-    Terrain { field: 0, map, gate: (0, 0), waystones: [(0, 0); 7], altars: [(0, 0); 6], heart, quiet: Vec::new(), glades: Vec::new(), chests: Vec::new(), camps: Vec::new(), nodes: Vec::new(), hash, edges, near: Vec::new() }
+    Terrain { field: 0, map, gate: (0, 0), waystones: [(0, 0); 7], altars: [(0, 0); 6], heart, quiet: Vec::new(), glades: Vec::new(), chests: Vec::new(), camps: Vec::new(), nodes: Vec::new(), curse_shrines: Vec::new(), hash, edges, near: Vec::new() }
 }
 
 /// Pillars in a vault, their radius, the cells they keep from the walls and from the centre.

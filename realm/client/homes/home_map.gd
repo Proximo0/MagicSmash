@@ -138,7 +138,8 @@ static func place_name(kind: int, arg: int) -> String:
 	if kind == STREET:
 		return "STREET %d" % arg
 	if kind == HOUSE:
-		return "HOUSE %d" % arg
+		# As the street's board numbers it (1 to 24 on each street; the plot id counts from 0 over every street).
+		return "STREET %d, HOUSE %d" % [street_of(arg), arg % PLOTS_PER_STREET + 1]
 	return PLACE_NAMES[clampi(kind, 0, PLACE_NAMES.size() - 1)]
 
 

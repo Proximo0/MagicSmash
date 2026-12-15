@@ -18,6 +18,7 @@ func _initialize() -> void:
 	_sound()
 	_sfx()
 	_feel()
+	_horde_sound()
 	_bestiary()
 	_music()
 	_fx()
@@ -28,6 +29,7 @@ func _initialize() -> void:
 	_hud()
 	_input()
 	_stable()
+	_omens()
 	var ok: bool = _problems.is_empty()
 	print("FIELD_TEST %s checks=%d%s" % ["ok" if ok else "FAILED", _checks, "" if ok else " problems=\"%s\"" % "; ".join(_problems)])
 	quit(0 if ok else 1)
@@ -736,6 +738,35 @@ func _music() -> void:
 	m.free()
 
 
+## The bfxr sounds of the monsters' attacks (tools/sfx/bfxr_sfx.mjs): every volley stage has its own, they share a
+## voice cap so a horde leaves room for her, they fade with distance, and her crits crunch.
+func _horde_sound() -> void:
+	_check(FieldSound.SPELL_HOOKS[FieldVolleys.BOMB] == "bomb_toss" and FieldSound.SPELL_HOOKS[FieldVolleys.WISP] == "wisp_fly"
+		and FieldSound.SPELL_HOOKS[FieldVolleys.FLINE] == "ground_fire", "a bomb lobbed, a wisp flying and a fire line each have their own sound")
+	for g in Sfx.HORDE:
+		_check(Sfx.GROUPS.has(g), "the horde group %s is a sound" % g)
+	for old in ["arrow_loose_1", "bomb_boom_1", "fire_roar_1", "level_up"]:
+		_check(not Sfx.files().has(old), "%s was replaced by its bfxr sound" % old)
+	var x := Sfx.new()
+	x.silent = true
+	x._ready()
+	var groups: Array[String] = Sfx.HORDE
+	for i in 60:
+		x.request(groups[i % groups.size()], 0.0, 2000.0)
+	_check(x.horde_busy(2000.0) <= Sfx.HORDE_VOICES, "sixty monster attacks at once take at most %d voices, got %d" % [Sfx.HORDE_VOICES, x.horde_busy(2000.0)])
+	_check(x.request("hit", 0.0, 2000.0) and x.request("crit_hit", 0.0, 2000.0), "her own blow and crit still sound under a horde")
+	x.free()
+	_check(FieldSound.attack_gain(0.0) == 0.0 and is_equal_approx(FieldSound.attack_gain(FieldSound.ATTACK_PX), FieldSound.ATTACK_FAR_DB)
+		and FieldSound.attack_gain(100.0) > FieldSound.attack_gain(300.0), "a far attack is quieter than a near one")
+	var s := FieldSound.new()
+	s.muted = true
+	s.from_damage(PackedInt32Array([10, 10, 5, 0, 12, 10, 7, 4]))
+	_check(int(s.played.get("crit_hit", 0)) == 0, "plain blows and kills do not crunch")
+	s.from_damage(PackedInt32Array([10, 10, 5, 0, 12, 10, 40, 8, 14, 10, 44, 12]))
+	_check(int(s.played.get("crit_hit", 0)) == 1, "her crits in a frame crunch once")
+	s.free()
+
+
 func _sfx() -> void:
 	var x := Sfx.new()
 	x._ready()
@@ -753,11 +784,12 @@ func _sfx() -> void:
 		if x.request(group, 0.0, 1000.0):
 			ok += 1
 	_check(x.busy() <= Sfx.VOICES, "no more voices than the cap, got %d" % x.busy())
-	# In one frame each group starts at most its own limit a window, however many ask (the voices are freed at once here).
-	var limits: int = 0
-	for g: String in Sfx.GROUPS:
-		limits += int(Sfx.GROUPS[g][1])
-	_check(ok <= limits and ok < 1000, "1000 requests in one frame start few (at most each group's limit, %d), got %d" % [limits, ok])
+	# These players are outside the tree, so no voice is ever busy here: what holds the flood back is each group's
+	# plays per window (the voice cap is the check above, the horde's shared cap is _horde_sound's).
+	var window_cap: int = 0
+	for g in Sfx.GROUPS:
+		window_cap += int(Sfx.GROUPS[g][1])
+	_check(ok <= window_cap and ok < 1000, "1000 requests in one frame start few, got %d of at most %d" % [ok, window_cap])
 	var kills: int = 0
 	for i in 500:
 		if x.request("mon_small", 0.0, 1000.0):
@@ -1559,3 +1591,17 @@ func _stable() -> void:
 	fb.fill(PackedFloat32Array([7, 0, 0, 2, 0, 0, 1, 1]), 0.1)
 	_check(fb.pets.is_empty(), "a pet put away is gone")
 	fb.free()
+
+
+# ---- omens (rules 6): the curse shrines' reach and the HUD's rows of the Blood Moon and a curse
+func _omens() -> void:
+	var c := PackedFloat32Array([100, 100, FieldCurses.READY, 0, -1, 400, 100, FieldCurses.ASLEEP, 300, -1])
+	_check(FieldCurses.ready_near(c, Vector2(120, 110)) == 0, "a resting curse shrine within reach is offered")
+	_check(FieldCurses.ready_near(c, Vector2(100, 100 + FieldCurses.TOUCH_PX + 1.0)) == -1, "out of its reach it is not")
+	_check(FieldCurses.ready_near(c, Vector2(400, 100)) == -1, "a sleeping shrine is never offered")
+	_check(FieldCurses.hud_rows(0.0, 0.0).is_empty(), "no omen, no HUD row")
+	var rows: Array = FieldCurses.hud_rows(170.0, 61.0)
+	_check(rows.size() == 2 and String(rows[0][0]) == "BLOOD MOON  2:50" and String(rows[1][0]) == "CURSED  1:01", "the moon's banner then her curse's countdown (%s)" % str(rows))
+	_check(is_equal_approx(float(rows[1][2]), 61.0 / FieldCurses.CURSE_S), "the curse's bar is the time left")
+	_check(Shell.feat_line({"fkind": WorldWire.FEAT_BLOOD_MOON, "field": 0, "heroes": 0, "name": ""}) == Shell.MOON_LINE, "the Blood Moon's realm line")
+

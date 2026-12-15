@@ -401,6 +401,7 @@ impl Field {
     /// down is credited to the slot, and her drops and zones are nobody's (they still land on monsters, never on
     /// heroes, and credit nobody), so a hero who joins into the slot inherits nothing.
     pub(crate) fn forget_slot(&mut self, id: u16) {
+        self.curse_forget(id);
         let i = id as usize;
         if let Some(g) = self.pvp.guild.get_mut(i) {
             *g = 0;

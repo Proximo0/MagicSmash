@@ -134,7 +134,10 @@ func _draw_hero() -> void:
 		step = int(fmod(now * float(hero_entry.get("fps", FieldArt.WALK_FPS)), float(anim)))
 	var size := Vector2(fw, tex.get_height()) * sc
 	var since_death: float = now - died_at
-	draw_set_transform(hero_pos + seat, FieldAnim.tilt(state, strip != null, since_death, hero_flip), Vector2(-1.0 if hero_flip else 1.0, 1.0))
+	# On foot her feet stand on her place (the strip's clear rows under them dropped); in the saddle the mount's
+	# lift, measured from the frame's bottom edge, places her.
+	var drop: float = 0.0 if riding else float(hero_entry.get("foot_pad", 0.0)) * sc
+	draw_set_transform(hero_pos + seat + Vector2(0, drop), FieldAnim.tilt(state, strip != null, since_death, hero_flip), Vector2(-1.0 if hero_flip else 1.0, 1.0))
 	last_state = state
 	last_tint = FieldAnim.tint(state, strip != null, since_death, DEAD_COL)
 	draw_texture_rect_region(tex, Rect2(Vector2(-size.x / 2.0, -size.y), size), Rect2(Vector2(fw * step, 0), Vector2(fw, tex.get_height())), last_tint)
@@ -144,7 +147,7 @@ func _draw_hero() -> void:
 		var a: float = 1.0 if riding else lerpf(BeastArt.SUMMON_ALPHA, 0.9, hero_summon)
 		BeastArt.draw(self, BeastArt.mount_entry(hero_mount), hero_pos, 1.0, hero_flip, hero_moving and riding, now, 0, Color(1, 1, 1, a))
 	if hero_alive and not hero_name.is_empty():
-		_draw_name(float(hero_entry.get("tall", HERO_TALL)) + NAME_GAP - seat.y)
+		_draw_name(float(hero_entry.get("tall", HERO_TALL)) + NAME_GAP - seat.y - drop)
 
 
 ## Her name on its plate, `up` field px over her feet: the same size on screen at every zoom.

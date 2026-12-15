@@ -25,7 +25,8 @@ static var walk_fast: bool = false
 
 func opened() -> void:
 	title = "DEBUG"
-	frame_rect = Rect2(150, 40, 660, 450)
+	# Wide enough for the longest rows (SUPPLIES, GEMS): at 660 they ran past the frame (15 Dec playtest).
+	frame_rect = Rect2(120, 40, 720, 450)
 
 
 func paint_body(inner: Rect2) -> void:
