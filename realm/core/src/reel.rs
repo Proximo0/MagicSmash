@@ -38,7 +38,7 @@ pub const REEL_START: i32 = 300;
 pub const REEL_FULL: i32 = 1000;
 pub const REEL_BAR_START: i32 = 300;
 pub const REEL_GAIN: i32 = 8;
-pub const REEL_LOSS: i32 = 10;
+pub const REEL_LOSS: i32 = 6;
 pub const REEL_MAX_STEPS: u16 = 400;
 
 /// `Reel::end`.
