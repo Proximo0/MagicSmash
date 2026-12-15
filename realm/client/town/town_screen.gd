@@ -463,7 +463,7 @@ func _hero(id: int, c: CanvasItem = self) -> void:
 	var f: int = (int((_clock + float(id) * 0.37) * float(e["fps"])) % n) if moving else 0
 	var region := Rect2(f * fw, 0, fw, tex.get_height())
 	var sz: Vector2 = region.size * float(e["scale"]) * ZOOM
-	var dst := Rect2(p.x - sz.x / 2.0, p.y + FOOT_DROP * ZOOM - sz.y, sz.x, sz.y)
+	var dst := Rect2(p.x - sz.x / 2.0 - _feet_dx(e, moving), p.y + FOOT_DROP * ZOOM - sz.y, sz.x, sz.y)
 	var col: Color = Color.WHITE
 	var flip: bool = d in [4, 5, 6]
 	var emote: String = emote_of(id)
@@ -489,6 +489,12 @@ func _hero(id: int, c: CanvasItem = self) -> void:
 		c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	else:
 		c.draw_texture_rect_region(tex, dst, region, col)
+
+
+## How far (screen px) a walker's figure is drawn left so her feet, not her frame's middle, stand on her place
+## (HeroLooks.foot_dx; mirrored with her when she faces west).
+func _feet_dx(e: Dictionary, moving: bool) -> float:
+	return float(e.get("walk_dx" if moving else "still_dx", 0.0)) * float(e["scale"]) * ZOOM
 
 
 ## The shadow under a walker's feet: a disc on the flat floors, an oval on the village's slanted ground. Your own
@@ -527,7 +533,7 @@ func _folk(i: int, fp: Array, c: CanvasItem = self) -> void:
 	var fr: int = (int((_clock + float(i) * 0.53) * float(e["fps"]) * 0.8) % n) if walking else 0
 	var region := Rect2(fr * fw, 0, fw, tex.get_height())
 	var sz: Vector2 = region.size * float(e["scale"]) * ZOOM
-	var dst := Rect2(p.x - sz.x / 2.0, p.y + FOOT_DROP * ZOOM - sz.y, sz.x, sz.y)
+	var dst := Rect2(p.x - sz.x / 2.0 - _feet_dx(e, walking), p.y + FOOT_DROP * ZOOM - sz.y, sz.x, sz.y)
 	if bool(fp[1]):
 		c.draw_set_transform(Vector2(p.x * 2.0, 0), 0.0, Vector2(-1, 1))
 		c.draw_texture_rect_region(tex, dst, region, TownFolk.TINT)
