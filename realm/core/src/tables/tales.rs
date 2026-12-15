@@ -27,6 +27,9 @@ pub const TALE_READ: u32 = secs(2);
 /// Met, she walks this far from it (px) and the second choice is made; or this long passes.
 pub const TALE_LEAVE_PX: i32 = 300;
 pub const TALE_CHOOSE: u32 = secs(45);
+/// While she reads (met, before her choice) a story ward of this radius (px) stands round the tale: safe ground,
+/// with its neutral ring past it (ward.rs).
+pub const TALE_WARD_PX: i32 = 128;
 /// A tale that leads on: the second place is this far from the first (px), and waits this long.
 pub const TALE_LEAD_MIN_PX: i32 = 420;
 pub const TALE_LEAD_MAX_PX: i32 = 700;
