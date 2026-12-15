@@ -24,6 +24,7 @@ func _initialize() -> void:
 	_fx()
 	_casts()
 	_volleys()
+	_wrap()
 	_arms()
 	_splats()
 	_hud()
@@ -878,6 +879,17 @@ func _volleys() -> void:
 	_check(heard, "a draw, a loosed arrow, a thud, an axe thrown and landing, a fuse, a burst, a call and fire each have their sound: %s" % str(snd.played))
 	snd.free()
 	_shards()
+
+
+## Wrapped text never leaves one word alone on a paragraph's last line (the builder's "XP"), and never pulls a
+## word across a line break.
+func _wrap() -> void:
+	var note: String = GameNames.RACE_NOTES[0]
+	var lines: PackedStringArray = UiKit.fit_lines(note, 12, 220.0)
+	_check(lines.size() == 1 or lines[lines.size() - 1].contains(" "), "the human note's last line is not one word: %s" % str(lines))
+	_check(" ".join(lines) == note, "no word lost or added: %s" % str(lines))
+	var two: PackedStringArray = UiKit.fit_lines("FIRST LINE HERE\nALONE", 12, 400.0)
+	_check(two.size() == 2 and two[1] == "ALONE", "a one-word paragraph keeps its own line: %s" % str(two))
 
 
 ## Bone shards and poison bolts (FieldShards): the core's numbers, the card's stages, the wraith's splinters, sounds.

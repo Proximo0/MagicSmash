@@ -223,6 +223,7 @@ static func fit_lines(s: String, size: int, width: float) -> PackedStringArray:
 	var fs: int = crisp(String(p[0]), int(p[1]))
 	var lines: PackedStringArray = []
 	for para in s.split("\n"):
+		var first: int = lines.size()
 		var line: String = ""
 		for word in para.split(" "):
 			var t: String = word if line.is_empty() else line + " " + word
@@ -233,7 +234,7 @@ static func fit_lines(s: String, size: int, width: float) -> PackedStringArray:
 				line = t
 		# No word left alone on a paragraph's last line ("XP"): the line above gives it its last word.
 		var n: int = lines.size()
-		if not line.is_empty() and not line.contains(" ") and n > 0 and lines[n - 1].contains(" "):
+		if not line.is_empty() and not line.contains(" ") and n > first and lines[n - 1].contains(" "):
 			var cut: int = lines[n - 1].rfind(" ")
 			var joined: String = lines[n - 1].substr(cut + 1) + " " + line
 			if f.get_string_size(joined, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= width:
