@@ -816,6 +816,7 @@ func _on_frame() -> void:
 	_shake_from(ev)
 	hit_stop(maxf(FieldFeel.stop_of_events(ev), FieldFeel.stop_of_damage(dmg)))
 	_sound.from_events(ev, link.hero_id())
+	_sound.from_damage(dmg)
 	_sound.from_rows(rows, int(_world_info.get("tick", 0)))
 	_sound.from_night(link.night_seen())
 	if not _fake.has("casts") and not _fake.has("volleys"):
