@@ -189,11 +189,11 @@ func _art() -> void:
 	var kinds: Array[Dictionary] = FieldArt.monster_entries()
 	var bosses: Array[Dictionary] = FieldArt.boss_entries(kinds)
 	_check(bosses.size() == FieldArt.BOSS_ART and int(bosses[0]["anim"]) == 8 and bosses[0]["art"] == "walk", "each of the first bosses has art: its own or its carrier's")
-	_check(kinds.size() == 51, "51 monster entries, got %d" % kinds.size())
+	_check(kinds.size() == 53, "53 monster entries, got %d" % kinds.size())
 	var sum: Dictionary = FieldArt.art_summary(kinds)
 	# The Tower's eight are drawn; every other kind has a stand-in until its picture arrives.
 	_check(int(sum["still"]) + int(sum["walk"]) >= 8, "the Tower's eight pictures are found by name: %s" % sum)
-	_check(int(sum["stand-in"]) + int(sum["still"]) + int(sum["walk"]) == 51, "every kind has a picture")
+	_check(int(sum["stand-in"]) + int(sum["still"]) + int(sum["walk"]) == 53, "every kind has a picture")
 	for e in kinds:
 		var t: Texture2D = e["tex"]
 		_check(t != null and t.get_width() > 4 and t.get_height() > 4, "a picture or a stand-in with a size")
@@ -753,7 +753,11 @@ func _sfx() -> void:
 		if x.request(group, 0.0, 1000.0):
 			ok += 1
 	_check(x.busy() <= Sfx.VOICES, "no more voices than the cap, got %d" % x.busy())
-	_check(ok <= Sfx.GROUPS.size() + Sfx.VOICES and ok < 1000, "1000 requests in one frame start few, got %d" % ok)
+	# In one frame each group starts at most its own limit a window, however many ask (the voices are freed at once here).
+	var limits: int = 0
+	for g: String in Sfx.GROUPS:
+		limits += int(Sfx.GROUPS[g][1])
+	_check(ok <= limits and ok < 1000, "1000 requests in one frame start few (at most each group's limit, %d), got %d" % [limits, ok])
 	var kills: int = 0
 	for i in 500:
 		if x.request("mon_small", 0.0, 1000.0):

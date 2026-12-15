@@ -10,7 +10,7 @@
 // software renderer has to fill to the picture itself.
 shader_type canvas_item;
 
-const int MAX_FRAMES = 256;
+const int MAX_FRAMES = 320;
 const float BOB_PX = 1.5;
 const float BOB_RATE = 14.0;
 const float HOVER_SWAY_PX = 1.5;
@@ -32,7 +32,7 @@ uniform vec4 rects[MAX_FRAMES];
 // Per entry: frames in the strip, and the scale it is drawn at.
 // Per entry: x the frames of the strip, y the scale it is drawn at, z its frames a second, w its hover. One vec4 array, not
 // three float arrays: a float in a uniform block takes 16 bytes, and three arrays of 256 with `rects` would pass
-// the 16 KB a block is promised.
+// the 16 KB a block is promised. Two vec4 arrays of 320 are 10 KB (320 since 15 Dec 2026: 53 kinds, 260 strips).
 // w: how many px a floating kind (a crow, a wisp) is drawn above its spot; it sways there and sinks as it dies.
 uniform vec4 info[MAX_FRAMES];
 // Where the atk, hit, die strips of kind k start: entry extra_base + 3 * k + state - 1 (their rect width 0: none).

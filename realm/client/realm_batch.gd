@@ -11,7 +11,7 @@ const STRIDE: int = 16
 ## Clear texels around each picture, so smoothed sampling does not bleed in a neighbour.
 const PAD: int = 1
 ## The shader's entry table size (figures.gdshader MAX_FRAMES).
-const MAX_FRAMES: int = 256
+const MAX_FRAMES: int = 320
 ## How many kinds may be seen through (figures.gdshader VEILS).
 const VEILS: int = 4
 ## The instance floats' packing (draw.rs, figures.gdshader): entry + STATE_STEP x state, bob seed + BOB_STEP x age.

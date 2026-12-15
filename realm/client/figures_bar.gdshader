@@ -5,7 +5,7 @@
 // round a 2 px red bar), just over the figure's head, gliding with it.
 shader_type canvas_item;
 
-const int MAX_FRAMES = 256;
+const int MAX_FRAMES = 320;
 const float STATE_STEP = 64.0;
 const float BAR_W = 14.0;
 const float BAR_H = 4.0;
