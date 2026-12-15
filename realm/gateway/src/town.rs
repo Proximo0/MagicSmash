@@ -58,6 +58,8 @@ struct Mem {
     dir: u8,
     out: Sender<Vec<u8>>,
     tokens: u32,
+    /// Percent of the field's walk (`Sheet::walk_pct`): 100, more with a test server's WALK FAST.
+    walk_pct: u16,
 }
 
 struct Room {
@@ -118,7 +120,7 @@ impl Towns {
         for m in room.members.values() {
             let _ = m.out.send(arrive.clone());
         }
-        room.members.insert(id, Mem { info, x, y, dir: 0, out, tokens: CHAT_BURST });
+        room.members.insert(id, Mem { info, x, y, dir: 0, out, tokens: CHAT_BURST, walk_pct: realm_core::tables::WALK_PCT_NORMAL });
         let members = room.members.values().map(|m| m.info.clone()).collect();
         Some((room.id, id, members))
     }
@@ -170,6 +172,15 @@ impl Towns {
         }
     }
 
+    /// A member's walk in percent (WALK FAST; `Gateway::walk_pct`), held to `WALK_PCT_NORMAL..=WALK_PCT_MAX`.
+    pub fn set_walk(&self, room: u32, id: u16, pct: u16) {
+        use realm_core::tables::{WALK_PCT_MAX, WALK_PCT_NORMAL};
+        let mut g = self.inner.lock().unwrap();
+        if let Some(m) = g.rooms.iter_mut().find(|r| r.id == room).and_then(|r| r.members.get_mut(&id)) {
+            m.walk_pct = pct.clamp(WALK_PCT_NORMAL, WALK_PCT_MAX);
+        }
+    }
+
     pub fn chat(&self, room: u32, id: u16, text: &str) -> Result<(), ChatError> {
         let text = clean_chat(text);
         if text.is_empty() {
@@ -199,7 +210,7 @@ impl Towns {
             let mut snap = TownSnapshot { tick, at: Vec::with_capacity(r.members.len()) };
             for (&id, m) in r.members.iter_mut() {
                 let (ux, uy) = DIRS[m.dir as usize];
-                let s = HERO_STEP * TICKS_PER_STEP;
+                let s = HERO_STEP * TICKS_PER_STEP * m.walk_pct as i32 / 100;
                 let s = if ux != 0 && uy != 0 { s * DIAG_NUM / DIAG_DEN } else { s };
                 m.x = (m.x + ux * s).clamp(0, lim);
                 m.y = (m.y + uy * s).clamp(0, lim);
@@ -301,6 +312,19 @@ mod tests {
         let (_, x1, y1, d) = at(&rx);
         // One second east is the hero's 60 px.
         assert_eq!((x1 as i32 - x0 as i32, y1, d), (60, y0, 1));
+        // A test server's WALK FAST: four times as far a second; a wild number is held to the most a sheet says.
+        towns.set_walk(room, me, realm_core::tables::WALK_FAST_PCT);
+        for _ in 0..STEP_HZ {
+            towns.step();
+        }
+        let (_, xf, _, _) = at(&rx);
+        assert_eq!(xf as i32 - x1 as i32, 240);
+        towns.set_walk(room, me, u16::MAX);
+        for _ in 0..STEP_HZ {
+            towns.step();
+        }
+        let (_, xm, _, _) = at(&rx);
+        assert_eq!(xm as i32 - xf as i32, 60 * realm_core::tables::WALK_PCT_MAX as i32 / 100);
         // Walls: a long walk stops at the edge.
         for _ in 0..STEP_HZ * 120 {
             towns.step();

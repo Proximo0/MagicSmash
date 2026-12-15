@@ -3,14 +3,16 @@
 //! whatever the client sends. The client's panel is `realm/client/ui/debug_panel.gd`.
 //!
 //! What the gateway does itself (stored heroes, out of a field): class levels, coin, gear, the dev
-//! kit, gems, a PRISMATIC item, the life stations' goods and levels. The field cheats (heal, cannot die, spawn, teleport, the tide's clock, bots) are kinds 32 and up and go to
+//! kit, gems, a PRISMATIC item, the life stations' goods and levels, WALK FAST (a multiplier of her walk of its own,
+//! `Sheet::walk_pct`, apart from SWIFT and mounts) and MAX HERO (`max_hero`). The field cheats (heal, cannot die, spawn, teleport, the tide's clock, bots) are kinds 32 and up and go to
 //! the field's host with the next tick's record, as a guild war does; until that change they are refused as not
 //! built, so the wire and the panel do not change when they come.
 
 pub mod gate;
+pub mod max_hero;
 pub mod wire;
 
-use crate::gateway::Gateway;
+use crate::gateway::{Gateway, Session};
 use crate::proto::{code, Resp};
 use realm_core::tables::{CLASS_LEVEL_MAX, FIELDS};
 use realm_store::*;
@@ -38,7 +40,7 @@ fn refused(msg: &str) -> Resp {
 }
 
 /// Serves one cheat for `account`'s `hero`.
-pub fn cheat(gw: &Gateway, account: AccountId, q: &DReq) -> Result<Resp> {
+pub fn cheat(gw: &Gateway, s: &Session, account: AccountId, q: &DReq) -> Result<Resp> {
     if !gw.cheats_on() {
         return Ok(refused("cheats are for test servers"));
     }
@@ -119,6 +121,15 @@ pub fn cheat(gw: &Gateway, account: AccountId, q: &DReq) -> Result<Resp> {
             }
             done(format!("her FISHING, RUNECRAFT, COOKING and SMITHING are {n} levels higher"))
         }
+        WALK_FAST => {
+            let on = arg != 0;
+            gw.set_walk_fast(hero, on);
+            if let Some((room, me, _)) = s.town.filter(|t| t.2 == hero) {
+                gw.towns.set_walk(room, me, gw.walk_pct(hero));
+            }
+            done(if on { format!("{} walks four times as fast, here and in her next field", h.name) } else { format!("{} walks at her own pace again", h.name) })
+        }
+        MAX_HERO => done(max_hero::max_hero(gw, &h)?),
         FIELD_FIRST..=BOTS => Ok(refused("field cheats are not built yet")),
         _ => Ok(Resp::Err { code: code::BAD_REQUEST, msg: format!("no cheat {kind}") }),
     }

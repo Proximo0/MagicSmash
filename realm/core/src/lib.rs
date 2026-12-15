@@ -10,6 +10,7 @@ mod attack;
 mod band;
 mod band_cast;
 mod boss;
+mod boss_walk;
 mod camp;
 mod cast;
 mod chest;

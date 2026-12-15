@@ -63,6 +63,10 @@ const CHEAT_GEMS := 5
 const CHEAT_PRISMATIC := 6
 const CHEAT_LIFE_KIT := 7
 const CHEAT_LIFE_LEVELS := 8
+## `arg` 1 on, 0 off: four times her walk in town at once and in her next field (a multiplier of its own).
+const CHEAT_WALK_FAST := 9
+## Level 60, her class's job, six PRISMATIC pieces with every socket's PERFECT gem, her points spent.
+const CHEAT_MAX_HERO := 10
 # the social calls (job T1, docs/realm/social.md): tags 0x40.., one reply tag and one push tag
 const T_SOC_TALK := 0x40
 const T_SOC_PARTY_INVITE := 0x41

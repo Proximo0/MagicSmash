@@ -694,6 +694,8 @@ client draws it as a warm disc and ring round the tale's candle, with the dashed
   `slam` (ring on the boss), `candles` (circles on random heroes in reach), `sweep` (a beam that turns), `lanes`
   (the boss rides a line across its ground), `call` (a clutch of a named kind), `mire` (zones that slow), `pull`
   (heroes within reach dragged inward), `wall` (a ring of fire that closes).
+- **A boss that walks** goes straight at the nearest hero while no wall stands between them, else down the horde's
+  flow field round the wall or pillar in the way (`core/src/boss_walk.rs`), and stops 40 px short of her.
 
 | Boss | Field | Moves | Attacks |
 |---|---|---|---|
@@ -788,7 +790,10 @@ field's: an arena of 2,048 px, 15 minutes, a timeline of what is born each minut
 and THE ARCHLICH at 15. Entering costs the party leader a VAULT KEY. Five vaults by level (20, 30, 40, 50, 60), each
 with SEALS I to VIII: every seal adds 25% monster health and damage and one more reward roll. There are no waystones: the downed are raised or the party fails when all eight are
 down. A win pays each hero a VAULT CHEST (rolls starting at RARE, the Archlich's card roll, a trophy roll); a loss
-pays coin for the minutes survived. The class trial is a vault row for one hero. A hero who leaves a vault before
+pays coin for the minutes survived. The class trial is a vault row for one hero: THE TRIAL WARDEN rises at minute 3 at the arena's heart, where she
+arrived, and walks to her at 30 px a second (half her walk), slamming 150 px round it and calling six swords. It once
+stood rooted on that first ground, so a hero who stepped away shot it down from out of its reach (fixed December 2026,
+`core/tests/vaults.rs` `the_trial_warden_walks_from_the_heart_to_the_hero_and_fights_her`). A hero who leaves a vault before
 its end (FLEE, a lost connection) loses what the run gave her so far; her bag is not touched and no gravestone is
 raised (section 7).
 

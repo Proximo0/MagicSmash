@@ -192,6 +192,8 @@ pub struct Gateway {
     /// Merchants, trade, the market and letters (job E1).
     pub economy: Arc<Economy>,
     pub(crate) locs: Mutex<HashMap<i64, Loc>>,
+    /// Heroes a test server's WALK FAST cheat is on for (`debug`): kept while the gateway runs, never stored.
+    walk_fast: Mutex<std::collections::HashSet<i64>>,
     pub(crate) tickets: Mutex<HashMap<u64, Ticket>>,
     pub(crate) hosts: Mutex<Vec<HostSlot>>,
     pub(crate) msgs: Sender<HostMsg>,
@@ -310,6 +312,7 @@ impl Gateway {
             towns: Towns::default(),
             economy: Economy::new(store_for_economy),
             locs: Mutex::new(HashMap::new()),
+            walk_fast: Mutex::new(std::collections::HashSet::new()),
             tickets: Mutex::new(HashMap::new()),
             hosts: Mutex::new(Vec::new()),
             msgs,
@@ -417,6 +420,29 @@ impl Gateway {
     /// (`debug::cheat`); a release server (Steam login, no `--dev-grant`) refuses every one.
     pub(crate) fn cheats_on(&self) -> bool {
         self.cfg.dev_login && self.cfg.dev_grant
+    }
+
+    /// WALK FAST on or off for a hero (the debug menu; `debug::cheat` has checked the server is a test server).
+    pub(crate) fn set_walk_fast(&self, hero: i64, on: bool) {
+        let mut w = self.walk_fast.lock().unwrap();
+        if on {
+            w.insert(hero);
+        } else {
+            w.remove(&hero);
+        }
+    }
+
+    /// Percent of her walk (`Sheet::walk_pct`): `WALK_FAST_PCT` with WALK FAST on a test server, else 100.
+    pub(crate) fn walk_pct(&self, hero: i64) -> u16 {
+        use realm_core::tables::{WALK_FAST_PCT, WALK_PCT_NORMAL};
+        if self.cheats_on() && self.walk_fast.lock().unwrap().contains(&hero) { WALK_FAST_PCT } else { WALK_PCT_NORMAL }
+    }
+
+    /// Her sheet for a field or a vault: `sheet_of` and her walk.
+    pub fn field_sheet(&self, h: &Hero) -> Result<realm_core::Sheet> {
+        let mut sheet = sheet_of(&*self.store, h)?;
+        sheet.walk_pct = self.walk_pct(h.id);
+        Ok(sheet)
     }
 
     fn player(&self, account: AccountId, cmd: Cmd) -> Result<Reply> {
@@ -657,6 +683,7 @@ impl Gateway {
         let info = Member { id: 0, name: h.name.clone(), class: h.class, race: h.race, level: h.progress.class_level, look };
         self.social.attach(hero, account, &h.name, h.class, h.progress.class_level, s.conn, s.out.clone(), crate::social::PLACE_TOWN);
         let (room, me, members) = self.towns.enter(info, s.out.clone());
+        self.towns.set_walk(room, me, self.walk_pct(hero));
         s.town = Some((room, me, hero));
         self.economy.attach(hero, room, s.out.clone());
         Ok(Resp::Town { room, me, size: crate::town::TOWN_PX, members })
@@ -701,7 +728,7 @@ impl Gateway {
         }
         let h = self.own_hero(account, hero)?;
         // Her sheet is read before anything is reserved, so a failure leaves her where she was.
-        let sheet = sheet_of(&*self.store, &h)?;
+        let sheet = self.field_sheet(&h)?;
         if !self.hosts.lock().unwrap().iter().any(|x| x.vault.is_none() && x.field == field) {
             return Ok(Resp::Err { code: code::NO_FIELD, msg: "that field is closed".into() });
         }

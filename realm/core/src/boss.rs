@@ -284,30 +284,10 @@ impl Field {
             m.left = m.left.saturating_sub(1);
         }
         b.mires.retain(|m| m.left > 0);
-        // Walking toward the nearest hero, but not while riding a lane.
+        // Walking toward the nearest hero (`boss_walk`), but not while riding a lane.
         let riding = b.casts.iter().any(|c| row.attacks[c.atk as usize].shape == A_LANES && c.age >= row.attacks[c.atk as usize].warn);
         if row.speed > 0 && !riding {
-            let (x, y) = (self.m.x[slot], self.m.y[slot]);
-            let mut best: Option<(i64, u16)> = None;
-            for &q in &self.live {
-                let h = &self.heroes[q as usize];
-                let dd = d2(h.x, h.y, x, y);
-                if best.is_none_or(|(bd, _)| dd < bd) {
-                    best = Some((dd, q));
-                }
-            }
-            if let Some((dd, q)) = best {
-                let len = isqrt(dd);
-                let stop = BOSS_STOP_PX as i64 * SUB as i64;
-                if len > stop {
-                    let h = &self.heroes[q as usize];
-                    let step = (row.speed as i64 * SUB as i64 / TICK_HZ as i64).min(len - stop);
-                    let (nx, ny) = (x + ((h.x - x) as i64 * step / len) as i32, y + ((h.y - y) as i64 * step / len) as i32);
-                    let (nx, ny) = self.terrain.slide(x, y, nx, ny);
-                    self.m.x[slot] = nx;
-                    self.m.y[slot] = ny;
-                }
-            }
+            self.boss_walk(slot, row.speed);
         }
         // The casts it has out.
         let mut casts = std::mem::take(&mut b.casts);
