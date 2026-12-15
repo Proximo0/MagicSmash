@@ -9,8 +9,9 @@ extends RefCounted
 ## way round. A hero who is somehow inside a wall may always walk (she is never trapped).
 
 const PATH: String = "res://town/village.json"
-## The rooms baked the same way (tools/town/rooms.py): the tavern, the guild hall, the training yard, a house.
-const ROOMS: Array[String] = ["tavern", "hall", "yard", "house"]
+## The rooms baked the same way (tools/town/rooms.py): the tavern, the guild hall, the training yard, a house, and out
+## of doors the market square and a street.
+const ROOMS: Array[String] = ["tavern", "hall", "yard", "house", "market", "street"]
 ## A step is tried this far ahead of her (px): the gateway moves her 6 px between snapshots.
 const AHEAD_PX: float = 9.0
 ## Unit steps of the gateway's direction codes (realm_core::DIRS): 1 east, then clockwise.
@@ -70,7 +71,7 @@ static func current() -> String:
 	return _name
 
 
-## The baked map of a place kind ("" for one drawn flat: the market square, a street).
+## The baked map of a place kind ("" for one drawn flat).
 static func map_of(kind: int) -> String:
 	match kind:
 		HomeMap.PLAZA:
@@ -83,6 +84,10 @@ static func map_of(kind: int) -> String:
 			return "yard"
 		HomeMap.HOUSE:
 			return "house"
+		HomeMap.MARKET:
+			return "market"
+		HomeMap.STREET:
+			return "street"
 	return ""
 
 

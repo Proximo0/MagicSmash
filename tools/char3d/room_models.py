@@ -11,7 +11,7 @@ import random
 import town_lib as L
 from town_lib import box, cyl, cone, sph, prim, mat, point, lantern, barrel, crate
 from village_models import (anchor, begin, spec, tri, beam, disc, window, arch_window, door, frame_wall, torch,
-                            banner, bottles, sack, bench, table, tankard, shield, palis, wall_lantern)
+                            banner, bottles, sack, bench, table, tankard, shield, palis, wall_lantern, house, dormer)
 
 
 def _fireplace(P, x, w=4.6, h=4.6, open_w=2.4, open_h=1.7, m=None):
@@ -394,9 +394,141 @@ def house_back():
     return spec(W, H + 0.3, cz=2.3, amb=0.8)
 
 
+# ---------------------------------------------------------------- THE MARKET SQUARE and THE STREETS (15 Dec 2026)
+def _awning(P, cloths, w, y0, y1, z0, z1, stripes):
+    """A striped cloth roof sloping from the front (y0, z0) up to the back (y1, z1), its front hem cut in tongues."""
+    ang = math.degrees(math.atan2(z1 - z0, y1 - y0))
+    ln = math.hypot(z1 - z0, y1 - y0)
+    sw = w / stripes
+    for k in range(stripes):
+        x = -w / 2 + (k + 0.5) * sw
+        prim("box", cloths[k % len(cloths)], (x, (y0 + y1) / 2, (z0 + z1) / 2), (sw + 0.01, ln, 0.06), rot=(ang, 0, 0))
+        box(cloths[k % len(cloths)], x, y0 - 0.02, z0 - 0.38, sw * 0.8, 0.04, 0.38)          # the hem's tongue
+
+
+def _stall(cloths, goods, seed, w=3.2):
+    """A market stall: four oak posts, a plank counter and a back shelf, a striped awning, a lantern on the front
+    beam, and its goods on the boards."""
+    P = begin()
+    r = random.Random(seed)
+    d = 1.7
+    for sx in (-1, 1):
+        box(P["wd"], sx * (w / 2 - 0.1), 0.1, 0, 0.16, 0.16, 2.25)
+        box(P["wd"], sx * (w / 2 - 0.1), d, 0, 0.16, 0.16, 2.75)
+    box(P["wd"], 0, 0.1, 2.15, w, 0.16, 0.14)
+    box(P["bd"], 0, 0.45, 0, w - 0.3, 0.7, 0.95)                         # the counter's front boards
+    box(P["wl"], 0, 0.45, 0.95, w - 0.1, 0.8, 0.08)
+    box(P["bd"], 0, d - 0.1, 0, w - 0.3, 0.2, 1.6)                       # the back boards
+    box(P["wl"], 0, d - 0.3, 1.35, w - 0.3, 0.45, 0.06)                  # a shelf on them
+    _awning(P, cloths, w + 0.5, -0.45, d + 0.3, 2.3, 2.95, 7)
+    lantern(w / 2 - 0.55, 0.0, 1.62, 0.85, 90)
+    box(P["iron"], w / 2 - 0.55, 0.05, 2.0, 0.04, 0.04, 0.18)
+    anchor("lantern", w / 2 - 0.55, -0.1, 1.75)
+    x = -w / 2 + 0.45
+    while x < w / 2 - 0.4:
+        g = goods[r.randrange(len(goods))]
+        if g == "crate":
+            crate(x + 0.2, 0.5, 1.03, 0.42, r.randrange(20))
+            x += 0.6
+        elif g == "sacks":
+            sack(P, x + 0.2, 0.5, 1.03, 0.5)
+            x += 0.55
+        elif g == "bottles":
+            bottles(P, x, 0.4, 1.03, 3, seed=r.randrange(99))
+            x += 0.6
+        elif g == "bolts":
+            for k in range(3):
+                c = cyl([P["crim"], P["blue"], P["cloth"], P["green"]][(k + seed) % 4], x + 0.25, 0.3 + k * 0.2, 1.03 + 0.12, 0.24, 0.6, seg=8)
+                c.rotation_euler = (0, math.pi / 2, 0)
+            x += 0.7
+        elif g == "apples":
+            box(P["wd"], x + 0.25, 0.45, 1.03, 0.5, 0.4, 0.14)
+            for k in range(5):
+                sph(mat("v_apple", (110, 30, 28), (150, 50, 36)), x + 0.1 + (k % 3) * 0.15, 0.4 + (k // 3) * 0.15, 1.2, 0.14, seg=6)
+            x += 0.6
+        elif g == "pots":
+            for k in range(2):
+                cyl(mat("v_clay", (92, 54, 38), (130, 82, 56), tex="stone", scale=3), x + 0.15 + k * 0.3, 0.45, 1.03, 0.26, 0.3 + 0.1 * k, top=0.7, seg=9)
+            x += 0.62
+        elif g == "fish":
+            box(P["wd"], x + 0.3, 0.45, 1.03, 0.6, 0.45, 0.08)
+            for k in range(3):
+                sph(mat("v_fish", (90, 100, 110), (150, 160, 166), rough=0.3), x + 0.3, 0.3 + k * 0.14, 1.14, 0.5, 0.12, 0.08, seg=6)
+            x += 0.7
+        elif g == "meat":
+            _ham(P, x + 0.2, 0.15, 2.1)
+            x += 0.5
+        else:
+            barrel(x + 0.22, 0.5, 1.03, 0.4)
+            x += 0.55
+    for k in range(r.randrange(2, 4)):                                   # the back shelf
+        bottles(P, -w / 2 + 0.5 + k * 0.9, d - 0.35, 1.41, 2, seed=seed + k)
+    crate(-w / 2 - 0.35, 0.4, 0, 0.7, seed)
+    if seed % 2:
+        barrel(w / 2 + 0.4, 0.6, 0, 0.75)
+    else:
+        sack(P, w / 2 + 0.35, 0.5, 0, 0.7)
+    anchor("door", 0, -0.4, 0)
+    return spec(w + 1.8, 3.6, cz=1.5, amb=0.85)
+
+
+def stall_a():
+    """A stall under red and bone stripes: cloth, pots and apples."""
+    P = begin()
+    return _stall([P["crim"], P["cloth"]], ["bolts", "pots", "apples", "crate"], 3)
+
+
+def stall_b():
+    """A stall under green and ochre stripes: sacks, a barrel, bottles."""
+    P = begin()
+    return _stall([P["green"], mat("v_ochre", (120, 92, 40), (150, 118, 56))], ["sacks", "bottles", "barrel", "crate"], 8)
+
+
+def stall_c():
+    """A stall under blue and grey stripes: the fishmonger's and the butcher's."""
+    P = begin()
+    return _stall([P["blue"], mat("v_grey", (80, 80, 86), (110, 108, 110))], ["fish", "meat", "fish", "crate"], 11)
+
+
+def terrace_a():
+    """A narrow town house of two storeys, its dark plastered gable to the lane under slates, jettied over a ground
+    floor of dark stone, a shop sign by the door."""
+    begin()
+    house(w=4.8, d=5.6, floors=2, ridge="y", roof="slate", ground="sd", upper="pd", door_x=1.0, wins=((-1.1, False),),
+          up_wins=((-1.1, True), (1.1, False)), gable_win=False, lamp=0.2, sign_kind="tankard", sign_x=1.9)
+    return spec(6.2, 9.8)
+
+
+def terrace_b():
+    """A broad town house under slates: dressed stone below, dark plaster above, a dormer and a chimney."""
+    P = begin()
+    h = house(w=5.6, d=5.0, floors=2, ridge="x", roof="slate", ground="ash", upper="pd", door_x=1.3,
+              wins=((-1.4, False),), up_wins=((-1.4, True), (1.4, False)), chim=(2.2, 3.0), lamp=0.5)
+    dormer(P, -0.6, 0.9 + h["yf"], h["top"] + 0.6, "slate", lit=True)
+    return spec(7.0, 9.2)
+
+
+def terrace_c():
+    """A tall thin house of boards and plaster, its gable to the lane, a shuttered upper window."""
+    begin()
+    house(w=4.2, d=5.4, floors=2, ridge="y", roof="slate", ground="pl", upper="pd", door_x=0.9, wins=((-1.0, False),),
+          up_wins=((0.0, True),), gable_win=False, lamp=1.7, boards=True)
+    return spec(5.6, 9.8)
+
+
+def terrace_d():
+    """A low thatched house between the tall ones, a chimney at its end."""
+    begin()
+    house(w=5.0, d=4.4, floors=1, roof="th", ground="pl", door_x=0.4, wins=((-1.4, True),), chim=(-1.9, 2.4), lamp=1.2)
+    return spec(6.4, 6.6)
+
+
+
 BUILDERS = {
     "tavern_back": tavern_back, "bar": bar, "bar_back": bar_back, "tavern_table": tavern_table, "tavern_long": tavern_long,
     "storyteller": storyteller_chair, "hall_back": hall_back, "guild_board": guild_board, "hall_table": hall_table,
     "hall_seat": hall_seat, "brazier_stand": brazier_stand, "dummy": dummy, "target": target, "weapon_rack": weapon_rack,
     "ring_post": ring_post, "house_back": house_back,
+    "stall_a": stall_a, "stall_b": stall_b, "stall_c": stall_c,
+    "terrace_a": terrace_a, "terrace_b": terrace_b, "terrace_c": terrace_c, "terrace_d": terrace_d,
 }

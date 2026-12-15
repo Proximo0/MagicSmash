@@ -451,12 +451,14 @@ mod tests {
     /// arrivals and fires in each must be its plan's, or she arrives in a wall or sits at a fire that is not drawn.
     #[test]
     fn the_rooms_are_their_plans() {
-        use crate::homes::place::{arrive_of, fires, GUILD_HALL, HOUSE, TAVERN, YARD};
+        use crate::homes::place::{arrive_of, fires, GUILD_HALL, HOUSE, MARKET, STREET, TAVERN, YARD};
         let plans = [
             (TAVERN, include_str!("../../client/town/tavern.json")),
             (GUILD_HALL, include_str!("../../client/town/hall.json")),
             (YARD, include_str!("../../client/town/yard.json")),
             (HOUSE, include_str!("../../client/town/house.json")),
+            (MARKET, include_str!("../../client/town/market.json")),
+            (STREET, include_str!("../../client/town/street.json")),
         ];
         for (kind, plan) in plans {
             let (x, y, sx, sy) = arrive_of(kind).unwrap();

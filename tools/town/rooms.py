@@ -14,6 +14,7 @@ A room's back wall is one wide picture standing on the floor's north edge. Coord
 tested against these files). numpy and Pillow only."""
 import json
 import math
+import random
 import sys
 import types
 from pathlib import Path
@@ -23,7 +24,7 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).parent))
 import bake  # noqa: E402
-from paint import fbm, ramp, stones, PLANK, GAP, COBBLE, JOINT, DIRT, YARD as GRASS, FOREST  # noqa: E402
+from paint import fbm, ramp, stones, cobble_colours, PLANK, GAP, COBBLE, JOINT, DIRT, MUD, RUT, YARD as GRASS, FOREST  # noqa: E402
 from fx import fire_layout  # noqa: E402
 
 S = bake.S
@@ -131,6 +132,98 @@ ROOMS = {
 }
 
 
+# ---------------------------------------------------------------- the open-air places (15 Dec 2026)
+# THE MARKET SQUARE and a STREET are rooms like the others, but out of doors at night: a cobbled floor worn to earth
+# where feet go, gutters and puddles, the town's dark past the walls.
+TERRACES = ["terrace_a", "terrace_b", "terrace_c", "terrace_d"]
+# A street's houses: two terraces of twelve, each facing south onto its own lane (so every door is seen), doors 0 to
+# 11 on the north lane from the west (the plaza end), 12 to 23 on the back lane; the south terrace is split by an
+# alley. HomeMap.door_at reads the doors back from street.json.
+STREET_STEP = 86
+STREET_X0 = 1530
+ROW_N = 1840                   # the north terrace's feet (the north lane's north edge)
+ROW_S = 2090                   # the south terrace's feet (the back lane's north edge)
+ALLEY = 46
+
+
+def _street_xs(row):
+    if row == 0:
+        return [STREET_X0 + k * STREET_STEP for k in range(12)]
+    return [STREET_X0 + k * STREET_STEP + (ALLEY + 10 if k >= 6 else 0) for k in range(12)]
+
+
+def _street_things():
+    out = []
+    rng = random.Random(24)
+    last = ""
+    for row, y in ((0, ROW_N), (1, ROW_S)):
+        for k, x in enumerate(_street_xs(row)):
+            i = row * 12 + k
+            kind = rng.choice([t for t in TERRACES if t != last])         # no two houses alike side by side
+            last = kind
+            # The north row's houses stand on the floor's edge; the south row's footprint runs back to the north lane.
+            out.append((kind, x, y, {"solid": "foot", "foot": (STREET_STEP - 4, 30 if row == 0 else 142), "flip": rng.random() < 0.5,
+                                     "station": "door:%d" % i}))
+    ax = STREET_X0 + 5 * STREET_STEP + STREET_STEP / 2 + (ALLEY + 10) / 2
+    out += [
+        ("board", 1444, 1966, {**foot(36, 10), "station": "board"}),
+        ("lamp", 1452, 1852, foot(8, 6)), ("lamp", 1452, 2104, foot(8, 6)), ("lamp", ax, 2104, foot(8, 6)),
+        ("lamp", 2620, 1852, foot(8, 6)), ("lamp", 2040, 1852, foot(8, 6)),
+        ("well", 2626, 2010, foot(34, 14)), ("cart", 2600, 2192, foot(70, 10)),
+        ("woodpile", 2300, 2194, foot(40, 8)), ("crates", 2644, 2104, foot(24, 8)), ("barrels", 1416, 2120, foot(24, 8)),
+        ("crates", 1880, 2194, foot(24, 8)), ("barrels", 1620, 1852, foot(24, 6)), ("barrels", 2160, 2194, foot(24, 6)),
+        ("crates", 2460, 1852, foot(24, 6)),
+    ]
+    return out
+
+
+ROOMS.update({
+    "market": dict(
+        rect=(1700, 1680, 696, 570), floor=(1748, 1840, 2348, 2206), kind="cobble", walls="stone", amb=0.8,
+        tint=None, arrive=(2048, 2170, 40, 12), sit_fires=[], lanes=[],
+        things=[
+            ("terrace_b", 1792, 1840, {**foot(84, 30), "flip": False}), ("terrace_c", 1876, 1840, {**foot(64, 30), "flip": True}),
+            ("terrace_a", 1956, 1840, foot(72, 30)), ("terrace_d", 2040, 1840, {**foot(76, 30), "flip": True}),
+            ("terrace_c", 2122, 1840, foot(64, 30)), ("terrace_a", 2200, 1840, {**foot(72, 30), "flip": True}),
+            ("terrace_b", 2290, 1840, {**foot(84, 30), "flip": True}),
+            ("stall_a", 2048, 1912, {**foot(66, 22), "station": "stalls"}),
+            ("stall_b", 1830, 1984, foot(66, 22)), ("stall_c", 1928, 1984, {**foot(66, 22), "flip": True}),
+            ("stall_c", 2168, 1984, foot(66, 22)), ("stall_b", 2266, 1984, {**foot(66, 22), "flip": True}),
+            ("stall_a", 1830, 2110, {**foot(66, 22), "flip": True}), ("stall_b", 1928, 2110, foot(66, 22)),
+            ("stall_a", 2168, 2110, foot(66, 22)), ("stall_c", 2266, 2110, {**foot(66, 22), "flip": True}),
+            ("well", 2048, 2052, foot(40, 16)),
+            ("lamp", 1760, 1852, foot(8, 6)), ("lamp", 2336, 1852, foot(8, 6)),
+            ("lamp", 1990, 2196, foot(8, 6)), ("lamp", 2106, 2196, foot(8, 6)),
+            ("brazier_stand", 1772, 2196, foot(20, 8)), ("cart", 2290, 2196, foot(70, 10)),
+            ("crates", 1766, 2046, foot(24, 8)), ("barrels", 2330, 2046, foot(24, 8)),
+            ("barrels", 1972, 1918, foot(24, 8)), ("crates", 2124, 1918, foot(24, 8)),
+            ("crates", 1880, 2196, foot(24, 8)), ("barrels", 1870, 2046, foot(20, 6)), ("crates", 2226, 2046, foot(20, 6)),
+        ],
+        stations=[
+            ("stalls", "THE STALLS", "who sells what", (2048, 1934), 50),
+            ("to_plaza", "OUT TO THE VILLAGE", "", (2048, 2208), 40),
+        ],
+        nodes={"nw": (1790, 2046), "ne": (2306, 2046), "sw": (1830, 2160), "se": (2266, 2160), "mid": (2048, 1960),
+               "well_w": (1980, 2096), "well_e": (2116, 2096)},
+        links=[("nw", "mid"), ("mid", "ne"), ("nw", "sw"), ("ne", "se"), ("sw", "well_w"), ("well_w", "well_e"), ("well_e", "se")],
+        folk=[("A PEDLAR", 3, 1, ["nw", "mid", "ne"], 12), ("A FISHWIFE", 4, 0, ["sw", "well_w", "nw"], 14),
+              ("A TOWN GUARD", 0, 2, ["se", "ne", "well_e"], 16)],
+    ),
+    "street": dict(
+        rect=(1360, 1660, 1340, 590), floor=(1400, 1840, 2660, 2200), kind="cobble", walls="stone", amb=0.8,
+        tint=None, arrive=(1440, 2170, 24, 10), sit_fires=[], door_x=1440, lanes=[(ROW_N, ROW_N + 108), (ROW_S, ROW_S + 112)],
+        things=_street_things(),
+        stations=[
+            ("board", "THE STREET BOARD", "who lives where, rent or buy a plot", (1440, 1990), 46),
+            ("to_plaza", "BACK TO THE VILLAGE", "", (1440, 2202), 40),
+        ],
+        nodes={"w_n": (1470, 1900), "e_n": (2560, 1900), "w_s": (1560, 2146), "e_s": (2560, 2146), "alley": (2032, 2010)},
+        links=[("w_n", "e_n"), ("w_s", "e_s"), ("e_n", "e_s"), ("w_n", "alley")],
+        folk=[("THE WATCHMAN", 0, 0, ["w_n", "e_n", "e_s", "w_s"], 16), ("A NEIGHBOUR", 3, 3, ["alley", "e_n"], 20)],
+    ),
+})
+
+
 def plan_of(name):
     """The room as a module-like plan for bake.py's helpers (they read P.X0, P.Y0, P.W, P.H, P.PIC_K, P.LIGHTS)."""
     r = ROOMS[name]
@@ -182,6 +275,23 @@ def paint(rng, r, P):
         tone = rng.random(int(ident.max()) + 1).astype(np.float32)[ident]
         col = ramp(np.clip(tone * 0.7 + grime * 0.3, 0, 1), [(58, 56, 62), (72, 70, 76), (86, 84, 88), (100, 96, 98)])
         col = np.where((gap < 0.07)[..., None], np.array(JOINT, np.uint8), col)
+    elif r["kind"] == "cobble":                             # out of doors: cobbles worn to earth, gutters, puddles
+        v = fbm(rng, h, w, 10.0 * S)
+        col = cobble_colours(rng, h, w, S, grime)
+        worn = (v * 0.7 + grime * 0.3) > 0.66
+        col = np.where(worn[..., None], ramp(np.clip(v * 0.9, 0, 1), DIRT[:3]), col)
+        mud = (fbm(rng, h, w, 6.0 * S, 3) > 0.78) & worn
+        col = np.where(mud[..., None], ramp(np.clip(grime, 0, 1), MUD), col)
+        for y0, y1 in r.get("lanes", []):
+            gut = np.abs(yy - (y0 + y1) / 2 - (v - 0.5) * 3) < 1.2       # a gutter down the middle of each lane
+            col = np.where((gut & inside)[..., None], np.array(RUT, np.uint8), col)
+        pud = (fbm(rng, h, w, 14.0 * S, 3) > 0.965) & worn
+        col = np.where(pud[..., None], np.array((34, 44, 56), np.uint8), col)
+        # Moss and weeds along the foot of every wall.
+        edge = np.minimum.reduce([xx - fx0, fx1 - xx, yy - fy0, fy1 - yy])
+        weed = (edge < 5 + v * 9) & (fbm(rng, h, w, 3.0 * S, 2) > 0.5)
+        col = np.where(weed[..., None], ramp(np.clip(v, 0, 1), GRASS[:3]), col)
+        img[:] = ramp(np.clip(grime * 0.6, 0, 1), [(16, 15, 18), (22, 20, 22), (28, 25, 26)])   # the dark town past the walls
     else:                                                   # the yard: trodden earth, grass where nobody walks
         v = fbm(rng, h, w, 10.0 * S)
         col = ramp(np.clip(v * 0.8 + grime * 0.2, 0, 1), DIRT)
@@ -233,6 +343,19 @@ def paint(rng, r, P):
         sill = (yy >= fy1) & (yy < fy1 + WALL) & (np.abs(xx - door) < DOOR / 2)
         img = np.where(sill[..., None], ramp(np.clip(grime, 0, 1), STONE_TOP), img)
     return img
+
+
+def doors_of(things, pics):
+    """A street's house doors in plot order, world px: each house's own door (its picture's door anchor)."""
+    out = {}
+    for th in things:
+        st = th.get("station", "")
+        if not st.startswith("door:"):
+            continue
+        for kind, x, y, _size in bake.anchors_of(th, pics):
+            if kind == "door":
+                out[int(st[5:])] = [round(x), round(y)]
+    return [out[i] for i in sorted(out)]
 
 
 def walk(r, P, things, pics):
@@ -320,6 +443,9 @@ def bake_room(name, art, town, preview=None):
         "folk_clear": 40, "river": [], "river_half": 0, "decks": [], "sheep": [], "hens": [], "ducks": [], "cat": [-9999, -9999],
         "birds": [], "fireflies": [],
     }
+    doors = doors_of(things, pics)
+    if doors:
+        data["doors"] = doors
     (town / ("%s.json" % name)).write_text(json.dumps(data, separators=(",", ":")) + "\n")
     if preview is not None:
         lit = ground[::S, ::S].astype(np.float32) / 255.0
