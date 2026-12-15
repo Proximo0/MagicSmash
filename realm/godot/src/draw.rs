@@ -482,7 +482,7 @@ pub const SUMMONING: f32 = 128.0;
 /// The stable's beasts of the heroes in view (her own too), by hero id: `[id, x px, y px, mount (+ SUMMONING while
 /// it comes; 0 on foot), pet, faces left, moving, alive]`. A hero with neither shows no row.
 pub fn beasts(f: &Field, r: SubRect) -> Vec<f32> {
-    let mut out = Vec::new();
+    let mut out = Vec::with_capacity(BEAST_ROW * 8);
     for (i, p) in f.players().iter().enumerate() {
         if !p.present || !r.contains(p.x, p.y) {
             continue;
@@ -642,6 +642,28 @@ mod tests {
         let b = d.players(&f, ALL, Some(0));
         assert_eq!(b[0], -1.0);
         assert!((b[12] * b[0] - walked).abs() < 1e-3, "{}", b[12]);
+    }
+
+    #[test]
+    fn a_hero_with_a_pet_has_a_beast_row_and_her_mount_shows_while_it_comes_and_carries_her() {
+        let mut f = Field::new(9, Config { monsters: 0, threads: 1 });
+        join(&mut f, 0, 0, FIELD / 2, FIELD / 2);
+        let mut s = Sheet::bench(2, 0, 1);
+        (s.mount, s.pet) = (2, 3);
+        let rider = f.join(&s, &Outing::new(), FIELD / 2 + 100 * SUB, FIELD / 2);
+        let rows = beasts(&f, ALL);
+        assert_eq!(rows.len(), BEAST_ROW, "one row: the hero with no beast has none");
+        assert_eq!((rows[0], rows[3], rows[4]), (f32::from(rider), 0.0, 3.0), "on foot: her pet only");
+        f.step(&[0u16, realm_core::ride::ride_ask(0)]);
+        assert_eq!(beasts(&f, ALL)[3], 2.0 + SUMMONING, "her mount is coming");
+        for _ in 0..realm_core::tables::RIDE_SUMMON_TICKS {
+            f.step(&[0u16, 0]);
+        }
+        assert_eq!(beasts(&f, ALL)[3], 2.0, "she rides");
+        set_ride_lifts(&[0.0; 2 * 2 * HERO_RACES].iter().enumerate().map(|(i, _)| if i == 2 * HERO_RACES { 1.0 } else { 7.0 }).collect::<Vec<f32>>());
+        assert_eq!(ride_lift(2, 0), (1.0, 7.0), "the lift of mount 2, race 0");
+        set_ride_lifts(&[]);
+        assert_eq!(ride_lift(2, 0), (0.0, 0.0), "none said: no lift");
     }
 
     fn lone(hero_at: Option<i32>) -> (Field, usize) {
