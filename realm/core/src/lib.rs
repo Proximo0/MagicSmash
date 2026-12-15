@@ -50,6 +50,7 @@ mod transfer;
 mod util;
 mod vale;
 mod vault;
+mod ward;
 
 pub use act::walk_step;
 pub use attack::Hit;
@@ -562,12 +563,12 @@ impl Field {
         }
     }
 
-    /// Heroes monsters chase (up, not downed, not in a quiet zone) with their head start by threat.
+    /// Heroes monsters chase (up, not downed, not on neutral ground) with their head start by threat.
     pub(crate) fn flow_sources(&self) -> Vec<Source> {
         self.heroes
             .iter()
             .enumerate()
-            .filter(|(_, p)| p.alive() && !self.terrain.quiet(p.x, p.y))
+            .filter(|(_, p)| p.alive() && !self.neutral_at(p.x, p.y))
             .map(|(i, p)| {
                 let d = if p.has_fx(FX_PROVOKE) { 0 } else { FLOW_LEAD + ((THREAT_TOP - p.threat()) * THREAT_HEAD_MUL).max(0) };
                 (cell_of(p.x, p.y) as u32, i as u16, d as u16)

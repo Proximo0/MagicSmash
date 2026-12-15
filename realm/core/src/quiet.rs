@@ -45,6 +45,23 @@ pub fn edges_of(map: &[u8]) -> Vec<u8> {
     e
 }
 
+/// The cells that could touch a quiet zone or its neutral ring: their centre within the ring's radius and two cells.
+pub fn near_of(quiet: &[QuietZone]) -> Vec<bool> {
+    let mut v = vec![false; CELLS];
+    for z in quiet {
+        let (cx, cy) = cell_xy((z.x, z.y));
+        let r = z.r + NEUTRAL_RING + 2;
+        for y in (cy - r).max(0)..=(cy + r).min(W - 1) {
+            for x in (cx - r).max(0)..=(cx + r).min(W - 1) {
+                if (x - cx).pow(2) + (y - cy).pow(2) <= r * r {
+                    v[idx(x, y)] = true;
+                }
+            }
+        }
+    }
+    v
+}
+
 /// Where the quiet zones stand: the entrance a little north of the gate (so a hero walks over its shrine on her way
 /// in), 3 to 5 intermissions spread evenly in depth from the edge ring to the heart's rim, each within
 /// `QUIET_SPREAD_DEG` of the line from the gate to the heart and `QUIET_APART` cells from the sites and each other, and
