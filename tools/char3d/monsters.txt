@@ -36,3 +36,5 @@ bog_reaver Barbarian Idle:4,Walking_R=Running_A:8,Throw:8,Hit_A:4,Death_B:8 ORTH
 goblin_sapper Rogue Idle:4,Walking_C:8,Throw:8,Hit_A:4,Death_A:8
 lantern_monk Mage Idle:4,Walking_B:8,Spellcast_Raise:8,Hit_A:4,Death_B:8
 ash_colossus Barbarian Idle:4,Walking_C:8,2H_Melee_Attack_Chop:8,Hit_A:4,Death_B:8 ORTHO=5.74 RES=720
+bone_wraith Mage Idle:4,Walking_G=Unarmed_Idle:8,Spellcast_Shoot:8,Hit_A:4,Death_D=Unarmed_Idle:8 DISSOLVE=death_d
+plague_doctor Mage Idle:4,Walking_B:8,Spellcast_Shoot:8,Hit_A:4,Death_A:8 ORTHO=5.2

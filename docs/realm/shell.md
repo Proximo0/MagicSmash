@@ -210,7 +210,7 @@ untouched (`Main` decides).
 | The class trial | what it asks (level 10, alone, no key), passed or not, the job's price; ENTER; back from it, how it went | `WORLD` Trial, VaultOpen (vault 5) |
 | The duel ring (yard) | a challenge waiting (ACCEPT, REFUSE), challenge by name or from the heroes near her, the last result | `SOCIAL` Duel 0x5F, pushes 12 to 15 |
 | Gates | six fields with levels and bosses | `FIELD_TICKET` |
-| Sheet (H) | portrait, stats (spent, race, gear, total), skills, belt, gathering; her points spent anywhere in town: + sets one aside (- takes it back), the totals show what they come to, CONFIRM spends them, UNDO drops them; the town's "N POINTS TO SPEND" plate opens it, and a level in the field says the point waits for the sheet | `SPEND_POINT` (one per attribute, the server checks each) |
+| Sheet (H) | portrait, stats (spent, race, gear, total), skills, belt, gathering; her points spent in town or over the field (H there too, over the fight): + sets one aside (- takes it back), the totals show what they come to, CONFIRM spends them, UNDO drops them; the town's "N POINTS TO SPEND" plate opens it; in the field a level says its point comes once banked, a bank says how many are there to spend, and the sheet's strip says how many more a bank would give | `SPEND_POINT` (one per attribute, the server checks each) |
 | Debug menu (F10, test builds; refused unless the gateway runs `--dev-login --dev-grant`) | class levels, coin, gear, gems, PRISMATIC items, the life kit and levels, WALK FAST (on, off), MAX HERO | `CHEAT` (kinds in `wire.md`) |
 | Bag (I) | bag, stacks, six worn slots; wear (the worn one goes to the bag first) and take off | `EQUIP`, `UNEQUIP` |
 

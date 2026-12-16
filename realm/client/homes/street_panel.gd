@@ -83,7 +83,7 @@ func _detail(r: Rect2) -> void:
 		var weeks: Array[int] = [1, 2, 4]
 		for k in weeks.size():
 			var cost: int = int(p["rent"]) * weeks[k]
-			button("rent:%d" % weeks[k], Rect2(r.position.x + 230 + k * 100.0, y, 96, 30), "RENT %dW" % weeks[k], mine < 0 and shell.coin() >= cost and not busy, false, 12)
+			button("rent:%d" % weeks[k], Rect2(r.position.x + 230 + k * 100.0, y, 90, 30), "RENT %dW" % weeks[k], mine < 0 and shell.coin() >= cost and not busy, false, 12)
 	if is_mine:
 		if st == 2:
 			button("renew", Rect2(r.position.x, y, 220, 30), "RENEW 1 WEEK  %s" % GameNames.commas(int(p["rent"])), shell.coin() >= int(p["rent"]) and not busy, false, 12)

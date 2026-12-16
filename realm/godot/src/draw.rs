@@ -113,9 +113,12 @@ const SLOWED: [f32; 4] = [0.55, 0.85, 0.95, 1.0];
 pub const CHAMP_SCALE: f32 = 1.6;
 /// Bob seeds run 1..=BOB_SEEDS so neighbours bob out of step.
 const BOB_SEEDS: usize = 31;
-/// Instance float 14 is `kind + STATE_STEP * state` and float 15 is `bob + BOB_STEP * age` (age in ticks since
+/// Instance float 14 is `kind + STATE_STEP * state` (128 since 15 Dec 2026) and float 15 is `bob + BOB_STEP * age` (age in ticks since
 /// the state began; heroes are always state 0, age 0). The shader (figures.gdshader) decodes both.
-pub const STATE_STEP: usize = 64;
+pub const STATE_STEP: usize = 128;
+// Every entry (the kinds, then the bosses' art slots) must stay under STATE_STEP, or a boss's entry would read as
+// another state's (15 Dec 2026: 53 kinds and 12 slots passed 64).
+const _: () = assert!(MONSTER_FRAMES + BOSS_ART < STATE_STEP);
 pub const BOB_STEP: usize = 32;
 /// States: the walk strip (or a still), the attack, hit and die strips.
 pub const ST_WALK: usize = 0;
@@ -155,7 +158,9 @@ struct Seen {
 fn cast_pose(s: &realm_core::Spell) -> Option<(u32, u32)> {
     let age = u32::from(s.total.saturating_sub(s.left));
     match s.what {
-        realm_core::S_AIM | realm_core::S_DRAW | realm_core::S_CALL | realm_core::S_FLINE => Some((s.who, ATK_PERIOD.saturating_sub(u32::from(s.left)))),
+        realm_core::S_AIM | realm_core::S_DRAW | realm_core::S_CALL | realm_core::S_FLINE | realm_core::S_RAISE | realm_core::S_PAIM => {
+            Some((s.who, ATK_PERIOD.saturating_sub(u32::from(s.left))))
+        }
         realm_core::S_GLOB | realm_core::S_RUNE | realm_core::S_AXE | realm_core::S_BOMB if age < ATK_PERIOD => Some((s.who, age)),
         _ => None,
     }

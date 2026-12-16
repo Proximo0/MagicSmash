@@ -234,6 +234,7 @@ fn generate(seed: u64, idx: u64, w: &World, now: Millis, plunder: bool) -> Cmd {
 					plundered: Vec::new(),
 					gather: [0; 3],
 					bounty: None,
+					points: [0; 6],
 				},
 			};
 			// Drawn after everything else, so the stream without plunders is unchanged.

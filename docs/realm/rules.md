@@ -110,6 +110,17 @@ per-field deck (removed 13 Dec 2026, section 5). XP to the next level is a table
 20 after 4 hours, 40 after 25 hours, 60 after 80 hours. Each level pays one stat point, and each class level the
 field counts (its ceiling, the field's top level + 2) adds 2% damage (+118% at 60).
 
+**Stat points in the field** (Curtis, 15 Dec 2026: spent any time she levels up, not only at a station). The hero
+sheet (H) opens over the field as in town. A level's point is hers once the XP that reached it is banked (a waystone
+or the gate: the same XP a fall would leave at her gravestone is not hers yet); the sheet says how many more a bank
+would give. The gateway hands a spend to her copy of the field (`HostCmd::Spend`), which puts it in the next tick's
+record; every copy and follower applies it before that tick's step (`Field::spend_points`: refused, the same way
+everywhere, past `earned level - 1 - points spent`, where the earned level is the one her banked class XP reaches or
+the one she entered with), so her stats and health follow at once and the next step tells it (`POINTS {hero, stat,
+n}`, rank 31). The points go home in her flush (`Flush::points`, `OutingDelta::points`: moved from her unspent points
+to her stats, never past them). Below the ceiling a point spent there counts whole; above it, the points share the
+counted level's worth as before.
+
 **Class XP from kills.** A kill pays its XP (by kind and level, x `FIELD_KILL_XP_PCT` of its field: THE TOWER 800%,
 the rest 100%) x the hero's class XP percent (XP GAIN, SCHOLAR'S INK, a shrine's blessing) x her race's (HUMAN 105%) as class XP,
 counted by the server as it is earned (event XP) and never lost. It is shared in full by every living hero within
@@ -254,6 +265,8 @@ hero who looks can step out of it.
 | bomb | 5 s | 50 to 200 px | 20 ticks | within 38 px | 200% |
 | wisp | 6 s | 280 px | 20 ticks | within 9 px | 110% |
 | fire | 5 s | 240 px | 22 ticks | within 13 px | 140% |
+| shards | 4 s | 30 to 210 px | 20 ticks | within 8 px | 70% |
+| poison | 4 s | 50 to 220 px | 18 ticks | within 9 px | 70% |
 
 Damage is a share of the caster's contact damage, fixed when it casts. **Acid** is spat in an arc at where the
 hero stands; where it lands it splashes, then lies 4 s as a pool that bites every 10 ticks for 35% of the splash.
@@ -351,7 +364,8 @@ time stalks THE TOWER. THE FOOL'S ROAD, THE HERMIT'S PEAKS and THE WORLD'S EDGE 
   bosses' (50, 51, 52), so no card has moved either (`economy.md`).
 
 **The bands** (14 Dec 2026, Curtis: "More monster, more enemy projectile variety lets get some arrows in there")
-come as the night kinds do, one band to a field, each with a role and a missile of its own. They follow the same
+come as the night kinds do, a band to a field (and since 15 Dec 2026 a second for the peaks and the marsh), each
+with a role and a missile of its own. They follow the same
 rules as the night kinds (her beat, where they are born, over the horde, their own draws, never ELITE or CHAMPION
 by birth), with three more: a band is born only where the ground she stands on and the ground it is born on are of
 its level or over it (so the outer ring of THE FOOL'S ROAD never sees one); one that keeps a distance stands still
@@ -366,6 +380,8 @@ in the near half of the ring, and stands still until a hero is that near.
 | Hermit's Peaks | goblin sapper | swarm, clutches of 4, casts bomb | 55 | 26 | 5 | 2 | 2 | 85 | 0 | 0 | 0 |
 | The Tower | lantern monk | walker, casts wisp | 35 | 80 | 6 | 6 | 1 | 90 | 0 | 200 | 0 |
 | World's Edge | ash colossus | brute, shielded, casts fire | 22 | 360 | 15 | 12 | 1 | 120 | 0 | 0 | 0 |
+| Hermit's Peaks | bone wraith | wailer, casts shards | 50 | 60 | 8 | 5 | 2 | 95 | 0 | 180 | 0 |
+| Moon Marsh | plague doctor | walker, casts poison | 40 | 70 | 8 | 5 | 2 | 85 | 0 | 170 | 0 |
 
 A pack of goblin sappers is two clutches of four. The missiles, each warned before it strikes:
 - **Arrow**: the archer stands and draws along a line through the hero, then looses an arrow down it (330 px/s,
@@ -379,9 +395,15 @@ A pack of goblin sappers is two clutches of four. The missiles, each warned befo
 - **Fire**: an ash colossus raises a line of fire along the ground from itself through the hero, 300 px long,
   glowing for the warning; then it bursts point by point, 26 px apart, a point every 2 ticks, and stops at a
   wall.
-An archer, a brigand, a lantern monk and an ash colossus stand still while they draw, call or raise the fire, and
-a blow that stuns them or moves them breaks it as it breaks an aim. Their numbers are 45 to 50, after the night
-kinds; their monster cards come after the night kinds' (53 to 58).
+- **Bone shards** (15 Dec 2026): a bone wraith raises shards of bone over its head, the fan they will fly marked on
+  the ground, then flings 3 shards 18 degrees apart (5 for an elite, champion or rare), each 260 px/s, 240 px far;
+  each breaks on a wall or on the first hero it meets.
+- **Poison bolt** (15 Dec 2026): a plague doctor aims along a dripping line, then looses a slow green bolt (160 px/s,
+  260 px far) that strikes the first hero it meets for 70% of the doctor's blow, and leaves her poisoned 3 s: bitten every
+  10 ticks for 30% of the bolt's blow. A second bolt starts her poison over; it never stacks.
+An archer, a brigand, a lantern monk, an ash colossus, a bone wraith and a plague doctor stand still while they
+draw, call, raise the fire or the shards, or aim, and a blow that stuns them or moves them breaks it as it breaks an
+aim. Their numbers are 45 to 52, after the night kinds; their monster cards come after the night kinds' (53 to 60).
 
 ## 5. No deck: where an outing's power comes from
 

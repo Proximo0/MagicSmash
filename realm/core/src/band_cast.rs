@@ -5,12 +5,13 @@
 //! from the field's stream.
 //!
 //! Stages: DRAW then ARROW (one, or a fan of them) then THUD; AXE then STUCK; BOMB then FUSE then BOOM; CALL then
-//! WISP (two) then SPARK; FLINE then FLAME.
+//! WISP (two) then SPARK; FLINE then FLAME; RAISE then SHARD (a fan) then SPARK; PAIM then PBOLT then SPARK, and
+//! VENOM on the hero a poison bolt struck (it goes with her and bites until it runs out).
 
 use crate::cast::{S_SPARK, Spell};
 use crate::monster::{CHAMPION, ELITE, RARE};
 use crate::tables::*;
-use crate::util::{Q14, d2, grid_box, isqrt, rotate, sin_q14};
+use crate::util::{Q14, d2, grid_box, isqrt, pct, rotate, sin_q14};
 use crate::{FIELD, Field, PCELL_SHIFT, PCELLS_W, SUB};
 
 pub const S_DRAW: u8 = 8;
@@ -25,8 +26,13 @@ pub const S_CALL: u8 = 16;
 pub const S_WISP: u8 = 17;
 pub const S_FLINE: u8 = 18;
 pub const S_FLAME: u8 = 19;
+pub const S_RAISE: u8 = 20;
+pub const S_SHARD: u8 = 21;
+pub const S_PAIM: u8 = 22;
+pub const S_PBOLT: u8 = 23;
+pub const S_VENOM: u8 = 24;
 /// The last stage a spell can be in.
-pub const S_LAST: u8 = S_FLAME;
+pub const S_LAST: u8 = S_VENOM;
 
 /// A step of `px_s` px a second along (dx, dy), in sub-pixels a tick.
 fn step_along(dx: i64, dy: i64, px_s: i32) -> (i32, i32) {
@@ -54,15 +60,16 @@ pub(crate) fn band_danger(s: &Spell) -> Option<(i32, i32, i32)> {
 pub(crate) fn band_fresh(s: &Spell) -> bool {
     let run = s.total.saturating_sub(s.left);
     match s.what {
-        S_DRAW | S_AXE | S_BOMB | S_CALL | S_FLINE => run < CAST_GAP,
-        S_ARROW => run + row_of(s).warn < CAST_GAP,
+        S_DRAW | S_AXE | S_BOMB | S_CALL | S_FLINE | S_RAISE | S_PAIM => run < CAST_GAP,
+        S_ARROW | S_SHARD | S_PBOLT => run + row_of(s).warn < CAST_GAP,
         _ => false,
     }
 }
 
-/// Whether a caster stands still while this stage runs (an archer drawing, a monk calling, a colossus raising fire).
+/// Whether a caster stands still while this stage runs (an archer drawing, a monk calling, a colossus raising fire,
+/// a wraith raising its shards, a plague doctor aiming).
 pub(crate) fn band_holds(what: u8) -> bool {
-    matches!(what, S_DRAW | S_CALL | S_FLINE)
+    matches!(what, S_DRAW | S_CALL | S_FLINE | S_RAISE | S_PAIM)
 }
 
 /// A band spell begun at a hero at (hx, hy) by a caster at (x, y), `far` apart (sub-pixels), from the shared
@@ -73,12 +80,17 @@ pub(crate) fn band_begin(f: &Field, spell: u8, s: Spell, hx: i32, hy: i32, far: 
     let len = far.max(1);
     let line = |reach: i32| (x + (dx * (reach * SUB) as i64 / len) as i32, y + (dy * (reach * SUB) as i64 / len) as i32);
     match spell {
-        CAST_ARROW | CAST_VOLLEY => {
+        CAST_ARROW | CAST_VOLLEY | CAST_SHARDS | CAST_POISON => {
             if !high && (1..8).any(|k| f.terrain.wall(x + (dx * k / 8) as i32, y + (dy * k / 8) as i32)) {
                 return None;
             }
-            let (tx, ty) = line(ARROW_REACH_PX);
-            Some(Spell { what: S_DRAW, tx, ty, ..s })
+            let (what, reach) = match spell {
+                CAST_SHARDS => (S_RAISE, SHARD_REACH_PX),
+                CAST_POISON => (S_PAIM, POISON_REACH_PX),
+                _ => (S_DRAW, ARROW_REACH_PX),
+            };
+            let (tx, ty) = line(reach);
+            Some(Spell { what, tx, ty, ..s })
         }
         CAST_AXE => Some(Spell { what: S_AXE, tx: hx, ty: hy, ..s }),
         CAST_BOMB => Some(Spell { what: S_BOMB, tx: hx, ty: hy, ..s }),
@@ -96,24 +108,25 @@ impl Field {
     /// the wisps) go to `born`, heroes struck to `out`.
     pub(crate) fn band_step(&mut self, mut s: Spell, high: bool, born: &mut Vec<Spell>, out: &mut Vec<(u16, u32)>) -> Spell {
         match s.what {
-            S_DRAW if s.left == 0 => {
-                let n = if KINDS[s.kind as usize].cast != CAST_VOLLEY {
-                    1
-                } else if self.m.flags[s.who as usize] & (ELITE | CHAMPION | RARE) != 0 {
-                    VOLLEY_ELITE_ARROWS
-                } else {
-                    VOLLEY_ARROWS
+            S_DRAW | S_RAISE | S_PAIM if s.left == 0 => {
+                let picked = self.m.flags[s.who as usize] & (ELITE | CHAMPION | RARE) != 0;
+                // (what flies, how many, degrees apart, px/s, px far)
+                let (what, n, spread, speed, reach) = match (s.what, KINDS[s.kind as usize].cast) {
+                    (S_RAISE, _) => (S_SHARD, if picked { SHARDS_ELITE } else { SHARDS }, SHARD_SPREAD_DEG, SHARD_SPEED_PX_S, SHARD_REACH_PX),
+                    (S_PAIM, _) => (S_PBOLT, 1, 0, POISON_SPEED_PX_S, POISON_REACH_PX),
+                    (_, CAST_VOLLEY) => (S_ARROW, if picked { VOLLEY_ELITE_ARROWS } else { VOLLEY_ARROWS }, VOLLEY_SPREAD_DEG, ARROW_SPEED_PX_S, ARROW_REACH_PX),
+                    _ => (S_ARROW, 1, 0, ARROW_SPEED_PX_S, ARROW_REACH_PX),
                 };
                 let (dx, dy) = ((s.tx - s.x) as i64, (s.ty - s.y) as i64);
-                let life = (ARROW_REACH_PX * TICK_HZ as i32 / ARROW_SPEED_PX_S).max(1) as u16;
+                let life = (reach * TICK_HZ as i32 / speed).max(1) as u16;
                 let mut first = None;
-                // The middle arrow first, then the pairs outward.
+                // The middle one first, then the pairs outward.
                 for k in 0..n {
                     let side = if k % 2 == 1 { 1 } else { -1 };
-                    let deg = ((k + 1) / 2) * VOLLEY_SPREAD_DEG * side;
+                    let deg = ((k + 1) / 2) * spread * side;
                     let (rx, ry) = rotate(dx as i32 / SUB, dy as i32 / SUB, deg);
-                    let (sx, sy) = step_along(rx as i64, ry as i64, ARROW_SPEED_PX_S);
-                    let a = Spell { what: S_ARROW, tx: sx, ty: sy, left: life, total: life, ..s };
+                    let (sx, sy) = step_along(rx as i64, ry as i64, speed);
+                    let a = Spell { what, tx: sx, ty: sy, left: life, total: life, ..s };
                     if first.is_none() {
                         first = Some(a);
                     } else {
@@ -122,7 +135,7 @@ impl Field {
                 }
                 s = first.unwrap_or(s);
             }
-            S_ARROW | S_WISP => {
+            S_ARROW | S_WISP | S_SHARD | S_PBOLT => {
                 if s.what == S_WISP {
                     // Turns toward its hero, a few degrees a tick at most: a hero who keeps moving across its way
                     // outruns it.
@@ -142,8 +155,8 @@ impl Field {
                 }
                 let (nx, ny) = (s.x + s.tx, s.y + s.ty);
                 let off = nx < 0 || ny < 0 || nx >= FIELD || ny >= FIELD;
-                // Wisps drift through walls; arrows stop at them (but on high ground).
-                let wall = s.what == S_ARROW && !high && !off && self.terrain.wall(nx, ny);
+                // Wisps drift through walls; arrows, shards and poison bolts stop at them (but on high ground).
+                let wall = s.what != S_WISP && !high && !off && self.terrain.wall(nx, ny);
                 let mut end = off || wall || self.neutral_at(nx, ny);
                 let mut struck = false;
                 if !end {
@@ -159,6 +172,9 @@ impl Field {
                     if let Some(q) = hit {
                         out.push((q as u16, s.dmg));
                         (end, struck) = (true, true);
+                        if s.what == S_PBOLT {
+                            self.poison(s, q as u16, born);
+                        }
                     }
                 }
                 if end || s.left == 0 {
@@ -221,8 +237,31 @@ impl Field {
                     }
                 }
             }
+            S_VENOM => {
+                // It goes with her; it ends when she falls or leaves.
+                match self.heroes.get(s.hero as usize).filter(|h| h.alive()) {
+                    Some(h) => {
+                        (s.x, s.y) = (h.x.clamp(0, FIELD - 1), h.y.clamp(0, FIELD - 1));
+                        if s.left % POISON_BITE_EVERY == 0 && !self.neutral_at(h.x, h.y) {
+                            out.push((s.hero, s.dmg));
+                        }
+                    }
+                    None => s.left = 0,
+                }
+            }
             _ => {}
         }
         s
+    }
+
+    /// A poison bolt `s` struck hero `q`: she is poisoned, or her poison starts over (one at a time on a hero).
+    fn poison(&mut self, s: Spell, q: u16, born: &mut Vec<Spell>) {
+        let dmg = pct(s.dmg, POISON_BITE_PCT).max(1);
+        let (x, y) = (s.x.clamp(0, FIELD - 1), s.y.clamp(0, FIELD - 1));
+        let fresh = Spell { what: S_VENOM, x, y, tx: 0, ty: 0, left: POISON_TICKS, total: POISON_TICKS, dmg, hero: q, ..s };
+        match self.spells.iter_mut().chain(born.iter_mut()).find(|v| v.what == S_VENOM && v.hero == q) {
+            Some(v) => *v = Spell { left: POISON_TICKS, total: POISON_TICKS, dmg: v.dmg.max(dmg), ..*v },
+            None => born.push(fresh),
+        }
     }
 }

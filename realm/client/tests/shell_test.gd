@@ -269,13 +269,15 @@ func _unit() -> void:
 	_check(GameNames.monster_card_name(42) == "CARD OF THE HARVESTER" and GameNames.monster_card_name(49) == "CARD OF DEATH, THE PALE RIDER", "the bosses' cards are 42 to 49")
 	_check(GameNames.monster_card_name(50) == "CARD OF WEREWOLF" and GameNames.monster_card_name(51) == "CARD OF GHOST" and GameNames.monster_card_name(52) == "CARD OF VAMPIRE", "the night kinds' cards come after them")
 	_check(GameNames.monster_card_name(53) == "CARD OF SKELETON ARCHER" and GameNames.monster_card_name(58) == "CARD OF ASH COLOSSUS", "the bands' cards come after the night kinds'")
-	_check(GameNames.monster_card_name(59) == "CARD OF 59" and GameNames.stack_name(5050) == "CARD OF WEREWOLF", "a card no kind has is its number")
+	_check(GameNames.monster_card_name(59) == "CARD OF BONE WRAITH" and GameNames.monster_card_name(60) == "CARD OF PLAGUE DOCTOR", "the second bands' cards come last (15 Dec 2026)")
+	_check(GameNames.monster_card_name(61) == "CARD OF 61" and GameNames.stack_name(5050) == "CARD OF WEREWOLF", "a card no kind has is its number")
 	# What a socketed card gives is the loot crate's rule (its table in economy.md): werewolf swift 5, ghost ward 7,
 	# vampire vigor 11, and a boss's card is still a boss's (THE HARVESTER might 16, DEATH fortune 36).
 	_check(GameNames.card_points(5050) == [2, 5] and GameNames.card_points(5051) == [4, 7] and GameNames.card_points(5052) == [3, 11], "the night kinds' cards: %s %s %s" % [GameNames.card_points(5050), GameNames.card_points(5051), GameNames.card_points(5052)])
 	_check(GameNames.card_points(5042) == [0, 16] and GameNames.card_points(5049) == [5, 36] and GameNames.card_points(5041) == [3, 13], "the bosses' cards and the last field kind's are as before")
 	_check(GameNames.card_points(5053) == [0, 3] and GameNames.card_points(5058) == [3, 13], "the bands' cards: %s %s" % [GameNames.card_points(5053), GameNames.card_points(5058)])
-	_check(GameNames.card_points(5059) == [0, 0], "no such card gives nothing")
+	_check(GameNames.card_points(5059) == [4, 9] and GameNames.card_points(5060) == [0, 7], "the second bands' cards: ward 9, might 7: %s %s" % [GameNames.card_points(5059), GameNames.card_points(5060)])
+	_check(GameNames.card_points(5061) == [0, 0], "no such card gives nothing")
 	# The ouija board.
 	var o := OuijaBoard.new()
 	o.upper = true
@@ -455,7 +457,14 @@ func _run() -> void:
 	await _frames(3)
 	var town: TownScreen = _shell.base as TownScreen
 	_check(town.me >= 0 and town.members.has(town.me), "she is a member of the room")
-	_check(_shell.coin() == 6500 and _shell.items_at(GameNames.PLACE_BAG).size() == 3, "the dev grant gave coin and three items")
+	# The kit's three pieces: she starts in them (the MCP playtest, 15 Dec 2026), one whose slot is taken in the bag.
+	var kit_worn: Array[Dictionary] = _shell.items_at(GameNames.PLACE_WORN)
+	_check(_shell.coin() == 6500 and kit_worn.size() >= 1 and kit_worn.size() + _shell.items_at(GameNames.PLACE_BAG).size() == 3, "the dev grant gave coin and three items, worn from the start (%d worn)" % kit_worn.size())
+	# Taken off, they are in her bag for the stations below.
+	for it in kit_worn:
+		await _shell.act(GwWire.hero_item(GwWire.T_UNEQUIP, _shell.hero_id(), int(it["id"])))
+	await _shell.refresh_inventory()
+	_check(_shell.items_at(GameNames.PLACE_WORN).is_empty() and _shell.items_at(GameNames.PLACE_BAG).size() == 3, "the kit taken off is in her bag")
 	_check(await _until(func() -> bool: return town.snapshots >= 3), "snapshots arrive")
 	var p0: Vector2 = town.shown(town.me)
 	_shell.link.send_only(GwWire.town_input(1))
@@ -838,6 +847,10 @@ func _run() -> void:
 	var coin_before: int = _shell.coin()
 	await _press("c10k")
 	_check(await _until(func() -> bool: return _shell.coin() == coin_before + 10000), "the debug menu's coin cheat is served by a test server")
+	# A class level: its point is spent on the sheet over the field below (rules 2).
+	var unspent_before: int = int(_shell.hero.get("unspent", 0))
+	await _press("lv1")
+	_check(await _until(func() -> bool: return int(_shell.hero.get("unspent", 0)) == unspent_before + 1), "the debug menu's class level brings a point")
 	await _frames(3)
 	await _shot("19b_debug")
 	await _press("close")
@@ -901,6 +914,9 @@ func _run() -> void:
 	await _frames(3)
 	_check(not client.settings_open() and _shell.in_field, "Esc again shuts the settings and she is still in the field")
 	if not _field_alive(client, "during the field shot"):
+		return
+	await _field_sheet(client)
+	if not _field_alive(client, "after the sheet over the field"):
 		return
 	_check(not _shell.layer.visible, "the shell's screens are hidden in the field")
 	_check(int(client.link.counters().get("hash_checks_failed", 0)) == 0, "no hash check failed in the field")
@@ -1146,6 +1162,7 @@ func _life(town: TownScreen) -> void:
 	_check(await _until(func() -> bool: return fish.misses == 1, 5.0) and String(fish.notes.back()[0]).begins_with("TOO SOON"), "too soon: %s" % str(fish.notes))
 	# The next bite is let go: two misses in a row and the line goes slack; she waits for you.
 	_check(await _until(func() -> bool: return fish.line == FishPanel.Line.BITE, 15.0), "the next fish bites")
+	_check(fish.notes_at_cast == fish.notes.size(), "the miss before this cast is not shown under the line now out: %d of %d" % [fish.notes_at_cast, fish.notes.size()])
 	await _shot("12h2_jetty_bite")
 	_check(await _until(func() -> bool: return not fish.fishing, 20.0), "a bite let go: she stops after two misses")
 	_check(fish.misses >= 2 and fish.line == FishPanel.Line.NONE and String(fish.notes.back()[0]).begins_with("THE LINE WENT SLACK"), "the line went slack: %s" % str(fish.notes))
@@ -1608,6 +1625,11 @@ func _economy() -> void:
 	var mname: String = String(mate.hero["name"])
 	var pname: String = String(_shell.hero["name"])
 	var mtown: TownScreen = mate.base as TownScreen
+	# The mate starts in her kit too: taken off, its three pieces are in her bag for the counts below.
+	for it in mate.items_at(GameNames.PLACE_WORN):
+		await mate.act(GwWire.hero_item(GwWire.T_UNEQUIP, mate.hero_id(), int(it["id"])))
+	await mate.refresh_inventory()
+	_check(mate.items_at(GameNames.PLACE_WORN).is_empty() and mate.items_at(GameNames.PLACE_BAG).size() == 3, "the mate's kit taken off is in her bag")
 
 	# The market: she lists the common item; the mate buys it, lists it again; she buys it back.
 	await town.open_station("market")
@@ -1901,6 +1923,38 @@ func _wheel_to(panel: PanelBase, id: String) -> bool:
 
 
 ## One key pressed and let go, through the input queue.
+
+## Rules 2, the hero sheet over the field (Curtis, 15 Dec 2026: points spent any time she levels up): H opens it
+## over the fight, its points are the field's own, + and CONFIRM spend one there and then (her copy of the field
+## shows it at once, with no hash check failing), and H shuts it again.
+func _field_sheet(client: Node) -> void:
+	var view: Dictionary = client.sheet_view()
+	var unspent0: int = int(view.get("unspent", -1))
+	var points0: Array = Array(view.get("points", []))
+	_check(unspent0 >= 1 and points0.size() == 6, "her field knows her points (%d to spend, %s spent)" % [unspent0, str(points0)])
+	_tap_key(ShellSettings.key("sheet"))
+	await _frames(3)
+	var sheet: SheetPanel = client.get("_sheet") as SheetPanel
+	_check(sheet != null and _shell.in_field, "H opens the hero sheet over the field and she stays there")
+	if sheet == null:
+		return
+	if unspent0 < 1:
+		client.close_sheet()
+		return
+	_check(int(sheet.sheet_hero()["unspent"]) == unspent0 and sheet.has_hit("add:1"), "the sheet over the field spends the field's points, + on her attributes")
+	_check(sheet.press("add:1"), "+ on an attribute over the field")
+	await _frames(2)
+	_check(sheet.has_hit("confirm") and sheet.press("confirm"), "CONFIRM over the field")
+	var landed: bool = await _until(func() -> bool: return is_instance_valid(client) and int(Array(client.sheet_view().get("points", [0, 0]))[1]) == int(points0[1]) + 1, 10.0)
+	_check(landed and int(client.sheet_view()["unspent"]) == unspent0 - 1, "her copy of the field took the point at once (%s)" % str(client.sheet_view().get("points", [])))
+	_check(int(client.link.counters().get("hash_checks_failed", 0)) == 0, "no hash check failed through the spend")
+	await _frames(4)
+	await _hush()
+	await _shot("21a_field_sheet")
+	_tap_key(ShellSettings.key("sheet"))
+	await _frames(3)
+	_check(client.get("_sheet") == null and _shell.in_field, "H again shuts the sheet over the field")
+
 func _tap_key(code: int) -> void:
 	for down in [true, false]:
 		var e: InputEventKey = _key(code)

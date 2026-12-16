@@ -223,6 +223,7 @@ static func fit_lines(s: String, size: int, width: float) -> PackedStringArray:
 	var fs: int = crisp(String(p[0]), int(p[1]))
 	var lines: PackedStringArray = []
 	for para in s.split("\n"):
+		var first: int = lines.size()
 		var line: String = ""
 		for word in para.split(" "):
 			var t: String = word if line.is_empty() else line + " " + word
@@ -231,6 +232,14 @@ static func fit_lines(s: String, size: int, width: float) -> PackedStringArray:
 				line = word
 			else:
 				line = t
+		# No word left alone on a paragraph's last line ("XP"): the line above gives it its last word.
+		var n: int = lines.size()
+		if not line.is_empty() and not line.contains(" ") and n > first and lines[n - 1].contains(" "):
+			var cut: int = lines[n - 1].rfind(" ")
+			var joined: String = lines[n - 1].substr(cut + 1) + " " + line
+			if f.get_string_size(joined, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= width:
+				lines[n - 1] = lines[n - 1].substr(0, cut)
+				line = joined
 		lines.append(line)
 	return lines
 
@@ -340,8 +349,9 @@ static func button_box(ci: CanvasItem, r: Rect2, label: String, hover: bool, ena
 ## A slow gold pulse round a rectangle: the thing to do next (the way out of town, the field to enter).
 static func glow(ci: CanvasItem, r: Rect2, t: float) -> void:
 	var k: float = 0.5 + 0.5 * sin(t * 4.0)
-	ci.draw_rect(r.grow(3.0 + 3.0 * k), Color(GOLD, 0.25 + 0.55 * k), false, 2.0)
-	ci.draw_rect(r.grow(8.0 + 5.0 * k), Color(GOLD, 0.12 + 0.2 * k), false, 1.0)
+	# Close round the frame (at most 6 px out), so at its peak it never crosses a neighbouring frame.
+	ci.draw_rect(r.grow(2.0 + 1.5 * k), Color(GOLD, 0.25 + 0.55 * k), false, 2.0)
+	ci.draw_rect(r.grow(4.5 + 1.5 * k), Color(GOLD, 0.12 + 0.2 * k), false, 1.0)
 
 
 ## A flickering candle, for the title.

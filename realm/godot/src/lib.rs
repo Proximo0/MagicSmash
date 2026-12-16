@@ -244,7 +244,9 @@ impl RealmLink {
     /// blessing; `xp_carried`: the class XP she has not banked); her gravestone
     /// (rules 7) `grave_left` (ticks, 0: none) `grave_field grave_x grave_y` (px) `grave_coin grave_xp grave_hold`
     /// (ticks of interact held at it); `skills` (3 x `[id, cooldown left, cooldown, rank %]`,
-    /// id -1 for none) and `belt` (3 x `[potion, charges, rest left]`). Ticks are 20 a second.
+    /// id -1 for none) and `belt` (3 x `[potion, charges, rest left]`); rules 2, her stat points: `points` (6, spent),
+    /// `field_stats` (6, her attributes as the field counts them), `unspent` (hers to spend now) and `unspent_carried`
+    /// (more once she banks what she carries). Ticks are 20 a second.
     #[func]
     fn hero_view(&self) -> VarDictionary {
         self.frame.hero.as_ref().map_or_else(VarDictionary::new, hero_dict)
@@ -504,8 +506,8 @@ impl RealmLink {
         d
     }
 
-    /// A spell row's numbers (1 acid, 2 bolt, 3 rune, then the bands' 4 arrow to 9 fire): `name`, `px` (the strike's radius), `warn` (ticks of
-    /// warning), `near_px`, and the shared `pool_ticks`, `reach_px` (a bolt's) and `bolt_px_s`.
+    /// A spell row's numbers (1 acid, 2 bolt, 3 rune, then the bands' 4 arrow to 11 poison): `name`, `px` (the strike's radius), `warn` (ticks
+    /// of warning), `near_px`, and the shared `pool_ticks`, `reach_px` (a bolt's), `bolt_px_s`, the fire line's, the shards' and the poison's.
     #[func]
     fn spell_info(spell: i32) -> VarDictionary {
         let mut d = VarDictionary::new();
@@ -520,6 +522,9 @@ impl RealmLink {
             d.set("fire_gap_px", realm_core::tables::FIRE_GAP_PX);
             d.set("fire_step_ticks", i32::from(realm_core::tables::FIRE_STEP_TICKS));
             d.set("fire_tail_ticks", i32::from(realm_core::tables::FIRE_TAIL_TICKS));
+            d.set("shards", realm_core::tables::SHARDS);
+            d.set("shard_spread_deg", realm_core::tables::SHARD_SPREAD_DEG);
+            d.set("poison_bite_every", i32::from(realm_core::tables::POISON_BITE_EVERY));
         }
         d
     }
@@ -868,6 +873,10 @@ fn hero_dict(h: &HeroView) -> VarDictionary {
     d.set("skills", &(PackedInt32Array::from(skills.as_slice())).to_variant());
     d.set("belt", &(PackedInt32Array::from(belt.as_slice())).to_variant());
     d.set("gather", &(PackedInt32Array::from(&h.gather[..])).to_variant());
+    d.set("points", &(PackedInt32Array::from(&h.points[..])).to_variant());
+    d.set("field_stats", &(PackedInt32Array::from(&h.stats[..])).to_variant());
+    d.set("unspent", h.unspent);
+    d.set("unspent_carried", h.unspent_carried);
     d
 }
 

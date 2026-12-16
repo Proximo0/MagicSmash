@@ -251,7 +251,7 @@ fn nothing_below_level_4_casts_and_some_kinds_only_when_elite() {
         }
         caster(&mut f, id, row.name, 60, ELITE, x + px(140), y);
         let s = until_cast(&mut f, id, 1).unwrap_or_else(|| panic!("{} never cast", row.name));
-        assert_eq!(s.what, [0, S_GLOB, S_AIM, S_RUNE, S_DRAW, S_DRAW, S_AXE, S_BOMB, S_CALL, S_FLINE][row.cast as usize], "{}", row.name);
+        assert_eq!(s.what, [0, S_GLOB, S_AIM, S_RUNE, S_DRAW, S_DRAW, S_AXE, S_BOMB, S_CALL, S_FLINE, S_RAISE, S_PAIM][row.cast as usize], "{}", row.name);
     }
 }
 

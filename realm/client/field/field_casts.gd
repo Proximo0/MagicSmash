@@ -7,7 +7,8 @@ extends RefCounted
 ## figures; warnings are thin lines over them, so a crowd never hides where a strike will land.
 ##
 ## A spell's row (`FieldFx.FX_SPELL`): `[10, x, y, stage + 32 x caster kind, ticks left, ticks at start, tx, ty]`.
-## The bands' missiles (arrows, axes, bombs, wisps, fire lines: stages 8 and up) are drawn by FieldVolleys.
+## The bands' missiles (arrows, axes, bombs, wisps, fire lines: stages 8 and up) are drawn by FieldVolleys, and
+## bone shards and poison bolts (20 and up) by FieldShards.
 ## Rows arrive once a tick; `sub` is the part of a tick since they came (0..1), so flight is smooth between two.
 
 ## Stages (the core's `S_` numbers).
@@ -24,7 +25,7 @@ const KIND_STEP: int = 32
 const ACID: int = 1
 const DART: int = 2
 const SIGIL: int = 3
-const SPELL_OF: Array[int] = [0, ACID, ACID, DART, DART, SIGIL, SIGIL, DART, 4, 4, 4, 6, 6, 7, 7, 7, 8, 8, 9, 9]
+const SPELL_OF: Array[int] = [0, ACID, ACID, DART, DART, SIGIL, SIGIL, DART, 4, 4, 4, 6, 6, 7, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 11]
 
 ## The colour of a spell by its caster's kind (its name in the core), and of a spell whose caster has no row here.
 const KIND_TINT: Dictionary = {
@@ -36,9 +37,11 @@ const KIND_TINT: Dictionary = {
 	"blood priest": Color(1.0, 0.26, 0.2), "ghost": Color(0.7, 0.95, 1.0),
 	"skeleton archer": Color(0.95, 0.88, 0.7), "brigand": Color(0.62, 0.95, 0.35), "bog reaver": Color(0.78, 0.8, 0.86),
 	"goblin sapper": Color(1.0, 0.62, 0.18), "lantern monk": Color(0.55, 1.0, 0.86), "ash colossus": Color(1.0, 0.45, 0.1),
+	"bone wraith": Color(0.93, 0.89, 0.76), "plague doctor": Color(0.45, 0.95, 0.25),
 }
 const SPELL_TINT: Array[Color] = [Color(1, 1, 1), Color(0.6, 0.9, 0.3), Color(1.0, 0.7, 0.3), Color(0.7, 0.5, 1.0),
-	Color(0.95, 0.88, 0.7), Color(0.62, 0.95, 0.35), Color(0.78, 0.8, 0.86), Color(1.0, 0.62, 0.18), Color(0.55, 1.0, 0.86), Color(1.0, 0.45, 0.1)]
+	Color(0.95, 0.88, 0.7), Color(0.62, 0.95, 0.35), Color(0.78, 0.8, 0.86), Color(1.0, 0.62, 0.18), Color(0.55, 1.0, 0.86), Color(1.0, 0.45, 0.1),
+	Color(0.93, 0.89, 0.76), Color(0.45, 0.95, 0.25)]
 ## A spitter's bolt and a lobber's throw by field (the six fields, then a spare).
 const SHOT_TINT: Array[Color] = [
 	Color(0.86, 0.78, 1.0), Color(0.62, 0.9, 0.45), Color(0.66, 0.74, 0.36), Color(0.55, 0.9, 1.0),
@@ -63,13 +66,13 @@ const LOB_FALL: float = 72.0          # a lobber's throw comes down from this hi
 const LOB_TICKS: float = 20.0
 const BURST_TICKS: float = 10.0
 ## The core's radii when its table cannot be asked (a test without the bridge's class).
-const PX_DEFAULT: Array[float] = [0.0, 26.0, 10.0, 44.0, 9.0, 9.0, 16.0, 38.0, 9.0, 13.0]
+const PX_DEFAULT: Array[float] = [0.0, 26.0, 10.0, 44.0, 9.0, 9.0, 16.0, 38.0, 9.0, 13.0, 8.0, 9.0]
 
 static var _px: PackedFloat32Array = PackedFloat32Array()
 static var _tint: Array[Color] = []
 
 
-## The strike's radius of a spell (1 acid, 2 bolt, 3 rune, then the bands' 4 arrow to 9 fire), from the core's table.
+## The strike's radius of a spell (1 acid, 2 bolt, 3 rune, then the bands' 4 arrow to 11 poison), from the core's table.
 static func spell_px(spell: int) -> float:
 	if _px.is_empty():
 		for s in PX_DEFAULT.size():
@@ -198,7 +201,10 @@ static func over(fx: FieldFx, rows: PackedFloat32Array, o: int, sub: float, wall
 		BLAST:
 			_blast(fx, p, col, t, w)
 		SPARK:
-			_spark(fx, p, col, t, w)
+			if FieldShards.owns_spark(kind_of(rows, o)):
+				FieldShards.splinters(fx, p, t, w)
+			else:
+				_spark(fx, p, col, t, w)
 
 
 static func _glob(fx: FieldFx, from: Vector2, land: Vector2, col: Color, t: float, w: float) -> void:

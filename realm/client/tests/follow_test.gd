@@ -91,7 +91,7 @@ func _verify_whole() -> void:
 	var buf: PackedFloat32Array = _link.monster_buffer()
 	var drawn: int = 0
 	for i in range(0, buf.size(), 16):
-		if floori((buf[i + 14] + 0.5) / 64.0) != 3:
+		if floori((buf[i + 14] + 0.5) / float(RealmBatch.STATE_STEP)) != 3:
 			drawn += 1
 	if drawn != _link.monster_count():
 		_problems.append("monster_buffer drew %d of %d" % [drawn, _link.monster_count()])

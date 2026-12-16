@@ -674,6 +674,28 @@ KITS = {
         skirt=(0.16, 0.12, 0.08), skirt_to=0.0, skirt_w=1.15,
         weapons={},
     ),
+    # ---- the second bands (15 Dec 2026): a wraith of bones that throws shards, a plague doctor with poison bolts ----
+    "bone_wraith": dict(
+        skin={"*": (0.03, 0.028, 0.026), "head": (0.68, 0.64, 0.52), "hand": (0.68, 0.64, 0.52), "neck": (0.5, 0.46, 0.37)},
+        bulk={"head": 1.1, "spine_01": (0.7, 1, 0.75), "upperarm_l": (0.55, 1, 0.55), "upperarm_r": (0.55, 1, 0.55),
+              "lowerarm_l": (0.55, 1, 0.55), "lowerarm_r": (0.55, 1, 0.55)},
+        shells=[(["upperarm", "lowerarm"], 0.03, (0.1, 0.095, 0.09), 0.0, None)],
+        extras=["hood", "skull", "ribcage", "skirt", "tatters", "boneorbit"], hood=(0.1, 0.095, 0.09),
+        bonec=(0.74, 0.7, 0.57), bonec2=(0.52, 0.48, 0.38), teeth=(0.82, 0.78, 0.64), ribgap=(0.7, 0.66, 0.54), eye=(0.75, 0.95, 1.0),
+        skirt=(0.1, 0.095, 0.09), skirt_to=0.0, skirt_w=1.15, skirt_r2=0.5, nolegs=True, float=0.1,
+        weapons={},
+    ),
+    "plague_doctor": dict(
+        skin={"*": (0.06, 0.055, 0.05), "head": (0.66, 0.6, 0.47), "neck": (0.06, 0.055, 0.05), "hand": LEATHER_D},
+        shells=[
+            (["chest", "belly", "hips", "upperarm", "lowerarm"], 0.03, (0.08, 0.075, 0.07), 0.0, None),
+            (["thigh", "calf"], 0.05, (0.08, 0.075, 0.07), 0.0, None),
+            (["belly"], 0.05, LEATHER_D, 0.0, "belt"),
+        ],
+        extras=["hat", "beak", "skirt", "boots", "vials"], hat=(0.03, 0.03, 0.03), skirt=(0.08, 0.075, 0.07), skirt_to=0.0, skirt_w=1.12,
+        boot=LEATHER_D, beak=(0.66, 0.6, 0.47), lens=(0.45, 0.95, 0.25),
+        weapons={"2H_Staff": ("hand_r", (0.3, 0.22, 0.14))},
+    ),
     "ash_colossus": dict(
         size=1.32,
         skin={"*": (0.07, 0.055, 0.05), "head": (0.06, 0.05, 0.045)},

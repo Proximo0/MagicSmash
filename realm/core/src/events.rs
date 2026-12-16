@@ -188,6 +188,12 @@ pub enum Event {
         state: u8,
         hero: u16,
     },
+    /// Rules 2, stat points: `hero` spent `n` points on attribute `stat` (`Field::spend_points`, before this tick).
+    Points {
+        hero: u16,
+        stat: u8,
+        n: u16,
+    },
 }
 
 impl Event {
@@ -223,6 +229,7 @@ impl Event {
             Event::Tale { .. } => 28,
             Event::Moon { .. } => 29,
             Event::Curse { .. } => 30,
+            Event::Points { .. } => 31,
         }
     }
 }

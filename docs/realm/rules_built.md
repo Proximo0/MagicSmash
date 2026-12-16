@@ -625,6 +625,19 @@ stages 8 to 19 of `Spell`), and what they do in the move phase in `core/src/band
 - `core/tests/night.rs`: the horde on a pack's beat tick is now asserted no smaller than the tick before (it was
   asserted equal; with bands about, a horde short after kills can fill on that tick too).
 
+### Bone shards and poison bolts (15 Dec 2026)
+
+Curtis: more enemy projectile variety. Two more bands (numbers 51 and 52, cards 59 and 60): the **bone wraith** of
+THE HERMIT'S PEAKS (a fan of bone shards) and the **plague doctor** of THE MOON MARSH (poison bolts), stages 20 to
+24 of `Spell` in `core/src/band_cast.rs`.
+- Poison is a spell, not a hero field: a bolt that strikes leaves a VENOM spell on the hero (`hero` her slot), which
+  follows her, bites on its beat (not on neutral ground) and ends when she falls; a second bolt resets the one she
+  has. Nothing new in the hero or the wire's layout, nothing from `Field::rng`.
+- Wire: `STATE_VERSION` 25 (new kinds and stages; 23 is the blood moon's, 24 the field stats').
+- Client limits the two kinds passed, both raised: the figure shaders' entry table (260 strips, now 320) and the
+  figure packing `entry + STATE_STEP x state` (53 kinds and 12 boss art slots passed 64, now 128; `draw.rs` asserts
+  it at build time).
+
 ## Omens: the Blood Moon and curse shrines (15 Dec 2026, Curtis's idea list)
 
 - **The Blood Moon** (`core/src/moon.rs`, `gateway/src/world/moon.rs`). The gateway counts every kill its hosts send

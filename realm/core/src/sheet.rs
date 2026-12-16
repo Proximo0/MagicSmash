@@ -135,8 +135,12 @@ impl Sheet {
     pub fn stats_top(&self, top: u8) -> [u16; 6] {
         let lvl = self.counted_level_top(top);
         let race = &RACES[self.race as usize % RACES.len()];
-        let spent = (self.class_level as u32).saturating_sub(1).max(1);
-        let counted = (lvl as u32).saturating_sub(1);
+        // Points scale by the counted level over her own. Points spent in the field on levels banked there
+        // (`points`) can pass `class_level - 1`: below the ceiling every one counts whole; above it they share the
+        // counted level's worth.
+        let sum: u32 = self.points.iter().map(|&p| p as u32).sum();
+        let spent = (self.class_level as u32).saturating_sub(1).max(sum).max(1);
+        let counted = if lvl >= self.class_level { spent } else { (lvl as u32).saturating_sub(1) };
         let gl = self.gear_level.min(lvl);
         let (gnum, gden) = (line_points(gl), line_points(self.gear_level.max(1)));
         let mut out = [0u16; 6];
