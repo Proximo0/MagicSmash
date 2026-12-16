@@ -317,6 +317,46 @@ Code: `realm/client/tests/playbot.gd`, station job `tools/station/jobs/playbot.s
 - **Locally:** a gateway with `--dev-cert --dev-login --dev-grant --fields=0`, then
   `xvfb-run -a godot --path realm/client -s res://tests/playbot.gd -- --gateway=127.0.0.1:PORT --dev-cert=PEM --secs=240 --out=DIR`.
 
+## Party pilots (filmed parties)
+
+Four heroes played as a party through four real clients, each by its own inputs, for films and for data on how a
+party fares (Curtis, 16 Dec 2026: "the bots should be smart enough to play like a player and work in teams like
+players would and support each other, and they should be using my inputs and a full display"). Code:
+`realm/client/tests/pilot.gd` (extends the playbot), `realm/film_party.sh`, `realm/pilot_report.py`.
+- **Input path:** the playbot's: every key and click through `Input.parse_input_event`. It reads only what a player
+  sees: her HUD (health, skills, belt), the heroes in view (`player_buffer`: where, class, the red flash of a hit,
+  the faded look of the downed), the monsters in view, the warnings monsters draw before they strike (`fx_rows`
+  spell rows: where it lands, ticks left), and the map's marks (quiet zones, curse shrines, cursed chests, rares).
+  It walks round walls by the map's picture (`terrain_textures`, rock and deep water closed, `AStarGrid2D`).
+- **Town:** the builder (class by click, her name typed), the debug menu (F10, a dev gateway only: `--levels` x
+  CLASS LEVEL +10, `--gear` the RARE row twice, then WEAR IT for each piece from the bag), draughts from the
+  merchant, then THE PARTY: the leader types each friend's name and Enter, friends click JOIN, the leader clicks a
+  field under CALL THE PARTY TO and friends click FOLLOW. `--mode=trial`: THE CLASS TRIAL alone; `--mode=solo`: the
+  gate.
+- **Roles by class:** KNIGHT, PALADIN, HALBERDIER the tank (the leader); MAGE, ARCHER damage; PRIEST the healer.
+  The leader walks the delve (quiet zones in turn) or `--plan=shrine` (the nearest curse shrine first), stands a
+  thick pack 5 s then pushes on, waits (and waves an emote: the regroup call) at most 6 s in 18 when a friend is far
+  or out of view, backs to the party under 45%, detours to a cursed chest or a rare when all are well, and takes the
+  curse shrine once the party is close (or after 40 s). Damage stands behind him at its reach from what he fights;
+  the healer keeps behind the ally hit last (the red flash) and casts CONSECRATE / SANCTUARY (SANCTUARY from 150 px
+  when a downed friend lies in a crowd). Anyone raises a downed friend with at most 5 monsters near her. Fighting
+  spots are pushed out of every neutral ring (no one strikes there, rules 6.1). Everyone dodges a drawn warning
+  sideways (one in eight missed), kites under 40%, drinks under 40%. A decision reaches the hands 150 to 250 ms
+  later; headings are the 8 move keys with a slip now and then.
+- **Data:** `pilot.json` per hero: damage taken and by what (the warning that landed, else the nearest monster),
+  healing received, potions, downs (where, what stood near), raises given and taken, skills pressed, dodges, legs
+  of the delve with their times, the shrine, chests, frames a second in the field; a row per event with wall time.
+  `python3 realm/pilot_report.py DIR...` sums runs by role and finds wipes. The client shows no hero's damage dealt
+  and kills credit the whole party, so damage dealt is only "damage numbers in view".
+- **Films:** `./film_party.sh --scene=field|moon|trial [--plan=shrine] [--seed=11] [--secs=240] [--view=1..6]
+  [--slow=0.25]` (Xvfb 1920x1080, a fresh dev gateway; the view hero fullscreen with its sound recorded from the
+  Master bus by `AudioEffectRecord`, the others headless at nice 10; ffmpeg x11grab from field entry; H.264 + AAC).
+  `--scene=moon` gives the gateway `--moon-kills` (400 by default) so a Blood Moon rises within a minute. On a box
+  that draws 6 frames a second at 1920x1080 (4 cores, llvmpipe) `--slow=0.25` runs the gateway and every client
+  under libfaketime at a quarter of the wall's pace, grabs 6 frames a second and plays them at 24: nothing in the
+  game changes, and the recorded sound is in game time already. The bare realm-server is no place for a party:
+  its bare clients are not shown each other. Seed 11 puts THE HANGED WOOD's edge shrine 1 686 px from the gate.
+
 ## LAN rehearsal
 
 Proof that the game works between the home PCs over a real network with TLS: one PC hosts, the others play. Code:

@@ -16,7 +16,7 @@ extends "res://tests/playbot.gd"
 ##
 ##   godot --path realm/client -s res://tests/pilot.gd -- --gateway=IP:PORT --dev-cert=PEM --class=N --name=HERO
 ##       --out=DIR --secs=N [--lead --party=A,B,C | --party=LEADER] [--levels=2] [--gear=2] [--field=1]
-##       [--mode=party|trial] [--window=1920x1080] [--record=FILE.wav] [--seed=N] [--lead-class=1]
+##       [--mode=party|trial|solo] [--window=1920x1080] [--record=FILE.wav] [--seed=N] [--lead-class=1]
 ## (The bare realm-server is no place for a party: its bare clients are not shown each other.)
 ## Writes DIR/pilot.json (role, the outing's log) and, with --record, the game's own sound as a WAV (its first
 ## sample's wall time in DIR/record_t0.txt). One line: PILOT ok|FAILED role= class= secs= downs= raised= raises= ...
@@ -168,6 +168,8 @@ func _run() -> void:
 	await _stock_belt(_shell.base as TownScreen)
 	if _mode == "trial":
 		await _enter_trial()
+	elif _mode == "solo":
+		await _solo_gate()
 	else:
 		await _form_party()
 	while not _over() and not _link_lost:
@@ -358,6 +360,17 @@ func _form_party() -> void:
 				_row("followed", {"field": _shell.field_call})
 				await _until(func() -> bool: return _shell.in_field, 30.0)
 		await _wait(0.5)
+
+
+## Alone: the town's gate and the field she was told (--field), clicked on THE GATES.
+func _solo_gate() -> void:
+	await _visit_station(_shell.base as TownScreen, "gate")
+	if not await _until(func() -> bool: return _shell.panel_of("GatePanel") != null, 5.0):
+		_note("the gates did not open")
+		return
+	await _think()
+	await _click("field:%d" % _want_field)
+	await _until(func() -> bool: return _shell.in_field, 30.0)
 
 
 func _open_party() -> void:
@@ -1164,9 +1177,11 @@ class Team extends RefCounted:
 						shrine_wait_t = t
 					var close: int = 0
 					for a in allies:
-						if (a["at"] as Vector2).distance_to(at) < 180.0:
+						if (a["at"] as Vector2).distance_to(at) < 300.0 and not bool(a["dead"]):
 							close += 1
-					if close >= mini(p._party_names.size(), 3) or t - shrine_wait_t > 25.0:
+					if int(p._stat["shrines"]) > 0:
+						return at
+					if close >= mini(p._party_names.size(), 3) or t - shrine_wait_t > 40.0:
 						extra["interact"] = "tap"
 						stat_add("shrines", 1)
 						p._row("shrine_taken", {"party_close": close})
