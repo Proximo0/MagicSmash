@@ -23,6 +23,15 @@ uniform bool has_cells = false;
 uniform sampler2D cells : filter_linear, repeat_disable;
 uniform sampler2D cells2 : filter_linear, repeat_disable;
 const float FIELD_PX = 16384.0;
+// Field px of the rect's top left corner: the ground reaches past the field on every side (FieldGround.BEYOND_PX),
+// and outside the field it is rock (the field's edge is a cliff like its walls) that fades into the dark.
+uniform vec2 origin = vec2(0.0);
+const float BEYOND_WOBBLE = 180.0;
+const float BEYOND_RAGGED = 70.0;
+const float BEYOND_FINE = 14.0;
+const float BEYOND_FADE_FROM = 160.0;
+const float BEYOND_FADE_TO = 700.0;
+const vec3 BEYOND_DARK = vec3(0.012, 0.012, 0.018);
 // The stains the dead leave (field_splats.gd): one texture kept for the outing and never redrawn. Each channel is
 // how much of one stuff lies on a spot: r blood, g ichor, b ash. It wraps, and holds the square `splat_span` px wide
 // round `splat_centre`. A stain shows where the amount passes SPLAT_AT; its edge wanders with the ground's own grain
@@ -77,10 +86,24 @@ const float RAGGED = 0.35;
 
 varying vec2 world;
 
+// How far `p` lies outside the field (field px, under 0 inside).
+float outside(vec2 p) {
+	return max(max(-p.x, p.x - FIELD_PX), max(-p.y, p.y - FIELD_PX));
+}
+
+// The rock round the field: 1 outside it, its line ragged by the same noise as a wall's edge (`n`).
+float beyond_at(vec2 p, float n) {
+	// A long wobble (bays and headlands, hundreds of px), a middle one and the wall's own fine ragging.
+	float wob = (texture(blotch, p / 2311.0 + vec2(0.71, 0.29)).r - 0.5) * BEYOND_WOBBLE
+		+ (texture(patch, p.yx / 523.0 + vec2(0.23, 0.61)).r - 0.5) * BEYOND_RAGGED
+		+ n / EDGE_NOISE * BEYOND_FINE;
+	return smoothstep(-4.0, 4.0, outside(p) + wob);
+}
+
 // Rock (the `cells` red channel) at a field px point, its edge ragged by the fine patch map there.
 float rock_at(vec2 p) {
 	float n = (texture(patch, p / 97.0 + vec2(0.37, 0.71)).r - 0.5) * EDGE_NOISE;
-	return smoothstep(0.46, 0.54, texture(cells, p / FIELD_PX).r + n);
+	return max(smoothstep(0.46, 0.54, texture(cells, p / FIELD_PX).r + n), beyond_at(p, n));
 }
 
 // One stuff's stain over `c`: `amount` of it lies here and `rag` moves its edge. `soaked` is the thin stain, `pool`
@@ -119,7 +142,7 @@ vec3 stained(vec3 c, float grain) {
 }
 
 void vertex() {
-	world = VERTEX;
+	world = VERTEX + origin;
 }
 
 void fragment() {
@@ -183,6 +206,15 @@ void fragment() {
 		vec3 fc = mix(ROCK_DARK * 0.7, ROCK_LIGHT * 0.62, grain);
 		c = mix(c, fc, face);
 		c = mix(c, rc, top);
+	}
+	// Past the edge the cliff tops run on into the dark: no void, no line.
+	float far = outside(world) + 90.0;
+	if (far > 0.0) {
+		// Broken rock: boulders' tops lighter, the clefts between them dark, then fog into the dark.
+		float clefts = texture(patch, world / 61.0 + vec2(0.47, 0.13)).r + texture(patch, world.yx / 23.0 + vec2(0.9, 0.3)).r * 0.5;
+		c *= mix(1.0, mix(0.55, 1.15, smoothstep(0.55, 0.95, clefts)), smoothstep(0.0, 120.0, far));
+		float fog = smoothstep(BEYOND_FADE_FROM, BEYOND_FADE_TO, far + (m - 0.5) * 160.0);
+		c = mix(c, BEYOND_DARK, fog);
 	}
 	COLOR = vec4(c, 1.0);
 }

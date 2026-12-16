@@ -128,9 +128,10 @@ untouched (`Main` decides).
   the campfire across the bridge). Rebuild: `python3 -I tools/town/bake.py realm/client/art realm/client/town
   [preview.png]` (numpy and Pillow; about 25 s), after the pictures: `VILLAGE=1 python3 -I
   tools/char3d/build_town.py -- <scratch> realm/client/art [id ...]` (bpy as a python module).
-  The other places (tavern, market square, yard, guild hall, streets, houses) are still flat floors with
-  stand-in doors (`TownScreen._ground`, `_world`); there a hero within 130 px (`TownMap.USE_PX`) of a station is
-  offered it and a click works within 240 px (`CLICK_PX`), else "WALK CLOSER".
+  The other places (tavern, guild hall, yard, houses, and out of doors the market square and the streets) are
+  rooms baked the same way (`tools/town/rooms.py`, docs/realm/homes.md "The rooms"). A build without a room's files
+  falls back to a flat floor with stand-in doors (`TownScreen._ground`, `_world`); there a hero within 130 px
+  (`TownMap.USE_PX`) of a station is offered it and a click works within 240 px (`CLICK_PX`), else "WALK CLOSER".
 - **Hand-off to the field** (`Shell.go_field`, `_open_field`): FIELD_TICKET, then `RealmClient` is added as a child
   with `embedded = true`, the ticket and the host (the gateway's address when the ticket names none; the port is the
   ticket's) and `RealmLink.connect_with_ticket`. Embedded, the field client does not size the window and Esc opens

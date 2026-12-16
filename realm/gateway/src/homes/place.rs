@@ -99,13 +99,15 @@ const YARD_FIRES: [(u16, u16); 1] = [(2300, 2176)];
 const HALL_FIRES: [(u16, u16); 1] = [(1902, 1900)];
 
 /// Where a hero stands on coming into a room, by place kind: (x, y, scatter x, scatter y), inside its door in the
-/// south wall (the rooms' plans' `ARRIVE`). The plaza has its own (`town::PLAZA_ARRIVE`); the market square keeps
-/// the middle of the room.
+/// south wall (the rooms' plans' `ARRIVE`); a street's is inside its gate at the plaza end, by the street board. The
+/// plaza has its own (`town::PLAZA_ARRIVE`).
 pub fn arrive_of(kind: u8) -> Option<(i32, i32, i32, i32)> {
     match kind {
         TAVERN | GUILD_HALL => Some((2048, 2150, 40, 16)),
         YARD => Some((2048, 2200, 50, 16)),
         HOUSE => Some((2048, 2250, 60, 16)),
+        MARKET => Some((2048, 2170, 40, 12)),
+        STREET => Some((1440, 2170, 24, 10)),
         _ => None,
     }
 }

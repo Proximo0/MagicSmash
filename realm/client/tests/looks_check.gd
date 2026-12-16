@@ -42,7 +42,8 @@ func _run(out: String, list: bool) -> void:
 	var n: int = heroes * CASES.size()
 	var rows: int = (n + COLS - 1) / COLS
 	var vp := SubViewport.new()
-	vp.size = Vector2i(CELL.x * COLS, CELL.y * rows)
+	# A little room under the last row: a figure is drawn down past her feet by her picture's clear rows.
+	vp.size = Vector2i(CELL.x * COLS, CELL.y * rows + 24)
 	vp.transparent_bg = true
 	vp.disable_3d = true
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
@@ -79,7 +80,11 @@ func _run(out: String, list: bool) -> void:
 		elif int(c[0]) > 0:
 			# As the shader steps a fight strip: its age and how far the tick has glided (BLEND) over its ticks.
 			frame = int(floor(clampf((float(c[1]) + BLEND) / float(HeroBatch.FIGHT_TICKS[strip]), 0.0, 0.999) * frames))
-		want.append({"cls": cls, "race": race, "look": look, "strip": strip, "frame": frame, "frames": frames, "feet": feet, "left": bool(c[2]), "flags": int(c[3])})
+		# The shader stands her feet on her place: the frame moved by the strip's clear rows and its feet's offset
+		# (HeroBatch.feet_shift; the offset mirrored with her).
+		var sh: Vector2i = HeroBatch.feet_shift(raw)
+		var at: Vector2i = feet + Vector2i(-sh.x if bool(c[2]) else sh.x, sh.y)
+		want.append({"cls": cls, "race": race, "look": look, "strip": strip, "frame": frame, "frames": frames, "feet": at, "left": bool(c[2]), "flags": int(c[3])})
 	batch.fill(buf)
 	batch.set_blend(BLEND)
 	# Only the figures: the blob shadows would sit under their feet.

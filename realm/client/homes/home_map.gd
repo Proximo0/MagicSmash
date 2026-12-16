@@ -2,8 +2,9 @@ class_name HomeMap
 extends RefCounted
 ## The shared places and the houses as the client knows them (mirrors realm/gateway/src/homes/place.rs and
 ## catalogue.rs: change both together). A place is a kind and an argument; a house is 24 plots to a street, two
-## 10 x 10 rooms of 48 px cells (cell = room * 100 + y * 10 + x). The tavern, the guild hall, the yard and a house
-## are baked rooms (tools/town/rooms.py, read by Village): their stations stand where the room's plan put them.
+## 10 x 10 rooms of 48 px cells (cell = room * 100 + y * 10 + x). The tavern, the guild hall, the yard, a house, the
+## market square and a street are baked rooms (tools/town/rooms.py, read by Village): their stations stand where the
+## room's plan put them (a street's 24 doors too: its plan's `doors`).
 ## Furniture and plaques are rendered pictures (`ui_home_<name>.png`, `_side` turned a quarter): `art_names()`.
 
 const PLAZA := 0
@@ -69,7 +70,9 @@ const FIRES: Dictionary = {
 ## What a baked room's stations do: a panel to open (and its first page) or a door ("go" is filled in by place).
 const ROOM_USE: Dictionary = {
 	"bar": ["TavernPanel", 0], "storyteller": ["TavernPanel", 2], "guild": ["GuildPanel", 0], "trainer": ["TrainerPanel", 0],
-	"dummy": ["YardPanel", 0], "duel": ["DuelPanel", 0]}
+	"dummy": ["YardPanel", 0], "duel": ["DuelPanel", 0], "stalls": ["StallsPanel", 0], "board": ["StreetPanel", 0]}
+## A street door is offered within this many px of it (the doors stand 86 px apart).
+const DOOR_REACH := 38.0
 
 
 static func is_thing(base: int) -> bool:
@@ -127,8 +130,12 @@ static func street_of(plot: int) -> int:
 	return plot / PLOTS_PER_STREET + 1
 
 
-## Where house `index` stands on its street: two rows of twelve, doors facing the middle lane.
+## Where house `index`'s door is on its street: the baked street's own (two terraces of twelve, each facing south onto
+## its lane), else the old flat street's two rows of twelve facing the middle lane.
 static func door_at(index: int) -> Vector2:
+	var doors: Array = Village.data_of("street").get("doors", [])
+	if index >= 0 and index < doors.size():
+		return Village.pt(doors[index])
 	var col: int = index % 12
 	var north: bool = index < 12
 	return Vector2(560.0 + col * 250.0, 1560.0 if north else 2540.0)
@@ -161,11 +168,17 @@ static func stations_for(place: Array, street_plots: Array = []) -> Array[Dictio
 		TAVERN, GUILD_HALL, YARD:
 			out.append_array(_room_stations(kind, Vector2(2048, 3000)))
 		MARKET:
-			out.append(_door("to_plaza", "OUT TO THE VILLAGE", Vector2(2048, 3000), [PLAZA, 0], "", Color(0.2, 0.2, 0.26)))
-			out.append(_panel("stalls", "THE STALLS", Vector2(2048, 1700), "StallsPanel", "who sells what", Color(0.2, 0.36, 0.3)))
+			if Village.data_of("market").is_empty():
+				out.append(_door("to_plaza", "OUT TO THE VILLAGE", Vector2(2048, 3000), [PLAZA, 0], "", Color(0.2, 0.2, 0.26)))
+				out.append(_panel("stalls", "THE STALLS", Vector2(2048, 1700), "StallsPanel", "who sells what", Color(0.2, 0.36, 0.3)))
+			else:
+				out.append_array(_room_stations(kind, Vector2(2048, 3000)))
 		STREET:
-			out.append(_door("to_plaza", "BACK TO THE VILLAGE", Vector2(200, 2048), [PLAZA, 0], "", Color(0.2, 0.2, 0.26)))
-			out.append(_panel("board", "THE STREET BOARD", Vector2(2048, 2048), "StreetPanel", "who lives where, rent or buy a plot", Color(0.26, 0.26, 0.2)))
+			if Village.data_of("street").is_empty():
+				out.append(_door("to_plaza", "BACK TO THE VILLAGE", Vector2(200, 2048), [PLAZA, 0], "", Color(0.2, 0.2, 0.26)))
+				out.append(_panel("board", "THE STREET BOARD", Vector2(2048, 2048), "StreetPanel", "who lives where, rent or buy a plot", Color(0.26, 0.26, 0.2)))
+			else:
+				out.append_array(_room_stations(kind, Vector2(200, 2048)))
 			for i in PLOTS_PER_STREET:
 				var info: Dictionary = {}
 				if i < street_plots.size():
@@ -177,6 +190,8 @@ static func stations_for(place: Array, street_plots: Array = []) -> Array[Dictio
 				var s := _door("door:%d" % i, nm, door_at(i), [HOUSE, plot_id(arg, i)] if taken else [], "a door: F to knock" if taken else "F to see the price", Color(0.3, 0.2, 0.16) if taken else Color(0.16, 0.16, 0.16))
 				s["size"] = Vector2(130, 90)
 				s["plot"] = i
+				if not Village.data_of("street").is_empty():
+					s["reach"] = DOOR_REACH
 				if not taken:
 					s["open"] = "StreetPanel"
 				out.append(s)

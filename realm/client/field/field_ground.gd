@@ -10,6 +10,9 @@ const DIR: String = "res://ground"
 ## Screen px per field px at and above which the tile is drawn in full detail.
 const FULL_DETAIL_SCALE: float = 1.0
 const MIN_DETAIL: float = 0.3
+## Field px the ground reaches past the field on every side (the shader draws it as the cliffs round the field, fading
+## into the dark), so the camera at an edge never shows a void.
+const BEYOND_PX: float = 1024.0
 
 ## The field whose tile is shown, -1 for none.
 var field: int = -1
@@ -114,8 +117,10 @@ func _set_tiles(tag: String, id: int, side: float) -> void:
 	material = m
 	_apply_cells()
 	_apply_splats()
+	m.set_shader_parameter("origin", Vector2(-BEYOND_PX, -BEYOND_PX))
 	color = Color.WHITE
-	size = Vector2(side, side)
+	position = Vector2(-BEYOND_PX, -BEYOND_PX)
+	size = Vector2(side + 2.0 * BEYOND_PX, side + 2.0 * BEYOND_PX)
 	field = id
 
 

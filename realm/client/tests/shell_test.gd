@@ -581,6 +581,7 @@ func _run() -> void:
 	_check(await _until(func() -> bool: return _shell.place == [HomeMap.STREET, 1] and _shell.base is TownScreen), "she walks to the first street")
 	# The street's members reply comes from the server: on a busy box it can land a few frames after the walk.
 	_check(await _until(func() -> bool: return _shell.town.has("members") and (_shell.base as TownScreen).stations.size() == 2 + HomeMap.PLOTS_PER_STREET), "the street's doors are stations")
+	_check(Village.current() == "street" and HomeMap.door_at(23) == Village.pt(Village.data()["doors"][23]), "the street is its own baked room, its doors the plan's")
 	await _shot("24_street")
 	await _press("street")
 	var street: StreetPanel = _shell.panel_of("StreetPanel") as StreetPanel
@@ -656,6 +657,13 @@ func _run() -> void:
 	await _frames(4)
 	await _shot("26d_house_room")
 	await _build_mode(chair)
+	# The market square: a baked room out of doors, its stalls a station.
+	await _press("places")
+	await _press("go:%d:0" % HomeMap.MARKET)
+	_check(await _until(func() -> bool: return _shell.place == [HomeMap.MARKET, 0] and _shell.base is TownScreen), "she walks to the market square")
+	_check(Village.current() == "market" and TownMap.station("stalls", (_shell.base as TownScreen).stations).size() > 0, "the market square is its own baked room, with its stalls")
+	await _frames(3)
+	await _shot("24b_market")
 	await _press("places")
 	await _press("go:%d:0" % HomeMap.YARD)
 	_check(await _until(func() -> bool: return _shell.place == [HomeMap.YARD, 0]), "she walks to the training yard")
