@@ -78,6 +78,8 @@ fn main() {
             "--vault-max" => world.vault_max = num(v) as u32,
             "--vault-monsters" => world.vault_monsters = num(v) as u32,
             "--dev-bots" => world.dev_bots = true,
+            // A Blood Moon after this many realm kills instead of MOON_KILLS (tests and filming: film_party.sh).
+            "--moon-kills" => world.moon_kills = num(v).max(1),
             // Every host shares --field-port now; an older command line still starts.
             "--spare-ports" => eprintln!("realm-gateway: --spare-ports is not used any more (every field host shares --field-port)"),
             "--public-udp-port" => public_udp_port = num(v) as u16,
@@ -91,7 +93,7 @@ fn main() {
             "--plain" => plain = true,
             "--invite-file" if !v.is_empty() => invite_file = Some(std::path::PathBuf::from(v)),
             "--help" | "-h" => {
-                println!("realm-gateway [--db=realm.db] [--dev-login] [--dev-grant] [--idle-minutes=30 (0: never)] [--bind=0.0.0.0] [--port=7700] [--fields=0,1,2,3,4,5] [--copies=1] [--field-port=7800] [--monsters=20000] [--threads=1] [--seed=1] [--public-host=ADDR (field UDP host players are told)] [--public-udp-port=N (the tunnel's UDP port; 0: --field-port)] [--public-tcp-port=N (the tunnel's TCP port, shown; 0: --port)] [--secret=N (default: kept in DB.secret)] [--admin-port=N (loopback console, token in DB.admin)] [--ops-conf=FILE (logs, metrics, alarms, backup clock, flood limits: docs/realm/ops.md)] [--stop-file=PATH (default with --ops-conf: gateway.stop beside it)] [--secs=N] [--realm-cap=4000] [--copy-cap=1000] [--open-at=800] [--merge-under=500] [--max-copies=4] [--vault-max=64] [--vault-monsters=4000] [--dev-bots] [--clock-speed=1] [--tls-cert=PEM --tls-key=PEM | --dev-cert | --plain] [--invite-file=PATH (friends login: name + password, a new account needs a code from PATH; docs/realm/ops.md)]\n       realm-gateway admin (--db=FILE | --connect=ADDR --token-file=FILE) [--op=NAME] COMMAND... (try: help)");
+                println!("realm-gateway [--db=realm.db] [--dev-login] [--dev-grant] [--idle-minutes=30 (0: never)] [--bind=0.0.0.0] [--port=7700] [--fields=0,1,2,3,4,5] [--copies=1] [--field-port=7800] [--monsters=20000] [--threads=1] [--seed=1] [--public-host=ADDR (field UDP host players are told)] [--public-udp-port=N (the tunnel's UDP port; 0: --field-port)] [--public-tcp-port=N (the tunnel's TCP port, shown; 0: --port)] [--secret=N (default: kept in DB.secret)] [--admin-port=N (loopback console, token in DB.admin)] [--ops-conf=FILE (logs, metrics, alarms, backup clock, flood limits: docs/realm/ops.md)] [--stop-file=PATH (default with --ops-conf: gateway.stop beside it)] [--secs=N] [--realm-cap=4000] [--copy-cap=1000] [--open-at=800] [--merge-under=500] [--max-copies=4] [--vault-max=64] [--vault-monsters=4000] [--dev-bots] [--moon-kills=25000] [--clock-speed=1] [--tls-cert=PEM --tls-key=PEM | --dev-cert | --plain] [--invite-file=PATH (friends login: name + password, a new account needs a code from PATH; docs/realm/ops.md)]\n       realm-gateway admin (--db=FILE | --connect=ADDR --token-file=FILE) [--op=NAME] COMMAND... (try: help)");
                 return;
             }
             _ => die(&format!("unknown flag {arg}")),

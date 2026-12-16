@@ -1,0 +1,1207 @@
+extends "res://tests/playbot.gd"
+## PILOT: one hero of a party, played like a person through the real client (docs/realm/ops.md "Party pilots").
+## Built on the playbot (tests/playbot.gd): every input is an event through Input.parse_input_event (the keys
+## ShellSettings binds, the mouse moved and clicked over what the screens draw), and it decides only from what the
+## screen shows: her own HUD (health, skills, belt), the heroes and monsters in view (positions, the red flash of a
+## hit, the faded look of the downed), the warnings monsters draw before they strike, and the field map's marks
+## (quiet zones, waystones, curse shrines, cursed chests, named rares, tales). It never calls the server's bot API,
+## script_move or a panel's press().
+##
+## Each pilot is its own client process; they work together the way friends on voice chat do, from fixed roles
+## and what each sees: the TANK (the leader) walks the delve, waits for the others and calls a regroup with an emote,
+## takes on packs, rares, cursed chests and the curse shrine; DAMAGE stands behind him and shoots what he fights;
+## the HEALER keeps the most-hit ally in reach and casts her heals; anyone near a downed ally raises her.
+## A person's hands: a decision is acted on 150 to 250 ms after it is made, headings are 8-way keys with a slip
+## now and then, and one warning in eight is missed.
+##
+##   godot --path realm/client -s res://tests/pilot.gd -- --gateway=IP:PORT --dev-cert=PEM --class=N --name=HERO
+##       --out=DIR --secs=N [--lead --party=A,B,C | --party=LEADER] [--levels=2] [--gear=2] [--field=1]
+##       [--mode=party|trial] [--window=1920x1080] [--record=FILE.wav] [--seed=N] [--lead-class=1]
+## (The bare realm-server is no place for a party: its bare clients are not shown each other.)
+## Writes DIR/pilot.json (role, the outing's log) and, with --record, the game's own sound as a WAV (its first
+## sample's wall time in DIR/record_t0.txt). One line: PILOT ok|FAILED role= class= secs= downs= raised= raises= ...
+
+const REACT_MIN: float = 0.15
+const REACT_MAX: float = 0.25
+const THINK_EVERY: float = 0.2
+const MISS_WARNING: float = 0.125
+const SLIP: float = 0.08
+## Where each role stands (px): the leader waits when an ally is further than REGROUP_PX, the others keep FOLLOW_PX.
+const REGROUP_PX: float = 300.0
+const FOLLOW_PX: float = 110.0
+const REGROUP_WAIT_S: float = 6.0
+const HEAL_REACH_PX: float = 140.0
+const RAISE_PX: float = 26.0
+const RAISE_GO_PX: float = 700.0
+## A warning near her: a point strike within DODGE_POINT_PX of where it lands, a line within DODGE_LINE_PX of it.
+const DODGE_POINT_PX: float = 84.0
+const DODGE_LINE_PX: float = 34.0
+const DODGE_S: float = 0.55
+const HIT_MEMORY_S: float = 3.0
+## A downed ally is gone to only with at most this many monsters within 120 px of her (else SANCTUARY, or fight to her).
+const RAISE_CROWD_MAX: int = 5
+## The neutral ring round every quiet zone (rules 6.1: the zone and 3 cells, 32 px a cell): nobody strikes in it, so
+## a fighting spot is pushed out past it, with a margin.
+const RING_PX: float = 96.0 + 24.0
+## The tank holds a thick pack (at least HOLD_N within 200 px) for HOLD_S, then pushes on along the delve.
+const HOLD_N: int = 10
+const HOLD_S: float = 5.0
+const HOLD_GAP_S: float = 10.0
+## Roles by class (GameNames.CLASSES): NOVICE, KNIGHT, MAGE, ARCHER, PRIEST, PALADIN, HALBERDIER.
+const ROLE_OF: Array[String] = ["damage", "tank", "damage", "damage", "healer", "tank", "tank"]
+const REACH_OF: Array[float] = [40.0, 60.0, 260.0, 320.0, 90.0, 160.0, 90.0]
+## The spell stages (FieldCasts, FieldVolleys, FieldShards) that warn of a strike to come, by shape.
+const POINT_STAGES: Array[int] = [1, 2, 5, 11, 13, 14]
+const LINE_STAGES: Array[int] = [3, 7, 8, 16, 17, 18, 20, 21, 22, 23]
+const EMOTE_KEYS: Array[int] = [KEY_F5, KEY_F6, KEY_F7, KEY_F8]
+const HERO_RACES: int = 5
+
+var _cls: int = 1
+var _role: String = "tank"
+var _lead: bool = false
+var _lead_cls: int = 1
+var _party_names: PackedStringArray = PackedStringArray()
+var _levels: int = 2
+## The debug menu's gear row to wear (0 common .. 4 relic; -1 none).
+var _gear_rarity: int = 2
+var _geared: bool = false
+var _want_field: int = 1
+var _mode: String = "party"
+var _window: Vector2i = Vector2i(960, 540)
+var _record: String = ""
+var _rec_bus: int = -1
+var _team: Team = null
+## Frame times in the field (ms), for the frame rate she saw.
+var _field_frames: PackedFloat32Array = PackedFloat32Array()
+## The log: one row per thing that happened, with wall time (unix s) so the four logs can be merged.
+var _log_rows: Array[Dictionary] = []
+var _stat: Dictionary = {
+	"damage_taken": 0, "healed": 0, "potions": 0, "downs": 0, "raised_by_ally": 0, "raises_given": 0,
+	"kills": 0, "skills": {}, "dodges": 0, "missed_warnings": 0, "regroups_called": 0, "hit_by": {},
+	"damage_seen": 0, "secs_fighting": 0.0, "secs_low": 0.0, "shrines": 0, "chests": 0, "legs": [],
+	"field_secs": 0.0, "kites": 0, "lowest_pct": 100}
+
+
+func _initialize() -> void:
+	for a in OS.get_cmdline_user_args():
+		var kv: PackedStringArray = a.trim_prefix("--").split("=", true, 1)
+		var v: String = kv[1] if kv.size() > 1 else ""
+		match kv[0]:
+			"class":
+				_cls = clampi(int(v), 1, ROLE_OF.size() - 1)
+			"lead":
+				_lead = true
+			"lead-class":
+				_lead_cls = int(v)
+			"party":
+				_party_names = v.to_upper().split(",", false)
+			"levels":
+				_levels = clampi(int(v), 0, 5)
+			"gear":
+				_gear_rarity = clampi(int(v), -1, 4)
+			"field":
+				_want_field = clampi(int(v), 0, 5)
+			"mode":
+				_mode = v
+			"window":
+				var wh: PackedStringArray = v.split("x")
+				if wh.size() == 2:
+					_window = Vector2i(maxi(int(wh[0]), 480), maxi(int(wh[1]), 270))
+			"record":
+				_record = v
+	_role = ROLE_OF[_cls]
+	super._initialize()
+
+
+func _wall() -> float:
+	return Time.get_unix_time_from_system()
+
+
+func _row(what: String, extra: Dictionary = {}) -> void:
+	var r: Dictionary = {"t": snappedf(_elapsed(), 0.01), "wall": snappedf(_wall(), 0.01), "what": what}
+	r.merge(extra)
+	_log_rows.append(r)
+	print("PILOT_ROW %s %s" % [what, JSON.stringify(extra)])
+
+
+# ---- the run
+
+func _run() -> void:
+	_t0 = Time.get_ticks_msec()
+	if DisplayServer.get_name() != "headless":
+		root.mode = Window.MODE_WINDOWED
+		root.size = _window
+		root.position = Vector2i.ZERO
+	_start_record()
+	# Her DISPLAY settings as a player sets them: fullscreen for a screen-sized window, else the nearest size.
+	ShellSettings.fullscreen = _window == DisplayServer.screen_get_size() and DisplayServer.get_name() != "headless"
+	_shell = Shell.new()
+	_shell.set_gateway(_gateway)
+	root.add_child(_shell)
+	await process_frame
+	_shell.link.lost.connect(func(why: String) -> void:
+		_link_lost = true
+		_note("gateway link lost: " + why))
+	_shell.field_started.connect(func(f: int) -> void:
+		_fields += 1
+		_field_no = f
+		_reached_field = true)
+	_shell.field_ended.connect(_on_outing)
+	_shell.show_base(TitleScreen.new(), "title")
+	if not await _to_town():
+		_finish()
+		return
+	if not await _wait_town():
+		_finish()
+		return
+	await _level_up()
+	await _gear_up()
+	await _stock_belt(_shell.base as TownScreen)
+	if _mode == "trial":
+		await _enter_trial()
+	else:
+		await _form_party()
+	while not _over() and not _link_lost:
+		if _shell.in_field:
+			await _pilot_field(_shell.field_client as RealmClient)
+			if not _over() and _mode == "party":
+				await _until(func() -> bool: return _shell.base_name == "town", 30.0)
+				await _wait_town()
+				await _stock_belt(_shell.base as TownScreen)
+				await _form_party()
+			continue
+		await _wait(0.5)
+	_finish()
+
+
+## Her hero chosen by class, her name typed on the board (the party knows her by it).
+func _heroes() -> bool:
+	for attempt in 4:
+		if _shell.base_name == "town":
+			return true
+		await _think()
+		if _shell.base_name == "hero_builder":
+			var bid: int = _shell.base.get_instance_id()
+			await _click("race:%d" % _rng.randi_range(0, RealmClient.RACE_COUNT - 1))
+			await _think()
+			await _click("class:%d" % _cls)
+			await _wait(0.3)
+			var nm: String = _name.to_upper() if attempt == 0 else _name.to_upper().left(10) + char(65 + _rng.randi_range(0, 25))
+			for ch in nm:
+				await _tap(ch.unicode_at(0))
+				await _wait(_rng.randf_range(0.05, 0.15))
+			await _think()
+			await _key_or_click(KEY_ENTER, "create")
+			await _until(func() -> bool: return _shell.base_name != "hero_builder" or not is_instance_id_valid(bid) or not (instance_from_id(bid) as HeroBuilderScreen).busy, 40.0)
+			await _until(func() -> bool: return _shell.base_name != "hero_builder", 3.0)
+		elif _shell.base_name == "hero_list":
+			if _shell.heroes.is_empty():
+				await _key_or_click(KEY_ENTER, "new")
+			else:
+				await _click("hero:0")
+				await _think()
+				await _key_or_click(KEY_ENTER, "enter")
+			await _until(func() -> bool: return _shell.base_name != "hero_list", 30.0)
+		else:
+			return false
+		await _until(func() -> bool: return _shell.base_name == "town", 15.0)
+	return _shell.base_name == "town"
+
+
+func _wait_town() -> bool:
+	var town: TownScreen = _shell.base as TownScreen
+	if town == null:
+		return false
+	var tid: int = town.get_instance_id()
+	var ok: bool = await _until(func() -> bool: return is_instance_id_valid(tid) and _town_ready(instance_from_id(tid) as TownScreen), 25.0)
+	while _shell.top() != _shell.base and not _done:
+		await _think()
+		await _close_panel()
+	return ok
+
+
+## The debug menu (F10 in town on a dev gateway): +10 class levels --levels times, so skill 1 (10) and 2 (15) are hers.
+func _level_up() -> void:
+	if _levels <= 0 or int(_shell.hero.get("level", 1)) >= 10 * _levels:
+		return
+	await _think()
+	await _tap(KEY_F10)
+	if not await _until(func() -> bool: return _shell.panel_of("DebugPanel") != null, 3.0):
+		_note("the debug menu did not open")
+		return
+	for i in _levels:
+		await _wait(_rng.randf_range(0.4, 0.9))
+		await _click("lv10")
+	await _wait(1.0)
+	await _close_panel()
+	await _until(func() -> bool: return int(_shell.hero.get("level", 1)) > 10, 5.0)
+	_row("levelled", {"level": int(_shell.hero.get("level", 1))})
+
+
+## Gear of her level: the debug menu's RARE row (4 pieces) twice, then the bag: each piece clicked and WEAR IT, where
+## the slot is empty or holds something of a lower rarity.
+func _gear_up() -> void:
+	if _gear_rarity < 0 or _geared:
+		return
+	_geared = true
+	await _think()
+	await _tap(KEY_F10)
+	if not await _until(func() -> bool: return _shell.panel_of("DebugPanel") != null, 3.0):
+		return
+	for i in 2:
+		await _wait(_rng.randf_range(0.4, 0.9))
+		await _click("g%d" % _gear_rarity)
+	await _wait(1.5)
+	await _close_panel()
+	await _think()
+	await _key_or_click(ShellSettings.key("bag"), "bag")
+	if not await _until(func() -> bool: return _shell.panel_of("BagPanel") != null, 3.0):
+		_note("the bag did not open")
+		return
+	var worn_n: int = 0
+	for round_i in 8:
+		var best: Dictionary = {}
+		var worn: Dictionary = {}
+		for it in _shell.items_at(GameNames.PLACE_WORN):
+			worn[int(it["slot"])] = int(it["rarity"])
+		for it in _shell.items_at(GameNames.PLACE_BAG):
+			var sl: int = int(it.get("slot", -1))
+			if sl < 0 or sl > 5 or int(it["level"]) > int(_shell.hero.get("level", 1)):
+				continue
+			if not worn.has(sl) or int(worn[sl]) < int(it["rarity"]):
+				best = it
+				break
+		if best.is_empty():
+			break
+		await _wait(_rng.randf_range(0.3, 0.7))
+		await _click("it:%d" % int(best["id"]))
+		await _wait(_rng.randf_range(0.3, 0.6))
+		if not await _click("equip"):
+			break
+		var bid: int = int(best["id"])
+		await _until(func() -> bool: return int(_shell.item_by_id(bid).get("place", -1)) == GameNames.PLACE_WORN, 3.0)
+		worn_n += 1
+	await _close_panel()
+	_row("geared", {"worn": worn_n})
+
+
+## The leader opens THE PARTY, types each friend's name and Enter, waits for them all, then calls the party to the
+## field; a friend opens THE PARTY when an invitation comes, clicks JOIN, and FOLLOW when the call comes.
+func _form_party() -> void:
+	var town: TownScreen = _shell.base as TownScreen
+	if town == null:
+		return
+	if _lead:
+		await _open_party()
+		var asked: Dictionary = {}
+		var t0: float = _elapsed()
+		while not _done and _elapsed() - t0 < 240.0:
+			var p: Dictionary = _shell.party
+			var have: Array[String] = []
+			if not p.is_empty():
+				for m in p["members"]:
+					have.append(String(m["name"]).to_upper())
+			var missing: Array[String] = []
+			for n in _party_names:
+				if not have.has(n):
+					missing.append(n)
+			if missing.is_empty():
+				break
+			for n in missing:
+				if _elapsed() - float(asked.get(n, -100.0)) > 20.0 and _shell.panel_of("PartyPanel") != null:
+					asked[n] = _elapsed()
+					for ch in n:
+						await _tap(ch.unicode_at(0))
+						await _wait(_rng.randf_range(0.04, 0.12))
+					await _wait(0.2)
+					await _key_or_click(KEY_ENTER, "invite")
+					_row("invited", {"who": n})
+					await _wait(0.6)
+			if _shell.panel_of("PartyPanel") == null:
+				await _open_party()
+			await _wait(1.0)
+		_row("party_formed", {"members": (_shell.party.get("members", []) as Array).size()})
+		await _wait(_rng.randf_range(1.5, 3.0))
+		if _shell.panel_of("PartyPanel") == null:
+			await _open_party()
+		await _click("go:%d" % _want_field)
+		_row("called", {"field": _want_field})
+		await _until(func() -> bool: return _shell.in_field, 30.0)
+		return
+	# A friend: the invitation, then the call.
+	var t1: float = _elapsed()
+	while not _done and _elapsed() - t1 < 300.0 and not _shell.in_field:
+		var inv: int = -1
+		for i in _shell.invites:
+			if String(i["kind"]) == "party":
+				inv = int(i["id"])
+		if inv >= 0 and _shell.party.is_empty():
+			await _think()
+			if _shell.panel_of("PartyPanel") == null:
+				await _open_party()
+			await _click("pa:%d" % inv)
+			_row("joined")
+		elif not _shell.party.is_empty() and _shell.field_call >= 0:
+			await _think()
+			if _shell.panel_of("PartyPanel") == null:
+				await _open_party()
+			if await _click("follow"):
+				_row("followed", {"field": _shell.field_call})
+				await _until(func() -> bool: return _shell.in_field, 30.0)
+		await _wait(0.5)
+
+
+func _open_party() -> void:
+	if _shell.top() != _shell.base:
+		await _close_panel()
+	await _think()
+	await _click("party")
+	await _until(func() -> bool: return _shell.panel_of("PartyPanel") != null, 3.0)
+
+
+## THE CLASS TRIAL: to the trial's station and its ENTER button (a Button the panel builds: clicked where it shows).
+func _enter_trial() -> void:
+	var town: TownScreen = _shell.base as TownScreen
+	await _visit_station(town, "trial")
+	if not await _until(func() -> bool: return _shell.panel_of("TrialPanel") != null, 5.0):
+		_note("the trial did not open")
+		return
+	var tp: TrialPanel = _shell.panel_of("TrialPanel") as TrialPanel
+	var tid: int = tp.get_instance_id()
+	await _until(func() -> bool: return is_instance_id_valid(tid) and not (instance_from_id(tid) as TrialPanel).enter_btn.disabled, 10.0)
+	await _think()
+	if is_instance_valid(tp):
+		await _click_control(tp.enter_btn)
+		_row("trial_entered")
+	await _until(func() -> bool: return _shell.in_field, 30.0)
+
+
+func _click_control(b: Control) -> void:
+	var r: Rect2 = b.get_global_rect()
+	var p: Vector2 = r.get_center() + Vector2(_rng.randf_range(-0.3, 0.3) * r.size.x, _rng.randf_range(-0.3, 0.3) * r.size.y)
+	await _click_at(root.get_final_transform() * (b.get_canvas_transform() * p))
+
+
+# ---- the field
+
+func _pilot_field(c: RealmClient) -> void:
+	var cid: int = c.get_instance_id()
+	if not await _until(func() -> bool: return is_instance_id_valid(cid) and _joined(instance_from_id(cid) as RealmClient), 40.0):
+		_note("the field client never joined")
+		return
+	if DisplayServer.get_name() != "headless" and _window == DisplayServer.screen_get_size():
+		# The whole screen, from its corner (a window placed for a smaller size keeps its old corner).
+		root.position = Vector2i.ZERO
+		if root.mode != Window.MODE_FULLSCREEN:
+			root.size = _window
+	_team = Team.new()
+	_team.p = self
+	_team.c = c
+	_team.side = float(RealmLink.field_size())
+	_team.start()
+	_row("field_in", {"field": _field_no, "trial": _shell.in_trial})
+	var last_us: int = Time.get_ticks_usec()
+	while is_instance_valid(c) and not _done and not _over() and _shell.in_field and _shell.field_client == c:
+		_team.frame()
+		await process_frame
+		var us: int = Time.get_ticks_usec()
+		_field_frames.append((us - last_us) / 1000.0)
+		last_us = us
+	_release_all()
+	_row("field_out", {"secs": snappedf(_team.now() - _team.t_in, 0.1)})
+
+
+## Her own ears: the Master bus recorded (the game's sound as she hears it), saved when she stops.
+func _start_record() -> void:
+	if _record.is_empty():
+		return
+	_rec_bus = 0
+	var rec := AudioEffectRecord.new()
+	AudioServer.add_bus_effect(_rec_bus, rec)
+	rec.set_recording_active(true)
+	# Two clocks: the wall's (as this process sees it) and the machine's uptime, which a film's slowed clock
+	# (film_party.sh --slow, libfaketime) does not touch: the film script lines the sound up by it.
+	var up: String = "0"
+	var uf := FileAccess.open("/proc/uptime", FileAccess.READ)
+	if uf != null:
+		up = uf.get_line().split(" ")[0]
+		uf.close()
+	var f := FileAccess.open(_out.path_join("record_t0.txt"), FileAccess.WRITE)
+	if f != null:
+		f.store_string("%.3f\n%s\n" % [_wall(), up])
+		f.close()
+
+
+func _stop_record() -> void:
+	if _rec_bus < 0:
+		return
+	var rec: AudioEffectRecord = AudioServer.get_bus_effect(_rec_bus, AudioServer.get_bus_effect_count(_rec_bus) - 1) as AudioEffectRecord
+	if rec == null:
+		return
+	rec.set_recording_active(false)
+	var w: AudioStreamWAV = rec.get_recording()
+	if w != null:
+		w.save_to_wav(_record)
+	_rec_bus = -1
+
+
+func _finish() -> void:
+	if _done:
+		return
+	_stop_record()
+	if _team != null:
+		_team.close()
+	var p50: float = _pct(_field_frames, 0.5)
+	_stat["fps_p50"] = snappedf(1000.0 / p50 if p50 > 0.0 else 0.0, 0.1)
+	_stat["frame_ms_p90"] = snappedf(_pct(_field_frames, 0.9), 0.1)
+	_stat["display"] = "%s %dx%d" % [DisplayServer.get_name(), root.size.x, root.size.y]
+	var out: Dictionary = {"name": _name, "class": GameNames.CLASSES[_cls], "role": _role, "lead": _lead, "mode": _mode,
+		"secs": snappedf(_elapsed(), 0.1), "stats": _stat, "rows": _log_rows, "notes": _notes}
+	var f := FileAccess.open(_out.path_join("pilot.json"), FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(out, "\t"))
+		f.close()
+	print("PILOT %s fps_p50=%.1f role=%s class=%s secs=%d downs=%d raised=%d raises=%d taken=%d healed=%d potions=%d kills=%d dodges=%d" % [
+		"ok" if _reached_field and not _link_lost else "FAILED", float(_stat["fps_p50"]), _role, GameNames.CLASSES[_cls], roundi(_elapsed()), int(_stat["downs"]),
+		int(_stat["raised_by_ally"]), int(_stat["raises_given"]), int(_stat["damage_taken"]), int(_stat["healed"]), int(_stat["potions"]),
+		int(_stat["kills"]), int(_stat["dodges"])])
+	super._finish()
+
+
+## The party member in the field: sees, decides every THINK_EVERY s, and acts on it a reaction time later.
+class Team extends RefCounted:
+	var p: Variant = null
+	var c: RealmClient = null
+	var side: float = 4096.0
+	var t_in: float = 0.0
+	var at: Vector2 = Vector2(-1, -1)
+	var frac: float = 1.0
+	var alive: bool = true
+	var hp: int = -1
+	var tick: int = -1
+	var think_t: float = -1.0
+	## What she decided and when her hands will do it.
+	var want_move: Vector2i = Vector2i.ZERO
+	var want_keys: Dictionary = {}
+	## Keys the plan asked for on the way (the regroup wave, the shrine's interact).
+	var extra: Dictionary = {}
+	var due: Array[Dictionary] = []
+	## What she sees.
+	var allies: Array[Dictionary] = []
+	var lead_at: Vector2 = Vector2(-1, -1)
+	var lead_seen_t: float = -100.0
+	var lead_dir: Vector2 = Vector2.UP
+	var foes: Array[Dictionary] = []
+	var warn: Array[Dictionary] = []
+	var warn_seen: Dictionary = {}
+	var dodge_until: float = -1.0
+	var dodge_dir: Vector2 = Vector2.ZERO
+	var hits: Dictionary = {}
+	## The leader's plan and the delve (as the playbot's: the quiet zones in shrine order, there and back).
+	var goal: Vector2 = Vector2(-1, -1)
+	var leg: int = 1
+	var inward: bool = true
+	var leg_t: float = 0.0
+	var regroup_t: float = -100.0
+	var task: String = "delve"
+	var task_at: Vector2 = Vector2(-1, -1)
+	var task_t: float = 0.0
+	var shrine_wait_t: float = -1.0
+	var potion_t: float = -100.0
+	var moved_at: Vector2 = Vector2.ZERO
+	var moved_t: float = 0.0
+	var detour: Vector2 = Vector2.ZERO
+	var detour_until: float = 0.0
+	var low_t: float = -1.0
+	var kiting: bool = false
+	var fight_t: float = -1.0
+	var last_frame_t: float = 0.0
+	var chests_done: Array[Vector2] = []
+	var rares_done: Array[Vector2] = []
+	var moon_told: bool = false
+	## SANCTUARY (or RALLY) is ready: the healer can lift the downed from 200 px, out of the crowd round them.
+	var group_raise_ready: bool = false
+	var pos_t: float = -100.0
+	var hold_from: float = -100.0
+	var near_now: int = 0
+	var boss_told: bool = false
+
+	func now() -> float:
+		return p._elapsed()
+
+	func start() -> void:
+		t_in = now()
+		last_frame_t = t_in
+		leg_t = t_in
+		var i: Dictionary = c._info
+		at = Vector2(float(i.get("x", 0)), float(i.get("y", 0)))
+		moved_at = at
+		goal = _leg_goal()
+
+	func close() -> void:
+		p._stat["field_secs"] = snappedf(float(p._stat["field_secs"]) + now() - t_in, 0.1)
+
+	func stat_add(k: String, n: float) -> void:
+		p._stat[k] = p._stat[k] + n
+
+	# ---- seeing
+
+	func frame() -> void:
+		var info: Dictionary = c._info
+		if info.is_empty():
+			return
+		var t: float = now()
+		var dt: float = t - last_frame_t
+		last_frame_t = t
+		at = Vector2(float(info["x"]), float(info["y"]))
+		var mh: float = maxf(float(info["max_health"]), 1.0)
+		var h: int = int(info["health"])
+		frac = h / mh
+		var was: bool = alive
+		alive = bool(info.get("alive", true))
+		if hp >= 0 and was:
+			if h < hp:
+				stat_add("damage_taken", hp - h)
+				_blame(hp - h)
+			elif h > hp and alive:
+				stat_add("healed", h - hp)
+		hp = h
+		p._stat["lowest_pct"] = mini(int(p._stat["lowest_pct"]), int(frac * 100.0))
+		if frac < 0.35 and alive:
+			stat_add("secs_low", dt)
+		if was and not alive:
+			stat_add("downs", 1)
+			p._row("down", {"x": int(at.x), "y": int(at.y), "near": _near_kinds(160.0), "allies_up": _allies_up()})
+			p._shot("down_%s" % p._name)
+		elif not was and alive:
+			p._row("up", {"x": int(at.x), "y": int(at.y)})
+		var tk: int = c.link.confirmed_tick()
+		if tk != tick:
+			tick = tk
+			_events()
+			_see_warnings()
+		_world_news()
+		if not alive:
+			p._release_all()
+			due.clear()
+			return
+		if t - think_t >= THINK_EVERY:
+			think_t = t + p._rng.randf_range(-0.04, 0.04)
+			_see()
+			_decide(info, t)
+		_hands(t)
+
+	## The red flash of a hit on a hero she sees: who is taking hits now (a player reads it as health going).
+	func _see() -> void:
+		allies.clear()
+		var buf: PackedFloat32Array = c.link.player_buffer()
+		var t: float = now()
+		var lead_found: bool = false
+		for i in range(0, buf.size() - 15, 16):
+			var pos := Vector2(buf[i + 3], buf[i + 7])
+			var flags: int = int(roundf(buf[i + 10] * 1024.0))
+			var frame: int = int(buf[i + 14]) % 128
+			var cls: int = frame / HERO_RACES
+			var a: Dictionary = {"at": pos, "cls": cls, "hurt": (flags & 256) != 0, "dead": (flags & 512) != 0}
+			var key: String = "%d" % cls
+			if bool(a["hurt"]):
+				hits[key] = t
+			a["hit_t"] = float(hits.get(key, -100.0))
+			allies.append(a)
+			if cls == p._lead_cls and not p._lead and (not lead_found or pos.distance_to(at) < lead_at.distance_to(at)):
+				if lead_at.x >= 0.0 and pos.distance_to(lead_at) > 4.0:
+					lead_dir = (pos - lead_at).normalized()
+				lead_at = pos
+				lead_seen_t = t
+				lead_found = true
+		foes.clear()
+		var mb: PackedFloat32Array = c.link.monster_buffer()
+		for i in range(0, mb.size() - 15, 16):
+			var m := Vector2(mb[i + 3], mb[i + 7])
+			if m.distance_to(at) < 700.0:
+				foes.append({"at": m, "kind": int(mb[i + 14]) % 128, "big": absf(mb[i]) > 1.05})
+
+	## A spot out past every neutral ring (pushed straight out from the zone's centre).
+	func _out_of_ring(pt: Vector2) -> Vector2:
+		var q: PackedFloat32Array = c._world_info.get("quiet", PackedFloat32Array())
+		for i in range(0, q.size() - 3, 4):
+			var z := Vector2(q[i], q[i + 1])
+			var r: float = q[i + 2] + RING_PX
+			if pt.distance_to(z) < r:
+				var d: Vector2 = (pt - z).normalized() if pt.distance_to(z) > 1.0 else Vector2.UP
+				return z + d * r
+		return pt
+
+	func _crowd(pt: Vector2, r: float) -> int:
+		var n: int = 0
+		for f in foes:
+			if (f["at"] as Vector2).distance_to(pt) < r:
+				n += 1
+		return n
+
+	func _allies_up() -> int:
+		var n: int = 0
+		for a in allies:
+			if not bool(a["dead"]):
+				n += 1
+		return n
+
+	func _near_kinds(r: float) -> Dictionary:
+		var d: Dictionary = {}
+		for f in foes:
+			if (f["at"] as Vector2).distance_to(at) < r:
+				var n: String = _kind_name(int(f["kind"]))
+				d[n] = int(d.get(n, 0)) + 1
+		return d
+
+	func _kind_name(k: int) -> String:
+		var n: String = Bestiary.name_of(k)
+		return n if not n.is_empty() else "kind %d" % k
+
+	## Who hurt her: a warning that just landed on her, else the nearest monster in reach of a blow.
+	func _blame(dmg: int) -> void:
+		var by: String = ""
+		for w in warn:
+			if int(w["left"]) <= 2 and _threat(w, 1.0):
+				by = "%s (%s)" % [_kind_name(int(w["kind"])), _stage_name(int(w["stage"]))]
+		if by.is_empty():
+			var best: float = 90.0
+			for f in foes:
+				var d: float = (f["at"] as Vector2).distance_to(at)
+				if d < best:
+					best = d
+					by = _kind_name(int(f["kind"]))
+		if by.is_empty():
+			by = "unseen (a missile or off screen)"
+		var hb: Dictionary = p._stat["hit_by"]
+		hb[by] = int(hb.get(by, 0)) + dmg
+
+	func _stage_name(s: int) -> String:
+		if s in [1, 2]:
+			return "acid"
+		if s in [3, 4, 7]:
+			return "bolt"
+		if s in [5, 6]:
+			return "rune"
+		if s in [8, 9, 10]:
+			return "arrows"
+		if s in [11, 12]:
+			return "axe"
+		if s in [13, 14, 15]:
+			return "bomb"
+		if s == 16:
+			return "wisps"
+		if s in [17, 18, 19]:
+			return "ground fire"
+		if s in [20, 21]:
+			return "bone shards"
+		if s >= 22:
+			return "poison bolt"
+		return "spell %d" % s
+
+	func _events() -> void:
+		var ev: PackedInt32Array = c.link.event_rows()
+		var me: int = c.link.hero_id()
+		for i in range(0, ev.size() - 7, 8):
+			var rank: int = ev[i]
+			if rank == 10 and ev[i + 7] == 1:
+				stat_add("kills", 1)
+			elif rank == 6:
+				if ev[i + 1] == me:
+					stat_add("raised_by_ally", 1)
+					p._row("raised", {"by": ev[i + 2]})
+				elif ev[i + 2] == me:
+					stat_add("raises_given", 1)
+					p._row("raise_given", {"who": ev[i + 1]})
+			elif rank == 4 and ev[i + 1] == me:
+				stat_add("potions", 1)
+			elif rank == 0 and ev[i + 1] == me:
+				p._row("blessed", {"shrine": ev[i + 2]})
+		var dr: PackedInt32Array = c.link.damage_rows()
+		for i in range(0, dr.size() - 3, 4):
+			stat_add("damage_seen", dr[i + 2])
+
+	## The warnings drawn this tick: a strike's shape, where it lands and the ticks before it does.
+	func _see_warnings() -> void:
+		warn.clear()
+		var fx: PackedFloat32Array = c.link.fx_rows()
+		for i in range(0, fx.size() - 7, 8):
+			if int(fx[i]) != 10:
+				continue
+			var code: int = int(fx[i + 3])
+			var stage: int = code % 32
+			if not (stage in POINT_STAGES or stage in LINE_STAGES):
+				continue
+			warn.append({"from": Vector2(fx[i + 1], fx[i + 2]), "to": Vector2(fx[i + 6], fx[i + 7]), "stage": stage, "kind": code / 32, "left": int(fx[i + 4])})
+
+	func _threat(w: Dictionary, grow: float) -> bool:
+		var to: Vector2 = w["to"]
+		if int(w["stage"]) in POINT_STAGES:
+			return at.distance_to(to) < DODGE_POINT_PX * grow
+		var a: Vector2 = w["from"]
+		var b: Vector2 = a + (to - a) * 1.4
+		var q: Vector2 = Geometry2D.get_closest_point_to_segment(at, a, b)
+		return at.distance_to(q) < DODGE_LINE_PX * grow
+
+	## The field's news a player reads on the HUD: the Blood Moon and a boss's rising.
+	func _world_news() -> void:
+		var w: Dictionary = c._world_info
+		if not moon_told and float(w.get("moon", 0.0)) > 0.0:
+			moon_told = true
+			p._row("blood_moon", {"secs": float(w.get("moon", 0.0))})
+		var bd: Variant = w.get("boss", null)
+		if not boss_told and bd is Dictionary and not (bd as Dictionary).is_empty():
+			boss_told = true
+			p._row("boss", {"name": String((bd as Dictionary).get("name", ""))})
+
+	# ---- deciding
+
+	func _decide(info: Dictionary, t: float) -> void:
+		var move: Vector2 = Vector2.ZERO
+		var keys: Dictionary = {}
+		extra.clear()
+		var near_n: int = 0
+		var close_n: int = 0
+		var nearest: Vector2 = Vector2(-1, -1)
+		var nd: float = INF
+		for f in foes:
+			var d: float = (f["at"] as Vector2).distance_to(at)
+			if d < nd:
+				nd = d
+				nearest = f["at"]
+			if d < 200.0:
+				near_n += 1
+			if d < 80.0:
+				close_n += 1
+		group_raise_ready = false
+		var sk0: PackedInt32Array = info.get("skills", PackedInt32Array())
+		for slot in 3:
+			if sk0.size() > slot * 4 + 1 and sk0[slot * 4] >= 0 and sk0[slot * 4 + 1] == 0 and String(RealmLink.skill_info(sk0[slot * 4]).get("name", "")) == "SANCTUARY":
+				group_raise_ready = true
+		if t - pos_t >= 3.0:
+			pos_t = t
+			p._row("pos", {"x": int(at.x), "y": int(at.y), "hp": int(frac * 100.0), "task": task, "leg": leg, "foes_200": near_n, "foe_d": int(minf(nd, 9999.0)), "seen": allies.size(), "goal": [int(goal.x), int(goal.y)]})
+		var fighting: bool = nd < REACH_OF[p._cls] + 120.0
+		if fighting:
+			if fight_t < 0.0:
+				fight_t = t
+			stat_add("secs_fighting", THINK_EVERY)
+		else:
+			fight_t = -1.0
+		# 1. A warning she has seen long enough to react to: out of it, sideways.
+		var threat: Dictionary = {}
+		for w in warn:
+			if _threat(w, 1.0):
+				var id: String = "%d:%d:%d" % [int(w["stage"]), int((w["to"] as Vector2).x), int((w["to"] as Vector2).y)]
+				if not warn_seen.has(id):
+					warn_seen[id] = t
+					if p._rng.randf() < MISS_WARNING:
+						warn_seen[id] = INF
+						stat_add("missed_warnings", 1)
+				if t - float(warn_seen[id]) >= 0.0:
+					threat = w
+		if warn_seen.size() > 200:
+			warn_seen.clear()
+		if not threat.is_empty() and t > dodge_until:
+			var to: Vector2 = threat["to"]
+			if int(threat["stage"]) in POINT_STAGES:
+				dodge_dir = (at - to).normalized() if at.distance_to(to) > 2.0 else Vector2.from_angle(p._rng.randf() * TAU)
+			else:
+				var line: Vector2 = (to - (threat["from"] as Vector2)).normalized()
+				var side_n: Vector2 = Vector2(-line.y, line.x)
+				dodge_dir = side_n if side_n.dot(at - to) >= 0.0 else -side_n
+			dodge_until = t + DODGE_S
+			stat_add("dodges", 1)
+		# 2. Where her role puts her.
+		near_now = near_n
+		var target: Vector2 = _role_goal(t, nearest, nd)
+		if t < dodge_until:
+			move = dodge_dir
+		elif target.x >= 0.0 and target.distance_to(at) > 14.0:
+			move = (target - at)
+		# Kiting: hurt with a monster on her, she backs off toward the party.
+		if frac < 0.4 and close_n > 0 and t >= dodge_until and p._role != "tank":
+			if not kiting:
+				kiting = true
+				stat_add("kites", 1)
+			var away: Vector2 = Vector2.ZERO
+			for f in foes:
+				var d2: float = (f["at"] as Vector2).distance_to(at)
+				if d2 < 140.0:
+					away += (at - (f["at"] as Vector2)) / maxf(d2, 8.0)
+			var home: Vector2 = _party_middle()
+			move = away.normalized() * 1.0 + ((home - at).normalized() * 0.6 if home.x >= 0.0 else Vector2.ZERO)
+		else:
+			kiting = false
+		# Never south through the gate by mistake (a step through it ends the outing).
+		var g: Vector2 = _site(0)
+		if g.x >= 0.0 and at.distance_to(g) < 220.0:
+			move.y = minf(move.y, -0.3)
+		want_move = _heading(move)
+		# 3. Skills by role, a potion when low.
+		_skills(info, keys, nd, near_n, close_n)
+		if frac < 0.4 and t - potion_t > 4.0:
+			var belt: PackedInt32Array = info.get("belt", PackedInt32Array())
+			for slot in 3:
+				if belt.size() > slot * 3 + 2 and belt[slot * 3] >= 0 and belt[slot * 3 + 1] > 0 and belt[slot * 3 + 2] == 0:
+					potion_t = t
+					keys["potion%d" % (slot + 1)] = "tap"
+					break
+		keys.merge(extra)
+		want_keys = keys
+		due.append({"at": t + p._rng.randf_range(REACT_MIN, REACT_MAX), "move": want_move, "keys": keys})
+
+	## 8-way keys for a heading, with a slip now and then (a hand on a keyboard).
+	func _heading(v: Vector2) -> Vector2i:
+		if v.length() < 0.01:
+			return Vector2i.ZERO
+		var a: float = v.angle()
+		if p._rng.randf() < SLIP:
+			a += PI / 4.0 * (1.0 if p._rng.randf() < 0.5 else -1.0)
+		var o: int = int(roundf(a / (PI / 4.0))) % 8
+		var dirs: Array[Vector2i] = [Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1), Vector2i(-1, 1), Vector2i(-1, 0), Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1)]
+		return dirs[(o + 8) % 8]
+
+	func _party_middle() -> Vector2:
+		var s: Vector2 = Vector2.ZERO
+		var n: int = 0
+		for a in allies:
+			if not bool(a["dead"]) and (a["at"] as Vector2).distance_to(at) < 600.0:
+				s += a["at"]
+				n += 1
+		return s / n if n > 0 else Vector2(-1, -1)
+
+	## A downed ally she should go to: the nearest within RAISE_GO_PX, unless the healer is closer to her already.
+	func _downed() -> Vector2:
+		var best: Vector2 = Vector2(-1, -1)
+		for a in allies:
+			if bool(a["dead"]) and (a["at"] as Vector2).distance_to(at) < RAISE_GO_PX and _crowd(a["at"], 120.0) <= RAISE_CROWD_MAX:
+				if best.x < 0.0 or (a["at"] as Vector2).distance_to(at) < best.distance_to(at):
+					best = a["at"]
+		return best
+
+	func _role_goal(t: float, nearest: Vector2, nd: float) -> Vector2:
+		# Anyone: a friend down nearby is raised (the tank only when nothing is on him).
+		var down: Vector2 = _downed()
+		if down.x >= 0.0 and (p._role != "tank" or nd > 90.0):
+			if task != "raise":
+				task = "raise"
+				p._row("going_to_raise", {"x": int(down.x), "y": int(down.y), "role": p._role})
+			return down if down.distance_to(at) > RAISE_PX * 0.5 else at
+		if task == "raise":
+			task = "delve"
+		if p._role == "healer" and group_raise_ready:
+			for a in allies:
+				var da: Vector2 = a["at"]
+				if bool(a["dead"]) and da.distance_to(at) < RAISE_GO_PX:
+					# In SANCTUARY's reach of her, from the side the party stands on.
+					return da + (at - da).normalized() * 150.0 if da.distance_to(at) > 170.0 else at
+		if p._lead or p._mode == "trial":
+			return _lead_goal(t, nearest, nd)
+		var anchor: Vector2 = lead_at if t - lead_seen_t < 6.0 else _party_middle()
+		if anchor.x < 0.0:
+			anchor = _leg_goal()
+		match p._role:
+			"healer":
+				# The ally taking the most hits (the latest red flash), else the leader; behind them, in reach.
+				var worst: Dictionary = {}
+				for a in allies:
+					if not bool(a["dead"]) and t - float(a["hit_t"]) < HIT_MEMORY_S and (worst.is_empty() or float(a["hit_t"]) > float(worst["hit_t"])):
+						worst = a
+				var on: Vector2 = worst["at"] if not worst.is_empty() else anchor
+				var back: Vector2 = (on - nearest).normalized() if nearest.x >= 0.0 else -lead_dir
+				var spot: Vector2 = _out_of_ring(on + back * 70.0)
+				if spot.distance_to(at) < 40.0 and on.distance_to(at) < HEAL_REACH_PX:
+					return at
+				return spot
+			"damage":
+				# Behind the leader, toward what he fights, at her reach from it: she shoots what he shoots.
+				var tgt: Vector2 = _lead_target(anchor)
+				var slot: float = 1.0 if p._cls == 2 else -1.0
+				if tgt.x >= 0.0:
+					var dir: Vector2 = (anchor - tgt).normalized() if anchor.distance_to(tgt) > 4.0 else Vector2.DOWN
+					var spot2: Vector2 = tgt + dir.rotated(slot * 0.5) * REACH_OF[p._cls] * 0.6
+					if nd < 70.0:
+						spot2 = at + (at - nearest).normalized() * 80.0
+					spot2 = _out_of_ring(spot2)
+					return spot2 if spot2.distance_to(at) > 24.0 else at
+				var off: Vector2 = -lead_dir * FOLLOW_PX + Vector2(-lead_dir.y, lead_dir.x) * 60.0 * slot
+				var fs: Vector2 = _out_of_ring(anchor + off) if nearest.x >= 0.0 and nd < 400.0 else anchor + off
+				return fs if fs.distance_to(at) > 30.0 else at
+			_:
+				# A second tank: beside the leader, into what he fights.
+				var tg: Vector2 = _lead_target(anchor)
+				if tg.x >= 0.0:
+					return _out_of_ring(tg)
+				return anchor + Vector2(-lead_dir.y, lead_dir.x) * 70.0
+		return anchor
+
+	## What the leader fights: the thickest knot of monsters within his reach of him.
+	func _lead_target(anchor: Vector2) -> Vector2:
+		var best: Vector2 = Vector2(-1, -1)
+		var best_n: int = 0
+		for f in foes:
+			var m: Vector2 = f["at"]
+			if m.distance_to(anchor) > 260.0:
+				continue
+			var n: int = 0
+			for g in foes:
+				if (g["at"] as Vector2).distance_to(m) < 90.0:
+					n += 3 if bool(g["big"]) else 1
+			if n > best_n:
+				best_n = n
+				best = m
+		return best
+
+	## The leader: the delve's next zone; on the way a pack, a cursed chest, a rare or the curse shrine; he waits
+	## (and waves: the regroup call) when one of his party is far behind.
+	func _lead_goal(t: float, nearest: Vector2, nd: float) -> Vector2:
+		var far: bool = false
+		var n_seen: int = 0
+		for a in allies:
+			if (a["at"] as Vector2).distance_to(at) < 900.0:
+				n_seen += 1
+				if (a["at"] as Vector2).distance_to(at) > REGROUP_PX and not bool(a["dead"]):
+					far = true
+		var party_n: int = p._party_names.size()
+		if p._mode != "trial" and party_n > 0 and n_seen < party_n and t - t_in < 12.0:
+			far = true
+		# A wait is at most REGROUP_WAIT_S, then he leads on (they catch up behind him).
+		if far and t - regroup_t > REGROUP_WAIT_S and t - regroup_t < REGROUP_WAIT_S + 12.0:
+			far = false
+		if far and nd > 120.0:
+			if t - regroup_t > REGROUP_WAIT_S + 12.0:
+				regroup_t = t
+				stat_add("regroups_called", 1)
+				extra["emote"] = EMOTE_KEYS[p._rng.randi_range(0, EMOTE_KEYS.size() - 1)]
+				p._row("regroup", {"seen": n_seen})
+			var mid: Vector2 = _party_middle()
+			return mid if mid.x >= 0.0 and mid.distance_to(at) > 120.0 else at
+		# Hurt: back to the healer and the others, with the pack behind him (they fight it there).
+		if frac < 0.45 and p._mode != "trial":
+			var mid0: Vector2 = _party_middle()
+			if mid0.x >= 0.0 and mid0.distance_to(at) > 50.0:
+				return mid0
+		# A thick pack on him: he stands and fights it a few seconds (his party catches up and shoots it), then pushes
+		# on; his weapon strikes as he walks, so the delve itself clears the way.
+		if near_now >= HOLD_N and frac > 0.5 and t - hold_from > HOLD_S + HOLD_GAP_S:
+			hold_from = t
+			p._row("hold", {"foes_200": near_now})
+		if t - hold_from < HOLD_S and nearest.x >= 0.0:
+			var tg: Vector2 = _lead_target(at)
+			return _out_of_ring(tg if tg.x >= 0.0 else nearest)
+		if frac < 0.3:
+			var mid2: Vector2 = _party_middle()
+			if mid2.x >= 0.0:
+				return mid2
+		# Something worth a detour, once the party is together and well.
+		if task == "delve" and frac > 0.75 and t - task_t > 20.0:
+			_pick_task(t)
+		if task != "delve":
+			var tg2: Vector2 = _task_goal(t)
+			if tg2.x >= 0.0:
+				return tg2
+		var lg: Vector2 = _leg_goal()
+		if lg.x >= 0.0:
+			return lg
+		if goal.x < 0.0 or at.distance_to(goal) < 64.0 or t - leg_t > 40.0:
+			leg_t = t
+			goal = (at + Vector2.from_angle(p._rng.randf() * TAU) * p._rng.randf_range(500.0, 1200.0)).clamp(Vector2.ONE * side * 0.08, Vector2.ONE * side * 0.92)
+		return goal
+
+	func _pick_task(t: float) -> void:
+		var w: Dictionary = c._world_info
+		task_t = t
+		var cu: PackedFloat32Array = w.get("curses", PackedFloat32Array())
+		for i in range(0, cu.size() - 4, 5):
+			var s := Vector2(cu[i], cu[i + 1])
+			if int(cu[i + 2]) == 0 and s.distance_to(at) < 1400.0 and int(p._stat["shrines"]) == 0:
+				task = "shrine"
+				task_at = s
+				shrine_wait_t = -1.0
+				p._row("to_shrine", {"x": int(s.x), "y": int(s.y)})
+				return
+		var ch: PackedFloat32Array = w.get("chests", PackedFloat32Array())
+		for i in range(0, ch.size() - 3, 4):
+			var s2 := Vector2(ch[i], ch[i + 1])
+			if int(ch[i + 2]) == 0 and s2.distance_to(at) < 1000.0 and not chests_done.has(s2):
+				task = "chest"
+				task_at = s2
+				p._row("to_chest", {"x": int(s2.x), "y": int(s2.y)})
+				return
+		var rr: PackedFloat32Array = w.get("rares", PackedFloat32Array())
+		for i in range(0, rr.size() - 6, 7):
+			var s3 := Vector2(rr[i], rr[i + 1])
+			if s3.distance_to(at) < 1100.0 and not rares_done.has(s3.snapped(Vector2(200, 200))):
+				task = "rare"
+				task_at = s3
+				p._row("to_rare", {"x": int(s3.x), "y": int(s3.y), "level": int(rr[i + 6])})
+				return
+
+	func _task_goal(t: float) -> Vector2:
+		var w: Dictionary = c._world_info
+		if t - task_t > 150.0:
+			p._row("task_gave_up", {"task": task})
+			task = "delve"
+			return Vector2(-1, -1)
+		match task:
+			"shrine":
+				var cu: PackedFloat32Array = w.get("curses", PackedFloat32Array())
+				for i in range(0, cu.size() - 4, 5):
+					var s := Vector2(cu[i], cu[i + 1])
+					if s.distance_to(task_at) > 8.0:
+						continue
+					if int(cu[i + 2]) != 0:
+						# Taken: the party holds the ground round it while the curse runs.
+						if int(cu[i + 2]) == 1 and float(cu[i + 3]) > 1.0:
+							return s + Vector2(0, 50)
+						p._row("shrine_done")
+						task = "delve"
+						task_t = t
+						return Vector2(-1, -1)
+					if at.distance_to(s) > 30.0:
+						return s
+					# At it: waits for the party to come close, then takes the curse (interact).
+					if shrine_wait_t < 0.0:
+						shrine_wait_t = t
+					var close: int = 0
+					for a in allies:
+						if (a["at"] as Vector2).distance_to(at) < 180.0:
+							close += 1
+					if close >= mini(p._party_names.size(), 3) or t - shrine_wait_t > 25.0:
+						extra["interact"] = "tap"
+						stat_add("shrines", 1)
+						p._row("shrine_taken", {"party_close": close})
+						return at
+					return at
+				task = "delve"
+			"chest":
+				var ch: PackedFloat32Array = w.get("chests", PackedFloat32Array())
+				for i in range(0, ch.size() - 3, 4):
+					var s2 := Vector2(ch[i], ch[i + 1])
+					if s2.distance_to(task_at) > 8.0:
+						continue
+					if int(ch[i + 2]) == 2:
+						chests_done.append(task_at)
+						stat_add("chests", 1)
+						p._row("chest_done")
+						task = "delve"
+						return Vector2(-1, -1)
+					return s2 + Vector2(0, 30) if at.distance_to(s2) > 40.0 else at
+				chests_done.append(task_at)
+				task = "delve"
+			"rare":
+				var rr: PackedFloat32Array = w.get("rares", PackedFloat32Array())
+				for i in range(0, rr.size() - 6, 7):
+					var s3 := Vector2(rr[i], rr[i + 1])
+					if s3.distance_to(task_at) < 300.0:
+						task_at = s3
+						return s3
+				rares_done.append(task_at.snapped(Vector2(200, 200)))
+				p._row("rare_gone")
+				task = "delve"
+		return Vector2(-1, -1)
+
+	func _site(i: int) -> Vector2:
+		var s: PackedFloat32Array = c._world_info.get("sites", PackedFloat32Array())
+		return Vector2(s[i * 2], s[i * 2 + 1]) if s.size() > i * 2 + 1 else Vector2(-1, -1)
+
+	func _leg_goal() -> Vector2:
+		var q: PackedFloat32Array = c._world_info.get("quiet", PackedFloat32Array())
+		var route: Array[Vector3] = []
+		for k in range(1, 8):
+			for i in range(0, q.size() - 3, 4):
+				if int(q[i + 3]) == k:
+					route.append(Vector3(q[i], q[i + 1], q[i + 2]))
+		if route.is_empty():
+			return Vector2(-1, -1)
+		leg = clampi(leg, 1, route.size())
+		var z: Vector3 = route[leg - 1]
+		if at.x >= 0.0 and at.distance_to(Vector2(z.x, z.y)) < z.z * 0.6:
+			var legs: Array = p._stat["legs"]
+			legs.append({"leg": leg, "inward": inward, "secs": snappedf(now() - leg_t, 0.1), "at_s": snappedf(now() - t_in, 0.1)})
+			p._row("leg", {"leg": leg, "secs": snappedf(now() - leg_t, 0.1)})
+			leg_t = now()
+			if inward and leg >= route.size():
+				inward = false
+			elif not inward and leg <= 1:
+				inward = true
+			leg = mini(leg + 1, route.size()) if inward else maxi(leg - 1, 1)
+			z = route[leg - 1]
+		return Vector2(z.x, z.y)
+
+	## Skills by role (rules 3): what a person of that class would press, given what she sees.
+	func _skills(info: Dictionary, keys: Dictionary, nd: float, near_n: int, close_n: int) -> void:
+		var sk: PackedInt32Array = info.get("skills", PackedInt32Array())
+		var ally_hit: int = 0
+		var ally_close: int = 0
+		var ally_down_close: bool = false
+		var t: float = now()
+		for a in allies:
+			var d: float = (a["at"] as Vector2).distance_to(at)
+			if d < 200.0:
+				if bool(a["dead"]):
+					ally_down_close = true
+				else:
+					ally_close += 1
+					if t - float(a["hit_t"]) < 1.5:
+						ally_hit += 1
+		for slot in 3:
+			if sk.size() <= slot * 4 + 1 or sk[slot * 4] < 0 or sk[slot * 4 + 1] > 0:
+				continue
+			var id: int = sk[slot * 4]
+			var nm: String = String(RealmLink.skill_info(id).get("name", "skill %d" % id))
+			var use: bool = false
+			match nm:
+				"CHARGE", "TUMBLE":
+					use = (near_n >= 3 and nd < 180.0 and p._role == "tank") or (p._role != "tank" and close_n >= 2 and frac < 0.6)
+				"PROVOKE", "RAMPART":
+					use = near_n >= 4 and (ally_hit > 0 or frac > 0.6)
+				"NOVA", "SWEEP", "FROST RING", "HOLY BURST", "HAMMERFALL":
+					use = close_n >= 3 or (near_n >= 5 and nd < 120.0)
+				"METEOR", "FIRESTORM", "JUDGMENT", "IMPALE", "VOLLEY", "PIN", "SNARE", "SMITE":
+					use = near_n >= 3
+				"CONSECRATE", "HALLOWED GROUND", "STAKES":
+					use = (ally_close >= 1 and (ally_hit >= 1 or frac < 0.7) and near_n >= 2) or near_n >= 5
+				"SANCTUARY", "RALLY":
+					use = ally_down_close or (ally_hit >= 2) or (frac < 0.45 and ally_close >= 1)
+				"AEGIS", "STAND FAST":
+					use = ally_hit >= 2 or ally_down_close
+				"PENANCE", "REAP", "PLAGUE":
+					use = near_n >= 4
+				"SECOND WIND":
+					use = frac < 0.5
+				_:
+					use = near_n >= 3
+			if use:
+				keys[["skill1", "skill2", "ult"][slot]] = "tap"
+				var su: Dictionary = p._stat["skills"]
+				su[nm] = int(su.get(nm, 0)) + 1
+
+	# ---- the hands, a reaction time behind the eyes
+
+	func _hands(t: float) -> void:
+		while not due.is_empty() and float(due[0]["at"]) <= t:
+			var d: Dictionary = due.pop_front()
+			var mv: Vector2i = d["move"]
+			_unstick(t, mv)
+			if t < detour_until:
+				p._steer(int(signf(detour.x)), int(signf(detour.y)))
+			else:
+				p._steer(mv.x, mv.y)
+			var keys: Dictionary = d["keys"]
+			for k in keys:
+				if k == "emote":
+					p._tap(int(keys[k]))
+				else:
+					p._tap(ShellSettings.key(String(k)))
+
+	func _unstick(t: float, mv: Vector2i) -> void:
+		if mv == Vector2i.ZERO or at.distance_to(moved_at) > 8.0:
+			moved_at = at
+			moved_t = t
+		elif t - moved_t > 2.5:
+			detour = Vector2.from_angle(p._rng.randf() * TAU)
+			detour_until = t + 1.2
+			moved_t = t
+			p._unsticks += 1
