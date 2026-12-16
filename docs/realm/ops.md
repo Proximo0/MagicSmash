@@ -339,7 +339,7 @@ players would and support each other, and they should be using my inputs and a f
   or out of view, backs to the party under 45%, detours to a cursed chest or a rare when all are well, and takes the
   curse shrine once the party is close (or after 40 s). Damage stands behind him at its reach from what he fights;
   the healer keeps behind the ally hit last (the red flash) and casts CONSECRATE / SANCTUARY (SANCTUARY from 150 px
-  when a downed friend lies in a crowd). Anyone raises a downed friend with at most 5 monsters near her. Fighting
+  when a downed friend lies in a crowd). Anyone raises a downed friend with at most 12 monsters near her. Fighting
   spots are pushed out of every neutral ring (no one strikes there, rules 6.1). Everyone dodges a drawn warning
   sideways (one in eight missed), kites under 40%, drinks under 40%. A decision reaches the hands 150 to 250 ms
   later; headings are the 8 move keys with a slip now and then.

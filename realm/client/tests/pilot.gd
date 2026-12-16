@@ -38,8 +38,8 @@ const DODGE_POINT_PX: float = 84.0
 const DODGE_LINE_PX: float = 34.0
 const DODGE_S: float = 0.55
 const HIT_MEMORY_S: float = 3.0
-## A downed ally is gone to only with at most this many monsters within 120 px of her (else SANCTUARY, or fight to her).
-const RAISE_CROWD_MAX: int = 5
+## A downed ally is gone to with at most this many monsters within 120 px of her (else SANCTUARY, or fight to her).
+const RAISE_CROWD_MAX: int = 12
 ## The neutral ring round every quiet zone (rules 6.1: the zone and 3 cells, 32 px a cell): nobody strikes in it, so
 ## a fighting spot is pushed out past it, with a margin.
 const RING_PX: float = 96.0 + 24.0
