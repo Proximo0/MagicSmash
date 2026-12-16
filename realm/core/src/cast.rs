@@ -5,8 +5,8 @@
 //! A spell is state and goes through stages: GLOB then POOL; AIM then BOLT then SPARK; RUNE then BLAST. Who casts
 //! is the kind's row (`cast`, `cast_elites`); when is a beat from the tick and the monster's slot, never a draw
 //! from the field's stream, so a field without casters keeps its hash. Spells run in the fight phase, in order.
-//! The bands' missiles (arrows, axes, bombs, wisps, fire lines) are spells too, with stages of their own
-//! (`band_cast.rs`).
+//! The bands' missiles (arrows, axes, bombs, wisps, fire lines, bone shards, poison bolts) are spells too, with
+//! stages of their own (`band_cast.rs`).
 
 use crate::band_cast::{S_LAST, band_begin, band_danger, band_fresh, band_holds};
 use crate::monster::{BOSS, CHAMPION, ELITE, RARE};
@@ -216,7 +216,7 @@ impl Field {
             }
         }
         let n = self.m.hp.len();
-        for spell in [CAST_ACID, CAST_BOLT, CAST_RUNE, CAST_ARROW, CAST_VOLLEY, CAST_AXE, CAST_BOMB, CAST_WISP, CAST_FIRE] {
+        for spell in [CAST_ACID, CAST_BOLT, CAST_RUNE, CAST_ARROW, CAST_VOLLEY, CAST_AXE, CAST_BOMB, CAST_WISP, CAST_FIRE, CAST_SHARDS, CAST_POISON] {
             let row = &SPELLS[spell as usize];
             let first = ((row.every - self.tick % row.every) % row.every) as usize;
             for i in (first..n).step_by(row.every as usize) {

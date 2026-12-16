@@ -60,7 +60,12 @@ class TestTable(unittest.TestCase):
         names = [r["kind"] for r in rows]
         self.assertEqual(len(set(names)), 42)
         src = open(os.path.join(ROOT, "realm", "core", "src", "tables", "kinds.rs")).read()
-        self.assertEqual(re.findall(r'k\("([^"]+)", \d,', src), names)
+        # The six fields' 42 kinds come first; the night kinds and the bands after them (werewolf, ghost, vampire,
+        # the bands' archers to plague doctors) are rendered from 3D (tools/char3d), not planned here.
+        kinds = re.findall(r'k\("([^"]+)", \d,', src)
+        self.assertGreaterEqual(len(kinds), 42)
+        self.assertEqual(kinds[:42], names)
+        self.assertIn("werewolf", kinds[42:])
         for r in rows:
             self.assertIn(r["plan"], mo.STYLES, r["kind"])
             self.assertIn(r["style"], mo.STYLES[r["plan"]], r["kind"])

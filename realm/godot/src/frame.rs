@@ -618,7 +618,16 @@ pub fn build(c: &LockstepClient, view: SubRect, draw: &mut DrawState) -> Frame {
         // A glob and an aim are in view when either end is.
         let two_ends = matches!(
             s.what,
-            realm_core::S_GLOB | realm_core::S_AIM | realm_core::S_DRAW | realm_core::S_AXE | realm_core::S_BOMB | realm_core::S_CALL | realm_core::S_FLINE | realm_core::S_FLAME
+            realm_core::S_GLOB
+                | realm_core::S_AIM
+                | realm_core::S_DRAW
+                | realm_core::S_AXE
+                | realm_core::S_BOMB
+                | realm_core::S_CALL
+                | realm_core::S_FLINE
+                | realm_core::S_FLAME
+                | realm_core::S_RAISE
+                | realm_core::S_PAIM
         );
         if view.contains(s.x, s.y) || (two_ends && view.contains(s.tx, s.ty)) {
             rows.push(spell_row(s));

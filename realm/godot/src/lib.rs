@@ -506,8 +506,8 @@ impl RealmLink {
         d
     }
 
-    /// A spell row's numbers (1 acid, 2 bolt, 3 rune, then the bands' 4 arrow to 9 fire): `name`, `px` (the strike's radius), `warn` (ticks of
-    /// warning), `near_px`, and the shared `pool_ticks`, `reach_px` (a bolt's) and `bolt_px_s`.
+    /// A spell row's numbers (1 acid, 2 bolt, 3 rune, then the bands' 4 arrow to 11 poison): `name`, `px` (the strike's radius), `warn` (ticks
+    /// of warning), `near_px`, and the shared `pool_ticks`, `reach_px` (a bolt's), `bolt_px_s`, the fire line's, the shards' and the poison's.
     #[func]
     fn spell_info(spell: i32) -> VarDictionary {
         let mut d = VarDictionary::new();
@@ -522,6 +522,9 @@ impl RealmLink {
             d.set("fire_gap_px", realm_core::tables::FIRE_GAP_PX);
             d.set("fire_step_ticks", i32::from(realm_core::tables::FIRE_STEP_TICKS));
             d.set("fire_tail_ticks", i32::from(realm_core::tables::FIRE_TAIL_TICKS));
+            d.set("shards", realm_core::tables::SHARDS);
+            d.set("shard_spread_deg", realm_core::tables::SHARD_SPREAD_DEG);
+            d.set("poison_bite_every", i32::from(realm_core::tables::POISON_BITE_EVERY));
         }
         d
     }

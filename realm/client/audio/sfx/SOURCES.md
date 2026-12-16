@@ -5,7 +5,7 @@ so there is no third-party licence on the sounds themselves; the same tool at th
 
 | Files | Made by | How to remake |
 |---|---|---|
-| `bx_*.wav` (32 files) | `tools/sfx/bfxr_sfx.mjs`: layers rendered by the bfxr2 synth, then our own low-pass, soft saturation and room | `node tools/sfx/bfxr_sfx.mjs` |
+| `bx_*.wav` (42 files) | `tools/sfx/bfxr_sfx.mjs`: layers rendered by the bfxr2 synth, then our own low-pass, soft saturation and room | `node tools/sfx/bfxr_sfx.mjs` |
 | every other `.wav` | `tools/sfx/sfx.py` (numpy synthesis, ours) | `python3 tools/sfx/sfx.py` |
 
 ## The bfxr files
@@ -31,6 +31,11 @@ Made on 15 Dec 2026. Tone: dark and organic to sit under the medieval music (Cur
 | `wisp_fly` | `bx_wisp_fly_1..2` | a soft sigh that passes | a wisp flies at a hero (stage 17; was silent) |
 | `ground_fire` | `bx_ground_fire_1..2` | a whoomph that runs along, then crackle | a fire line catches on the ground (stage 18; was the fuse's sound) |
 | `fire_roar` | `bx_flame_roar_1..2` | a low thick roar | the fire line bursts into flame (stage 19) |
+| `shard_raise` | `bx_shard_raise_1..2` | dry bones clicking as they rise, a hollow breath | a bone wraith raises its shards (stage 20; 15 Dec 2026) |
+| `shard_fling` | `bx_shard_fling_1..2` | a whip of air and a brittle rattle | the shards are flung (stage 21) |
+| `poison_aim` | `bx_poison_aim_1..2` | a thick bubbling gurgle, rising | a plague doctor aims (stage 22) |
+| `poison_spit` | `bx_poison_spit_1..2` | a wet spit and a sticky slurp | the poison bolt is loosed (stage 23) |
+| `poison_hiss` | `bx_poison_hiss_1..2` | a wet splash, then a sour sizzle | the bolt strikes and poisons her, or poisons her again (stage 24) |
 | `acid_spit` | `bx_acid_spit_1..2` | a throaty hawk and a wet gob | acid is spat (caster stage 1) |
 | `acid_land` | `bx_acid_land_1..2` | a wet slap and a hiss | the acid lands (stage 2) |
 | `crit_hit` | `bx_crit_1..3` | a heavy crunch with a low body | her own critical blow (a damage row's rank +8) |

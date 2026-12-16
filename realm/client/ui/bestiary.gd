@@ -87,6 +87,8 @@ const LORE: Dictionary = {
 	"goblin sapper": "They tunnel the peaks for powder and gold. What they cannot carry home, they blow up.",
 	"lantern monk": "The tower's monks kept a light in every window. Their lanterns still look for someone to guide.",
 	"ash colossus": "Built at the world's edge to hold the line. It is still holding it, and burning everything across it.",
+	"bone wraith": "The hermits left their bones in the peaks' high caves. Something wears them now, and throws the spares.",
+	"plague doctor": "He came to the marsh to cure the fever and stayed to study it. His bolts carry the cure he found.",
 }
 ## A field's word for a kind with no line of its own.
 const FIELD_LORE: Array[String] = [

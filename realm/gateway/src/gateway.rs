@@ -1802,6 +1802,18 @@ mod prismatic_tests {
         gw.locs.lock().unwrap().insert(hero, Loc::Field { ticket, out: tx });
         // Someone else in town hears the realm's news.
         let (news, heard) = channel();
+        // The realm clock is the wall clock here, so boss news (sent to every session in the half hour before a
+        // world boss) can come at any time of day: only what is not boss news counts.
+        let told = |heard: &std::sync::mpsc::Receiver<Vec<u8>>| -> Vec<Option<Resp>> {
+            heard
+                .try_iter()
+                .map(|frame| {
+                    let (t, _, body) = read_frame(&mut &frame[..]).unwrap().unwrap();
+                    Resp::decode(t, &body)
+                })
+                .filter(|r| !matches!(r, Some(Resp::WorldPush(crate::world::wire::WResp::News { .. }))))
+                .collect()
+        };
         gw.world.sessions.lock().unwrap().insert(99, news);
         // The first tick of this field copy whose kill hits the roll, found as the roll itself would find it.
         let (field_seed, host, kind, level) = (9u64, 1u32, 30u8, 38u8);
@@ -1812,7 +1824,7 @@ mod prismatic_tests {
         // A kill that misses: nothing of the kind, and no word.
         gw.roll_kills(batch(hit + 1));
         assert!(store.feats(hero).unwrap().is_empty());
-        assert!(heard.try_recv().is_err());
+        assert!(told(&heard).is_empty());
         gw.roll_kills(batch(hit));
         let bag = store.items_at(PlaceKind::Bag, hero).unwrap();
         let found: Vec<&Item> = bag.iter().filter(|i| i.spec.rarity == realm_loot::tables::PRISMATIC).collect();
@@ -1821,11 +1833,9 @@ mod prismatic_tests {
         assert_eq!((found[0].spec.lines.len(), found[0].spec.item_level, found[0].origin_hero), (6, level as u16, Some(hero)));
         assert!(gw.loot.lock().unwrap()[&ticket].haul.items.iter().all(|i| i.rarity != realm_loot::tables::PRISMATIC), "kept at once, never in the haul");
         assert_eq!(store.feats(hero).unwrap(), vec![realm_store::feats::PRISMATIC]);
-        let frame = heard.try_recv().expect("the realm is told");
-        let (t, _, body) = read_frame(&mut &frame[..]).unwrap().unwrap();
+        let told = told(&heard);
         let field = realm_core::tables::KINDS[kind as usize].field;
-        assert_eq!(Resp::decode(t, &body), Some(Resp::WorldPush(crate::world::wire::WResp::Feat { kind: crate::world::wire::FEAT_PRISMATIC, field, heroes: spec.base as u16, name: "Lucky".into() })));
-        assert!(heard.try_recv().is_err(), "told once");
+        assert_eq!(told, vec![Some(Resp::WorldPush(crate::world::wire::WResp::Feat { kind: crate::world::wire::FEAT_PRISMATIC, field, heroes: spec.base as u16, name: "Lucky".into() }))], "the realm is told, once");
         assert!(store.verify().unwrap().ok());
         gw.shutdown();
         for s in ["", "-wal", "-shm"] {

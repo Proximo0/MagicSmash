@@ -44,7 +44,7 @@ pub struct Kind {
     pub split: u8,
     /// Spawn weight within its field.
     pub weight: u32,
-    /// The spell it casts (`CAST_NONE`, `CAST_ACID`, `CAST_BOLT`, `CAST_RUNE`), and whether only its elites,
+    /// The spell it casts (`CAST_NONE`, `CAST_ACID`, `CAST_BOLT`, `CAST_RUNE`, a band's), and whether only its elites,
     /// champions and named rares do.
     pub cast: u8,
     pub cast_elites: bool,
@@ -98,7 +98,7 @@ pub const DROWNED: u8 = 13;
 pub const CINDERLING: u8 = 28;
 pub const ASH_LEGIONARY: u8 = 35;
 
-pub const KINDS: [Kind; 51] = [
+pub const KINDS: [Kind; 53] = [
     // 0 THE FOOL'S ROAD
     k("plague rat", 0, SWARM, 55, 18, 3, 1),
     k("carrion crow", 0, RUNNER, 70, 22, 4, 1),
@@ -158,6 +158,9 @@ pub const KINDS: [Kind; 51] = [
     casts(clutch(k("goblin sapper", 3, SWARM, 55, 26, 5, 2), 4), CAST_BOMB),
     casts(k("lantern monk", 4, WALKER, 35, 80, 6, 6), CAST_WISP),
     casts(k("ash colossus", 5, BRUTE | SHIELDED, 22, 360, 15, 12), CAST_FIRE),
+    // 51 two more bands (15 Dec 2026, Curtis: more enemy projectile variety): bone shards and poison bolts
+    casts(k("bone wraith", 3, WAILER, 50, 60, 8, 5), CAST_SHARDS),
+    casts(k("plague doctor", 2, WALKER, 40, 70, 8, 5), CAST_POISON),
 ];
 
 // ---- the night kinds (rules 4, the night kinds)
@@ -272,6 +275,8 @@ pub const CAST_AXE: u8 = 6;
 pub const CAST_BOMB: u8 = 7;
 pub const CAST_WISP: u8 = 8;
 pub const CAST_FIRE: u8 = 9;
+pub const CAST_SHARDS: u8 = 10;
+pub const CAST_POISON: u8 = 11;
 /// A spell's numbers. A caster casts on its beat (every `every` ticks, by its slot) at the hero it is coming for,
 /// when she is `min_px` to `near_px` away; `warn` ticks later it strikes within `px` for `dmg_pct` of the caster's
 /// contact damage. The warning is the glob's flight, the aim, the rune's charge.
@@ -285,7 +290,7 @@ pub struct SpellRow {
     pub px: i32,
     pub dmg_pct: u32,
 }
-pub const SPELLS: [SpellRow; 10] = [
+pub const SPELLS: [SpellRow; 12] = [
     SpellRow { name: "none", every: 1, near_px: 0, min_px: 0, warn: 0, px: 0, dmg_pct: 0 },
     SpellRow { name: "acid", every: secs(5), near_px: 190, min_px: 40, warn: 24, px: 26, dmg_pct: 100 },
     SpellRow { name: "bolt", every: secs(4), near_px: 210, min_px: 50, warn: 16, px: 10, dmg_pct: 160 },
@@ -296,6 +301,8 @@ pub const SPELLS: [SpellRow; 10] = [
     SpellRow { name: "bomb", every: secs(5), near_px: 200, min_px: 50, warn: 20, px: 38, dmg_pct: 200 },
     SpellRow { name: "wisp", every: secs(6), near_px: 280, min_px: 0, warn: 20, px: 9, dmg_pct: 110 },
     SpellRow { name: "fire", every: secs(5), near_px: 240, min_px: 0, warn: 22, px: 13, dmg_pct: 140 },
+    SpellRow { name: "shards", every: secs(4), near_px: 210, min_px: 30, warn: 20, px: 8, dmg_pct: 70 },
+    SpellRow { name: "poison", every: secs(4), near_px: 220, min_px: 50, warn: 18, px: 9, dmg_pct: 70 },
 ];
 /// Acid lies as a pool this long and bites every `ACID_BITE_EVERY` ticks for this percent of its splash.
 pub const ACID_POOL_TICKS: u16 = secs(4) as u16;

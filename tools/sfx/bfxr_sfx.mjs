@@ -119,6 +119,40 @@ const SOUNDS = {
 		{ p: { waveType: 'white', frequency_start: 0.8, attackTime: 0.04, sustainTime: 0.18, decayTime: 0.3, hpFilterCutoff: 0.35,
 			lpFilterCutoff: 0.55, flangerOffset: 0.15, flangerSweep: 0.05 }, at: 0.04, gain: 0.4, vary: { flangerOffset: 0.06 } },
 	] },
+	// A bone wraith raising its shards (15 Dec 2026): dry bones clicking together as they rise, over a hollow breath.
+	bx_shard_raise: { n: 2, lp: 3000, hp: 120, drive: 1.3, room: 0.26, peak: 0.65, layers: [
+		{ p: { waveType: 'white', frequency_start: 0.35, attackTime: 0.25, sustainTime: 0.2, decayTime: 0.3,
+			lpFilterCutoff: 0.26, lpFilterResonance: 0.6, lpFilterCutoffSweep: 0.08 }, gain: 0.55 },
+		{ p: { waveType: 'breaker', frequency_start: 0.5, sustainTime: 0.35, decayTime: 0.2, attackTime: 0.1, repeatSpeed: 0.72,
+			lpFilterCutoff: 0.62, hpFilterCutoff: 0.2 }, at: 0.05, gain: 0.3, vary: { repeatSpeed: 0.04, frequency_start: 0.03 } },
+	] },
+	// The shards flung: a whip of air and a brittle rattle going away.
+	bx_shard_fling: { n: 2, lp: 3600, hp: 150, drive: 1.5, room: 0.12, peak: 0.72, layers: [
+		{ p: { waveType: 'white', frequency_start: 0.6, frequency_slide: -0.25, sustainTime: 0.02, decayTime: 0.18,
+			lpFilterCutoff: 0.5, lpFilterCutoffSweep: -0.2, hpFilterCutoff: 0.12 }, gain: 0.8, vary: { lpFilterCutoff: 0.04 } },
+		{ p: { waveType: 'breaker', frequency_start: 0.46, frequency_slide: -0.1, decayTime: 0.16, repeatSpeed: 0.78,
+			lpFilterCutoff: 0.6 }, at: 0.02, gain: 0.3, vary: { frequency_start: 0.03 } },
+	] },
+	// A plague doctor aiming: a thick bubbling gurgle gathering, rising slowly.
+	bx_poison_aim: { n: 2, lp: 2200, hp: 80, drive: 1.4, room: 0.14, peak: 0.6, layers: [
+		{ p: { waveType: 'sin', frequency_start: 0.16, frequency_slide: 0.06, attackTime: 0.2, sustainTime: 0.2, decayTime: 0.2,
+			vibratoDepth: 0.7, vibratoSpeed: 0.62 }, gain: 0.6, vary: { frequency_start: 0.012 } },
+		{ p: { waveType: 'white', frequency_start: 0.25, attackTime: 0.25, sustainTime: 0.15, decayTime: 0.2,
+			lpFilterCutoff: 0.2, lpFilterResonance: 0.75, repeatSpeed: 0.7 }, gain: 0.5, vary: { repeatSpeed: 0.04 } },
+	] },
+	// A poison bolt loosed: a wet spit and a sticky slurp of the glob leaving.
+	bx_poison_spit: { n: 2, lp: 2600, hp: 90, drive: 1.8, room: 0.1, peak: 0.75, layers: [
+		{ p: { waveType: 'sin', frequency_start: 0.26, frequency_slide: -0.3, sustainTime: 0.04, decayTime: 0.16,
+			vibratoDepth: 0.5, vibratoSpeed: 0.75 }, gain: 0.6, vary: { frequency_start: 0.015 } },
+		{ p: { waveType: 'white', frequency_start: 0.42, frequency_slide: -0.15, decayTime: 0.14, lpFilterCutoff: 0.36,
+			lpFilterResonance: 0.7, lpFilterCutoffSweep: -0.15 }, at: 0.01, gain: 0.75 },
+	] },
+	// The venom taking: a wet splash, then a sour sizzle on the skin.
+	bx_poison_hiss: { n: 2, lp: 3800, hp: 120, drive: 1.5, room: 0.12, peak: 0.72, layers: [
+		{ p: { waveType: 'white', frequency_start: 0.28, decayTime: 0.1, sustainPunch: 0.5, lpFilterCutoff: 0.28, lpFilterResonance: 0.6 }, gain: 0.85 },
+		{ p: { waveType: 'white', frequency_start: 0.85, attackTime: 0.06, sustainTime: 0.22, decayTime: 0.3, hpFilterCutoff: 0.4,
+			lpFilterCutoff: 0.6, flangerOffset: 0.2, flangerSweep: -0.05 }, at: 0.05, gain: 0.4, vary: { flangerOffset: 0.05 } },
+	] },
 	// Her critical blow: a heavy crunch with a low body under it, a touch of bone.
 	bx_crit: { n: 3, lp: 3800, hp: 40, drive: 2.6, room: 0.14, peak: 0.9, layers: [
 		{ p: { waveType: 'sin', frequency_start: 0.16, frequency_slide: -0.35, sustainTime: 0.02, decayTime: 0.2, sustainPunch: 0.9 }, gain: 1.0 },

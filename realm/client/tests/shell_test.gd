@@ -269,13 +269,15 @@ func _unit() -> void:
 	_check(GameNames.monster_card_name(42) == "CARD OF THE HARVESTER" and GameNames.monster_card_name(49) == "CARD OF DEATH, THE PALE RIDER", "the bosses' cards are 42 to 49")
 	_check(GameNames.monster_card_name(50) == "CARD OF WEREWOLF" and GameNames.monster_card_name(51) == "CARD OF GHOST" and GameNames.monster_card_name(52) == "CARD OF VAMPIRE", "the night kinds' cards come after them")
 	_check(GameNames.monster_card_name(53) == "CARD OF SKELETON ARCHER" and GameNames.monster_card_name(58) == "CARD OF ASH COLOSSUS", "the bands' cards come after the night kinds'")
-	_check(GameNames.monster_card_name(59) == "CARD OF 59" and GameNames.stack_name(5050) == "CARD OF WEREWOLF", "a card no kind has is its number")
+	_check(GameNames.monster_card_name(59) == "CARD OF BONE WRAITH" and GameNames.monster_card_name(60) == "CARD OF PLAGUE DOCTOR", "the second bands' cards come last (15 Dec 2026)")
+	_check(GameNames.monster_card_name(61) == "CARD OF 61" and GameNames.stack_name(5050) == "CARD OF WEREWOLF", "a card no kind has is its number")
 	# What a socketed card gives is the loot crate's rule (its table in economy.md): werewolf swift 5, ghost ward 7,
 	# vampire vigor 11, and a boss's card is still a boss's (THE HARVESTER might 16, DEATH fortune 36).
 	_check(GameNames.card_points(5050) == [2, 5] and GameNames.card_points(5051) == [4, 7] and GameNames.card_points(5052) == [3, 11], "the night kinds' cards: %s %s %s" % [GameNames.card_points(5050), GameNames.card_points(5051), GameNames.card_points(5052)])
 	_check(GameNames.card_points(5042) == [0, 16] and GameNames.card_points(5049) == [5, 36] and GameNames.card_points(5041) == [3, 13], "the bosses' cards and the last field kind's are as before")
 	_check(GameNames.card_points(5053) == [0, 3] and GameNames.card_points(5058) == [3, 13], "the bands' cards: %s %s" % [GameNames.card_points(5053), GameNames.card_points(5058)])
-	_check(GameNames.card_points(5059) == [0, 0], "no such card gives nothing")
+	_check(GameNames.card_points(5059) == [4, 9] and GameNames.card_points(5060) == [0, 7], "the second bands' cards: ward 9, might 7: %s %s" % [GameNames.card_points(5059), GameNames.card_points(5060)])
+	_check(GameNames.card_points(5061) == [0, 0], "no such card gives nothing")
 	# The ouija board.
 	var o := OuijaBoard.new()
 	o.upper = true
@@ -1152,6 +1154,7 @@ func _life(town: TownScreen) -> void:
 	_check(await _until(func() -> bool: return fish.misses == 1, 5.0) and String(fish.notes.back()[0]).begins_with("TOO SOON"), "too soon: %s" % str(fish.notes))
 	# The next bite is let go: two misses in a row and the line goes slack; she waits for you.
 	_check(await _until(func() -> bool: return fish.line == FishPanel.Line.BITE, 15.0), "the next fish bites")
+	_check(fish.notes_at_cast == fish.notes.size(), "the miss before this cast is not shown under the line now out: %d of %d" % [fish.notes_at_cast, fish.notes.size()])
 	await _shot("12h2_jetty_bite")
 	_check(await _until(func() -> bool: return not fish.fishing, 20.0), "a bite let go: she stops after two misses")
 	_check(fish.misses >= 2 and fish.line == FishPanel.Line.NONE and String(fish.notes.back()[0]).begins_with("THE LINE WENT SLACK"), "the line went slack: %s" % str(fish.notes))

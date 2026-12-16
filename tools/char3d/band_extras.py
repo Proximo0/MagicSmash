@@ -1,5 +1,5 @@
 """Extra parts for the bands (14 Dec 2026: the skeleton archer, the brigand, the bog reaver, the goblin sapper, the
-lantern monk, the ash colossus); exec'd by build_hero.py inside its globals, after night_extras.py. Everything here
+lantern monk, the ash colossus; 15 Dec 2026: the bone wraith, the plague doctor); exec'd by build_hero.py inside its globals, after night_extras.py. Everything here
 uses build_hero's helpers: prim, hang, trs, seg, lit, bbox, bw, marks, S, kit, ex."""
 
 if "bonejoints" in ex:                           # a skeleton's knobbed joints at elbows and knees, and a cinder in each socket
@@ -102,3 +102,35 @@ if "ribcage" in ex:                              # a skeleton's ribs, thick enou
     seg("rsternum", "spine_03", Vector((cx_, cy_ - wy - 0.01 * S, zt + 0.03 * S)), Vector((cx_, cy_ - wy * 0.9, zt - 0.24 * S)), 0.028 * S, 0.02 * S, kit["bonec"])
     blo, bhi = bbox(["belly"])
     seg("rspine", "spine_01", Vector((cx_, (blo.y + bhi.y) / 2, bhi.z)), Vector((cx_, (blo.y + bhi.y) / 2, blo.z)), 0.035 * S, 0.035 * S, kit["bonec"])
+
+if "beak" in ex:                                 # a plague doctor's mask: a long curved beak forward and down, two round green lenses
+    lo, hi = bbox(["head"])
+    c, half = (lo + hi) / 2, (hi - lo) / 2
+    base = Vector((c.x, lo.y + half.y * 0.25, c.z - half.z * 0.1))
+    mid_ = base + Vector((0, -half.y * 0.9, -half.z * 0.35))
+    tip = base + Vector((0, -half.y * 1.6, -half.z * 0.95))
+    seg("beak0", "head", base, mid_, half.x * 0.42, half.x * 0.26, kit["beak"])
+    seg("beak1", "head", mid_, tip, half.x * 0.26, half.x * 0.04, kit["beak"])
+    for sg in (1, -1):
+        lp = Vector((c.x + sg * half.x * 0.42, lo.y + half.y * 0.15, c.z + half.z * 0.2))
+        o = prim("sphere", "lensrim%d" % sg, (0.25, 0.2, 0.12), 0.8)
+        hang(o, "head", trs(lp + Vector((0, half.y * 0.04, 0)), (0, 0, 0), (half.x * 0.27, half.y * 0.08, half.z * 0.24)))
+        lit("lens%d" % sg, "head", kit["lens"], lp - Vector((0, half.y * 0.03, 0)), (half.x * 0.19, half.y * 0.05, half.z * 0.17), 6.0)
+
+if "vials" in ex:                                # green vials of poison on the belt, glowing
+    lo, hi = bbox(["belly"])
+    for k, ang_ in enumerate((-50, -15, 30)):
+        r_ = math.radians(ang_)
+        p = Vector((math.sin(r_) * (hi.x - lo.x) * 0.62, (lo.y + hi.y) / 2 - math.cos(r_) * (hi.y - lo.y) * 0.64, marks["hip"] + 0.03 * S))
+        lit("vial%d" % k, "spine_01", kit["lens"], p, (0.025 * S, 0.025 * S, 0.045 * S), 5.0)
+        o = prim("cube", "cork%d" % k, LEATHER)
+        hang(o, "spine_01", trs(p + Vector((0, 0, 0.05 * S)), (0, 0, 0), (0.016 * S, 0.016 * S, 0.012 * S)))
+
+if "boneorbit" in ex:                            # shards of bone hanging in the air round a wraith's head and shoulders: what it throws
+    lo, hi = bbox(["head"])
+    c, half = (lo + hi) / 2, (hi - lo) / 2
+    for k in range(5):
+        a_ = 2 * math.pi * k / 5 + 0.4
+        p = Vector((c.x + math.cos(a_) * half.x * 2.3, c.y + math.sin(a_) * half.y * 1.6, c.z + half.z * (0.2 + 0.5 * (k % 2))))
+        q = p + Vector((math.cos(a_ + 1.2) * 0.06 * S, math.sin(a_ + 1.2) * 0.06 * S, 0.1 * S))
+        seg("orbit%d" % k, "head", p, q, 0.022 * S, 0.003 * S, kit["bonec"])

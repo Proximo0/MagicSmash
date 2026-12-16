@@ -63,7 +63,7 @@ pub use attack::Hit;
 pub use boss::{Boss, Cast, Mire};
 pub use camp::Camp;
 pub use band::band_row;
-pub use band_cast::{S_ARROW, S_AXE, S_BOMB, S_BOOM, S_CALL, S_DRAW, S_FLAME, S_FLINE, S_FUSE, S_LAST, S_STUCK, S_THUD, S_WISP};
+pub use band_cast::{S_ARROW, S_AXE, S_BOMB, S_BOOM, S_CALL, S_DRAW, S_FLAME, S_FLINE, S_FUSE, S_LAST, S_PAIM, S_PBOLT, S_RAISE, S_SHARD, S_STUCK, S_THUD, S_VENOM, S_WISP};
 pub use cast::{S_AIM, S_BLAST, S_BOLT, S_GLOB, S_POOL, S_RUNE, S_SPARK, Spell};
 pub use chest::Chest;
 pub use gather::Node;

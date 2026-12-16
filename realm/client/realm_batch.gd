@@ -11,11 +11,11 @@ const STRIDE: int = 16
 ## Clear texels around each picture, so smoothed sampling does not bleed in a neighbour.
 const PAD: int = 1
 ## The shader's entry table size (figures.gdshader MAX_FRAMES).
-const MAX_FRAMES: int = 256
+const MAX_FRAMES: int = 320
 ## How many kinds may be seen through (figures.gdshader VEILS).
 const VEILS: int = 4
 ## The instance floats' packing (draw.rs, figures.gdshader): entry + STATE_STEP x state, bob seed + BOB_STEP x age.
-const STATE_STEP: int = 64
+const STATE_STEP: int = 128
 const BOB_STEP: int = 32
 ## No side of the atlas may pass this. Mesa's drivers (AMD and so the Steam Deck, Intel, the software one) take a
 ## texture of at most 16,384 px a side, and older or smaller graphics 8,192: past the driver's limit the upload fails
