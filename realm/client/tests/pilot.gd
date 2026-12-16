@@ -47,6 +47,11 @@ const RING_PX: float = 96.0 + 24.0
 const HOLD_N: int = 10
 const HOLD_S: float = 5.0
 const HOLD_GAP_S: float = 10.0
+## Her way round walls (as she reads the map): the terrain's 512 x 512 cells in 2 x 2 blocks, rock and deep water closed.
+const TERRAIN_CELLS: int = 512
+const NAV_N: int = 256
+const ROUTE_FROM_PX: float = 120.0
+const REPATH_S: float = 3.0
 ## Roles by class (GameNames.CLASSES): NOVICE, KNIGHT, MAGE, ARCHER, PRIEST, PALADIN, HALBERDIER.
 const ROLE_OF: Array[String] = ["damage", "tank", "damage", "damage", "healer", "tank", "tank"]
 const REACH_OF: Array[float] = [40.0, 60.0, 260.0, 320.0, 90.0, 160.0, 90.0]
@@ -67,6 +72,8 @@ var _gear_rarity: int = 2
 var _geared: bool = false
 var _want_field: int = 1
 var _mode: String = "party"
+## The leader's first errand: delve (the quiet zones in turn, detours as they come) or shrine (the nearest curse shrine).
+var _plan: String = "delve"
 var _window: Vector2i = Vector2i(960, 540)
 var _record: String = ""
 var _rec_bus: int = -1
@@ -103,6 +110,8 @@ func _initialize() -> void:
 				_want_field = clampi(int(v), 0, 5)
 			"mode":
 				_mode = v
+			"plan":
+				_plan = v
 			"window":
 				var wh: PackedStringArray = v.split("x")
 				if wh.size() == 2:
@@ -399,7 +408,11 @@ func _pilot_field(c: RealmClient) -> void:
 	_team.c = c
 	_team.side = float(RealmLink.field_size())
 	_team.start()
-	_row("field_in", {"field": _field_no, "trial": _shell.in_trial})
+	var cu: PackedFloat32Array = c._world_info.get("curses", PackedFloat32Array())
+	var shrines: Array = []
+	for i in range(0, cu.size() - 4, 5):
+		shrines.append([int(cu[i]), int(cu[i + 1]), int(Vector2(cu[i], cu[i + 1]).distance_to(_team.at))])
+	_row("field_in", {"field": _field_no, "trial": _shell.in_trial, "at": [int(_team.at.x), int(_team.at.y)], "shrines": shrines})
 	var last_us: int = Time.get_ticks_usec()
 	while is_instance_valid(c) and not _done and not _over() and _shell.in_field and _shell.field_client == c:
 		_team.frame()
@@ -522,6 +535,11 @@ class Team extends RefCounted:
 	## SANCTUARY (or RALLY) is ready: the healer can lift the downed from 200 px, out of the crowd round them.
 	var group_raise_ready: bool = false
 	var pos_t: float = -100.0
+	var grid: AStarGrid2D = null
+	var path: PackedVector2Array = PackedVector2Array()
+	var path_goal: Vector2 = Vector2(-1, -1)
+	var path_t: float = -100.0
+	var why: String = ""
 	var hold_from: float = -100.0
 	var near_now: int = 0
 	var boss_told: bool = false
@@ -536,6 +554,7 @@ class Team extends RefCounted:
 		var i: Dictionary = c._info
 		at = Vector2(float(i.get("x", 0)), float(i.get("y", 0)))
 		moved_at = at
+		_nav_build()
 		goal = _leg_goal()
 
 	func close() -> void:
@@ -620,6 +639,49 @@ class Team extends RefCounted:
 			var m := Vector2(mb[i + 3], mb[i + 7])
 			if m.distance_to(at) < 700.0:
 				foes.append({"at": m, "kind": int(mb[i + 14]) % 128, "big": absf(mb[i]) > 1.05})
+
+	## The map's closed ground for her routes (built once a field).
+	func _nav_build() -> void:
+		var tex: Array = c.link.terrain_textures()
+		if tex.is_empty():
+			return
+		var rgba: PackedByteArray = tex[0]
+		if rgba.size() < TERRAIN_CELLS * TERRAIN_CELLS * 4:
+			return
+		grid = AStarGrid2D.new()
+		grid.region = Rect2i(0, 0, NAV_N, NAV_N)
+		grid.cell_size = Vector2.ONE * side / NAV_N
+		grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+		grid.update()
+		var k: int = TERRAIN_CELLS / NAV_N
+		for y in TERRAIN_CELLS:
+			for x in TERRAIN_CELLS:
+				var i: int = (y * TERRAIN_CELLS + x) * 4
+				if rgba[i] > 127 or rgba[i + 1] > 127:
+					grid.set_point_solid(Vector2i(x / k, y / k))
+
+	func _cell(pt: Vector2) -> Vector2i:
+		return Vector2i(clampi(int(pt.x / side * NAV_N), 0, NAV_N - 1), clampi(int(pt.y / side * NAV_N), 0, NAV_N - 1))
+
+	## Where to step next on the way to `to`: straight when near or with no map, else the next point of her route.
+	func _route(to: Vector2, t: float) -> Vector2:
+		if grid == null or to.distance_to(at) < ROUTE_FROM_PX:
+			return to
+		if path.is_empty() or to.distance_to(path_goal) > 150.0 or t - path_t > REPATH_S:
+			path_goal = to
+			path_t = t
+			path = PackedVector2Array()
+			var ids: Array[Vector2i] = grid.get_id_path(_cell(at), _cell(to), true)
+			var half: Vector2 = grid.cell_size * 0.5
+			for id in ids:
+				path.append(Vector2(id) * grid.cell_size + half)
+		while path.size() > 1 and path[0].distance_to(at) < 40.0:
+			path.remove_at(0)
+		if path.is_empty():
+			return to
+		# A little ahead on the route, so she cuts its corners as a person does.
+		var i: int = mini(2, path.size() - 1)
+		return path[i] if path[i].distance_to(at) < 260.0 else path[0]
 
 	## A spot out past every neutral ring (pushed straight out from the zone's centre).
 	func _out_of_ring(pt: Vector2) -> Vector2:
@@ -780,7 +842,7 @@ class Team extends RefCounted:
 				group_raise_ready = true
 		if t - pos_t >= 3.0:
 			pos_t = t
-			p._row("pos", {"x": int(at.x), "y": int(at.y), "hp": int(frac * 100.0), "task": task, "leg": leg, "foes_200": near_n, "foe_d": int(minf(nd, 9999.0)), "seen": allies.size(), "goal": [int(goal.x), int(goal.y)]})
+			p._row("pos", {"x": int(at.x), "y": int(at.y), "hp": int(frac * 100.0), "task": task, "leg": leg, "foes_200": near_n, "foe_d": int(minf(nd, 9999.0)), "seen": allies.size(), "why": why, "dodging": t < dodge_until, "move": [want_move.x, want_move.y]})
 		var fighting: bool = nd < REACH_OF[p._cls] + 120.0
 		if fighting:
 			if fight_t < 0.0:
@@ -818,7 +880,7 @@ class Team extends RefCounted:
 		if t < dodge_until:
 			move = dodge_dir
 		elif target.x >= 0.0 and target.distance_to(at) > 14.0:
-			move = (target - at)
+			move = _route(target, t) - at
 		# Kiting: hurt with a monster on her, she backs off toward the party.
 		if frac < 0.4 and close_n > 0 and t >= dodge_until and p._role != "tank":
 			if not kiting:
@@ -898,9 +960,12 @@ class Team extends RefCounted:
 					return da + (at - da).normalized() * 150.0 if da.distance_to(at) > 170.0 else at
 		if p._lead or p._mode == "trial":
 			return _lead_goal(t, nearest, nd)
-		var anchor: Vector2 = lead_at if t - lead_seen_t < 6.0 else _party_middle()
+		# The leader as she sees him; out of sight, where she saw him last; else where the party said it goes.
+		var anchor: Vector2 = lead_at if t - lead_seen_t < 6.0 else Vector2(-1, -1)
+		if anchor.x < 0.0 and lead_at.x >= 0.0 and t - lead_seen_t < 40.0 and lead_at.distance_to(at) > 150.0:
+			anchor = lead_at
 		if anchor.x < 0.0:
-			anchor = _leg_goal()
+			anchor = _plan_goal()
 		match p._role:
 			"healer":
 				# The ally taking the most hits (the latest red flash), else the leader; behind them, in reach.
@@ -909,6 +974,8 @@ class Team extends RefCounted:
 					if not bool(a["dead"]) and t - float(a["hit_t"]) < HIT_MEMORY_S and (worst.is_empty() or float(a["hit_t"]) > float(worst["hit_t"])):
 						worst = a
 				var on: Vector2 = worst["at"] if not worst.is_empty() else anchor
+				if anchor.distance_to(at) > REGROUP_PX * 0.8 and worst.is_empty():
+					return anchor
 				var back: Vector2 = (on - nearest).normalized() if nearest.x >= 0.0 else -lead_dir
 				var spot: Vector2 = _out_of_ring(on + back * 70.0)
 				if spot.distance_to(at) < 40.0 and on.distance_to(at) < HEAL_REACH_PX:
@@ -927,6 +994,9 @@ class Team extends RefCounted:
 					return spot2 if spot2.distance_to(at) > 24.0 else at
 				var off: Vector2 = -lead_dir * FOLLOW_PX + Vector2(-lead_dir.y, lead_dir.x) * 60.0 * slot
 				var fs: Vector2 = _out_of_ring(anchor + off) if nearest.x >= 0.0 and nd < 400.0 else anchor + off
+				# Far behind him: straight to him (the way he walked is the clear one).
+				if anchor.distance_to(at) > REGROUP_PX * 0.8:
+					return anchor
 				return fs if fs.distance_to(at) > 30.0 else at
 			_:
 				# A second tank: beside the leader, into what he fights.
@@ -964,7 +1034,7 @@ class Team extends RefCounted:
 				if (a["at"] as Vector2).distance_to(at) > REGROUP_PX and not bool(a["dead"]):
 					far = true
 		var party_n: int = p._party_names.size()
-		if p._mode != "trial" and party_n > 0 and n_seen < party_n and t - t_in < 12.0:
+		if p._mode != "trial" and party_n > 0 and n_seen < party_n:
 			far = true
 		# A wait is at most REGROUP_WAIT_S, then he leads on (they catch up behind him).
 		if far and t - regroup_t > REGROUP_WAIT_S and t - regroup_t < REGROUP_WAIT_S + 12.0:
@@ -975,12 +1045,14 @@ class Team extends RefCounted:
 				stat_add("regroups_called", 1)
 				extra["emote"] = EMOTE_KEYS[p._rng.randi_range(0, EMOTE_KEYS.size() - 1)]
 				p._row("regroup", {"seen": n_seen})
-			var mid: Vector2 = _party_middle()
-			return mid if mid.x >= 0.0 and mid.distance_to(at) > 120.0 else at
+			# He stands and waits where he is (walking back to them would undo the way he made).
+			why = "L1"
+			return at
 		# Hurt: back to the healer and the others, with the pack behind him (they fight it there).
 		if frac < 0.45 and p._mode != "trial":
 			var mid0: Vector2 = _party_middle()
 			if mid0.x >= 0.0 and mid0.distance_to(at) > 50.0:
+				why = "L2"
 				return mid0
 		# A thick pack on him: he stands and fights it a few seconds (his party catches up and shoots it), then pushes
 		# on; his weapon strikes as he walks, so the delve itself clears the way.
@@ -989,38 +1061,64 @@ class Team extends RefCounted:
 			p._row("hold", {"foes_200": near_now})
 		if t - hold_from < HOLD_S and nearest.x >= 0.0:
 			var tg: Vector2 = _lead_target(at)
+			why = "L3"
 			return _out_of_ring(tg if tg.x >= 0.0 else nearest)
 		if frac < 0.3:
 			var mid2: Vector2 = _party_middle()
 			if mid2.x >= 0.0:
+				why = "L4"
 				return mid2
-		# Something worth a detour, once the party is together and well.
+		# Something worth a detour, once the party is together and well (the shrine plan: at once).
+		if task == "delve" and p._plan == "shrine" and int(p._stat["shrines"]) == 0:
+			_pick_task(t, true)
 		if task == "delve" and frac > 0.75 and t - task_t > 20.0:
 			_pick_task(t)
 		if task != "delve":
 			var tg2: Vector2 = _task_goal(t)
 			if tg2.x >= 0.0:
+				why = "L5"
 				return tg2
 		var lg: Vector2 = _leg_goal()
 		if lg.x >= 0.0:
+			why = "L6"
 			return lg
 		if goal.x < 0.0 or at.distance_to(goal) < 64.0 or t - leg_t > 40.0:
 			leg_t = t
 			goal = (at + Vector2.from_angle(p._rng.randf() * TAU) * p._rng.randf_range(500.0, 1200.0)).clamp(Vector2.ONE * side * 0.08, Vector2.ONE * side * 0.92)
+		why = "L7"
 		return goal
 
-	func _pick_task(t: float) -> void:
+	## Where the party said it goes (the friends know the plan): the nearest ready curse shrine on the shrine plan,
+	## else the delve's next zone.
+	func _plan_goal() -> Vector2:
+		if p._plan == "shrine":
+			var cu: PackedFloat32Array = c._world_info.get("curses", PackedFloat32Array())
+			var best: Vector2 = Vector2(-1, -1)
+			for i in range(0, cu.size() - 4, 5):
+				var s := Vector2(cu[i], cu[i + 1])
+				if int(cu[i + 2]) != 2 and (best.x < 0.0 or s.distance_to(at) < best.distance_to(at)):
+					best = s
+			if best.x >= 0.0:
+				return best + Vector2(0, 60)
+		return _leg_goal()
+
+	func _pick_task(t: float, shrine_only: bool = false) -> void:
 		var w: Dictionary = c._world_info
 		task_t = t
 		var cu: PackedFloat32Array = w.get("curses", PackedFloat32Array())
+		var near_s: Vector2 = Vector2(-1, -1)
 		for i in range(0, cu.size() - 4, 5):
 			var s := Vector2(cu[i], cu[i + 1])
-			if int(cu[i + 2]) == 0 and s.distance_to(at) < 1400.0 and int(p._stat["shrines"]) == 0:
-				task = "shrine"
-				task_at = s
-				shrine_wait_t = -1.0
-				p._row("to_shrine", {"x": int(s.x), "y": int(s.y)})
-				return
+			if int(cu[i + 2]) == 0 and (near_s.x < 0.0 or s.distance_to(at) < near_s.distance_to(at)):
+				near_s = s
+		if near_s.x >= 0.0 and (near_s.distance_to(at) < 1400.0 or shrine_only) and int(p._stat["shrines"]) == 0:
+			task = "shrine"
+			task_at = near_s
+			shrine_wait_t = -1.0
+			p._row("to_shrine", {"x": int(near_s.x), "y": int(near_s.y), "px": int(near_s.distance_to(at))})
+			return
+		if shrine_only:
+			return
 		var ch: PackedFloat32Array = w.get("chests", PackedFloat32Array())
 		for i in range(0, ch.size() - 3, 4):
 			var s2 := Vector2(ch[i], ch[i + 1])
@@ -1040,7 +1138,7 @@ class Team extends RefCounted:
 
 	func _task_goal(t: float) -> Vector2:
 		var w: Dictionary = c._world_info
-		if t - task_t > 150.0:
+		if t - task_t > (600.0 if task == "shrine" else 150.0):
 			p._row("task_gave_up", {"task": task})
 			task = "delve"
 			return Vector2(-1, -1)

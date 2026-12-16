@@ -3,7 +3,7 @@
 # hero's screen at 1920x1080, with the game's sound. docs/realm/ops.md "Party pilots".
 #   ./film_party.sh --scene=field|moon|trial [--secs=240] [--view=1..6] [--out=DIR] [--display=:93] [--port=7731]
 #       [--field=1] [--monsters=4000] [--levels=2] [--seed=7] [--lead-secs=0 (film only after this many s in the field)]
-#       [--moon-kills=400] [--slow=0.25]
+#       [--moon-kills=400] [--slow=0.25] [--plan=delve|shrine (the leader's first errand)]
 # --slow=K: the gateway and every client run under libfaketime at K times the wall's pace (LIBFAKETIME, default the
 # Ubuntu package's path), so a box that draws 6 frames a second at 1920x1080 still films 6/K a second of play: the
 # screen is grabbed at 24 x K frames a second and played back at 24. Every timer, tick, sound and shader slows alike
@@ -16,12 +16,12 @@
 # and Xvfb. Writes DIR/film.mp4 (H.264 + AAC), DIR/<hero>/pilot.json and the logs; prints FILM_PARTY ok|FAIL ...
 set -u
 cd "$(dirname "$0")"
-scene=field; secs=240; view=1; out=/tmp/film_party; disp=:93; port=7731; field=1; monsters=4000; levels=2; seed=7; lead_secs=0; moon_kills=400; slow=1
+scene=field; secs=240; view=1; out=/tmp/film_party; disp=:93; port=7731; field=1; monsters=4000; levels=2; seed=7; lead_secs=0; moon_kills=400; slow=1; plan=delve
 for a in "$@"; do
 	case "$a" in
 		--scene=*) scene=${a#*=} ;; --secs=*) secs=${a#*=} ;; --view=*) view=${a#*=} ;; --out=*) out=${a#*=} ;;
 		--display=*) disp=${a#*=} ;; --port=*) port=${a#*=} ;; --field=*) field=${a#*=} ;; --monsters=*) monsters=${a#*=} ;;
-		--levels=*) levels=${a#*=} ;; --seed=*) seed=${a#*=} ;; --lead-secs=*) lead_secs=${a#*=} ;; --moon-kills=*) moon_kills=${a#*=} ;; --slow=*) slow=${a#*=} ;;
+		--levels=*) levels=${a#*=} ;; --seed=*) seed=${a#*=} ;; --lead-secs=*) lead_secs=${a#*=} ;; --moon-kills=*) moon_kills=${a#*=} ;; --slow=*) slow=${a#*=} ;; --plan=*) plan=${a#*=} ;;
 		*) echo "unknown $a"; exit 2 ;;
 	esac
 done
@@ -64,7 +64,7 @@ others=()
 for i in 0 1 2 3; do
 	c=${classes[$i]}; n=${names[$i]}
 	args=("${conn[@]}" --class="$c" --name="$n" --secs="$secs" --field="$field" --levels="$levels" --seed=$((seed * 10 + i)) --out="$out/${n,,}")
-	if [ "$c" = 1 ]; then args+=(--lead --party=ASHA,ORRIN,WREN); else args+=(--party="$lead_name"); fi
+	if [ "$c" = 1 ]; then args+=(--lead --party=ASHA,ORRIN,WREN --plan="$plan"); else args+=(--party="$lead_name"); fi
 	if [ "$c" = "$view" ]; then
 		DISPLAY="$disp" "${slowed[@]}" "$GODOT" --path client --rendering-driver opengl3 -s res://tests/pilot.gd -- "${args[@]}" --window="${WINDOW:-1920x1080}" ${VIEW_EXTRA:-} --record="$out/sound.wav" >"$out/${n,,}.log" 2>&1 &
 		view_pid=$!; view_name=${n,,}
