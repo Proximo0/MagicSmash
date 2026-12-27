@@ -99,18 +99,10 @@ pub fn players_in(f: &Field, r: SubRect, me: Option<u16>) -> Vec<i32> {
 /// the previous position in px divided by the figure's scale, the atlas frame, a bob seed that is 0 for a
 /// figure standing still).
 pub const STRIDE: usize = 16;
-/// A figure that moved farther than this (px) since the previous call is not blended: another monster took
-/// the slot, or a player respawned.
-pub const BLEND_MAX_PX: i32 = 48;
-pub const ELITE_SCALE: f32 = 1.25;
-const WHITE: [f32; 4] = [1.0, 1.0, 1.0, 1.0];
-const HURT: [f32; 4] = [1.0, 0.3, 0.3, 1.0];
-const ELITE: [f32; 4] = [1.0, 0.82, 0.3, 1.0];
-const CHAMP: [f32; 4] = [0.85, 0.45, 1.0, 1.0];
-const CURSED: [f32; 4] = [0.65, 0.45, 0.85, 1.0];
-const STUNNED: [f32; 4] = [0.6, 0.75, 1.0, 1.0];
-const SLOWED: [f32; 4] = [0.55, 0.85, 0.95, 1.0];
-pub const CHAMP_SCALE: f32 = 1.6;
+// The tints, sizes and the blend limit are the look rules' (realm-show, hot in a dev run: src/show.rs).
+#[cfg(test)]
+use realm_show::{BLEND_MAX_PX, WHITE};
+use crate::show;
 /// Bob seeds run 1..=BOB_SEEDS so neighbours bob out of step.
 const BOB_SEEDS: usize = 31;
 /// Instance float 14 is `kind + STATE_STEP * state` (128 since 15 Dec 2026) and float 15 is `bob + BOB_STEP * age` (age in ticks since
@@ -191,9 +183,8 @@ impl Seen {
 
     /// The offset (px) from `x, y` back to where `id` stood at the previous call, or zero.
     fn back(&mut self, id: usize, x: i32, y: i32) -> (f32, f32) {
-        let (dx, dy) = (self.x[id] - x, self.y[id] - y);
-        let near = dx.abs().max(dy.abs()) <= BLEND_MAX_PX * SUB;
-        let back = if self.call[id] + 1 == self.now && near { (dx as f32 / SUB as f32, dy as f32 / SUB as f32) } else { (0.0, 0.0) };
+        let [bx, by] = show::back_offset(self.x[id] - x, self.y[id] - y, SUB, self.call[id] + 1 == self.now);
+        let back = (bx, by);
         (self.x[id], self.y[id], self.call[id]) = (x, y, self.now);
         if back.0 > 0.0 {
             self.face[id] = -1.0;
@@ -236,22 +227,25 @@ pub const DAMAGE_ROWS_MAX: usize = 48;
 /// their render on the build machine; docs/realm/client.md "Health bars").
 pub const BAR_RADIUS_PX: i64 = 480;
 
-/// A health bar rides in the tint's alpha, which is 1 for every living monster: `0.5 + b / 512` with b in 1..=255
-/// (the health left, rounded up so a living monster never shows an empty bar) for a monster that is hurt or is
-/// an elite, a champion or a boss; exactly 1 for none. (Instance colours above 1 draw black boxes in the GL
-/// compatibility renderer, so the bar lives below 1.) figures.gdshader draws a living monster opaque whatever its
-/// alpha (`bars` batch only; a ghost's alpha is its fade) and figures_bar.gdshader draws the bar from it.
-pub fn with_bar(mut tint: [f32; 4], hp: u32, max: u32, always: bool) -> [f32; 4] {
-    let max = max.max(1);
-    if hp < max || always {
-        let b = ((hp.min(max) as u64 * 255).div_ceil(max as u64)).clamp(1, 255);
-        tint[3] = 0.5 + b as f32 / 512.0;
-    }
-    tint
+/// A health bar rides in the tint's alpha (`realm_show::with_bar`).
+pub fn with_bar(tint: [f32; 4], hp: u32, max: u32, always: bool) -> [f32; 4] {
+    show::with_bar(tint, hp, max, always)
 }
 
 /// One figure into a draw buffer. The shader moves vertices before the instance's transform scales them, so
 /// the offset back to the previous position goes in divided by the scale (a figure facing left has -1).
+/// A monster's state as the look rules read it (`realm_show::status`).
+fn look_status(m: &realm_core::Monsters, i: usize) -> u32 {
+    use realm_show::status as st;
+    let on = |b: bool, bit: u32| if b { bit } else { 0 };
+    on(m.hurt[i] != 0, st::HURT)
+        | on(m.curse[i] != 0, st::CURSED)
+        | on(m.stun[i] != 0 && m.flags[i] & (realm_core::RARE | realm_core::tables::CAMP) == 0, st::STUNNED)
+        | on(m.slow[i] != 0, st::SLOWED)
+        | on(m.is_elite(i), st::ELITE)
+        | on(m.is_champion(i), st::CHAMP)
+}
+
 /// A monster's rank for its damage number: 0 common, 1 elite, 2 champion, 3 boss.
 fn rank_of(m: &realm_core::Monsters, i: usize) -> i32 {
     if m.is_boss(i) {
@@ -330,7 +324,7 @@ impl DrawState {
         for i in 0..n {
             if m.hp[i] == 0 && self.monsters.call[i] != 0 && self.monsters.call[i] + 1 == now {
                 let (x, y) = (self.monsters.x[i], self.monsters.y[i]);
-                let s = if m.is_champion(i) { CHAMP_SCALE } else if m.is_elite(i) { ELITE_SCALE } else { 1.0 };
+                let s = show::monster_scale(look_status(m, i));
                 let frame = match self.boss_at {
                     Some((slot, fr)) if slot == i => fr,
                     _ => monster_frame(m.kind[i]),
@@ -369,27 +363,14 @@ impl DrawState {
                 let g = &self.ghosts[i - n];
                 let age = now - g.born;
                 let fade = age.saturating_sub(DIE_TICKS) as f32 / FADE_TICKS as f32;
-                let tint = [0.8, 0.8, 0.8, 1.0 - fade];
+                let tint = show::ghost_tint(fade);
                 put_state(&mut out, g.x, g.y, g.scale * g.face, g.scale, tint, (0.0, 0.0), g.frame, ST_DIE, 0, age);
                 continue;
             }
-            let (elite, champ) = (m.is_elite(i), m.is_champion(i));
-            let s = if champ { CHAMP_SCALE } else if elite { ELITE_SCALE } else { 1.0 };
-            let tint = if m.hurt[i] != 0 {
-                HURT
-            } else if m.curse[i] != 0 {
-                CURSED
-            } else if m.stun[i] != 0 && m.flags[i] & (realm_core::RARE | realm_core::tables::CAMP) == 0 {
-                STUNNED
-            } else if m.slow[i] != 0 {
-                SLOWED
-            } else if champ {
-                CHAMP
-            } else if elite {
-                ELITE
-            } else {
-                WHITE
-            };
+            let st = look_status(m, i);
+            let s = show::monster_scale(st);
+            let tint = show::monster_tint(st);
+            let (elite, champ) = (st & realm_show::status::ELITE != 0, st & realm_show::status::CHAMP != 0);
             let tint = with_bar(tint, m.hp[i], m.max_hp(i), elite || champ || m.is_boss(i));
             let seen_last = self.monsters.call[i] != 0 && self.monsters.call[i] + 1 == now;
             if seen_last && m.hp[i] < self.monsters.hp[i] {
@@ -434,7 +415,7 @@ impl DrawState {
         dmg.truncate(DAMAGE_ROWS_MAX);
         self.damage.clear();
         for (x, y, amount, rank) in dmg {
-            self.damage.extend_from_slice(&[x / SUB, y / SUB, amount.min(i32::MAX as u32) as i32, rank]);
+            self.damage.extend_from_slice(&show::damage_row(x / SUB, y / SUB, amount, rank));
         }
         out
     }

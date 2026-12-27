@@ -8,9 +8,13 @@
 #   realm/dev/hot_loop.sh wait          block until the next HOT_SHOT line, print it (after you save a file)
 #   realm/dev/hot_loop.sh shot [label]  screenshot now (no change needed), print its path
 #   realm/dev/hot_loop.sh log           the game's last 30 log lines
-#   realm/dev/hot_loop.sh rust          rebuild the Rust module (realm/godot), swap it in, relaunch the game
-#                                       (Rust cannot be swapped under a running game: docs/hot_reload.md)
+#   realm/dev/hot_loop.sh rust          after a Rust edit: when only the look rules changed (realm/godot/show), builds
+#                                       that small library and swaps it into the running game, no relaunch; when the
+#                                       fixed layer changed (realm/godot/src, realm/core, realm/server), relaunches
+#   realm/dev/hot_loop.sh rust-relaunch rebuild the whole module (realm/godot), install it, relaunch the game
 #   realm/dev/hot_loop.sh stop
+# The game runs a module built with `--features hot-reload` (start builds and installs it; release builds and exports
+# never have it). What is hot and what is not: docs/hot_reload.md.
 # Env: HOT_DIR (state, default /tmp/hh_hot), HH_HOT_SHOTS (pictures, default $HOT_DIR/shots), GODOT (godot),
 #      HOT_PORT (7795). No DISPLAY: runs under xvfb-run. Prints one line per command: HOT_LOOP ... | HOT_SHOT ...
 set -u
@@ -40,6 +44,44 @@ wait_shot() {
 		t=$((t + 1))
 	done
 	die "no screenshot in ${secs}s"
+}
+
+godot_dir="$realm/godot"
+module="$realm/client/bin/librealm_godot.so"
+built="$godot_dir/target/release/librealm_godot.so"
+
+# Builds the module with hot-reload on and installs it if it differs from the one in bin/. A new file, then a
+# rename: never write over a module a process has mapped (Linux) or loaded (Windows). Call only with the game stopped.
+install_module() {
+	(cd "$godot_dir" && cargo build --release -q --features hot-reload) >"$dir/rust.log" 2>&1 || { tail -20 "$dir/rust.log"; die "cargo build (realm/godot)"; }
+	if ! cmp -s "$built" "$module"; then
+		cp "$built" "$module.new" && mv -f "$module.new" "$module"
+	fi
+	touch "$module" # newer than the sources it was built from (fixed_changed)
+}
+
+# True when a source of the fixed layer (the module itself, the core, the server's client) is newer than bin/'s
+# module: that needs a relaunch, the hot look rules alone do not.
+fixed_changed() {
+	[ -f "$module" ] || return 0
+	[ -n "$(find "$godot_dir/src" "$godot_dir/Cargo.toml" "$realm/core" "$realm/server" \( -name '*.rs' -o -name Cargo.toml \) -newer "$module" -print -quit 2>/dev/null)" ]
+}
+
+relaunch() {
+	local t0="$1"
+	stop_game
+	install_module
+	mode=$(cat "$dir/mode" 2>/dev/null || echo field)
+	mapfile -t args <"$dir/args"
+	extra=()
+	for a in "${args[@]}"; do case "$a" in --server=* | --mute) ;; *) extra+=("$a") ;; esac; done
+	start_game "$mode" "${extra[@]}"
+	sleep "${HOT_SETTLE:-3}"
+	n=$(wc -l <"$log")
+	echo "rust" >"$shots/shoot"
+	line=$(wait_shot "$n" | tail -1)
+	echo "$line"
+	echo "HOT_LOOP rust relaunched secs=$(echo "$(date +%s.%N) - $t0" | bc)"
 }
 
 start_game() {
@@ -87,6 +129,7 @@ start)
 	[ "${1:-}" = "--" ] && shift
 	stop_game
 	t0=$(date +%s.%N)
+	install_module
 	start_game "$mode" "$@"
 	# Give the field a moment to join and draw, then the first picture.
 	sleep "${HOT_SETTLE:-3}"
@@ -110,22 +153,31 @@ log)
 	;;
 rust)
 	t0=$(date +%s.%N)
-	(cd "$realm/godot" && cargo build --release -q) >"$dir/rust.log" 2>&1 || { tail -20 "$dir/rust.log"; die "cargo build (realm/godot)"; }
-	stop_game
-	# A new file, then a rename: never write over a module a process has mapped (Linux) or loaded (Windows).
-	cp "$realm/godot/target/release/librealm_godot.so" "$realm/client/bin/.librealm_godot.so.new"
-	mv -f "$realm/client/bin/.librealm_godot.so.new" "$realm/client/bin/librealm_godot.so"
-	mode=$(cat "$dir/mode" 2>/dev/null || echo field)
-	mapfile -t args <"$dir/args"
-	extra=()
-	for a in "${args[@]}"; do case "$a" in --server=* | --mute) ;; *) extra+=("$a") ;; esac; done
-	start_game "$mode" "${extra[@]}"
-	sleep "${HOT_SETTLE:-3}"
+	alive game || die "no game running (start first)"
+	if fixed_changed; then
+		echo "HOT_LOOP rust: the fixed layer changed (realm/godot/src, core or server), relaunching"
+		relaunch "$t0"
+		exit 0
+	fi
+	# Only the look rules: build realm-show as its own library (its own target dir, so the module's build never
+	# writes over it) and hand it to the running game.
+	(cd "$godot_dir" && cargo build --release -q -p realm-show --features export --target-dir target/hot) >"$dir/rust.log" 2>&1 || {
+		grep -A8 -E "^error" "$dir/rust.log" | head -30
+		die "cargo build (realm/godot/show); the game keeps the old rules"
+	}
+	t1=$(date +%s.%N)
+	mkdir -p "$dir/rust"
+	lib="$dir/rust/librealm_show.so"
+	cp "$godot_dir/target/hot/release/librealm_show.so" "$lib.new" && mv -f "$lib.new" "$lib"
 	n=$(wc -l <"$log")
-	echo "rust" >"$shots/shoot"
-	line=$(wait_shot "$n" | tail -1)
-	echo "$line"
-	echo "HOT_LOOP rust relaunched secs=$(echo "$(date +%s.%N) - $t0" | bc)"
+	echo "$lib" >"$shots/.swap_rust" && mv -f "$shots/.swap_rust" "$shots/swap_rust"
+	wait_shot "$n" || exit 1
+	t2=$(date +%s.%N)
+	echo "HOT_LOOP rust swapped compile_secs=$(echo "$t1 - $t0" | bc) swap_shot_secs=$(echo "$t2 - $t1" | bc) secs=$(echo "$t2 - $t0" | bc)"
+	;;
+rust-relaunch)
+	alive game || die "no game running (start first)"
+	relaunch "$(date +%s.%N)"
 	;;
 stop)
 	stop_game
@@ -134,7 +186,7 @@ stop)
 	echo "HOT_LOOP stopped"
 	;;
 *)
-	sed -n '2,17p' "$0"
+	sed -n '2,19p' "$0"
 	exit 2
 	;;
 esac

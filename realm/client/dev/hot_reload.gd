@@ -8,14 +8,21 @@ extends Node
 ##   new members start at their defaults), then every node running it is redrawn and, if it has one, its
 ##   `_hot_reloaded()` method is called (to rebuild what _ready built);
 ## - a changed .gdshader gets its new code (every material using it redraws with it);
-## - realm.gdextension's module (bin/librealm_godot.so) changing is only reported: the Rust module cannot be
-##   swapped under a running game (docs/hot_reload.md says why); relaunch for Rust changes.
+## - realm.gdextension's module (bin/librealm_godot.so) changing is only reported: that fixed layer cannot be
+##   swapped under a running game (docs/hot_reload.md says why); relaunch for changes to it.
+## - Rust look rules (realm/godot/show): when the file HH_HOT_SHOTS/swap_rust appears (realm/dev/hot_loop.sh rust
+##   writes it after building), it holds a realm-show library's path; RealmLink.hot_swap_rust loads it and the field
+##   draws with the new rules from the worker's next frame. Needs a module built with `--features hot-reload`.
 ## After each reload, and when the file HH_HOT_SHOTS/shoot appears, it saves a screenshot of the window as
 ## HH_HOT_SHOTS/NNN_<name>.png (default user://hot_shots) and prints one line:
 ##   HOT_RELOAD ok|failed path=res://... ms=N        (failed: the old script keeps running; Godot printed why)
+##   HOT_RELOAD ok|failed path=rust:<file> ms=N swaps=N   (a Rust swap; failed: the old rules keep running)
 ##   HOT_SHOT path=/abs/NNN_name.png ms=N           (ms: from seeing the file change to the picture on disk)
 
 const SKIP_DIRS: PackedStringArray = [".godot", ".mcp", "addons", "bin", "art", "audio"]
+## After a Rust swap, wait this long before the picture: the worker thread builds its next frame with the new rules
+## after its next tick (20 a second), and the field takes the newest frame.
+const RUST_SETTLE_S: float = 0.15
 
 var _poll_s: float = 0.3
 var _shots_dir: String = ""
@@ -55,6 +62,12 @@ func _process(delta: float) -> void:
 		var label: String = FileAccess.get_file_as_string(trigger).strip_edges()
 		DirAccess.remove_absolute(trigger)
 		_shoot(label if not label.is_empty() else "shot", Time.get_ticks_msec())
+		return
+	var swap: String = _shots_dir.path_join("swap_rust")
+	if FileAccess.file_exists(swap):
+		var lib: String = FileAccess.get_file_as_string(swap).strip_edges()
+		DirAccess.remove_absolute(swap)
+		_swap_rust(lib)
 		return
 	var now: Dictionary = {}
 	_scan("res://", now)
@@ -143,8 +156,25 @@ func _reload_shader(path: String, t0: int) -> void:
 	print("HOT_RELOAD ok path=%s ms=%d" % [path, Time.get_ticks_msec() - t0])
 
 
-func _shoot(label: String, t0: int) -> void:
+## Swaps the Rust look rules for the library at `lib`, then takes a picture once the worker drew with them.
+func _swap_rust(lib: String) -> void:
+	var t0: int = Time.get_ticks_msec()
+	if not ClassDB.class_has_method("RealmLink", "hot_swap_rust"):
+		print("HOT_RELOAD failed path=rust:%s (this module has no hot_swap_rust: rebuild it, realm/dev/hot_loop.sh rust)" % lib.get_file())
+		return
+	var err: String = ClassDB.class_call_static("RealmLink", "hot_swap_rust", lib)
+	var swaps: int = ClassDB.class_call_static("RealmLink", "hot_rust_swaps")
+	if not err.is_empty():
+		print("HOT_RELOAD failed path=rust:%s ms=%d (%s)" % [lib.get_file(), Time.get_ticks_msec() - t0, err])
+		return
+	print("HOT_RELOAD ok path=rust:%s ms=%d swaps=%d" % [lib.get_file(), Time.get_ticks_msec() - t0, swaps])
+	_shoot("rust_" + lib.get_file().get_basename(), t0, RUST_SETTLE_S)
+
+
+func _shoot(label: String, t0: int, settle_s: float = 0.0) -> void:
 	_busy = true
+	if settle_s > 0.0:
+		await get_tree().create_timer(settle_s, true, false, true).timeout
 	# Two frames so the new code has drawn, then the frame that is on screen.
 	await get_tree().process_frame
 	await get_tree().process_frame

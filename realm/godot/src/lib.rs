@@ -22,6 +22,7 @@ mod draw;
 mod frame;
 mod life;
 mod looks;
+mod show;
 mod worker;
 
 use frame::{Frame, HeroView};
@@ -465,6 +466,34 @@ impl RealmLink {
             }
         }
         d
+    }
+
+    /// Dev only: true when this module was built with the `hot-reload` feature, so `hot_swap_rust` can swap the
+    /// field's look rules (realm/godot/show) while the game runs. False in every release and export.
+    #[func]
+    fn hot_rust_enabled() -> bool {
+        cfg!(feature = "hot-reload")
+    }
+
+    /// Dev only (dev/hot_reload.gd, docs/hot_reload.md): loads the realm-show library at `path` (absolute) and draws
+    /// with its rules from the next frame the worker builds. Returns "" when it is in, else why not (the old rules
+    /// keep running). A module built without `hot-reload` always answers that it cannot.
+    #[func]
+    fn hot_swap_rust(path: GString) -> GString {
+        #[cfg(feature = "hot-reload")]
+        let r = show::swap(std::path::Path::new(&path.to_string())).map(|_| ());
+        #[cfg(not(feature = "hot-reload"))]
+        let r: Result<(), String> = Err(format!("this module was built without the hot-reload feature ({path})"));
+        GString::from(r.err().unwrap_or_default().as_str())
+    }
+
+    /// Dev only: how many hot libraries `hot_swap_rust` has swapped in (0 without `hot-reload`).
+    #[func]
+    fn hot_rust_swaps() -> i32 {
+        #[cfg(feature = "hot-reload")]
+        return show::swaps() as i32;
+        #[cfg(not(feature = "hot-reload"))]
+        0
     }
 
     /// The field's side in px.
