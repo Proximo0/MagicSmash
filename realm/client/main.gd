@@ -9,6 +9,7 @@ const FIELD_FLAGS: PackedStringArray = ["server", "shots", "bot", "fake", "zooms
 
 
 func _ready() -> void:
+	_dev_hot_reload()
 	var gateway: String = ""
 	var field_only: bool = false
 	var check: bool = false
@@ -32,6 +33,19 @@ func _ready() -> void:
 	shell.show_base(TitleScreen.new(), "title")
 	if check:
 		_check_server(shell)
+
+
+## Dev only: the live reload watcher (dev/hot_reload.gd, docs/hot_reload.md) in a debug run with HH_HOT_RELOAD=1.
+## Loaded by path, not preloaded: release exports leave dev/ out and never get here (OS.is_debug_build).
+func _dev_hot_reload() -> void:
+	if not OS.is_debug_build() or OS.get_environment("HH_HOT_RELOAD") != "1":
+		return
+	const PATH: String = "res://dev/hot_reload.gd"
+	if not ResourceLoader.exists(PATH):
+		return
+	var w: Node = (load(PATH) as GDScript).new()
+	w.name = "HotReload"
+	get_tree().root.add_child.call_deferred(w)
 
 
 ## --check-server: connects the way the login does (TLS, the certificate checked), prints one line and quits:
