@@ -59,6 +59,12 @@ Windows: not covered. `.mcp.json` launches `npx` and uses `${HOME}`, which need 
   Loopback only, no login; use its READ_ONLY setting unless you want edits. 11 tools only.
 - **game-feel** mentions sibling skills (`camera-systems`, `audio-design`, `platformer`) that are not installed.
 
+## Live edit loop (Horde & Hearth)
+
+`realm/dev/hot_loop.sh start field`, then save a `.gd` and run `realm/dev/hot_loop.sh wait`: the running game
+reloads the script and saves a screenshot. No relaunch, under a second per change. Rust changes still need a
+relaunch (`hot_loop.sh rust`). How it works and what reloads live: [hot_reload.md](hot_reload.md).
+
 ## Skipped, and why
 
 - **rust-skills** (actionbook): no LICENSE file in the repo, so no permission to use it. It also runs

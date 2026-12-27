@@ -42,6 +42,8 @@ const PANEL: Color = Color(0.04, 0.03, 0.06, 0.72)
 const EDGE: Color = Color(0.55, 0.45, 0.3, 0.9)
 const TEXT: Color = Color(0.92, 0.92, 0.85)
 const DIM: Color = Color(0.6, 0.6, 0.62)
+## Coin she would lose on a death far from a waystone: a warm warning, not the grey of a quiet line.
+const UNBANKED: Color = Color(0.95, 0.6, 0.35)
 const GOOD: Color = Color(0.55, 0.85, 0.5)
 ## A shrine's blessing: its gold, and when its clock turns to warn (ticks: the last 15 s).
 const BLESS_COL: Color = Color(0.95, 0.85, 0.5)
@@ -250,7 +252,11 @@ func _draw_vitals() -> void:
 	# Class XP (the saved hero's, with this outing's); at 60 there is no next step.
 	var need: int = int(hero["xp_need"])
 	_bar(Rect2(7, H - 21, 122, 14), float(hero["xp"]) / float(need) if need > 0 else 1.0, Color(0.25, 0.4, 0.75))
-	_ctxt(68, H - 19, "%d / %d" % [int(hero["xp"]), need] if need > 0 else "MASTERED", Color(0.85, 0.9, 1.0))
+	var xp_words: String = "%d / %d" % [int(hero["xp"]), need] if need > 0 else "MASTERED"
+	# Named, so the blue bar under the red one reads as experience (dropped when the numbers fill the bar).
+	if need > 0 and _width("XP " + xp_words) <= 116.0:
+		xp_words = "XP " + xp_words
+	_ctxt(68, H - 19, xp_words, Color(0.85, 0.9, 1.0))
 
 
 func _draw_skills() -> void:
@@ -266,8 +272,9 @@ func _draw_skills() -> void:
 			if lock != null:
 				draw_texture_rect(lock, Rect2(r.position.x + 3, r.position.y + 4, 16, 16), false, Color(1, 1, 1, 0.55))
 				cx += 9.0
-			_ctxt(cx, r.position.y + 4, "SEALED", DIM)
-			_ctxt(cx, r.position.y + 19, "LEVEL %d" % SKILL_LEVELS[slot], DIM)
+			# The lock says sealed; the words say when it opens, the level in the keys' gold.
+			_ctxt(cx, r.position.y + 4, "OPENS AT", DIM)
+			_ctxt(cx, r.position.y + 19, "LEVEL %d" % SKILL_LEVELS[slot], Color(0.85, 0.72, 0.45))
 		else:
 			var info: Dictionary = RealmLink.skill_info(id)
 			var whole: String = String(info["name"])
@@ -326,9 +333,13 @@ func _draw_potions() -> void:
 ## Top right: the coin she carries and whether it is banked yet.
 func _draw_haul() -> void:
 	_box(Rect2(W - 122, 3, 119, 32))
+	if not bool(hero["banked"]) and int(hero["coin"]) > 0:
+		# Coin at risk: the box's edge breathes in the warning colour until she banks it at a waystone.
+		var glow: float = 0.7 + 0.3 * sin(Time.get_ticks_msec() / 1000.0 * TAU * 0.6)
+		draw_rect(Rect2(W - 121, 4, 117, 30), Color(UNBANKED, glow), false, 2.0)
 	_txt(Vector2(W - 117, 6), "COIN %d" % int(hero["coin"]), Color(1.0, 0.85, 0.35))
 	var banked: String = "SAFE AT STONE %d" % (int(hero["waystone"]) + 1) if bool(hero["banked"]) else "NOT YET BANKED"
-	_txt(Vector2(W - 117, 20), banked, GOOD if bool(hero["banked"]) else DIM)
+	_txt(Vector2(W - 117, 20), banked, GOOD if bool(hero["banked"]) else UNBANKED)
 
 
 ## A shrine's blessing (rules 6, quiet zones), over her vitals while it lasts: its name, what it gives and the time
