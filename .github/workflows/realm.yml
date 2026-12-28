@@ -1,4 +1,5 @@
 # realm: the lockstep server, its tools and the Godot native module (realm/README.md).
+# Pull requests and pushes to main are gated on Linux only (the Windows jobs run on hh-v* tags and runs by hand; see `windows:`).
 # Linux runs realm/check.sh; Linux and Windows run the store's check (realm/store/check.sh) and build the native module, Windows builds the server and the
 # load test for hosting on a Windows PC; `client-windows` exports the Godot client (realm/client) for Windows with
 # the native module inside, an artifact to download and run to see the frame rate on a real card; both run the same bench and the hashes must match (lockstep needs
@@ -287,9 +288,15 @@ jobs:
           path: hash-linux.txt
           overwrite: true
 
+  # Linux first (Curtis, 28 Dec 2026: "we can just focus on the linux build"): pull requests and pushes to main are
+  # gated on Linux only. Windows (this job, client-windows, same-hash and the friends installer behind them) runs on a
+  # hh-v* release tag and on any run by hand (Actions > realm > Run workflow, or
+  # `gh workflow run realm.yml -f friends=true`), so the friends' Windows installer is still built for every release.
+  # A job skipped by its `if:` counts as passed for the branch rule. To gate every pull request on Windows again,
+  # delete the `github.event_name != ...` line below.
   windows:
     needs: [changes]
-    if: needs.changes.outputs.realm == 'true'
+    if: needs.changes.outputs.realm == 'true' && github.event_name != 'pull_request' && github.event_name != 'push' || startsWith(github.ref, 'refs/tags/hh-v')
     runs-on: windows-2022
     timeout-minutes: 30
     defaults:
