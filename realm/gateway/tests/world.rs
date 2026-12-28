@@ -2,7 +2,7 @@
 //! wire when her copy closes, the queue, vaults and their keys, chests, the board, and heroes playing their own
 //! class, level, job and gear in the field.
 
-use realm_core::tables::{CLASSES, GRAVE_PX, GRAVE_TICKS, NOVICE, PRIEST, R_BOSS_CHEST, R_VAULT_CHEST, VAULTS, WAYSTONE_PX};
+use realm_core::tables::{VAULT_DESCENT, CLASSES, GRAVE_PX, GRAVE_TICKS, NOVICE, PRIEST, R_BOSS_CHEST, R_VAULT_CHEST, VAULTS, WAYSTONE_PX};
 use realm_core::{IN_DIR, IN_INTERACT, SUB};
 use realm_gateway::bot::{play_field, PlayOpts};
 use realm_gateway::client::GatewayClient;
@@ -10,6 +10,7 @@ use realm_gateway::gateway::{Config, Gateway};
 use realm_gateway::proto::*;
 use realm_gateway::world::copies::CopyRules;
 use realm_gateway::world::week::{run_week, WeekOpts};
+use realm_gateway::social::wire::SReq;
 use realm_gateway::world::wire::{WReq, WResp, GRAVE_ASKED, GRAVE_FELL, GRAVE_TAKEN};
 use realm_gateway::world::WorldConfig;
 use realm_server::bots::dir_toward;
@@ -303,6 +304,34 @@ fn vaults_take_a_key_a_party_by_code_and_close_cleanly() {
 /// THE CLASS TRIAL (rules section 3, vault row 5): a hero of class level 10 enters it alone with no key; her win is
 /// kept as a feat (no chest: it is free to enter), she cannot enter it again, and from level 40 the trainer gives her
 /// a job for coin (`job_change_cost`, a traced DEBIT), refusing in words before the trial and when she is short.
+#[test]
+fn the_descent_takes_no_key_and_a_party_mate_who_steps_down_joins_the_same_one() {
+    let r = realm("descent", quick(CopyRules::default()), 1);
+    let mut lead = login(&r, "leader");
+    let hl = hero(&mut lead, "Leader", 1);
+    let mut fr = login(&r, "friend");
+    let hf = hero(&mut fr, "Friend", 2);
+    let mut lone = login(&r, "lone");
+    let ho = hero(&mut lone, "Lone", 3);
+    for (c, h) in [(&mut lead, hl), (&mut fr, hf), (&mut lone, ho)] {
+        assert!(matches!(c.call(Req::EnterTown { hero: h }).unwrap(), Resp::Town { .. }));
+    }
+    assert_eq!(lead.call(Req::Social(SReq::PartyInvite { hero: hl, name: "Friend".into() })).unwrap(), Resp::Ok);
+    assert!(matches!(fr.call(Req::Social(SReq::PartyAnswer { hero: hf, inviter: hl, accept: true })).unwrap(), Resp::Social(_)));
+    let open = |c: &mut GatewayClient, h: i64| match c.call(Req::World(WReq::VaultOpen { hero: h, vault: VAULT_DESCENT, seals: 0, drive_ticks: 0 })).unwrap() {
+        Resp::World(WResp::Vault { code, vault, .. }) => {
+            assert_eq!(vault, VAULT_DESCENT);
+            code
+        }
+        r => panic!("{r:?}"),
+    };
+    // No key asked, at level 1; the friend is sent to the leader's descent, a stranger to her own.
+    let code = open(&mut lead, hl);
+    assert_eq!(open(&mut fr, hf), code, "the party goes down together");
+    assert_ne!(open(&mut lone, ho), code);
+    assert_eq!(r.gw.world.stats().keys_spent, 0);
+}
+
 #[test]
 fn the_class_trial_is_entered_alone_and_its_win_lets_the_trainer_sell_a_job() {
     use realm_gateway::world::TRIAL_VAULT;

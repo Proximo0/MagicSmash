@@ -134,6 +134,12 @@ server (UDP) -> worker thread (realm/godot/src/worker.rs)          main thread (
   it ends, `FieldWorld.lantern_after` keeps it on the ground 6 s (`FieldLantern.draw_after`). Every tick's events
   reach the game: the worker reads each applied tick's (`LockstepClient::apply_each`, `frame::event_rows`) and a
   frame the game never took hands its rows to the next, so a batch of late ticks loses no banner, sound or burst.
+- **THE DESCENT** (rules 10, THE DESCENT; `field/field_descent.gd`, `FieldDescent`, drawn by FieldWorld, the HUD's
+  line and floor clock by FieldHud). `RealmLink.world().descent`: in a field 3 floats (0, the stair's x, y); in its
+  vault 19 (1, floor, phase, seconds, hoard, floors cleared, the three stones' boons, the heroes who took one as bits,
+  the stones' x, y, THE WAY UP's x, y, the floor's level). Its turns are event rows (rank 33): a banner with the
+  floor's name and a line of its story, a sound, and a word to her when she takes a boon. Interact on the stair sends
+  her down (`Shell.go_descent`: `vault_open` row 6); a party-mate who steps down joins the same run.
 - **The gravestone** (rules 7; `field/field_grave.gd`, `FieldGrave`, pure statics drawn by the others). Her own
   stone comes from `hero_view()` (`grave_left` ticks, 0 none; `grave_field`, `grave_x`, `grave_y` px; `grave_coin`,
   `grave_xp`; `grave_hold` ticks of interact held at it; `xp_carried` is the class XP she has not banked), other

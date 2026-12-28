@@ -15,6 +15,10 @@ impl Field {
             return;
         }
         let (target, kinds, fixed_level) = match self.realm.vault {
+            Some(_) if self.descent_on() => {
+                let (target, first, count, level) = self.descent_births().unwrap_or((0, 0, 1, 1));
+                (target, first as usize..(first + count) as usize, Some(level))
+            }
             Some(v) => {
                 let row = &VAULTS[v.vault as usize];
                 (self.vault_target(), row.first_kind as usize..(row.first_kind + row.kind_count) as usize, Some(row.level))

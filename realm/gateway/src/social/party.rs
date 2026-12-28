@@ -190,6 +190,11 @@ impl Social {
         p.copy.filter(|(f, _, at)| *f == field && now - at < PARTY_COPY_TTL_MS).map(|(_, c, _)| c)
     }
 
+    /// The hero's party, if she is in one.
+    pub fn party_id(&self, hero: i64) -> Option<u64> {
+        self.inner.lock().unwrap().party_of.get(&hero).copied()
+    }
+
     /// Records the copy a party member's ticket was given, so the others' tickets follow it.
     pub fn party_set_copy(&self, hero: i64, field: u8, copy: u8, now: i64) {
         let mut g = self.inner.lock().unwrap();

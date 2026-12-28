@@ -15,6 +15,8 @@ const Q_BOUNTIES := 8
 const Q_GRAVE := 9
 ## The class trial is vault row 5 (realm/core tables VAULTS; no key, no seals, from class level 10).
 const TRIAL_VAULT := 5
+## THE DESCENT's vault (realm/core tables VAULT_DESCENT): opened with no key.
+const DESCENT_VAULT := 6
 
 const K_BOARD := 1
 const K_QUEUED := 2

@@ -23,7 +23,7 @@ use crate::loot::RewardKind;
 use crate::proto::*;
 use crate::sheet::sheet_of;
 use copies::{choose, CopyLoad, CopyRules, Plan, Planner};
-use realm_core::tables::{BOSS_ANNOUNCE, R_BOSS_CHEST, R_CURSED_CHEST, R_CAMP, R_GATHER, R_LANTERN, R_NAMED_RARE, R_RITE, R_TALE, R_TIDE_CACHE, R_VAULT_CHEST, R_WORLD_EPIC, R_WORLD_RELIC, SKILL1_LEVEL, VAULTS, WORLD_ANNOUNCE};
+use realm_core::tables::{BOSS_ANNOUNCE, R_BOSS_CHEST, R_CURSED_CHEST, R_CAMP, R_GATHER, R_LANTERN, R_NAMED_RARE, R_RITE, R_TALE, R_TIDE_CACHE, R_VAULT_CHEST, R_WORLD_EPIC, R_WORLD_RELIC, SKILL1_LEVEL, VAULT_DESCENT, VAULTS, WORLD_ANNOUNCE};
 use realm_core::{Sheet, Transfer};
 use realm_loot::RollKey;
 use realm_server::driver::Drive;
@@ -74,6 +74,7 @@ pub struct WorldConfig {
     /// Dev only (filming, pilots): a lantern (THE BESET LANTERN) set down this many px east of the first hero into
     /// each field copy, west when below 0 (`HostOpts::lantern`). None: each field sets its own down in time.
     pub lantern: Option<i32>,
+    pub stair: Option<i32>,
 }
 
 impl Default for WorldConfig {
@@ -94,6 +95,7 @@ impl Default for WorldConfig {
             dev_bots: false,
             moon_kills: realm_core::tables::MOON_KILLS,
             lantern: None,
+            stair: None,
         }
     }
 }
@@ -274,6 +276,7 @@ impl Gateway {
         opts.tick_us = if vault.is_some() { self.world.cfg.vault_tick_us } else { self.world.cfg.tick_us };
         if vault.is_none() {
             opts.lantern = opts.lantern.or(self.world.cfg.lantern);
+            opts.stair = opts.stair.or(self.world.cfg.stair);
         }
         let field = opts.sim.field;
         let sim_opts = opts.sim.clone();
@@ -509,6 +512,13 @@ impl Gateway {
             Ok(d) => d,
             Err(r) => return Ok(r),
         };
+        // THE DESCENT (rules 10): a party-mate already below is joined, while her descent goes on and has room.
+        let party = if vault == VAULT_DESCENT { self.social.party_id(hero) } else { None };
+        if let Some(code) = party.and_then(|p| self.descents.lock().unwrap().get(&p).copied()) {
+            if let Ok(Resp::World(r)) = self.vault_join(s, account, hero, code, drive_ticks) {
+                return Ok(Resp::World(r));
+            }
+        }
         let h = self.own_hero(account, hero)?;
         if vault == TRIAL_VAULT && h.progress.class_level < SKILL1_LEVEL as u16 {
             return Ok(bad(&format!("THE CLASS TRIAL is from class level {SKILL1_LEVEL}; she is level {}", h.progress.class_level)));
@@ -528,7 +538,7 @@ impl Gateway {
             return Ok(Resp::Err { code: code::FULL, msg: "every vault is taken, try again in a minute".into() });
         }
         // The leader's key (the trial needs none): spent by the server, refunded if nobody ever enters.
-        let key = if vault == TRIAL_VAULT {
+        let key = if vault == TRIAL_VAULT || vault == VAULT_DESCENT {
             None
         } else {
             let kind = StackKind::key(row.field as u32);
@@ -550,6 +560,9 @@ impl Gateway {
             }
         };
         self.world.count(|s| s.vaults_opened += 1);
+        if let Some(p) = party {
+            self.descents.lock().unwrap().insert(p, code);
+        }
         self.enter_vault(s, account, hero, host_id, addr.port(), code, vault, seals, sheet, drive)
     }
 
