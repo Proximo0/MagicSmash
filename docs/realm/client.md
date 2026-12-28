@@ -385,6 +385,16 @@ the game's 480 x 270 grid and tied to world positions. Each field has its own mi
 on the road, fireflies in the wood, thick mist and spores in the marsh, snow on the peaks, violet sparks at the tower,
 smoke and ash at the world's edge. The tide reddens it and deepens the vignette. No cost per monster; the WEATHER
 setting turns it off.
+Weather (`FieldAir.WEATHER`, 28 Dec 2026): rain falls in THE HANGED WOOD and, heavier, THE MOON MARSH (slanted one-pixel
+streaks on the same grid); lightning flashes the whole sky pale every 22 to 80 s there and a dry red at THE WORLD'S
+EDGE, its thunder (`thunder_1..2`) heard 0.5 to 2 s later. `--fake=storm` flashes every 4 s for screenshots.
+
+Small touches (`FieldFlourish`, 28 Dec 2026), none with a cost per monster: an elite's, a champion's or a named rare's
+soul leaves its body and rises (rationed with the kill bursts; `--fake=souls`); dust puffs at her feet each 9 px she
+walks (rings on the water in THE MOON MARSH); the field's fires light the ground round them (bonfires, shrines,
+waystones, rite candles, the altars during a tide; FieldWorld's own glow layer, added light); her heartbeat is heard
+with the low-health edge's beat; a bell tolls far off every two to four minutes on the road, in the wood and on the
+peaks.
 
 ## The API between the module and GDScript
 

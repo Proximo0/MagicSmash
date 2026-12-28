@@ -8,7 +8,7 @@ extends Node2D
 ## a slow tick never stalls a frame. The field's pieces are in field/: FieldArt (pictures by file name, with
 ## stand-ins), FieldHud, FieldFx (skills and effects), FieldWorld, FieldSound.
 ## godot --path realm/client -- [--server=127.0.0.1:7777] [--class=0..4] [--race=0..3] [--zoom=N] [--bot]
-##   [--window=1440x810] [--shots=DIR --secs=N [--zooms=1,2,4] [--emote=wave]] [--debug=0|1] [--mute] [--air=0] [--mini=0] [--fake=tide,boss,rite,moon,curse,shrine,camp,gather,enter,fall,grave,menu,map,gate,bounty,levelup,splats,casts,arms,night,tale,bands,volleys,shards]
+##   [--window=1440x810] [--shots=DIR --secs=N [--zooms=1,2,4] [--emote=wave]] [--debug=0|1] [--mute] [--air=0] [--mini=0] [--fake=tide,boss,rite,moon,storm,souls,curse,shrine,camp,gather,enter,fall,grave,menu,map,gate,bounty,levelup,splats,casts,arms,night,tale,bands,volleys,shards]
 ##   [--bars=1|0|all] (monster health bars: the hurt and the ranked near her, none, or every drawn monster (bench))
 ## A scripted run (--shots) plays as the bot, records each zoom (--zooms, by default 1, 2, 4 and --zoom) for
 ## --secs seconds, saves DIR/zoom<N>.png and DIR/stats.json, prints one CLIENT_FRAMES line and quits (exit 1
@@ -149,6 +149,12 @@ var _mute: bool = false
 var _bars: String = "1"
 var _fake: PackedStringArray = PackedStringArray()
 var _fake_rite_at: Vector2 = Vector2.INF
+## A far bell: the fields it is heard in, the wait between tolls (s), the next (the first comes a minute in).
+const FAR_BELL_FIELDS: Array[int] = [0, 1, 3]
+## --fake=storm: a flash this often (s).
+const FAKE_STORM_S: float = 4.0
+const FAR_BELL_S: Vector2 = Vector2(110.0, 230.0)
+var _far_bell_at: float = 60.0
 ## --fake=moon: the moon's line has been told.
 var _fake_moon_told: bool = false
 var _fake_levelled_at: float = 0.0
@@ -757,6 +763,11 @@ func _process(delta: float) -> void:
 		_air.set_field(int(_world_info.get("field", 0)))
 		_air.step(delta, Rect2(_camera.position - BASE * float(_zoom) / 2.0, BASE * float(_zoom)), bool(_world_info.get("tide", false)),
 			float(_world_info.get("moon", 0.0)) > 0.0)
+		# Screenshots (--fake=storm): a lightning flash every few seconds.
+		if _fake.has("storm") and fmod(now, FAKE_STORM_S) < delta:
+			_air.flash_now()
+		if _air.take_thunder():
+			_sound.hook("thunder")
 	_shake_step(delta)
 	_script_ms = (Time.get_ticks_usec() - t0) / 1000.0
 	if delta > 0.0:
@@ -845,6 +856,10 @@ func _on_frame() -> void:
 		# And every hero attack, each beginning again in its turn.
 		rows.append_array(FieldArms.card(_hero_at(_now()), int(_world_info.get("tick", 0))))
 	var ev: PackedInt32Array = link.event_rows()
+	if _fake.has("souls") and _hero_ready and int(_world_info.get("tick", 0)) % 20 == 0:
+		# Screenshots: a soul rises beside her every second, an elite's, a champion's or a named rare's in turn.
+		var turn: int = int(_world_info.get("tick", 0)) / 20 % 3
+		_fx_over._add(FieldFlourish.soul_item(_hero_at(_now()) + Vector2(30 - 30 * turn, -10), [1, 2, 10][turn], turn == 2, Time.get_ticks_usec() / 1000000.0))
 	var me_at: Vector2 = _hero_at(_now()) if _hero_ready else Vector2.INF
 	_fx_under.my_at = me_at
 	_fx_over.my_at = me_at
@@ -1019,6 +1034,11 @@ func _world_sounds() -> void:
 	_was_boss = not boss.is_empty()
 	# The surge: a tide or a boss takes the field's music over, and gives it back when it is gone.
 	Music.play("boss" if tide or _was_boss else Music.field_track(int(_world_info.get("field", 0))))
+	# Now and then a bell far off, on the open roads and hills (not in a vault or the tower).
+	if _hero_ready and _now() >= _far_bell_at:
+		_far_bell_at = _now() + randf_range(FAR_BELL_S.x, FAR_BELL_S.y)
+		if int(_world_info.get("field", -1)) in FAR_BELL_FIELDS and _world_info.get("vault", PackedFloat32Array()).is_empty():
+			_sound.hook("far_bell")
 	if not _told_portal and _hero_ready:
 		_told_portal = true
 		_sound.hook("portal")

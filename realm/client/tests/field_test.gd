@@ -819,8 +819,13 @@ func _fx() -> void:
 		FieldFx.EV_SHRINE, 8, 7, 0, 0, 60, 60, 0,
 		FieldFx.EV_DOWN, 8, 0, 0, 0, 70, 70, 0])
 	fx.events(ev)
-	# A burst, a shrine blessing me (words and a ring), another (a ring, no words), another's down (words).
-	_check(fx._items.size() == 3 + 1 + 2 + 1 + 1, "events add bursts and words: %d" % fx._items.size())
+	# An elite's burst and its soul rising (FieldFlourish), a shrine blessing me (words and a ring), another (a ring,
+	# no words), another's down (words).
+	_check(fx._items.size() == 3 + 2 + 2 + 1 + 1, "events add bursts and words: %d" % fx._items.size())
+	_check(fx._items.any(func(it: Dictionary) -> bool: return int(it["k"]) == FieldFlourish.IT_SOUL), "an elite's soul rises")
+	var before_common: int = fx._items.size()
+	fx.events(PackedInt32Array([FieldFx.EV_KILL, -1, 4, 2, 0, 50, 50, 0]))
+	_check(fx._items.size() == before_common + 1, "a common monster's death is a burst alone, no soul")
 	for i in 2000:
 		fx._add({"k": 20, "x": 0.0, "y": 0.0, "a": 3, "b": 0.0, "c": "ffffff", "t": 0.0, "life": 1.0})
 	_check(fx._items.size() <= FieldFx.MAX_ITEMS, "effects are capped at %d" % FieldFx.MAX_ITEMS)

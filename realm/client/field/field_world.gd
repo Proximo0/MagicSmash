@@ -76,6 +76,20 @@ var hero_id: int = -1
 var _tex: Dictionary = {}
 
 
+## The fires' light added over the ground (FieldFlourish.light): its own glow layer, drawn after this one.
+var _light: FieldGlow = null
+
+
+func _ready() -> void:
+	_light = FieldGlow.new()
+	add_child(_light)
+
+
+func _process(_delta: float) -> void:
+	if _light != null:
+		_light.queue_redraw()
+
+
 func _pic(key: String) -> Texture2D:
 	if not _tex.has(key):
 		var path: String = "res://art/field_%s.png" % key
@@ -138,6 +152,7 @@ func _draw() -> void:
 		draw_arc(p, BANK_PX, 0.0, TAU, 32, glow, 1.5 * w, true)
 		draw_circle(p, BANK_PX, Color(glow.r, glow.g, glow.b, 0.05))
 		var flick: float = 0.6 + 0.4 * sin(wall * 4.0 + k)
+		FieldFlourish.light(_light, p + Vector2(0, -20), FieldFlourish.LIGHT_STONE, GLOW_COL, flick if not mine else 1.0)
 		if _pic("waystone") != null:
 			# The lit picture while the hero banks here; otherwise a dormant stone that breathes a little.
 			var key: String = "waystone_lit" if mine and _pic("waystone_lit") != null else "waystone"
@@ -162,6 +177,7 @@ func _draw() -> void:
 			draw_circle(p2 + Vector2(0, -16), 4.0, Color(ALTAR_COL.r, ALTAR_COL.g, ALTAR_COL.b, lit))
 		if tide:
 			draw_arc(p2, 150.0, 0.0, TAU, 40, Color(1.0, 0.5, 0.2, 0.25), 2.0 * w, true)
+			FieldFlourish.light(_light, p2 + Vector2(0, -16), FieldFlourish.LIGHT_ALTAR, ALTAR_COL, lit)
 	# The gravestones last, over the heart and the stones (she may have fallen on one of them): a stone she cannot
 	# see is a stone she cannot find. Her own's name and clock are read at a glance: two screen px a pixel at least
 	# (one in a window too small for two).
@@ -184,6 +200,7 @@ func _draw_quiet(w: float, wall: float) -> void:
 		if quiet[i + 3] < 0.0:
 			continue
 		var flick: float = 0.7 + 0.3 * sin(wall * 3.0 + quiet[i + 3])
+		FieldFlourish.light(_light, c + Vector2(0, -20), FieldFlourish.LIGHT_SHRINE, SHRINE_COL, flick)
 		draw_rect(Rect2(c + Vector2(-7, -16), Vector2(14, 16)), QUIET_COL.darkened(0.35))
 		draw_rect(Rect2(c + Vector2(-9, -3), Vector2(18, 3)), QUIET_COL.darkened(0.55))
 		draw_circle(c + Vector2(0, -20), 4.0, Color(SHRINE_COL.r, SHRINE_COL.g, SHRINE_COL.b, flick))
@@ -283,6 +300,8 @@ func _draw_rite(w: float, wall: float) -> void:
 		var flick: float = 0.6 + 0.4 * sin(wall * 11.0 + float(k) * 1.7)
 		draw_circle(p + Vector2(0, -9), 2.0 + flick, Color(1.0, 0.65, 0.25, 0.85 * flick))
 		draw_circle(p + Vector2(0, -9), 6.0, Color(1.0, 0.5, 0.2, 0.12 * flick))
+		if k % 2 == 0:
+			FieldFlourish.light(_light, p + Vector2(0, -9), FieldFlourish.LIGHT_CANDLE, Color(1.0, 0.6, 0.25), flick)
 	if running:
 		var frac: float = clampf(rite[4] / maxf(rite[5], 1.0), 0.0, 1.0)
 		draw_arc(c, RITE_PX + 6.0, -PI / 2.0, -PI / 2.0 + TAU * frac, 128, RITE_GOLD, 5.0 * w, true)
@@ -363,6 +382,7 @@ func _draw_camps(w: float, wall: float) -> void:
 		var flick: float = 0.75 + 0.25 * sin(wall * 13.0 + float(k)) * sin(wall * 7.0)
 		var big: float = 1.5 if awake else 1.0
 		draw_circle(c, 90.0 * big, Color(FIRE_COL.r, FIRE_COL.g, FIRE_COL.b, 0.08 * flick))
+		FieldFlourish.light(_light, c + Vector2(0, -10), FieldFlourish.LIGHT_FIRE * Vector2(big, 1.0), FIRE_COL, flick)
 		draw_circle(c + Vector2(0, 3), 17.0, Color(0.06, 0.04, 0.03, 0.7))
 		for j in 7:
 			var a: float = TAU * float(j) / 7.0

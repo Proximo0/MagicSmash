@@ -94,6 +94,8 @@ var hero_at: Vector2 = Vector2.ZERO
 ## The lesson of the vale's teaching stone she stands by (FieldVale), or -1.
 var vale_lesson: int = -1
 var rite_held: bool = false
+## The low-health beat's phase last frame (its heartbeat is played as a beat begins).
+var _beat_ph: float = 1.0
 ## The gate's guard (RealmClient._gate_guard): a step south is held back at the gate, whether her yes can be taken
 ## yet, and whether it has been given.
 var gate_asking: bool = false
@@ -807,7 +809,7 @@ func _draw_omens() -> void:
 
 
 ## Low health: the screen's edge reddens under LOW_HP of her health, deeper and pulsing as it falls, faster under
-## LOW_HP_DIRE, the beat a heart's (a quick double pulse).
+## LOW_HP_DIRE, the beat a heart's (a quick double pulse), and her heartbeat is heard with it.
 func _draw_low_health() -> void:
 	var frac: float = float(hero["health"]) / maxf(float(hero["max_health"]), 1.0)
 	if frac >= LOW_HP:
@@ -816,6 +818,11 @@ func _draw_low_health() -> void:
 	var rate: float = 1.6 if frac < LOW_HP_DIRE else 1.0
 	var ph: float = fposmod(Time.get_ticks_msec() / 1000.0 * rate, 1.0)
 	var beat: float = maxf(exp(-pow((ph - 0.1) * 12.0, 2.0)), 0.7 * exp(-pow((ph - 0.32) * 12.0, 2.0)))
+	# Her heart is heard with the first pulse of each beat (the sound holds both of its thumps).
+	if _beat_ph > ph or (_beat_ph < 0.06 and ph >= 0.06):
+		if ph >= 0.06 and ph < 0.5:
+			Sfx.play("heartbeat", -2.0 * (1.0 - depth))
+	_beat_ph = ph
 	var a: float = (0.22 + 0.33 * depth) * (0.55 + 0.45 * beat)
 	var steps: int = 6
 	for i in steps:
