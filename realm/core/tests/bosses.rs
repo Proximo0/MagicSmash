@@ -357,7 +357,8 @@ fn a_pull_drags_heroes_inward_and_the_chained_slam_then_hits_them() {
     let pull = atk(B_HANGING_TREE, A_PULL);
     let slam = atk(B_HANGING_TREE, A_SLAM);
     assert_eq!(pull.then, shape_idx(B_HANGING_TREE, A_SLAM), "pull then slam");
-    let hero = add(&mut f, &bare(MAGE, 10), x + px(280), y);
+    // 250 px out: dragged 140 px she stands 110 px from the tree, inside its 135 px slam.
+    let hero = add(&mut f, &bare(MAGE, 10), x + px(250), y);
     let out = add(&mut f, &bare(MAGE, 10), x + px(pull.px + 100), y);
     f.step::<u16>(&[]);
     let start = f.heroes()[hero as usize].x;
@@ -374,7 +375,7 @@ fn a_pull_drags_heroes_inward_and_the_chained_slam_then_hits_them() {
     for _ in 0..slam.warn + 2 {
         f.step::<u16>(&[]);
     }
-    assert!(f.heroes()[hero as usize].health < h0, "inside 200 px now, the slam lands on her");
+    assert!(f.heroes()[hero as usize].health < h0, "inside the slam now, it lands on her");
 }
 
 #[test]
@@ -656,7 +657,8 @@ fn the_unmade_king_adds_lanes_and_casts_two_at_once_from_the_first_phase() {
     let mut f = quiet(0);
     let (x, y) = spot(&f, 40);
     let hero = add(&mut f, &bare(KNIGHT, 10), x + px(500), y);
-    f.hero_mut(hero).max_health = 1_000_000_000;
+    // Huge, but not so huge that her regen's sum (health x tenths) overflows once a blow lands.
+    f.hero_mut(hero).max_health = 10_000_000;
     f.summon_boss(B_UNMADE_KING, 1_000_000_000, x, y);
     let (calm, most0) = cast_for(&mut f, hero, (x, y), 90, 3_000);
     assert!(!calm[A_LANES as usize], "no lanes above two thirds");
@@ -846,5 +848,40 @@ fn a_saved_field_mid_boss_and_mid_tide_loads_to_the_same_hash_two_hundred_ticks_
         }
         assert!(casting, "the boss cast within the 200 ticks");
         assert_eq!(f.hash(), h.hash(), "mid-boss, 200 ticks later");
+    }
+}
+
+/// Every boss's slam can be walked out of from its feet (28 Dec 2026). Before, each boss walked after the hero it was
+/// winding up on with the ring riding on it, and no hero at its feet got out however soon she moved (measured: 85 to
+/// 133 px away at the landing, inside every ring of 150 to 200 px). Now it stands while the ring is drawn, the ring
+/// lands where it was cast, and a hero who walks away 0.3 s after it shows is clear; one who stands is struck.
+#[test]
+fn a_hero_at_a_boss_feet_who_walks_away_soon_leaves_every_slam_and_one_who_stands_is_struck() {
+    let react = 6; // 0.3 s
+    for which in 0..BOSSES.len() as u8 {
+        let row = &BOSSES[which as usize];
+        let Some(i) = row.attacks.iter().position(|a| a.shape == A_SLAM) else { continue };
+        let a = row.attacks[i];
+        for walks in [true, false] {
+            let (mut f, x, y) = boss_arena(0, which);
+            let q = add(&mut f, &bare(MAGE, 10), x + px(BOSS_STOP_PX), y);
+            f.step::<u16>(&[]);
+            f.cast_boss(i as u8);
+            let (bx0, by0) = f.boss_pos().unwrap();
+            let (mut hit, mut t) = (false, 0);
+            while !f.boss().unwrap().casts.is_empty() && t < 200 {
+                f.step(&[if walks && t >= react { input(1, 0) } else { 0 }]);
+                hit |= f.heroes()[q as usize].hurt;
+                t += 1;
+            }
+            assert_eq!(f.boss_pos().unwrap(), (bx0, by0), "{}: it stands while the slam is drawn", row.name);
+            let gap = (f.heroes()[q as usize].x - bx0) / SUB;
+            if walks {
+                assert!(!hit, "{}: she walked away after 0.3 s and was {gap} px off, the slam reaches {}", row.name, a.px);
+                assert!(gap - a.px >= 5, "{}: only {} px to spare", row.name, gap - a.px);
+            } else {
+                assert!(hit, "{}: she stood at its feet and was not struck", row.name);
+            }
+        }
     }
 }

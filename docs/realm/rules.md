@@ -760,7 +760,9 @@ client draws it as a warm disc and ring round the tale's candle, with the dashed
   at that moment. After 8 minutes it leaves. Killed: every hero past the floor gets a BOSS CHEST (two item rolls
   starting at RARE, the card roll, a trophy roll, coin).
 - **Boss attacks** are rows over shapes the core implements once, each drawn on the ground before it lands:
-  `slam` (ring on the boss), `candles` (circles on random heroes in reach), `sweep` (a beam that turns), `lanes`
+  `slam` (a ring round the boss, 130 to 135 px, drawn 2 s while the boss stands still, landing where it was cast:
+  a hero at its feet who walks away within a moment gets out; 28 Dec 2026, they were 150 to 200 px in 1 to 1.5 s with
+  the boss walking after her, and none could), `candles` (circles on random heroes in reach), `sweep` (a beam that turns), `lanes`
   (the boss rides a line across its ground), `call` (a clutch of a named kind), `mire` (zones that slow), `pull`
   (heroes within reach dragged inward), `wall` (a ring of fire that closes).
 - **A boss that walks** goes straight at the nearest hero while no wall stands between them, else down the horde's
@@ -772,7 +774,7 @@ client draws it as a warm disc and ring round the tale's candle, with the dashed
 | THE HANGING TREE | Hanged Wood | rooted | pull 300 px then slam; candles (roots); call 20 hanged men |
 | MOTHER OF LEECHES | Moon Marsh | walks slowly | mire; call 60 leeches; slam; she is a drainer |
 | THE GOAT PROPHET | Hermit's Peaks | rooted | two sweeps turning opposite ways; candles (falling rock); call 12 goat cultists and a bone piper |
-| THE CHANDELIER | The Tower | rooted | slam 180 px; candles 12 x 60 px; call 40 cinderlings |
+| THE CHANDELIER | The Tower | rooted | slam 135 px; candles 12 x 60 px; call 40 cinderlings |
 | THE GHOSTWRITER | The Tower | lanes | lanes; candles (ink); wall |
 | THE UNMADE KING | World's Edge | walks, lanes at half health | every attack above, two at a time under half health |
 | DEATH, THE PALE RIDER (world boss) | any | lanes across the whole middle ring | lanes; call a tide's worth of the field's kinds; wall |

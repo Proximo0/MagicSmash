@@ -272,18 +272,23 @@ const K_THE_UNMADE: u8 = 41;
 const K_SWORDS: u8 = 33;
 const K_COFFIN: u8 = 34;
 
+/// Every slam is drawn this long before it lands (2 s; it was 30 ticks, the Hanging Tree's 20) and its boss stands still
+/// meanwhile (`boss.rs`). Reaches are 130 to 135 px (they were 150 to 200): from a boss's feet (`BOSS_STOP_PX`) a hero
+/// who starts walking 6 ticks after the ring shows is 144 px away when it lands (28 Dec 2026, measured in
+/// `tests/bosses.rs`; before, no hero at a boss's feet could leave any slam however fast she moved).
+pub const SLAM_WARN: u16 = 40;
 /// Attacks of each boss. The first attack in the list that is allowed in the phase goes first and they
 /// are cast in turn.
-const HARVESTER: [Atk; 3] = [dur(count(atk(A_SWEEP, 40, 160, 220), 1), 120), call(atk(A_CALL, 30, 0, 0), K_CROW, 30), from_phase(atk(A_SLAM, 30, 450, 160), 1)];
-const HANGING_TREE: [Atk; 3] = [then(atk(A_PULL, 30, 0, 300), 1), atk(A_SLAM, 20, 500, 200), call(atk(A_CALL, 30, 0, 0), K_HANGED_MAN, 20)];
+const HARVESTER: [Atk; 3] = [dur(count(atk(A_SWEEP, 40, 160, 220), 1), 120), call(atk(A_CALL, 30, 0, 0), K_CROW, 30), from_phase(atk(A_SLAM, SLAM_WARN, 450, 130), 1)];
+const HANGING_TREE: [Atk; 3] = [then(atk(A_PULL, 30, 0, 300), 1), atk(A_SLAM, SLAM_WARN, 500, 135), call(atk(A_CALL, 30, 0, 0), K_HANGED_MAN, 20)];
 const HANGING_TREE_CANDLES: Atk = reach(count(atk(A_CANDLES, 40, 300, 50), 8), 600);
-const MOTHER: [Atk; 3] = [reach(count(dur(atk(A_MIRE, 30, 0, 90), 200), 6), 500), call(atk(A_CALL, 30, 0, 0), K_LEECH, 60), atk(A_SLAM, 30, 400, 150)];
+const MOTHER: [Atk; 3] = [reach(count(dur(atk(A_MIRE, 30, 0, 90), 200), 6), 500), call(atk(A_CALL, 30, 0, 0), K_LEECH, 60), atk(A_SLAM, SLAM_WARN, 400, 130)];
 const GOAT_PROPHET: [Atk; 3] = [
     dur(count(atk(A_SWEEP, 40, 150, 260), 2), 140),
     reach(count(atk(A_CANDLES, 40, 350, 60), 8), 700),
     call2(call(atk(A_CALL, 30, 0, 0), K_GOAT_CULTIST, 12), K_BONE_PIPER, 1),
 ];
-const CHANDELIER: [Atk; 3] = [atk(A_SLAM, 30, 450, 180), reach(count(atk(A_CANDLES, 40, 300, 60), 12), 700), call(atk(A_CALL, 30, 0, 0), K_CINDERLING, 40)];
+const CHANDELIER: [Atk; 3] = [atk(A_SLAM, SLAM_WARN, 450, 135), reach(count(atk(A_CANDLES, 40, 300, 60), 12), 700), call(atk(A_CALL, 30, 0, 0), K_CINDERLING, 40)];
 const GHOSTWRITER: [Atk; 3] = [
     reach(count(dur(atk(A_LANES, 40, 450, 40), 0), 2), 1100),
     reach(count(atk(A_CANDLES, 40, 300, 60), 10), 700),
@@ -292,7 +297,7 @@ const GHOSTWRITER: [Atk; 3] = [
 const UNMADE_KING: [Atk; 8] = [
     dur(count(atk(A_SWEEP, 40, 160, 240), 2), 140),
     call(atk(A_CALL, 30, 0, 0), K_THE_UNMADE, 8),
-    atk(A_SLAM, 30, 500, 200),
+    atk(A_SLAM, SLAM_WARN, 500, 135),
     then(atk(A_PULL, 30, 0, 320), 2),
     reach(count(atk(A_CANDLES, 40, 320, 60), 10), 700),
     reach(count(dur(atk(A_MIRE, 30, 0, 90), 200), 6), 500),
@@ -301,17 +306,17 @@ const UNMADE_KING: [Atk; 8] = [
 ];
 const DEATH: [Atk; 3] =
     [reach(count(atk(A_LANES, 50, 550, 60), 3), 5000), call(atk(A_CALL, 40, 0, 0), CALL_FIELD_KINDS, 300), reach(dur(atk(A_WALL, 50, 450, 700), 200), 40)];
-const WARDEN: [Atk; 3] = [atk(A_SLAM, 30, 400, 170), call(atk(A_CALL, 30, 0, 0), K_GOAT_CULTIST, 14), reach(count(atk(A_CANDLES, 40, 280, 60), 6), 600)];
+const WARDEN: [Atk; 3] = [atk(A_SLAM, SLAM_WARN, 400, 130), call(atk(A_CALL, 30, 0, 0), K_GOAT_CULTIST, 14), reach(count(atk(A_CANDLES, 40, 280, 60), 6), 600)];
 const REGENT: [Atk; 4] = [
     dur(count(atk(A_SWEEP, 40, 150, 240), 2), 140),
-    atk(A_SLAM, 30, 450, 190),
+    atk(A_SLAM, SLAM_WARN, 450, 135),
     then(atk(A_PULL, 30, 0, 300), 1),
     reach(dur(atk(A_WALL, 40, 350, 420), 160), 28),
 ];
 const ARCHLICH: [Atk; 8] = [
     dur(count(atk(A_SWEEP, 40, 150, 240), 2), 140),
     call(atk(A_CALL, 30, 0, 0), K_GOAT_CULTIST, 20),
-    atk(A_SLAM, 30, 500, 190),
+    atk(A_SLAM, SLAM_WARN, 500, 135),
     then(atk(A_PULL, 30, 0, 300), 2),
     reach(count(atk(A_CANDLES, 40, 320, 60), 8), 700),
     reach(count(dur(atk(A_MIRE, 30, 0, 90), 200), 5), 500),
@@ -328,7 +333,7 @@ pub const TRIAL_WARDEN_SPEED: u32 = 30;
 /// Swords THE TRIAL WARDEN calls each time (28 Dec 2026: six a call stacked up until the swords dealt 25 to 35% of
 /// all a trial's damage and downed four pilots in five at level 21; four keep the warden the fight).
 pub const TRIAL_SWORDS: u16 = 4;
-const TRIAL: [Atk; 2] = [atk(A_SLAM, 40, 300, TRIAL_SLAM_PX), call(atk(A_CALL, 40, 0, 0), K_SWORDS, TRIAL_SWORDS)];
+const TRIAL: [Atk; 2] = [atk(A_SLAM, SLAM_WARN, 300, TRIAL_SLAM_PX), call(atk(A_CALL, 40, 0, 0), K_SWORDS, TRIAL_SWORDS)];
 
 const fn boss(name: &'static str, field: u8, tier: u8, carrier: u8, speed: u32, rest: u16, attacks: &'static [Atk]) -> BossRow {
     BossRow { name, field, tier, carrier, speed, rest, twice_from: 9, drain_pct: 0, health_pct: 100, attacks }
