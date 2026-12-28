@@ -389,6 +389,9 @@ impl Bot {
                 }
             }
         }
+        if goal.is_none() && self.plan.objectives && f.boss().is_none() {
+            goal = delve::lantern_goal(f, h);
+        }
         // A full haul: bank at the nearest waystone.
         let mut interact = false;
         // A delving hero who set out for the stone keeps going when a monster comes near (else she sways between

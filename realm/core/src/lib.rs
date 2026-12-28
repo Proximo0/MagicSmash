@@ -73,7 +73,7 @@ pub use vale::{LESSON_FIGHT, LESSON_GATHER, LESSON_GRAVE, LESSON_MOVE};
 pub use grave::Grave;
 pub use rare::{RARE_UP, rare_name};
 pub use rite::Rite;
-pub use lantern::{Lantern, NO_MOTH, lantern_health};
+pub use lantern::{Lantern, NO_MOTH, lantern_health, lantern_wave_size};
 pub use cursed::CurseShrine;
 pub use moon::OMEN;
 pub use tale::Tale;

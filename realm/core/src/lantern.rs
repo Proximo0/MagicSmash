@@ -183,7 +183,7 @@ impl Field {
     fn lantern_wave(&mut self, l: &Lantern, k: u8, moth: bool) -> Option<u32> {
         let row = &FIELDS[self.field as usize];
         let level = level_at(self.field, l.x, l.y).saturating_add(LANTERN_LEVEL_UP).min(CLASS_LEVEL_MAX);
-        let n = (LANTERN_WAVE + LANTERN_WAVE_PER_HERO * (l.heroes.max(1) as u32 - 1)).min(LANTERN_WAVE_MAX);
+        let n = lantern_wave_size(level_at(self.field, l.x, l.y), l.heroes);
         let mut rng = mix(self.seed ^ SALT, self.tick as u64, k as u64 + 1, 7);
         let side = l.side as i32 + k as i32 * 360 / LANTERN_WAVES as i32;
         let (mut made, mut head) = (0u32, None);
@@ -227,21 +227,51 @@ impl Field {
             let d = crate::util::isqrt((dx as i64).pow(2) + (dy as i64).pow(2));
             let (x, y) = (h.x + dx * SUB, h.y + dy * SUB);
             let edge = edge * SUB;
-            if d < lo as i64 || d > hi as i64 || x < edge || y < edge || x > FIELD - edge || y > FIELD - edge || self.terrain.quiet(x, y) {
+            if d < lo as i64 || d > hi as i64 || x < edge || y < edge || x > FIELD - edge || y > FIELD - edge || !self.event_ground(x, y) {
                 continue;
             }
-            let cell = 1 << CELL_SHIFT;
-            if (-2..=2).all(|oy| (-2..=2).all(|ox| self.terrain.at(x + ox * cell, y + oy * cell) & MONSTER_BLOCK == 0)) {
-                return Some((x, y));
-            }
+            return Some((x, y));
         }
         None
     }
+
+    /// Ground a fight can be held on: clear of walls for two cells round it, and no safe place or its neutral ring
+    /// within `EVENT_CLEAR_PX` (nobody strikes there, and the horde does not go in).
+    fn event_ground(&self, x: i32, y: i32) -> bool {
+        let (cell, c) = (1 << CELL_SHIFT, EVENT_CLEAR_PX * SUB);
+        (-2..=2).all(|oy| (-2..=2).all(|ox| self.terrain.at(x + ox * cell, y + oy * cell) & MONSTER_BLOCK == 0))
+            && [(0, 0), (c, 0), (-c, 0), (0, c), (0, -c)].iter().all(|&(ox, oy)| !self.neutral_at(x + ox, y + oy))
+    }
+
+    /// The nearest ground to (x, y) an event can be held on (`event_ground`), walking out a cell at a time (the bare
+    /// server's and the dev gateway's `--lantern`, set down by a hero who may stand on safe ground); (x, y) if none.
+    pub fn event_ground_near(&self, x: i32, y: i32) -> (i32, i32) {
+        let cell = 1 << CELL_SHIFT;
+        for r in 0..CELLS_W as i32 {
+            for oy in -r..=r {
+                for ox in -r..=r {
+                    let (nx, ny) = (x + ox * cell, y + oy * cell);
+                    if (ox.abs() == r || oy.abs() == r) && nx > cell * 3 && ny > cell * 3 && nx < FIELD - cell * 3 && ny < FIELD - cell * 3 && self.event_ground(nx, ny) {
+                        return (nx, ny);
+                    }
+                }
+            }
+        }
+        (x, y)
+    }
 }
 
-/// The lantern's health when it is lit: the base and more for each hero near, scaled by the ground's level as a
-/// monster's blows are (so a siege is as hard at level 50 as at level 5).
+/// The lantern's health when it is lit for the heroes near (`lantern_health` doc on the table), scaled by the ground's
+/// level as a monster's blows are (so a siege is as hard at level 50 as at level 5).
 pub fn lantern_health(level: u8, heroes: u8) -> u32 {
-    let base = LANTERN_HEALTH + LANTERN_HEALTH_PER_HERO * (heroes.max(1) as u32 - 1).min(LANTERN_HEROES_COUNTED);
+    let others = (heroes.max(1) as u32 - 1).min(LANTERN_HEROES_COUNTED);
+    let base = if level < SKILL1_LEVEL { LANTERN_NOVICE_HEALTH + LANTERN_NOVICE_HEALTH_PER_HERO * others } else { LANTERN_HEALTH * 100 / (100 + LANTERN_HEALTH_SHARE_PCT * others.saturating_sub(1)) };
     crate::monster::level_scale(base, level, POWER_PCT_PER_LEVEL)
+}
+
+/// A wave's monsters for the heroes near when it was lit, on ground of `level` (smaller where no hero has a class skill).
+pub fn lantern_wave_size(level: u8, heroes: u8) -> u32 {
+    let others = heroes.max(1) as u32 - 1;
+    let n = if level < SKILL1_LEVEL { LANTERN_NOVICE_WAVE + LANTERN_NOVICE_WAVE_PER_HERO * others } else { LANTERN_WAVE + LANTERN_WAVE_PER_HERO * others };
+    n.min(LANTERN_WAVE_MAX)
 }
