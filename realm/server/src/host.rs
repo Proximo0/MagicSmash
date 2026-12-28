@@ -84,7 +84,13 @@ pub struct HostOpts {
     /// A Blood Moon raised at the first tick for this many seconds (the bare server's `--moon`, for screenshots and
     /// play tests; 0: none, the gateway raises them).
     pub moon: u32,
+    /// Boss row raised 150 px east of the first bench hero when she appears (the bare server's `--boss`, for
+    /// screenshots and play tests of a boss's blows; None: bosses rise by the tides only).
+    pub boss: Option<u8>,
 }
+
+/// A `--boss` boss's health: a few minutes of a lone hero's blows.
+const BENCH_BOSS_HP: u32 = 400_000;
 
 /// A place a bare server sets its bench heroes down: a point (px), the middle of a glade by its index, or beside a
 /// teaching stone of the first field's vale by its index.
@@ -122,6 +128,7 @@ impl Default for HostOpts {
             entry: None,
             tale: false,
             moon: 0,
+            boss: None,
         }
     }
 }
@@ -1004,6 +1011,12 @@ fn run(opts: HostOpts, route: Route, rx: Receiver<Datagram>, cmds: Receiver<Host
         let tick = sim.field.tick();
         members_dirty |= !leaves.is_empty() || !joins.is_empty();
         for (j, id) in joins.iter().zip(ids) {
+            if let (Some(which), None, None) = (opts.boss, j.who, sim.field.boss()) {
+                if let Some((x, y)) = sim.field.players().get(id as usize).map(|h| (h.x, h.y)) {
+                    let (bx, by) = sim.field.terrain().nearest_open(x + 150 * realm_core::SUB, y);
+                    sim.field.summon_boss(which.min(realm_core::tables::BOSSES.len() as u8 - 1), BENCH_BOSS_HP, bx, by);
+                }
+            }
             if opts.tale && j.who.is_none() {
                 if let Some((x, y)) = sim.field.players().get(id as usize).map(|h| (h.x, h.y)) {
                     sim.field.post_tale(id, 0, x, y, 1);

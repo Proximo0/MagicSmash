@@ -286,7 +286,11 @@ impl Field {
         b.mires.retain(|m| m.left > 0);
         // Walking toward the nearest hero (`boss_walk`), but not while riding a lane.
         let riding = b.casts.iter().any(|c| row.attacks[c.atk as usize].shape == A_LANES && c.age >= row.attacks[c.atk as usize].warn);
-        if row.speed > 0 && !riding {
+        // A boss winding up a slam plants its feet (28 Dec 2026): it used to walk after the hero it was about to
+        // strike with the ring riding on it, so a hero at its feet who walked away the moment the ring showed was
+        // still in it when it landed (60 px a second against its 16 to 30), whatever the warning.
+        let planted = b.casts.iter().any(|c| row.attacks[c.atk as usize].shape == A_SLAM && c.age <= row.attacks[c.atk as usize].warn);
+        if row.speed > 0 && !riding && !planted {
             self.boss_walk(slot, row.speed);
         }
         // The casts it has out.
@@ -347,10 +351,9 @@ impl Field {
         let tick = self.tick;
         match a.shape {
             A_SLAM => {
-                c.x = bx;
-                c.y = by;
+                // It lands where it was cast (the ring shown on the ground does not follow the boss).
                 if c.age >= a.warn {
-                    for q in self.heroes_near(bx, by, a.px) {
+                    for q in self.heroes_near(c.x, c.y, a.px) {
                         self.boss_hit(b, q as usize, a.dmg);
                     }
                     return true;
