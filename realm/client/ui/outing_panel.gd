@@ -5,7 +5,7 @@ extends PanelBase
 ## shutdown). While a gravestone of hers stands (rules 7), three lines say where it is, what it holds and how long
 ## she has to take it back.
 
-const LEFT: Array[String] = ["WALKED OUT OF THE GATE", "BANKED AT A WAYSTONE", "FLED THE FIELD: YOU DIED WHERE YOU STOOD", "WAS SENT HOME", "THE FIELD CLOSED"]
+const LEFT: Array[String] = ["WALKED OUT OF THE GATE", "BANKED AT A WAYSTONE", "FLED THE FIELD: YOU DIED WHERE YOU STOOD", "WAS SENT HOME", "THE FIELD CLOSED", "THE VAULT RUN IS OVER", "THE FIELD WAS LOST", "NEVER ENTERED", "WENT DOWN THE CRYPT STAIR"]
 
 var outing: Dictionary = {}
 

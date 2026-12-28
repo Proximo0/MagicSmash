@@ -78,6 +78,10 @@ var bounties: Dictionary = {}
 var grave: Dictionary = {}
 var grave_at_ms: int = 0
 var in_trial: bool = false
+## Back in town from a field's crypt stair: she goes straight on down into THE DESCENT.
+var _descend_next: bool = false
+## The Outing push's code for a hero who went down a crypt stair (server `Leave::Stair`).
+const LEFT_STAIR: int = 8
 
 var base: UiScreen = null
 var panels: Array[UiScreen] = []
@@ -937,6 +941,26 @@ func go_trial() -> String:
 	return ""
 
 
+## Enters THE DESCENT (a vault of floors, no key; a party-mate already below is joined) and hands over to the field
+## client. Returns "" or the refusal in words.
+func go_descent() -> String:
+	if field_busy():
+		return ""
+	_asking_ticket = true
+	var r: Dictionary = await link.call_req(WorldWire.vault_open(hero_id(), WorldWire.DESCENT_VAULT, 0))
+	_asking_ticket = false
+	if int(r["t"]) != WorldWire.R_WORLD or int(r.get("k", -1)) != WorldWire.K_VAULT:
+		return error_text(r)
+	close_panels()
+	town = {}
+	var host: String = String(r["host"])
+	if host.is_empty():
+		host = gateway_host
+	_open_field(host, int(r["port"]), int(r["ticket"]), r["key"] as PackedByteArray, 4)
+	(field_client as RealmClient).entering_descent = true
+	return ""
+
+
 ## Reads THE CLASS TRIAL for her (requirements, passed, the job's price) into `trial`.
 func refresh_trial() -> Dictionary:
 	var r: Dictionary = await link.call_req(WorldWire.trial(hero_id()))
@@ -1009,6 +1033,8 @@ func _on_outing(msg: Dictionary) -> void:
 	last_outing = msg
 	if not in_field:
 		return
+	# 8: she went down a field's crypt stair (the host's `Leave::Stair`); her client may not have seen the stair's event yet.
+	_descend_next = int(msg.get("left", 255)) == LEFT_STAIR or (field_client != null and bool(field_client.get("descending")))
 	_close_field()
 	field_ended.emit(msg)
 	_back_from_field()
@@ -1023,6 +1049,12 @@ func _back_from_field() -> void:
 		show_base(HeroListScreen.new(), "hero_list")
 		base.say(err, true)
 		return
+	if _descend_next:
+		_descend_next = false
+		var derr: String = await go_descent()
+		if derr.is_empty():
+			return
+		base.say(derr, true)
 	var o: Dictionary = last_outing
 	base.say("BACK FROM THE FIELD: %s COIN, %s XP%s" % [GameNames.commas(int(o["coin"])), GameNames.commas(int(o["xp"])), ", LEVEL UP!" if int(o["levels"]) > 0 else ""])
 	if in_trial:

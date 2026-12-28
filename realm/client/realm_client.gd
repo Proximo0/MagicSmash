@@ -104,6 +104,8 @@ var link: RealmLink = RealmLink.new()
 var embedded: bool = false
 ## The field the shell sent her to (-1 not known), for the way-in screen.
 var entering_field: int = -1
+## She is going down into THE DESCENT (the shell's `go_descent`): the way-in screen names it, not its arena.
+var entering_descent: bool = false
 ## Her name, cut over her gravestone (the shell's; the bare client has none).
 var hero_name: String = ""
 ## The class she chose (GameNames.CLASSES 1..6, the shell's saved hero; -1 not known). Below class level 10 the rules
@@ -261,6 +263,10 @@ var _fill_t: float = 0.0
 var _hud_t: float = 0.0
 var _info: Dictionary = {}
 var _world_info: Dictionary = {}
+## She stepped down a field's crypt stair (FieldDescent.STAIR): the shell takes her into THE DESCENT from the town.
+var descending: bool = false
+## THE DESCENT's floor whose banner she has seen (0 none): one she came into after its event still gets it.
+var _descent_floor_shown: int = 0
 var _last_health: int = 0
 var _last_cd: PackedInt32Array = PackedInt32Array([0, 0, 0])
 var _last_alive: bool = true
@@ -716,9 +722,38 @@ func _mark_events(ev: PackedInt32Array) -> void:
 				_sound.hook(snd)
 		elif ev[i] == FieldLantern.EV_LANTERN:
 			_lantern_event(ev[i + 2], ev[i + 1], Vector2(ev[i + 5], ev[i + 6]))
+		elif ev[i] == FieldDescent.EV_DESCENT:
+			_descent_event(ev[i + 2], ev[i + 3], ev[i + 4], ev[i + 1] == me, ev[i + 1] < 0)
 		elif ev[i] == EV_GRAVE and ev[i + 1] == me:
 			warn(grave_said(ev[i + 2], ev[i + 3], ev[i + 4]))
 			_sound.hook("bank" if ev[i + 2] == GRAVE_TAKEN else "down")
+
+
+## THE DESCENT's turns: the party's (a floor, cleared, won, lost) as banners; her own blessing as a notice; her own
+## step down a field's stair marks her for the descent (the shell takes her down once she is back in town).
+func _descent_event(state: int, floor_n: int, n: int, mine: bool, party: bool) -> void:
+	if state == FieldDescent.STAIR:
+		if mine:
+			descending = true
+			warn("YOU GO DOWN THE CRYPT STAIR INTO THE DESCENT")
+			_sound.hook("lantern_post")
+		return
+	if state == FieldDescent.BOON and mine:
+		warn("BLESSING: %s: %s" % [FieldDescent.boon_name(n), FieldDescent.boon_gift(n)])
+		_sound.hook("bank")
+		return
+	if not party:
+		return
+	if state == FieldDescent.FLOOR:
+		_descent_floor_shown = floor_n
+	if state == FieldDescent.CANDLE:
+		_sites.candle_t = float(Time.get_ticks_msec()) / 1000.0
+	var b: PackedStringArray = FieldDescent.banner(state, floor_n)
+	if not b[0].is_empty():
+		_hud.show_banner(b[0], BANNER_RISE if state == FieldDescent.LOST else BANNER_SLAIN, b[1])
+	var snd: String = FieldDescent.sound(state)
+	if not snd.is_empty():
+		_sound.hook(snd)
 
 
 ## THE BESET LANTERN's turns, for a hero within FieldLantern.POINT_PX of it: the banner (with Brother Moth's words in
@@ -805,6 +840,7 @@ func _process(delta: float) -> void:
 	_hud.chosen_class = chosen()
 	_hud.others_in_view = _players.count if _players != null else 0
 	_hud.entering_field = entering_field
+	_hud.entering_descent = entering_descent
 	_hud.near_stone = stone_near(_world_info.get("sites", PackedFloat32Array()), hero) if not _info.is_empty() else -1
 	_hud.rite_held = (_buttons & BTN_MARK) != 0
 	_hud.gate_asking = _gate_asking
@@ -1412,6 +1448,12 @@ func _place(hero: Vector2) -> void:
 	_sites.curses = _world_info.get("curses", PackedFloat32Array())
 	_sites.rite = _world_info.get("rite", PackedFloat32Array())
 	_sites.lantern = _world_info.get("lantern", PackedFloat32Array())
+	_sites.descent = _world_info.get("descent", PackedFloat32Array())
+	if _sites.descent.size() >= 3 and int(_sites.descent[0]) == 1 and int(_sites.descent[1]) > _descent_floor_shown:
+		_descent_floor_shown = int(_sites.descent[1])
+		var fb: PackedStringArray = FieldDescent.banner(FieldDescent.FLOOR, _descent_floor_shown)
+		_hud.show_banner(fb[0], BANNER_SLAIN, fb[1])
+		_sound.hook(FieldDescent.sound(FieldDescent.FLOOR))
 	_sites.camps = _world_info.get("camps", PackedFloat32Array())
 	_sites.nodes = _world_info.get("nodes", PackedFloat32Array())
 	_sites.field = int(_world_info.get("field", 0))

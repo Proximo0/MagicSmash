@@ -74,6 +74,11 @@ var tales: PackedFloat32Array = PackedFloat32Array()
 var lantern: PackedFloat32Array = PackedFloat32Array()
 ## The lantern a moment after its siege ends (x, y, how it ended, when on the wall clock in s): FieldLantern.draw_after.
 var lantern_after: PackedFloat32Array = PackedFloat32Array()
+## THE DESCENT (`RealmLink.world().descent`, FieldDescent): a field's crypt stair, or the vault's blessing stones and
+## the way up while a floor rests.
+var descent: PackedFloat32Array = PackedFloat32Array()
+## When THE LAST CANDLE flared (s, the clock's; -1 never): a ring of warm light sweeps out from her.
+var candle_t: float = -1.0
 var hero_id: int = -1
 ## The field map's picture (`FieldMap.cells`), where crows find open ground; and when each flock she scattered
 ## flew (FieldLife.draw_crows).
@@ -134,6 +139,8 @@ func _draw() -> void:
 	_draw_quiet(w, wall)
 	_draw_rite(w, wall)
 	FieldLantern.draw_world(self, lantern, view, w, wall, _light)
+	FieldDescent.draw_world(self, descent, view, w, wall, _light, hero_id, view.get_center())
+	FieldDescent.draw_candle(self, candle_t, view.get_center(), w, _light)
 	if lantern.is_empty():
 		FieldLantern.draw_after(self, lantern_after, view, w, wall, _light)
 	FieldTale.draw_world(self, tales, hero_id, view, w, wall)

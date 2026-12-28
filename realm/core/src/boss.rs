@@ -205,6 +205,13 @@ impl Field {
         let list: Vec<(u16, u32)> =
             self.heroes.iter().enumerate().filter(|(_, h)| h.present && h.boss_contrib >= floor).map(|(i, h)| (i as u16, h.boss_contrib)).collect();
         let level = self.top_level();
+        // THE DESCENT's warden: the floor is cleared (its hoard is paid when she climbs out, not here).
+        if self.descent_on() {
+            for h in self.heroes.iter_mut() {
+                h.boss_contrib = 0;
+            }
+            return self.descent_cleared();
+        }
         match row.tier {
             TIER_WORLD => {
                 self.pay(R_WORLD_RELIC, self.field, level, 0, list.clone(), coin_for(COIN_WORLD_RELIC, level), WORLD_RELIC_HEROES);
@@ -498,6 +505,10 @@ impl Field {
             A_CALL => {
                 c.x = bx;
                 c.y = by;
+                // THE DESCENT's warden never leaves: its calls stop once the floor is full (`descent_full`).
+                if c.age >= a.warn && self.descent_full() {
+                    return true;
+                }
                 if c.age >= a.warn {
                     let level = self.m.level[slot];
                     self.call_monsters(bx, by, level, a.kind, a.count);

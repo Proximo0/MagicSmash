@@ -65,13 +65,16 @@ impl Field {
     pub(crate) fn vault_target(&self) -> u32 {
         let Some(v) = &self.realm.vault else { return 0 };
         let row = &VAULTS[v.vault as usize];
-        let minute = (self.vault_ticks() / secs(60)).min(row.minutes as u32 - 1) as usize;
+        let minute = (self.vault_ticks() / secs(60)).min(row.minutes as u32 - 1).min(VAULT_MINUTES as u32 - 1) as usize;
         let n = self.heroes.iter().filter(|h| h.present).count() as u32;
         row.timeline[minute].target as u32 * (n + 2) / (VAULT_PARTY_MAX as u32 + 2)
     }
 
     /// Births go on while a vault is running (and always in a field).
     pub(crate) fn vault_births_on(&self) -> bool {
+        if self.descent_on() {
+            return self.descent_births().is_some() && self.realm.vault.is_some_and(|v| v.state == RUN_GOING);
+        }
         self.realm.vault.as_ref().is_none_or(|v| v.state == RUN_GOING)
     }
 
@@ -89,6 +92,22 @@ impl Field {
             }
             run.started = self.tick;
             self.events.push(Event::Vault { state: VAULT_START, n: 0 });
+            if run.vault == VAULT_DESCENT {
+                self.realm.vault = Some(run);
+                return self.descent_step(true);
+            }
+        }
+        // THE DESCENT runs on its floors, not the timeline; it ends when its tenth warden falls or all are down.
+        if run.vault == VAULT_DESCENT {
+            self.realm.vault = Some(run);
+            if present > 0 && self.heroes.iter().all(|h| !h.present || !h.alive()) && !self.descent_candle() {
+                run.state = RUN_LOST;
+                run.ended = self.tick;
+                self.realm.vault = Some(run);
+                self.births = false;
+                return self.descent_lost();
+            }
+            return self.descent_step(false);
         }
         let row = &VAULTS[run.vault as usize];
         let t = self.tick - run.started + 1;

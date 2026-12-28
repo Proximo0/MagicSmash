@@ -150,6 +150,15 @@ pub enum Event {
         hp: u32,
         wave: u8,
     },
+    /// Rules 10, THE DESCENT: a floor begun, its warden risen, cleared (its hoard added), a blessing taken, a hero
+    /// climbed out with the hoard (a REWARD of the same tick pays it), a hero stepped down a field's stair, the descent
+    /// won or lost (`DESCENT_*`; `hero` u16::MAX when it is the party's).
+    Descent {
+        state: u8,
+        floor: u8,
+        n: u8,
+        hero: u16,
+    },
     /// Rules 6, things to find: camp `index` stood, woke (its guards loosed) or was broken (its captain slain; a
     /// REWARD of the same tick pays it) (`CAMP_STOOD`, `CAMP_WOKE`, `CAMP_BROKEN`).
     Camp {
@@ -239,6 +248,7 @@ impl Event {
             Event::Curse { .. } => 30,
             Event::Points { .. } => 31,
             Event::Lantern { .. } => 32,
+            Event::Descent { .. } => 33,
         }
     }
 }

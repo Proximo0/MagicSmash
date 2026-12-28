@@ -216,6 +216,8 @@ pub struct Gateway {
     pub world: World,
     pub(crate) loot: Mutex<HashMap<u64, TicketLoot>>,
     first_kills: Mutex<FirstKills>,
+    /// THE DESCENT a party is in (party id: the vault's code), so a party-mate who steps down joins it.
+    pub(crate) descents: Mutex<HashMap<u64, u64>>,
     ids: IdGen,
     pub(crate) stop: AtomicBool,
     threads: Mutex<Vec<JoinHandle<()>>>,
@@ -344,6 +346,7 @@ impl Gateway {
             world,
             loot: Mutex::new(HashMap::new()),
             first_kills,
+            descents: Mutex::new(HashMap::new()),
             ids: IdGen::new(),
             stop: AtomicBool::new(false),
             threads: Mutex::new(Vec::new()),

@@ -314,7 +314,7 @@ impl Field {
         taken
     }
 
-    fn process_kills(&mut self, killed: Vec<(u32, u16)>) {
+    pub(crate) fn process_kills(&mut self, killed: Vec<(u32, u16)>) {
         let tick = self.tick;
         self.cxp.clear();
         self.cxp.resize(self.heroes.len(), 0);

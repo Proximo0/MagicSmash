@@ -65,6 +65,10 @@ const LOW_EDGE_PX: float = 22.0
 const LOW_EDGE_COL: Color = Color(0.75, 0.04, 0.03)
 ## A vault's run (`world.vault`): which row is THE CLASS TRIAL (realm/core VAULT_CLASS_TRIAL).
 const VAULT_TRIAL: int = 5
+## THE DESCENT's vault (realm/core tables VAULT_DESCENT).
+## The boss bar's box ends here (HUD px); what stands under it starts lower.
+const BOSS_BAR_END_Y: float = 55.0
+const VAULT_DESCENT: int = 6
 ## The banner's life (s): it comes in over BANNER_IN_S, holds, and goes over BANNER_OUT_S.
 const BANNER_S: float = 3.2
 ## A banner with words spoken under it (Brother Moth) stays longer, to be read.
@@ -108,6 +112,7 @@ var gate_yes: bool = false
 ## The field she is going into (-1 not known), for the way in; when she last fell (s, -1 never), what it cost and
 ## where she wakes (the waystone she banked at, 7 none): see FieldScreens.
 var entering_field: int = -1
+var entering_descent: bool = false
 var fallen_at: float = -1.0
 var fallen_coin: int = 0
 var fallen_xp: int = 0
@@ -282,6 +287,7 @@ func _draw() -> void:
 	_draw_node()
 	_draw_rite()
 	_draw_lantern()
+	_draw_descent()
 	_draw_mark()
 	_draw_grave()
 	_draw_fallen()
@@ -525,10 +531,14 @@ func _draw_entering() -> void:
 	var pulse: float = 0.5 + 0.5 * sin(t * 2.0)
 	FieldScreens.sigil(self, Vector2(W / 2.0, H / 2.0 - 58), 22.0, t, Color(FieldScreens.BLOOD.r, FieldScreens.BLOOD.g, FieldScreens.BLOOD.b, 0.4 + 0.4 * pulse))
 	var name: String = GameNames.FIELDS[f] if f >= 0 and f < GameNames.FIELDS.size() else "THE FIELDS"
+	var lore: String = FieldScreens.LORE[f] if f >= 0 and f < FieldScreens.LORE.size() else ""
+	if entering_descent:
+		name = "THE DESCENT"
+		lore = FieldDescent.WAY_IN
 	_ctxt(W / 2.0, H / 2.0 - 22, name, FieldScreens.GOLD, GOTHIC)
 	var y: float = H / 2.0 + 14
-	if f >= 0 and f < FieldScreens.LORE.size():
-		for line in FieldScreens.wrap(FieldScreens.LORE[f], 54):
+	if not lore.is_empty():
+		for line in FieldScreens.wrap(lore, 54):
 			_ctxt(W / 2.0, y, line, FieldScreens.BONE)
 			y += LINE
 	var dots: String = ".".repeat(1 + int(t * 2.0) % 3)
@@ -651,6 +661,14 @@ func _draw_world_clock() -> void:
 ## A vault's own clock in place of the tide's (a vault has no tide): the trial's or the vault's time left, the next
 ## boss's coming while it waits, and the overtime in red once the run's minutes are up.
 func _draw_vault_clock(v: PackedFloat32Array) -> void:
+	# THE DESCENT keeps no vault clock: its floors' line says the time (FieldDescent.hud_line); here the depth.
+	if int(v[0]) == VAULT_DESCENT:
+		var d: PackedFloat32Array = world.get("descent", PackedFloat32Array())
+		var depth: String = "THE DESCENT  FLOOR %d / %d" % [int(d[1]), FieldDescent.FLOORS] if d.size() >= 2 else "THE DESCENT"
+		var dw: float = _width(depth, BODY) + 14.0
+		_box(Rect2(W / 2.0 - dw / 2.0, 3, dw, 17), PANEL, FieldDescent.COLD)
+		_ctxt(W / 2.0, 6, depth, FieldDescent.COLD.lightened(0.3))
+		return
 	var secs: float = v[1]
 	var length: float = v[2]
 	var name: String = "THE TRIAL" if int(v[0]) == VAULT_TRIAL else "THE VAULT"
@@ -677,7 +695,7 @@ func _draw_boss_bar() -> void:
 	if not boss.is_empty():
 		var mx: int = maxi(int(boss["max_health"]), 1)
 		var frac: float = float(boss["health"]) / float(mx)
-		_box(Rect2(W / 2.0 - 120, 23, 240, 32), PANEL, Color(0.8, 0.2, 0.55))
+		_box(Rect2(W / 2.0 - 120, 23, 240, BOSS_BAR_END_Y - 23.0), PANEL, Color(0.8, 0.2, 0.55))
 		_ctxt(W / 2.0, 26, String(boss["name"]), Color(1.0, 0.75, 0.45), GOTHIC_S)
 		_bar(Rect2(W / 2.0 - 114, 44, 228, 6), frac, Color(0.8, 0.2, 0.55))
 
@@ -787,6 +805,30 @@ func _draw_rite() -> void:
 
 ## THE BESET LANTERN's line (FieldLantern.hud_line): which way a set-down lantern lies, or a lit one's flame, wave and
 ## time; under the rite's line when both show.
+## THE DESCENT's line (FieldDescent.hud_line): a field's stair when near; in the vault the floor, the hoard and what
+## the phase asks. Under the clock, and under a banner or a notice when one is up.
+func _draw_descent() -> void:
+	if not bool(hero["alive"]):
+		return
+	var line: String = FieldDescent.hud_line(world.get("descent", PackedFloat32Array()), hero_at, COMPASS, float(GameNames.PX_PER_YARD))
+	if line == "":
+		return
+	var lines: PackedStringArray = _corner_lines(line)
+	var bw: float = 0.0
+	for l in lines:
+		bw = maxf(bw, _width(l) + 14.0)
+	var top: float = maxf(_banner_end_y + 4.0, 34.0)
+	if not notice.is_empty():
+		top = maxf(top, _notice_box.end.y + 2.0)
+	# Under the warden's bar while it is up (they once covered each other).
+	if not (world.get("boss", {}) as Dictionary).is_empty():
+		top = maxf(top, BOSS_BAR_END_Y + 3.0)
+	var box := Rect2(roundf(W / 2.0 - bw / 2.0), top, roundf(bw), 4 + lines.size() * LINE)
+	_box(box, PANEL, FieldDescent.COLD)
+	for i in lines.size():
+		_ctxt(W / 2.0, top + 4.0 + i * LINE, lines[i], FieldDescent.COLD.lightened(0.35))
+
+
 func _draw_lantern() -> void:
 	if not bool(hero["alive"]):
 		return

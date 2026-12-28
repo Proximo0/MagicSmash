@@ -330,7 +330,9 @@ impl RealmLink {
     /// seconds), `moon` (the Blood Moon's seconds left, 0 none), `rite` (x, y px, state 1
     /// posted 2 running, seconds left, kills, goal; empty while none is posted), `lantern` (x, y px, state 1 set down 2
     /// lit, seconds left, health, max health, waves come, Brother Moth's x, y px, health, max health; empty while none
-    /// is set down), `camps` (8 floats a camp: x, y px,
+    /// is set down), `descent` (THE DESCENT: in a field 0, its stair's x, y px; in its vault 1, floor, phase, seconds
+    /// left, hoard, floors cleared, three blessings, who took one as bits, three stones' x, y px, the way up's x, y px,
+    /// the floor's level), `camps` (8 floats a camp: x, y px,
     /// state 0 waiting 1 asleep 2 awake, the captain's x, y px, health, max health and level), `nodes` (6 floats a
     /// gathering node: x, y px, kind 0 vein 1 seam 2 nightshade, state 0 ready 1 spent, work done 0..1, hero or -1),
     /// `tales` (6 floats a story encounter: x, y px, row, state 1 waits 2 met 3 leads on 4 a trial, hero, seconds left),
@@ -362,6 +364,7 @@ impl RealmLink {
         d.set("vault", &(PackedFloat32Array::from(w.vault.as_slice())).to_variant());
         d.set("rite", &(PackedFloat32Array::from(w.rite.as_slice())).to_variant());
         d.set("lantern", &(PackedFloat32Array::from(w.lantern.as_slice())).to_variant());
+        d.set("descent", &(PackedFloat32Array::from(w.descent.as_slice())).to_variant());
         d.set("camps", &(PackedFloat32Array::from(w.camps.as_slice())).to_variant());
         d.set("nodes", &(PackedFloat32Array::from(w.nodes.as_slice())).to_variant());
         d.set("graves", &(PackedFloat32Array::from(w.graves.as_slice())).to_variant());

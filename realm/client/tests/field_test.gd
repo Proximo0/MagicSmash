@@ -33,6 +33,7 @@ func _initialize() -> void:
 	_omens()
 	_lantern()
 	_life()
+	_descent()
 	var ok: bool = _problems.is_empty()
 	print("FIELD_TEST %s checks=%d%s" % ["ok" if ok else "FAILED", _checks, "" if ok else " problems=\"%s\"" % "; ".join(_problems)])
 	quit(0 if ok else 1)
@@ -1278,6 +1279,26 @@ func _life() -> void:
 		shown += int(e > 0.01)
 		_check(e >= 0.0 and e <= 0.5, "an echo is faint")
 	_check(shown > 30 and shown < 90, "an echo comes and goes: shown %d of 100" % shown)
+
+
+## THE DESCENT (FieldDescent): every turn has its banner and sound, the HUD's line in a field and in each phase.
+func _descent() -> void:
+	for st in [FieldDescent.FLOOR, FieldDescent.CLEARED, FieldDescent.WON, FieldDescent.LOST, FieldDescent.CANDLE, FieldDescent.WITHER]:
+		var b: PackedStringArray = FieldDescent.banner(st, 3)
+		_check(not b[0].is_empty() and not b[1].is_empty() and FieldSound.HOOKS.has(FieldDescent.sound(st)), "the descent's turn %d has words and a sound that plays" % st)
+	_check(FieldDescent.banner(FieldDescent.FLOOR, 10)[0].contains("Archlich"), "floor 10 is the Archlich's: %s" % FieldDescent.banner(FieldDescent.FLOOR, 10)[0])
+	var compass := PackedStringArray(["E", "SE", "S", "SW", "W", "NW", "N", "NE"])
+	var field := PackedFloat32Array([0, 1000, 1000])
+	_check(FieldDescent.hud_line(field, Vector2(1010, 1000), compass, 8.0).contains("GO DOWN"), "at the stair: the key to go down")
+	_check(FieldDescent.hud_line(field, Vector2(1400, 1000), compass, 8.0).contains("50 YARDS W"), "near it: the way to it: %s" % FieldDescent.hud_line(field, Vector2(1400, 1000), compass, 8.0))
+	_check(FieldDescent.hud_line(field, Vector2(5000, 1000), compass, 8.0) == "", "far off: nothing")
+	var v := PackedFloat32Array([1, 2, FieldDescent.PH_FIGHT, 30, 440, 1, 0, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 300, 23])
+	_check(FieldDescent.hud_line(v, Vector2.ZERO, compass, 8.0).contains("THE WARDEN IN 0:30"), "a floor's fight counts down to its warden")
+	v[2] = FieldDescent.PH_WARDEN
+	_check(FieldDescent.hud_line(v, Vector2.ZERO, compass, 8.0).contains("WITHERS IN 0:30"), "a warden's wither is counted down")
+	v[2] = FieldDescent.PH_REST
+	_check(FieldDescent.hud_line(v, Vector2(0, 300), compass, 8.0).contains("CLIMB OUT WITH 440"), "at the way up: the key and the hoard")
+	_check(FieldDescent.hud_line(v, Vector2(0, 0), compass, 8.0).contains("DOWN TO FLOOR 3"), "resting: deeper or up")
 
 
 func _lantern() -> void:

@@ -165,6 +165,10 @@ pub struct World {
     /// health, waves come, Brother Moth's x px, y px, health, max health` (his four 0 while he is not up), empty while
     /// none is set down.
     pub lantern: Vec<f32>,
+    /// THE DESCENT (rules 10): in a field `0, stair x px, y px`; in the descent's vault `1, floor, phase, seconds
+    /// left, hoard, floors cleared, the three blessings offered, who took one (hero ids as bits, the first 24), the
+    /// three stones' x, y px, THE WAY UP's x, y px, the floor's level`; empty elsewhere.
+    pub descent: Vec<f32>,
     /// The camps (rules 6, things to find): `x px, y px, state, captain x px, captain y px, health, max health,
     /// level`, eight a camp (the captain's four are 0 while it waits).
     pub camps: Vec<f32>,
@@ -523,6 +527,12 @@ fn event_row(f: &Field, e: &Event) -> [i32; EV_STRIDE] {
             (i32::from(f.field_id()), i32::from(state), hp.min(i32::MAX as u32) as i32, i32::from(wave), (l.x / SUB, l.y / SUB))
         }
         // A camp: `a` its index, `b` the state (`CAMP_STOOD`, `CAMP_WOKE`, `CAMP_BROKEN`), at the camp.
+        // THE DESCENT: `a` the state (`DESCENT_FLOOR_EV` .. `DESCENT_LOST_EV`), `b` the floor, `c` its warden, blessing
+        // or floors cleared; `hero` the hero it is hers (a blessing, the way up, a field's stair) or -1, at her.
+        Event::Descent { state, floor, n, hero } => {
+            let who = if hero == u16::MAX { -1 } else { i32::from(hero) };
+            (who, i32::from(state), i32::from(floor), i32::from(n), if hero == u16::MAX { (0, 0) } else { at(hero) })
+        }
         Event::Camp { index, state } => {
             let p = f.terrain().camps.get(usize::from(index)).map_or((0, 0), |&(x, y)| (x / SUB, y / SUB));
             (-1, i32::from(index), i32::from(state), 0, p)
@@ -645,6 +655,21 @@ pub fn build(c: &LockstepClient, view: SubRect, draw: &mut DrawState) -> Frame {
                 vec![px(l.x), px(l.y), f32::from(l.state), (l.left / realm_core::TICK_HZ) as f32, l.hp as f32, l.max_hp as f32, f32::from(l.waves), m[0], m[1], m[2], m[3]]
             }
         },
+        descent: if let Some((x, y)) = f.descent_stair() {
+            vec![0.0, px(x), px(y)]
+        } else if f.descent_on() {
+            let d = f.descent();
+            let s = f.descent_stones();
+            let u = f.descent_way_up();
+            let mut v = vec![1.0, f32::from(d.floor), f32::from(d.phase), (d.left / realm_core::TICK_HZ) as f32, d.hoard as f32, f32::from(d.cleared)];
+            v.extend(d.boons.iter().map(|&b| f32::from(b)));
+            v.push((d.taken & 0xFF_FFFF) as f32);
+            v.extend(s.iter().flat_map(|&(x, y)| [px(x), px(y)]));
+            v.extend([px(u.0), px(u.1), f32::from(realm_core::descent_level(d.level, d.floor.max(1)))]);
+            v
+        } else {
+            Vec::new()
+        },
         camps: f
             .camps()
             .flat_map(|((x, y), c)| {
@@ -740,7 +765,9 @@ pub fn event_rows(f: &Field, view: SubRect, me: Option<u16>, out: &mut Vec<i32>)
         // A kill that credits this hero says so in its last int (the bestiary counts it, wherever it fell).
         let credited = matches!(*e, Event::Kill { first, count, .. } if me.is_some_and(|m| f.credited(first, count).contains(&m)));
         row[7] = i32::from(credited);
-        let mine = credited || me.is_some_and(|m| row[1] == i32::from(m));
+        // THE DESCENT's turns that are the party's (a floor, its warden, cleared, won, lost) reach everyone below.
+        let party = matches!(*e, Event::Descent { hero: u16::MAX, .. });
+        let mine = credited || party || me.is_some_and(|m| row[1] == i32::from(m));
         if mine || view.contains(row[5] * SUB, row[6] * SUB) {
             out.extend_from_slice(&row);
         }
@@ -758,6 +785,21 @@ mod tests {
             f.join(&Sheet::bench(1 + k, k % 4, 20), &Outing::new(), FIELD / 2 + i32::from(k) * 30 * SUB, FIELD / 2);
         }
         f
+    }
+
+    #[test]
+    fn the_descents_floor_banner_reaches_a_hero_wherever_she_looks() {
+        let mut f = Field::open_vault(realm_core::tables::VAULT_DESCENT, 0, 3, Config { monsters: 500, threads: 1 });
+        let (hx, hy) = f.terrain().heart;
+        f.join(&Sheet::bench(1, 0, 20), &Outing::new(), hx, hy);
+        let view = SubRect { x0: hx - 200 * SUB, y0: hy - 200 * SUB, x1: hx + 200 * SUB, y1: hy + 200 * SUB };
+        let mut rows = Vec::new();
+        for _ in 0..40 {
+            f.step::<u16>(&[0]);
+            event_rows(&f, view, Some(0), &mut rows);
+        }
+        let floor = rows.chunks(8).any(|r| r[0] == 33 && r[1] == -1 && r[2] == i32::from(realm_core::tables::DESCENT_FLOOR_EV));
+        assert!(floor, "floor 1's banner is in her rows: {rows:?}");
     }
 
     #[test]

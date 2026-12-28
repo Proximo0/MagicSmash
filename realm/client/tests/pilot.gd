@@ -84,6 +84,8 @@ var _want_field: int = 1
 var _mode: String = "party"
 ## The leader's first errand: delve (the quiet zones in turn, detours as they come) or shrine (the nearest curse shrine).
 var _plan: String = "delve"
+## --mode=descent: floors cleared before she climbs THE WAY UP (FieldDescent).
+var _floors: int = 2
 var _window: Vector2i = Vector2i(960, 540)
 var _record: String = ""
 var _rec_bus: int = -1
@@ -122,6 +124,8 @@ func _initialize() -> void:
 				_mode = v
 			"plan":
 				_plan = v
+			"floors":
+				_floors = clampi(int(v), 1, 10)
 			"window":
 				var wh: PackedStringArray = v.split("x")
 				if wh.size() == 2:
@@ -178,7 +182,7 @@ func _run() -> void:
 	await _stock_belt(_shell.base as TownScreen)
 	if _mode == "trial":
 		await _enter_trial()
-	elif _mode == "solo":
+	elif _mode == "solo" or _mode == "descent":
 		await _solo_gate()
 	else:
 		await _form_party()
@@ -819,6 +823,10 @@ class Team extends RefCounted:
 				stat_add("potions", 1)
 			elif rank == 0 and ev[i + 1] == me:
 				p._row("blessed", {"shrine": ev[i + 2]})
+			elif rank == FieldDescent.EV_DESCENT:
+				p._row("descent", {"state": ev[i + 2], "floor": ev[i + 3], "n": ev[i + 4], "mine": ev[i + 1] == me})
+				if ev[i + 2] == FieldDescent.CLEARED:
+					stat_add("floors_cleared", 1)
 			elif rank == FieldLantern.EV_LANTERN:
 				p._row("lantern", {"state": ev[i + 2], "hp": ev[i + 3], "wave": ev[i + 4]})
 				if ev[i + 2] == FieldLantern.HELD:
@@ -1097,9 +1105,14 @@ class Team extends RefCounted:
 	## The leader: the delve's next zone; on the way a pack, a cursed chest, a rare or the curse shrine; he waits
 	## (and waves: the regroup call) when one of his party is far behind.
 	func _lead_goal(t: float, nearest: Vector2, nd: float) -> Vector2:
+		if p._mode == "descent":
+			var dg: Vector2 = _descent_goal(t)
+			if dg.x >= 0.0:
+				why = "D1"
+				return dg
 		# THE CLASS TRIAL is won by killing its warden, and it walks to her at half her pace: once it is up she
 		# turns and fights it (at her reach from the biggest foe she sees), instead of walking on and outpacing it.
-		if p._mode == "trial" and boss_up:
+		if (p._mode == "trial" or p._mode == "descent") and boss_up:
 			var big: Vector2 = Vector2(-1, -1)
 			for f in foes:
 				if bool(f["big"]) and (big.x < 0.0 or (f["at"] as Vector2).distance_to(at) < big.distance_to(at)):
@@ -1174,6 +1187,43 @@ class Team extends RefCounted:
 			goal = (at + Vector2.from_angle(p._rng.randf() * TAU) * p._rng.randf_range(500.0, 1200.0)).clamp(Vector2.ONE * side * 0.08, Vector2.ONE * side * 0.92)
 		why = "L7"
 		return goal
+
+	## THE DESCENT (`descent` in the world's state, as her HUD shows it): in a field, the crypt stair and its key; in the
+	## vault while a floor rests, a blessing stone (the first she has not taken), then THE WAY UP and its key once
+	## --floors are cleared, else the heart. (-1, -1): nothing of it to do (fight on).
+	var _descent_tap_t: float = -10.0
+	const DESCENT_STRAY_PX: float = 450.0
+	func _descent_goal(t: float) -> Vector2:
+		var d: PackedFloat32Array = c._world_info.get("descent", PackedFloat32Array())
+		if d.size() >= 3 and int(d[0]) == 0:
+			var st := Vector2(d[1], d[2])
+			if at.distance_to(st) < FieldDescent.STAIR_PX * 0.6 and t - _descent_tap_t > 1.5:
+				_descent_tap_t = t
+				extra["interact"] = "tap"
+				p._row("stair", {"x": int(st.x), "y": int(st.y)})
+			return st
+		if d.size() < 19:
+			return Vector2(-1, -1)
+		# A floor's fight: she fights as she would anywhere (holds, kites), but never strays far from the heart (the
+		# stones and the way up stand round it; the arena's far corners are where a lone hero is cornered).
+		if int(d[2]) == FieldDescent.PH_FIGHT:
+			var heart := Vector2(d[12], d[13]) + Vector2(0, 230)
+			if heart.distance_to(at) > DESCENT_STRAY_PX:
+				return heart
+			return Vector2(-1, -1)
+		if int(d[2]) != FieldDescent.PH_REST:
+			return Vector2(-1, -1)
+		var me: int = c.link.hero_id()
+		if me >= 0 and me < 24 and (int(d[9]) >> me) & 1 == 0:
+			return Vector2(d[10 + 2 * (me % 3)], d[11 + 2 * (me % 3)])
+		if int(d[5]) >= p._floors:
+			var up := Vector2(d[16], d[17])
+			if at.distance_to(up) < FieldDescent.WAY_UP_PX * 0.6 and t - _descent_tap_t > 1.5:
+				_descent_tap_t = t
+				extra["interact"] = "tap"
+				p._row("way_up", {"cleared": int(d[5]), "hoard": int(d[4])})
+			return up
+		return Vector2(d[12], d[13]) + Vector2(0, 60)
 
 	## THE BESET LANTERN (its row in the world's state, as her map and HUD show it): set down, its foot, to light it;
 	## lit, the foe nearest the flame when one is close to it, else a step from the flame. (-1, -1): none near.

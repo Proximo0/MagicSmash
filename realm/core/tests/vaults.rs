@@ -25,7 +25,7 @@ fn vault_events(f: &Field) -> Vec<(u8, u8)> {
 
 #[test]
 fn the_vault_table_matches_the_contract() {
-    assert_eq!(VAULTS.len(), 6, "five vaults and the class trial");
+    assert_eq!(VAULTS.len(), 7, "five vaults, the class trial and THE DESCENT");
     for (i, level) in [20u8, 30, 40, 50, 60].into_iter().enumerate() {
         let v = &VAULTS[i];
         assert_eq!(v.level, level);
@@ -43,6 +43,8 @@ fn the_vault_table_matches_the_contract() {
     }
     let t = &VAULTS[VAULT_CLASS_TRIAL as usize];
     assert_eq!((t.party_max, t.seals_max), (1, 0), "a vault row for one hero");
+    let d = &VAULTS[VAULT_DESCENT as usize];
+    assert_eq!((d.name, d.party_max), ("THE DESCENT", 6), "THE DESCENT's row: a party of up to six (core/tests/descents.rs)");
     assert_eq!(VAULT_ARENA_PX, 2_048);
     assert_eq!((SEAL_PCT, chest_rolls(0), chest_rolls(8)), (25, 2, 10), "every seal adds 25% and one more roll");
     assert_eq!((seal_scale(0), seal_scale(8)), (100, 300));

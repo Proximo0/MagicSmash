@@ -107,6 +107,10 @@ impl Field {
             self.touch_node(i, inp, prev);
             self.touch_curse(i, inp, prev);
             self.touch_grave(i, inp);
+            // THE DESCENT: a field's crypt stair (down), and in its vault the blessing stones and THE WAY UP.
+            if self.touch_descent(i, inp, prev) {
+                continue;
+            }
             let h = &mut self.heroes[i];
             // The weapon (still in the saddle).
             let every = h.class_row().weapon.every * 100;

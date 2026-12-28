@@ -897,6 +897,40 @@ stood rooted on that first ground, so a hero who stepped away shot it down from 
 its end (FLEE, a lost connection) loses what the run gave her so far; her bag is not touched and no gravestone is
 raised (section 7).
 
+### THE DESCENT (28 Dec 2026)
+
+A roguelike vault reached from a field, with no key. In each field a crypt stair stands 130 px below the third
+waystone (`DESCENT_STAIR_*`, `Field::descent_stair`); a hero who presses interact on it goes down into THE DESCENT,
+vault row 6, and a party-mate who steps down after her joins the same one (the gateway keeps one per party). Ten
+floors (`DESCENT_FLOORS`), each two levels deeper than the one above (`descent_level`: the hero's field level plus
+2 per floor) and a deeper ground every second floor (`descent_field`):
+
+- FIGHT, 45 s: the floor fills to 50 monsters + 32 per extra hero + 12 per floor deeper (`DESCENT_TARGET*`; 70 + 35
+  until bots showed a lone hero could not clear floor 1).
+- WARDEN: while it is up the floor's horde falls back to half its number (`DESCENT_WARDEN_HORDE_PCT`). A warden
+  still standing after 2 minutes withers: it loses all its health over the next minute and crumbles, a kill shared as
+  the heroes' contributions say (`DESCENT_WARDEN_TICKS`, `DESCENT_WITHER_TICKS`; a floor is never fought for ever:
+  bots stood a whole night before THE REGENT on floor 8). A warden's calls stop
+  once the floor holds its target and 60 more (`DESCENT_CALL_ROOM`; THE MOTHER OF LEECHES once filled a floor with
+  1,500).
+- The warden: it rises (THE HARVESTER on floor 1 ... THE ARCHLICH on floor 10, `DESCENT_WARDENS`) with
+  1,500 health + 1,100 per extra hero at the floor's level scale (2,400 + 1,400 until bots at level 11 could not
+  wear THE HARVESTER down in 2 minutes). Its death clears the floor: the rest of the floor's
+  monsters crumble, every hero struck down on it rises with 40% health (`DESCENT_CLEARED_RISE_PCT`) and 220 coin
+  x the floor number (at the floor's level) goes into the party's HOARD.
+- REST, 30 s: three blessing stones stand north of the heart, each a different BOON (8 kinds: a crit, leech, area,
+  cooldown, slayer, thorns, regeneration bonus, or a full mend); each hero takes one per rest by walking onto it.
+  THE WAY UP stands 330 px south of the heart: interact there and she climbs out with the hoard plus a VAULT CHEST
+  (rolls for the floors cleared). When the rest ends, the party goes one floor deeper.
+- Floor 10's warden slain wins the run and pays like THE WAY UP.
+- THE LAST CANDLE: the first time every hero is down at once, all rise with 60% health and every monster but the
+  warden within 200 px of each is burned away (`DESCENT_CANDLE*`, once a descent). The next time, the run is lost:
+  each is paid a quarter of the hoard (`DESCENT_LOSS_PCT`) and nothing else.
+
+Cost to monster count: one floor's horde is at most 50 + 32 x (heroes - 1) + 12 x (floor - 1) monsters, 158 at floor
+10 for a party of one, 254 for four, and a warden's calls add at most 60 more; the field the party left loses nothing. The run is saved with the realm
+(`STATE_VERSION` 27): a restart mid-rest comes back to the same floor and stones.
+
 ## 11. Copies of a field
 
 A field copy holds at most 1,000 heroes. The server opens a second copy when one passes 800, sends new arrivals

@@ -443,7 +443,7 @@ const fn ramp(from: u16, step: u16, burst: u8) -> [Minute; VAULT_MINUTES] {
 }
 
 pub const VAULT_CLASS_TRIAL: u8 = 5;
-pub const VAULTS: [VaultRow; 6] = [
+pub const VAULTS: [VaultRow; 7] = [
     VaultRow {
         name: "THE MIRE CRYPT",
         level: 20,
@@ -530,6 +530,104 @@ pub const VAULTS: [VaultRow; 6] = [
         hp_per_hero: 0,
         timeline: ramp(60, 10, 8),
     },
+    // THE DESCENT (`descent.rs`): its floors set their own kinds, level, births and wardens; the row gives the arena
+    // (THE TOWER's stone), the party and the hero ceiling (none: its level is the realm's top).
+    VaultRow {
+        name: "THE DESCENT",
+        level: super::CLASS_LEVEL_MAX,
+        field: 4,
+        first_kind: 0,
+        kind_count: 6,
+        party_max: 6,
+        // The host's guard against a run that never ends (its floors, not a timeline, set its pace).
+        minutes: 60,
+        seals_max: 8,
+        bosses: [(NO_MINUTE, B_WARDEN), (NO_MINUTE, B_WARDEN), (NO_MINUTE, B_WARDEN)],
+        hp_base: 0,
+        hp_per_hero: 0,
+        timeline: ramp(0, 0, 0),
+    },
+];
+
+// ---- THE DESCENT (rules 10, the descent; `descent.rs`)
+pub const VAULT_DESCENT: u8 = 6;
+/// Floors, and each floor's fight before its warden rises, and the rest after it falls.
+pub const DESCENT_FLOORS: u8 = 10;
+pub const DESCENT_FIGHT_TICKS: u32 = secs(45);
+pub const DESCENT_REST_TICKS: u32 = secs(30);
+/// A floor's monsters (over the arena at once): the base, more for each other hero and each floor down.
+pub const DESCENT_TARGET: u32 = 50;
+pub const DESCENT_TARGET_PER_HERO: u32 = 32;
+pub const DESCENT_TARGET_PER_FLOOR: u32 = 12;
+/// A floor's monsters are this many levels deeper than the one above (the first is the deepest hero's own level).
+pub const DESCENT_LEVEL_PER_FLOOR: u8 = 2;
+/// Each floor's warden (boss rows), the tenth THE ARCHLICH; its health at level 1, more for each other hero.
+pub const DESCENT_WARDENS: [u8; 10] = [B_HARVESTER, B_HANGING_TREE, B_MOTHER, B_GOAT_PROPHET, B_CHANDELIER, B_GHOSTWRITER, B_UNMADE_KING, B_WARDEN, B_REGENT, B_ARCHLICH];
+pub const DESCENT_WARDEN_HP: u32 = 1_500;
+pub const DESCENT_WARDEN_HP_PER_HERO: u32 = 1_100;
+/// The hoard a floor adds for each hero: this x the floor, at its level (`coin_at`). Lost, the dark keeps all but this share.
+pub const DESCENT_FLOOR_COIN: u32 = 220;
+pub const DESCENT_LOSS_PCT: u32 = 25;
+/// The crypt stair in a field: by this waystone (the middle ring's first), this far off it (px); interact within this.
+pub const DESCENT_STAIR_WAYSTONE: usize = 3;
+pub const DESCENT_STAIR_DX: i32 = 0;
+pub const DESCENT_STAIR_DY: i32 = 130;
+pub const DESCENT_STAIR_PX: i32 = 30;
+/// In the vault: the blessing stones round the heart and THE WAY UP south of it (px), and how near takes or climbs.
+pub const BOON_STONES: [(i32, i32); 3] = [(-170, -150), (0, -230), (170, -150)];
+pub const BOON_PX: i32 = 26;
+pub const WAY_UP_DY: i32 = 330;
+pub const WAY_UP_PX: i32 = 34;
+/// `Descent::phase`.
+pub const DESCENT_NONE: u8 = 0;
+pub const DESCENT_FIGHT: u8 = 1;
+pub const DESCENT_WARDEN: u8 = 2;
+pub const DESCENT_REST: u8 = 3;
+pub const DESCENT_OVER: u8 = 4;
+/// The DESCENT event's states: a floor begun, its warden risen (`n` its boss row), cleared, a blessing taken (`n` it,
+/// `hero`), a hero climbed out (`n` floors cleared), stepped down a field's stair (`hero`), won, lost.
+pub const DESCENT_FLOOR_EV: u8 = 0;
+pub const DESCENT_WARDEN_EV: u8 = 1;
+pub const DESCENT_CLEARED_EV: u8 = 2;
+pub const DESCENT_BOON_EV: u8 = 3;
+pub const DESCENT_UP_EV: u8 = 4;
+pub const DESCENT_STAIR_EV: u8 = 5;
+pub const DESCENT_WON_EV: u8 = 6;
+pub const DESCENT_LOST_EV: u8 = 7;
+/// THE LAST CANDLE flared: every hero was down and all rose (`n` candles left).
+pub const DESCENT_CANDLE_EV: u8 = 8;
+/// The warden withers: up `DESCENT_WARDEN_TICKS` unslain, it loses all its health over `DESCENT_WITHER_TICKS` and
+/// crumbles.
+pub const DESCENT_WITHER_EV: u8 = 9;
+pub const DESCENT_WARDEN_TICKS: u32 = secs(120);
+pub const DESCENT_WITHER_TICKS: u32 = secs(60);
+/// THE LAST CANDLE: a descent's party is raised this many times when every hero is down, instead of losing the run.
+pub const DESCENT_CANDLES: u8 = 1;
+/// A descent warden calls no more of its kind once the floor holds its horde's target and this many more.
+pub const DESCENT_CALL_ROOM: u32 = 60;
+/// While a floor's warden is up its horde falls back to this share of the floor's target (percent).
+pub const DESCENT_WARDEN_HORDE_PCT: u32 = 50;
+/// The health (percent) the candle raises each hero with, and the room it burns clear round each (px).
+pub const DESCENT_CANDLE_HEALTH_PCT: u32 = 60;
+pub const DESCENT_CANDLE_PX: i32 = 200;
+/// A floor cleared lifts the heroes struck down on it, with this much health (percent).
+pub const DESCENT_CLEARED_RISE_PCT: u32 = 40;
+
+/// A blessing of the descent's rests: what it adds to her (`bonus` an index of `Sheet::bonus`, `NBONUS`: her health
+/// made whole instead) and by how much. Names and words are the client's.
+pub struct Boon {
+    pub bonus: usize,
+    pub amount: u16,
+}
+pub const BOONS: [Boon; 8] = [
+    Boon { bonus: super::B_CRIT, amount: 8 },
+    Boon { bonus: super::B_LEECH, amount: 15 },
+    Boon { bonus: super::B_AREA, amount: 15 },
+    Boon { bonus: super::B_COOLDOWN, amount: 10 },
+    Boon { bonus: super::B_SLAYER, amount: 25 },
+    Boon { bonus: super::B_THORNS, amount: 30 },
+    Boon { bonus: super::B_REGEN, amount: 6 },
+    Boon { bonus: super::NBONUS, amount: 0 },
 ];
 
 /// Seconds before the first act boss etc. are derived from `VaultRow::bosses`; coin for a lost vault is

@@ -235,6 +235,14 @@ func _draw_view() -> void:
 		var lb: float = 0.6 + 0.4 * sin(float(Time.get_ticks_msec()) / (120.0 if int(lan[2]) == 2 else 300.0))
 		v.draw_arc(lp, 6.0, 0.0, TAU, 20, Color(FieldLantern.FLAME, lb), 2.0)
 		v.draw_circle(lp, 2.0, FieldLantern.FLAME_HOT)
+	# THE DESCENT's crypt stair: a cold arrow pointing down, outlined.
+	var dsc: PackedFloat32Array = world.get("descent", PackedFloat32Array())
+	if dsc.size() >= 3 and int(dsc[0]) == 0:
+		var dp: Vector2 = at(Vector2(dsc[1], dsc[2])).round()
+		var arrow := PackedVector2Array([dp + Vector2(-4, -3), dp + Vector2(4, -3), dp + Vector2(0, 4)])
+		v.draw_colored_polygon(arrow, FieldDescent.COLD)
+		arrow.append(arrow[0])
+		v.draw_polyline(arrow, Color(0, 0, 0, 0.8), 1.0)
 	var rite: PackedFloat32Array = world.get("rite", PackedFloat32Array())
 	if rite.size() >= 6:
 		var tp: Vector2 = at(Vector2(rite[0], rite[1]))

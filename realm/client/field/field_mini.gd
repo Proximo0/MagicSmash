@@ -90,6 +90,12 @@ func _draw() -> void:
 		if inside(lp):
 			var lb: float = 0.6 + 0.4 * sin(float(Time.get_ticks_msec()) / 150.0)
 			draw_arc(lp, 4.0, 0.0, TAU, 16, Color(FieldLantern.FLAME, lb), 1.0)
+	# THE DESCENT's crypt stair: a small cold arrow pointing down.
+	var dsc: PackedFloat32Array = world.get("descent", PackedFloat32Array())
+	if dsc.size() >= 3 and int(dsc[0]) == 0:
+		var dp: Vector2 = at(Vector2(dsc[1], dsc[2])).round()
+		if inside(dp):
+			draw_colored_polygon(PackedVector2Array([dp + Vector2(-2, -1), dp + Vector2(2, -1), dp + Vector2(0, 2)]), FieldDescent.COLD)
 	var rite: PackedFloat32Array = world.get("rite", PackedFloat32Array())
 	if rite.size() >= 6:
 		var tp: Vector2 = at(Vector2(rite[0], rite[1]))

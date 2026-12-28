@@ -91,6 +91,8 @@ pub struct HostOpts {
     /// set down (the bare server's and the dev gateway's `--lantern`; within `LANTERN_BEGIN_PX` she lights it at
     /// once). None: the field sets them down itself.
     pub lantern: Option<i32>,
+    /// Dev: THE DESCENT's crypt stair set down this many px east of the first hero into the field.
+    pub stair: Option<i32>,
 }
 
 /// A `--boss` boss's health: a few minutes of a lone hero's blows.
@@ -134,6 +136,7 @@ impl Default for HostOpts {
             moon: 0,
             boss: None,
             lantern: None,
+            stair: None,
         }
     }
 }
@@ -201,10 +204,13 @@ pub enum Leave {
     Shutdown,
     /// Her vault's run is over (won or lost) and the vault has closed: everything banked.
     Vault,
+    /// She went down a field's crypt stair (THE DESCENT): banked as at the gate; her client opens the descent.
+    Stair,
 }
 
 impl Leave {
-    /// The code the gateway's Outing push carries: 0 gate, 1 waystone, 2 disconnect, 3 kicked, 4 shutdown, 5 vault.
+    /// The code the gateway's Outing push carries: 0 gate, 1 waystone, 2 disconnect, 3 kicked, 4 shutdown, 5 vault, 8 stair
+    /// (6 and 7 are the gateway's: `LEFT_LOST`, `LEFT_UNUSED`).
     pub fn code(self) -> u8 {
         match self {
             Leave::Gate => 0,
@@ -213,6 +219,7 @@ impl Leave {
             Leave::Kicked => 3,
             Leave::Shutdown => 4,
             Leave::Vault => 5,
+            Leave::Stair => 8,
         }
     }
 }
@@ -549,6 +556,8 @@ struct Tally {
     banked: bool,
     urgent: bool,
     gate: bool,
+    /// She stepped down a field's crypt stair this tick (THE DESCENT).
+    stair: bool,
     last_flush: u32,
     /// Her mark, the tick of her last strike on a hero (`NEVER`), and whether either changed since the last flush.
     marked: bool,
@@ -1030,6 +1039,13 @@ fn run(opts: HostOpts, route: Route, rx: Receiver<Datagram>, cmds: Receiver<Host
                     sim.field.post_lantern(lx, ly);
                 }
             }
+            if let Some(d) = opts.stair
+                && sim.field.descent().stair == (0, 0)
+                && sim.field.descent_stair().is_some()
+                && let Some((x, y)) = sim.field.players().get(id as usize).map(|h| (h.x, h.y))
+            {
+                sim.field.post_stair(x + d * SUB, y);
+            }
             if opts.tale && j.who.is_none() {
                 if let Some((x, y)) = sim.field.players().get(id as usize).map(|h| (h.x, h.y)) {
                     sim.field.post_tale(id, 0, x, y, 1);
@@ -1044,7 +1060,7 @@ fn run(opts: HostOpts, route: Route, rx: Receiver<Datagram>, cmds: Receiver<Host
             if let Some((hero, ticket)) = j.who {
                 let belt_ids = sim.field.players().get(id as usize).map_or([realm_core::tables::P_NONE; 3], |h| h.belt.map(|b| b.0));
                 let (marked, struck) = sim.field.players().get(id as usize).map_or((false, realm_core::tables::NEVER), |h| (h.marked, h.last_struck));
-                tallies.insert(id, Tally { hero, ticket, seq: j.seq, belt_ids, xp: 0, coin: 0, potions: [0; realm_core::tables::POTION_IDS], waystone: None, fell: 0, lost: 0, plunders: Vec::new(), debts: VecDeque::new(), banked: false, urgent: false, gate: false, last_flush: tick, marked, struck, mark_dirty: false, grave: GraveNews::default(), points: [0; 6] });
+                tallies.insert(id, Tally { hero, ticket, seq: j.seq, belt_ids, xp: 0, coin: 0, potions: [0; realm_core::tables::POTION_IDS], waystone: None, fell: 0, lost: 0, plunders: Vec::new(), debts: VecDeque::new(), banked: false, urgent: false, gate: false, stair: false, last_flush: tick, marked, struck, mark_dirty: false, grave: GraveNews::default(), points: [0; 6] });
                 if let Some(d) = &j.drive {
                     drivers.insert(id, Driver::new(id, d, tick, vault_row.is_some()));
                 }
@@ -1442,9 +1458,16 @@ fn collect(field: &Field, tallies: &mut HashMap<u16, Tally>, clients: &mut HashM
         }
     }
     for e in field.events() {
+        if let Event::Descent { state: realm_core::tables::DESCENT_STAIR_EV, hero, .. } = *e
+            && let Some(t) = tallies.get_mut(&hero)
+        {
+            t.stair = true;
+        }
+    }
+    for e in field.events() {
         if let Event::Leave { hero } = *e {
             if let Some(mut t) = tallies.remove(&hero) {
-                let why = if t.gate { Leave::Gate } else { Leave::Waystone };
+                let why = if t.stair { Leave::Stair } else if t.gate { Leave::Gate } else { Leave::Waystone };
                 finals.push(t.take(tick, Some(why)));
             }
             for c in clients.values_mut().filter(|c| c.id == Some(hero)) {
@@ -1656,7 +1679,7 @@ mod tests {
         let (hx, hy) = f.terrain().heart;
         let id = f.join(&Sheet::bench(0, 0, 1), &Outing::new(), hx, hy);
         let mut tallies = HashMap::new();
-        tallies.insert(id, Tally { hero: 70, ticket: 700, seq: 0, belt_ids: [0; 3], xp: 0, coin: 0, potions: [0; realm_core::tables::POTION_IDS], waystone: None, fell: 0, lost: 0, plunders: Vec::new(), debts: VecDeque::new(), banked: false, urgent: false, gate: false, last_flush: 0, marked: false, struck: realm_core::tables::NEVER, mark_dirty: false, grave: GraveNews::default(), points: [0; 6] });
+        tallies.insert(id, Tally { hero: 70, ticket: 700, seq: 0, belt_ids: [0; 3], xp: 0, coin: 0, potions: [0; realm_core::tables::POTION_IDS], waystone: None, fell: 0, lost: 0, plunders: Vec::new(), debts: VecDeque::new(), banked: false, urgent: false, gate: false, stair: false, last_flush: 0, marked: false, struck: realm_core::tables::NEVER, mark_dirty: false, grave: GraveNews::default(), points: [0; 6] });
         let mut counts = HostCounts::default();
         let mut got = Vec::new();
         for _ in 0..20_000 {
@@ -1708,7 +1731,7 @@ mod tests {
         let b = f.join(&sheet, &marked, x + 20 * SUB, y);
         f.hero_mut(b).coin = 500;
         f.hero_mut(b).health = 1;
-        let tally = |hero: u64, ticket: u64| Tally { hero, ticket, seq: 0, belt_ids: [0; 3], xp: 0, coin: 0, potions: [0; realm_core::tables::POTION_IDS], waystone: None, fell: 0, lost: 0, plunders: Vec::new(), debts: VecDeque::new(), banked: false, urgent: false, gate: false, last_flush: 0, marked: true, struck: realm_core::tables::NEVER, mark_dirty: false, grave: GraveNews::default(), points: [0; 6] };
+        let tally = |hero: u64, ticket: u64| Tally { hero, ticket, seq: 0, belt_ids: [0; 3], xp: 0, coin: 0, potions: [0; realm_core::tables::POTION_IDS], waystone: None, fell: 0, lost: 0, plunders: Vec::new(), debts: VecDeque::new(), banked: false, urgent: false, gate: false, stair: false, last_flush: 0, marked: true, struck: realm_core::tables::NEVER, mark_dirty: false, grave: GraveNews::default(), points: [0; 6] };
         let mut tallies = HashMap::new();
         tallies.insert(a, tally(10, 100));
         tallies.insert(b, tally(20, 200));
@@ -1756,7 +1779,7 @@ mod tests {
 
     fn tally_of(f: &Field, id: u16) -> Tally {
         let belt_ids = f.players()[id as usize].belt.map(|b| b.0);
-        Tally { hero: 70, ticket: 700, seq: 0, belt_ids, xp: 0, coin: 0, potions: [0; realm_core::tables::POTION_IDS], waystone: None, fell: 0, lost: 0, plunders: Vec::new(), debts: VecDeque::new(), banked: false, urgent: false, gate: false, last_flush: 0, marked: false, struck: realm_core::tables::NEVER, mark_dirty: false, grave: GraveNews::default(), points: [0; 6] }
+        Tally { hero: 70, ticket: 700, seq: 0, belt_ids, xp: 0, coin: 0, potions: [0; realm_core::tables::POTION_IDS], waystone: None, fell: 0, lost: 0, plunders: Vec::new(), debts: VecDeque::new(), banked: false, urgent: false, gate: false, stair: false, last_flush: 0, marked: false, struck: realm_core::tables::NEVER, mark_dirty: false, grave: GraveNews::default(), points: [0; 6] }
     }
 
     /// Rules 7: a hero who flees or loses the connection dies where she stands; one the server sends home banks all.
