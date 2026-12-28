@@ -28,10 +28,17 @@ const BOSS_SLAM: int = 0
 const BOSS_CANDLES: int = 1
 const BOSS_MIRE: int = 5
 const BOSS_PULL: int = 6
+const BOSS_SWEEP: int = 2
+const BOSS_LANES: int = 3
+const BOSS_WALL: int = 7
 const BOSS_WARN_COL: Dictionary = {
 	BOSS_SLAM: Color(1.0, 0.28, 0.18), BOSS_CANDLES: Color(1.0, 0.62, 0.22),
 	BOSS_MIRE: Color(0.55, 0.85, 0.3), BOSS_PULL: Color(0.72, 0.4, 1.0),
+	BOSS_SWEEP: Color(1.0, 0.42, 0.2), BOSS_LANES: Color(1.0, 0.22, 0.22), BOSS_WALL: Color(0.9, 0.16, 0.24),
 }
+## A wall's door: this many degrees either side of its angle (realm/core boss.rs WALL_GAP_DEG), and its colour.
+const BOSS_DOOR_DEG: float = 35.0
+const BOSS_DOOR_COL: Color = Color(0.75, 1.0, 0.8)
 ## Its fill's alpha at the moment it lands, and the share of the warning after which its edge flickers (go now).
 const BOSS_FILL_MAX: float = 0.3
 const BOSS_LATE: float = 0.7
@@ -598,36 +605,106 @@ func _word(at: Vector2, word: String, col: Color, shadow: float = 0.8, big: bool
 	draw_string(f, Vector2(x, y), word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
 
 
-## How far through its warning a boss strike is (0 just begun, 1 it lands).
+## How far through its warning a boss strike is (0 just begun, 1 it lands or strikes).
 static func boss_warn_t(rows: PackedFloat32Array, o: int, sub: float) -> float:
 	return clampf((rows[o + 4] + sub) / maxf(rows[o + 5], 1.0), 0.0, 1.0)
 
 
-## Under the figures: the struck ground darkens and a disc grows from the middle out to the reach.
+## A boss row's shape (realm/core A_*) and its band's width px (beams, lanes, walls).
+static func boss_shape(rows: PackedFloat32Array, o: int) -> int:
+	return int(rows[o + 3]) % 16
+
+
+static func boss_band(rows: PackedFloat32Array, o: int) -> float:
+	return float(int(rows[o + 3]) / 16)
+
+
+## A beam's or a lane's four corners: from `p` along `deg` for `length`, `width` wide.
+static func boss_strip(p: Vector2, deg: float, length: float, width: float) -> PackedVector2Array:
+	var d := Vector2.from_angle(deg_to_rad(deg))
+	var n := Vector2(-d.y, d.x) * width * 0.5
+	return PackedVector2Array([p + n, p + d * length + n, p + d * length - n, p - n])
+
+
+func _boss_col(shape: int) -> Color:
+	return BOSS_WARN_COL.get(shape, BOSS_WARN_COL[BOSS_SLAM])
+
+
+## Under the figures: the ground it will strike darkens and fills toward the moment it lands; a beam or a wall
+## striking is a hot band.
 func _boss_warn_ground(p: Vector2, rs: PackedFloat32Array, o: int, sub: float) -> void:
-	var col: Color = BOSS_WARN_COL.get(int(rs[o + 3]), BOSS_WARN_COL[BOSS_SLAM])
+	var shape: int = boss_shape(rs, o)
+	var col: Color = _boss_col(shape)
 	var r: float = rs[o + 6]
 	var t: float = boss_warn_t(rs, o, sub)
-	draw_circle(p, r, Color(0.05, 0.0, 0.0, 0.18 + 0.12 * t))
-	draw_circle(p, r * t, Color(col.r, col.g, col.b, BOSS_FILL_MAX * t))
+	var on: bool = rs[o + 4] >= rs[o + 5]
+	match shape:
+		BOSS_SWEEP, BOSS_LANES:
+			var strip: PackedVector2Array = boss_strip(p, rs[o + 7], r, boss_band(rs, o))
+			draw_colored_polygon(strip, Color(0.05, 0.0, 0.0, 0.25) if not on else Color(col, 0.45))
+			if not on:
+				draw_colored_polygon(boss_strip(p, rs[o + 7], r * t, boss_band(rs, o)), Color(col, BOSS_FILL_MAX * t))
+		BOSS_WALL:
+			var band: float = boss_band(rs, o)
+			draw_arc(p, r, 0.0, TAU, 72, Color(col, 0.4) if on else Color(0.05, 0.0, 0.0, 0.25), band, true)
+		_:
+			draw_circle(p, r, Color(0.05, 0.0, 0.0, 0.18 + 0.12 * t))
+			draw_circle(p, r * t, Color(col.r, col.g, col.b, BOSS_FILL_MAX * t))
 
 
-## Over the figures (a crowd never hides it): the reach's edge, brighter and flickering near the end, and a pull's
-## arrows pointing in.
+## Over the figures (a crowd never hides it): the edge, brighter and flickering near the end; a pull's arrows in; a
+## wall's door left open in pale green.
 func _boss_warn_edge(p: Vector2, rs: PackedFloat32Array, o: int, sub: float, wall: float, w: float) -> void:
-	var shape: int = int(rs[o + 3])
-	var col: Color = BOSS_WARN_COL.get(shape, BOSS_WARN_COL[BOSS_SLAM])
+	var shape: int = boss_shape(rs, o)
+	var col: Color = _boss_col(shape)
 	var r: float = rs[o + 6]
 	var t: float = boss_warn_t(rs, o, sub)
-	var a: float = lerpf(0.55, 0.95, t)
-	if t > BOSS_LATE and fposmod(wall * 10.0, 1.0) < 0.35:
+	var on: bool = rs[o + 4] >= rs[o + 5]
+	var a: float = 1.0 if on else lerpf(0.55, 0.95, t)
+	if not on and t > BOSS_LATE and fposmod(wall * 10.0, 1.0) < 0.35:
 		a = 1.0
 		col = col.lightened(0.45)
-	draw_arc(p, r, 0.0, TAU, 56, Color(col.r, col.g, col.b, a), 2.0 * w, true)
-	draw_arc(p, r * t, 0.0, TAU, 44, Color(col.r, col.g, col.b, 0.5 * a), 1.0 * w, true)
-	if shape == BOSS_PULL:
-		for k in 8:
-			var d := Vector2.from_angle(TAU * float(k) / 8.0 + wall * 0.8)
-			var tip: Vector2 = p + d * r * lerpf(0.9, 0.55, fposmod(wall * 1.5, 1.0))
-			draw_line(tip + d.rotated(0.5) * 6.0, tip, Color(col.r, col.g, col.b, a), 1.2 * w, true)
-			draw_line(tip + d.rotated(-0.5) * 6.0, tip, Color(col.r, col.g, col.b, a), 1.2 * w, true)
+	match shape:
+		BOSS_SWEEP, BOSS_LANES:
+			var strip: PackedVector2Array = boss_strip(p, rs[o + 7], r, boss_band(rs, o))
+			strip.append(strip[0])
+			draw_polyline(strip, Color(col.lightened(0.3) if on else col, a), (2.0 if on else 1.5) * w, true)
+		BOSS_WALL:
+			var band: float = boss_band(rs, o)
+			var door: float = deg_to_rad(rs[o + 7])
+			var gap: float = deg_to_rad(BOSS_DOOR_DEG)
+			# The wall's ring with its door: the band's two edges round all but the door.
+			for edge in [r - band * 0.5, r + band * 0.5]:
+				draw_arc(p, edge, door + gap, door + TAU - gap, 64, Color(col.lightened(0.3) if on else col, a), (2.0 if on else 1.5) * w, true)
+			draw_arc(p, r, door - gap, door + gap, 12, Color(BOSS_DOOR_COL, 0.85), 1.5 * w, true)
+		_:
+			draw_arc(p, r, 0.0, TAU, 56, Color(col.r, col.g, col.b, a), 2.0 * w, true)
+			draw_arc(p, r * t, 0.0, TAU, 44, Color(col.r, col.g, col.b, 0.5 * a), 1.0 * w, true)
+			if shape == BOSS_PULL:
+				for k in 8:
+					var d := Vector2.from_angle(TAU * float(k) / 8.0 + wall * 0.8)
+					var tip: Vector2 = p + d * r * lerpf(0.9, 0.55, fposmod(wall * 1.5, 1.0))
+					draw_line(tip + d.rotated(0.5) * 6.0, tip, Color(col.r, col.g, col.b, a), 1.2 * w, true)
+					draw_line(tip + d.rotated(-0.5) * 6.0, tip, Color(col.r, col.g, col.b, a), 1.2 * w, true)
+
+
+## Screenshots (`--fake=bosses`): every boss blow round `at` at once, cycling through its warning and its strike.
+static func boss_card(at: Vector2, now: float) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	var cyc: float = fposmod(now * 20.0, 80.0)
+	var age: float = cyc
+	var spin: float = maxf(cyc - 40.0, 0.0) * 1.5
+	var rows: Array = [
+		[at + Vector2(-150, -40), BOSS_SLAM, 0.0, 110.0, 0.0],
+		[at + Vector2(150, -60), BOSS_PULL, 0.0, 90.0, 0.0],
+		[at + Vector2(-60, 90), BOSS_CANDLES, 0.0, 60.0, 0.0],
+		[at, BOSS_SWEEP, 40.0, 240.0, 20.0 + spin],
+		[at, BOSS_SWEEP, 40.0, 240.0, 200.0 - spin],
+		[at + Vector2(-250, 120), BOSS_LANES, 88.0, 260.0, -20.0],
+		[at, BOSS_WALL, 28.0, 300.0 - maxf(cyc - 40.0, 0.0) * 4.0, 300.0],
+	]
+	for r in rows:
+		var p: Vector2 = r[0]
+		out.append_array(PackedFloat32Array([FX_BOSS, p.x, p.y, float(r[1]) + 16.0 * float(r[2]), age, 40.0, r[3], r[4]]))
+	return out
+

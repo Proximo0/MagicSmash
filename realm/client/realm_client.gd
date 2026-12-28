@@ -50,6 +50,9 @@ const RING_HINT_GAP_S: float = 12.0
 const LATER_WARN_S: float = 2.5
 ## The HUD's bounties fade for this long after a blow on her (FieldHud.fighting).
 const FIGHT_FADE_S: float = 3.0
+## The banner's colours when a boss rises and when it is slain (FieldHud.show_banner).
+const BANNER_RISE: Color = Color(1.0, 0.38, 0.3)
+const BANNER_SLAIN: Color = Color(1.0, 0.82, 0.4)
 ## Where she stands by the quiet zones (`ring_place`).
 const PLACE_SAFE: int = 0
 const PLACE_RING: int = 1
@@ -187,6 +190,8 @@ var _vale: FieldVale = FieldVale.new()
 var _in_vale: bool = false
 var _fx_under: FieldFx = FieldFx.new()
 var _fx_over: FieldFx = FieldFx.new()
+## The boss up now, by name (for its banner when it falls).
+var _boss_name: String = ""
 var _hero: RealmLayer = RealmLayer.new()
 var _monsters: RealmBatch
 var _players: HeroBatch
@@ -827,6 +832,9 @@ func _on_frame() -> void:
 	if _fake.has("casts") and _hero_ready:
 		# Screenshots: every monster attack round her at once.
 		rows.append_array(FieldCasts.card(_hero_at(_now())))
+	if _fake.has("bosses") and _hero_ready:
+		# Screenshots: every boss blow round her at once, winding up and striking.
+		rows.append_array(FieldFx.boss_card(_hero_at(_now()), _now()))
 	if _fake.has("volleys") and _hero_ready:
 		# Screenshots: every missile of the bands round her at once.
 		rows.append_array(FieldVolleys.card(_hero_at(_now())))
@@ -1002,9 +1010,12 @@ func _world_sounds() -> void:
 		if not _was_boss:
 			_sound.hook("boss")
 			_trauma = minf(_trauma + 0.5, 1.0)
+			_hud.show_banner("%s rises" % UiKit.title_case(String(boss["name"])), BANNER_RISE)
 		_boss_low = int(boss["health"]) * 20 < int(boss["max_health"])
+		_boss_name = String(boss["name"])
 	elif _was_boss and _boss_low:
 		_sound.hook("boss_down")
+		_hud.show_banner("%s is slain" % UiKit.title_case(_boss_name), BANNER_SLAIN)
 	_was_boss = not boss.is_empty()
 	# The surge: a tide or a boss takes the field's music over, and gives it back when it is gone.
 	Music.play("boss" if tide or _was_boss else Music.field_track(int(_world_info.get("field", 0))))

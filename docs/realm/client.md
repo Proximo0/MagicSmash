@@ -192,7 +192,9 @@ server (UDP) -> worker thread (realm/godot/src/worker.rs)          main thread (
   up round it, or its candles or mire over their marked heroes, `frame.rs` `boss_fx` sends an `fx::BOSS` row (shape,
   ticks gone of the warning, its real reach) and `FieldFx` draws the struck ground darkening, a disc filling to the
   reach, and the edge brightening and flickering in the last 30% (slam red, candles amber, mire green, pull violet with
-  arrows in). Sweeps, lanes and walls are not shown yet.
+  arrows in). A sweep's beams, a charge's lane and a closing wall (its door left open in pale green) are shown the
+  same way while they wind up, and the beams and the wall also while they strike, turning and closing as they do
+  (`a` carries the shape plus 16 x the band's width). `--fake=bosses` draws every one round her for screenshots.
   Warnings stay thin lines over the figures so a crowd never hides them; what lies on the ground (a pool's body, a
   rune's fill, a scorch) is drawn under them. Light is `FieldGlow` (`field/field_glow.gd`): soft dots listed while
   `FieldFx` draws and painted by a child with an additive blend, at most 600 a frame. A caster in its wind-up shows
@@ -273,6 +275,8 @@ server (UDP) -> worker thread (realm/godot/src/worker.rs)          main thread (
   and its bar) from `world().boss`. See "Waiting for R2". In a vault or THE CLASS TRIAL (no tide there) the box is the
   run's own clock from `world().vault` ("THE TRIAL 2:41", the vault's time left; "LAST m:ss" in red through the
   overtime) with "THE WARDEN IN 0:19" (a vault's "A BOSS IN") under it until it rises, lit in its last 10 s.
+  When a boss rises, big words open out across the top for 3 s ("The Trial Warden rises", red), and when it is
+  slain, "... is slain" in gold (`FieldHud.show_banner`; the small face for a name too long to clear the corner map).
 - **Low health** (28 Dec 2026): under 30% health the screen's edge reddens, deeper as it falls, pulsing like a
   heartbeat, faster under 15% (`FieldHud._draw_low_health`, `LOW_HP`, `LOW_HP_DIRE`).
 - **Words that matter** (a level's number, "+1 POINT ONCE BANKED", a kill streak; `FieldFx.say(..., long)`) are drawn
@@ -352,7 +356,7 @@ carries ("PRESS F  LEAVE, THE WHOLE HAUL KEPT"), but a gravestone of hers in the
 third line says so ("YOUR GRAVESTONE STAYS HERE: 14:05 LEFT", `FieldHud.gate_lines`), and within reach of her own
 stone the gate neither asks nor takes a yes, because there the interact key takes back what she left
 (`RealmClient.by_grave`). Flags: `--server`,
-`--class=0..4`, `--race=0..3`, `--zoom=N` (to 32), `--bot`, `--window=WxH`, `--debug=0|1`, `--mute`, `--fake=tide,boss` (also `ride`: the bot stands, calls her mount and wanders in the saddle, for a server run with `--beasts`; `grave`, `fall`, `enter`, `menu`, `map`, `gate`, `bounty`, `splats`, `casts`, `arms`, `night`),
+`--class=0..4`, `--race=0..3`, `--zoom=N` (to 32), `--bot`, `--window=WxH`, `--debug=0|1`, `--mute`, `--fake=tide,boss` (also `bosses`: every boss blow round her; `ride`: the bot stands, calls her mount and wanders in the saddle, for a server run with `--beasts`; `grave`, `fall`, `enter`, `menu`, `map`, `gate`, `bounty`, `splats`, `casts`, `arms`, `night`),
 `--splats=0` (no floor stains), `--shots=DIR --secs=N [--zooms=1,2,4]`. The bot wanders, holds all three skills and drinks
 HEALING DRAUGHT under half health. A corner map under the coin box (`FieldMini`, `--mini=0` hides it) shows the
 terrain 4,800 px round her with the big map's marks near her; it hides while the big map (M) is open. Today's bounties
