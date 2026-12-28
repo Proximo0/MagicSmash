@@ -886,6 +886,7 @@ func _on_frame() -> void:
 	_fx_under.ingest(rows)
 	_fx_over.my_id = link.hero_id()
 	_fx_over.field = int(_world_info.get("field", 0))
+	_fx_over.sites = _world_info.get("sites", PackedFloat32Array())
 	_fx_over.ingest(rows)
 	_fx_over.events(ev)
 	_splats.kills(ev)
@@ -1435,6 +1436,7 @@ func _place(hero: Vector2) -> void:
 	# The corner map waits for the terrain's hash; the big map asks as it always did.
 	if (_map.visible or (_mini_on and mh != 0)) and _map.needs_terrain(mh):
 		_map.set_terrain(link.terrain_map(), mh)
+	_sites.ground_rgb = _map.cells
 	_mini.visible = _mini_on and not _map.visible
 	if _mini.visible:
 		_mini.world = _world_info

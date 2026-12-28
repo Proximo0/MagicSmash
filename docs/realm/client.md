@@ -404,6 +404,18 @@ waystones, rite candles, the altars during a tide; FieldWorld's own glow layer, 
 with the low-health edge's beat; a bell tolls far off every two to four minutes on the road, in the wood and on the
 peaks.
 
+Signs of life (`FieldLife`, 28 Dec 2026, round 4), none with a cost per monster:
+- CROWS peck in flocks of 2 to 4 on open ground on THE FOOL'S ROAD, in THE HANGED WOOD and at THE WORLD'S EDGE (one
+  200 px cell in 3 holds a flock; where is a hash of the cell, the same for everyone; never on rock, water, quiet or
+  glade ground, read from the field map's picture, `FieldMap.cells`). She scatters a flock coming within 70 px: it
+  flaps up and away from her for 2.2 s and is back 24 s later.
+- A red PENNANT streams from a pole beside every waystone, rippling and snapping in gusts.
+- BREATHING: standing on foot she breathes, her picture stretched up to 2.2% from her feet over 3.2 s (RealmLayer).
+- COINS FLY HOME: when she banks at a waystone, a coin for each 40 banked (3 to 14) leaps from her in an arc into the
+  stone and glints (FieldFx item 26, from her BANK event and `world().sites`; none at the gate).
+- ECHOES OF THE FALLEN: over every gravestone in view a pale shape kneels, head bowed, fading in and out (4.5 s shown,
+  3 s gone), motes rising from it.
+
 ## The API between the module and GDScript
 
 `RealmLink`: `connect_to_host`, `close`, `poll`, `send_input(direction, buttons)` (buttons: 1 skill 1, 2 skill 2, 4

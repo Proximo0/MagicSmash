@@ -32,6 +32,7 @@ func _initialize() -> void:
 	_stable()
 	_omens()
 	_lantern()
+	_life()
 	var ok: bool = _problems.is_empty()
 	print("FIELD_TEST %s checks=%d%s" % ["ok" if ok else "FAILED", _checks, "" if ok else " problems=\"%s\"" % "; ".join(_problems)])
 	quit(0 if ok else 1)
@@ -827,6 +828,18 @@ func _fx() -> void:
 	var before_common: int = fx._items.size()
 	fx.events(PackedInt32Array([FieldFx.EV_KILL, -1, 4, 2, 0, 50, 50, 0]))
 	_check(fx._items.size() == before_common + 1, "a common monster's death is a burst alone, no soul")
+	# Her bank at waystone 1 (FieldLife): her coin flies home to it, one coin a FieldLife.COIN_PER, at least COIN_MIN.
+	var sites := PackedFloat32Array()
+	for k in 15:
+		sites.append_array([100.0 * k, 50.0 * k])
+	fx.sites = sites
+	var before_bank: int = fx._items.size()
+	fx.events(PackedInt32Array([FieldFx.EV_BANK, 3, 200, 1, 0, 10, 10, 0]))
+	var coins: Array[Dictionary] = fx._items.filter(func(it: Dictionary) -> bool: return int(it["k"]) == FieldLife.IT_COIN_HOME)
+	_check(coins.size() == 200 / FieldLife.COIN_PER and fx._items.size() == before_bank + 2 + coins.size(), "a bank of 200 sends 5 coins home: %d" % coins.size())
+	_check(coins.all(func(it: Dictionary) -> bool: return float(it["a"]) == 300.0 and float(it["b"]) == 150.0), "each coin flies to the stone she banked at")
+	fx.events(PackedInt32Array([FieldFx.EV_BANK, 3, 10, 7, 0, 10, 10, 0, FieldFx.EV_BANK, 4, 900, 1, 0, 10, 10, 0]))
+	_check(fx._items.filter(func(it: Dictionary) -> bool: return int(it["k"]) == FieldLife.IT_COIN_HOME).size() == coins.size(), "no coins fly at the gate, nor for another hero")
 	for i in 2000:
 		fx._add({"k": 20, "x": 0.0, "y": 0.0, "a": 3, "b": 0.0, "c": "ffffff", "t": 0.0, "life": 1.0})
 	_check(fx._items.size() <= FieldFx.MAX_ITEMS, "effects are capped at %d" % FieldFx.MAX_ITEMS)
@@ -1226,6 +1239,47 @@ func _splats() -> void:
 
 ## THE BESET LANTERN's words and lines (rules 6.4): every field has Brother Moth's three, the HUD's line by state
 ## and distance, the banner's long words broken clear of the corner map.
+## FieldLife: the crows (where they sit, the same on every client and never on rock or quiet ground; scattered
+## by her and back after their time away), her breath, the coins' count, an echo's fading.
+func _life() -> void:
+	var open := PackedByteArray()
+	open.resize(512 * 512 * 3)
+	open.fill(90)
+	var view := Rect2(4000, 4000, 2000, 2000)
+	var a: Array = FieldLife.flocks(1, view, open)
+	_check(not a.is_empty() and str(a) == str(FieldLife.flocks(1, view, open)), "flocks sit on open ground, the same each time: %d" % a.size())
+	_check(FieldLife.flocks(2, view, open).is_empty(), "THE MOON MARSH has no crows")
+	_check(FieldLife.flocks(1, view, PackedByteArray()).is_empty(), "no terrain yet: no crows")
+	var rock := open.duplicate()
+	for i in range(0, rock.size(), 3):
+		rock[i] = 26
+		rock[i + 1] = 24
+		rock[i + 2] = 30
+	_check(FieldLife.flocks(1, view, rock).is_empty(), "no crow sits on rock")
+	var f: Array = a[0]
+	var gone: Dictionary = {}
+	FieldLife.scare(a, (f[0] as Vector2) + Vector2(FieldLife.CROW_SCARE_PX * 2.0, 0), gone, 100.0)
+	_check(gone.is_empty(), "a flock she is far from stays")
+	FieldLife.scare(a, (f[0] as Vector2) + Vector2(FieldLife.CROW_SCARE_PX * 0.5, 0), gone, 100.0)
+	_check(float(gone.get(f[2], -1.0)) == 100.0, "a flock she comes near takes flight")
+	FieldLife.scare(a, Vector2(-9999, -9999), gone, 100.0 + FieldLife.CROW_GONE_S + 1.0)
+	_check(not gone.has(f[2]), "it comes back after its time away")
+	var lo: float = 9.0
+	var hi: float = 0.0
+	for i in 64:
+		var b: float = FieldLife.breath(i * FieldLife.BREATH_S / 64.0, 0.0)
+		lo = minf(lo, b)
+		hi = maxf(hi, b)
+	_check(lo >= 1.0 and hi <= 1.0 + FieldLife.BREATH_K + 0.0001 and hi - lo > FieldLife.BREATH_K * 0.9, "her breath stretches her a little and back: %f..%f" % [lo, hi])
+	_check(FieldLife.coin_items(Vector2.ZERO, Vector2.ONE, 5, 0.0).size() == FieldLife.COIN_MIN and FieldLife.coin_items(Vector2.ZERO, Vector2.ONE, 99999, 0.0).size() == FieldLife.COIN_MAX, "a few coins at least, never a flood")
+	var shown: int = 0
+	for i in 100:
+		var e: float = FieldLife.echo_alpha(i * 0.1, 0.0)
+		shown += int(e > 0.01)
+		_check(e >= 0.0 and e <= 0.5, "an echo is faint")
+	_check(shown > 30 and shown < 90, "an echo comes and goes: shown %d of 100" % shown)
+
+
 func _lantern() -> void:
 	for f in GameNames.FIELDS.size():
 		for st in [FieldLantern.MOTH, FieldLantern.HELD, FieldLantern.LOST]:
