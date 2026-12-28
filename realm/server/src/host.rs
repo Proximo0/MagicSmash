@@ -1026,7 +1026,7 @@ fn run(opts: HostOpts, route: Route, rx: Receiver<Datagram>, cmds: Receiver<Host
                 if sim.field.lantern().state == realm_core::tables::LANTERN_WAIT
                     && let Some((x, y)) = sim.field.players().get(id as usize).map(|h| (h.x, h.y))
                 {
-                    let (lx, ly) = sim.field.terrain().nearest_open(x + d * SUB, y);
+                    let (lx, ly) = sim.field.event_ground_near(x + d * SUB, y);
                     sim.field.post_lantern(lx, ly);
                 }
             }

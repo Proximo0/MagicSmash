@@ -66,3 +66,19 @@ impl Bot {
         Some((z.x / SUB, z.y / SUB, if strong { GOAL_W * 2 } else { DELVE_W }))
     }
 }
+
+/// A bot goes to a posted or lit lantern this near (px), and holds within this much of it.
+const BOT_LANTERN_PX: i32 = 1_400;
+const BOT_LANTERN_HOLD_PX: i32 = 90;
+
+/// A pilgrims' lantern near her (THE BESET LANTERN): walk to it to light it, then hold it as an altar.
+pub(super) fn lantern_goal(f: &Field, h: &Hero) -> Option<(i32, i32, i64)> {
+    let l = f.lantern();
+    let reach = (BOT_LANTERN_PX * SUB) as i64;
+    if !(l.state == crate::tables::LANTERN_POSTED || l.state == crate::tables::LANTERN_RUNNING) || d2(l.x, l.y, h.x, h.y) > reach * reach {
+        return None;
+    }
+    let hold = (BOT_LANTERN_HOLD_PX * SUB) as i64;
+    let w = if d2(l.x, l.y, h.x, h.y) > hold * hold { GOAL_W * 2 } else { GOAL_W / 3 };
+    Some((l.x / SUB, l.y / SUB, w))
+}

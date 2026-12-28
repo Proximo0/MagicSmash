@@ -210,9 +210,14 @@ static func _draw_lantern(ci: CanvasItem, l: PackedFloat32Array, c: Vector2, w: 
 	var fh: float = (4.0 + 7.0 * life) * flick
 	var fb := hang + Vector2(0, 14)
 	var lean: float = sin(wall * 5.1) * 1.2
-	ci.draw_colored_polygon(PackedVector2Array([fb + Vector2(-3.5, 0), fb + Vector2(-2.5, -fh * 0.45), fb + Vector2(lean, -fh), fb + Vector2(2.5, -fh * 0.45), fb + Vector2(3.5, 0)]), Color(0.95, 0.45, 0.15))
-	ci.draw_colored_polygon(PackedVector2Array([fb + Vector2(-2, 0), fb + Vector2(lean * 0.6, -fh * 0.7), fb + Vector2(2, 0)]), FLAME)
-	ci.draw_colored_polygon(PackedVector2Array([fb + Vector2(-1, 0), fb + Vector2(lean * 0.3, -fh * 0.4), fb + Vector2(1, 0)]), FLAME_HOT)
+	# Plain triangles (a fan for the outer flame): a thin flame can fail draw_colored_polygon's triangulation.
+	var outer := Color(0.95, 0.45, 0.15)
+	var tip := fb + Vector2(lean, -fh)
+	_tri(ci, fb + Vector2(-3.5, 0), fb + Vector2(-2.5, -fh * 0.45), tip, outer)
+	_tri(ci, fb + Vector2(-3.5, 0), tip, fb + Vector2(3.5, 0), outer)
+	_tri(ci, fb + Vector2(3.5, 0), tip, fb + Vector2(2.5, -fh * 0.45), outer)
+	_tri(ci, fb + Vector2(-2, 0), fb + Vector2(lean * 0.6, -fh * 0.7), fb + Vector2(2, 0), FLAME)
+	_tri(ci, fb + Vector2(-1, 0), fb + Vector2(lean * 0.3, -fh * 0.4), fb + Vector2(1, 0), FLAME_HOT)
 	# Sparks out of the roof, fewer and redder as it fails.
 	if lit or life > 0.0:
 		for k in 3:
@@ -258,3 +263,8 @@ static func _moth(ci: CanvasItem, p: Vector2, wall: float, k: int) -> void:
 	ci.draw_rect(Rect2(p.round() + Vector2(-span, 0), Vector2(span, 1)), Color(MOTH_COL, 0.85))
 	ci.draw_rect(Rect2(p.round() + Vector2(1, 0), Vector2(span, 1)), Color(MOTH_COL, 0.85))
 	ci.draw_rect(Rect2(p.round(), Vector2(1, 1)), Color(0.4, 0.36, 0.3))
+
+
+## One filled triangle, drawn as it is (no triangulation, so no shape too thin to draw).
+static func _tri(ci: CanvasItem, a: Vector2, b: Vector2, c: Vector2, col: Color) -> void:
+	ci.draw_primitive(PackedVector2Array([a, b, c]), PackedColorArray([col, col, col]), PackedVector2Array())

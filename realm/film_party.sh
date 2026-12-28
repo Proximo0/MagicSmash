@@ -5,6 +5,7 @@
 #       [--field=1] [--monsters=4000] [--levels=2] [--seed=7] [--lead-secs=0 (film only after this many s in the field)]
 #       [--moon-kills=400] [--slow=0.25] [--plan=delve|shrine (the leader's first errand)]
 #       [--lantern=PX (a lantern, THE BESET LANTERN, set down PX east of the first hero into the field)]
+#       [--heroes=1..4 (the party's size: the KNIGHT leads, then the PRIEST, the MAGE, the ARCHER; default 4)]
 # --slow=K: the gateway and every client run under libfaketime at K times the wall's pace (LIBFAKETIME, default the
 # Ubuntu package's path), so a box that draws 6 frames a second at 1920x1080 still films 6/K a second of play: the
 # screen is grabbed at 24 x K frames a second and played back at 24. Every timer, tick, sound and shader slows alike
@@ -17,12 +18,12 @@
 # and Xvfb. Writes DIR/film.mp4 (H.264 + AAC), DIR/<hero>/pilot.json and the logs; prints FILM_PARTY ok|FAIL ...
 set -u
 cd "$(dirname "$0")"
-scene=field; secs=240; view=1; out=/tmp/film_party; disp=:93; port=7731; field=1; monsters=4000; levels=2; seed=7; lead_secs=0; moon_kills=400; slow=1; plan=delve; lantern=
+scene=field; secs=240; view=1; out=/tmp/film_party; disp=:93; port=7731; field=1; monsters=4000; levels=2; seed=7; lead_secs=0; moon_kills=400; slow=1; plan=delve; lantern=; heroes=4
 for a in "$@"; do
 	case "$a" in
 		--scene=*) scene=${a#*=} ;; --secs=*) secs=${a#*=} ;; --view=*) view=${a#*=} ;; --out=*) out=${a#*=} ;;
 		--display=*) disp=${a#*=} ;; --port=*) port=${a#*=} ;; --field=*) field=${a#*=} ;; --monsters=*) monsters=${a#*=} ;;
-		--levels=*) levels=${a#*=} ;; --seed=*) seed=${a#*=} ;; --lead-secs=*) lead_secs=${a#*=} ;; --moon-kills=*) moon_kills=${a#*=} ;; --slow=*) slow=${a#*=} ;; --plan=*) plan=${a#*=} ;; --lantern=*) lantern=${a#*=} ;;
+		--levels=*) levels=${a#*=} ;; --seed=*) seed=${a#*=} ;; --lead-secs=*) lead_secs=${a#*=} ;; --moon-kills=*) moon_kills=${a#*=} ;; --slow=*) slow=${a#*=} ;; --plan=*) plan=${a#*=} ;; --lantern=*) lantern=${a#*=} ;; --heroes=*) heroes=${a#*=} ;;
 		*) echo "unknown $a"; exit 2 ;;
 	esac
 done
@@ -48,6 +49,8 @@ trap cleanup EXIT
 # The party: class, name. KNIGHT leads; PRIEST heals; MAGE and ARCHER deal damage.
 classes=(1 4 2 3); names=(BRAND ASHA ORRIN WREN)
 lead_name=BRAND
+[[ "$heroes" =~ ^[1-4]$ ]] || { echo "FILM_PARTY FAIL --heroes is 1 to 4"; exit 2; }
+followers=$(IFS=,; echo "${names[*]:1:$((heroes - 1))}")
 
 Xvfb "$disp" -screen 0 1920x1080x24 -nolisten tcp >"$out/xvfb.log" 2>&1 &
 pids+=($!)
@@ -60,13 +63,14 @@ moon=(); [ "$scene" = moon ] && moon=(--moon-kills="$moon_kills")
 pids+=($!)
 for _ in $(seq 1 50); do grep -q LISTEN "$out/gateway.log" 2>/dev/null && break; sleep 0.2; done
 grep -q LISTEN "$out/gateway.log" || fail "the gateway did not start"
-conn=(--gateway=127.0.0.1:"$port" --dev-cert="$db.dev-cert.pem" --mode="$([ "$scene" = trial ] && echo trial || echo party)")
+mode=party; [ "$scene" = trial ] && mode=trial; [ "$scene" != trial ] && [ "$heroes" = 1 ] && mode=solo
+conn=(--gateway=127.0.0.1:"$port" --dev-cert="$db.dev-cert.pem" --mode="$mode")
 
 others=()
-for i in 0 1 2 3; do
+for i in $(seq 0 $((heroes - 1))); do
 	c=${classes[$i]}; n=${names[$i]}
 	args=("${conn[@]}" --class="$c" --name="$n" --secs="$secs" --field="$field" --levels="$levels" --seed=$((seed * 10 + i)) --out="$out/${n,,}")
-	if [ "$c" = 1 ]; then args+=(--lead --party=ASHA,ORRIN,WREN --plan="$plan"); else args+=(--party="$lead_name"); fi
+	if [ "$c" = 1 ]; then args+=(--lead --party="$followers" --plan="$plan"); else args+=(--party="$lead_name"); fi
 	if [ "$c" = "$view" ]; then
 		DISPLAY="$disp" "${slowed[@]}" "$GODOT" --path client --rendering-driver opengl3 -s res://tests/pilot.gd -- "${args[@]}" --window="${WINDOW:-1920x1080}" ${VIEW_EXTRA:-} --record="$out/sound.wav" >"$out/${n,,}.log" 2>&1 &
 		view_pid=$!; view_name=${n,,}

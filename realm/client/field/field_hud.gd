@@ -74,6 +74,8 @@ const BANNER_OUT_S: float = 0.8
 const BANNER_Y: float = 64.0
 ## It keeps this far from each side (the corner map's width), so it never runs under the map.
 const BANNER_CLEAR_PX: float = 74.0
+## A notice under the big words of a fall sits this far (px) over the screen's foot, clear of the bottom bar.
+const NOTICE_LOW_PX: float = 62.0
 ## Her gravestone's box: left of the corner map, under the row the rite's banner takes.
 const GRAVE_BOX: Rect2 = Rect2(W - 166.0, 72.0, 93.0, 33.0)
 
@@ -131,6 +133,10 @@ var banner_sub: String = ""
 var _notice_box: Rect2 = Rect2()
 ## How far down this frame's banner reaches, its words under it too (0: none), so the notice goes under it.
 var _banner_end_y: float = 0.0
+## Where this frame's banner (and its words) lies, Rect2() none: the gravestone's box gives way to it.
+var _banner_box: Rect2 = Rect2()
+## When the banner was last looked at (s), so a held banner's age stands still; -1 never.
+var _banner_drawn_t: float = -1.0
 var _gate_box: Rect2 = Rect2()
 
 
@@ -234,7 +240,11 @@ func _draw() -> void:
 		for l in lines:
 			nw = maxf(nw, _width(l))
 		nw = minf(nw + 16.0, W - 20.0)
-		_notice_box = Rect2(roundf(W / 2.0 - nw / 2.0), maxf(58.0, _banner_end_y + 4.0), roundf(nw), 4 + lines.size() * LINE)
+		var ny: float = maxf(58.0, _banner_end_y + 4.0)
+		# Struck down or fallen: the big words take the middle, so the notice sits just over the bottom bar.
+		if _big_words_up(Time.get_ticks_msec() / 1000.0):
+			ny = H - NOTICE_LOW_PX - lines.size() * LINE
+		_notice_box = Rect2(roundf(W / 2.0 - nw / 2.0), ny, roundf(nw), 4 + lines.size() * LINE)
 		var nt: float = Time.get_ticks_msec() / 1000.0
 		if notice_prismatic:
 			_box(_notice_box, Color(0.05, 0.04, 0.08, 0.92), GameNames.prismatic_colour(nt))
@@ -546,7 +556,7 @@ func _draw_grave() -> void:
 	# or of being struck down.
 	var up: bool = bool(hero["alive"]) and int(hero["downed"]) <= 0
 	var falling: bool = fallen_at >= 0.0 and FieldScreens.fall_alpha(Time.get_ticks_msec() / 1000.0 - fallen_at) > 0.0
-	if up and not falling and not _notice_box.intersects(GRAVE_BOX) and not _gate_box.intersects(GRAVE_BOX):
+	if up and not falling and not _notice_box.intersects(GRAVE_BOX) and not _gate_box.intersects(GRAVE_BOX) and not _banner_box.intersects(GRAVE_BOX):
 		_box(GRAVE_BOX)
 		FieldGrave.stone(self, GRAVE_BOX.position + Vector2(13, 27), true, Time.get_ticks_msec() / 1000.0)
 		var mid: float = GRAVE_BOX.position.x + 26.0 + (GRAVE_BOX.size.x - 28.0) / 2.0
@@ -791,7 +801,12 @@ func _draw_lantern() -> void:
 	for l in lines:
 		bw = maxf(bw, _width(l) + 14.0)
 	var top: float = 52.0 - (lines.size() - 1) * LINE + (2.0 * LINE + 8.0 if rite_up else 0.0)
-	_box(Rect2(roundf(W / 2.0 - bw / 2.0), top, roundf(bw), 4 + lines.size() * LINE), PANEL, FieldLantern.RING_COL)
+	var box := Rect2(roundf(W / 2.0 - bw / 2.0), top, roundf(bw), 4 + lines.size() * LINE)
+	# A notice showing takes these rows (it is read first): the line goes just under it.
+	if not notice.is_empty() and _notice_box.intersects(box):
+		top = _notice_box.end.y + 2.0
+		box.position.y = top
+	_box(box, PANEL, FieldLantern.RING_COL)
 	for i in lines.size():
 		_ctxt(W / 2.0, top + 4.0 + i * LINE, lines[i], FieldLantern.FLAME)
 
@@ -872,9 +887,19 @@ func show_banner(text: String, col: Color, sub: String = "") -> void:
 
 
 func _draw_banner() -> void:
-	var age: float = Time.get_ticks_msec() / 1000.0 - banner_at
+	var now: float = Time.get_ticks_msec() / 1000.0
 	var span: float = _banner_span()
 	_banner_end_y = 0.0
+	_banner_box = Rect2()
+	# Struck down or her fall's words up: those big words take the banner's rows, so a banner not yet begun waits
+	# (it opens once she is up), and one already showing holds where it is.
+	var held: bool = not banner.is_empty() and _big_words_up(now) and now - banner_at < span
+	if held and _banner_drawn_t >= 0.0:
+		banner_at += now - _banner_drawn_t
+	_banner_drawn_t = now
+	if held:
+		return
+	var age: float = now - banner_at
 	if banner.is_empty() or age < 0.0 or age > span:
 		return
 	var a: float = minf(clampf(age / BANNER_IN_S, 0.0, 1.0), clampf((span - age) / BANNER_OUT_S, 0.0, 1.0))
@@ -889,6 +914,7 @@ func _draw_banner() -> void:
 	draw_rect(Rect2(r.position.x, r.end.y - 1.0, r.size.x, 1.0), Color(banner_col, 0.8 * a))
 	_ctxt(W / 2.0, BANNER_Y + (0.0 if style == GOTHIC else 6.0), banner, Color(banner_col, a), style)
 	_banner_end_y = r.end.y
+	_banner_box = r
 	if not banner_sub.is_empty():
 		# Who speaks under it (Brother Moth at a lantern), on its own dark strip.
 		# A long line breaks at words so it stays clear of the corner map.
@@ -900,6 +926,15 @@ func _draw_banner() -> void:
 		for k in rows.size():
 			_ctxt(W / 2.0, r.end.y + 4.0 + LINE * k, rows[k], Color(0.92, 0.9, 0.82, a))
 		_banner_end_y = r.end.y + 6.0 + LINE * rows.size()
+		_banner_box = Rect2(W / 2.0 - maxf(sw, r.size.x) / 2.0, r.position.y, maxf(sw, r.size.x), _banner_end_y - r.position.y)
+
+
+## Are the big words of being struck down, or of her fall, on the screen now?
+func _big_words_up(now: float) -> bool:
+	if hero.is_empty():
+		return false
+	var down: bool = int(hero.get("downed", 0)) > 0
+	return down or (fallen_at >= 0.0 and FieldScreens.fall_alpha(now - fallen_at) > 0.0)
 
 
 ## How long the banner shows, in s.

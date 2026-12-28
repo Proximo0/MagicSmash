@@ -529,11 +529,17 @@ client draws thirteen candles round a seven-pointed sigil, fills the rim in gold
 count and time on the HUD inside its reach, points to a posted one within 2,000 px, and marks it on the map.
 
 THE BESET LANTERN (28 Dec 2026, a public event to defend): 7 minutes after the field opens, and 13 minutes after
-each one ends, pilgrims' lantern is set down on open, not quiet ground 600 to 1,300 px from a random hero (the
-rite's spot rules). The first hero up within 120 px lights it. Its health is set then: 8,000, 1,500 more for each
-other hero within 460 px (at most 12 counted), grown with the spot's level like a monster's. For 100 s three waves
-come 30 s apart, each from its own side (25 degrees of spread, 380 to 540 px out, one level over the spot; its first
-an ELITE): 36 monsters, 20 more for each other hero counted, at most 140. The last wave brings BROTHER MOTH, a penitent
+each one ends, pilgrims' lantern is set down on open ground 600 to 1,300 px from a random hero (the rite's spot
+rules: no safe place or its neutral ring within 96 px, where nobody could fight). The first hero up within 120 px
+lights it. Its health is set then from the heroes within 460 px (at most 12 counted), grown with the spot's level
+like a monster's: 8,000 for one or two, then 100 / (100 + 40 x each hero past the second) of it (a skilled party
+clears the waves before they reach the flame, so its flame burns faster); on ground below level 10 (novices, no skill
+that strikes a crowd) 13,600 and 9,000 more for each other hero (there the field's own horde following them wears the
+flame, and grows with the party). For 100 s three waves come 30 s apart, each from its own side (25 degrees of
+spread, 380 to 540 px out, one level over the spot; its first an ELITE): 32 monsters and 44 more for each other hero,
+at most 200 (below level 10: 27 and 14 more). Tuned 28 Dec with class bots at each field's band (`core/tests/
+lantern_feel.rs`, run by hand): alone and in parties of 2 to 4 they hold most sieges with the flame brought to a
+third to two thirds; two levels over their own, a party of four loses most. The last wave brings BROTHER MOTH, a penitent
 CHAMPION two levels over the spot. Every monster up within 48 px of the flame (not a boss, not stunned) strikes it
 on the contact cadence for its own blow. Brother Moth slain: he flees and the flame mends by a quarter of its
 health. Burning at the end: it holds, and every hero up within 460 px is paid (`R_LANTERN`: coin 800 at level 1,
@@ -546,7 +552,8 @@ cloud of moths, name and bar; his words in each field when he comes, when it hol
 field after field they tell who he was: the abbey's lamp keeper, hanged for his light, who now puts lanterns out
 for THE ARCHLICH); the lantern's health, wave and time on the HUD; a map mark; for 6 s after it ends, the flame
 blazing out (held) or a cold cage smoking (lost). Dev: the bare server's and the dev gateway's `--lantern[=PX]`
-set one down by the first hero (west below 0); pilots go to a lantern within 2,500 px, light it and hold it.
+set one down by the first hero (west below 0; walked out to the nearest ground a fight can be held on); pilots go
+to a lantern within 2,500 px, light it and hold it, and class bots with objectives go to one within 1,400 px.
 
 ### 6.5 Camps
 

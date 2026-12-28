@@ -61,6 +61,7 @@ fn a_field_sets_its_lantern_down_near_a_hero_and_it_goes_dark_unwatched() {
     let d = dist(l.x, l.y, at.0, at.1) / SUB as i64;
     assert!((LANTERN_SPOT_MIN_PX as i64..=LANTERN_SPOT_MAX_PX as i64 + 1).contains(&d), "a short walk from her: {d} px");
     assert!(!f.terrain().quiet(l.x, l.y) && !f.terrain().wall(l.x, l.y));
+    assert!(!f.neutral_at(l.x, l.y), "open ground a fight can be held on, not a safe place's ring");
     let back = Field::from_bytes(&f.to_bytes(), 1).expect("state reads back");
     assert_eq!(back.lantern(), l);
     assert_eq!(back.hash(), f.hash());
@@ -102,7 +103,7 @@ fn three_waves_come_from_three_sides_and_the_last_brings_brother_moth() {
     let m = f.monsters();
     let mut sides = Vec::new();
     for w in &waves {
-        assert_eq!(w.len() as u32, LANTERN_WAVE, "one hero near: the base wave");
+        assert_eq!(w.len() as u32, lantern_wave_size(realm_core::level_at(0, at.0, at.1), 1), "one hero near: the base wave");
         for &(_, x, y) in w {
             let d = dist(x, y, at.0, at.1) / SUB as i64;
             assert!((LANTERN_BIRTH_MIN_PX as i64 - 1..=LANTERN_BIRTH_MAX_PX as i64 + 1).contains(&d), "born {d} px out");
@@ -224,7 +225,7 @@ fn brother_moth_slain_flees_and_the_flame_steadies() {
 }
 
 #[test]
-fn more_heroes_near_bring_bigger_waves_and_a_stronger_flame() {
+fn more_heroes_near_bring_bigger_waves_and_a_flame_shared_out_or_grown_on_novice_ground() {
     let mut f = quiet(2);
     let at = spot(&f, 30);
     f.post_lantern(at.0, at.1);
@@ -236,10 +237,17 @@ fn more_heroes_near_bring_bigger_waves_and_a_stronger_flame() {
     let l = f.lantern();
     assert_eq!(l.heroes, 4);
     assert_eq!(l.max_hp, lantern_health(realm_core::level_at(2, at.0, at.1), 4));
-    assert!(lantern_health(10, 4) > lantern_health(10, 1));
     assert_eq!(f.born().len() as u32, (LANTERN_WAVE + 3 * LANTERN_WAVE_PER_HERO).min(LANTERN_WAVE_MAX));
+    // Skilled heroes: a pair keeps the whole flame, a third and fourth share it out (they clear waves before the flame).
+    assert_eq!(lantern_health(20, 2), lantern_health(20, 1));
+    assert!(lantern_health(20, 4) < lantern_health(20, 3) && lantern_health(20, 3) < lantern_health(20, 2));
+    // Novices (no skill that strikes a crowd): smaller waves that grow less, and a flame that grows with the party.
+    assert!(lantern_health(5, 4) > lantern_health(5, 2) && lantern_health(5, 2) > lantern_health(5, 1));
+    assert!(lantern_health(5, 1) > lantern_health(SKILL1_LEVEL, 1) / 2);
+    assert!(lantern_wave_size(5, 4) < lantern_wave_size(20, 4) && lantern_wave_size(5, 1) < lantern_wave_size(20, 1));
+    assert_eq!(lantern_wave_size(20, 30), LANTERN_WAVE_MAX);
     // The flame's health grows with the ground's level as a monster's blows do.
-    assert!(lantern_health(40, 1) > 5 * lantern_health(1, 1));
+    assert!(lantern_health(40, 1) > 2 * lantern_health(SKILL1_LEVEL, 1));
 }
 
 #[test]

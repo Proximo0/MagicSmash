@@ -263,19 +263,28 @@ pub const LANTERN_SECS: u32 = super::secs(100);
 pub const LANTERN_WAVES: u8 = 3;
 pub const LANTERN_WAVE_GAP: u32 = super::secs(30);
 /// A wave's monsters: the base, more for each other hero near when it was lit, and the most (over the horde's own:
-/// three waves of a party of five are 3 x 116 = 348 more monsters round the lantern for a minute or two).
-pub const LANTERN_WAVE: u32 = 36;
-pub const LANTERN_WAVE_PER_HERO: u32 = 20;
-pub const LANTERN_WAVE_MAX: u32 = 140;
+/// three waves of a party of five are 3 x 200 = 600 more monsters round the lantern for a minute or two). On ground
+/// below the first class skill's level (THE FOOL'S ROAD: novices have no skill that strikes a crowd, so a party of them
+/// kills little faster than one) a wave is smaller and grows less with the party.
+pub const LANTERN_WAVE: u32 = 32;
+pub const LANTERN_WAVE_PER_HERO: u32 = 44;
+pub const LANTERN_NOVICE_WAVE: u32 = 27;
+pub const LANTERN_NOVICE_WAVE_PER_HERO: u32 = 14;
+pub const LANTERN_WAVE_MAX: u32 = 200;
 /// Where a wave is born: this far (px) from the lantern, within this many degrees of its side.
 pub const LANTERN_BIRTH_MIN_PX: i32 = 380;
 pub const LANTERN_BIRTH_MAX_PX: i32 = 540;
 pub const LANTERN_SPREAD_DEG: i32 = 25;
 /// A siege's monsters are this many levels over the ground's.
 pub const LANTERN_LEVEL_UP: u8 = 1;
-/// The lantern's health at level 1: the base, more for each other hero near when it was lit (up to this many).
+/// The lantern's health at level 1. A party of skilled heroes clears a wave before it reaches the flame, so the flame
+/// burns faster the more were near when it was lit: `100 / (100 + LANTERN_HEALTH_SHARE_PCT x n)` of it, n the heroes
+/// past the second (a pair keeps it whole), up to `LANTERN_HEROES_COUNTED`. On a novice's ground it is stronger and grows with the party instead: there the
+/// flame is worn by the field's own horde following the heroes to it (more heroes, more horde), not by the waves.
 pub const LANTERN_HEALTH: u32 = 8_000;
-pub const LANTERN_HEALTH_PER_HERO: u32 = 1_500;
+pub const LANTERN_HEALTH_SHARE_PCT: u32 = 40;
+pub const LANTERN_NOVICE_HEALTH: u32 = 13_600;
+pub const LANTERN_NOVICE_HEALTH_PER_HERO: u32 = 9_000;
 pub const LANTERN_HEROES_COUNTED: u32 = 12;
 /// Monsters this near the flame (px) strike it on the contact cadence.
 pub const LANTERN_STRIKE_PX: i32 = 48;
@@ -283,6 +292,8 @@ pub const LANTERN_STRIKE_PX: i32 = 48;
 pub const LANTERN_PX: i32 = 300;
 pub const LANTERN_SPOT_MIN_PX: i32 = 600;
 pub const LANTERN_SPOT_MAX_PX: i32 = 1_300;
+/// A rite or a lantern is set down with no safe place or its neutral ring this near (px): the fight round it is open.
+pub const EVENT_CLEAR_PX: i32 = 96;
 /// BROTHER MOTH: a penitent (`KINDS` 4), a CHAMPION two levels over his wave; slain, the flame mends this share.
 pub const LANTERN_MOTH_KIND: u8 = 4;
 pub const LANTERN_MOTH_LEVEL_UP: u8 = 2;
