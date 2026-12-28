@@ -33,6 +33,8 @@ const HOOKS: Dictionary = {
 	"down": ["hero_death", 0.4],
 	"ally_down": ["hurt", 0.3],
 	"raise": ["bell", 0.3],
+	"thunder": ["thunder", 3.0],
+	"far_bell": ["far_bell", 30.0],
 	"potion": ["item", 0.15],
 	"bank": ["gold", 0.3],
 	"tide": ["horn", 1.0],

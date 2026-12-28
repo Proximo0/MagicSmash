@@ -429,6 +429,83 @@ def blood_moon(ctx, v):
     return finish(reverb(out + ch + biquad(bell, "lp", 2200), 0.4, 1.6, 0.6), 0.8, 0.1)
 
 
+def thunder(ctx, v):
+    """Far thunder after a lightning flash: a crack softened by distance, then a long low roll that rumbles away."""
+    n = 2.4
+    t = tt(n)
+    crack = biquad(ctx.noise(0.25), "lp", 2200 - 600 * v) * env(int(0.25 * SR), 0.004, 0.09) * 0.6
+    roll = biquad(biquad(ctx.noise(n), "lp", 160 + 40 * v), "lp", 220)
+    # The roll comes in lumps: three or four swells under one long fall.
+    lumps = 0.55 + 0.45 * np.sin(2 * np.pi * (1.3 + 0.4 * v) * t + v) ** 2
+    roll = roll * lumps * np.minimum(1, t / 0.12) * np.exp(-1.3 * t) * 3.2
+    low = osc(sweep(52, 30, n), "sine") * np.exp(-1.6 * t) * np.minimum(1, t / 0.2) * 0.5
+    return finish(reverb(mix(at(crack, 0.0, len(t)), roll, low), 0.3, 1.8, 0.7), 0.8, 0.2)
+
+
+def heartbeat(ctx, v):
+    """Her heart under the red edge at low health: lub-dub, deep and soft."""
+    n = 0.7
+    out = np.zeros(int(n * SR))
+    out += at(thump(68, 30, 0.22, 0.07), 0.0, len(out)) * 1.0
+    out += at(thump(60, 28, 0.22, 0.06), 0.17, len(out)) * 0.7
+    return finish(biquad(out, "lp", 260), 0.7, 0.05)
+
+
+def far_bell(ctx, v):
+    """A bell tolled once a long way off: soft, low, all ring and no strike."""
+    n = 2.4
+    b = metal(ctx, 130.8, n, 1.5, (1.0, 2.0, 2.4, 3.0, 4.07))
+    b = biquad(b, "lp", 1100) * np.minimum(1, tt(n) / 0.03)
+    return finish(reverb(b, 0.55, 1.9, 0.8), 0.55, 0.3)
+
+
+def lantern_post(ctx, v):
+    """A pilgrim's lantern is beset: a far horn calls twice over a high, thin bell that will not stop."""
+    n = 2.4
+    t = tt(n)
+    out = np.zeros(int(n * SR))
+    for d, f in ((0.0, 98.0), (0.8, 92.5)):
+        h = osc(f, "saw") + 0.5 * osc(f * 1.5, "saw")
+        h = biquad(h[: int(0.7 * SR)], "lp", 700) * env(int(0.7 * SR), 0.12, 0.5, 2.0)
+        out += at(h, d, len(out)) * 0.5
+    ring = sum(at(metal(ctx, 1320, 0.5, 0.25, (1.0, 2.1, 3.3)), d, len(out)) for d in np.arange(0.1, 2.0, 0.28)) * 0.18
+    return finish(reverb(drive(out, 1.3) + ring, 0.4, 1.7, 0.6), 0.75, 0.12)
+
+
+def lantern_won(ctx, v):
+    """The lantern held: the flame roars up bright, and a warm choir on G opens."""
+    n = 2.4
+    t = tt(n)
+    roar = biquad(ctx.noise(0.8), "bp", 700, 0.8) * env(int(0.8 * SR), 0.05, 0.45) * 0.5
+    out = np.zeros(int(n * SR))
+    for k, fr in enumerate((98.0, 146.83, 196.0, 246.94, 293.66)):
+        c = choir(fr, 1.9, 4, 0.01, ctx) * env(int(1.9 * SR), 0.2, 1.3, 2.0)
+        out += at(c, 0.15 + k * 0.06, len(out)) * 0.4
+    return finish(reverb(at(roar, 0, len(t)) + lp_sweep(out, 900, 2600, 1.0, 8), 0.35, 1.5, 0.6), 0.8, 0.12)
+
+
+def lantern_lost(ctx, v):
+    """The lantern goes out: a gust, the flame gutters and dies, a low dissonant sigh."""
+    n = 2.0
+    t = tt(n)
+    gust = biquad(ctx.noise(n), "bp", 500, 0.7) * np.minimum(1, t / 0.2) * np.exp(-2.2 * t) * 0.6
+    gutter = biquad(ctx.noise(0.6), "bp", 1600, 2.0) * (0.5 + 0.5 * np.sign(np.sin(2 * np.pi * 14 * tt(0.6)))) * env(int(0.6 * SR), 0.01, 0.3)
+    sigh = (choir(73.4, n, 3, 0.03, ctx) + choir(77.8, n, 3, 0.03, ctx)) * np.minimum(1, t / 0.4) * np.exp(-1.1 * t) * 0.5
+    return finish(reverb(mix(gust, at(gutter, 0.1, len(t)) * 0.5, lp_sweep(sigh, 900, 250, 1.5, 8)), 0.4, 1.5, 0.6), 0.75, 0.12)
+
+
+def moth_laugh(ctx, v):
+    """BROTHER MOTH speaks: a dry whispering chuckle and the flutter of many wings."""
+    n = 1.4
+    t = tt(n)
+    flutter = biquad(ctx.noise(n), "bp", 2400, 1.5) * (0.5 + 0.5 * np.sin(2 * np.pi * 38 * t)) * np.exp(-1.8 * t) * 0.4
+    out = np.zeros(int(n * SR))
+    for k in range(4):
+        h = biquad(ctx.noise(0.12), "bp", 1100 - 90 * k, 3.0) * env(int(0.12 * SR), 0.01, 0.06)
+        out += at(h, 0.15 + k * 0.16, len(out)) * (0.9 - 0.15 * k)
+    return finish(reverb(mix(flutter, out), 0.35, 1.2, 0.5), 0.7, 0.1)
+
+
 def rare_spot(ctx, v):
     """A named rare comes into sight: a low brass stab and a falling minor second."""
     n = 1.6
@@ -859,6 +936,8 @@ SOUNDS = [
     ("bow_draw", bow_draw, 2),
     ("kill_tick", kill_tick, 2), ("pickup", pickup, 2), ("streak", streak, 3),
     ("drop_magic", drop_magic, 1), ("drop_epic", drop_epic, 1), ("drop_prismatic", drop_prismatic, 1),
+    ("thunder", thunder, 2), ("heartbeat", heartbeat, 1), ("far_bell", far_bell, 1), ("lantern_post", lantern_post, 1),
+    ("lantern_won", lantern_won, 1), ("lantern_lost", lantern_lost, 1), ("moth_laugh", moth_laugh, 1),
 ]
 
 

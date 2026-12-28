@@ -155,6 +155,9 @@ var _filled: PackedVector3Array = PackedVector3Array()
 var _skill_col: Dictionary = {}
 ## The light added over the effects (the instance over the figures makes one when it enters the tree).
 var _glow: FieldGlow = null
+## Her steps' dust (FieldFlourish: x, y, time a puff), on the instance under the figures; where the last went.
+var _dust: PackedFloat32Array = PackedFloat32Array()
+var _dust_last: Vector2 = Vector2.INF
 
 
 func _ready() -> void:
@@ -230,6 +233,9 @@ func events(ev: PackedInt32Array) -> void:
 					var n: int = 9 if flags & (ELITE | CHAMPION) else 4
 					var col: Color = Color(0.85, 0.45, 1.0) if flags & CHAMPION else (Color(1.0, 0.82, 0.3) if flags & ELITE else Color(0.9, 0.35, 0.3))
 					_add({"k": 20, "x": p.x, "y": p.y, "a": n, "b": float(ev[o + 2]), "c": col.to_html(false), "t": now, "life": 0.45})
+					# An elite's, a champion's or a named rare's soul leaves it and rises.
+					if flags & (ELITE | CHAMPION):
+						_add(FieldFlourish.soul_item(p, flags, flags & 8 != 0, now))
 			EV_SHRINE:
 				if mine:
 					_add({"k": 21, "x": p.x, "y": p.y - 14.0, "a": 0.0, "b": 0.0, "c": "THE SHRINE BLESSES YOU", "d": Color(1.0, 0.95, 0.5), "t": now, "life": TEXT_LIFE_S * 2.0})
@@ -422,6 +428,7 @@ func _draw() -> void:
 	_filled.clear()
 	if under_figures:
 		_draw_ground(wall, w)
+		_draw_dust(now, w)
 		return
 	_draw_state(wall, w)
 	# Transient effects: drop those past their life, draw the rest.
@@ -442,6 +449,19 @@ func _draw() -> void:
 		_draw_item(it, (now - float(it["t"])) / float(it["life"]), w)
 	_items = keep
 	drawn_items = _items.size()
+
+
+## Her steps' dust: a puff each few px she walks, drawn under the figures (FieldFlourish).
+func _draw_dust(now: float, w: float) -> void:
+	var puff: Vector2 = FieldFlourish.dust_at(_dust_last, my_at)
+	if puff != Vector2.INF:
+		_dust.append_array(PackedFloat32Array([puff.x, puff.y, now]))
+		if _dust.size() > FieldFlourish.DUST_MAX * 3:
+			_dust = _dust.slice(_dust.size() - FieldFlourish.DUST_MAX * 3)
+	if puff != Vector2.INF or _dust_last == Vector2.INF or _dust_last.distance_to(my_at) > 60.0:
+		_dust_last = my_at
+	_dust = FieldFlourish.alive_dust(_dust, now)
+	FieldFlourish.draw_dust(self, _dust, now, field, w)
 
 
 ## Fills a telegraph circle unless one of about the same place and size was filled this draw: ten shots at one spot
@@ -558,6 +578,8 @@ func _draw_item(it: Dictionary, f: float, w: float) -> void:
 				var d: float = (6.0 + 8.0 * fmod(seed_v + s * 3.1, 3.0)) * (1.0 - fade * fade)
 				var q: Vector2 = p + Vector2(cos(a2) * d, sin(a2) * d * 0.7 + 10.0 * f * f - 6.0)
 				draw_rect(Rect2(q - Vector2.ONE, Vector2(2, 2)), Color(col3.r, col3.g, col3.b, fade))
+		FieldFlourish.IT_SOUL:
+			FieldFlourish.draw_soul(self, it, f, glow)
 		23:
 			# The level's pillar: a column of light that flares and narrows, sparks spiralling up it.
 			var wcol: float = 22.0 * (1.0 - f) + 4.0

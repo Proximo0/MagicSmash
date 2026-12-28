@@ -1,4 +1,4 @@
-// The field's air: drifting mist, motes (dust, fireflies, spores, snow, sparks, ash), the tide's red, the Blood
+// The field's air: drifting mist, motes (dust, fireflies, spores, snow, sparks, ash), rain, lightning, the tide's red, the Blood
 // Moon's crimson and a soft
 // vignette, one full-screen quad over the world and under the HUD. Worked on the game's 480 x 270 pixel grid so it
 // stays pixel art; the mist and motes are tied to world positions, so they stay put as the camera moves.
@@ -17,6 +17,12 @@ uniform float tide = 0.0;
 // The Blood Moon (rules 6, omens): 0 none, 1 risen (eased in and out by FieldAir).
 uniform float moon = 0.0;
 uniform float vignette = 0.35;
+// Rain (28 Dec 2026): the share of the screen's slanted columns that carry falling streaks (0 none), their colour.
+uniform float rain = 0.0;
+uniform vec4 rain_col : source_color = vec4(0.66, 0.74, 0.86, 0.55);
+// A lightning flash over the whole screen, 0..1 (FieldAir drives it), and its colour.
+uniform float flash = 0.0;
+uniform vec4 flash_col : source_color = vec4(0.82, 0.88, 1.0, 1.0);
 uniform float t = 0.0;
 
 float air_hash(vec2 p) {
@@ -40,6 +46,25 @@ float air_fbm(vec2 p) {
 		a *= 0.5;
 	}
 	return v;
+}
+
+// Rain on the game's pixel grid: one-pixel columns slanting down to the left, every fourth pixel along; a share
+// `rain` of them carry streaks that fall at their own pace, a little apart.
+float air_rain(vec2 px) {
+	float u = px.x + px.y * 0.3;
+	if (fract(u / 4.0) > 0.25) {
+		return 0.0;
+	}
+	float col = floor(u / 4.0);
+	float h = air_hash(vec2(col, 7.3));
+	if (h > rain) {
+		return 0.0;
+	}
+	float speed = 260.0 + 140.0 * air_hash(vec2(col, 1.9));
+	float period = 70.0 + 90.0 * air_hash(vec2(col, 4.4));
+	float len = 9.0 + 8.0 * air_hash(vec2(col, 8.8));
+	float d = mod(t * speed + h * 997.0 - px.y, period);
+	return d < len ? (1.0 - d / len) : 0.0;
 }
 
 void fragment() {
@@ -66,6 +91,10 @@ void fragment() {
 			a = mix(a, 1.0, ao);
 		}
 	}
+	// Rain, over the mist and motes.
+	float ar = air_rain(floor(SCREEN_UV * grid)) * rain_col.a;
+	pm = mix(pm, rain_col.rgb, ar);
+	a = mix(a, 1.0, ar);
 	// The tide reddens the air.
 	float at_ = 0.14 * tide;
 	pm = pm * (1.0 - at_) + vec3(0.45, 0.02, 0.04) * at_;
@@ -79,5 +108,9 @@ void fragment() {
 	float av = smoothstep(0.32, 0.62, length(c)) * (vignette + 0.15 * tide + 0.2 * moon);
 	pm = pm * (1.0 - av) + vec3(0.22, 0.0, 0.02) * av * moon;
 	a = a * (1.0 - av) + av;
+	// Lightning: the whole sky goes pale for a breath, the dark rim with it.
+	float af = 0.42 * flash;
+	pm = pm * (1.0 - af) + flash_col.rgb * af;
+	a = a * (1.0 - af) + af;
 	COLOR = vec4(pm / max(a, 0.0001), a);
 }
