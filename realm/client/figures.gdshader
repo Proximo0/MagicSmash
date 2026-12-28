@@ -4,13 +4,14 @@
 // An atlas entry is a strip of `anims` frames side by side (1 for a still picture, 4 for a walk strip unless its sidecar says more) drawn
 // at `scales` (a walk strip has 2 texture px per world px: 0.5). A moving figure with a strip steps through
 // its frames (the bob seed is also its phase, so a crowd does not march in step); a still picture bobs instead.
-// The atlas is shelves of strips: each entry's rect says where its first frame is.
+// The atlas is pages of shelves of strips, layers of one texture array (realm_batch.gd `paged_layout`): each strip's
+// row in `table` says its page, where its first frame is, and how many frames a row it is laid out in (a strip
+// wider than a page wraps into rows of frames).
 // VERTEX here is in mesh space (before the instance's transform), so offsets are divided by the instance's
 // scale on the CPU side and the quad is shrunk to the frame's own picture, which keeps the pixels a
 // software renderer has to fill to the picture itself.
 shader_type canvas_item;
 
-const int MAX_FRAMES = 320;
 const float BOB_PX = 1.5;
 const float BOB_RATE = 14.0;
 const float HOVER_SWAY_PX = 1.5;
@@ -24,17 +25,20 @@ const vec3 STRIP_TICKS = vec3(6.0, 3.0, 12.0);
 uniform float blend = 1.0;
 // 1: a moving figure with a still picture bobs; 0: it stays put (the monsters' batch).
 uniform float bob_stills = 1.0;
-// The atlas size and the quad size (the largest picture), in texels.
+// One page's size and the quad size (the largest picture), in texels.
 uniform vec2 atlas = vec2(256.0, 34.0);
 uniform vec2 cell = vec2(32.0, 32.0);
-// Per entry: the first frame's top left in the atlas and its size, in texels.
-uniform vec4 rects[MAX_FRAMES];
-// Per entry: frames in the strip, and the scale it is drawn at.
-// Per entry: x the frames of the strip, y the scale it is drawn at, z its frames a second, w its hover. One vec4 array, not
-// three float arrays: a float in a uniform block takes 16 bytes, and three arrays of 256 with `rects` would pass
-// the 16 KB a block is promised. Two vec4 arrays of 320 are 10 KB (320 since 15 Dec 2026: 53 kinds, 260 strips).
-// w: how many px a floating kind (a crow, a wisp) is drawn above its spot; it sways there and sinks as it dies.
-uniform vec4 info[MAX_FRAMES];
+// A row a strip: texel 0 its first frame's top left on its page and a frame's size, in texels; texel 1 x the frames
+// of the strip, y the scale it is drawn at, z its frames a second, w its hover (how many px a floating kind, a crow, a
+// wisp, is drawn above its spot; it sways there and sinks as it dies); texel 2 x its page, y its frames a row.
+// A texture, not uniform arrays: a uniform block is promised 16 KB, which held 320 strips (80 kinds).
+uniform sampler2D table : filter_nearest;
+uniform int strip_count = 1;
+// The pages, smoothed with mipmaps when zoomed out (`smoothed` 1, realm_batch.gd set_smooth), else read texel by texel
+// (texelFetch: the nearest texel, whatever the filter). One sampler: in OpenGL the filter belongs to the texture, so
+// a second sampler of the same pages with another filter would set it for both.
+uniform sampler2DArray pages : filter_linear_mipmap;
+uniform float smoothed = 0.0;
 // Where the atk, hit, die strips of kind k start: entry extra_base + 3 * k + state - 1 (their rect width 0: none).
 uniform int extra_base = 0;
 // 1 in the monsters' batch, whose alpha carries the health bar.
@@ -62,13 +66,15 @@ const float VEIL_OUT = 0.3;
 varying float veil;
 // The frame being drawn, in atlas UV: its top left and size (a neighbour outside it counts as empty).
 varying vec4 frame_uv;
+// The frame's page (a layer of the texture array).
+varying flat float page;
 // The vertex colour (the fragment's COLOR comes already multiplied by the texture).
 varying vec4 vcol;
 
 void vertex() {
 	float zc = INSTANCE_CUSTOM.z + 0.5;
 	float state = floor(zc / STATE_STEP);
-	int e = clamp(int(zc - state * STATE_STEP), 0, MAX_FRAMES - 1);
+	int e = clamp(int(zc - state * STATE_STEP), 0, strip_count - 1);
 	float bob = mod(INSTANCE_CUSTOM.w + 0.5, BOB_STEP) - 0.5;
 	float age = floor((INSTANCE_CUSTOM.w + 0.5) / BOB_STEP);
 	flash = (state > 1.5 && state < 2.5) ? FLASH * flash_on * clamp(1.0 - (age + blend) / FLASH_TICKS, 0.0, 1.0) : 0.0;
@@ -82,8 +88,8 @@ void vertex() {
 	}
 	int s = e;
 	if (state > 0.5 && extra_base > 0) {
-		s = clamp(extra_base + 3 * e + int(state + 0.5) - 1, 0, MAX_FRAMES - 1);
-		if (rects[s].z <= 0.0) {
+		s = clamp(extra_base + 3 * e + int(state + 0.5) - 1, 0, strip_count - 1);
+		if (texelFetch(table, ivec2(0, s), 0).z <= 0.0) {
 			s = e;
 			// A kind with no die strip leaves no corpse.
 			if (state > 2.5) {
@@ -97,12 +103,17 @@ void vertex() {
 	// A hidden figure (s < 0) is a quad of no size; the shader language allows no `return` in vertex().
 	float shown = s < 0 ? 0.0 : 1.0;
 	s = max(s, 0);
-	vec4 r = rects[s];
-	float n = info[s].x;
+	vec4 r = texelFetch(table, ivec2(0, s), 0);
+	vec4 inf = texelFetch(table, ivec2(1, s), 0);
+	vec4 ine = texelFetch(table, ivec2(1, e), 0);
+	vec4 place = texelFetch(table, ivec2(2, s), 0);
+	float n = inf.x;
+	page = place.x;
+	float cols = max(place.y, 1.0);
 	float step_x = 0.0;
 	// The quad spans x -cell.x/2..cell.x/2 and y -cell.y..0 (feet at the origin): shrink it to the picture.
-	VERTEX = VERTEX * (r.zw / cell) * info[e].y * shown + INSTANCE_CUSTOM.xy * (1.0 - blend);
-	float lift = info[e].w;
+	VERTEX = VERTEX * (r.zw / cell) * ine.y * shown + INSTANCE_CUSTOM.xy * (1.0 - blend);
+	float lift = ine.w;
 	if (lift > 0.0) {
 		if (state > 2.5) {
 			lift *= 1.0 - clamp((age + blend) / STRIP_TICKS.z, 0.0, 1.0);
@@ -122,14 +133,16 @@ void vertex() {
 		step_x = floor(clamp((age + blend) / len, 0.0, 0.999) * n);
 	} else if (bob > 0.0) {
 		if (n > 1.5) {
-			step_x = floor(mod(TIME * info[e].z + bob * 0.7, n));
+			step_x = floor(mod(TIME * ine.z + bob * 0.7, n));
 		} else if (bob_stills > 0.5) {
 			VERTEX.y -= abs(sin(TIME * BOB_RATE + bob)) * BOB_PX;
 		}
 	}
 	// A QuadMesh is built for 3D (y up): in 2D its texture would stand on its head.
-	UV = (r.xy + vec2(step_x * r.z, 0.0) + vec2(UV.x, 1.0 - UV.y) * r.zw) / atlas;
-	frame_uv = vec4((r.xy + vec2(step_x * r.z, 0.0)) / atlas, r.zw / atlas);
+	// Frame step_x of a strip laid out `cols` frames a row.
+	vec2 at = r.xy + vec2(mod(step_x, cols), floor(step_x / cols)) * r.zw;
+	UV = (at + vec2(UV.x, 1.0 - UV.y) * r.zw) / atlas;
+	frame_uv = vec4(at / atlas, r.zw / atlas);
 	// In the monsters' batch a living monster's alpha carries its health bar (figures_bar.gdshader, draw.rs
 	// `with_bar`): the figure itself is opaque. A ghost's (state 3) alpha is its fade.
 	if (bars > 0.5 && state < 2.5) {
@@ -138,21 +151,28 @@ void vertex() {
 	vcol = COLOR;
 }
 
-float alpha_at(sampler2D tex, vec2 uv) {
+vec4 page_texel(vec2 uv) {
+	if (smoothed > 0.5) {
+		return texture(pages, vec3(uv, page));
+	}
+	return texelFetch(pages, ivec3(ivec2(floor(uv * atlas)), int(page + 0.5)), 0);
+}
+
+float alpha_at(vec2 uv) {
 	vec2 lo = frame_uv.xy;
 	vec2 hi = frame_uv.xy + frame_uv.zw;
 	if (uv.x < lo.x || uv.y < lo.y || uv.x >= hi.x || uv.y >= hi.y) {
 		return 0.0;
 	}
-	return texture(tex, uv).a;
+	return page_texel(uv).a;
 }
 
 void fragment() {
-	vec4 c = texture(TEXTURE, UV);
+	vec4 c = page_texel(UV);
 	if (outline > 0.5 && c.a > 0.5) {
-		vec2 t = TEXTURE_PIXEL_SIZE;
-		float up = alpha_at(TEXTURE, UV - vec2(0.0, t.y));
-		float open = min(min(up, alpha_at(TEXTURE, UV + vec2(0.0, t.y))), min(alpha_at(TEXTURE, UV - vec2(t.x, 0.0)), alpha_at(TEXTURE, UV + vec2(t.x, 0.0))));
+		vec2 t = 1.0 / atlas;
+		float up = alpha_at(UV - vec2(0.0, t.y));
+		float open = min(min(up, alpha_at(UV + vec2(0.0, t.y))), min(alpha_at(UV - vec2(t.x, 0.0)), alpha_at(UV + vec2(t.x, 0.0))));
 		if (open < 0.5) {
 			c.rgb = up < 0.5 ? min(c.rgb * TOP_LIGHT + 0.04, vec3(1.0)) : c.rgb * EDGE_DARK;
 		}

@@ -10,7 +10,8 @@ extends RefCounted
 const STRIDE: int = 16
 ## Clear texels around each picture, so smoothed sampling does not bleed in a neighbour.
 const PAD: int = 1
-## The shader's entry table size (figures.gdshader MAX_FRAMES).
+## The shadows' and bars' entry tables (figures_shadow.gdshader, figures_bar.gdshader MAX_FRAMES): they read only the
+## main entries, all under STATE_STEP. The figures' own table is a texture with no such limit.
 const MAX_FRAMES: int = 320
 ## How many kinds may be seen through (figures.gdshader VEILS).
 const VEILS: int = 4
@@ -21,6 +22,9 @@ const BOB_STEP: int = 32
 ## texture of at most 16,384 px a side, and older or smaller graphics 8,192: past the driver's limit the upload fails
 ## (GL_INVALID_VALUE in glTexImage2D, printed only with --verbose) and every figure is drawn as a black box.
 const ATLAS_SIDE_MAX: int = 8192
+## The monsters' atlas is pages of at most this a side, layers of one texture array (`paged_layout`): 4,096 is a size
+## every graphics chip this game runs on takes (the Celeron's UHD 600 too), and more art adds pages, not a longer side.
+const PAGE_SIDE: int = 4096
 ## The item's culling rectangle is not computed from the buffer: cover the whole field and beyond.
 const FIELD_RECT: Rect2 = Rect2(-512, -512, 17408, 17408)
 const SHADER: Shader = preload("res://figures.gdshader")
@@ -42,8 +46,14 @@ var _bar_front: int = 0
 var bar_count: int = 0
 ## Figures in the last buffer.
 var count: int = 0
-## The atlas texture's size in texels (no side over ATLAS_SIDE_MAX, or `_init` logged an error).
+## One page's size in texels (every page is this size; no side over PAGE_SIDE, or `_init` logged an error).
 var atlas_size: Vector2i = Vector2i.ONE
+## The atlas's pages (layers of its texture array).
+var pages: int = 1
+## The strips packed (the main entries, then three an entry with `strips`): rows of the shader's table.
+var strip_count: int = 0
+## The shader's table as floats (12 a strip: see `_init`), for `strip_rect`, `strip_info` and `strip_place`.
+var _table := PackedFloat32Array()
 var _nodes: Array[MultiMeshInstance2D] = []
 var _caps: PackedInt32Array = PackedInt32Array([0, 0])
 var _front: int = 0
@@ -90,6 +100,175 @@ static func layout(sizes: Array[Vector2i], max_side: int = ATLAS_SIDE_MAX) -> Di
 		width = maxi(width, shelf_x[k])
 	var size := Vector2i(maxi(width, 1), maxi(height, 1))
 	return {"at": at, "size": size, "fits": size.x <= max_side and size.y <= max_side}
+
+
+## Where each strip goes in a paged atlas: pages `page_side` wide and at most `page_tall` (0: `page_side`) tall, each
+## packed by its skyline (every block, widest first, at the lowest spot it fits, so short strips fill in beside tall
+## ones; shelves left most of a page in gaps beside the bosses' tall strips). A strip
+## wider than a page is laid out in rows of its frames (`cols` frames a row: a boss's eight-frame strip of 5,504 px
+## becomes two rows of four: the most frames a row that leave the fewest empty slots), so no picture is ever cut. `sizes` are the strips' sizes in texels,
+## `frames` their frame counts. A block goes on the first page with a spot for it, else on a new page.
+## Returns {at: each strip's first frame top left (inside its PAD), page: its page, cols: its frames a row, size: the
+## page size (all pages alike: the widest and tallest used), pages: how many, fits: every frame fits on a page,
+## used: texels the pictures take}.
+static func paged_layout(sizes: Array[Vector2i], frames: Array[int], page_side: int = PAGE_SIDE, page_tall: int = 0) -> Dictionary:
+	var tall: int = page_side if page_tall <= 0 else mini(page_tall, page_side)
+	var n: int = sizes.size()
+	var cols := PackedInt32Array()
+	cols.resize(n)
+	var blocks: Array[Vector2i] = []
+	blocks.resize(n)
+	var fits: bool = true
+	var used: int = 0
+	for i in n:
+		var f: int = maxi(frames[i], 1)
+		var fw: int = sizes[i].x / f
+		var fh: int = sizes[i].y
+		cols[i] = f
+		blocks[i] = Vector2i.ZERO
+		if fw <= 0 or fh <= 0:
+			continue
+		used += sizes[i].x * sizes[i].y
+		if fw + 2 * PAD > page_side or fh + 2 * PAD > tall:
+			fits = false
+		# Frames a row: all of them when the strip fits a page's width, else the most that leave the fewest empty
+		# frame slots in the last row (8 frames too wide for one row go 4 and 4, not 5 and 3).
+		var c: int = clampi((page_side - 2 * PAD) / fw, 1, f)
+		if c < f:
+			var best: int = c
+			for cc in range(c, 0, -1):
+				if cc * ((f + cc - 1) / cc) - f < best * ((f + best - 1) / best) - f:
+					best = cc
+			c = best
+		cols[i] = c
+		blocks[i] = Vector2i(c * fw, ((f + c - 1) / c) * fh)
+	var order: Array[int] = []
+	for i in n:
+		if blocks[i].x > 0:
+			order.append(i)
+	# Widest first (then tallest, then list order): the wide strips lay the skyline, the narrow ones fill its steps.
+	order.sort_custom(func(a: int, b: int) -> bool:
+		if blocks[a].x != blocks[b].x:
+			return blocks[a].x > blocks[b].x
+		if blocks[a].y != blocks[b].y:
+			return blocks[a].y > blocks[b].y
+		return a < b)
+	var at: Array[Vector2i] = []
+	at.resize(n)
+	at.fill(Vector2i(PAD, PAD))
+	var page := PackedInt32Array()
+	page.resize(n)
+	# Per page, its skyline: segments (x, top, width) left to right, the height already taken under each.
+	var lines: Array[PackedInt32Array] = []
+	var page_h := PackedInt32Array()
+	var width: int = 0
+	for i in order:
+		var w: int = blocks[i].x + 2 * PAD
+		var h: int = blocks[i].y + 2 * PAD
+		var placed: Vector2i = Vector2i(-1, -1)
+		var p: int = 0
+		while p < lines.size():
+			placed = _skyline_spot(lines[p], w, h, page_side, tall)
+			if placed.x >= 0:
+				break
+			p += 1
+		if placed.x < 0:
+			lines.append(PackedInt32Array([0, 0, page_side]))
+			page_h.append(0)
+			p = lines.size() - 1
+			placed = _skyline_spot(lines[p], w, h, page_side, tall)
+		lines[p] = _skyline_raise(lines[p], placed.x, w, placed.y + h)
+		at[i] = placed + Vector2i(PAD, PAD)
+		page[i] = p
+		page_h[p] = maxi(page_h[p], placed.y + h)
+		width = maxi(width, placed.x + w)
+	var height: int = 1
+	for h in page_h:
+		height = maxi(height, h)
+	var size := Vector2i(maxi(width, 1), height)
+	fits = fits and size.x <= page_side and size.y <= tall
+	return {"at": at, "page": page, "cols": cols, "size": size, "pages": maxi(page_h.size(), 1), "fits": fits, "used": used}
+
+
+## The lowest spot (then the leftmost) on a page's skyline where a `w` x `h` block fits under `side`, as its top
+## left; (-1, -1) when none does. `line` is (x, top, width) a segment.
+static func _skyline_spot(line: PackedInt32Array, w: int, h: int, side: int, tall: int) -> Vector2i:
+	var best := Vector2i(-1, -1)
+	var segs: int = line.size() / 3
+	for k in segs:
+		var x: int = line[k * 3]
+		if x + w > side:
+			break
+		# The block's top is the highest segment top under its span.
+		var y: int = 0
+		var j: int = k
+		while j < segs and line[j * 3] < x + w:
+			y = maxi(y, line[j * 3 + 1])
+			j += 1
+		if y + h <= tall and (best.x < 0 or y < best.y):
+			best = Vector2i(x, y)
+	return best
+
+
+## The skyline after a block of width `w` at `x` raises it to `top`: the segments under the block become one.
+static func _skyline_raise(line: PackedInt32Array, x: int, w: int, top: int) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	var segs: int = line.size() / 3
+	var put: bool = false
+	for k in segs:
+		var sx: int = line[k * 3]
+		var sw: int = line[k * 3 + 2]
+		var sy: int = line[k * 3 + 1]
+		var ex: int = sx + sw
+		if ex <= x or sx >= x + w:
+			if sx >= x + w and not put:
+				out.append_array([x, top, w])
+				put = true
+			out.append_array([sx, sy, sw])
+			continue
+		# A segment the block covers part or all of: keep what sticks out on either side.
+		if sx < x:
+			out.append_array([sx, sy, x - sx])
+		if not put:
+			out.append_array([x, top, w])
+			put = true
+		if ex > x + w:
+			out.append_array([x + w, sy, ex - x - w])
+	if not put:
+		out.append_array([x, top, w])
+	# Neighbours of one height merge, so the next block sees one wide segment.
+	var merged := PackedInt32Array()
+	for k in out.size() / 3:
+		var m: int = merged.size()
+		if m > 0 and merged[m - 2] == out[k * 3 + 1]:
+			merged[m - 1] += out[k * 3 + 2]
+		else:
+			merged.append_array([out[k * 3], out[k * 3 + 1], out[k * 3 + 2]])
+	return merged
+
+
+## `paged_layout` at the page height (2,048 to PAGE_SIDE, in steps of 128) that takes the fewest texels in all: every
+## page of a texture array is the same size, so a last page barely used costs a whole page. About 50 ms for the
+## monsters' 260 strips; measured on the Dec 2026 art, 84% of the texels hold pictures (4 pages of 4,096 would be 66%).
+static func best_paged_layout(sizes: Array[Vector2i], frames: Array[int]) -> Dictionary:
+	var best: Dictionary = {}
+	var best_texels: int = 0
+	for tall in range(PAGE_SIDE / 2, PAGE_SIDE + 1, 128):
+		var lay: Dictionary = paged_layout(sizes, frames, PAGE_SIDE, tall)
+		var size: Vector2i = lay["size"]
+		var texels: int = int(lay["pages"]) * size.x * size.y
+		if best.is_empty() or (bool(lay["fits"]) and (not bool(best["fits"]) or texels < best_texels)):
+			best = lay
+			best_texels = texels
+	return best
+
+
+## The frame counts of `atlas_strips`' list, for `paged_layout`: 1 for a missing strip.
+static func atlas_frames(all: Array[Dictionary]) -> Array[int]:
+	var out: Array[int] = []
+	for e in all:
+		out.append(1 if e.is_empty() else maxi(int(e["anim"]), 1))
+	return out
 
 
 ## The strips a batch packs, in atlas order: the main entries, then (with `strips`) three an entry, its atk, hit and
@@ -147,8 +326,9 @@ static func veils_of(entries: Array[Dictionary]) -> PackedVector4Array:
 ## `entries` are the pictures in atlas order (the numbers RealmLink writes), each a Dictionary: `tex` (a
 ## picture, or a strip of `anim` frames side by side), `anim` (frames in the strip, 1 for a still picture) and
 ## `scale` (the size it is drawn at: 0.5 for a strip with 2 texture px per world px), `fps` (frames a second, 8), `hover` (px a floating kind is drawn above its spot, 0), `veil` (how solid, 1). `z` is the draw layer.
-## The atlas is one texture of shelves (see `layout`), no side over ATLAS_SIDE_MAX: the 45 monster kinds and the 12 bosses
-## with their strips fit (tests/field_test.gd packs the real list and fails when it no longer does). `bob_stills`: a
+## The atlas is pages of shelves (see `paged_layout`), layers of one texture array, no side over PAGE_SIDE: more
+## kinds add pages (tests/field_test.gd packs the real list and prints the pages and the room left). The strips' places
+## are in a float texture (`table`, a row a strip), so their number is not held to a uniform array's MAX_FRAMES. `bob_stills`: a
 ## moving figure with a still picture bobs (the players' batch); the monsters' does not.
 ## `strips`: also pack each entry's `atk`, `hit` and `die` strips (`atk_n` etc. frames) as extra entries after the
 ## main ones, entry `entries.size() + 3 * kind + (0 atk, 1 hit, 2 die)`, where the shader finds them by the
@@ -161,40 +341,75 @@ func _init(parent: Node, entries: Array[Dictionary], z: int, bob_stills: bool = 
 	for i in all.size():
 		if not all[i].is_empty():
 			cell = cell.max(Vector2i(sizes[i].x / int(all[i]["anim"]), sizes[i].y))
-	var lay: Dictionary = layout(sizes)
+	var lay: Dictionary = best_paged_layout(sizes, atlas_frames(all))
 	atlas_size = lay["size"]
+	pages = int(lay["pages"])
+	strip_count = all.size()
 	if not bool(lay["fits"]):
 		# Said aloud here, because the failure itself is silent: the driver refuses the texture and draws black boxes.
-		push_error("RealmBatch: the atlas of %d strips is %d x %d px, over the %d px a side every driver takes; page it or cut the art" % [sizes.size(), atlas_size.x, atlas_size.y, ATLAS_SIDE_MAX])
+		push_error("RealmBatch: a frame of the %d strips does not fit a %d px page (pages %d x %d px)" % [sizes.size(), PAGE_SIDE, atlas_size.x, atlas_size.y])
+	if all.size() > ATLAS_SIDE_MAX:
+		push_error("RealmBatch: %d strips are more rows than the table texture takes (%d)" % [all.size(), ATLAS_SIDE_MAX])
 	var places: Array[Vector2i] = []
 	places.assign(lay["at"])
-	var img := Image.create(atlas_size.x, atlas_size.y, false, Image.FORMAT_RGBA8)
+	var page_of: PackedInt32Array = lay["page"]
+	var cols: PackedInt32Array = lay["cols"]
+	var imgs: Array[Image] = []
+	for p in pages:
+		imgs.append(Image.create_empty(atlas_size.x, atlas_size.y, false, Image.FORMAT_RGBA8))
+	# Per strip, for the bars (main entries only: they read the first STATE_STEP rows).
 	var rects := PackedVector4Array()
 	rects.resize(MAX_FRAMES)
 	var anims := PackedFloat32Array()
-	anims.resize(MAX_FRAMES)
+	anims.resize(all.size())
 	var scales := PackedFloat32Array()
-	scales.resize(MAX_FRAMES)
+	scales.resize(all.size())
 	var rates := PackedFloat32Array()
-	rates.resize(MAX_FRAMES)
+	rates.resize(all.size())
 	scales.fill(1.0)
 	rates.fill(FieldArt.WALK_FPS)
 	anims.fill(0.0 if strips else 1.0)
-	for i in entries.size():
+	for i in mini(entries.size(), all.size()):
 		anims[i] = 1.0
+	# The shader's table (figures.gdshader `table`): a row a strip; texel 0 its first frame's top left on its page and
+	# a frame's size, texel 1 (frames, scale, fps, hover), texel 2 (page, frames a row, 0, 0). A strip with no
+	# picture keeps a frame size of 0 (the shader falls back to the walk strip).
+	var table := PackedFloat32Array()
+	table.resize(maxi(all.size(), 1) * 3 * 4)
 	for i in all.size():
+		var o: int = i * 12
 		if all[i].is_empty():
+			table[o + 4] = anims[i]
+			table[o + 5] = 1.0
+			table[o + 6] = FieldArt.WALK_FPS
 			continue
 		var src: Image = (all[i]["tex"] as Texture2D).get_image()
 		src.convert(Image.FORMAT_RGBA8)
-		var at: Vector2i = places[i]
-		img.blit_rect(src, Rect2i(Vector2i.ZERO, src.get_size()), at)
 		var n: int = int(all[i]["anim"])
-		rects[i] = Vector4(at.x, at.y, src.get_width() / n, src.get_height())
+		var fw: int = src.get_width() / n
+		var fh: int = src.get_height()
+		var at: Vector2i = places[i]
+		var c: int = cols[i]
+		# Frame by frame, in rows of `c` (a strip wider than a page wraps; a narrower one is one row, as before).
+		for f in n:
+			imgs[page_of[i]].blit_rect(src, Rect2i(f * fw, 0, fw, fh), at + Vector2i((f % c) * fw, (f / c) * fh))
 		anims[i] = float(n)
 		scales[i] = float(all[i]["scale"])
 		rates[i] = float(all[i].get("fps", FieldArt.WALK_FPS))
-	img.generate_mipmaps()
+		if i < MAX_FRAMES:
+			rects[i] = Vector4(at.x, at.y, fw, fh)
+		table[o] = at.x
+		table[o + 1] = at.y
+		table[o + 2] = fw
+		table[o + 3] = fh
+		table[o + 4] = anims[i]
+		table[o + 5] = scales[i]
+		table[o + 6] = rates[i]
+		table[o + 7] = float(all[i].get("hover", 0.0))
+		table[o + 8] = page_of[i]
+		table[o + 9] = c
+	for img in imgs:
+		img.generate_mipmaps()
 	var quad := QuadMesh.new()
 	quad.size = Vector2(cell)
 	# The figure's feet at the instance's position: the quad sits above it (the shader shrinks it to each picture).
@@ -204,15 +419,19 @@ func _init(parent: Node, entries: Array[Dictionary], z: int, bob_stills: bool = 
 	material.set_shader_parameter("cell", Vector2(cell))
 	material.set_shader_parameter("atlas", Vector2(atlas_size))
 	material.set_shader_parameter("extra_base", entries.size() if strips else 0)
-	material.set_shader_parameter("rects", rects)
-	# One vec4 an entry (frames, scale, fps, hover px): see figures.gdshader `info`.
+	material.set_shader_parameter("strip_count", maxi(all.size(), 1))
+	_table = table
+	var table_img := Image.create_from_data(3, maxi(all.size(), 1), false, Image.FORMAT_RGBAF, table.to_byte_array())
+	material.set_shader_parameter("table", ImageTexture.create_from_image(table_img))
+	var paged := Texture2DArray.new()
+	paged.create_from_images(imgs)
+	material.set_shader_parameter("pages", paged)
+	# One vec4 an entry (frames, scale, fps, hover px) for the shadows and bars, which read only the main entries.
 	var info := PackedVector4Array()
 	info.resize(MAX_FRAMES)
-	for i in MAX_FRAMES:
-		info[i] = Vector4(anims[i], scales[i], rates[i], float(all[i].get("hover", 0.0)) if i < all.size() else 0.0)
-	material.set_shader_parameter("info", info)
+	for i in mini(all.size(), MAX_FRAMES):
+		info[i] = Vector4(anims[i], scales[i], rates[i], float(all[i].get("hover", 0.0)))
 	material.set_shader_parameter("veils", veils_of(entries))
-	var tex := ImageTexture.create_from_image(img)
 	# Every batch has the blob layer now: contact shadows under grounded figures, full ones under the floating.
 	var floats: bool = true
 	if floats:
@@ -235,7 +454,6 @@ func _init(parent: Node, entries: Array[Dictionary], z: int, bob_stills: bool = 
 		mm.mesh = quad
 		var node := MultiMeshInstance2D.new()
 		node.multimesh = mm
-		node.texture = tex
 		node.material = material
 		node.z_index = z
 		node.visible = k == _front
@@ -266,6 +484,28 @@ func _init(parent: Node, entries: Array[Dictionary], z: int, bob_stills: bool = 
 		parent.add_child(bn)
 		RenderingServer.canvas_item_set_custom_rect(bn.get_canvas_item(), true, FIELD_RECT)
 		_bars.append(bn)
+
+
+## Strip `i`'s row of the shader's table: its first frame's top left on its page and a frame's size, in texels.
+func strip_rect(i: int) -> Vector4:
+	return _table_texel(i, 0)
+
+
+## Strip `i`'s (frames, scale, fps, hover).
+func strip_info(i: int) -> Vector4:
+	return _table_texel(i, 1)
+
+
+## Strip `i`'s (page, frames a row, 0, 0).
+func strip_place(i: int) -> Vector4:
+	return _table_texel(i, 2)
+
+
+func _table_texel(i: int, k: int) -> Vector4:
+	var o: int = (i * 3 + k) * 4
+	if i < 0 or o + 3 >= _table.size():
+		return Vector4.ZERO
+	return Vector4(_table[o], _table[o + 1], _table[o + 2], _table[o + 3])
 
 
 ## Takes a buffer from RealmLink (`monster_buffer` or `player_buffer`).
@@ -335,5 +575,7 @@ func set_outline(on: bool) -> void:
 
 
 func set_smooth(smooth: bool) -> void:
+	# The pages are a texture array the shader reads itself (figures.gdshader `pages`), so the filter is a uniform.
+	material.set_shader_parameter("smoothed", 1.0 if smooth else 0.0)
 	for node in _nodes:
 		node.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS if smooth else CanvasItem.TEXTURE_FILTER_NEAREST
