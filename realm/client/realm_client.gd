@@ -48,6 +48,8 @@ const BTN_RIDE: int = 1 << 12
 const RING_HINT_GAP_S: float = 12.0
 ## The class line waits this long after a level-up, while the level's words rise over her (`class_line`).
 const LATER_WARN_S: float = 2.5
+## The HUD's bounties fade for this long after a blow on her (FieldHud.fighting).
+const FIGHT_FADE_S: float = 3.0
 ## Where she stands by the quiet zones (`ring_place`).
 const PLACE_SAFE: int = 0
 const PLACE_RING: int = 1
@@ -760,6 +762,7 @@ func _process(delta: float) -> void:
 	_hud.notice = _warn_text if _now() < _warn_until else ""
 	_hud.notice_prismatic = _warn_prismatic
 	_hud.bounties = bounties if not _fake.has("bounty") else {"rows": [[0, 1, 1], [4, 2, 4], [3, 0, 2]]}
+	_hud.fighting = Time.get_ticks_msec() / 1000.0 - _hero.hit_at < FIGHT_FADE_S
 	_hud.hero_at = hero
 	_hud.vale_lesson = FieldVale.lesson_near(_world_info.get("vale", PackedFloat32Array()), hero) if _hero_ready else -1
 	_hud.me = link.hero_id()

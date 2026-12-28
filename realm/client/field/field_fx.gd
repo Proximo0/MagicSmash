@@ -35,6 +35,12 @@ const BOSS_WARN_COL: Dictionary = {
 ## Its fill's alpha at the moment it lands, and the share of the warning after which its edge flickers (go now).
 const BOSS_FILL_MAX: float = 0.3
 const BOSS_LATE: float = 0.7
+## The dark plate under words that matter (a level, a point to spend).
+const WORD_PLATE_ALPHA: float = 0.62
+## Plated words within this many s and px of one another stack WORD_STACK_STEP px apart (world px).
+const WORD_STACK_S: float = 1.2
+const WORD_STACK_PX: float = 120.0
+const WORD_STACK_STEP: float = 12.0
 const STRIDE: int = 8
 const EV_STRIDE: int = 8
 ## A raise ring this near her own place (field px) is hers.
@@ -347,15 +353,30 @@ func level_up(p: Vector2, level: int) -> void:
 	var now: float = Time.get_ticks_msec() / 1000.0
 	_add({"k": 23, "x": p.x, "y": p.y, "a": 0.0, "b": 0.0, "c": 0.0, "d": 0.0, "t": now, "life": LEVEL_LIFE_S})
 	_add({"k": FX_RING, "x": p.x, "y": p.y, "a": 140.0, "b": -4.0, "c": 0.0, "d": 0.0, "t": now, "life": 0.8})
-	_add({"k": 21, "x": p.x, "y": p.y - 34.0, "a": 0.0, "b": 0.0, "c": "LEVEL %d" % level, "d": Color(1.0, 0.86, 0.36), "t": now, "life": TEXT_LIFE_S * 2.2})
+	_add({"k": 21, "x": p.x, "y": p.y - 34.0, "a": 0.0, "b": 0.0, "c": "LEVEL %d" % level, "d": Color(1.0, 0.86, 0.36), "t": now, "life": TEXT_LIFE_S * 2.2, "plate": true})
 
 
 ## Words that rise over `p` and fade (a glade's greeting, what a life skill made): `long` holds them twice as long.
+## Long words are drawn last on a dark plate (as a level's).
 func say(p: Vector2, words: String, col: Color, long: bool = false) -> void:
-	_add({"k": 21, "x": p.x, "y": p.y, "a": 0.0, "b": 0.0, "c": words, "d": col, "t": Time.get_ticks_msec() / 1000.0, "life": TEXT_LIFE_S * (2.0 if long else 1.0)})
+	var d: Dictionary = {"k": 21, "x": p.x, "y": p.y, "a": 0.0, "b": 0.0, "c": words, "d": col, "t": Time.get_ticks_msec() / 1000.0, "life": TEXT_LIFE_S * (2.0 if long else 1.0)}
+	if long:
+		d["plate"] = true
+	_add(d)
 
 
 func _add(d: Dictionary) -> void:
+	if d.has("plate"):
+		# Plated words that come together (a level, its point, a streak) stack a line apart instead of on each other.
+		var y: float = float(d["y"])
+		var top: float = INF
+		var touches: bool = false
+		for it in _items:
+			if it.has("plate") and float(d["t"]) - float(it["t"]) < WORD_STACK_S and absf(float(it["x"]) - float(d["x"])) < WORD_STACK_PX:
+				top = minf(top, float(it["y"]))
+				touches = touches or absf(float(it["y"]) - y) < WORD_STACK_STEP
+		if touches:
+			d["y"] = minf(y, top - WORD_STACK_STEP)
 	if _items.size() >= MAX_ITEMS:
 		_items.pop_front()
 	_items.append(d)
@@ -398,13 +419,20 @@ func _draw() -> void:
 	_draw_state(wall, w)
 	# Transient effects: drop those past their life, draw the rest.
 	var keep: Array[Dictionary] = []
+	var plated: Array[Dictionary] = []
 	for it in _items:
 		var age: float = now - float(it["t"])
 		if age > float(it["life"]):
 			continue
 		keep.append(it)
 		if age >= 0.0:
-			_draw_item(it, age / float(it["life"]), w)
+			if it.has("plate"):
+				plated.append(it)
+			else:
+				_draw_item(it, age / float(it["life"]), w)
+	# Words that matter (a level, a point to spend) last, on a dark plate, so a crowd's numbers never cover them.
+	for it in plated:
+		_draw_item(it, (now - float(it["t"])) / float(it["life"]), w)
 	_items = keep
 	drawn_items = _items.size()
 
@@ -538,7 +566,14 @@ func _draw_item(it: Dictionary, f: float, w: float) -> void:
 			var rise: float = 18.0 * f
 			var col4: Color = it["d"]
 			var word: String = String(it["c"])
-			_word(p + Vector2(0, -26.0 - rise), word, Color(col4.r, col4.g, col4.b, minf(fade * 2.0, 1.0)), 0.6 * fade)
+			var at4: Vector2 = p + Vector2(0, -26.0 - rise)
+			if it.has("plate"):
+				var f4: Font = UiKit.font()
+				var one4: float = float(_fk())
+				var ww: float = f4.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, _fs()).x
+				var hh: float = f4.get_height(_fs())
+				draw_rect(Rect2(at4.x - ww / 2.0 - 3.0 * one4, at4.y - hh * 0.8 - one4, ww + 6.0 * one4, hh + one4), Color(0.03, 0.02, 0.05, WORD_PLATE_ALPHA * minf(fade * 2.0, 1.0)))
+			_word(at4, word, Color(col4.r, col4.g, col4.b, minf(fade * 2.0, 1.0)), 0.6 * fade)
 		22:
 			# A damage number: a quick hop up, then a slow rise while it fades. Her crit is drawn larger, flashes
 			# white for its first moment and hops higher.

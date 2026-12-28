@@ -56,6 +56,15 @@ const BOUNTY_TOP: float = 110.0
 const BOUNTY_SHORT: Array[String] = ["BREAK A CAMP", "SLAY A RARE", "WIN A RITE", "OPEN 2 CHESTS", "MINE 4 VEINS",
 	"CUT 4 SEAMS", "PICK 4 SHADE", "GATHER 8 NODES"]
 const BOUNTY_W: float = 150.0
+## The bounties' share of their look while she fights (`fighting`).
+const BOUNTY_FIGHT_ALPHA: float = 0.3
+## Low health (the screen's edge): it shows under LOW_HP, pulses faster under LOW_HP_DIRE, this many px deep.
+const LOW_HP: float = 0.3
+const LOW_HP_DIRE: float = 0.15
+const LOW_EDGE_PX: float = 22.0
+const LOW_EDGE_COL: Color = Color(0.75, 0.04, 0.03)
+## A vault's run (`world.vault`): which row is THE CLASS TRIAL (realm/core VAULT_CLASS_TRIAL).
+const VAULT_TRIAL: int = 5
 ## Her gravestone's box: left of the corner map, under the row the rite's banner takes.
 const GRAVE_BOX: Rect2 = Rect2(W - 166.0, 72.0, 93.0, 33.0)
 
@@ -98,6 +107,8 @@ var chosen_class: int = -1
 var others_in_view: int = 0
 ## Today's bounties as the shell last heard them (WorldWire.K_BOUNTIES: rows of [job, count, need]); empty draws none.
 var bounties: Dictionary = {}
+## True while she was hit in the last few seconds (realm_client): the bounties fade so the fight shows through.
+var fighting: bool = false
 ## Where this frame's notice and the gate's question are drawn (no size: none), so the gravestone's box gives way
 ## to their words.
 var _notice_box: Rect2 = Rect2()
@@ -225,6 +236,8 @@ func _draw() -> void:
 		return
 	if int(hero["downed"]) > 0 or not bool(hero["alive"]):
 		_draw_downed()
+	else:
+		_draw_low_health()
 	_draw_vale()
 	_draw_vitals()
 	_draw_skills()
@@ -575,6 +588,11 @@ func _draw_fallen() -> void:
 
 
 func _draw_world_clock() -> void:
+	var vault: PackedFloat32Array = world.get("vault", PackedFloat32Array())
+	if vault.size() >= 5:
+		_draw_vault_clock(vault)
+		_draw_boss_bar()
+		return
 	var tick: int = int(world.get("tick", 0))
 	var tide: bool = bool(world.get("tide", false)) or fake_tide
 	var phase: int = tick % TIDE_EVERY_TICKS
@@ -596,6 +614,32 @@ func _draw_world_clock() -> void:
 		col = DIM
 	_box(Rect2(W / 2.0 - 55, 3, 110, 17), PANEL if not tide else Color(0.3, 0.04, 0.03, 0.85))
 	_ctxt(W / 2.0, 6, s, col)
+	_draw_boss_bar()
+
+
+## A vault's own clock in place of the tide's (a vault has no tide): the trial's or the vault's time left, the next
+## boss's coming while it waits, and the overtime in red once the run's minutes are up.
+func _draw_vault_clock(v: PackedFloat32Array) -> void:
+	var secs: float = v[1]
+	var length: float = v[2]
+	var name: String = "THE TRIAL" if int(v[0]) == VAULT_TRIAL else "THE VAULT"
+	var s: String = "%s  %s" % [name, clock(int((length - secs) * 20.0))]
+	var col: Color = TEXT
+	var fill: Color = PANEL
+	if secs >= length:
+		s = "LAST  %s" % clock(int((length + v[3] - secs) * 20.0))
+		col = Color(1.0, 0.45, 0.35)
+		fill = Color(0.3, 0.04, 0.03, 0.85)
+	_box(Rect2(W / 2.0 - 55, 3, 110, 17), fill)
+	_ctxt(W / 2.0, 6, s, col)
+	if v[4] >= 0.0 and (world.get("boss", {}) as Dictionary).is_empty():
+		var who: String = "THE WARDEN" if int(v[0]) == VAULT_TRIAL else "A BOSS"
+		var soon: bool = v[4] < 10.0
+		_box(Rect2(W / 2.0 - 55, 22, 110, 15), PANEL, Color(0.8, 0.2, 0.55) if soon else EDGE)
+		_ctxt(W / 2.0, 24, "%s IN %s" % [who, clock(int(v[4] * 20.0))], Color(1.0, 0.75, 0.45) if soon else DIM)
+
+
+func _draw_boss_bar() -> void:
 	var boss: Dictionary = world.get("boss", {})
 	if fake_boss and boss.is_empty():
 		boss = {"name": "THE HARVESTER", "health": 61000, "max_health": 80000}
@@ -610,12 +654,14 @@ func _draw_world_clock() -> void:
 ## Right side, under the corner map: today's three bounties and how far each is, done ones in green.
 func _draw_bounties() -> void:
 	var rows: Array = bounties.get("rows", [])
-	if rows.is_empty():
+	# A vault's run is no place for the field's bounties.
+	if rows.is_empty() or world.get("vault", PackedFloat32Array()).size() > 0:
 		return
 	var top: float = BOUNTY_TOP
 	var x: float = W - 3.0 - BOUNTY_W
-	_box(Rect2(x, top, BOUNTY_W, 6 + (rows.size() + 1) * LINE))
-	_txt(Vector2(x + 5, top + 3), "BOUNTIES", Color(1.0, 0.85, 0.35))
+	var k: float = BOUNTY_FIGHT_ALPHA if fighting else 1.0
+	_box(Rect2(x, top, BOUNTY_W, 6 + (rows.size() + 1) * LINE), Color(PANEL, PANEL.a * k), Color(EDGE, EDGE.a * k))
+	_txt(Vector2(x + 5, top + 3), "BOUNTIES", Color(1.0, 0.85, 0.35, k))
 	for i in rows.size():
 		var row: Array = rows[i]
 		var done: bool = int(row[1]) >= int(row[2])
@@ -623,8 +669,8 @@ func _draw_bounties() -> void:
 		var what: String = BOUNTY_SHORT[j] if j >= 0 and j < BOUNTY_SHORT.size() else "A BOUNTY"
 		var count: String = "DONE" if done else "%d/%d" % [int(row[1]), int(row[2])]
 		var y: float = top + 3 + (i + 1) * LINE
-		_txt(Vector2(x + 5, y), _fit(what, BOUNTY_W - 46.0), GOOD if done else DIM)
-		_rtxt(W - 8, y, count, GOOD if done else TEXT)
+		_txt(Vector2(x + 5, y), _fit(what, BOUNTY_W - 46.0), Color(GOOD if done else DIM, k))
+		_rtxt(W - 8, y, count, Color(GOOD if done else TEXT, k))
 
 
 ## The cursed chests (rules 6, things to find; `world.chests`: x, y, state, seconds left a chest). Beside a shut one:
@@ -746,3 +792,25 @@ func _draw_omens() -> void:
 	var lw: float = _width(line) + 14.0
 	_box(Rect2(roundf(W / 2.0 - lw / 2.0), H / 2.0 + 12, roundf(lw), 18), PANEL, FieldCurses.MOON_RED)
 	_ctxt(W / 2.0, H / 2.0 + 16, line, Color(1.0, 0.6, 0.55))
+
+
+## Low health: the screen's edge reddens under LOW_HP of her health, deeper and pulsing as it falls, faster under
+## LOW_HP_DIRE, the beat a heart's (a quick double pulse).
+func _draw_low_health() -> void:
+	var frac: float = float(hero["health"]) / maxf(float(hero["max_health"]), 1.0)
+	if frac >= LOW_HP:
+		return
+	var depth: float = clampf(1.0 - frac / LOW_HP, 0.0, 1.0)
+	var rate: float = 1.6 if frac < LOW_HP_DIRE else 1.0
+	var ph: float = fposmod(Time.get_ticks_msec() / 1000.0 * rate, 1.0)
+	var beat: float = maxf(exp(-pow((ph - 0.1) * 12.0, 2.0)), 0.7 * exp(-pow((ph - 0.32) * 12.0, 2.0)))
+	var a: float = (0.22 + 0.33 * depth) * (0.55 + 0.45 * beat)
+	var steps: int = 6
+	for i in steps:
+		var d: float = LOW_EDGE_PX * (1.0 + depth) * float(i + 1) / float(steps)
+		var c := Color(LOW_EDGE_COL, a / float(steps) * 1.6)
+		draw_rect(Rect2(0, 0, W, d), c)
+		draw_rect(Rect2(0, H - d, W, d), c)
+		draw_rect(Rect2(0, 0, d, H), c)
+		draw_rect(Rect2(W - d, 0, d, H), c)
+
