@@ -7,8 +7,8 @@
 use crate::events::Event;
 use crate::tables::*;
 use crate::terrain::level_at;
-use crate::util::{d2, isqrt, rng_next};
-use crate::{CELL_SHIFT, FIELD, Field, SUB};
+use crate::util::d2;
+use crate::{Field, SUB};
 
 /// A field's rite: its state (`RITE_WAIT`, `RITE_POSTED`, `RITE_RUNNING`), the ticks left in it, its centre (sub
 /// units), the kills made and the kills asked.
@@ -54,7 +54,7 @@ impl Field {
         let mut r = self.realm.rite;
         r.left = r.left.saturating_sub(1);
         match r.state {
-            RITE_WAIT if r.left == 0 && self.births => match self.rite_spot() {
+            RITE_WAIT if r.left == 0 && self.births => match self.event_spot(RITE_SPOT_MIN_PX, RITE_SPOT_MAX_PX, RITE_PX) {
                 Some((x, y)) => return self.post_rite(x, y),
                 None => r.left = 1,
             },
@@ -99,31 +99,5 @@ impl Field {
     pub(crate) fn rite_running(&self) -> Option<(i32, i32)> {
         let r = &self.realm.rite;
         (r.state == RITE_RUNNING).then_some((r.x, r.y))
-    }
-
-    /// Open, not quiet ground `RITE_SPOT_MIN_PX` to `RITE_SPOT_MAX_PX` from a random hero (near enough to see on
-    /// the map and walk to), the circle's middle clear of walls.
-    fn rite_spot(&mut self) -> Option<(i32, i32)> {
-        if self.live.is_empty() {
-            return None;
-        }
-        for _ in 0..RITE_TRIES {
-            let r = rng_next(&mut self.rng);
-            let h = &self.heroes[self.live[(r % self.live.len() as u64) as usize] as usize];
-            let hi = RITE_SPOT_MAX_PX;
-            let span = (hi * 2 + 1) as u64;
-            let (dx, dy) = (((r >> 8) % span) as i32 - hi, ((r >> 32) % span) as i32 - hi);
-            let d = isqrt((dx as i64).pow(2) + (dy as i64).pow(2));
-            let (x, y) = (h.x + dx * SUB, h.y + dy * SUB);
-            let edge = RITE_PX * SUB;
-            if d < RITE_SPOT_MIN_PX as i64 || d > hi as i64 || x < edge || y < edge || x > FIELD - edge || y > FIELD - edge || self.terrain.quiet(x, y) {
-                continue;
-            }
-            let cell = 1 << CELL_SHIFT;
-            if (-2..=2).all(|oy| (-2..=2).all(|ox| self.terrain.at(x + ox * cell, y + oy * cell) & MONSTER_BLOCK == 0)) {
-                return Some((x, y));
-            }
-        }
-        None
     }
 }

@@ -58,6 +58,10 @@ const TERRAIN_CELLS: int = 512
 const NAV_N: int = 256
 const ROUTE_FROM_PX: float = 120.0
 const REPATH_S: float = 3.0
+## THE BESET LANTERN on her map within LANTERN_GO_PX: the leader goes to it and lights it, then holds it, cutting
+## down what comes within LANTERN_GUARD_PX of the flame and else standing by it.
+const LANTERN_GO_PX: float = 2500.0
+const LANTERN_GUARD_PX: float = 110.0
 ## Roles by class (GameNames.CLASSES): NOVICE, KNIGHT, MAGE, ARCHER, PRIEST, PALADIN, HALBERDIER.
 const ROLE_OF: Array[String] = ["damage", "tank", "damage", "damage", "healer", "tank", "tank"]
 const REACH_OF: Array[float] = [40.0, 60.0, 260.0, 320.0, 90.0, 160.0, 90.0]
@@ -815,6 +819,12 @@ class Team extends RefCounted:
 				stat_add("potions", 1)
 			elif rank == 0 and ev[i + 1] == me:
 				p._row("blessed", {"shrine": ev[i + 2]})
+			elif rank == FieldLantern.EV_LANTERN:
+				p._row("lantern", {"state": ev[i + 2], "hp": ev[i + 3], "wave": ev[i + 4]})
+				if ev[i + 2] == FieldLantern.HELD:
+					stat_add("lanterns_held", 1)
+				elif ev[i + 2] == FieldLantern.LOST:
+					stat_add("lanterns_lost", 1)
 		var dr: PackedInt32Array = c.link.damage_rows()
 		for i in range(0, dr.size() - 3, 4):
 			stat_add("damage_seen", dr[i + 2])
@@ -1127,6 +1137,10 @@ class Team extends RefCounted:
 			if mid0.x >= 0.0 and mid0.distance_to(at) > 50.0:
 				why = "L2"
 				return mid0
+		var lg0: Vector2 = _lantern_goal(nearest)
+		if lg0.x >= 0.0:
+			why = "L8"
+			return lg0
 		# A thick pack on him: he stands and fights it a few seconds (his party catches up and shoots it), then pushes
 		# on; his weapon strikes as he walks, so the delve itself clears the way.
 		if near_now >= HOLD_N and frac > 0.5 and t - hold_from > HOLD_S + HOLD_GAP_S:
@@ -1160,6 +1174,26 @@ class Team extends RefCounted:
 			goal = (at + Vector2.from_angle(p._rng.randf() * TAU) * p._rng.randf_range(500.0, 1200.0)).clamp(Vector2.ONE * side * 0.08, Vector2.ONE * side * 0.92)
 		why = "L7"
 		return goal
+
+	## THE BESET LANTERN (its row in the world's state, as her map and HUD show it): set down, its foot, to light it;
+	## lit, the foe nearest the flame when one is close to it, else a step from the flame. (-1, -1): none near.
+	func _lantern_goal(nearest: Vector2) -> Vector2:
+		var l: PackedFloat32Array = c._world_info.get("lantern", PackedFloat32Array())
+		if l.size() < 11 or int(l[2]) == 0:
+			return Vector2(-1, -1)
+		var spot := Vector2(l[0], l[1])
+		if spot.distance_to(at) > LANTERN_GO_PX:
+			return Vector2(-1, -1)
+		if int(l[2]) != 2:
+			return spot
+		var best: Vector2 = Vector2(-1, -1)
+		for f in foes:
+			var fa: Vector2 = f["at"]
+			if fa.distance_to(spot) < LANTERN_GUARD_PX and (best.x < 0.0 or fa.distance_to(spot) < best.distance_to(spot)):
+				best = fa
+		if best.x >= 0.0:
+			return best
+		return spot + Vector2(24, 0) if nearest.x < 0.0 or nearest.distance_to(spot) > LANTERN_GUARD_PX * 2.0 else spot + (nearest - spot).normalized() * 30.0
 
 	## Where the party said it goes (the friends know the plan): the nearest ready curse shrine on the shrine plan,
 	## else the delve's next zone.

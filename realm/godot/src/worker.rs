@@ -232,6 +232,8 @@ fn run(sock: UdpSocket, mut client: LockstepClient, shared: Arc<Shared>, rx: Rec
     let mut hello_at = Instant::now();
     let mut counters_at = Instant::now();
     let mut announced = false;
+    // Event rows of every tick applied since the last frame (a frame alone holds only its last tick's).
+    let mut events: Vec<i32> = Vec::new();
     let mut buf = [0u8; 2048];
     let hello = client.hello();
     send(&sock, &mut rates, &hello);
@@ -270,17 +272,25 @@ fn run(sock: UdpSocket, mut client: LockstepClient, shared: Arc<Shared>, rx: Rec
         }
         shared.welcomed.store(client.welcomed(), Ordering::Relaxed);
         let sim0 = client.stats.sim;
-        let n = client.apply();
+        let (view, me) = (shared.view(), client.hero());
+        let n = client.apply_each(|f| frame::event_rows(f, view, me, &mut events));
         rates.sim += client.stats.sim - sim0;
         rates.ticks += u64::from(n);
         let first = !announced && client.field().is_some();
         if n > 0 || first {
             announced = true;
             let t0 = Instant::now();
-            let f = frame::build(&client, shared.view(), &mut draw);
+            let mut f = frame::build(&client, view, &mut draw);
+            f.events = std::mem::take(&mut events);
             rates.build_ms = t0.elapsed().as_secs_f64() * 1000.0;
             publish(&shared, pose_of(&client));
-            *lock(&shared.frame) = Some(f);
+            let mut slot = lock(&shared.frame);
+            // A frame the game has not taken yet gives its events to this one, so none are lost between takes.
+            if let Some(old) = slot.take() {
+                carry_events(old.events, &mut f.events);
+            }
+            *slot = Some(f);
+            drop(slot);
             shared.applied.fetch_add(n, Ordering::AcqRel);
         }
         rates.roll(now);
@@ -297,10 +307,36 @@ fn run(sock: UdpSocket, mut client: LockstepClient, shared: Arc<Shared>, rx: Rec
     let _ = sock.send(&client.bye());
 }
 
+/// Rows `older` put before `newer`'s, keeping at most `EVENTS_KEPT` rows (the newest) when the game has not
+/// taken a frame for long.
+fn carry_events(mut older: Vec<i32>, newer: &mut Vec<i32>) {
+    older.append(newer);
+    let cut = older.len().saturating_sub(EVENTS_KEPT * frame::EV_STRIDE);
+    *newer = older.split_off(cut - cut % frame::EV_STRIDE);
+}
+
+/// The most event rows a frame carries over from frames the game never took.
+const EVENTS_KEPT: usize = 4096;
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use realm_core::input;
+
+    #[test]
+    fn events_of_frames_never_taken_carry_on_in_order_up_to_the_cap() {
+        let row = |k: i32| [k; frame::EV_STRIDE];
+        let mut newer = row(3).to_vec();
+        carry_events([row(1), row(2)].concat(), &mut newer);
+        assert_eq!(newer, [row(1), row(2), row(3)].concat());
+        // Far past the cap, the newest rows are kept, whole.
+        let many: Vec<i32> = (0..EVENTS_KEPT as i32 + 10).flat_map(row).collect();
+        let mut last = row(-1).to_vec();
+        carry_events(many, &mut last);
+        assert_eq!(last.len(), EVENTS_KEPT * frame::EV_STRIDE);
+        assert_eq!(&last[last.len() - frame::EV_STRIDE..], &row(-1));
+        assert_eq!(last[0], 11);
+    }
 
     #[test]
     fn a_worker_without_a_server_runs_and_stops() {

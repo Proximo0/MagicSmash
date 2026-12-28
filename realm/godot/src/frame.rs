@@ -161,6 +161,10 @@ pub struct World {
     /// The field's rite (rules 6, public events): `x px, y px, state, seconds left, kills, goal`, empty while it
     /// waits to be posted.
     pub rite: Vec<f32>,
+    /// THE BESET LANTERN (rules 6, public events): `x px, y px, state (1 set down, 2 lit), seconds left, health, max
+    /// health, waves come, Brother Moth's x px, y px, health, max health` (his four 0 while he is not up), empty while
+    /// none is set down.
+    pub lantern: Vec<f32>,
     /// The camps (rules 6, things to find): `x px, y px, state, captain x px, captain y px, health, max health,
     /// level`, eight a camp (the captain's four are 0 while it waits).
     pub camps: Vec<f32>,
@@ -512,6 +516,12 @@ fn event_row(f: &Field, e: &Event) -> [i32; EV_STRIDE] {
             let r = f.rite();
             (-1, i32::from(state), kills as i32, goal as i32, (r.x / SUB, r.y / SUB))
         }
+        // The field's lantern: `a` the state (`LANTERN_POST_EV` .. `LANTERN_MOTH_FLED`), `b` its health, `c` the waves so
+        // far, at the lantern; `hero` is the field (Brother Moth's words are the field's).
+        Event::Lantern { state, hp, wave } => {
+            let l = f.lantern();
+            (i32::from(f.field_id()), i32::from(state), hp.min(i32::MAX as u32) as i32, i32::from(wave), (l.x / SUB, l.y / SUB))
+        }
         // A camp: `a` its index, `b` the state (`CAMP_STOOD`, `CAMP_WOKE`, `CAMP_BROKEN`), at the camp.
         Event::Camp { index, state } => {
             let p = f.terrain().camps.get(usize::from(index)).map_or((0, 0), |&(x, y)| (x / SUB, y / SUB));
@@ -626,6 +636,15 @@ pub fn build(c: &LockstepClient, view: SubRect, draw: &mut DrawState) -> Frame {
                 vec![px(r.x), px(r.y), f32::from(r.state), (r.left / realm_core::TICK_HZ) as f32, r.kills as f32, r.goal as f32]
             }
         },
+        lantern: {
+            let l = f.lantern();
+            if l.state == realm_core::tables::LANTERN_WAIT {
+                Vec::new()
+            } else {
+                let m = f.lantern_moth().map_or([0.0; 4], |(x, y, hp, max)| [px(x), px(y), hp as f32, max as f32]);
+                vec![px(l.x), px(l.y), f32::from(l.state), (l.left / realm_core::TICK_HZ) as f32, l.hp as f32, l.max_hp as f32, f32::from(l.waves), m[0], m[1], m[2], m[3]]
+            }
+        },
         camps: f
             .camps()
             .flat_map(|((x, y), c)| {
@@ -709,6 +728,13 @@ pub fn build(c: &LockstepClient, view: SubRect, draw: &mut DrawState) -> Frame {
         hero_fx(f, h, aimed <= MAX_AIMED, &mut rows);
     }
     frame.fx = rows.out;
+    event_rows(f, view, me, &mut frame.events);
+    frame
+}
+
+/// The rows of the events of the field's last tick that this hero sees (hers, or in the view), onto `out`. The
+/// worker calls it after every tick it applies, so a batch of ticks loses none (`build` alone sees only the last).
+pub fn event_rows(f: &Field, view: SubRect, me: Option<u16>, out: &mut Vec<i32>) {
     for e in f.events() {
         let mut row = event_row(f, e);
         // A kill that credits this hero says so in its last int (the bestiary counts it, wherever it fell).
@@ -716,10 +742,9 @@ pub fn build(c: &LockstepClient, view: SubRect, draw: &mut DrawState) -> Frame {
         row[7] = i32::from(credited);
         let mine = credited || me.is_some_and(|m| row[1] == i32::from(m));
         if mine || view.contains(row[5] * SUB, row[6] * SUB) {
-            frame.events.extend_from_slice(&row);
+            out.extend_from_slice(&row);
         }
     }
-    frame
 }
 
 #[cfg(test)]

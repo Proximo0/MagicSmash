@@ -223,6 +223,13 @@ func _draw_view() -> void:
 		if int(nodes[k + 3]) == 0:
 			var np: Vector2 = at(Vector2(nodes[k], nodes[k + 1])).round()
 			v.draw_rect(Rect2(np - Vector2(1, 1), Vector2(3, 3)), NODE_COLS[clampi(int(nodes[k + 2]), 0, NODE_COLS.size() - 1)])
+	var lan: PackedFloat32Array = world.get("lantern", PackedFloat32Array())
+	if lan.size() >= 11:
+		# THE BESET LANTERN: a gold flame mark that beats while it is lit.
+		var lp: Vector2 = at(Vector2(lan[0], lan[1]))
+		var lb: float = 0.6 + 0.4 * sin(float(Time.get_ticks_msec()) / (120.0 if int(lan[2]) == 2 else 300.0))
+		v.draw_arc(lp, 6.0, 0.0, TAU, 20, Color(FieldLantern.FLAME, lb), 2.0)
+		v.draw_circle(lp, 2.0, FieldLantern.FLAME_HOT)
 	var rite: PackedFloat32Array = world.get("rite", PackedFloat32Array())
 	if rite.size() >= 6:
 		var tp: Vector2 = at(Vector2(rite[0], rite[1]))
@@ -259,7 +266,7 @@ func _draw() -> void:
 	var field: int = int(world.get("field", 0))
 	_txt(Vector2(lx, ly), GameNames.FIELDS[field] if field >= 0 and field < GameNames.FIELDS.size() else "THE FIELD", TEXT)
 	var rows: Array = [["YOU", HERO_COL], ["WAYSTONE", WAY_COL], ["SHRINE", SHRINE_COL], ["ALTAR", ALTAR_COL],
-		["CURSED CHEST", CHEST_COLS[0]], ["  WAKING", CHEST_COLS[1]], ["  SPENT", CHEST_COLS[2]], ["NAMED RARE", RARE_COL], ["RITE", RITE_COL], ["CAMP", CAMP_COL],
+		["CURSED CHEST", CHEST_COLS[0]], ["  WAKING", CHEST_COLS[1]], ["  SPENT", CHEST_COLS[2]], ["NAMED RARE", RARE_COL], ["RITE", RITE_COL], ["LANTERN", FieldLantern.FLAME], ["CAMP", CAMP_COL],
 		["EMBER VEIN", NODE_COLS[0]], ["SEAM", NODE_COLS[1]], ["NIGHTSHADE", NODE_COLS[2]]]
 	# Her stone's row sits under her own; the rows close up by a pixel, so the key is no taller with it.
 	var pitch: float = KEY_PITCH

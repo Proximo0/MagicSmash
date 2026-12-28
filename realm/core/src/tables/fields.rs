@@ -249,6 +249,58 @@ pub const RITE_WON: u8 = 2;
 pub const RITE_FAILED: u8 = 3;
 pub const RITE_FADED: u8 = 4;
 
+// ---- THE BESET LANTERN (rules 6, public events; `lantern.rs`)
+/// The first lantern is set down this long after a field opens, the next this long after one ends.
+pub const LANTERN_FIRST: u32 = super::secs(7 * 60);
+pub const LANTERN_EVERY: u32 = super::secs(13 * 60);
+/// A lantern waits this long for a hero to come to it, then goes dark by itself.
+pub const LANTERN_POST: u32 = super::secs(3 * 60);
+/// A hero this near (px) lights the siege; heroes this near when it is lit make it bigger, and when it ends are paid.
+pub const LANTERN_BEGIN_PX: i32 = 120;
+pub const LANTERN_NEAR_PX: i32 = 460;
+/// The siege lasts this long once lit; three waves come `LANTERN_WAVE_GAP` apart, each from its own side.
+pub const LANTERN_SECS: u32 = super::secs(100);
+pub const LANTERN_WAVES: u8 = 3;
+pub const LANTERN_WAVE_GAP: u32 = super::secs(30);
+/// A wave's monsters: the base, more for each other hero near when it was lit, and the most (over the horde's own:
+/// three waves of a party of five are 3 x 116 = 348 more monsters round the lantern for a minute or two).
+pub const LANTERN_WAVE: u32 = 36;
+pub const LANTERN_WAVE_PER_HERO: u32 = 20;
+pub const LANTERN_WAVE_MAX: u32 = 140;
+/// Where a wave is born: this far (px) from the lantern, within this many degrees of its side.
+pub const LANTERN_BIRTH_MIN_PX: i32 = 380;
+pub const LANTERN_BIRTH_MAX_PX: i32 = 540;
+pub const LANTERN_SPREAD_DEG: i32 = 25;
+/// A siege's monsters are this many levels over the ground's.
+pub const LANTERN_LEVEL_UP: u8 = 1;
+/// The lantern's health at level 1: the base, more for each other hero near when it was lit (up to this many).
+pub const LANTERN_HEALTH: u32 = 8_000;
+pub const LANTERN_HEALTH_PER_HERO: u32 = 1_500;
+pub const LANTERN_HEROES_COUNTED: u32 = 12;
+/// Monsters this near the flame (px) strike it on the contact cadence.
+pub const LANTERN_STRIKE_PX: i32 = 48;
+/// Its ground: clear of the field's border by this much (px), set down this far from a random hero.
+pub const LANTERN_PX: i32 = 300;
+pub const LANTERN_SPOT_MIN_PX: i32 = 600;
+pub const LANTERN_SPOT_MAX_PX: i32 = 1_300;
+/// BROTHER MOTH: a penitent (`KINDS` 4), a CHAMPION two levels over his wave; slain, the flame mends this share.
+pub const LANTERN_MOTH_KIND: u8 = 4;
+pub const LANTERN_MOTH_LEVEL_UP: u8 = 2;
+pub const LANTERN_MOTH_MEND_PCT: u32 = 25;
+/// `Lantern::state`: waiting to be set down, set down (come to it), lit (the siege).
+pub const LANTERN_WAIT: u8 = 0;
+pub const LANTERN_POSTED: u8 = 1;
+pub const LANTERN_RUNNING: u8 = 2;
+/// The LANTERN event's states.
+pub const LANTERN_POST_EV: u8 = 0;
+pub const LANTERN_BEGAN: u8 = 1;
+pub const LANTERN_WAVE_EV: u8 = 2;
+pub const LANTERN_MOTH: u8 = 3;
+pub const LANTERN_HELD: u8 = 4;
+pub const LANTERN_LOST: u8 = 5;
+pub const LANTERN_DARK: u8 = 6;
+pub const LANTERN_MOTH_FLED: u8 = 7;
+
 // ---- camps (rules 6, things to find)
 /// Camps a field: one in the edge ring, two in the middle, one in the heart (`CAMP_RINGS`).
 pub const CAMPS: usize = 4;

@@ -84,6 +84,12 @@ func _draw() -> void:
 	var rares: PackedFloat32Array = world.get("rares", PackedFloat32Array())
 	for k in range(0, rares.size() - 6, 7):
 		_mark(Vector2(rares[k], rares[k + 1]), FieldMap.RARE_COL, 1.5)
+	var lan: PackedFloat32Array = world.get("lantern", PackedFloat32Array())
+	if lan.size() >= 11:
+		var lp: Vector2 = at(Vector2(lan[0], lan[1]))
+		if inside(lp):
+			var lb: float = 0.6 + 0.4 * sin(float(Time.get_ticks_msec()) / 150.0)
+			draw_arc(lp, 4.0, 0.0, TAU, 16, Color(FieldLantern.FLAME, lb), 1.0)
 	var rite: PackedFloat32Array = world.get("rite", PackedFloat32Array())
 	if rite.size() >= 6:
 		var tp: Vector2 = at(Vector2(rite[0], rite[1]))

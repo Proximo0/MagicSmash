@@ -120,6 +120,8 @@ pub struct Realm {
     pub rares: [crate::Chest; 3],
     /// The field's rite (`rite.rs`).
     pub rite: crate::Rite,
+    /// The field's lantern (`lantern.rs`).
+    pub lantern: crate::Lantern,
     /// The camps' states (`camp.rs`), by the terrain's camp index.
     pub camps: [crate::Camp; CAMPS],
     /// The gathering nodes' states (`gather.rs`), by the terrain's node index.
@@ -151,6 +153,7 @@ impl Realm {
             chests: [crate::Chest::default(); CHESTS],
             rares: [crate::Chest { state: 0, left: RARE_FIRST }; 3],
             rite: crate::Rite::new(),
+            lantern: crate::Lantern::new(),
             camps: [crate::Camp { state: CAMP_WAITING, left: CAMP_FIRST, captain: 0 }; CAMPS],
             nodes: [crate::Node::ready(); NODES],
             tales: [crate::Tale::default(); TALES],

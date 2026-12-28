@@ -528,6 +528,26 @@ fades. Strangers near it share one count and each gets the chest, so fighting to
 client draws thirteen candles round a seven-pointed sigil, fills the rim in gold as the kills come, shows the
 count and time on the HUD inside its reach, points to a posted one within 2,000 px, and marks it on the map.
 
+THE BESET LANTERN (28 Dec 2026, a public event to defend): 7 minutes after the field opens, and 13 minutes after
+each one ends, pilgrims' lantern is set down on open, not quiet ground 600 to 1,300 px from a random hero (the
+rite's spot rules). The first hero up within 120 px lights it. Its health is set then: 8,000, 1,500 more for each
+other hero within 460 px (at most 12 counted), grown with the spot's level like a monster's. For 100 s three waves
+come 30 s apart, each from its own side (25 degrees of spread, 380 to 540 px out, one level over the spot; its first
+an ELITE): 36 monsters, 20 more for each other hero counted, at most 140. The last wave brings BROTHER MOTH, a penitent
+CHAMPION two levels over the spot. Every monster up within 48 px of the flame (not a boss, not stunned) strikes it
+on the contact cadence for its own blow. Brother Moth slain: he flees and the flame mends by a quarter of its
+health. Burning at the end: it holds, and every hero up within 460 px is paid (`R_LANTERN`: coin 800 at level 1,
+grown like the tide's cache, and a tide-cache roll), a feat told to the realm. Out at 0: lost, nobody is paid.
+Never lit in 3 minutes: it goes dark. Events: `LANTERN {state, hp, wave}` (set down, lit, wave, Brother Moth,
+held, lost, dark, Brother Moth fled). State: `Realm::lantern` (`STATE_VERSION` 26; the spot is kept after it ends,
+for the event's place). The client draws an iron crook with prayer rags, the caged flame sized by its health and
+guttering below a third, moths that gather as it fails, the strike ring going red, a health arc; Brother Moth's
+cloud of moths, name and bar; his words in each field when he comes, when it holds and when it goes out (read
+field after field they tell who he was: the abbey's lamp keeper, hanged for his light, who now puts lanterns out
+for THE ARCHLICH); the lantern's health, wave and time on the HUD; a map mark; for 6 s after it ends, the flame
+blazing out (held) or a cold cage smoking (lost). Dev: the bare server's and the dev gateway's `--lantern[=PX]`
+set one down by the first hero (west below 0); pilots go to a lantern within 2,500 px, light it and hold it.
+
 ### 6.5 Camps
 
 Four a field (12 Dec 2026, things to find): one in the edge ring, two in the middle, one in the heart, placed from

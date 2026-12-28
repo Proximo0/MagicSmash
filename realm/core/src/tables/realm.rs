@@ -116,6 +116,8 @@ pub const R_CAMP: u8 = 9;
 pub const R_GATHER: u8 = 10;
 /// A story encounter's chest (rules 6, things to find; `tale.rs`): rolled as a tide cache of its field at its level.
 pub const R_TALE: u8 = 16;
+/// THE BESET LANTERN held (rules 6, public events; `lantern.rs`): rolled as a tide cache of its field at its level.
+pub const R_LANTERN: u8 = 17;
 /// Coin at power level 1 (it grows `POWER_PCT_PER_LEVEL` a level of the field's top level).
 pub const COIN_TIDE_CACHE: u32 = 150;
 pub const COIN_BOSS_CHEST: u32 = 800;
@@ -126,6 +128,7 @@ pub const COIN_VAULT_PER_MINUTE: u32 = 60;
 pub const COIN_CURSED_CHEST: u32 = 400;
 pub const COIN_NAMED_RARE: u32 = 600;
 pub const COIN_RITE: u32 = 700;
+pub const COIN_LANTERN: u32 = 800;
 pub const COIN_CAMP: u32 = 500;
 /// Item rolls and the class of the roll, for the server (the contract's chests).
 pub const ROLLS_TIDE_CACHE: u8 = 3;

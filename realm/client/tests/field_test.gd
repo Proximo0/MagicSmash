@@ -31,6 +31,7 @@ func _initialize() -> void:
 	_input()
 	_stable()
 	_omens()
+	_lantern()
 	var ok: bool = _problems.is_empty()
 	print("FIELD_TEST %s checks=%d%s" % ["ok" if ok else "FAILED", _checks, "" if ok else " problems=\"%s\"" % "; ".join(_problems)])
 	quit(0 if ok else 1)
@@ -1221,6 +1222,31 @@ func _splats() -> void:
 	soil.set_splats(null, Vector2(512, 256), span)
 	_check(m != null and not bool(m.get_shader_parameter("has_splats")), "and none when they are off")
 	soil.free()
+
+
+## THE BESET LANTERN's words and lines (rules 6.4): every field has Brother Moth's three, the HUD's line by state
+## and distance, the banner's long words broken clear of the corner map.
+func _lantern() -> void:
+	for f in GameNames.FIELDS.size():
+		for st in [FieldLantern.MOTH, FieldLantern.HELD, FieldLantern.LOST]:
+			var b: PackedStringArray = FieldLantern.banner(st, f)
+			_check(not b[0].is_empty() and b[1].begins_with("BROTHER MOTH: "), "Brother Moth speaks in field %d at turn %d" % [f, st])
+	_check(FieldLantern.banner(FieldLantern.WAVE, 0)[0].is_empty(), "a plain wave has no banner")
+	var compass := PackedStringArray(["EAST", "SOUTH-EAST", "SOUTH", "SOUTH-WEST", "WEST", "NORTH-WEST", "NORTH", "NORTH-EAST"])
+	var lit := PackedFloat32Array([1000, 1000, 2, 65, 6000, 8000, 2, 0, 0, 0, 0])
+	_check(FieldLantern.hud_line(lit, Vector2(1100, 1000), compass, 8.0) == "THE LANTERN 75%  WAVE 2 / 3  1:05  KEEP THEM OFF THE FLAME", "lit and near: health, wave, time")
+	_check(FieldLantern.hud_line(lit, Vector2(1000 + FieldLantern.NEAR_PX + 10.0, 1000), compass, 8.0).is_empty(), "lit and far: no line")
+	var set_down := PackedFloat32Array([1000, 1000, 1, 120, 0, 0, 0, 0, 0, 0, 0])
+	_check(FieldLantern.hud_line(set_down, Vector2(1000, 1800), compass, 8.0) == "A PILGRIM'S LANTERN IS BESET 100 YARDS NORTH: GO TO IT", "set down: which way and how far")
+	_check(FieldLantern.hud_line(PackedFloat32Array(), Vector2.ZERO, compass, 8.0).is_empty(), "no lantern, no line")
+	var hud := FieldHud.new()
+	var room: float = FieldHud.W - 2.0 * FieldHud.BANNER_CLEAR_PX
+	var rows: PackedStringArray = hud._banner_lines(FieldLantern.banner(FieldLantern.HELD, 4)[1], room)
+	var fits: bool = rows.size() >= 2
+	for r in rows:
+		fits = fits and hud._width(r) <= room
+	_check(fits and " ".join(rows) == FieldLantern.banner(FieldLantern.HELD, 4)[1], "Brother Moth's long words break into rows clear of the map, none lost")
+	hud.free()
 
 
 func _hud() -> void:

@@ -4,6 +4,7 @@
 #   ./film_party.sh --scene=field|moon|trial [--secs=240] [--view=1..6] [--out=DIR] [--display=:93] [--port=7731]
 #       [--field=1] [--monsters=4000] [--levels=2] [--seed=7] [--lead-secs=0 (film only after this many s in the field)]
 #       [--moon-kills=400] [--slow=0.25] [--plan=delve|shrine (the leader's first errand)]
+#       [--lantern=PX (a lantern, THE BESET LANTERN, set down PX east of the first hero into the field)]
 # --slow=K: the gateway and every client run under libfaketime at K times the wall's pace (LIBFAKETIME, default the
 # Ubuntu package's path), so a box that draws 6 frames a second at 1920x1080 still films 6/K a second of play: the
 # screen is grabbed at 24 x K frames a second and played back at 24. Every timer, tick, sound and shader slows alike
@@ -16,12 +17,12 @@
 # and Xvfb. Writes DIR/film.mp4 (H.264 + AAC), DIR/<hero>/pilot.json and the logs; prints FILM_PARTY ok|FAIL ...
 set -u
 cd "$(dirname "$0")"
-scene=field; secs=240; view=1; out=/tmp/film_party; disp=:93; port=7731; field=1; monsters=4000; levels=2; seed=7; lead_secs=0; moon_kills=400; slow=1; plan=delve
+scene=field; secs=240; view=1; out=/tmp/film_party; disp=:93; port=7731; field=1; monsters=4000; levels=2; seed=7; lead_secs=0; moon_kills=400; slow=1; plan=delve; lantern=
 for a in "$@"; do
 	case "$a" in
 		--scene=*) scene=${a#*=} ;; --secs=*) secs=${a#*=} ;; --view=*) view=${a#*=} ;; --out=*) out=${a#*=} ;;
 		--display=*) disp=${a#*=} ;; --port=*) port=${a#*=} ;; --field=*) field=${a#*=} ;; --monsters=*) monsters=${a#*=} ;;
-		--levels=*) levels=${a#*=} ;; --seed=*) seed=${a#*=} ;; --lead-secs=*) lead_secs=${a#*=} ;; --moon-kills=*) moon_kills=${a#*=} ;; --slow=*) slow=${a#*=} ;; --plan=*) plan=${a#*=} ;;
+		--levels=*) levels=${a#*=} ;; --seed=*) seed=${a#*=} ;; --lead-secs=*) lead_secs=${a#*=} ;; --moon-kills=*) moon_kills=${a#*=} ;; --slow=*) slow=${a#*=} ;; --plan=*) plan=${a#*=} ;; --lantern=*) lantern=${a#*=} ;;
 		*) echo "unknown $a"; exit 2 ;;
 	esac
 done
@@ -54,6 +55,7 @@ sleep 1
 
 db="$out/gw.db"; rm -f "$db"*
 moon=(); [ "$scene" = moon ] && moon=(--moon-kills="$moon_kills")
+[ -n "$lantern" ] && moon+=(--lantern="$lantern")
 "${slowed[@]}" ./target/release/realm-gateway --db="$db" --dev-cert --dev-login --dev-grant --bind=127.0.0.1 --port="$port" --field-port=$((port + 100)) --fields="$field" --monsters="$monsters" --threads=1 --seed="$seed" "${moon[@]}" >"$out/gateway.log" 2>&1 &
 pids+=($!)
 for _ in $(seq 1 50); do grep -q LISTEN "$out/gateway.log" 2>/dev/null && break; sleep 0.2; done

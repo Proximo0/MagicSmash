@@ -28,6 +28,8 @@ const K_FEAT := 7
 const FEAT_RARE := 7
 const FEAT_RITE := 8
 const FEAT_CAMP := 9
+## A lantern held against Brother Moth (rules 6, public events; the REWARD kind R_LANTERN).
+const FEAT_LANTERN := 17
 const FEAT_PRISMATIC := 100
 ## A Blood Moon risen over the fields (rules 6, omens): no field, hero or name.
 const FEAT_BLOOD_MOON := 101
