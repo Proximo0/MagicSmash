@@ -94,6 +94,8 @@ var fallen_banked: int = 7
 var me: int = -1
 ## The class she chose (1..6; -1 not known): named on the HUD while the rules make her a NOVICE (RealmClient.chosen).
 var chosen_class: int = -1
+## Other heroes in view (RealmLink.player_buffer): with none, nobody is there to raise her when she is struck down.
+var others_in_view: int = 0
 ## Today's bounties as the shell last heard them (WorldWire.K_BOUNTIES: rows of [job, count, need]); empty draws none.
 var bounties: Dictionary = {}
 ## Where this frame's notice and the gate's question are drawn (no size: none), so the gravestone's box gives way
@@ -462,8 +464,13 @@ func _draw_downed() -> void:
 	draw_rect(Rect2(0, 0, W, H), Color(0.45, 0.0, 0.0, 0.22))
 	var secs: int = ceili(float(hero["downed"]) / TICKS_PER_S)
 	_ctxt(W / 2.0, H / 2.0 - 76, "Struck down  %d" % secs, Color(1.0, 0.4, 0.35), GOTHIC)
-	_ctxt(W / 2.0, H / 2.0 - 42, "An ally at your side can raise you", TEXT)
+	_ctxt(W / 2.0, H / 2.0 - 42, downed_line(others_in_view), TEXT)
 	_bar(Rect2(W / 2.0 - 40, H / 2.0 - 26, 80, 5), float(hero["raise_pct"]) / 100.0, Color(0.5, 1.0, 0.65))
+
+
+## The line under "Struck down": a friend in view can raise her; alone, she is told plainly that none will come.
+static func downed_line(others: int) -> String:
+	return "An ally at your side can raise you" if others > 0 else "No one is near to raise you"
 
 
 ## The way in: a dark veil, a turning sigil, the field's name, a line of its lore and a tip that changes.

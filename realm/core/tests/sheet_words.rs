@@ -41,6 +41,7 @@ fn weapons_passives_and_gathering_read_from_their_rows() {
     assert!(weapon_note(MAGE).contains("bursts 60 px"));
     assert_eq!(class_note(NOVICE), "");
     assert_eq!(class_note(MAGE), "Her skills are ready 15% sooner.");
+    assert_eq!(class_note(KNIGHT), "Monsters push her 50% as far. She takes 15% less damage from every blow.");
     assert_eq!(class_note(PRIEST), "She raises a downed ally in 50% of the time. Each attack heals the most hurt ally within 160 px for 3% of her health.");
     for j in 0..JOBS.len() as u8 {
         assert!(job_note(j).ends_with('.'), "{}", JOBS[j as usize].name);

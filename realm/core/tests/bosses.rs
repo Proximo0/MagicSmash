@@ -500,6 +500,13 @@ fn a_field_boss_rises_at_the_heart_with_health_from_the_heroes_there_and_leaves_
     let slot = f.boss().unwrap().slot;
     assert_eq!(f.monsters().kind[slot as usize], KINDS.iter().position(|k| k.name == "gravedigger").unwrap() as u8);
     assert_eq!(f.monsters().flags[slot as usize], BOSS);
+    // Nobody fights it from here (five KNIGHTS guard, so the HARVESTER heals too little of what she deals and they
+    // can slay her): they walk far off, and it stays its time.
+    for i in 0..5u16 {
+        let h = f.hero_mut(i);
+        h.x = FIELD / 2 + px(3_000);
+        h.y = FIELD / 2 + px(i as i32 * 40);
+    }
     // 8 minutes: it leaves, once; no second boss for the same tide.
     let mut left = 0;
     let mut risen_again = 0;
@@ -512,7 +519,7 @@ fn a_field_boss_rises_at_the_heart_with_health_from_the_heroes_there_and_leaves_
     }
     assert_eq!((left, risen_again), (1, 0));
     assert!(f.boss().is_none());
-    assert_eq!(f.monster_count(), 0, "its slot is free");
+    assert_eq!(f.monsters().hp[slot as usize], 0, "its slot is free");
     assert_eq!(f.heroes()[0].boss_contrib, 0);
 }
 

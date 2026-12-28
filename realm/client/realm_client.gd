@@ -44,6 +44,12 @@ const BTN_MARK: int = 128
 const BTN_EMOTE_SHIFT: int = 8
 ## Bit 12: the ride button (summon her mount, or get down; RealmLink BTN_RIDE).
 const BTN_RIDE: int = 1 << 12
+## The neutral ring's hint is said at most once in this many seconds (`_ring_hint`).
+const RING_HINT_GAP_S: float = 12.0
+## Where she stands by the quiet zones (`ring_place`).
+const PLACE_SAFE: int = 0
+const PLACE_RING: int = 1
+const PLACE_OPEN: int = 2
 ## Within this many px of a waystone the rite and banking can be held (realm/core WAYSTONE_PX).
 const WAYSTONE_PX: float = 48.0
 ## The rite's outcomes (realm/core pvp.rs MARK_*), the Mark event's `a`.
@@ -218,6 +224,11 @@ var _t0_us: int = 0
 var _input_acc: float = 0.0
 var _move: int = 0
 var _buttons: int = 0
+## The neutral ring's hint (rules 6.1: nobody strikes in it): the skill keys held last frame, whether she stood in the
+## ring then, and when the hint was last said.
+var _ring_keys: int = 0
+var _ring_was: int = 0
+var _ring_said: float = -100.0
 ## Presses that are sent once: potions (bits).
 var _potion_latch: int = 0
 ## An emote to send (1..8, TownEmotes.NAMES' order; 0 none): one press, in the buttons' bits 8 to 11.
@@ -748,6 +759,7 @@ func _process(delta: float) -> void:
 	_hud.vale_lesson = FieldVale.lesson_near(_world_info.get("vale", PackedFloat32Array()), hero) if _hero_ready else -1
 	_hud.me = link.hero_id()
 	_hud.chosen_class = chosen()
+	_hud.others_in_view = _players.count if _players != null else 0
 	_hud.entering_field = entering_field
 	_hud.near_stone = stone_near(_world_info.get("sites", PackedFloat32Array()), hero) if not _info.is_empty() else -1
 	_hud.rite_held = (_buttons & BTN_MARK) != 0
@@ -817,6 +829,9 @@ func _on_frame() -> void:
 		# And every hero attack, each beginning again in its turn.
 		rows.append_array(FieldArms.card(_hero_at(_now()), int(_world_info.get("tick", 0))))
 	var ev: PackedInt32Array = link.event_rows()
+	var me_at: Vector2 = _hero_at(_now()) if _hero_ready else Vector2.INF
+	_fx_under.my_at = me_at
+	_fx_over.my_at = me_at
 	_fx_under.ingest(rows)
 	_fx_over.my_id = link.hero_id()
 	_fx_over.field = int(_world_info.get("field", 0))
@@ -1106,6 +1121,7 @@ func _read_keys(now: float) -> void:
 	if script_buttons >= 0:
 		_buttons = script_buttons
 	_move = _gate_guard(_move, now)
+	_ring_hint(now)
 	if _move in [4, 5, 6]:
 		_hero.hero_flip = true
 	elif _move in [1, 2, 8]:
@@ -1617,3 +1633,31 @@ func chosen() -> int:
 ## The class her pictures are drawn in: the one she chose while the rules still make her a NOVICE (class 0).
 static func look_class(rules_class: int, chosen_cls: int) -> int:
 	return chosen_cls if rules_class == 0 and chosen_cls > 0 else rules_class
+
+
+## Where `at` stands by the quiet zones (`quiet`: x, y, radius, shrine per zone): SAFE inside one, RING in the neutral
+## ring past its edge (within FieldWorld.NEUTRAL_PX; nobody strikes there, realm/core ward.rs), else OPEN.
+static func ring_place(quiet: PackedFloat32Array, at: Vector2) -> int:
+	var place: int = PLACE_OPEN
+	for i in range(0, quiet.size() - 3, 4):
+		var d: float = at.distance_to(Vector2(quiet[i], quiet[i + 1]))
+		if d <= quiet[i + 2]:
+			return PLACE_SAFE
+		if d <= quiet[i + 2] + FieldWorld.NEUTRAL_PX:
+			place = PLACE_RING
+	return place
+
+
+## The ring's hint (28 Dec: a skill pressed in the neutral ring did nothing and said nothing): a skill key pressed
+## there, or a step into the ring from the open field with monsters about, says why for a few seconds, at most once
+## in RING_HINT_GAP_S. Walking out of a safe place through the ring says nothing.
+func _ring_hint(now: float) -> void:
+	var keys: int = _buttons & (BTN_SKILL1 | BTN_SKILL2 | BTN_ULT)
+	var pressed: bool = keys & ~_ring_keys != 0
+	_ring_keys = keys
+	var place: int = ring_place(_world_info.get("quiet", PackedFloat32Array()), _hud.hero_at) if _hero_ready and bool(_info.get("alive", false)) else PLACE_SAFE
+	var stepped_in: bool = place == PLACE_RING and _ring_was == PLACE_OPEN and _monsters != null and _monsters.count > 0
+	_ring_was = place
+	if place == PLACE_RING and (pressed or stepped_in) and now - _ring_said >= RING_HINT_GAP_S:
+		_ring_said = now
+		warn("NO ONE STRIKES THIS CLOSE TO A SAFE PLACE: STEP OUT TO FIGHT")

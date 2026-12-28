@@ -172,6 +172,9 @@ pub fn passive_note(p: &Passive) -> String {
     if p.pushed_pct > 0 {
         parts.push(format!("Monsters push her {}% as far.", p.pushed_pct));
     }
+    if p.guard_pct > 0 {
+        parts.push(format!("She takes {}% less damage from every blow.", p.guard_pct));
+    }
     if p.cdr_pct > 0 {
         parts.push(format!("Her skills are ready {}% sooner.", p.cdr_pct));
     }
