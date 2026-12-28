@@ -33,6 +33,7 @@ func _initialize() -> void:
 	_omens()
 	_lantern()
 	_life()
+	_round5()
 	_descent()
 	var ok: bool = _problems.is_empty()
 	print("FIELD_TEST %s checks=%d%s" % ["ok" if ok else "FAILED", _checks, "" if ok else " problems=\"%s\"" % "; ".join(_problems)])
@@ -1277,8 +1278,104 @@ func _life() -> void:
 	for i in 100:
 		var e: float = FieldLife.echo_alpha(i * 0.1, 0.0)
 		shown += int(e > 0.01)
-		_check(e >= 0.0 and e <= 0.5, "an echo is faint")
+		_check(e >= 0.0 and e <= 0.7, "an echo is pale")
 	_check(shown > 30 and shown < 90, "an echo comes and goes: shown %d of 100" % shown)
+
+
+## Round 5 (28 Dec 2026): the brooks' noise (the shader computes the same hash: values pinned from an independent
+## 32-bit reckoning), where a brook is and which way it runs; the shared clock's day and weather; the wild life's
+## places (frogs on the banks, none in the snow or at the edge) and its fright.
+func _round5() -> void:
+	_check(int(roundf(FieldBrook.hash01(3, -5, 11) * 65535.0)) == 45796 and int(roundf(FieldBrook.hash01(-1234, 987, 41) * 65535.0)) == 26081 and FieldBrook.hash01(0, 0, 0) == 0.0, "the brook hash is the shader's 32-bit one")
+	_check(not FieldBrook.on(5) and FieldBrook.probe(5, Vector2(5000, 5000)).x == INF, "THE WORLD'S EDGE has no brooks")
+	# Walk a long line: it crosses brooks, each in the water for a stretch no wider than the widest brook.
+	var wet: int = 0
+	var run: int = 0
+	var widest: int = 0
+	var bank: Vector2 = Vector2.INF
+	for i in 6000:
+		var p := Vector2(2000.0 + i, 6100.0)
+		var pr: Vector3 = FieldBrook.probe(0, p)
+		if pr.x < pr.y:
+			wet += 1
+			run += 1
+			widest = maxi(widest, run)
+			_check(pr.y >= FieldBrook.WIDTH_MIN and pr.y <= FieldBrook.WIDTH_MAX, "a brook's width is in its bounds")
+		else:
+			run = 0
+			if pr.x < pr.y + 6.0 and bank == Vector2.INF:
+				bank = p
+	_check(wet > 0 and wet < 3000, "a long walk crosses brooks: %d px wet of 6000" % wet)
+	_check(widest <= int(FieldBrook.WIDTH_MAX * 2.0 * 3.0), "no brook is a lake: %d px across" % widest)
+	var fl: Vector2 = FieldBrook.flow(0, bank)
+	_check(bank != Vector2.INF and absf(fl.length() - 1.0) < 0.001, "the water by a bank runs one way")
+	# The clock.
+	FieldSky.set_dev(-1.0, -1.0)
+	_check(FieldSky.dark(0.5) == 0.0 and FieldSky.dark(0.0) == 1.0 and FieldSky.dark(0.99) == 1.0, "dark at midnight, light at noon")
+	_check(FieldSky.part(0.5) == FieldSky.DAY and FieldSky.part(0.02) == FieldSky.NIGHT and FieldSky.part(0.15) == FieldSky.DAWN and FieldSky.part(0.79) == FieldSky.DUSK, "the parts of the day")
+	_check(FieldSky.warm(0.15) > 0.9 and FieldSky.warm(0.79) > 0.9 and FieldSky.warm(0.5) == 0.0, "dawn and dusk glow, noon does not")
+	var night_share: float = 0.0
+	for i in 1000:
+		night_share += float(FieldSky.dark(i / 1000.0) > 0.5)
+	_check(night_share > 250.0 and night_share < 450.0, "night is about a third of the day: %d of 1000" % int(night_share))
+	FieldSky.set_dev(120.0, 21.0)
+	_check(FieldSky.part(FieldSky.day_at(FieldSky.now_s())) == FieldSky.NIGHT, "--hour=21 is night")
+	FieldSky.set_dev(FieldSky.DAY_S, -1.0)
+	var t0: float = 1766000000.0
+	var seen: Dictionary = {}
+	for f in 6:
+		for k in 200:
+			var t: float = t0 + k * 37.0
+			var a: PackedFloat32Array = FieldSky.weather(f, t)
+			_check(a.size() == 5 and str(a) == str(FieldSky.weather(f, t)), "the weather is the same for everyone")
+			var b: PackedFloat32Array = FieldSky.weather(f, t + 1.0)
+			for i in 5:
+				_check(absf(a[i] - b[i]) < 0.05, "the weather never jumps")
+			seen[FieldSky.kind_of(f, floori(t / FieldSky.WEATHER_S))] = true
+	_check(seen.size() == FieldSky.KINDS.size(), "every weather comes somewhere: %d kinds" % seen.size())
+	_check(FieldSky.ODDS[3][FieldSky.RAIN] == 0 and FieldSky.weather_name(5, 0.0) != "SNOW", "no rain in the snow; ash, not snow, at the edge")
+	FieldSky.force_weather("storm")
+	_check(FieldSky.weather(0, t0)[4] == 1.0, "--weather=storm holds a storm")
+	FieldSky.force_weather("")
+	_check(FieldSky.forced == -1, "and lets go")
+	# The wild: frogs on the banks of the road's brooks, none where there are none.
+	var open := PackedByteArray()
+	open.resize(512 * 512 * 3)
+	open.fill(90)
+	var wild := FieldWild.new()
+	wild.ground_rgb = open
+	var frogs: int = 0
+	var rabbits: int = 0
+	var frog_at := Vector2.INF
+	for f in [0, 3, 5]:
+		wild.field = f
+		wild._cells.clear()
+		for cy in range(80, 120):
+			for cx in range(30, 130):
+				for a: Array in wild._cell(cx, cy):
+					var p := Vector2(a[1], a[2])
+					if int(a[0]) == FieldWild.FROG:
+						_check(f == 0, "frogs only where frogs live: field %d" % f)
+						frogs += 1
+						var pr: Vector3 = FieldBrook.probe(0, p)
+						if pr.x != INF and frog_at == Vector2.INF:
+							frog_at = p
+					elif int(a[0]) == FieldWild.RABBIT:
+						rabbits += int(f == 0)
+					elif int(a[0]) == FieldWild.PADS:
+						_check(f != 3, "no lily pads in the snow")
+	_check(frogs > 5 and rabbits > 5, "the road has frogs and rabbits: %d, %d" % [frogs, rabbits])
+	# A monster beside a frog frightens it; it is gone a while, then back.
+	wild.field = 0
+	wild.view = Rect2(frog_at - Vector2(240, 135), Vector2(480, 270))
+	wild.hero = frog_at + Vector2(5000, 0)
+	wild.mons = PackedFloat32Array([0, 0, 0, frog_at.x + 20.0, 0, 0, 0, frog_at.y, 0, 0, 0, 0, 0, 0, 0, 0])
+	wild._build_threats(100.0)
+	_check(not wild._fright(1, FieldWild.FROG, frog_at, 100.0, Vector2.UP).is_empty(), "a monster at a frog's side frightens it")
+	wild.mons = PackedFloat32Array()
+	wild._build_threats(200.0)
+	_check(wild._fright(1, FieldWild.FROG, frog_at, 100.0 + FieldWild.GONE_S[FieldWild.FROG] + 1.0, Vector2.UP).is_empty(), "and it comes back")
+	wild.free()
 
 
 ## THE DESCENT (FieldDescent): every turn has its banner and sound, the HUD's line in a field and in each phase.

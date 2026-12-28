@@ -19,6 +19,11 @@ uniform float lamp_k = 1.0;
 // Her own place in world px, and the canvas' size for the dark at its corners.
 uniform vec2 me = vec2(-9999.0);
 uniform vec2 canvas = vec2(960.0, 540.0);
+// The shared clock (field_sky.gd, 28 Dec 2026): 0 at night (the baked light alone) .. 1 by day (the picture as
+// painted), and dawn's or dusk's glow with its colour.
+uniform float daylight = 0.0;
+uniform float warm = 0.0;
+uniform vec3 warm_col = vec3(1.0, 0.5, 0.25);
 
 varying vec2 world;
 varying vec2 at;
@@ -37,7 +42,10 @@ void fragment() {
 	vec3 c = moon * l.a + fire * l.r * fire_k + lamp * l.g * lamp_k + pane * l.b;
 	vec2 d = (world - me) * vec2(1.0, 1.7) + vec2(0.0, 20.0);
 	c += vec3(0.17, 0.16, 0.14) * clamp(1.0 - length(d) / 54.0, 0.0, 1.0);
+	// By day the sun lights everything; the fires and windows still add a little warmth where they are.
+	vec3 sun = mix(vec3(1.0, 0.98, 0.94), warm_col, warm * 0.35) + (fire * l.r * fire_k + pane * l.b) * 0.08;
+	c = mix(c, sun, daylight);
 	vec2 v = (at - 0.5) * vec2(1.0, 0.9);
-	c *= 1.0 - 0.34 * smoothstep(0.34, 0.78, length(v));
+	c *= 1.0 - (0.34 - 0.2 * daylight) * smoothstep(0.34, 0.78, length(v));
 	COLOR = vec4(min(c, vec3(1.0)), 1.0);
 }

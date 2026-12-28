@@ -23,6 +23,29 @@ uniform bool has_cells = false;
 uniform sampler2D cells : filter_linear, repeat_disable;
 uniform sampler2D cells2 : filter_linear, repeat_disable;
 const float FIELD_PX = 16384.0;
+// Brooks (field_brook.gd, 28 Dec 2026): shallow water winding along the middle line of a two-scale value noise; the
+// GDScript twin (FieldBrook) hashes the same, so its frogs and reeds sit on these banks. Drawn only, never terrain.
+uniform bool brook_on = false;
+uniform int brook_seed = 0;
+uniform vec3 brook_deep = vec3(0.09, 0.15, 0.22);
+uniform vec3 brook_light = vec3(0.34, 0.48, 0.58);
+uniform vec3 brook_foam = vec3(0.78, 0.86, 0.9);
+uniform float brook_ice = 0.0;
+// The hour and the weather (field_sky.gd): 0 day .. 1 night (stars in the water), the wind (grass sways), rain
+// (the water's face is pocked).
+uniform float night = 0.0;
+uniform float wind = 0.0;
+uniform float rain = 0.0;
+const float BROOK_BIG_PX = 1700.0;
+const float BROOK_FINE_PX = 560.0;
+const float BROOK_BIG_SHARE = 0.68;
+const vec2 BROOK_FINE_OFF = vec2(37.3, 11.9);
+const float BROOK_W_MIN = 7.0;
+const float BROOK_W_MAX = 15.0;
+const float BROOK_W_PX = 900.0;
+const float BROOK_SLOPE_PX = 6.0;
+const float BROOK_NEAR = 0.045;
+const float BROOK_FLOW = 16.0;
 // Field px of the rect's top left corner: the ground reaches past the field on every side (FieldGround.BEYOND_PX),
 // and outside the field it is rock (the field's edge is a cliff like its walls) that fades into the dark.
 uniform vec2 origin = vec2(0.0);
@@ -141,6 +164,91 @@ vec3 stained(vec3 c, float grain) {
 	return c;
 }
 
+float brook_hash(ivec2 c, int seed) {
+	uint h = uint(c.x) * 0x8da6b343u;
+	h ^= uint(c.y) * 0xd8163841u;
+	h ^= uint(seed) * 0xcb1ab31fu;
+	h ^= h >> 16u;
+	h *= 0x7feb352du;
+	h ^= h >> 15u;
+	h *= 0x846ca68bu;
+	h ^= h >> 16u;
+	return float(h & 65535u) / 65535.0;
+}
+
+float brook_value(vec2 p, int seed) {
+	vec2 i = floor(p);
+	vec2 f = p - i;
+	vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+	ivec2 c = ivec2(i);
+	float a = brook_hash(c, seed);
+	float b = brook_hash(c + ivec2(1, 0), seed);
+	float d = brook_hash(c + ivec2(0, 1), seed);
+	float e = brook_hash(c + ivec2(1, 1), seed);
+	return mix(mix(a, b, u.x), mix(d, e, u.x), u.y);
+}
+
+float brook_noise(vec2 p) {
+	return BROOK_BIG_SHARE * brook_value(p / BROOK_BIG_PX, brook_seed)
+		+ (1.0 - BROOK_BIG_SHARE) * brook_value(p / BROOK_FINE_PX + BROOK_FINE_OFF, brook_seed + 1);
+}
+
+// The ground `c` with a brook over it where one runs at `p` (on the art's pixel grid); `bank` 0 where rock or road
+// stand (the brook runs under them).
+vec3 brook(vec3 c, vec2 p, float bank) {
+	if (bank <= 0.0) {
+		return c;
+	}
+	float n = brook_noise(p) - 0.5;
+	if (abs(n) > BROOK_NEAR) {
+		return c;
+	}
+	vec2 g = vec2(brook_noise(p + vec2(BROOK_SLOPE_PX, 0.0)) - 0.5 - n, brook_noise(p + vec2(0.0, BROOK_SLOPE_PX)) - 0.5 - n) / BROOK_SLOPE_PX;
+	float gl = max(length(g), 0.00001);
+	float dist = abs(n) / gl;
+	float w = mix(BROOK_W_MIN, BROOK_W_MAX, brook_value(p / BROOK_W_PX, brook_seed + 2));
+	float rag = (texture(patch, p / 17.0 + vec2(0.2, 0.9)).r - 0.5) * 4.0;
+	if (dist > w + 5.0 + rag) {
+		return c;
+	}
+	// The bank: wet dark earth a few px wide, ragged, lined with ice in the peaks.
+	if (dist > w) {
+		float wet = 1.0 - (dist - w) / max(5.0 + rag, 1.0);
+		vec3 mud = c * (1.0 - 0.5 * floor(wet * 2.0 + 0.5) / 2.0);
+		return mix(c, mix(mud, brook_foam * 0.9, brook_ice * step(dist, w + 2.0)), bank);
+	}
+	vec2 along = vec2(-g.y, g.x) / gl;
+	float depth = 1.0 - dist / w;
+	float speed = BROOK_FLOW * (0.6 + 0.8 * depth);
+	// Two phases of the current that hand over to each other (a flow map): what rides on the water slides downstream.
+	float ph = fract(TIME * 0.2);
+	vec2 o1 = along * speed * ph * 5.0;
+	vec2 o2 = along * speed * fract(ph + 0.5) * 5.0;
+	float wgt = abs(ph * 2.0 - 1.0);
+	float cur = mix(texture(patch, (p - o1) / 41.0 + vec2(0.3, 0.6)).r, texture(patch, (p - o2) / 41.0 + vec2(0.8, 0.1)).r, wgt);
+	// Deep in the middle, lighter over the shallows, in three steps (pixel art), the current's shade moving through.
+	float tone = clamp(depth * 1.3 + (cur - 0.5) * 0.9, 0.0, 1.0);
+	vec3 col = mix(brook_light * 0.75, brook_deep, floor(tone * 3.0 + 0.5) / 3.0);
+	// Glints sliding downstream: short bright specks on the moved water, more in the fast middle.
+	float g1 = brook_hash(ivec2(floor((p - o1) / vec2(3.0, 2.0))), 5);
+	float g2 = brook_hash(ivec2(floor((p - o2) / vec2(3.0, 2.0))), 6);
+	float spark = mix(step(0.955, g1), step(0.955, g2), wgt) * (0.4 + 0.6 * depth);
+	col = mix(col, mix(brook_light * 1.25, vec3(0.95, 0.97, 1.0), 0.4 * (1.0 - night)), spark);
+	// Rain pocks the water: specks that blink on and off.
+	float pock = brook_hash(ivec2(floor(p * 2.0)) + ivec2(int(TIME * 6.0) * 7, 0), 9);
+	col = mix(col, brook_light * 1.3, step(1.0 - 0.05 * rain, pock));
+	// Foam along the banks, broken, riding the current.
+	float f1 = brook_hash(ivec2(floor((p - o1) / 4.0)), 7);
+	float f2 = brook_hash(ivec2(floor((p - o2) / 4.0)), 8);
+	float froth = mix(f1, f2, wgt);
+	float edge = smoothstep(w - 2.5, w - 0.5, dist);
+	col = mix(col, brook_foam, step(0.35, froth) * edge);
+	// At night the stars lie still on it, twinkling.
+	float star = brook_hash(ivec2(floor(p / 2.0)), 13);
+	col = mix(col, vec3(0.9, 0.95, 1.0), step(0.985, star) * night * (0.5 + 0.5 * sin(TIME * 3.0 + star * 90.0)));
+	return mix(c, col, bank);
+}
+
 void vertex() {
 	world = VERTEX + origin;
 }
@@ -175,6 +283,8 @@ void fragment() {
 			// Grass: short upright streaks of the soft map on the art's own pixel grid, in a few steps of green, lighter
 			// and darker in long patches; the tile's own cracks show through only faintly.
 			vec2 wp = (floor(world * 2.0) + 0.5) / 2.0;
+			// The wind combs the grass: the blades lean in waves that roll across the meadow.
+			wp.x += wind * 2.0 * sin(TIME * 2.4 - wp.x * 0.03 + wp.y * 0.05);
 			// Each column of blades starts at its own height, or the map's repeat shows as bands across the meadow.
 			float lift = texture(blotch, vec2(wp.x / 53.0, wp.y / 811.0)).r * 4.0;
 			float blades = texture(patch, vec2(wp.x / 9.0, wp.y / 31.0 + lift) + vec2(0.13, 0.41)).r * 0.55
@@ -193,6 +303,18 @@ void fragment() {
 		c = mix(c, mix(WATER, POND, tame) + vec3(0.03, 0.05, 0.07) * ripple * (1.0 + tame), water);
 		float shore = water * (1.0 - smoothstep(0.56, 0.7, k.g + n));
 		c = mix(c, SHORE, shore * tame * 0.45);
+		// Ponds lap at their shores (a pale line that comes and goes) and hold the stars at night.
+		float lap = texture(patch, world / 13.0 + vec2(TIME * 0.05, TIME * 0.03)).r;
+		c = mix(c, brook_foam * 0.8, shore * step(0.55, lap + 0.25 * sin(TIME * 1.3 + world.x * 0.05)) * 0.6);
+		float pstar = brook_hash(ivec2(floor(world / 2.0)), 17);
+		c = mix(c, vec3(0.88, 0.93, 1.0), water * (1.0 - shore) * step(0.99, pstar) * night * (0.5 + 0.5 * sin(TIME * 2.6 + pstar * 70.0)));
+		if (brook_on) {
+			vec2 bp = (floor(world * 2.0) + 0.5) / 2.0;
+			float bank = (1.0 - 0.55 * road) * (1.0 - smoothstep(0.4, 0.5, k.r + n)) * (1.0 - water);
+			// Under the dark's shade like the ground it runs over.
+			float dk = 1.0 - 0.38 * smoothstep(0.25, 0.75, k2.g);
+			c = brook(c / dk, bp, bank) * dk;
+		}
 		// Rock stands FACE_PX high: its top is the footprint lifted north, its south side a darker face with
 		// vertical grain, and it throws a shadow south on the ground. (Walls block on the footprint.)
 		float top = rock_at(world + vec2(0.0, FACE_PX));

@@ -114,6 +114,13 @@ func _set_tiles(tag: String, id: int, side: float) -> void:
 			small.resize(1, 1, Image.INTERPOLATE_LANCZOS)
 			var mean: Color = small.get_pixel(0, 0)
 			m.set_shader_parameter(String(key).replace("tile_", "mean_"), Vector3(mean.r, mean.g, mean.b))
+	var bk: Array = FieldBrook.FIELDS[clampi(id, 0, FieldBrook.FIELDS.size() - 1)]
+	m.set_shader_parameter("brook_on", FieldBrook.on(id))
+	m.set_shader_parameter("brook_seed", int(bk[1]))
+	m.set_shader_parameter("brook_deep", bk[2])
+	m.set_shader_parameter("brook_light", bk[3])
+	m.set_shader_parameter("brook_foam", bk[4])
+	m.set_shader_parameter("brook_ice", bk[5])
 	material = m
 	_apply_cells()
 	_apply_splats()
@@ -128,3 +135,14 @@ func _set_tiles(tag: String, id: int, side: float) -> void:
 func set_scale_px(px_scale: float) -> void:
 	if material != null:
 		(material as ShaderMaterial).set_shader_parameter("detail", clampf(px_scale / FULL_DETAIL_SCALE, MIN_DETAIL, 1.0))
+
+
+## The hour and the weather (FieldSky): night 0..1 (stars in the water), wind 0..1 (the meadow grass sways), rain
+## 0..1 (the brooks' faces are pocked). Called every frame.
+func set_sky(night: float, wind: float, rain: float) -> void:
+	if material == null:
+		return
+	var m := material as ShaderMaterial
+	m.set_shader_parameter("night", night)
+	m.set_shader_parameter("wind", wind)
+	m.set_shader_parameter("rain", rain)
