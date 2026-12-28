@@ -336,7 +336,8 @@ impl RealmLink {
     /// (gravestones are raised here: a field, not a vault or a duel yard),
     /// `zones`, `drops`, `shots`; the realm clock's `clock`, `tide_in` and
     /// `tide_left` (ticks), `altars` (state, held, health per altar), `next_boss` and `next_boss_in`, `world_field`
-    /// and `world_in`, and `boss` (`name`, `health`, `max_health`, `x`, `y` px, `world`, `leaves_in`) while one is up.
+    /// and `world_in`, `vault` (in a vault: which, seconds in, its length and overtime in seconds, seconds to its next
+    /// boss or -1), and `boss` (`name`, `health`, `max_health`, `x`, `y` px, `world`, `leaves_in`) while one is up.
     #[func]
     fn world(&self) -> VarDictionary {
         let w = &self.frame.world;
@@ -356,6 +357,7 @@ impl RealmLink {
         d.set("curses", &(PackedFloat32Array::from(w.curses.as_slice())).to_variant());
         d.set("curse_left", w.curse_left);
         d.set("moon", w.moon);
+        d.set("vault", &(PackedFloat32Array::from(w.vault.as_slice())).to_variant());
         d.set("rite", &(PackedFloat32Array::from(w.rite.as_slice())).to_variant());
         d.set("camps", &(PackedFloat32Array::from(w.camps.as_slice())).to_variant());
         d.set("nodes", &(PackedFloat32Array::from(w.nodes.as_slice())).to_variant());

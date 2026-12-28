@@ -154,6 +154,9 @@ pub struct World {
     /// Seconds this hero's curse has left (0: she bears none), and the Blood Moon's (0: none stands).
     pub curse_left: f32,
     pub moon: f32,
+    /// A vault's run (empty in a field): `vault (VAULTS index; 5 the class trial), seconds of the run so far, its
+    /// minutes in seconds, the overtime after them in seconds, seconds until its next boss rises (-1 none to come)`.
+    pub vault: Vec<f32>,
     /// The field's rite (rules 6, public events): `x px, y px, state, seconds left, kills, goal`, empty while it
     /// waits to be posted.
     pub rite: Vec<f32>,
@@ -428,6 +431,20 @@ fn boss_fx(f: &Field, rows: &mut Rows) {
     }
 }
 
+/// A vault's run for the HUD's clock (`World::vault`); empty in a field.
+fn vault_row(f: &Field) -> Vec<f32> {
+    use realm_core::tables::{NO_MINUTE, VAULT_OVERTIME, VAULTS};
+    let Some(v) = f.vault() else { return Vec::new() };
+    let Some(row) = VAULTS.get(usize::from(v.vault)) else { return Vec::new() };
+    let hz = realm_core::TICK_HZ as f32;
+    let secs = f.vault_ticks() as f32 / hz;
+    let boss_in = match row.bosses.get(usize::from(v.next_boss)) {
+        Some(&(at, _)) if at != NO_MINUTE && f.boss().is_none() => (f32::from(at) * 60.0 - secs).max(0.0),
+        _ => -1.0,
+    };
+    vec![f32::from(v.vault), secs, f32::from(row.minutes) * 60.0, VAULT_OVERTIME as f32 / hz, boss_in]
+}
+
 /// A spell row's stage and kind share one float: stage + this x kind (stages 1 to 31).
 pub const SPELL_KIND_STEP: u16 = 32;
 
@@ -579,6 +596,7 @@ pub fn build(c: &LockstepClient, view: SubRect, draw: &mut DrawState) -> Frame {
             .collect(),
         curse_left: me.map_or(0, |m| f.cursed(m).div_ceil(realm_core::TICK_HZ)) as f32,
         moon: f.moon_left().div_ceil(realm_core::TICK_HZ as u64) as f32,
+        vault: vault_row(f),
         rite: {
             let r = f.rite();
             if r.state == realm_core::tables::RITE_WAIT {
@@ -828,5 +846,31 @@ mod tests {
         assert!(seen > 10, "the slam was shown winding up ({seen} rows)");
         assert!(ages.windows(2).any(|w| w[1] > w[0]), "it fills as it winds up");
         assert!(BOSSES[B_TRIAL as usize].attacks.iter().any(|a| a.shape == A_SLAM));
+    }
+
+    /// THE CLASS TRIAL's clock for the HUD: which vault, seconds in, its five minutes, the overtime, and the
+    /// warden's coming; once it is up there is no boss to come.
+    #[test]
+    fn the_trial_tells_the_hud_its_clock_and_the_wardens_coming() {
+        use realm_core::tables::VAULT_CLASS_TRIAL;
+        let mut f = Field::open_vault(VAULT_CLASS_TRIAL, 0, 5, Config { monsters: 2048, threads: 1 });
+        assert!(vault_row(&Field::new(3, Config { monsters: 100, threads: 1 })).is_empty(), "a field has none");
+        let id = f.join(&Sheet::bench(1, 0, 12), &Outing::new(), FIELD / 2, FIELD / 2);
+        let hz = realm_core::TICK_HZ;
+        for _ in 0..hz * 60 {
+            f.step::<u16>(&[]);
+        }
+        let v = vault_row(&f);
+        assert_eq!(v.len(), 5);
+        assert_eq!((v[0], v[2], v[3]), (f32::from(VAULT_CLASS_TRIAL), 300.0, 180.0));
+        assert!((v[1] - 60.0).abs() < 0.2, "a minute in: {}", v[1]);
+        assert!((v[4] - 120.0).abs() < 0.2, "the warden in two minutes: {}", v[4]);
+        for _ in 0..hz * 125 {
+            let h = f.hero_mut(id);
+            (h.max_health, h.health, h.downed) = (100_000_000, 100_000_000, 0);
+            f.step::<u16>(&[]);
+        }
+        assert!(f.boss().is_some());
+        assert_eq!(vault_row(&f)[4], -1.0, "it is up: nothing to come");
     }
 }

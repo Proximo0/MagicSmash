@@ -270,7 +270,13 @@ server (UDP) -> worker thread (realm/godot/src/worker.rs)          main thread (
   goes on under it. `--map` opens it from the start (screenshots).
 - **Tides and bosses.** "THE TIDE m:ss" top centre with a red border round the screen, the altars lit and their
   150 px rings while `Field::tide()` is on; "TIDE IN m:ss" otherwise; under it the boss box (its name in Jacquard12
-  and its bar) from `world().boss`. See "Waiting for R2".
+  and its bar) from `world().boss`. See "Waiting for R2". In a vault or THE CLASS TRIAL (no tide there) the box is the
+  run's own clock from `world().vault` ("THE TRIAL 2:41", the vault's time left; "LAST m:ss" in red through the
+  overtime) with "THE WARDEN IN 0:19" (a vault's "A BOSS IN") under it until it rises, lit in its last 10 s.
+- **Low health** (28 Dec 2026): under 30% health the screen's edge reddens, deeper as it falls, pulsing like a
+  heartbeat, faster under 15% (`FieldHud._draw_low_health`, `LOW_HP`, `LOW_HP_DIRE`).
+- **Words that matter** (a level's number, "+1 POINT ONCE BANKED", a kill streak; `FieldFx.say(..., long)`) are drawn
+  after the damage numbers on a dark plate, and when they come together they stack a line apart (`WORD_STACK_*`).
 - **Sound hooks** (`FieldSound`): hit (own health fell), kill, skill, level, down, raise, potion, bank, bless (a shrine), tide, bad,
   each rate limited per hook (0.07 to 1 s), plus boss roar and death and the field portal. They play WAVs from
   `realm/client/audio/sfx/` (made by our own seeded generators `tools/sfx/sfx.py`, numpy only, and
@@ -351,7 +357,8 @@ stone the gate neither asks nor takes a yes, because there the interact key take
 HEALING DRAUGHT under half health. A corner map under the coin box (`FieldMini`, `--mini=0` hides it) shows the
 terrain 4,800 px round her with the big map's marks near her; it hides while the big map (M) is open. Today's bounties
 show under it (`FieldHud._draw_bounties`, short names in `BOUNTY_SHORT`; the shell asks for them at the gate and passes
-every push on; `--fake=bounty` for shots). `--air=0` hides the field's air.
+every push on; `--fake=bounty` for shots); they fade to 30% for 3 s after a blow on her (`FieldHud.fighting`), so a
+fight shows through, and are not shown in a vault. `--air=0` hides the field's air.
 
 The stable (rules 6.10): `BeastArt` reads the core's rows (`RealmLink.stable_rows`) and the pictures
 (`art/mount_*`, `art/pet_*`, made by `tools/char3d/beasts2d.py`: an eight-frame walk, a still, a pet's idle, and a
