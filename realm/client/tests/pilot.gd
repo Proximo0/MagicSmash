@@ -37,9 +37,15 @@ const RAISE_GO_PX: float = 700.0
 const DODGE_POINT_PX: float = 84.0
 const DODGE_LINE_PX: float = 34.0
 const DODGE_S: float = 0.55
+## A boss's warning ring (FieldFx.FX_BOSS): she steps this far past its edge, at her walk (px a second).
+const BOSS_STAGE: int = 99
+const BOSS_MARGIN_PX: float = 16.0
+const WALK_PX_S: float = 60.0
 const HIT_MEMORY_S: float = 3.0
 ## A downed ally is gone to with at most this many monsters within 120 px of her (else SANCTUARY, or fight to her).
 const RAISE_CROWD_MAX: int = 12
+## The tank goes to raise a downed friend with his pack on him while his health is at least this share.
+const TANK_RAISE_HP: float = 0.5
 ## The neutral ring round every quiet zone (rules 6.1: the zone and 3 cells, 32 px a cell): nobody strikes in it, so
 ## a fighting spot is pushed out past it, with a margin.
 const RING_PX: float = 96.0 + 24.0
@@ -384,8 +390,23 @@ func _open_party() -> void:
 ## THE CLASS TRIAL: to the trial's station and its ENTER button (a Button the panel builds: clicked where it shows).
 func _enter_trial() -> void:
 	var town: TownScreen = _shell.base as TownScreen
-	await _visit_station(town, "trial")
-	if not await _until(func() -> bool: return _shell.panel_of("TrialPanel") != null, 5.0):
+	# A person who walked up and saw nothing open walks up and clicks again (a click can land as she still walks).
+	var opened: bool = false
+	for _try in 3:
+		# A panel left open (the merchant's) keeps the town from taking her walk: Esc shuts it, as a person would.
+		for _esc in 4:
+			if _shell.panels.is_empty():
+				break
+			var pn: Node = _shell.panels[_shell.panels.size() - 1]
+			_note("Esc shuts %s" % (pn.get_script() as Script).resource_path)
+			await _tap(KEY_ESCAPE)
+			await _wait(0.4)
+		await _visit_station(town, "trial")
+		if await _until(func() -> bool: return _shell.panel_of("TrialPanel") != null, 5.0):
+			opened = true
+			break
+		_note("the trial did not open, again")
+	if not opened:
 		_note("the trial did not open")
 		return
 	var tp: TrialPanel = _shell.panel_of("TrialPanel") as TrialPanel
@@ -556,6 +577,8 @@ class Team extends RefCounted:
 	var hold_from: float = -100.0
 	var near_now: int = 0
 	var boss_told: bool = false
+	var boss_up: bool = false
+	var boss_read_t: float = -100.0
 
 	func now() -> float:
 		return p._elapsed()
@@ -808,9 +831,16 @@ class Team extends RefCounted:
 			if not (stage in POINT_STAGES or stage in LINE_STAGES):
 				continue
 			warn.append({"from": Vector2(fx[i + 1], fx[i + 2]), "to": Vector2(fx[i + 6], fx[i + 7]), "stage": stage, "kind": code / 32, "left": int(fx[i + 4])})
+		# A boss's strike winding up (FieldFx.FX_BOSS): the ring it will strike, drawn at its reach.
+		for i in range(0, fx.size() - 7, 8):
+			if int(fx[i]) == FieldFx.FX_BOSS:
+				var bp := Vector2(fx[i + 1], fx[i + 2])
+				warn.append({"from": bp, "to": bp, "stage": BOSS_STAGE, "r": fx[i + 6], "left": int(fx[i + 5] - fx[i + 4])})
 
 	func _threat(w: Dictionary, grow: float) -> bool:
 		var to: Vector2 = w["to"]
+		if w.has("r"):
+			return at.distance_to(to) < float(w["r"]) + BOSS_MARGIN_PX * grow
 		if int(w["stage"]) in POINT_STAGES:
 			return at.distance_to(to) < DODGE_POINT_PX * grow
 		var a: Vector2 = w["from"]
@@ -828,6 +858,12 @@ class Team extends RefCounted:
 		if not boss_told and bd is Dictionary and not (bd as Dictionary).is_empty():
 			boss_told = true
 			p._row("boss", {"name": String((bd as Dictionary).get("name", ""))})
+		boss_up = bd is Dictionary and not (bd as Dictionary).is_empty()
+		# Its bar on the HUD, read every 15 s (how fast she wears it down).
+		if boss_up and Time.get_ticks_msec() / 1000.0 - boss_read_t > 15.0:
+			boss_read_t = Time.get_ticks_msec() / 1000.0
+			var bdd: Dictionary = bd
+			p._row("boss_hp", {"pct": int(100.0 * float(bdd.get("health", 0)) / maxf(float(bdd.get("max_health", 1)), 1.0))})
 
 	# ---- deciding
 
@@ -879,13 +915,17 @@ class Team extends RefCounted:
 			warn_seen.clear()
 		if not threat.is_empty() and t > dodge_until:
 			var to: Vector2 = threat["to"]
-			if int(threat["stage"]) in POINT_STAGES:
+			if threat.has("r"):
+				# Out of a boss's ring: straight away from its middle, for as long as the way out takes.
+				dodge_dir = (at - to).normalized() if at.distance_to(to) > 2.0 else Vector2.from_angle(p._rng.randf() * TAU)
+				dodge_until = t + maxf(float(threat["r"]) + BOSS_MARGIN_PX - at.distance_to(to), 0.0) / WALK_PX_S - DODGE_S
+			elif int(threat["stage"]) in POINT_STAGES:
 				dodge_dir = (at - to).normalized() if at.distance_to(to) > 2.0 else Vector2.from_angle(p._rng.randf() * TAU)
 			else:
 				var line: Vector2 = (to - (threat["from"] as Vector2)).normalized()
 				var side_n: Vector2 = Vector2(-line.y, line.x)
 				dodge_dir = side_n if side_n.dot(at - to) >= 0.0 else -side_n
-			dodge_until = t + DODGE_S
+			dodge_until = maxf(dodge_until, t) + DODGE_S
 			stat_add("dodges", 1)
 		# 2. Where her role puts her.
 		near_now = near_n
@@ -956,9 +996,10 @@ class Team extends RefCounted:
 		return best
 
 	func _role_goal(t: float, nearest: Vector2, nd: float) -> Vector2:
-		# Anyone: a friend down nearby is raised (the tank only when nothing is on him).
+		# Anyone: a friend down nearby is raised. The tank goes while he is well (his pack follows him, and monsters
+		# leave the downed alone), else only when nothing is on him.
 		var down: Vector2 = _downed()
-		if down.x >= 0.0 and (p._role != "tank" or nd > 90.0):
+		if down.x >= 0.0 and (p._role != "tank" or nd > 90.0 or frac >= TANK_RAISE_HP):
 			if task != "raise":
 				task = "raise"
 				p._row("going_to_raise", {"x": int(down.x), "y": int(down.y), "role": p._role})
@@ -1039,6 +1080,18 @@ class Team extends RefCounted:
 	## The leader: the delve's next zone; on the way a pack, a cursed chest, a rare or the curse shrine; he waits
 	## (and waves: the regroup call) when one of his party is far behind.
 	func _lead_goal(t: float, nearest: Vector2, nd: float) -> Vector2:
+		# THE CLASS TRIAL is won by killing its warden, and it walks to her at half her pace: once it is up she
+		# turns and fights it (at her reach from the biggest foe she sees), instead of walking on and outpacing it.
+		if p._mode == "trial" and boss_up:
+			var big: Vector2 = Vector2(-1, -1)
+			for f in foes:
+				if bool(f["big"]) and (big.x < 0.0 or (f["at"] as Vector2).distance_to(at) < big.distance_to(at)):
+					big = f["at"]
+			why = "T1"
+			if big.x < 0.0:
+				return at
+			var reach: float = REACH_OF[p._cls]
+			return big + (at - big).normalized() * maxf(reach * 0.8, 30.0)
 		var far: bool = false
 		var n_seen: int = 0
 		for a in allies:

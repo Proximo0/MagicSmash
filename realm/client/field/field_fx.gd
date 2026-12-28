@@ -20,6 +20,21 @@ const FX_RAISE: int = 9
 ## A monster's spell (FieldCasts draws it): its stage plus 8 times the caster's kind, ticks left, ticks at the
 ## stage's start, and a second point.
 const FX_SPELL: int = 10
+## A boss's strike winding up (realm/godot frame.rs `fx::BOSS`): `[11, x, y, shape, ticks gone, warning ticks, px, 0]`.
+## Drawn as the ground it will strike: a ring at its real reach that fills toward the moment it lands.
+const FX_BOSS: int = 11
+## Boss attack shapes (realm/core tables A_*) and the colour of each one's warning: slam, candles, mire, pull.
+const BOSS_SLAM: int = 0
+const BOSS_CANDLES: int = 1
+const BOSS_MIRE: int = 5
+const BOSS_PULL: int = 6
+const BOSS_WARN_COL: Dictionary = {
+	BOSS_SLAM: Color(1.0, 0.28, 0.18), BOSS_CANDLES: Color(1.0, 0.62, 0.22),
+	BOSS_MIRE: Color(0.55, 0.85, 0.3), BOSS_PULL: Color(0.72, 0.4, 1.0),
+}
+## Its fill's alpha at the moment it lands, and the share of the warning after which its edge flickers (go now).
+const BOSS_FILL_MAX: float = 0.3
+const BOSS_LATE: float = 0.7
 const STRIDE: int = 8
 const EV_STRIDE: int = 8
 ## A raise ring this near her own place (field px) is hers.
@@ -413,6 +428,8 @@ func _draw_ground(wall: float, w: float) -> void:
 		match t:
 			FX_SPELL:
 				FieldCasts.ground(self, rows, o, sub, wall)
+			FX_BOSS:
+				_boss_warn_ground(p, rows, o, sub)
 			FX_ZONE:
 				var r: float = rows[o + 3]
 				var col: Color = ZONE_COL[clampi(int(rows[o + 4]), 0, ZONE_COL.size() - 1)]
@@ -448,6 +465,8 @@ func _draw_state(wall: float, w: float) -> void:
 			FieldCasts.shot(self, rows, o, sub, wall, w)
 		elif t == FX_SPELL:
 			FieldCasts.over(self, rows, o, sub, wall, w)
+		elif t == FX_BOSS:
+			_boss_warn_edge(p, rows, o, sub, wall, w)
 		elif t == FX_DROP:
 			FieldArms.falling(self, rows, o, sub, w)
 		elif t == FX_STATUS:
@@ -542,3 +561,38 @@ func _word(at: Vector2, word: String, col: Color, shadow: float = 0.8, big: bool
 	var y: float = roundf(at.y / one) * one
 	draw_string(f, Vector2(x + one, y + one), word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0, 0, 0, shadow))
 	draw_string(f, Vector2(x, y), word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+
+
+## How far through its warning a boss strike is (0 just begun, 1 it lands).
+static func boss_warn_t(rows: PackedFloat32Array, o: int, sub: float) -> float:
+	return clampf((rows[o + 4] + sub) / maxf(rows[o + 5], 1.0), 0.0, 1.0)
+
+
+## Under the figures: the struck ground darkens and a disc grows from the middle out to the reach.
+func _boss_warn_ground(p: Vector2, rs: PackedFloat32Array, o: int, sub: float) -> void:
+	var col: Color = BOSS_WARN_COL.get(int(rs[o + 3]), BOSS_WARN_COL[BOSS_SLAM])
+	var r: float = rs[o + 6]
+	var t: float = boss_warn_t(rs, o, sub)
+	draw_circle(p, r, Color(0.05, 0.0, 0.0, 0.18 + 0.12 * t))
+	draw_circle(p, r * t, Color(col.r, col.g, col.b, BOSS_FILL_MAX * t))
+
+
+## Over the figures (a crowd never hides it): the reach's edge, brighter and flickering near the end, and a pull's
+## arrows pointing in.
+func _boss_warn_edge(p: Vector2, rs: PackedFloat32Array, o: int, sub: float, wall: float, w: float) -> void:
+	var shape: int = int(rs[o + 3])
+	var col: Color = BOSS_WARN_COL.get(shape, BOSS_WARN_COL[BOSS_SLAM])
+	var r: float = rs[o + 6]
+	var t: float = boss_warn_t(rs, o, sub)
+	var a: float = lerpf(0.55, 0.95, t)
+	if t > BOSS_LATE and fposmod(wall * 10.0, 1.0) < 0.35:
+		a = 1.0
+		col = col.lightened(0.45)
+	draw_arc(p, r, 0.0, TAU, 56, Color(col.r, col.g, col.b, a), 2.0 * w, true)
+	draw_arc(p, r * t, 0.0, TAU, 44, Color(col.r, col.g, col.b, 0.5 * a), 1.0 * w, true)
+	if shape == BOSS_PULL:
+		for k in 8:
+			var d := Vector2.from_angle(TAU * float(k) / 8.0 + wall * 0.8)
+			var tip: Vector2 = p + d * r * lerpf(0.9, 0.55, fposmod(wall * 1.5, 1.0))
+			draw_line(tip + d.rotated(0.5) * 6.0, tip, Color(col.r, col.g, col.b, a), 1.2 * w, true)
+			draw_line(tip + d.rotated(-0.5) * 6.0, tip, Color(col.r, col.g, col.b, a), 1.2 * w, true)

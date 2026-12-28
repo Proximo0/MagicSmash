@@ -188,6 +188,11 @@ server (UDP) -> worker thread (realm/godot/src/worker.rs)          main thread (
   ember for the censor, violet for the void eye, blood for the priest...). The older attacks got the same care: a
   spitter's bolt is a drop with a tail in its field's colour, a lobber's throw comes down onto its circle from above
   while a ring closes in, a burster's circle swells and quickens (`fx::SHOT` now says which circle is a throw).
+  **Boss warnings** (28 Dec 2026; before then a boss's blows were drawn nowhere): while a boss's slam or pull winds
+  up round it, or its candles or mire over their marked heroes, `frame.rs` `boss_fx` sends an `fx::BOSS` row (shape,
+  ticks gone of the warning, its real reach) and `FieldFx` draws the struck ground darkening, a disc filling to the
+  reach, and the edge brightening and flickering in the last 30% (slam red, candles amber, mire green, pull violet with
+  arrows in). Sweeps, lanes and walls are not shown yet.
   Warnings stay thin lines over the figures so a crowd never hides them; what lies on the ground (a pool's body, a
   rune's fill, a scorch) is drawn under them. Light is `FieldGlow` (`field/field_glow.gd`): soft dots listed while
   `FieldFx` draws and painted by a child with an additive blend, at most 600 a frame. A caster in its wind-up shows

@@ -131,6 +131,9 @@ pub const DOWNED_TICKS: u16 = secs(15) as u16;
 pub const RAISE_PX: i32 = 40;
 /// Raise progress needed: 2 s at 100% speed.
 pub const RAISE_NEED: u32 = secs(2) * 100;
+/// With no ally in reach, a downed hero's raise progress drains this much a tick (twice the pace a plain ally builds
+/// it): a raiser knocked or jostled out of reach for a moment keeps most of it (28 Dec 2026; it used to reset).
+pub const RAISE_DRAIN: u32 = 200;
 pub const RISE_HEALTH_PCT: u32 = 30;
 /// Active: dealt damage or healed in the last 10 seconds (being hit no longer counts, job F2).
 pub const ACTIVE_TICKS: u32 = secs(10);

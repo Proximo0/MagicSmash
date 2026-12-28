@@ -709,6 +709,8 @@ client draws it as a warm disc and ring round the tale's candle, with the dashed
   are in her bag. A second hold of 3 seconds returns her to town. Walking out of the gate also banks.
 - **Downed.** At 0 health a hero is DOWNED for 15 seconds: she cannot act and monsters ignore her. An ally standing
   within 40 px for 2 seconds (a PRIEST 1 second), or SANCTUARY, raises her with 30% health and 2 seconds unhurt.
+  With no ally in reach the raise built so far drains at twice the pace it was made (`RAISE_DRAIN`), so a raiser knocked
+  out of reach for a moment keeps most of it (28 Dec 2026; it used to start again from nothing).
 - **Fallen.** Not raised in time, she loses everything she carries (Curtis, 12 Dec 2026: "when you die you should
   lose all xp items and have it left at a timed gravestone"): the whole haul (coin, class XP, items, materials),
   the charges on her belt and everything in her bag, which holds what she banked at a waystone on this outing too.
@@ -858,7 +860,9 @@ and THE ARCHLICH at 15. Entering costs the party leader a VAULT KEY. Five vaults
 with SEALS I to VIII: every seal adds 25% monster health and damage and one more reward roll. There are no waystones: the downed are raised or the party fails when all eight are
 down. A win pays each hero a VAULT CHEST (rolls starting at RARE, the Archlich's card roll, a trophy roll); a loss
 pays coin for the minutes survived. The class trial is a vault row for one hero: THE TRIAL WARDEN rises at minute 3 at the arena's heart, where she
-arrived, and walks to her at 30 px a second (half her walk), slamming 150 px round it and calling six swords. It once
+arrived, with 3,000 health x the level 10 scale (7,860; 6,000 until 28 Dec 2026, which a KNIGHT could not wear down
+before the run's end), and walks to her at 30 px a second (half her walk), slamming 110 px round it (`TRIAL_SLAM_PX`; 150 until 28 Dec 2026, more than its 2 s warning let a hero at its feet walk out of) and calling four swords (`TRIAL_SWORDS`; six until 28 Dec 2026, when the piled-up swords
+dealt a quarter to a third of a trial's damage). It once
 stood rooted on that first ground, so a hero who stepped away shot it down from out of its reach (fixed December 2026,
 `core/tests/vaults.rs` `the_trial_warden_walks_from_the_heart_to_the_hero_and_fights_her`). A hero who leaves a vault before
 its end (FLEE, a lost connection) loses what the run gave her so far; her bag is not touched and no gravestone is

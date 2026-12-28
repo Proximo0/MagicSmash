@@ -44,6 +44,9 @@ pub mod fx {
     /// the stage `b` and the ticks it began with `c`, and in (`d`, `e`) a glob's landing point, an aim's far end,
     /// a bolt's step a tick, else the caster's spot. (x, y) is a glob's start, a bolt's place, else where it lies.
     pub const SPELL: f32 = 10.0;
+    /// A boss's strike being wound up (only before it lands): (x, y) where it lands, the attack's shape
+    /// (`realm_core::tables::A_*`) in `a`, ticks gone `b` of the warning's `c`, radius `d` px.
+    pub const BOSS: f32 = 11.0;
 }
 
 /// The own hero, for the HUD. Everything an int or a bool; ticks are 20 a second.
@@ -401,6 +404,30 @@ fn drop_row(f: &Field, d: &realm_core::Drop) -> [f32; FX_STRIDE] {
     [fx::DROP, px(d.x), px(d.y), d.px as f32, f32::from(d.left), class, 0.0, 0.0]
 }
 
+/// A boss's slam, pull, candles and mire as they wind up (rules 8): where each lands and how far it reaches, so a
+/// hero sees the blow coming and can step out of it (28 Dec 2026: they were drawn nowhere).
+fn boss_fx(f: &Field, rows: &mut Rows) {
+    use realm_core::tables::{A_CANDLES, A_MIRE, A_PULL, A_SLAM, BOSSES};
+    let Some(b) = f.boss() else { return };
+    let atks = BOSSES.get(usize::from(b.which)).map_or(&[][..], |r| r.attacks);
+    for c in &b.casts {
+        let Some(a) = atks.get(usize::from(c.atk)) else { continue };
+        if c.age >= a.warn {
+            continue;
+        }
+        let row = |x: i32, y: i32| [fx::BOSS, px(x), px(y), f32::from(a.shape), f32::from(c.age), f32::from(a.warn), a.px as f32, 0.0];
+        match a.shape {
+            A_SLAM | A_PULL => rows.push(row(c.x, c.y)),
+            A_CANDLES | A_MIRE => {
+                for &(x, y) in &c.pts {
+                    rows.push(row(x, y));
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 /// A spell row's stage and kind share one float: stage + this x kind (stages 1 to 31).
 pub const SPELL_KIND_STEP: u16 = 32;
 
@@ -633,6 +660,7 @@ pub fn build(c: &LockstepClient, view: SubRect, draw: &mut DrawState) -> Frame {
             rows.push(spell_row(s));
         }
     }
+    boss_fx(f, &mut rows);
     let mut aimed = 0;
     for (i, h) in f.players().iter().enumerate() {
         if !h.present || !(view.contains(h.x, h.y) || me == Some(i as u16)) {
@@ -770,5 +798,35 @@ mod tests {
         assert_eq!((r[0], r[1], r[2]), (0, 2, 1));
         let r = event_row(&f, &Event::Kill { kind: 3, level: 2, flags: 1, x: 5 * SUB, y: 6 * SUB, first: 0, count: 0 });
         assert_eq!((r[1], r[2], r[5], r[6]), (-1, 3, 5, 6));
+    }
+
+    /// THE CLASS TRIAL's warden slams round itself: while the slam winds up a boss row shows where, how far
+    /// (its real reach) and how far through the warning it is; once it lands the row is gone.
+    #[test]
+    fn a_bosss_slam_shows_its_ring_while_it_winds_up() {
+        use realm_core::tables::{A_SLAM, BOSSES, B_TRIAL, TRIAL_SLAM_PX, VAULT_CLASS_TRIAL};
+        let mut f = Field::open_vault(VAULT_CLASS_TRIAL, 0, 5, Config { monsters: 2048, threads: 1 });
+        let id = f.join(&Sheet::bench(1, 0, 12), &Outing::new(), FIELD / 2, FIELD / 2);
+        let (mut seen, mut ages) = (0, Vec::new());
+        for _ in 0..realm_core::TICK_HZ * (3 * 60 + 40) {
+            let h = f.hero_mut(id);
+            (h.max_health, h.health, h.downed) = (100_000_000, 100_000_000, 0);
+            f.step::<u16>(&[]);
+            let mut rows = Rows { out: Vec::new() };
+            boss_fx(&f, &mut rows);
+            for r in rows.out.chunks(FX_STRIDE).filter(|r| r[0] == fx::BOSS) {
+                if r[3] == f32::from(A_SLAM) {
+                    seen += 1;
+                    ages.push(r[4]);
+                    assert_eq!(r[6], TRIAL_SLAM_PX as f32);
+                    assert!(r[4] < r[5], "only before it lands");
+                    let (bx, by) = f.boss_pos().unwrap();
+                    assert_eq!((r[1], r[2]), (px(bx), px(by)), "round the warden");
+                }
+            }
+        }
+        assert!(seen > 10, "the slam was shown winding up ({seen} rows)");
+        assert!(ages.windows(2).any(|w| w[1] > w[0]), "it fills as it winds up");
+        assert!(BOSSES[B_TRIAL as usize].attacks.iter().any(|a| a.shape == A_SLAM));
     }
 }
