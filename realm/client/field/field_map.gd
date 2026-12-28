@@ -117,6 +117,10 @@ func texture() -> Texture2D:
 	return _tex
 
 
+## The terrain's picture as it came (512 x 512 RGB8; empty before it did): FieldLife's crows read it.
+var cells: PackedByteArray = PackedByteArray()
+
+
 func needs_terrain(hash: int) -> bool:
 	return hash != _hash or _tex == null
 
@@ -127,6 +131,7 @@ func set_terrain(rgb: PackedByteArray, hash: int) -> void:
 		return
 	_hash = hash
 	_tex = null
+	cells = rgb
 	if rgb.size() == 512 * 512 * 3:
 		_tex = ImageTexture.create_from_image(Image.create_from_data(512, 512, false, Image.FORMAT_RGB8, rgb))
 

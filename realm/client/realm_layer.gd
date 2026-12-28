@@ -153,7 +153,9 @@ func _draw_hero() -> void:
 	var drop: float = 0.0 if riding else pad * sc
 	# Her feet across the frame (a staff or a cloak to one side): drawn that much the other way, as in town.
 	var dx: float = 0.0 if riding else -float(hero_entry.get("still_dx" if state == FieldAnim.IDLE else "walk_dx", 0.0)) * sc * (-1.0 if hero_flip else 1.0)
-	draw_set_transform(hero_pos + seat + Vector2(dx, drop), FieldAnim.tilt(state, strip != null, since_death, hero_flip), Vector2(-1.0 if hero_flip else 1.0, 1.0))
+	# Standing on foot, she breathes (FieldLife): her picture stretches a little up from her feet and back.
+	var breath: float = FieldLife.breath(now, 0.0) if state == FieldAnim.IDLE and not riding and hero_alive else 1.0
+	draw_set_transform(hero_pos + seat + Vector2(dx, drop), FieldAnim.tilt(state, strip != null, since_death, hero_flip), Vector2(-1.0 if hero_flip else 1.0, breath))
 	last_state = state
 	last_tint = FieldAnim.tint(state, strip != null, since_death, DEAD_COL)
 	draw_texture_rect_region(tex, Rect2(Vector2(-size.x / 2.0, -size.y), size), Rect2(Vector2(fw * step, 0), Vector2(fw, tex.get_height())), last_tint)

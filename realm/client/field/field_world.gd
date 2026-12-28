@@ -75,6 +75,10 @@ var lantern: PackedFloat32Array = PackedFloat32Array()
 ## The lantern a moment after its siege ends (x, y, how it ended, when on the wall clock in s): FieldLantern.draw_after.
 var lantern_after: PackedFloat32Array = PackedFloat32Array()
 var hero_id: int = -1
+## The field map's picture (`FieldMap.cells`), where crows find open ground; and when each flock she scattered
+## flew (FieldLife.draw_crows).
+var ground_rgb: PackedByteArray = PackedByteArray()
+var _crows_gone: Dictionary = {}
 ## Pictures from art/field_<name>.png (tools/char3d field_models.py), bottom centre on the site; "" until looked up,
 ## null when the file is missing (the stand-in drawing is used then).
 var _tex: Dictionary = {}
@@ -164,6 +168,7 @@ func _draw() -> void:
 			# The lit picture while the hero banks here; otherwise a dormant stone that breathes a little.
 			var key: String = "waystone_lit" if mine and _pic("waystone_lit") != null else "waystone"
 			_stand(key, p, Color.WHITE if mine else Color(1, 1, 1, 0.9 + 0.1 * flick))
+			FieldLife.draw_pennant(self, p, wall, k, w)
 			continue
 		draw_rect(Rect2(p + Vector2(-4, -22), Vector2(8, 22)), STONE_COL)
 		draw_rect(Rect2(p + Vector2(-6, -4), Vector2(12, 4)), STONE_COL.darkened(0.25))
@@ -191,6 +196,15 @@ func _draw() -> void:
 	var stretch: float = get_viewport().get_final_transform().x.x
 	FieldGrave.draw(self, grave, graves, hero_name, view, w, wall,
 		UiKit.crisp("jersey10", clampi(roundi(stretch / px_scale), mini(2, maxi(roundi(stretch), 1)), 8)), minf(w, CAP_LABEL_MAX))
+	# Echoes of the fallen over the stones; the crows on open ground, scattering from her.
+	var glow_to: Callable = _light.add if _light != null else func(_p: Vector2, _r: float, _c: Color) -> void: pass
+	for i in range(0, graves.size() - FieldGrave.STRIDE + 1, FieldGrave.STRIDE):
+		var gp := Vector2(graves[i], graves[i + 1])
+		if view.grow(40).has_point(gp):
+			FieldLife.draw_echo(self, gp, wall, float(i), glow_to)
+	if not grave.is_empty() and bool(grave["here"]) and view.grow(40).has_point(grave["at"] as Vector2):
+		FieldLife.draw_echo(self, (grave["at"] as Vector2).round(), wall, 0.5, glow_to)
+	FieldLife.draw_crows(self, field, view, ground_rgb, view.get_center(), _crows_gone, wall, w)
 
 
 ## The quiet zones: a faint disc and ring at the border monsters cannot cross, and the dashed edge of the neutral

@@ -147,6 +147,8 @@ var my_id: int = -1
 var my_at: Vector2 = Vector2.INF
 ## The field (0..5), for the name of its own material.
 var field: int = 0
+## The field's sites (`world().sites`: px pairs, gate, heart, waystones 0..6): where banked coin flies home to.
+var sites: PackedFloat32Array = PackedFloat32Array()
 ## Effects alive, by kind, and their count for the HUD.
 var drawn_items: int = 0
 var _items: Array[Dictionary] = []
@@ -284,6 +286,11 @@ func events(ev: PackedInt32Array) -> void:
 				if mine:
 					_add({"k": 21, "x": p.x, "y": p.y - 16.0, "a": 0.0, "b": 0.0, "c": "BANKED %d" % ev[o + 2], "d": Color(1.0, 0.85, 0.3), "t": now, "life": TEXT_LIFE_S * 1.5})
 					_add({"k": FX_RING, "x": p.x, "y": p.y, "a": 48.0, "b": -4.0, "c": 0.0, "d": 0.0, "t": now, "life": 0.6})
+					# Her coin leaps from her into the stone she banked at (FieldLife); none at the gate.
+					var ws: int = ev[o + 3]
+					if ev[o + 2] > 0 and ws >= 0 and ws < 7 and sites.size() >= 2 * (3 + ws):
+						for c in FieldLife.coin_items(p, Vector2(sites[4 + 2 * ws], sites[5 + 2 * ws]), ev[o + 2], now):
+							_add(c)
 			EV_POTION:
 				if mine:
 					_add({"k": 21, "x": p.x, "y": p.y - 14.0, "a": 0.0, "b": 0.0, "c": RealmLink.potion_name(ev[o + 4]), "d": Color(0.9, 0.95, 1.0), "t": now, "life": TEXT_LIFE_S})
@@ -580,6 +587,8 @@ func _draw_item(it: Dictionary, f: float, w: float) -> void:
 				draw_rect(Rect2(q - Vector2.ONE, Vector2(2, 2)), Color(col3.r, col3.g, col3.b, fade))
 		FieldFlourish.IT_SOUL:
 			FieldFlourish.draw_soul(self, it, f, glow)
+		FieldLife.IT_COIN_HOME:
+			FieldLife.draw_coin(self, it, f, glow)
 		23:
 			# The level's pillar: a column of light that flares and narrows, sparks spiralling up it.
 			var wcol: float = 22.0 * (1.0 - f) + 4.0
