@@ -169,7 +169,7 @@ fn an_ally_standing_near_raises_in_2_s_a_priest_in_1() {
 }
 
 #[test]
-fn stepping_away_restarts_the_raise() {
+fn stepping_away_drains_the_raise_at_twice_its_pace_and_a_short_step_keeps_most_of_it() {
     let mut f = quiet(2);
     let (x, y) = spot(&f, 24);
     let d = add(&mut f, &bare(MAGE, 10), x, y);
@@ -177,10 +177,14 @@ fn stepping_away_restarts_the_raise() {
     idle(&mut f, 1);
     down(&mut f, d);
     idle(&mut f, 20);
-    assert!(f.heroes()[d as usize].raise > 0);
+    let built = f.heroes()[d as usize].raise;
+    assert!(built > 0);
     f.hero_mut(r).x = x + px(RAISE_PX + 20);
     idle(&mut f, 2);
-    assert_eq!(f.heroes()[d as usize].raise, 0);
+    assert_eq!(f.heroes()[d as usize].raise, built - 2 * RAISE_DRAIN, "two ticks away drain two ticks' worth");
+    assert_eq!(RAISE_DRAIN, 2 * 100, "twice the pace a plain ally builds it");
+    idle(&mut f, 20);
+    assert_eq!(f.heroes()[d as usize].raise, 0, "a long step away loses it all");
 }
 
 #[test]

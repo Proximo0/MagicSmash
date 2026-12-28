@@ -321,9 +321,14 @@ const ARCHLICH: [Atk; 8] = [
 /// THE TRIAL WARDEN's slam reaches this far round it (px), and it walks this fast (px a second, half a
 /// hero's walk) so it comes to her wherever she stands: rising at the heart where she arrived, a warden that
 /// stood still could be shot from out of its reach.
-pub const TRIAL_SLAM_PX: i32 = 150;
+/// 110 px (28 Dec 2026, from 150): it walks up to her, and from its feet a 150 px ring was more than its 2 s warning
+/// let her walk (60 px a second), so a fighter at close reach could see the slam coming and still not leave it.
+pub const TRIAL_SLAM_PX: i32 = 110;
 pub const TRIAL_WARDEN_SPEED: u32 = 30;
-const TRIAL: [Atk; 2] = [atk(A_SLAM, 40, 300, TRIAL_SLAM_PX), call(atk(A_CALL, 40, 0, 0), K_SWORDS, 6)];
+/// Swords THE TRIAL WARDEN calls each time (28 Dec 2026: six a call stacked up until the swords dealt 25 to 35% of
+/// all a trial's damage and downed four pilots in five at level 21; four keep the warden the fight).
+pub const TRIAL_SWORDS: u16 = 4;
+const TRIAL: [Atk; 2] = [atk(A_SLAM, 40, 300, TRIAL_SLAM_PX), call(atk(A_CALL, 40, 0, 0), K_SWORDS, TRIAL_SWORDS)];
 
 const fn boss(name: &'static str, field: u8, tier: u8, carrier: u8, speed: u32, rest: u16, attacks: &'static [Atk]) -> BossRow {
     BossRow { name, field, tier, carrier, speed, rest, twice_from: 9, drain_pct: 0, health_pct: 100, attacks }
@@ -511,7 +516,9 @@ pub const VAULTS: [VaultRow; 6] = [
         minutes: 5,
         seals_max: 0,
         bosses: [(3, B_TRIAL), (NO_MINUTE, B_TRIAL), (NO_MINUTE, B_TRIAL)],
-        hp_base: 6_000,
+        // 3,000 (28 Dec 2026, from 6,000): pilots who fought it wore 6,000 down at 1% a second (a MAGE) to 4% in 15 s
+        // (a KNIGHT), so a tank could not finish it before the run's end; now a minute to three.
+        hp_base: 3_000,
         hp_per_hero: 0,
         timeline: ramp(60, 10, 8),
     },

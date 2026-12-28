@@ -219,7 +219,7 @@ impl Field {
                     return;
                 }
             }
-            None => h.raise = 0,
+            None => h.raise = h.raise.saturating_sub(RAISE_DRAIN),
         }
         if h.downed > 0 {
             return;
