@@ -13,7 +13,9 @@ realm/dev/hot_loop.sh shot before     # a picture now, with no change (name it)
 realm/dev/hot_loop.sh log             # the game's last 30 lines (script errors land here)
 # ... edit and save realm/godot/show/src/lib.rs (the field's Rust look rules) ...
 realm/dev/hot_loop.sh rust            # builds just that small library, swaps it into the running game, prints the picture
-realm/dev/hot_loop.sh stop
+# ... edit and save realm/server/src/bots.rs (or host.rs, or anything server-side) ...
+realm/dev/hot_loop.sh server          # rebuilds realm-server, saves the world, restarts the server on it; the game rejoins
+realm/dev/hot_loop.sh stop            # the server saves its world first (HOT_KEEP_WORLD=1 ... start picks it up again)
 ```
 
 Each command prints one line, for example:
@@ -66,7 +68,9 @@ the scene tree or `run_script`. The watcher does not need it.
 | Autoloads (`project.godot` `[autoload]`), `project.godot` settings | relaunch | Read once at start (the scripts of the existing autoloads do reload like any other) |
 | `.tscn` scenes and imported pictures or sounds | relaunch | Not watched (this client builds almost everything in code) |
 | **Rust look rules** (`realm/godot/show`: monster tints and sizes, the dead's fade, health bar alpha, how far figures blend back, damage number rows) | **yes**: `realm/dev/hot_loop.sh rust` | About 1 s from save to picture (compile 0.1 to 0.2 s). See below |
-| **Rest of the Rust** (`realm/godot/src`, `realm/core`, `realm/server`: RealmLink, the worker, the simulation, frames) | **relaunch**: `realm/dev/hot_loop.sh rust` notices and relaunches | About 11 s. See below |
+| **Server-side Rust** (`realm/server`: the host, bots, records, joins, the bare server's flags) | **server restart, world kept**: `realm/dev/hot_loop.sh server` (or `rust`, which notices) | About 11 to 15 s, almost all of it the compile; the game rejoins by itself as the same hero in the same world. See "Server-side Rust" below |
+| **The core** (`realm/core`: the simulation both sides run) and the protocol files of `realm/server` the client shares | **server restart and game relaunch, world kept**: `realm/dev/hot_loop.sh server` | The client runs the same simulation in lockstep, so it must get the new code too: the game is relaunched, joins the kept world and takes back its hero. About 72 s here, 61 s of it compiling the core twice (server and module) |
+| **The module's own code** (`realm/godot/src`: RealmLink, the worker, frames) | **game relaunch**: `realm/dev/hot_loop.sh rust` notices and relaunches | About 11 s. Server and world keep running. See below |
 
 ### Rust: what is hot and what needs a relaunch
 
@@ -85,8 +89,9 @@ installs it. With that feature the draw code calls the look rules through a tabl
 (`realm/godot/src/show.rs`); until the first swap the table is the copy built into the module, so the game draws
 exactly as a release build does. `hot_loop.sh rust` then:
 
-1. checks whether anything in the fixed layer (`realm/godot/src`, `realm/core`, `realm/server`) is newer than the
-   installed module. If so it does the old relaunch (below) and stops there.
+1. checks what is newer than what is running. A change in `realm/server` or `realm/core` goes to the server-side
+   restart (`hot_loop.sh server`, see "Server-side Rust" below), which keeps the world; a change in the module's own code (`realm/godot/src`)
+   does the old relaunch of the game (below). Either way it stops there.
 2. builds only `realm-show` as its own library (`cargo build -p realm-show --features export`, its own target dir
    `realm/godot/target/hot`), about 0.1 to 0.2 s;
 3. puts it at `/tmp/hh_hot/rust/librealm_show.so` and writes its path into the file `swap_rust` in the shots folder;
@@ -131,6 +136,62 @@ renames it over `bin/librealm_godot.so`, starts the same mode again and takes a 
 straight over a `.so` a running game has loaded (that can crash it); write a new file and `mv` it. On Windows the
 game holds `realm_godot.dll` locked: close the game first, then copy.
 
+## Server-side Rust: keep the world (`hot_loop.sh server`)
+
+The local `realm-server` that `hot_loop.sh start field` runs can save its whole world and load it back in a new
+process, so a change on the server side no longer throws away the field, the monsters, the bots and your hero.
+
+```
+# ... edit realm/server/src/... (or realm/core/src/...) ...
+realm/dev/hot_loop.sh server
+HOT_SAVE path=/tmp/hh_hot/world.sav tick=494 hash=3098fceaec5340f7 heroes=1 bytes=49360 ms=0.2
+HOT_RESUME ok path=/tmp/hh_hot/world.sav tick=494 hash=3098fceaec5340f7 heroes=1 ms=94.1
+HOT_SHOT path=/tmp/hh_hot/shots/005_server.png ms=583
+HOT_LOOP server restarted compile_secs=7.9 save_resume_secs=1.7 rejoin_secs=0.8 secs=11.6 game_relaunched=0
+```
+
+What happens:
+
+1. `cargo build --release --bin realm-server` while the old server and the game keep running. A compile error stops
+   here, and both keep the old code. If the core, the module (`realm/godot/src`) or a server file the client shares
+   (`client.rs`, `lockstep.rs`, `predict.rs`, `wire.rs`, `mac.rs`, `lib.rs`, `world.rs`) changed, the module is
+   built too.
+2. The loop writes `quit` into `world.sav.cmd`. The server notices at its next tick, writes its world to `world.sav`
+   (a new file, then a rename) and prints `HOT_SAVE` with the tick and the state hash. The loop then stops it.
+3. The new server starts with `--resume=world.sav`: the same world, the same tick, the same hash (`HOT_RESUME ok`).
+4. Server-side change only: the loop writes `relink` into the shots folder and the running game
+   (`realm/client/dev/relink.gd`) closes its link and opens it again. The resumed server hands that client the hero it
+   was playing, and the field downloads (about 0.3 to 0.5 s). Coin not yet banked, health, the place, the horde
+   around her: all as they were. Three seconds later the game prints
+   `HOT_RELINK checks passed=3 failed=0`: the lockstep hash checks after the rejoin.
+5. If the client's own simulation changed too (step 1), the game is relaunched instead (its native module cannot be
+   swapped, see below), on the kept world: it joins, and takes back its hero.
+
+What is saved: everything the core's own state codec holds (`realm/core/src/state.rs`, `Field::to_bytes`, the bytes a
+joining client downloads), the lockstep inputs in force, every bot (id, flags, input, RNG), the server's RNGs, and
+which heroes clients were playing. Nothing names a game feature: whatever the core keeps in its codec (the realm
+clock, tides, Blood Moons, and the weather and time of day if they are state there) comes back by itself.
+Not saved: tick records older than the save (a rejoining client downloads the whole field anyway), a Blood Moon
+asked for but not yet in a record, and the monster grid bots look at (rebuilt every step; so the bots' first moves
+after a resume may differ from a server that never stopped, while every client still agrees with the server).
+
+When the world cannot come back, the server says why in one line and starts a fresh world:
+`HOT_RESUME fresh: cannot use the saved world at ...: it was saved with state version 27 and this build reads 28
+(the world's format changed); starting a fresh world`. The same for another `--field`, `--seed` or `--monsters`
+(`HOT_SERVER_ARGS` changed), a cut-short file, or one that does not read back to the saved hash (state the codec writes
+but does not read back). A hero nobody comes back for within 30 s leaves the field.
+
+The server flags behind it (bare `realm-server` only; dev only, off by default; the gateway never sets them, so
+shipped and hosted fields are unchanged): `--save=FILE` (write the world to FILE when `FILE.cmd` says `save` or
+`quit`, and when the server stops at `--ticks`) and `--resume=FILE` (start from it; no file: a fresh world).
+`hot_loop.sh start` starts fresh (it deletes the old save) unless `HOT_KEEP_WORLD=1`. `hot_loop.sh stop` saves first.
+A gateway realm (the shell, `realm-gateway`) is not covered: its heroes live in the store already, and its field
+copies are rebuilt from it.
+
+Tests: `realm/server/src/resume.rs` (save, load, same bytes and hash, then 300 more ticks in step with a server that
+never stopped; bots' rows; refusals) and `realm/dev/resume_test.sh` (the real binary: save, quit, resume to the same
+tick and hash, refusals with their reasons), which `realm/check.sh` runs.
+
 ## Measured (27 Dec 2026, 4-core cloud box, no GPU, llvmpipe)
 
 | Way | Seconds from edit to picture |
@@ -140,6 +201,18 @@ game holds `realm_godot.dll` locked: close the game first, then copy.
 | Rust look rule, hot (`hot_loop.sh rust`): compile + swap and picture | 0.13 + 0.9 = 1.0 to 1.7 (swap itself under 1 ms) |
 | Rust look rule, the old way (`hot_loop.sh rust-relaunch`): module rebuild + relaunch | 11.6 |
 | Rust fixed-layer change (`hot_loop.sh rust`, relaunches) | 11.3 |
+
+Server-side Rust (28 Dec 2026, same box, 2 build jobs), seconds from saving the edit to a picture of the game playing
+again:
+
+| Change | Before: stop, rebuild, start fresh | After: `hot_loop.sh server` | World and hero |
+|---|---|---|---|
+| A server-only line (`realm/server/src/bots.rs`) | 29.0 (9.0 compiling the server, 20.0 starting: the module rebuilt too, because the old loop counted every server file as the client's) | 11.6 and 14.9 (compile 7.9 and 11.5, save and restart 1.5 to 1.7, rejoin and picture 0.8) | before: gone (tick 0, a new hero); after: kept, same hero |
+| Nothing to compile (restart only) | 8.9 (a fresh start) | 4.4 (compile 0.35, save and restart 1.8, rejoin and picture 0.9) | after: kept, hash checks 3 passed 0 failed |
+| A core line (`realm/core`) | not timed: the same two compiles (about 61) plus a fresh start | 72.5 (compile 61.3, save and restart 1.9, game relaunch and join 8.1) | before: gone; after: kept, the relaunched game took back the same hero |
+
+Most of what is left is the compile. Inside "save and restart": the save itself is under 1 ms, loading it back 0.1 s;
+the new server rebuilding the field's terrain from its seed takes most of the rest.
 
 Rust tries, 27 Dec 2026 (pictures in the project files, `hh-hot-reload/rust/`): common monsters tinted green
 (compile 0.13 s, total 1.24 s), drawn 1.8x larger (0.13 s, 1.03 s), damage numbers x100 (0.18 s, 0.96 s), then all

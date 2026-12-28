@@ -34,6 +34,8 @@ struct Args {
     stair: Option<i32>,
     vault: Option<u8>,
     moon: u32,
+    save: Option<String>,
+    resume: Option<String>,
 }
 
 impl Args {
@@ -43,7 +45,7 @@ impl Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { port: DEFAULT_PORT, seed: 1, bots: 0, monsters: 20_000, rally_permille: 300, threads: 1, report: 5, ticks: None, bench: false, follow: false, zoom: 1, warmup: 100, field: 0, level: 0, entry: None, tale: false, moon: 0, boss: None, lantern: None, stair: None, vault: None };
+    let mut a = Args { port: DEFAULT_PORT, seed: 1, bots: 0, monsters: 20_000, rally_permille: 300, threads: 1, report: 5, ticks: None, bench: false, follow: false, zoom: 1, warmup: 100, field: 0, level: 0, entry: None, tale: false, moon: 0, boss: None, lantern: None, stair: None, vault: None, save: None, resume: None };
     for arg in std::env::args().skip(1) {
         let (k, v) = arg.split_once('=').unwrap_or((arg.as_str(), ""));
         let num = |v: &str| v.parse::<u64>().unwrap_or_else(|_| die(&format!("bad value in {arg}")));
@@ -69,9 +71,11 @@ fn parse_args() -> Args {
             "--stair" => a.stair = Some(v.parse::<i32>().unwrap_or_else(|_| die(&format!("bad value in {arg}")))),
             "--lantern" => a.lantern = Some(if v.is_empty() { 90 } else { v.parse::<i32>().unwrap_or_else(|_| die(&format!("bad value in {arg}"))) }),
             "--moon" => a.moon = num(v) as u32,
+            "--save" if !v.is_empty() => a.save = Some(v.to_string()),
+            "--resume" if !v.is_empty() => a.resume = Some(v.to_string()),
             "--entry" => a.entry = Some(entry_at(v).unwrap_or_else(|| die("bad --entry (glade, glade:1, vale:2 or X,Y px)"))),
             "--help" | "-h" => {
-                println!("realm-server [--port=7777] [--seed=1] [--bots=N] [--monsters=M] [--rally=0.3] [--beasts=0.5 (that share of bots ride and walk a pet; bare clients too)] [--threads=T] [--report=secs] [--ticks=N] [--bench] [--follow] [--zoom=1] [--warmup=100] [--field=0..5] [--level=N (0: the field's top)] [--entry=glade|glade:K|vale:K|X,Y (where bench heroes appear instead of by the heart, px)] [--tale (a story encounter met where each bench hero appears)] [--moon=SECS (a Blood Moon from the first tick)] [--boss=ROW (that boss rises beside the first bench hero; 0 THE HARVESTER .. 11 THE TRIAL WARDEN)] [--lantern=PX (a lantern set down PX east of the first bench hero, west when below 0; 90 lights it at once)] [--stair=PX (THE DESCENT's crypt stair PX east of the first bench hero)] [--vault=ROW (the field is that vault instead: 5 THE CLASS TRIAL, 6 THE DESCENT)]");
+                println!("realm-server [--port=7777] [--seed=1] [--bots=N] [--monsters=M] [--rally=0.3] [--beasts=0.5 (that share of bots ride and walk a pet; bare clients too)] [--threads=T] [--report=secs] [--ticks=N] [--bench] [--follow] [--zoom=1] [--warmup=100] [--field=0..5] [--level=N (0: the field's top)] [--entry=glade|glade:K|vale:K|X,Y (where bench heroes appear instead of by the heart, px)] [--tale (a story encounter met where each bench hero appears)] [--moon=SECS (a Blood Moon from the first tick)] [--boss=ROW (that boss rises beside the first bench hero; 0 THE HARVESTER .. 11 THE TRIAL WARDEN)] [--lantern=PX (a lantern set down PX east of the first bench hero, west when below 0; 90 lights it at once)] [--stair=PX (THE DESCENT's crypt stair PX east of the first bench hero)] [--vault=ROW (the field is that vault instead: 5 THE CLASS TRIAL, 6 THE DESCENT)] [--save=FILE (dev: write the whole world there when FILE.cmd says save or quit, and on stop)] [--resume=FILE (dev: start from the world saved there; a fresh world, with the reason, when it is from another build or field)]");
                 std::process::exit(0);
             }
             _ => die(&format!("unknown flag {arg}")),
@@ -260,7 +264,7 @@ fn main() {
     if args.bench {
         bench(&args);
     } else {
-        let opts = HostOpts { sim: args.sim_opts(), port: args.port, report_secs: args.report, ticks: args.ticks, entry: args.entry, tale: args.tale, moon: args.moon, boss: args.boss, lantern: args.lantern, stair: args.stair, ..HostOpts::default() };
+        let opts = HostOpts { sim: args.sim_opts(), port: args.port, report_secs: args.report, ticks: args.ticks, entry: args.entry, tale: args.tale, moon: args.moon, boss: args.boss, lantern: args.lantern, stair: args.stair, dev_save: args.save.as_ref().map(Into::into), dev_resume: args.resume.as_ref().map(Into::into), ..HostOpts::default() };
         if let Err(e) = run_here(opts) {
             die(&format!("bind {}: {e}", args.port));
         }

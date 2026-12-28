@@ -93,6 +93,12 @@ pub struct HostOpts {
     pub lantern: Option<i32>,
     /// Dev: THE DESCENT's crypt stair set down this many px east of the first hero into the field.
     pub stair: Option<i32>,
+    /// Dev only (the bare server's `--save=FILE`): the whole world is written there when `FILE.cmd` says `save` or
+    /// `quit`, and when the host stops (`resume.rs`). None everywhere else: the gateway never sets it.
+    pub dev_save: Option<std::path::PathBuf>,
+    /// Dev only (the bare server's `--resume=FILE`): start from the world saved there instead of a fresh one, when it
+    /// is this build's and this field's (else a fresh world and one line saying why).
+    pub dev_resume: Option<std::path::PathBuf>,
 }
 
 /// A `--boss` boss's health: a few minutes of a lone hero's blows.
@@ -137,6 +143,8 @@ impl Default for HostOpts {
             boss: None,
             lantern: None,
             stair: None,
+            dev_save: None,
+            dev_resume: None,
         }
     }
 }
@@ -678,6 +686,15 @@ fn run(opts: HostOpts, route: Route, rx: Receiver<Datagram>, cmds: Receiver<Host
     let mut inbox: Vec<(SocketAddr, Vec<u8>)> = Vec::new();
     let (mut send_errors, mut hellos, mut received, mut refused) = (0u64, 0u64, 0u64, 0u64);
     let mut rng = opts.sim.seed ^ 0xC11E;
+    // Dev: a world saved by an earlier run, and the heroes its clients played, waiting for them to come back.
+    let dev_save = opts.dev_save.as_deref().map(crate::resume::DevSave::new);
+    let mut orphans: Vec<crate::resume::Orphan> = Vec::new();
+    let orphans_until = Instant::now() + Duration::from_secs(crate::resume::ORPHAN_WAIT_SECS);
+    if let Some(r) = opts.dev_resume.as_deref().and_then(|p| crate::resume::resume_from(p, &opts.sim)) {
+        sim = r.sim;
+        rng = r.host_rng;
+        orphans = r.orphans;
+    }
     let start = Instant::now();
     let period = Duration::from_micros(opts.tick_us as u64);
     let vault_row = opts.sim.vault.map(|(v, _)| &VAULTS[(v as usize).min(VAULTS.len() - 1)]);
@@ -696,6 +713,13 @@ fn run(opts: HostOpts, route: Route, rx: Receiver<Datagram>, cmds: Receiver<Host
     'ticks: loop {
         if opts.ticks.is_some_and(|t| sim.field.tick() >= t) {
             break;
+        }
+        if let Some(ds) = &dev_save {
+            match ds.take_cmd() {
+                Some(crate::resume::DevCmd::Quit) => break 'ticks,
+                Some(crate::resume::DevCmd::Save) => ds.write(&sim, rng, &played_ids(&clients, &orphans)),
+                None => {}
+            }
         }
         let due = start + period * n as u32;
         let now = Instant::now();
@@ -866,7 +890,12 @@ fn run(opts: HostOpts, route: Route, rx: Receiver<Datagram>, cmds: Receiver<Host
                     let mut req: Option<JoinReq> = None;
                     let (mut seq, mut moved_in) = (0u32, false);
                     let mut proved: Option<(TicketKey, u64)> = None;
-                    if proto != PROTO_B {
+                    // Dev resume: a bare HELLO takes back a hero a client played when the world was saved.
+                    orphans.retain(|o| sim.field.players().get(o.id as usize).is_some_and(|p| p.present));
+                    let attach = if proto != PROTO_B && !opts.require_tickets { crate::resume::claim(&mut orphans, class, race) } else { None };
+                    if let Some(id) = attach {
+                        eprintln!("HOT_RESUME took back hero={id} for {from}");
+                    } else if proto != PROTO_B {
                         if opts.require_tickets {
                             // The ticket names her; only proof of its key lets her in. A wrong proof leaves the ticket
                             // waiting, so a stranger who guessed a ticket number cannot burn it either.
@@ -905,7 +934,7 @@ fn run(opts: HostOpts, route: Route, rx: Receiver<Datagram>, cmds: Receiver<Host
                     }
                     let c = Client {
                         proto,
-                        id: None,
+                        id: attach,
                         input: 0,
                         zoom: 1,
                         ack: 0,
@@ -993,6 +1022,14 @@ fn run(opts: HostOpts, route: Route, rx: Receiver<Datagram>, cmds: Receiver<Host
                         let why = stopping.unwrap_or(Leave::Disconnect);
                         finals.push(final_flush(&mut t, &sim.field, id, sim.field.tick(), why));
                     }
+                }
+            }
+        }
+        // Dev resume: heroes nobody came back for leave.
+        if !orphans.is_empty() && Instant::now() >= orphans_until {
+            for o in orphans.drain(..) {
+                if !leaves.contains(&o.id) {
+                    leaves.push(o.id);
                 }
             }
         }
@@ -1254,6 +1291,18 @@ fn run(opts: HostOpts, route: Route, rx: Receiver<Datagram>, cmds: Receiver<Host
             break 'ticks;
         }
     }
+    // Dev: a stopping server keeps its world (`--save`).
+    if let Some(ds) = &dev_save {
+        ds.write(&sim, rng, &played_ids(&clients, &orphans));
+    }
+}
+
+/// Dev save: the heroes clients play now, and those still waiting for theirs since a resume.
+fn played_ids(clients: &HashMap<SocketAddr, Client>, orphans: &[crate::resume::Orphan]) -> Vec<u16> {
+    let mut ids: Vec<u16> = clients.values().filter_map(|c| c.id).chain(orphans.iter().map(|o| o.id)).collect();
+    ids.sort_unstable();
+    ids.dedup();
+    ids
 }
 
 mod sim_join {

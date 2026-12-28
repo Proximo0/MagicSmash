@@ -43,7 +43,7 @@ pub struct Bot {
     pub input: u16,
     /// She has a mount (`--beasts`) and rides when nothing crowds her.
     pub rides: bool,
-    rng: u64,
+    pub(crate) rng: u64,
 }
 
 /// NEIGHBOURS index to input direction (1 E, 2 SE, ... clockwise) is index + 1.
