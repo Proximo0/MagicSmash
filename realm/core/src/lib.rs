@@ -60,7 +60,7 @@ mod ward;
 
 pub use act::walk_step;
 pub use attack::Hit;
-pub use boss::{Boss, Cast, Mire};
+pub use boss::{Boss, Cast, Mire, SWEEP_HALF_W_PX, SWEEP_TURN16, WALL_END_PX, WALL_GAP_DEG};
 pub use camp::Camp;
 pub use band::band_row;
 pub use band_cast::{S_ARROW, S_AXE, S_BOMB, S_BOOM, S_CALL, S_DRAW, S_FLAME, S_FLINE, S_FUSE, S_LAST, S_PAIM, S_PBOLT, S_RAISE, S_SHARD, S_STUCK, S_THUD, S_VENOM, S_WISP};

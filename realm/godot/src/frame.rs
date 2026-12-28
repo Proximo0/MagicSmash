@@ -44,8 +44,9 @@ pub mod fx {
     /// the stage `b` and the ticks it began with `c`, and in (`d`, `e`) a glob's landing point, an aim's far end,
     /// a bolt's step a tick, else the caster's spot. (x, y) is a glob's start, a bolt's place, else where it lies.
     pub const SPELL: f32 = 10.0;
-    /// A boss's strike being wound up (only before it lands): (x, y) where it lands, the attack's shape
-    /// (`realm_core::tables::A_*`) in `a`, ticks gone `b` of the warning's `c`, radius `d` px.
+    /// A boss's blow (`boss_fx`): (x, y) where it lands (a beam's, a lane's and a wall's middle: the boss), the
+    /// attack's shape (`realm_core::tables::A_*`) plus 16 x a band's width px in `a`, ticks gone `b` of the warning's
+    /// `c` (past it: striking), radius or length `d` px, and `e` the angle in degrees (a beam, a lane, a wall's door).
     pub const BOSS: f32 = 11.0;
 }
 
@@ -407,24 +408,44 @@ fn drop_row(f: &Field, d: &realm_core::Drop) -> [f32; FX_STRIDE] {
     [fx::DROP, px(d.x), px(d.y), d.px as f32, f32::from(d.left), class, 0.0, 0.0]
 }
 
-/// A boss's slam, pull, candles and mire as they wind up (rules 8): where each lands and how far it reaches, so a
-/// hero sees the blow coming and can step out of it (28 Dec 2026: they were drawn nowhere).
+/// A boss's blows as the ground they will strike (rules 8), so a hero sees them coming and can step out: the slam,
+/// pull, candles and mire while they wind up; the sweep's beams, the lane of a charge and the closing wall while
+/// they wind up and, for the beams and the wall, while they strike (28 Dec 2026: none of them were drawn).
+/// `a` is the shape plus 16 x the band's width in px (beams, lanes, walls); see `fx::BOSS`.
 fn boss_fx(f: &Field, rows: &mut Rows) {
-    use realm_core::tables::{A_CANDLES, A_MIRE, A_PULL, A_SLAM, BOSSES};
+    use realm_core::tables::{A_CANDLES, A_LANES, A_MIRE, A_PULL, A_SLAM, A_SWEEP, A_WALL, BOSSES};
+    use realm_core::{SWEEP_HALF_W_PX, SWEEP_TURN16, WALL_END_PX};
     let Some(b) = f.boss() else { return };
     let atks = BOSSES.get(usize::from(b.which)).map_or(&[][..], |r| r.attacks);
     for c in &b.casts {
         let Some(a) = atks.get(usize::from(c.atk)) else { continue };
-        if c.age >= a.warn {
-            continue;
-        }
-        let row = |x: i32, y: i32| [fx::BOSS, px(x), px(y), f32::from(a.shape), f32::from(c.age), f32::from(a.warn), a.px as f32, 0.0];
+        let (age, warn) = (i32::from(c.age), i32::from(a.warn));
+        let striking = age - warn;
+        let row = |x: i32, y: i32, width: i32, reach: f32, e: f32| {
+            [fx::BOSS, px(x), px(y), f32::from(a.shape) + 16.0 * width as f32, age as f32, warn as f32, reach, e]
+        };
         match a.shape {
-            A_SLAM | A_PULL => rows.push(row(c.x, c.y)),
-            A_CANDLES | A_MIRE => {
+            A_SLAM | A_PULL if striking < 0 => rows.push(row(c.x, c.y, 0, a.px as f32, 0.0)),
+            A_CANDLES | A_MIRE if striking < 0 => {
                 for &(x, y) in &c.pts {
-                    rows.push(row(x, y));
+                    rows.push(row(x, y, 0, a.px as f32, 0.0));
                 }
+            }
+            A_SWEEP if striking < i32::from(a.dur) => {
+                let beams = i32::from(a.count.max(1));
+                for k in 0..beams {
+                    let dir = if k % 2 == 0 { 1 } else { -1 };
+                    let ang = c.angle + k * 360 * 16 / beams + dir * SWEEP_TURN16 * striking.max(0);
+                    rows.push(row(c.x, c.y, SWEEP_HALF_W_PX * 2, a.px as f32, ang as f32 / 16.0));
+                }
+            }
+            A_LANES if striking < 0 && !c.pts.is_empty() => {
+                let (dx, dy) = (px(c.pts[0].0) - px(c.x), px(c.pts[0].1) - px(c.y));
+                rows.push(row(c.x, c.y, a.px * 2, dx.hypot(dy), dy.atan2(dx).to_degrees()));
+            }
+            A_WALL if striking < i32::from(a.dur) => {
+                let r = if striking < 0 { a.px } else { a.px - (a.px - WALL_END_PX) * striking / i32::from(a.dur).max(1) };
+                rows.push(row(c.x, c.y, a.reach, r as f32, (c.angle >> 4).rem_euclid(360) as f32));
             }
             _ => {}
         }
@@ -872,5 +893,51 @@ mod tests {
         }
         assert!(f.boss().is_some());
         assert_eq!(vault_row(&f)[4], -1.0, "it is up: nothing to come");
+    }
+
+    /// THE BONE REGENT (a vault's second act) sweeps beams, slams, pulls and closes a wall: every one is shown, the
+    /// beams and the wall also while they strike, each with its band's width and the beams turning.
+    #[test]
+    fn a_bosss_sweep_and_wall_show_while_they_wind_up_and_strike() {
+        use realm_core::tables::{A_PULL, A_SLAM, A_SWEEP, A_WALL, B_REGENT};
+        use realm_core::{SWEEP_HALF_W_PX, WALL_END_PX};
+        let mut f = Field::open_vault(0, 0, 5, Config { monsters: 2048, threads: 1 });
+        let id = f.join(&Sheet::bench(1, 0, 30), &Outing::new(), FIELD / 2, FIELD / 2);
+        let mut seen = std::collections::BTreeMap::<u32, (u32, u32)>::new();
+        let mut beam_angles = Vec::new();
+        let mut wall_r = Vec::new();
+        for _ in 0..realm_core::TICK_HZ * (11 * 60 + 30) {
+            let h = f.hero_mut(id);
+            (h.max_health, h.health, h.downed) = (100_000_000, 100_000_000, 0);
+            if let Some(b) = f.boss() {
+                let slot = b.slot as usize;
+                f.monsters_mut().hp[slot] = if b.which == B_REGENT { b.max_hp } else { 1 };
+            }
+            f.step::<u16>(&[]);
+            let mut rows = Rows { out: Vec::new() };
+            boss_fx(&f, &mut rows);
+            for r in rows.out.chunks(FX_STRIDE).filter(|r| r[0] == fx::BOSS) {
+                let (shape, band) = (r[3] as u32 % 16, r[3] as u32 / 16);
+                let e = seen.entry(shape).or_default();
+                if r[4] >= r[5] { e.1 += 1 } else { e.0 += 1 }
+                if shape == u32::from(A_SWEEP) {
+                    assert_eq!(band, (SWEEP_HALF_W_PX * 2) as u32);
+                    if r[4] >= r[5] {
+                        beam_angles.push(r[7]);
+                    }
+                }
+                if shape == u32::from(A_WALL) {
+                    wall_r.push(r[6]);
+                    assert!(r[6] >= WALL_END_PX as f32);
+                }
+            }
+        }
+        for s in [A_SLAM, A_PULL, A_SWEEP, A_WALL] {
+            assert!(seen.get(&u32::from(s)).is_some_and(|e| e.0 > 0), "shape {s} warned: {seen:?}");
+        }
+        assert!(seen[&u32::from(A_SWEEP)].1 > 0 && seen[&u32::from(A_WALL)].1 > 0, "beams and walls shown striking: {seen:?}");
+        assert_eq!(seen.get(&u32::from(A_SLAM)).map_or(0, |e| e.1), 0, "a slam is shown only before it lands");
+        assert!(beam_angles.windows(2).any(|w| w[0] != w[1]), "the beams turn");
+        assert!(wall_r.windows(2).any(|w| w[1] < w[0]), "the wall closes in");
     }
 }

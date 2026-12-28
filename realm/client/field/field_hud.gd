@@ -65,6 +65,13 @@ const LOW_EDGE_PX: float = 22.0
 const LOW_EDGE_COL: Color = Color(0.75, 0.04, 0.03)
 ## A vault's run (`world.vault`): which row is THE CLASS TRIAL (realm/core VAULT_CLASS_TRIAL).
 const VAULT_TRIAL: int = 5
+## The banner's life (s): it comes in over BANNER_IN_S, holds, and goes over BANNER_OUT_S.
+const BANNER_S: float = 3.2
+const BANNER_IN_S: float = 0.25
+const BANNER_OUT_S: float = 0.8
+const BANNER_Y: float = 64.0
+## It keeps this far from each side (the corner map's width), so it never runs under the map.
+const BANNER_CLEAR_PX: float = 74.0
 ## Her gravestone's box: left of the corner map, under the row the rite's banner takes.
 const GRAVE_BOX: Rect2 = Rect2(W - 166.0, 72.0, 93.0, 33.0)
 
@@ -109,6 +116,10 @@ var others_in_view: int = 0
 var bounties: Dictionary = {}
 ## True while she was hit in the last few seconds (realm_client): the bounties fade so the fight shows through.
 var fighting: bool = false
+## A boss's coming and its fall in big words (`show_banner`): the text, its colour and when it was asked (s).
+var banner: String = ""
+var banner_col: Color = Color.WHITE
+var banner_at: float = -100.0
 ## Where this frame's notice and the gate's question are drawn (no size: none), so the gravestone's box gives way
 ## to their words.
 var _notice_box: Rect2 = Rect2()
@@ -207,6 +218,7 @@ func _draw() -> void:
 		for i in lines.size():
 			_txt(Vector2(6, 63 + i * LINE), lines[i], Color(0.85, 0.95, 0.8))
 	_draw_world_clock()
+	_draw_banner()
 	if not notice.is_empty():
 		# One line, or two split at the space nearest the middle when one would run under the corner map.
 		var lines: PackedStringArray = _corner_lines(notice)
@@ -813,4 +825,29 @@ func _draw_low_health() -> void:
 		draw_rect(Rect2(0, H - d, W, d), c)
 		draw_rect(Rect2(0, 0, d, H), c)
 		draw_rect(Rect2(W - d, 0, d, H), c)
+
+
+
+## Big words across the top of the field for a moment (a boss rises, a boss is slain).
+func show_banner(text: String, col: Color) -> void:
+	banner = text
+	banner_col = col
+	banner_at = Time.get_ticks_msec() / 1000.0
+
+
+func _draw_banner() -> void:
+	var age: float = Time.get_ticks_msec() / 1000.0 - banner_at
+	if banner.is_empty() or age < 0.0 or age > BANNER_S:
+		return
+	var a: float = minf(clampf(age / BANNER_IN_S, 0.0, 1.0), clampf((BANNER_S - age) / BANNER_OUT_S, 0.0, 1.0))
+	# The big face when it fits, else the small one (a long name).
+	var style: int = GOTHIC if _width(banner, GOTHIC) + 40.0 <= W - 2.0 * BANNER_CLEAR_PX else GOTHIC_S
+	var w: float = _width(banner, style) + 40.0
+	# It opens out from the middle as it comes in: a dark band, two thin rules, the words.
+	var open: float = lerpf(0.6, 1.0, clampf(age / BANNER_IN_S, 0.0, 1.0))
+	var r := Rect2(W / 2.0 - w * open / 2.0, BANNER_Y - 4.0, w * open, 30.0)
+	draw_rect(r, Color(0.03, 0.01, 0.02, 0.78 * a))
+	draw_rect(Rect2(r.position.x, r.position.y, r.size.x, 1.0), Color(banner_col, 0.8 * a))
+	draw_rect(Rect2(r.position.x, r.end.y - 1.0, r.size.x, 1.0), Color(banner_col, 0.8 * a))
+	_ctxt(W / 2.0, BANNER_Y + (0.0 if style == GOTHIC else 6.0), banner, Color(banner_col, a), style)
 

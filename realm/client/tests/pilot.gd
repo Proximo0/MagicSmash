@@ -833,8 +833,15 @@ class Team extends RefCounted:
 			warn.append({"from": Vector2(fx[i + 1], fx[i + 2]), "to": Vector2(fx[i + 6], fx[i + 7]), "stage": stage, "kind": code / 32, "left": int(fx[i + 4])})
 		# A boss's strike winding up (FieldFx.FX_BOSS): the ring it will strike, drawn at its reach.
 		for i in range(0, fx.size() - 7, 8):
-			if int(fx[i]) == FieldFx.FX_BOSS:
-				var bp := Vector2(fx[i + 1], fx[i + 2])
+			if int(fx[i]) != FieldFx.FX_BOSS or fx[i + 4] >= fx[i + 5]:
+				continue
+			var bp := Vector2(fx[i + 1], fx[i + 2])
+			var shape: int = FieldFx.boss_shape(fx, i)
+			if shape == FieldFx.BOSS_SWEEP or shape == FieldFx.BOSS_LANES:
+				# A beam or a charge's lane: a line to step off sideways, as a monster's aimed line.
+				var tip: Vector2 = bp + Vector2.from_angle(deg_to_rad(fx[i + 7])) * fx[i + 6] / 1.4
+				warn.append({"from": bp, "to": tip, "stage": LINE_STAGES[0], "left": int(fx[i + 5] - fx[i + 4])})
+			elif shape != FieldFx.BOSS_WALL:
 				warn.append({"from": bp, "to": bp, "stage": BOSS_STAGE, "r": fx[i + 6], "left": int(fx[i + 5] - fx[i + 4])})
 
 	func _threat(w: Dictionary, grow: float) -> bool:
