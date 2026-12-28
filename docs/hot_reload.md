@@ -27,7 +27,10 @@ Pictures go to `/tmp/hh_hot/shots/` (`HH_HOT_SHOTS` to change it), numbered, nam
 With no `DISPLAY` the script runs the game under `xvfb-run` (how Claude's cloud box works); on a desktop it
 opens a normal window you can play in while you edit.
 
-Extra game flags go after `--`: `realm/dev/hot_loop.sh start field -- --zoom=2 --debug`.
+Extra game flags go after `--`: `realm/dev/hot_loop.sh start field -- --zoom=2 --debug`. The bare field client
+takes `--class=0..5` (KNIGHT..HALBERDIER) and `--name=BRAND` (her name plate). Extra flags for the local
+realm-server go in `HOT_SERVER_ARGS`, for example a level 4 hero (still a NOVICE by the rules) in THE MOON MARSH:
+`HOT_SERVER_ARGS="--level=4 --field=2" realm/dev/hot_loop.sh start field -- --class=3 --name=Wren`.
 
 ## How it works
 

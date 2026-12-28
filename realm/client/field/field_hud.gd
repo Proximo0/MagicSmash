@@ -38,6 +38,8 @@ const SKILL_KEYS: Array[String] = ["SPACE", "E", "R"]
 const POTION_KEYS: Array[String] = ["4", "5", "6"]
 ## The class levels the three buttons unseal at (skill 2 moved from 25 to 15 with skills from level 1).
 const SKILL_LEVELS: Array[int] = [GameNames.SKILL1_LEVEL, GameNames.SKILL2_LEVEL, GameNames.JOB_LEVEL]
+## A skill's name on its box when the whole name does not fit (else its first word): SECOND WIND read "SECOND".
+const SKILL_SHORT: Dictionary = {"SECOND WIND": "2ND WIND", "HALLOWED GROUND": "HALLOWED"}
 const PANEL: Color = Color(0.04, 0.03, 0.06, 0.72)
 const EDGE: Color = Color(0.55, 0.45, 0.3, 0.9)
 const TEXT: Color = Color(0.92, 0.92, 0.85)
@@ -55,7 +57,7 @@ const BOUNTY_SHORT: Array[String] = ["BREAK A CAMP", "SLAY A RARE", "WIN A RITE"
 	"CUT 4 SEAMS", "PICK 4 SHADE", "GATHER 8 NODES"]
 const BOUNTY_W: float = 150.0
 ## Her gravestone's box: left of the corner map, under the row the rite's banner takes.
-const GRAVE_BOX: Rect2 = Rect2(W - 150.0, 72.0, 77.0, 33.0)
+const GRAVE_BOX: Rect2 = Rect2(W - 166.0, 72.0, 93.0, 33.0)
 
 var hero: Dictionary = {}
 var world: Dictionary = {}
@@ -90,6 +92,8 @@ var fallen_xp: int = 0
 var fallen_banked: int = 7
 ## Her hero id, for the node she works.
 var me: int = -1
+## The class she chose (1..6; -1 not known): named on the HUD while the rules make her a NOVICE (RealmClient.chosen).
+var chosen_class: int = -1
 ## Today's bounties as the shell last heard them (WorldWire.K_BOUNTIES: rows of [job, count, need]); empty draws none.
 var bounties: Dictionary = {}
 ## Where this frame's notice and the gate's question are drawn (no size: none), so the gravestone's box gives way
@@ -242,10 +246,10 @@ func _draw_vitals() -> void:
 	var hp: int = int(hero["health"])
 	var mx: int = maxi(int(hero["max_health"]), 1)
 	var frac: float = float(hp) / float(mx)
-	var job: int = int(hero["job"])
-	var who: String = GameNames.job_name_of(job) if job >= 0 else String(RealmLink.class_name(int(hero["class"])))
 	_box(Rect2(3, H - 55, 130, 52))
-	_txt(Vector2(7, H - 52), _fit("%s %d" % [who, int(hero["class_level"])], 80.0), Color(1.0, 0.85, 0.5))
+	# Her class (or job) and her level now, once: the level she came in with is not shown beside it (28 Dec: "NOVICE
+	# 1 ... LV 4" read as two levels).
+	_txt(Vector2(7, H - 52), _fit(who_text(hero, chosen_class), 84.0), Color(1.0, 0.85, 0.5))
 	_rtxt(129, H - 52, "LV %d" % int(hero["level"]), DIM)
 	_bar(Rect2(7, H - 38, 122, 14), frac, Color(0.75, 0.15, 0.15) if frac > 0.3 else Color(0.95, 0.35, 0.1))
 	_ctxt(68, H - 36, "%d / %d" % [hp, mx], TEXT)
@@ -257,6 +261,26 @@ func _draw_vitals() -> void:
 	if need > 0 and _width("XP " + xp_words) <= 116.0:
 		xp_words = "XP " + xp_words
 	_ctxt(68, H - 19, xp_words, Color(0.85, 0.9, 1.0))
+
+
+## The HUD's name for her: her job's, else her class's; while the rules make her a NOVICE (below level 10) the class
+## she chose, as the town and the sheet name her.
+static func who_text(h: Dictionary, chosen_cls: int) -> String:
+	var job: int = int(h.get("job", -1))
+	if job >= 0:
+		return GameNames.job_name_of(job)
+	var c: int = int(h.get("class", 0))
+	if c == 0 and chosen_cls > 0:
+		c = chosen_cls
+	return GameNames.class_name_of(c)
+
+
+## A NOVICE's sealed third box: when her own class's skills open (she chose `chosen_cls`), else when the slot does.
+static func lock_lines(slot: int, rules_class: int, chosen_cls: int) -> PackedStringArray:
+	if rules_class == 0 and chosen_cls > 0 and slot == 2:
+		var cname: String = GameNames.class_name_of(chosen_cls)
+		return PackedStringArray([cname + " AT" if cname.length() <= 7 else cname, "LEVEL %d" % GameNames.SKILL1_LEVEL])
+	return PackedStringArray(["OPENS AT", "LEVEL %d" % SKILL_LEVELS[slot]])
 
 
 func _draw_skills() -> void:
@@ -273,18 +297,22 @@ func _draw_skills() -> void:
 				draw_texture_rect(lock, Rect2(r.position.x + 3, r.position.y + 4, 16, 16), false, Color(1, 1, 1, 0.55))
 				cx += 9.0
 			# The lock says sealed; the words say when it opens, the level in the keys' gold.
-			_ctxt(cx, r.position.y + 4, "OPENS AT", DIM)
-			_ctxt(cx, r.position.y + 19, "LEVEL %d" % SKILL_LEVELS[slot], Color(0.85, 0.72, 0.45))
+			var lines: PackedStringArray = lock_lines(slot, int(hero["class"]), chosen_class)
+			_ctxt(cx, r.position.y + 4, _fit(lines[0], 62.0), DIM)
+			_ctxt(cx, r.position.y + 19, lines[1], Color(0.85, 0.72, 0.45))
 		else:
 			var info: Dictionary = RealmLink.skill_info(id)
 			var whole: String = String(info["name"])
 			# Its action tile on the left (the 16 px half), the words centred in the rest.
 			var tile: Texture2D = UiArt.skill_icon(whole, 16)
+			# A name too long beside its tile (SECOND WIND read "SECOND") is written whole across the box instead.
+			if tile != null and _width(whole) > 62.0 and _width(whole) <= 80.0:
+				tile = null
 			if tile != null:
 				draw_texture_rect(tile, Rect2(r.position.x + 3, r.position.y + 4, 16, 16), false)
 				cx += 9.0
 			var room: float = 80.0 if tile == null else 62.0
-			var word: String = whole if _width(whole) <= room else _fit(whole.split(" ")[0], room)
+			var word: String = whole if _width(whole) <= room else _fit(SKILL_SHORT.get(whole, whole.split(" ")[0]), room)
 			var rank: int = (skills[slot * 4 + 3] - 100) / 15 + 1
 			var left: int = skills[slot * 4 + 1]
 			var full: int = maxi(skills[slot * 4 + 2], 1)
@@ -482,7 +510,17 @@ func _draw_grave() -> void:
 		FieldGrave.stone(self, GRAVE_BOX.position + Vector2(13, 27), true, Time.get_ticks_msec() / 1000.0)
 		var mid: float = GRAVE_BOX.position.x + 26.0 + (GRAVE_BOX.size.x - 28.0) / 2.0
 		_ctxt(mid, GRAVE_BOX.position.y + 3, FieldGrave.clock(secs), FieldGrave.LATE if secs < FieldGrave.LATE_S else FieldGrave.GOLD)
-		_ctxt(mid, GRAVE_BOX.position.y + 17, _fit(where, GRAVE_BOX.size.x - 30.0), TEXT if bool(g["here"]) else DIM)
+		if bool(g["here"]):
+			# Here: how far in yards and an arrow that points at it (28 Dec: "14 N" did not read as a way).
+			var to: Vector2 = (g["at"] as Vector2) - hero_at
+			var yd: int = maxi(1, roundi(to.length() / float(GameNames.PX_PER_YARD)))
+			var words: String = "%d YD" % yd
+			var tw: float = _width(words)
+			var ax: float = mid - (tw + 12.0) / 2.0
+			_txt(Vector2(ax, GRAVE_BOX.position.y + 17), words, TEXT)
+			_arrow(Vector2(ax + tw + 7.0, GRAVE_BOX.position.y + 23.0), to.angle(), FieldGrave.GOLD)
+		else:
+			_ctxt(mid, GRAVE_BOX.position.y + 17, _fit(where, GRAVE_BOX.size.x - 30.0), DIM)
 	if not up:
 		return
 	var p: Dictionary = FieldGrave.prompt(g, hero_at, _key("interact"))
@@ -499,6 +537,17 @@ func _draw_grave() -> void:
 		var bar := Rect2(pb.position + Vector2(4, pb.size.y + 2), Vector2(pb.size.x - 8, 3))
 		draw_rect(bar, Color(0, 0, 0, 0.75))
 		draw_rect(Rect2(bar.position, Vector2(roundf(bar.size.x * float(p["work"])), bar.size.y)), FieldGrave.GOLD)
+
+
+## A small solid arrow centred at `c` pointing at `angle` (radians, world: 0 east, PI/2 south), with a dark edge.
+func _arrow(c: Vector2, angle: float, col: Color) -> void:
+	var d := Vector2.from_angle(angle)
+	var n := Vector2(-d.y, d.x)
+	var tip: Vector2 = c + d * 5.0
+	var pts := PackedVector2Array([tip, c - d * 4.0 + n * 4.0, c - d * 1.5, c - d * 4.0 - n * 4.0])
+	var edge := PackedVector2Array([tip + d, c - d * 5.0 + n * 5.0, c - d * 2.0, c - d * 5.0 - n * 5.0])
+	draw_colored_polygon(edge, Color(0, 0, 0, 0.8))
+	draw_colored_polygon(pts, col)
 
 
 ## The fall: for a few seconds after her own FALLEN, what she dropped, where her gravestone stands and how long she

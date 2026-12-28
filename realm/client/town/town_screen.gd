@@ -485,11 +485,13 @@ func _hero(id: int, c: CanvasItem = self) -> void:
 	var coming: bool = (bw & 0x80) != 0
 	var riding: bool = mount > 0 and not coming
 	_town_pet(c, id, m, bw >> 8, d in [4, 5, 6])
-	_foot_shadow(c, p, 0.4)
 	# Her pictures in her own look (HeroLooks keeps them): what tells her from another of her race and class.
 	var e: Dictionary = FieldArt.hero_entry(int(m["class"]), int(m["race"]), int(m["look"]))
 	if e.is_empty():
+		_foot_shadow(c, p, 0.4)
 		return
+	# Her shadow under her feet as they are drawn (on the mount's when she rides).
+	_foot_shadow(c, Vector2(p.x, p.y + FOOT_DROP * ZOOM) if riding else _feet_at(p, e, moving), 0.4)
 	# As in the field: the walk strip's frames while she moves, the frame she stands in when still, mirrored facing west.
 	var tex: Texture2D = e["tex"] if moving and not riding else e["still"]
 	var n: int = int(e["anim"]) if moving and not riding else 1
@@ -557,6 +559,14 @@ func _feet_dx(e: Dictionary, moving: bool) -> float:
 	return float(e.get("walk_dx" if moving else "still_dx", 0.0)) * float(e["scale"]) * ZOOM
 
 
+## Where a walker's feet are drawn on the screen, standing at screen point `p` (her frame's bottom edge sits
+## FOOT_DROP under her place, and her pictures are cut with clear rows under the feet: HeroLooks `foot_pad` while
+## she walks, `still_pad` standing). Her shadow goes here, not on her place (28 Dec: it floated beside her feet).
+func _feet_at(p: Vector2, e: Dictionary, moving: bool) -> Vector2:
+	var pad: float = float(e.get("foot_pad" if moving else "still_pad", 0.0)) * float(e.get("scale", 1.0))
+	return Vector2(p.x, p.y + (FOOT_DROP - pad) * ZOOM)
+
+
 ## The shadow under a walker's feet: a disc on the flat floors, an oval on the village's slanted ground. Your own
 ## hero has the same one as everybody (no ring): her name over her head is gold.
 func _foot_shadow(c: CanvasItem, p: Vector2, dark: float) -> void:
@@ -582,11 +592,12 @@ func _folk(i: int, fp: Array, c: CanvasItem = self) -> void:
 	var p: Vector2 = w2s(fp[0])
 	if p.x < -60 or p.x > UiKit.W + 60 or p.y < -60 or p.y > UiKit.H + 100:
 		return
-	_foot_shadow(c, p, 0.3)
 	var e: Dictionary = FieldArt.hero_entry(TownFolk.class_of(i), TownFolk.race_of(i), TownFolk.look_of(i))
-	if e.is_empty():
-		return
 	var walking: bool = bool(fp[2])
+	if e.is_empty():
+		_foot_shadow(c, p, 0.3)
+		return
+	_foot_shadow(c, _feet_at(p, e, walking), 0.3)
 	var tex: Texture2D = e["tex"] if walking else e["still"]
 	var n: int = int(e["anim"]) if walking else 1
 	var fw: float = float(tex.get_width()) / n

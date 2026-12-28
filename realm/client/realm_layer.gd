@@ -15,7 +15,10 @@ const GRID_MIN_SCREEN_PX: float = 6.0
 ## Her name plate: quiet, so it tells her apart in a crowd without shouting. The name is drawn this far over her
 ## head (field px) and never larger than NAME_MAX of its crisp size when zoomed in.
 const NAME_COL: Color = Color(0.92, 0.8, 0.45, 0.9)
-const PLATE_COL: Color = Color(0.04, 0.035, 0.045, 0.45)
+const PLATE_COL: Color = Color(0.04, 0.035, 0.045, 0.62)
+## Her name is drawn by a child this many z over her layer, so it stays over the damage numbers and the effects
+## (FieldFx z 4) that float past her head in a crowd (28 Dec: a "14" sat on her name).
+const NAME_Z: int = 3
 const NAME_GAP: float = 5.0
 const NAME_MAX: float = 1.0
 ## Under her feet: the same soft blob every figure stands on (figures_shadow.gdshader), drawn here for her.
@@ -54,6 +57,9 @@ var atk_at: float = -100.0
 var died_at: float = -100.0
 ## What the last draw used, for the field test.
 var last_state: int = 0
+## Her name's own node (over the effects) and how high over her feet it stands (field px; < 0 hidden).
+var _name_tag: Node2D = null
+var _name_up: float = -1.0
 var last_tint: Color = Color.WHITE
 
 
@@ -156,18 +162,26 @@ func _draw_hero() -> void:
 		# Her mount: coming in over the summon, then carrying her.
 		var a: float = 1.0 if riding else lerpf(BeastArt.SUMMON_ALPHA, 0.9, hero_summon)
 		BeastArt.draw(self, BeastArt.mount_entry(hero_mount), hero_pos, 1.0, hero_flip, hero_moving and riding, now, 0, Color(1, 1, 1, a))
-	if hero_alive and not hero_name.is_empty():
-		_draw_name(float(hero_entry.get("tall", HERO_TALL)) + NAME_GAP - seat.y - drop)
+	_name_up = float(hero_entry.get("tall", HERO_TALL)) + NAME_GAP - seat.y - drop if hero_alive and not hero_name.is_empty() else -1.0
+	if _name_tag == null:
+		_name_tag = Node2D.new()
+		_name_tag.name = "NameTag"
+		_name_tag.z_index = NAME_Z
+		_name_tag.draw.connect(func() -> void: _draw_name(_name_tag))
+		add_child(_name_tag)
+	_name_tag.queue_redraw()
 
 
-## Her name on its plate, `up` field px over her feet: the same size on screen at every zoom.
-func _draw_name(up: float) -> void:
+## Her name on its plate over her feet (`_name_up` field px), on the sheet `c`: the same size on screen at every zoom.
+func _draw_name(c: CanvasItem) -> void:
+	if _name_up < 0.0:
+		return
 	var stretch: float = get_viewport().get_final_transform().x.x if is_inside_tree() else 1.0
 	var fs: int = UiKit.crisp("jersey10", clampi(roundi(stretch / px_scale), 1, 8))
 	var k: float = minf(1.0 / px_scale, NAME_MAX)
 	var f: Font = UiKit.font()
 	var w: float = f.get_string_size(hero_name, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	draw_set_transform(hero_pos + Vector2(0, -up), 0.0, Vector2(k, k))
-	draw_rect(Rect2(-w / 2.0 - 3.0, -float(fs) * 0.78, w + 6.0, float(fs) * 0.98), PLATE_COL)
-	draw_string(f, Vector2(-w / 2.0, 0).round(), hero_name, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, NAME_COL)
-	draw_set_transform(Vector2.ZERO)
+	c.draw_set_transform(hero_pos + Vector2(0, -_name_up), 0.0, Vector2(k, k))
+	c.draw_rect(Rect2(-w / 2.0 - 3.0, -float(fs) * 0.78, w + 6.0, float(fs) * 0.98), PLATE_COL)
+	c.draw_string(f, Vector2(-w / 2.0, 0).round(), hero_name, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, NAME_COL)
+	c.draw_set_transform(Vector2.ZERO)

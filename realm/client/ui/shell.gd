@@ -964,6 +964,7 @@ func _open_field(host: String, port: int, ticket: int, key: PackedByteArray, fie
 	c.ticket_key = key
 	c.entering_field = field
 	c.hero_name = String(hero.get("name", ""))
+	c.chosen_class = int(hero.get("class", -1))
 	c.fled.connect(leave_field_now)
 	field_client = c
 	in_field = true
