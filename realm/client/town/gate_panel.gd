@@ -47,7 +47,7 @@ func paint_body(inner: Rect2) -> void:
 		UiKit.text(self, Vector2(x + 60, ry + 6), GameNames.FIELDS[f], 18, UiKit.BONE)
 		var lv: Vector2i = GameNames.FIELD_LEVELS[f]
 		UiKit.text(self, Vector2(x + 60, ry + 32), "LEVELS %d TO %d    BOSS: %s" % [lv.x, lv.y, GameNames.FIELD_BOSSES[f]], 12, UiKit.BONE_DIM)
-		var fit: String = "" if level >= lv.x else "A hard road for LEVEL %d" % level
+		var fit: String = "" if level >= lv.x else "A HARD ROAD AT LEVEL %d" % level
 		if not fit.is_empty():
 			UiKit.text(self, Vector2(x + 520, ry + 20), fit, 12, UiKit.BAD)
 		if int(ways[f]) >= 0:

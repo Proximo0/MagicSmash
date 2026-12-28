@@ -146,7 +146,8 @@ func paint() -> void:
 			var sw := Rect2(ROW_X + SWATCH_X, y + 4, 12, 12)
 			draw_rect(sw, HeroLooks.swatch(which, race, v))
 			draw_rect(sw, Color(0, 0, 0, 0.7), false, 1.0)
-	UiKit.text(self, Vector2(UiKit.W / 2.0, 272), "%s  ·  %s  ·  %s." % [GameNames.CLASS_WEAPONS[cls], GameNames.CLASS_ROLES[cls].to_upper(), GameNames.CLASS_NOTES[cls]], 12, UiKit.BONE_DIM, HORIZONTAL_ALIGNMENT_CENTER)
+	# Its skills open at level 10, a NOVICE's before (28 Dec: she chose a knight and fought with a dirk, unwarned).
+	UiKit.text(self, Vector2(UiKit.W / 2.0, 272), "%s  ·  %s  ·  %s.  Its skills open at level %d." % [GameNames.CLASS_WEAPONS[cls], GameNames.CLASS_ROLES[cls].to_upper(), GameNames.CLASS_NOTES[cls], GameNames.SKILL1_LEVEL], 12, UiKit.BONE_DIM, HORIZONTAL_ALIGNMENT_CENTER)
 	board.paint(self, Rect2(130, 296, 700, 215))
 	button("back", Rect2(20, UiKit.H - 52, 100, 34), "BACK")
 	var ok: bool = _name_ok() and not busy

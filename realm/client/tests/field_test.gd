@@ -1231,6 +1231,7 @@ func _hud() -> void:
 	_check(FieldHud.lock_lines(2, 1, 1) == PackedStringArray(["OPENS AT", "LEVEL 40"]), "a knight's third box opens at 40")
 	_check(RealmClient.look_class(0, 3) == 3 and RealmClient.look_class(0, -1) == 0 and RealmClient.look_class(4, 3) == 4, "she is drawn in the look she chose while a novice")
 	_check(FieldHud.SKILL_SHORT.has("SECOND WIND"), "SECOND WIND has a short name for its box")
+	_check(RealmClient.class_line(0, 1, 9, 10).contains("AS A KNIGHT") and RealmClient.class_line(0, 1, 8, 9).is_empty() and RealmClient.class_line(1, 1, 9, 10).is_empty() and RealmClient.class_line(0, -1, 9, 10).is_empty(), "a novice reaching 10 is told her class comes with the next field")
 	_check(FieldHud.downed_line(2).begins_with("An ally") and FieldHud.downed_line(0).begins_with("No one"), "struck down alone, she is not told an ally can raise her")
 	var zones := PackedFloat32Array([1000.0, 1000.0, 200.0, 0.0, 5000.0, 5000.0, 150.0, -1.0])
 	_check(RealmClient.ring_place(zones, Vector2(1100, 1000)) == RealmClient.PLACE_SAFE, "inside a quiet zone is safe")
