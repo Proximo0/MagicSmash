@@ -30,6 +30,7 @@ func _initialize() -> void:
 	ShellSettings.persist = false
 	# The realm's feat lines (a world push the gateway sends when a rare falls, a rite is won, a camp breaks).
 	_check(Shell.feat_line({"fkind": WorldWire.FEAT_RITE, "field": 2, "heroes": 3, "name": "Vesper"}) == "VESPER AND 2 OTHERS WON A RITE IN THE MOON MARSH", "a rite's feat line")
+	_check(Shell.feat_line({"fkind": WorldWire.FEAT_LANTERN, "field": 4, "heroes": 1, "name": "Wren"}) == "WREN HELD A LANTERN AGAINST BROTHER MOTH IN THE TOWER", "a lantern's feat line")
 	_check(Shell.feat_line({"fkind": WorldWire.FEAT_CAMP, "field": 0, "heroes": 1, "name": "Ash"}) == "ASH BROKE A CAMP IN THE FOOL'S ROAD", "a camp's feat line")
 	_check(Shell.feat_line({"fkind": WorldWire.FEAT_RARE, "field": 5, "heroes": 2, "name": "Ro"}) == "RO AND ONE OTHER SLEW A NAMED RARE IN THE WORLD'S EDGE", "a rare's feat line")
 	_check(Shell.feat_line({"fkind": WorldWire.FEAT_PRISMATIC, "field": 4, "heroes": 42, "name": "Vesper"}) == "VESPER FOUND A PRISMATIC GILDED STAFF IN THE TOWER", "a prismatic find's line names the item: " + Shell.feat_line({"fkind": WorldWire.FEAT_PRISMATIC, "field": 4, "heroes": 42, "name": "Vesper"}))

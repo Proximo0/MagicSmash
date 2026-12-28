@@ -67,6 +67,8 @@ const LOW_EDGE_COL: Color = Color(0.75, 0.04, 0.03)
 const VAULT_TRIAL: int = 5
 ## The banner's life (s): it comes in over BANNER_IN_S, holds, and goes over BANNER_OUT_S.
 const BANNER_S: float = 3.2
+## A banner with words spoken under it (Brother Moth) stays longer, to be read.
+const BANNER_SUB_S: float = 5.5
 const BANNER_IN_S: float = 0.25
 const BANNER_OUT_S: float = 0.8
 const BANNER_Y: float = 64.0
@@ -122,9 +124,13 @@ var fighting: bool = false
 var banner: String = ""
 var banner_col: Color = Color.WHITE
 var banner_at: float = -100.0
+## A smaller line under the banner (Brother Moth's words), "" none.
+var banner_sub: String = ""
 ## Where this frame's notice and the gate's question are drawn (no size: none), so the gravestone's box gives way
 ## to their words.
 var _notice_box: Rect2 = Rect2()
+## How far down this frame's banner reaches, its words under it too (0: none), so the notice goes under it.
+var _banner_end_y: float = 0.0
 var _gate_box: Rect2 = Rect2()
 
 
@@ -228,7 +234,7 @@ func _draw() -> void:
 		for l in lines:
 			nw = maxf(nw, _width(l))
 		nw = minf(nw + 16.0, W - 20.0)
-		_notice_box = Rect2(roundf(W / 2.0 - nw / 2.0), 58, roundf(nw), 4 + lines.size() * LINE)
+		_notice_box = Rect2(roundf(W / 2.0 - nw / 2.0), maxf(58.0, _banner_end_y + 4.0), roundf(nw), 4 + lines.size() * LINE)
 		var nt: float = Time.get_ticks_msec() / 1000.0
 		if notice_prismatic:
 			_box(_notice_box, Color(0.05, 0.04, 0.08, 0.92), GameNames.prismatic_colour(nt))
@@ -265,6 +271,7 @@ func _draw() -> void:
 	_draw_omens()
 	_draw_node()
 	_draw_rite()
+	_draw_lantern()
 	_draw_mark()
 	_draw_grave()
 	_draw_fallen()
@@ -768,6 +775,27 @@ func _draw_rite() -> void:
 		_ctxt(W / 2.0, top + 4.0 + i * LINE, lines[i], Color(1.0, 0.72, 0.28))
 
 
+## THE BESET LANTERN's line (FieldLantern.hud_line): which way a set-down lantern lies, or a lit one's flame, wave and
+## time; under the rite's line when both show.
+func _draw_lantern() -> void:
+	if not bool(hero["alive"]):
+		return
+	var line: String = FieldLantern.hud_line(world.get("lantern", PackedFloat32Array()), hero_at, COMPASS, float(GameNames.PX_PER_YARD))
+	# Under a banner (Brother Moth's words) the line waits: the two would cover each other.
+	var age: float = Time.get_ticks_msec() / 1000.0 - banner_at
+	if line == "" or (not banner.is_empty() and age >= 0.0 and age <= _banner_span()):
+		return
+	var rite_up: bool = not (world.get("rite", PackedFloat32Array()) as PackedFloat32Array).is_empty()
+	var lines: PackedStringArray = _corner_lines(line)
+	var bw: float = 0.0
+	for l in lines:
+		bw = maxf(bw, _width(l) + 14.0)
+	var top: float = 52.0 - (lines.size() - 1) * LINE + (2.0 * LINE + 8.0 if rite_up else 0.0)
+	_box(Rect2(roundf(W / 2.0 - bw / 2.0), top, roundf(bw), 4 + lines.size() * LINE), PANEL, FieldLantern.RING_COL)
+	for i in lines.size():
+		_ctxt(W / 2.0, top + 4.0 + i * LINE, lines[i], FieldLantern.FLAME)
+
+
 ## The vale's lesson while she stands by its stone: a title and three lines, under the world clock (clear of her).
 func _draw_vale() -> void:
 	if vale_lesson < 0 or not bool(hero["alive"]):
@@ -836,17 +864,20 @@ func _draw_low_health() -> void:
 
 
 ## Big words across the top of the field for a moment (a boss rises, a boss is slain).
-func show_banner(text: String, col: Color) -> void:
+func show_banner(text: String, col: Color, sub: String = "") -> void:
 	banner = text
 	banner_col = col
+	banner_sub = sub
 	banner_at = Time.get_ticks_msec() / 1000.0
 
 
 func _draw_banner() -> void:
 	var age: float = Time.get_ticks_msec() / 1000.0 - banner_at
-	if banner.is_empty() or age < 0.0 or age > BANNER_S:
+	var span: float = _banner_span()
+	_banner_end_y = 0.0
+	if banner.is_empty() or age < 0.0 or age > span:
 		return
-	var a: float = minf(clampf(age / BANNER_IN_S, 0.0, 1.0), clampf((BANNER_S - age) / BANNER_OUT_S, 0.0, 1.0))
+	var a: float = minf(clampf(age / BANNER_IN_S, 0.0, 1.0), clampf((span - age) / BANNER_OUT_S, 0.0, 1.0))
 	# The big face when it fits, else the small one (a long name).
 	var style: int = GOTHIC if _width(banner, GOTHIC) + 40.0 <= W - 2.0 * BANNER_CLEAR_PX else GOTHIC_S
 	var w: float = _width(banner, style) + 40.0
@@ -857,4 +888,37 @@ func _draw_banner() -> void:
 	draw_rect(Rect2(r.position.x, r.position.y, r.size.x, 1.0), Color(banner_col, 0.8 * a))
 	draw_rect(Rect2(r.position.x, r.end.y - 1.0, r.size.x, 1.0), Color(banner_col, 0.8 * a))
 	_ctxt(W / 2.0, BANNER_Y + (0.0 if style == GOTHIC else 6.0), banner, Color(banner_col, a), style)
+	_banner_end_y = r.end.y
+	if not banner_sub.is_empty():
+		# Who speaks under it (Brother Moth at a lantern), on its own dark strip.
+		# A long line breaks at words so it stays clear of the corner map.
+		var rows: PackedStringArray = _banner_lines(banner_sub, W - 2.0 * BANNER_CLEAR_PX)
+		var sw: float = 0.0
+		for row in rows:
+			sw = maxf(sw, _width(row) + 14.0)
+		draw_rect(Rect2(W / 2.0 - sw / 2.0, r.end.y + 2.0, sw, LINE * rows.size() + 4.0), Color(0.03, 0.01, 0.02, 0.72 * a))
+		for k in rows.size():
+			_ctxt(W / 2.0, r.end.y + 4.0 + LINE * k, rows[k], Color(0.92, 0.9, 0.82, a))
+		_banner_end_y = r.end.y + 6.0 + LINE * rows.size()
+
+
+## How long the banner shows, in s.
+func _banner_span() -> float:
+	return BANNER_S if banner_sub.is_empty() else BANNER_SUB_S
+
+
+## `s` broken at spaces into rows no wider than `max_w` on screen (a word longer than that keeps its own row).
+func _banner_lines(s: String, max_w: float) -> PackedStringArray:
+	var rows := PackedStringArray()
+	var row: String = ""
+	for word in s.split(" ", false):
+		var next: String = word if row.is_empty() else row + " " + word
+		if not row.is_empty() and _width(next) > max_w:
+			rows.append(row)
+			row = word
+		else:
+			row = next
+	if not row.is_empty():
+		rows.append(row)
+	return rows
 

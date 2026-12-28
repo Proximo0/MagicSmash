@@ -219,6 +219,12 @@ impl LockstepClient {
 
     /// Applies every tick that has fully arrived, checking hashes; returns how many.
     pub fn apply(&mut self) -> u32 {
+        self.apply_each(|_| {})
+    }
+
+    /// `apply`, calling `each` with the field after every tick it applies: a tick's events live only until the
+    /// next step, so a caller that wants them all (the client's banners and sounds) reads them there.
+    pub fn apply_each(&mut self, mut each: impl FnMut(&Field)) -> u32 {
         let Some((f, l)) = self.game.as_mut() else {
             return 0;
         };
@@ -244,6 +250,7 @@ impl LockstepClient {
             self.stats.sim += self.stats.sim_last;
             self.stats.ticks_applied += 1;
             n += 1;
+            each(f);
         }
         if n > 0 {
             if let Some(last) = self.last_apply {
@@ -394,16 +401,25 @@ mod tests {
             c.receive(&p);
         }
         assert_eq!(c.tick(), 30);
+        // The ticks and their events the follower is shown, one call a tick even when two arrive at once.
+        let (mut seen, mut events, mut sent) = (Vec::new(), 0, 0);
         for t in 31..=200 {
             m.tick(Vec::new(), &want(t));
+            sent += m.field.events().len();
             // Every third send is lost; the next one repeats what was not acknowledged.
             if t % 3 != 0 {
                 for d in m.send(c.tick(), None) {
                     c.receive(&d);
                 }
             }
-            c.apply();
+            c.apply_each(|f| {
+                seen.push(f.tick());
+                events += f.events().len();
+            });
         }
+        assert_eq!(seen, (31..=200).collect::<Vec<u32>>());
+        assert!(sent > 0);
+        assert_eq!(events, sent, "every tick's events, the batched ones too");
         assert_eq!(c.tick(), 200);
         assert_eq!(c.stats.hash_bad, 0);
         assert_eq!(c.stats.hash_ok, 9);

@@ -729,6 +729,8 @@ static func feat_line(m: Dictionary) -> String:
 			return "%s SLEW A NAMED RARE IN %s" % [who, where]
 		WorldWire.FEAT_RITE:
 			return "%s WON A RITE IN %s" % [who, where]
+		WorldWire.FEAT_LANTERN:
+			return "%s HELD A LANTERN AGAINST BROTHER MOTH IN %s" % [who, where]
 		_:
 			return "%s BROKE A CAMP IN %s" % [who, where]
 

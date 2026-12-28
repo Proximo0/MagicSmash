@@ -142,6 +142,14 @@ pub enum Event {
         kills: u32,
         goal: u32,
     },
+    /// Rules 6, public events: the field's lantern was set down, lit (`hp` its health), a wave came (`wave` the waves
+    /// so far; `LANTERN_MOTH` the last, with BROTHER MOTH), it was held (a REWARD of the same tick pays it), went out,
+    /// went dark unwatched, or Brother Moth was slain and fled (`LANTERN_*`).
+    Lantern {
+        state: u8,
+        hp: u32,
+        wave: u8,
+    },
     /// Rules 6, things to find: camp `index` stood, woke (its guards loosed) or was broken (its captain slain; a
     /// REWARD of the same tick pays it) (`CAMP_STOOD`, `CAMP_WOKE`, `CAMP_BROKEN`).
     Camp {
@@ -230,6 +238,7 @@ impl Event {
             Event::Moon { .. } => 29,
             Event::Curse { .. } => 30,
             Event::Points { .. } => 31,
+            Event::Lantern { .. } => 32,
         }
     }
 }

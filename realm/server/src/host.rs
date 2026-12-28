@@ -87,6 +87,10 @@ pub struct HostOpts {
     /// Boss row raised 150 px east of the first bench hero when she appears (the bare server's `--boss`, for
     /// screenshots and play tests of a boss's blows; None: bosses rise by the tides only).
     pub boss: Option<u8>,
+    /// A lantern (THE BESET LANTERN) set down this many px east (west below 0) of a hero who appears while none is
+    /// set down (the bare server's and the dev gateway's `--lantern`; within `LANTERN_BEGIN_PX` she lights it at
+    /// once). None: the field sets them down itself.
+    pub lantern: Option<i32>,
 }
 
 /// A `--boss` boss's health: a few minutes of a lone hero's blows.
@@ -129,6 +133,7 @@ impl Default for HostOpts {
             tale: false,
             moon: 0,
             boss: None,
+            lantern: None,
         }
     }
 }
@@ -1015,6 +1020,14 @@ fn run(opts: HostOpts, route: Route, rx: Receiver<Datagram>, cmds: Receiver<Host
                 if let Some((x, y)) = sim.field.players().get(id as usize).map(|h| (h.x, h.y)) {
                     let (bx, by) = sim.field.terrain().nearest_open(x + 150 * realm_core::SUB, y);
                     sim.field.summon_boss(which.min(realm_core::tables::BOSSES.len() as u8 - 1), BENCH_BOSS_HP, bx, by);
+                }
+            }
+            if let Some(d) = opts.lantern {
+                if sim.field.lantern().state == realm_core::tables::LANTERN_WAIT
+                    && let Some((x, y)) = sim.field.players().get(id as usize).map(|h| (h.x, h.y))
+                {
+                    let (lx, ly) = sim.field.terrain().nearest_open(x + d * SUB, y);
+                    sim.field.post_lantern(lx, ly);
                 }
             }
             if opts.tale && j.who.is_none() {

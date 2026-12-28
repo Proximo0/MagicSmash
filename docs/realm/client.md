@@ -126,6 +126,14 @@ server (UDP) -> worker thread (realm/godot/src/worker.rs)          main thread (
   map's edge); met, a card at the foot of the screen shows its name, three lines, `[F] <first choice>` (dim for the
   2 s she reads) and `WALK AWAY: <second>`, with a bar that fills as she walks off; a trial shows STAND and its
   seconds; what came of it stays 7 s. `--fake=tale` stands her own met tale and another's beside her (screenshots).
+- **THE BESET LANTERN** (rules 6, section 6.4; `field/field_lantern.gd`, `FieldLantern`, drawn by FieldWorld, the
+  HUD's line by FieldHud, marks by FieldMini and FieldMap). The lantern is `RealmLink.world().lantern` (11 floats:
+  x, y, state, seconds, health, its top, waves, Brother Moth's x, y, health and top), its turns the event rows (rank
+  32). Within 2,000 px of it: a banner at each turn with Brother Moth's words in this field under it (`banner_sub`,
+  broken into rows clear of the corner map, shown 5.5 s; the HUD's lantern line waits under it) and its sound. When
+  it ends, `FieldWorld.lantern_after` keeps it on the ground 6 s (`FieldLantern.draw_after`). Every tick's events
+  reach the game: the worker reads each applied tick's (`LockstepClient::apply_each`, `frame::event_rows`) and a
+  frame the game never took hands its rows to the next, so a batch of late ticks loses no banner, sound or burst.
 - **The gravestone** (rules 7; `field/field_grave.gd`, `FieldGrave`, pure statics drawn by the others). Her own
   stone comes from `hero_view()` (`grave_left` ticks, 0 none; `grave_field`, `grave_x`, `grave_y` px; `grave_coin`,
   `grave_xp`; `grave_hold` ticks of interact held at it; `xp_carried` is the class XP she has not banked), other

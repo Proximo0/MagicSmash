@@ -101,7 +101,7 @@ pub enum WResp {
     /// THE CLASS TRIAL for a hero: the class level it asks (`level`), whether she has passed it, her job (15 none),
     /// the class level of a job and what the trainer asks for one at her level now. Also pushed when she passes.
     Trial { hero: i64, level: u16, passed: bool, job: u8, job_level: u16, job_price: u64 },
-    /// Told to the realm: a feat in a field (`kind` the REWARD that paid it: `R_NAMED_RARE`, `R_RITE`, `R_CAMP`),
+    /// Told to the realm: a feat in a field (`kind` the REWARD that paid it: `R_NAMED_RARE`, `R_RITE`, `R_CAMP`, `R_LANTERN`),
     /// led by the hero `name`, with `heroes` sharing it in all. `FEAT_PRISMATIC`: `name` found a PRISMATIC item
     /// (one kill in a hundred thousand) in `field`, and `heroes` is the item's base (its name).
     Feat { kind: u8, field: u8, heroes: u16, name: String },

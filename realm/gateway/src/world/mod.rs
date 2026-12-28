@@ -23,7 +23,7 @@ use crate::loot::RewardKind;
 use crate::proto::*;
 use crate::sheet::sheet_of;
 use copies::{choose, CopyLoad, CopyRules, Plan, Planner};
-use realm_core::tables::{BOSS_ANNOUNCE, R_BOSS_CHEST, R_CURSED_CHEST, R_CAMP, R_GATHER, R_NAMED_RARE, R_RITE, R_TALE, R_TIDE_CACHE, R_VAULT_CHEST, R_WORLD_EPIC, R_WORLD_RELIC, SKILL1_LEVEL, VAULTS, WORLD_ANNOUNCE};
+use realm_core::tables::{BOSS_ANNOUNCE, R_BOSS_CHEST, R_CURSED_CHEST, R_CAMP, R_GATHER, R_LANTERN, R_NAMED_RARE, R_RITE, R_TALE, R_TIDE_CACHE, R_VAULT_CHEST, R_WORLD_EPIC, R_WORLD_RELIC, SKILL1_LEVEL, VAULTS, WORLD_ANNOUNCE};
 use realm_core::{Sheet, Transfer};
 use realm_loot::RollKey;
 use realm_server::driver::Drive;
@@ -71,6 +71,9 @@ pub struct WorldConfig {
     pub dev_bots: bool,
     /// The realm's kills that raise a Blood Moon (`moon.rs`; 0: never).
     pub moon_kills: u64,
+    /// Dev only (filming, pilots): a lantern (THE BESET LANTERN) set down this many px east of the first hero into
+    /// each field copy, west when below 0 (`HostOpts::lantern`). None: each field sets its own down in time.
+    pub lantern: Option<i32>,
 }
 
 impl Default for WorldConfig {
@@ -90,6 +93,7 @@ impl Default for WorldConfig {
             ticket_ttl: host::TICKET_TTL,
             dev_bots: false,
             moon_kills: realm_core::tables::MOON_KILLS,
+            lantern: None,
         }
     }
 }
@@ -268,6 +272,9 @@ impl Gateway {
         opts.clock = Some(self.world.clock.clone());
         opts.ticket_ttl = self.world.cfg.ticket_ttl;
         opts.tick_us = if vault.is_some() { self.world.cfg.vault_tick_us } else { self.world.cfg.tick_us };
+        if vault.is_none() {
+            opts.lantern = opts.lantern.or(self.world.cfg.lantern);
+        }
         let field = opts.sim.field;
         let sim_opts = opts.sim.clone();
         // Every host of the realm on the one UDP port (`Gateway::open_udp`; the first host's port binds it).
@@ -709,8 +716,8 @@ impl Gateway {
     pub fn on_reward(&self, b: RewardBatch) {
         let kind = |top: bool| match b.kind {
             // A cursed chest (rules 6, things to find) is rolled as its field's tide cache at the chest's level.
-            // A story encounter's chest (`R_TALE`) too.
-            R_TIDE_CACHE | R_CURSED_CHEST | R_NAMED_RARE | R_RITE | R_CAMP | R_TALE => Some(RewardKind::Tide { field: b.source, level: b.level }),
+            // A story encounter's chest (`R_TALE`) too, and a lantern held (`R_LANTERN`).
+            R_TIDE_CACHE | R_CURSED_CHEST | R_NAMED_RARE | R_RITE | R_CAMP | R_TALE | R_LANTERN => Some(RewardKind::Tide { field: b.source, level: b.level }),
             R_BOSS_CHEST => Some(RewardKind::Boss { boss: if b.boss == u8::MAX { realm_core::tables::field_boss_of(b.source, 0) } else { b.boss }, level: b.level }),
             R_WORLD_RELIC | R_WORLD_EPIC => Some(RewardKind::World { level: b.level, top }),
             R_GATHER => Some(RewardKind::Gather { field: b.source, level: b.level, node: b.seals }),
@@ -733,8 +740,8 @@ impl Gateway {
                 self.bounty_step(c.ticket, c.hero as i64, b.kind, b.seals, b.tick, b.index);
             }
         }
-        // A rare slain, a rite won or a camp broken is told to the whole realm, by the hero who led it.
-        if matches!(b.kind, R_NAMED_RARE | R_RITE | R_CAMP)
+        // A rare slain, a rite won, a camp broken or a lantern held is told to the whole realm, by the hero who led it.
+        if matches!(b.kind, R_NAMED_RARE | R_RITE | R_CAMP | R_LANTERN)
             && let Some((c, _)) = b.heroes.first()
             && let Ok(Some(h)) = self.store.hero(c.hero as i64)
         {

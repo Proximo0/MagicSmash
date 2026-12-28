@@ -714,9 +714,29 @@ func _mark_events(ev: PackedInt32Array) -> void:
 			var snd: String = _tale.on_event(ev, i)
 			if not snd.is_empty():
 				_sound.hook(snd)
+		elif ev[i] == FieldLantern.EV_LANTERN:
+			_lantern_event(ev[i + 2], ev[i + 1], Vector2(ev[i + 5], ev[i + 6]))
 		elif ev[i] == EV_GRAVE and ev[i + 1] == me:
 			warn(grave_said(ev[i + 2], ev[i + 3], ev[i + 4]))
 			_sound.hook("bank" if ev[i + 2] == GRAVE_TAKEN else "down")
+
+
+## THE BESET LANTERN's turns, for a hero within FieldLantern.POINT_PX of it: the banner (with Brother Moth's words in
+## this field) and the sound; a wave's war drums only near it.
+func _lantern_event(state: int, field: int, at: Vector2) -> void:
+	if not _hero_ready or _hero_at(_now()).distance_to(at) > FieldLantern.POINT_PX:
+		return
+	if state == FieldLantern.HELD or state == FieldLantern.LOST or state == FieldLantern.DARK:
+		_sites.lantern_after = PackedFloat32Array([at.x, at.y, state, float(Time.get_ticks_msec()) / 1000.0])
+	var b: PackedStringArray = FieldLantern.banner(state, field)
+	if not b[0].is_empty():
+		var col: Color = BANNER_SLAIN if state == FieldLantern.HELD or state == FieldLantern.MOTH_FLED else (BANNER_RISE if state != FieldLantern.POST_EV else FieldLantern.FLAME)
+		_hud.show_banner(b[0], col, b[1])
+	var snd: String = FieldLantern.sound(state)
+	if snd == "camp_alarm" and _hero_at(_now()).distance_to(at) > FieldLantern.NEAR_PX * 2.0:
+		return
+	if not snd.is_empty():
+		_sound.hook("camp_alarm_far" if snd == "camp_alarm" else snd)
 
 
 ## The line told when her gravestone is taken back or its time runs out.
@@ -1390,6 +1410,7 @@ func _place(hero: Vector2) -> void:
 	_sites.chests = _world_info.get("chests", PackedFloat32Array())
 	_sites.curses = _world_info.get("curses", PackedFloat32Array())
 	_sites.rite = _world_info.get("rite", PackedFloat32Array())
+	_sites.lantern = _world_info.get("lantern", PackedFloat32Array())
 	_sites.camps = _world_info.get("camps", PackedFloat32Array())
 	_sites.nodes = _world_info.get("nodes", PackedFloat32Array())
 	_sites.field = int(_world_info.get("field", 0))
