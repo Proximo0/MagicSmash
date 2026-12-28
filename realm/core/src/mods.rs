@@ -140,7 +140,8 @@ pub fn mods_of(f: &Field, id: usize) -> Mods {
     }
 
     let ward = (WARD_PCT * h.stats[WARD] as i32).min(WARD_CAP_PCT);
-    m.taken = (100 - ward) as u64 * 100 * (100 - aura) as u64 * taken_fx / POWER_ONE * 100;
+    let guard = (pc.guard_pct + pj.guard_pct).min(GUARD_CAP_PCT) as u64;
+    m.taken = (100 - ward) as u64 * 100 * (100 - aura) as u64 * taken_fx / POWER_ONE * (100 - guard);
     m.size_pct = 100 + bonus[B_AREA] as u32;
     m.reach_pct = 100 + pj.reach_pct;
     m.cdr_pct = (pc.cdr_pct + bonus[B_COOLDOWN] as u32).min(MAX_CDR_PCT);

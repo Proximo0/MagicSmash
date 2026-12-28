@@ -325,10 +325,13 @@ fn a_wraith_raises_its_shards_then_flings_a_fan_that_breaks_on_the_first_hero() 
     assert_eq!(fan.len(), SHARDS as usize, "a fan of {SHARDS}");
     assert!(fan.iter().all(|s| s.tx < 0), "all of them toward her");
     assert!(fan.iter().any(|s| s.ty > 0) && fan.iter().any(|s| s.ty < 0), "spread either side of the middle");
+    // The lowest she fell to (a KNIGHT's guard and her regeneration can win the blow back within the 30 ticks).
+    let mut low = before;
     for _ in 0..30 {
         tick(&mut f, id);
+        low = low.min(health(&f, id));
     }
-    assert!(health(&f, id) < before, "the middle shard struck her");
+    assert!(low < before, "the middle shard struck her");
 }
 
 #[test]

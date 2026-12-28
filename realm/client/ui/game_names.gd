@@ -11,7 +11,7 @@ const CLASS_ROLES: Array[String] = ["none", "tank", "damage", "ranged", "healer"
 const CLASS_WEAPONS: Array[String] = ["DIRK", "CLEAVE", "FIREBALL", "LONGBOW", "HOLY LIGHT", "SMITE", "HALBERD"]
 const CLASS_NOTES: Array[String] = [
 	"Everyone starts here",
-	"Pushed half as far. Cleaves in a wide arc",
+	"Takes 15% less damage, pushed half as far. Cleaves wide",
 	"Skills ready 15% sooner. Fireball bursts",
 	"Walks 8% faster. Arrows pierce four",
 	"Raises in half the time. Heals as she strikes",

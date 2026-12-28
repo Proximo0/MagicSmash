@@ -49,6 +49,9 @@ pub struct ClassRow {
 pub struct Passive {
     /// Pushed this percent as far (knight, dwarf: 50).
     pub pushed_pct: u32,
+    /// Takes this percent less damage from every blow (knight: 15). The class that draws the horde shrugs some of it
+    /// (28 Dec 2026: party pilots showed the knight leading a party took twice anyone's damage).
+    pub guard_pct: u32,
     /// Skill cooldowns this percent shorter (mage: 15).
     pub cdr_pct: u32,
     pub move_pct: i32,
@@ -86,6 +89,7 @@ pub struct Passive {
 
 const NO: Passive = Passive {
     pushed_pct: 0,
+    guard_pct: 0,
     cdr_pct: 0,
     move_pct: 0,
     raise_pct: 0,
@@ -107,6 +111,11 @@ const NO: Passive = Passive {
     ally_dmg_max: 0,
     ally_px: 0,
 };
+
+/// The KNIGHT's guard: she takes this percent less from every blow (`Passive::guard_pct`).
+pub const KNIGHT_GUARD_PCT: u32 = 15;
+/// The most a class and job guard together take off a blow.
+pub const GUARD_CAP_PCT: u32 = 50;
 
 pub const NOVICE: u8 = 0;
 pub const KNIGHT: u8 = 1;
@@ -143,7 +152,7 @@ pub const CLASSES: [ClassRow; 7] = [
         alt1: S_SWEEP,
         alt2: S_RALLY,
         jobs: [J_WARDEN, J_BERSERKER],
-        passive: Passive { pushed_pct: 50, ..NO },
+        passive: Passive { pushed_pct: 50, guard_pct: KNIGHT_GUARD_PCT, ..NO },
     },
     ClassRow {
         name: "MAGE",

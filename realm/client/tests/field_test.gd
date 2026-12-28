@@ -1231,6 +1231,12 @@ func _hud() -> void:
 	_check(FieldHud.lock_lines(2, 1, 1) == PackedStringArray(["OPENS AT", "LEVEL 40"]), "a knight's third box opens at 40")
 	_check(RealmClient.look_class(0, 3) == 3 and RealmClient.look_class(0, -1) == 0 and RealmClient.look_class(4, 3) == 4, "she is drawn in the look she chose while a novice")
 	_check(FieldHud.SKILL_SHORT.has("SECOND WIND"), "SECOND WIND has a short name for its box")
+	_check(FieldHud.downed_line(2).begins_with("An ally") and FieldHud.downed_line(0).begins_with("No one"), "struck down alone, she is not told an ally can raise her")
+	var zones := PackedFloat32Array([1000.0, 1000.0, 200.0, 0.0, 5000.0, 5000.0, 150.0, -1.0])
+	_check(RealmClient.ring_place(zones, Vector2(1100, 1000)) == RealmClient.PLACE_SAFE, "inside a quiet zone is safe")
+	_check(RealmClient.ring_place(zones, Vector2(1000 + 200 + FieldWorld.NEUTRAL_PX - 1.0, 1000)) == RealmClient.PLACE_RING, "just inside the ring's outer edge is the ring")
+	_check(RealmClient.ring_place(zones, Vector2(1000 + 200 + FieldWorld.NEUTRAL_PX + 1.0, 1000)) == RealmClient.PLACE_OPEN, "past the ring is the open field")
+	_check(RealmClient.ring_place(zones, Vector2(5000, 5100)) == RealmClient.PLACE_SAFE and RealmClient.ring_place(PackedFloat32Array(), Vector2(5000, 5100)) == RealmClient.PLACE_OPEN, "every zone counts; no zones, open field")
 	hud.free()
 	# The way in and the fall.
 	_check(FieldScreens.LORE.size() == GameNames.FIELDS.size(), "a line of lore for every field")

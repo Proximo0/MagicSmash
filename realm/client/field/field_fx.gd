@@ -22,6 +22,8 @@ const FX_RAISE: int = 9
 const FX_SPELL: int = 10
 const STRIDE: int = 8
 const EV_STRIDE: int = 8
+## A raise ring this near her own place (field px) is hers.
+const MY_RING_PX: float = 8.0
 ## Event ranks (the contract's order).
 ## A shrine restored her health and blessed her (rules 6, quiet zones); `a` is the shrine. Ranks 1 and 2 were the
 ## deck's and are not used.
@@ -112,6 +114,9 @@ var px_scale: float = 1.0
 var rows: PackedFloat32Array = PackedFloat32Array()
 var frame_time: float = 0.0
 var my_id: int = -1
+## Where her own hero stands (INF when not known): her own raise ring has no seconds over it, the HUD's big words
+## count them (28 Dec: "Struck down 11" with an "11s" under it).
+var my_at: Vector2 = Vector2.INF
 ## The field (0..5), for the name of its own material.
 var field: int = 0
 ## Effects alive, by kind, and their count for the HUD.
@@ -233,7 +238,9 @@ func events(ev: PackedInt32Array) -> void:
 					_add({"k": 21, "x": p.x, "y": p.y - 34.0, "a": 0.0, "b": 0.0, "c": "+ " + what, "d": Color(1.0, 0.8, 0.35), "t": now, "life": TEXT_LIFE_S * 1.5})
 					_add({"k": FX_RING, "x": p.x, "y": p.y - 8.0, "a": 40.0, "b": -2.0, "c": 0.0, "d": 0.0, "t": now, "life": 0.4})
 			EV_DOWN:
-				_add({"k": 21, "x": p.x, "y": p.y - 14.0, "a": 0.0, "b": 0.0, "c": "DOWN", "d": Color(1.0, 0.35, 0.3), "t": now, "life": TEXT_LIFE_S})
+				# Her own fall is said by the HUD's big words; a red DOWN on her too only cluttered them (28 Dec).
+				if not mine:
+					_add({"k": 21, "x": p.x, "y": p.y - 14.0, "a": 0.0, "b": 0.0, "c": "DOWN", "d": Color(1.0, 0.35, 0.3), "t": now, "life": TEXT_LIFE_S})
 			EV_RAISE:
 				_add({"k": 21, "x": p.x, "y": p.y - 14.0, "a": 0.0, "b": 0.0, "c": "RAISED", "d": Color(0.6, 1.0, 0.7), "t": now, "life": TEXT_LIFE_S})
 				_add({"k": FX_RING, "x": p.x, "y": p.y, "a": RAISE_PX * 1.5, "b": -3.0, "c": 0.0, "d": 0.0, "t": now, "life": 0.5})
@@ -427,7 +434,8 @@ func _draw_ground(wall: float, w: float) -> void:
 				draw_arc(p, RAISE_PX, 0.0, TAU, 28, Color(0.5, 1.0, 0.65, 0.25), 1.0 * w, true)
 				if prog > 0.0:
 					draw_arc(p, RAISE_PX, -PI / 2.0, -PI / 2.0 + TAU * prog, 28, Color(0.5, 1.0, 0.65, 0.95), 2.0 * w, true)
-				_word(p + Vector2(0, -20), "%ds" % ceili(rows[o + 4]), Color(1.0, 0.5, 0.45))
+				if p.distance_to(my_at) > MY_RING_PX:
+					_word(p + Vector2(0, -20), "%ds" % ceili(rows[o + 4]), Color(1.0, 0.5, 0.45))
 
 
 func _draw_state(wall: float, w: float) -> void:

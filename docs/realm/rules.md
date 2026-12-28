@@ -148,7 +148,7 @@ slowed, cursed. A weapon may slow what it strikes (the HALBERD).
 | Class | Role | Health (level 1, +per level) | Weapon | Threat | Passive |
 |---|---|---|---|---|---|
 | NOVICE | none | 240, +24 | DIRK: arc 90 deg, 48 px, 14 damage, 12 ticks | 1.0 | none |
-| KNIGHT | tank | 432, +43 | CLEAVE: arc 110 deg, 72 px, 30 damage, 10 ticks, pushes back 12 px | 2.0 | pushed half as far |
+| KNIGHT | tank | 432, +43 | CLEAVE: arc 110 deg, 72 px, 30 damage, 10 ticks, pushes back 12 px | 2.0 | pushed half as far; takes 15% less damage from every blow (28 Dec 2026: the knight drawing a party's horde took twice anyone's damage) |
 | MAGE | damage | 216, +22 | FIREBALL: bolt, reach 320 px, bursts 60 px for 40 damage, 16 ticks | 0.8 | skills ready 15% sooner |
 | ARCHER | ranged | 240, +24 | LONGBOW: bolt, reach 400 px, 40 damage, pierces 4, 10 ticks | 0.8 | walks 8% faster |
 | PRIEST | healer | 264, +26 | HOLY LIGHT: ring 96 px, 15 damage, 12 ticks; each attack also heals the most hurt ally within 160 px for 3% of her health | 0.7 | raises in half the time |
