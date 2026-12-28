@@ -58,6 +58,13 @@ if ! (cd godot && cargo test --release -j"$jobs" -q) >"$work/test.log" 2>&1; the
 	fail "cargo test (realm/godot)"
 fi
 cp godot/target/release/librealm_godot.so client/bin/ || fail "copy the module"
+# The look rules (godot/show) on their own, and the dev-only hot swap (feature hot-reload: builds realm-show as its
+# own library and swaps it in, docs/hot_reload.md). After the copy above: a feature build must never be the module
+# that is installed or shipped.
+if ! (cd godot && cargo test --release -j"$jobs" -q -p realm-show && cargo test --release -j"$jobs" -q --features hot-reload show::) >"$work/hot.log" 2>&1; then
+	grep -E "panicked|FAILED|error(\[|:)" "$work/hot.log" | head -20
+	fail "cargo test (realm/godot show, hot-reload)"
+fi
 if ! cargo build --release -j"$jobs" >"$work/build.log" 2>&1; then
 	grep -A6 -E "^(error|warning)" "$work/build.log" | head -20
 	fail "cargo build (realm)"

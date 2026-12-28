@@ -17,6 +17,15 @@ crate-type = ["cdylib"]
 godot = { version = "=0.5.5", features = ["api-4-7"] }
 realm-core = { path = "../core" }
 realm-server = { path = "../server" }
+# The field's look rules (show/): linked in, or in a dev run also swapped live (feature hot-reload below).
+realm-show = { path = "show" }
+libloading = { version = "=0.9.1", optional = true }
+
+[features]
+# Dev only (realm/dev/hot_loop.sh): the look rules go through a table that RealmLink.hot_swap_rust replaces with a
+# freshly built realm-show library while the game runs (src/show.rs, docs/hot_reload.md). Off by default, so the
+# CI, the releases and the exports link the rules in as plain code and load nothing.
+hot-reload = ["dep:libloading"]
 
 [profile.release]
 debug = false

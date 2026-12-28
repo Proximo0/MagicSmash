@@ -1,0 +1,21 @@
+[package]
+name = "realm-show"
+edition = "2024"
+version = "0.1.0"
+publish = false
+description = "How the field is shown (tints, sizes, blending, damage numbers): plain rules the Godot module calls, hot-swappable in a dev run."
+
+# rlib: linked into realm-godot as plain code (every build, and the only way in a release or an export).
+# cdylib: the same rules as their own small library, built with `--features export` by realm/dev/hot_loop.sh and
+# swapped into a running dev game (realm-godot's `hot-reload` feature; docs/hot_reload.md).
+[lib]
+name = "realm_show"
+crate-type = ["rlib", "cdylib"]
+
+[features]
+# Exports `realm_show_api`, the one symbol the running game looks up in the hot library. Off when linked into
+# realm-godot, so the shipped module exports nothing new.
+export = []
+
+# No dependencies, on purpose: the hot library builds in about a second, and it can hold no state of its own.
+[dependencies]
