@@ -746,13 +746,24 @@ impl Gateway {
             }
             return;
         }
+        // Every hero's chest is her own store write: different heroes side by side, so a whole field's chests (a
+        // lantern held, a world chest) share disk syncs instead of queueing one sync each behind the next.
+        let mut by_ticket: Vec<(u64, Vec<&realm_server::host::Credited>)> = Vec::new();
         for (c, _) in &b.heroes {
-            let key = RollKey { field_seed: roll_seed(b.field_seed, b.host), tick: b.tick, index: b.index, slot: c.slot };
-            if self.reward(c.ticket, key, c.luck, k).is_some() {
-                self.world.count(|s| s.chests += 1);
-                self.bounty_step(c.ticket, c.hero as i64, b.kind, b.seals, b.tick, b.index);
+            match by_ticket.iter_mut().find(|(t, _)| *t == c.ticket) {
+                Some((_, v)) => v.push(c),
+                None => by_ticket.push((c.ticket, vec![c])),
             }
         }
+        crate::gateway::side_by_side(by_ticket, |(_, credits)| {
+            for c in credits {
+                let key = RollKey { field_seed: roll_seed(b.field_seed, b.host), tick: b.tick, index: b.index, slot: c.slot };
+                if self.reward(c.ticket, key, c.luck, k).is_some() {
+                    self.world.count(|s| s.chests += 1);
+                    self.bounty_step(c.ticket, c.hero as i64, b.kind, b.seals, b.tick, b.index);
+                }
+            }
+        });
         // A rare slain, a rite won, a camp broken or a lantern held is told to the whole realm, by the hero who led it.
         if matches!(b.kind, R_NAMED_RARE | R_RITE | R_CAMP | R_LANTERN)
             && let Some((c, _)) = b.heroes.first()
