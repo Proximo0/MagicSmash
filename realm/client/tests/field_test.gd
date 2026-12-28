@@ -1224,6 +1224,13 @@ func _hud() -> void:
 	_check(FieldHud.TIDE_EVERY_TICKS == 36000 and FieldHud.TIDE_LEN_TICKS == 6000, "a tide every 30 minutes for 5")
 	_check(RealmLink.potion_name(0) == "HEALING DRAUGHT", "names come from the core's tables")
 	_check(String(RealmLink.skill_info(1)["name"]) == "PROVOKE" and RealmLink.class_name(5) == "PALADIN", "skill and class names")
+	# 28 Dec polish: a NOVICE below level 10 is named and drawn as the class she chose; one level on the HUD.
+	_check(FieldHud.who_text({"class": 0, "job": -1}, 1) == "KNIGHT" and FieldHud.who_text({"class": 0, "job": -1}, -1) == "NOVICE", "a novice is named by the class she chose")
+	_check(FieldHud.who_text({"class": 2, "job": -1}, 1) == "MAGE", "past level 10 the rules' class is named")
+	_check(FieldHud.lock_lines(2, 0, 6) == PackedStringArray(["HALBERDIER", "LEVEL 10"]) and FieldHud.lock_lines(2, 0, 1) == PackedStringArray(["KNIGHT AT", "LEVEL 10"]), "a novice's third box says when her class opens")
+	_check(FieldHud.lock_lines(2, 1, 1) == PackedStringArray(["OPENS AT", "LEVEL 40"]), "a knight's third box opens at 40")
+	_check(RealmClient.look_class(0, 3) == 3 and RealmClient.look_class(0, -1) == 0 and RealmClient.look_class(4, 3) == 4, "she is drawn in the look she chose while a novice")
+	_check(FieldHud.SKILL_SHORT.has("SECOND WIND"), "SECOND WIND has a short name for its box")
 	hud.free()
 	# The way in and the fall.
 	_check(FieldScreens.LORE.size() == GameNames.FIELDS.size(), "a line of lore for every field")

@@ -16,7 +16,8 @@
 # The game runs a module built with `--features hot-reload` (start builds and installs it; release builds and exports
 # never have it). What is hot and what is not: docs/hot_reload.md.
 # Env: HOT_DIR (state, default /tmp/hh_hot), HH_HOT_SHOTS (pictures, default $HOT_DIR/shots), GODOT (godot),
-#      HOT_PORT (7795). No DISPLAY: runs under xvfb-run. Prints one line per command: HOT_LOOP ... | HOT_SHOT ...
+#      HOT_PORT (7795), HOT_SERVER_ARGS (more realm-server flags, e.g. "--level=4" for a NOVICE hero, "--field=2").
+#      No DISPLAY: runs under xvfb-run. Prints one line per command: HOT_LOOP ... | HOT_SHOT ...
 set -u
 realm="$(cd "$(dirname "$0")/.." && pwd)"
 GODOT="${GODOT:-godot}"
@@ -91,7 +92,8 @@ start_game() {
 	if [ "$mode" = field ]; then
 		if ! alive server; then
 			[ -x "$realm/target/release/realm-server" ] || (cd "$realm" && cargo build --release -q --bin realm-server) || die "cargo build realm-server"
-			"$realm/target/release/realm-server" --port="$port" --bots=40 --monsters=2000 --threads=1 >"$dir/server.log" 2>&1 &
+			# shellcheck disable=SC2086 # HOT_SERVER_ARGS is a list of flags
+			"$realm/target/release/realm-server" --port="$port" --bots=40 --monsters=2000 --threads=1 ${HOT_SERVER_ARGS:-} >"$dir/server.log" 2>&1 &
 			echo $! >"$dir/server.pid"
 			sleep 0.5
 		fi

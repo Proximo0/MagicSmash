@@ -93,6 +93,10 @@ var embedded: bool = false
 var entering_field: int = -1
 ## Her name, cut over her gravestone (the shell's; the bare client has none).
 var hero_name: String = ""
+## The class she chose (GameNames.CLASSES 1..6, the shell's saved hero; -1 not known). Below class level 10 the rules
+## make her a NOVICE (realm/core hero.rs), but she is drawn in the look she made and the HUD names her class, as
+## the town and the sheet do (28 Dec: she picked a KNIGHT and the field showed a bare novice).
+var chosen_class: int = -1
 var ticket_host: String = ""
 var ticket_port: int = 0
 var ticket: int = 0
@@ -351,6 +355,8 @@ func _parse_args() -> void:
 				_hero_class = clampi(int(v), 0, CLASS_COUNT - 1)
 			"race":
 				_race = clampi(int(v), 0, RACE_COUNT - 1)
+			"name":
+				hero_name = v.to_upper().left(16)
 			"zoom":
 				_zoom = clampi(int(v), 1, MAX_ZOOM)
 				_zoom_flag = true
@@ -741,6 +747,7 @@ func _process(delta: float) -> void:
 	_hud.hero_at = hero
 	_hud.vale_lesson = FieldVale.lesson_near(_world_info.get("vale", PackedFloat32Array()), hero) if _hero_ready else -1
 	_hud.me = link.hero_id()
+	_hud.chosen_class = chosen()
 	_hud.entering_field = entering_field
 	_hud.near_stone = stone_near(_world_info.get("sites", PackedFloat32Array()), hero) if not _info.is_empty() else -1
 	_hud.rite_held = (_buttons & BTN_MARK) != 0
@@ -1380,10 +1387,11 @@ func _place(hero: Vector2) -> void:
 	_beast_t = bt
 	if not _info.is_empty():
 		# Her pictures, composed in her look once (and again when her class changes).
-		var key: String = "%d:%d:%d" % [int(_info["class"]), int(_info["race"]), int(_info.get("look", 0))]
+		var cls: int = look_class(int(_info["class"]), chosen())
+		var key: String = "%d:%d:%d" % [cls, int(_info["race"]), int(_info.get("look", 0))]
 		if key != _hero_key:
 			_hero_key = key
-			_hero.hero_entry = FieldArt.hero_entry(int(_info["class"]), int(_info["race"]), int(_info.get("look", 0)))
+			_hero.hero_entry = FieldArt.hero_entry(cls, int(_info["race"]), int(_info.get("look", 0)))
 	_hero.hero_name = hero_name
 	_hero.visible = _hero_ready
 	_hero.queue_redraw()
@@ -1597,3 +1605,15 @@ func _p99(a: PackedFloat32Array) -> float:
 	var s := a.duplicate()
 	s.sort()
 	return s[mini(s.size() - 1, s.size() * 99 / 100)]
+
+
+## The class she chose: the shell's, or the bare client's --class (0..5 is KNIGHT..HALBERDIER).
+func chosen() -> int:
+	if chosen_class > 0:
+		return chosen_class
+	return -1 if embedded else _hero_class + 1
+
+
+## The class her pictures are drawn in: the one she chose while the rules still make her a NOVICE (class 0).
+static func look_class(rules_class: int, chosen_cls: int) -> int:
+	return chosen_cls if rules_class == 0 and chosen_cls > 0 else rules_class
