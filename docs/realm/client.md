@@ -411,16 +411,49 @@ with the low-health edge's beat; a bell tolls far off every two to four minutes 
 peaks.
 
 Signs of life (`FieldLife`, 28 Dec 2026, round 4), none with a cost per monster:
-- CROWS peck in flocks of 2 to 4 on open ground on THE FOOL'S ROAD, in THE HANGED WOOD and at THE WORLD'S EDGE (one
-  200 px cell in 3 holds a flock; where is a hash of the cell, the same for everyone; never on rock, water, quiet or
+- CROWS peck in flocks of 3 to 6 on open ground on THE FOOL'S ROAD, in THE HANGED WOOD and at THE WORLD'S EDGE (one
+  200 px cell in 2 holds a flock; where is a hash of the cell, the same for everyone; never on rock, water, quiet or
   glade ground, read from the field map's picture, `FieldMap.cells`). She scatters a flock coming within 70 px: it
   flaps up and away from her for 2.2 s and is back 24 s later.
 - A red PENNANT streams from a pole beside every waystone, rippling and snapping in gusts.
-- BREATHING: standing on foot she breathes, her picture stretched up to 2.2% from her feet over 3.2 s (RealmLayer).
-- COINS FLY HOME: when she banks at a waystone, a coin for each 40 banked (3 to 14) leaps from her in an arc into the
+- BREATHING: standing on foot she breathes, her picture stretched up to 6% from her feet over 3.2 s (RealmLayer;
+  2.2% until round 5, too little to see on her 15 px at the game's zoom).
+- COINS FLY HOME: when she banks at a waystone, a coin for each 40 banked (3 to 20, 4 px) leaps from her in an arc into the
   stone and glints (FieldFx item 26, from her BANK event and `world().sites`; none at the gate).
 - ECHOES OF THE FALLEN: over every gravestone in view a pale shape kneels, head bowed, fading in and out (4.5 s shown,
   3 s gone), motes rising from it.
+
+Round 5, the world alive at the game's own zoom (28 Dec 2026; Curtis did not see round 4's touches in the shots, so
+everything here was judged on 480 x 270 screenshots, not close up). All on the client: nothing on the wire, nothing
+in the simulation, no cost per monster.
+- THE HOUR (`FieldSky`): a shared clock from real UTC seconds, a day every 24 minutes, so every hero anywhere sees the
+  same hour. Night (about 8 of the 24 minutes darker than half) lays a deep blue dark over the field (`FieldAir`, at
+  most 62%), opened in warm stepped pools of light round every hero (110 px for her, 70 px for others), every fire,
+  waystone, shrine, candle, lantern and bright spell (`FieldGlow.lit`, up to 24 a frame); fireflies drift and blink
+  in the dark (none on the peaks or at the edge); stars lie in the brooks and ponds. Dawn is rose-gold, dusk an
+  ember red. The town (`village_night.gdshader`) follows the same clock: its baked night by night, the picture as
+  painted by day, its glow layer faded to a trace. The hour changes no rule (the night kinds keep their own beat).
+  The dial in the field's top left corner (`FieldClock`) shows the sun or moon on its arc and "DUSK · RAIN".
+- THE WEATHER (`FieldSky.weather`): each field's weather changes every 3.5 minutes (a hash of the field and the
+  clock's slot, so everyone shares it), the next spell blowing in over 30 s: clear, rain (streaks, splash rings on
+  the ground, pocked brooks), storm (heavier rain, wind, lightning and thunder: lightning now comes only in storms),
+  fog banks, wind (leaves and air streaks blowing past, meadow grass combed in waves, reeds bent), snow (the peaks;
+  also wind-driven), ash with glowing embers (THE WORLD'S EDGE). Odds by field in `FieldSky.ODDS`.
+- BROOKS (`FieldBrook`, ground.gdshader `brook`): shallow streams wind across every field but THE WORLD'S EDGE along
+  the middle line of a two-scale value noise, 7 to 15 px either side, deep in the middle, with a current that slides
+  downstream (a two-phase flow map), glints riding it, broken foam on the banks, a wet ragged bank (ice on the
+  peaks), and a shallow ford where one crosses a road. Drawn only: heroes and monsters wade through. The noise is a
+  32-bit hash both GDScript and the shader compute, so animals sit on the drawn banks. Ponds lap at their shores.
+- WILD LIFE (`FieldWild`, two copies: under the figures and over them): frogs on the banks that croak (the throat
+  swells) and hop, and leap into the water with a splash when anyone comes within 44 px (back 16 s later); reed clumps swaying with
+  the wind (straw on the peaks); lily pads, some in flower; fish that jump with a ring at each end; rabbits (white
+  hares on the peaks) that nibble and bolt from anyone within 45 px; deer that graze and bound away from anyone
+  within 90 px; sparrow flocks that burst up; a flock crossing the sky every 14 s with its shadow on the ground; bats at dusk. Where each lives is
+  a hash of its 64 px cell (looked at once and kept); fright reads a 24 px grid of heroes and monsters rebuilt every
+  0.15 s.
+- Dev and filming: `--hour=H`, `--day-s=N` (a day N s long), `--weather=rain|storm|fog|wind|snow|ash|clear`,
+  `--look=dx,dy` (the camera this far from her); the town reads `--hour` too, and HH_HOUR / HH_DAY_S from the
+  environment. Tests: `tests/field_test.gd` `_round5`.
 
 ## The API between the module and GDScript
 

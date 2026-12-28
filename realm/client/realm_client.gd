@@ -235,6 +235,18 @@ var bounties: Dictionary = {}
 ## The field's mist, motes and vignette over the world (`--air=0` or the WEATHER setting off hides it).
 var _air: FieldAir = FieldAir.new()
 var _sound: FieldSound = FieldSound.new()
+## The hour and the weather (FieldSky, round 5): `--day-s=N` a day N s long, `--hour=H` the clock at hour H now (dev
+## and filming; -1 the real clock). The figure rows of the last frame (heroes, monsters) for the lamps and FieldWild.
+var _sky_day_s: float = -1.0
+var _sky_hour: float = -1.0
+## `--look=dx,dy` (filming): the camera this far from her.
+var _look: Vector2 = Vector2.ZERO
+var _hero_rows: PackedFloat32Array = PackedFloat32Array()
+var _clock: FieldClock = FieldClock.new()
+## The wild life (FieldWild): frogs, reeds, pads, fish, rabbits, deer, sparrows under the figures; flocks and bats over.
+var _wild: FieldWild = FieldWild.new()
+var _wild_over: FieldWild = FieldWild.new()
+var _mons_rows: PackedFloat32Array = PackedFloat32Array()
 var _art: Dictionary = {}
 
 var _t0_us: int = 0
@@ -306,6 +318,7 @@ var _rec_render_gpu: PackedFloat32Array = PackedFloat32Array()
 
 func _ready() -> void:
 	_parse_args()
+	FieldSky.set_dev(_sky_day_s, _sky_hour)
 	if not embedded:
 		get_window().size = _window
 	RenderingServer.set_default_clear_color(BG)
@@ -316,6 +329,7 @@ func _ready() -> void:
 	_ground.is_ground = true
 	_world.add_child(_ground)
 	_world.add_child(_props)
+	_world.add_child(_wild)
 	_world.add_child(_glade)
 	_world.add_child(_vale)
 	_world.add_child(_sites)
@@ -344,6 +358,8 @@ func _ready() -> void:
 	_glade_over.under = _glade
 	_glade_over.z_index = 3
 	_world.add_child(_glade_over)
+	_wild_over.over = true
+	_world.add_child(_wild_over)
 	_fx_over.z_index = 4
 	_world.add_child(_fx_over)
 	_world.add_child(_camera)
@@ -371,7 +387,7 @@ func _ready() -> void:
 ## The bare client's flags. Embedded, the command line is the shell's (shell_test.gd runs with --shots for its own
 ## screenshots): only the view flags count, or --shots would make the shell's field the scripted bot, wandering
 ## south through the gate (24 Nov, a busy station: the outing ended by the gate while the test idled).
-const EMBEDDED_FLAGS: PackedStringArray = ["zoom", "debug", "mute", "bars", "air", "mini", "splats"]
+const EMBEDDED_FLAGS: PackedStringArray = ["zoom", "debug", "mute", "bars", "air", "mini", "splats", "day-s", "hour", "weather"]
 
 
 func _parse_args() -> void:
@@ -386,6 +402,16 @@ func _parse_args() -> void:
 				_host = hp[0]
 				if hp.size() > 1:
 					_port = int(hp[1])
+			"day-s":
+				_sky_day_s = float(v)
+			"hour":
+				_sky_hour = float(v)
+			"weather":
+				FieldSky.force_weather(v)
+			"look":
+				var lk: PackedStringArray = v.split(",")
+				if lk.size() == 2:
+					_look = Vector2(float(lk[0]), float(lk[1]))
 			"class":
 				_hero_class = clampi(int(v), 0, CLASS_COUNT - 1)
 			"race":
@@ -447,6 +473,7 @@ func _build_hud() -> void:
 	_hud.fake_tide = _fake.has("tide")
 	_hud.fake_boss = _fake.has("boss")
 	layer.add_child(_hud)
+	layer.add_child(_clock)
 	layer.add_child(_tale)
 	_mini.map = _map
 	layer.add_child(_mini)
@@ -823,6 +850,7 @@ func _process(delta: float) -> void:
 			_air.flash_now()
 		if _air.take_thunder():
 			_sound.hook("thunder")
+	_sky_step(hero)
 	_shake_step(delta)
 	_script_ms = (Time.get_ticks_usec() - t0) / 1000.0
 	if delta > 0.0:
@@ -893,7 +921,9 @@ func _on_frame() -> void:
 	var barred: PackedFloat32Array = mons.duplicate() if _bars == "all" else link.bar_buffer()
 	_monsters.fill(mons)
 	_monsters.fill_bars(barred)
-	_players.fill(link.player_buffer())
+	_hero_rows = link.player_buffer()
+	_players.fill(_hero_rows)
+	_mons_rows = mons
 	_beast_rows = link.beast_rows()
 	var rows: PackedFloat32Array = link.fx_rows()
 	if _fake.has("casts") and _hero_ready:
@@ -1417,7 +1447,7 @@ func _glade_step(delta: float, hero: Vector2) -> void:
 func _place(hero: Vector2) -> void:
 	var s: float = _screen_px_per_field_px()
 	# Whole screen pixels, so the pixel art does not shimmer as the camera glides.
-	_camera.position = (hero * s).round() / s
+	_camera.position = ((hero + _look) * s).round() / s
 	var half: Vector2 = BASE * float(_zoom) / 2.0
 	var view := Rect2(_camera.position - half, half * 2.0)
 	_ground.view = view
@@ -1783,3 +1813,41 @@ static func class_line(rules_class: int, chosen_cls: int, from: int, to: int) ->
 	if rules_class != 0 or chosen_cls <= 0 or from >= GameNames.SKILL1_LEVEL or to < GameNames.SKILL1_LEVEL:
 		return ""
 	return "LEVEL %d: BANK AT A WAYSTONE, AND YOU ENTER YOUR NEXT FIELD AS A %s" % [GameNames.SKILL1_LEVEL, GameNames.class_name_of(chosen_cls)]
+
+
+## The hour and the weather each frame (FieldSky): the air's dark, pools, tints and weather, the ground's stars,
+## grass and pocked water. The heroes in view carry lamps (hers first).
+func _sky_step(hero: Vector2) -> void:
+	var view := Rect2(_camera.position - BASE * float(_zoom) / 2.0, BASE * float(_zoom))
+	var t: float = FieldSky.now_s()
+	var u: float = FieldSky.day_at(t)
+	var f: int = int(_world_info.get("field", 0))
+	var wx: PackedFloat32Array = FieldSky.weather(f, t)
+	var lamps := PackedVector2Array([hero])
+	var n: int = _hero_rows.size() / HeroBatch.STRIDE
+	for i in n:
+		var p := Vector2(_hero_rows[i * HeroBatch.STRIDE + 3], _hero_rows[i * HeroBatch.STRIDE + 7])
+		if lamps.size() >= 6:
+			break
+		if not view.grow(40.0).has_point(p):
+			continue
+		var near: bool = false
+		for q in lamps:
+			near = near or q.distance_to(p) < 24.0
+		if not near:
+			lamps.append(p)
+	if _air.visible:
+		_air.set_sky(u, wx, lamps, view)
+	_soil.set_sky(FieldSky.dark(u), wx[2], wx[0])
+	_clock.field = f
+	for w: FieldWild in [_wild, _wild_over]:
+		w.field = f
+		w.view = view
+		w.hero = hero
+		w.ground_rgb = _map.cells
+		w.mons = _mons_rows
+		w.heroes = _hero_rows
+		w.wind = wx[2]
+		w.dark = FieldSky.dark(u)
+		w.day_u = u
+		w.queue_redraw()

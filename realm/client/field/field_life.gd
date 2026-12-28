@@ -12,7 +12,7 @@ extends RefCounted
 
 ## Crows: the ground is cut in cells this many field px across; one cell in CROW_ONE_IN holds a flock of 2 to 4.
 const CROW_CELL_PX: float = 200.0
-const CROW_ONE_IN: int = 3
+const CROW_ONE_IN: int = 2
 ## The fields with crows (0 THE FOOL'S ROAD .. 5 THE WORLD'S EDGE): the road, the wood, the edge.
 const CROW_FIELDS: Array[int] = [0, 1, 5]
 ## She scatters a flock coming this near (px); it is gone this long (s), flying this many s of it.
@@ -23,15 +23,16 @@ const CROW_COL := Color(0.07, 0.06, 0.08)
 const CROW_EYE := Color(0.75, 0.7, 0.55)
 ## The sheen on a crow's folded wing, so a black bird still reads on dark ground.
 const CROW_SHEEN := Color(0.3, 0.32, 0.42)
-## Breathing: a breath this many s, her picture stretched up to this share.
+## Breathing: a breath this many s, her picture stretched up to this share (6%: about a pixel on her 15 px, round 5;
+## the first 2.2% was too small to see at the game's zoom).
 const BREATH_S: float = 3.2
-const BREATH_K: float = 0.022
+const BREATH_K: float = 0.06
 ## Coins home: one coin for each COIN_PER coin banked, at least COIN_MIN and at most COIN_MAX; each flies this long
 ## (s), the last leaving COIN_SPREAD_S after the first.
 const COIN_PER: int = 40
 const COIN_MIN: int = 3
-const COIN_MAX: int = 14
-const COIN_FLY_S: float = 0.7
+const COIN_MAX: int = 20
+const COIN_FLY_S: float = 0.9
 const COIN_SPREAD_S: float = 0.45
 const COIN_COL := Color(1.0, 0.82, 0.3)
 ## FieldFx's item kind for a coin flying home (25 is FieldFlourish.IT_SOUL).
@@ -42,7 +43,7 @@ const ECHO_REST_S: float = 3.0
 const ECHO_COL := Color(0.72, 0.82, 1.0)
 ## The pennant: its pole's height and the cloth's length (px), and its colour.
 const PENNANT_POLE: float = 62.0
-const PENNANT_LEN: float = 24.0
+const PENNANT_LEN: float = 30.0
 const PENNANT_COL := Color(0.55, 0.1, 0.1)
 ## The pole stands this far right of the stone's foot (beside its plinth).
 const PENNANT_DX: float = 44.0
@@ -84,7 +85,7 @@ static func flocks(field: int, view: Rect2, rgb: PackedByteArray) -> Array:
 			var p := Vector2((cx + 0.2 + 0.6 * float((h >> 4) & 255) / 255.0) * CROW_CELL_PX, (cy + 0.2 + 0.6 * float((h >> 12) & 255) / 255.0) * CROW_CELL_PX)
 			if not open_ground(rgb, p):
 				continue
-			out.append([p, 2 + (h >> 20) % 3, cx * 100003 + cy])
+			out.append([p, 3 + (h >> 20) % 4, cx * 100003 + cy])
 	return out
 
 
@@ -200,9 +201,9 @@ static func draw_coin(ci: CanvasItem, it: Dictionary, f: float, glow_to: Callabl
 	var lift: float = 26.0 + 10.0 * absf(side)
 	var p: Vector2 = from.lerp(to, e) + Vector2(side * 14.0 * sin(f * PI), -lift * sin(f * PI))
 	var spin: float = absf(cos(f * 18.0 + side * 3.0))
-	ci.draw_rect(Rect2(p + Vector2(-1.5 * spin - 0.5, -1.5), Vector2(3.0 * spin + 1.0, 3.0)), COIN_COL)
+	ci.draw_rect(Rect2(p + Vector2(-2.0 * spin - 0.5, -2.0), Vector2(4.0 * spin + 1.0, 4.0)), COIN_COL)
 	ci.draw_rect(Rect2(p + Vector2(-0.5, -1.5), Vector2(1, 1)), Color(1, 1, 0.85))
-	glow_to.call(p, 6.0, Color(COIN_COL, 0.5))
+	glow_to.call(p, 9.0, Color(COIN_COL, 0.6))
 	if f > 0.88:
 		var g: float = (f - 0.88) / 0.12
 		ci.draw_line(to + Vector2(-3 * g, 0), to + Vector2(3 * g, 0), Color(1, 1, 0.8, 1.0 - g), 1.0)
@@ -214,7 +215,7 @@ static func echo_alpha(now: float, k: float) -> float:
 	var u: float = fmod(now + k * 1.37, ECHO_S + ECHO_REST_S)
 	if u > ECHO_S:
 		return 0.0
-	return sin(u / ECHO_S * PI) * 0.42
+	return sin(u / ECHO_S * PI) * 0.62
 
 
 ## An echo of the fallen kneeling by a gravestone at `stone` (the stone's foot): a pale shape, head bowed, that

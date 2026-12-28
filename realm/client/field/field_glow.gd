@@ -13,6 +13,11 @@ const MAX_DOTS: int = 600
 const TEX: int = 32
 
 static var _dot: ImageTexture
+## The night's lit pools (28 Dec 2026): every light this big or bigger, from every FieldGlow, is also listed here
+## (x, y, radius, strength) for FieldAir, which opens the dark round them and takes the list each frame.
+const LIT_MIN_PX: float = 14.0
+const LIT_MAX: int = 96
+static var lit: PackedFloat32Array = PackedFloat32Array()
 
 var dots: PackedFloat32Array = PackedFloat32Array()
 ## Dots drawn in the last frame (the tests and the debug line read it).
@@ -45,6 +50,8 @@ func add(p: Vector2, radius: float, col: Color) -> void:
 	if dots.size() >= MAX_DOTS * DOT or radius <= 0.0 or col.a <= 0.0:
 		return
 	dots.append_array(PackedFloat32Array([p.x, p.y, radius, col.r, col.g, col.b, col.a]))
+	if radius >= LIT_MIN_PX and lit.size() < LIT_MAX * 4:
+		lit.append_array(PackedFloat32Array([p.x, p.y, radius, col.a]))
 
 
 func _draw() -> void:

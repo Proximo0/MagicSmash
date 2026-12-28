@@ -48,6 +48,7 @@ var _louvre: Vector2 = Vector2(-1, -1)
 
 
 func setup(t: TownScreen) -> void:
+	FieldSky.from_args()
 	town = t
 	_d = Village.data()
 	show_behind_parent = true
@@ -158,6 +159,15 @@ func _process(delta: float) -> void:
 	nm.set_shader_parameter("view_pos", view_pos)
 	nm.set_shader_parameter("fire_k", fire_k)
 	nm.set_shader_parameter("lamp_k", 0.96 + 0.04 * sin(t * 6.1))
+	# The shared clock (FieldSky): the town's night is the field's night; by day the glow (halos, fireflies, moths)
+	# fades to a trace.
+	var u: float = FieldSky.day_at(FieldSky.now_s())
+	var dk: float = FieldSky.dark(u)
+	nm.set_shader_parameter("daylight", 1.0 - dk)
+	nm.set_shader_parameter("warm", FieldSky.warm(u))
+	var wc: Color = FieldSky.warm_col(u)
+	nm.set_shader_parameter("warm_col", Vector3(wc.r, wc.g, wc.b))
+	_glow.modulate.a = 0.25 + 0.75 * dk
 	nm.set_shader_parameter("me", town.shown(town.me) if town.members.has(town.me) else Vector2(-9999, -9999))
 	var walkers: Array[Vector2] = []
 	for id in town.members.keys():
