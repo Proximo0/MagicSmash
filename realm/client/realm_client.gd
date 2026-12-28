@@ -46,6 +46,8 @@ const BTN_EMOTE_SHIFT: int = 8
 const BTN_RIDE: int = 1 << 12
 ## The neutral ring's hint is said at most once in this many seconds (`_ring_hint`).
 const RING_HINT_GAP_S: float = 12.0
+## The class line waits this long after a level-up, while the level's words rise over her (`class_line`).
+const LATER_WARN_S: float = 2.5
 ## Where she stands by the quiet zones (`ring_place`).
 const PLACE_SAFE: int = 0
 const PLACE_RING: int = 1
@@ -229,6 +231,9 @@ var _buttons: int = 0
 var _ring_keys: int = 0
 var _ring_was: int = 0
 var _ring_said: float = -100.0
+## A line for the HUD's notice held until `_later_at` (the class line, after the level-up's own words).
+var _later_text: String = ""
+var _later_at: float = 0.0
 ## Presses that are sent once: potions (bits).
 var _potion_latch: int = 0
 ## An emote to send (1..8, TownEmotes.NAMES' order; 0 none): one press, in the buttons' bits 8 to 11.
@@ -896,6 +901,12 @@ func _on_frame() -> void:
 			_fx_over.level_up(_hero_at(_now()), lvl)
 			# A level she carries: its point is hers once she banks it (rules 2), then the sheet (H) spends it here.
 			_fx_over.say(_hero_at(_now()) + Vector2(0, -16), "+1 POINT ONCE BANKED AT A WAYSTONE", Color(0.72, 0.9, 0.62), true)
+			var becomes: String = class_line(int(_info.get("class", 0)), chosen(), _last_level, lvl)
+			if not becomes.is_empty():
+				# The big step (28 Dec): her class's skills come with the next field she enters, once it is banked.
+				# Said once the level's own words over her have risen away, not over them.
+				_later_text = becomes
+				_later_at = _now() + LATER_WARN_S
 			Sfx.play("level_up")
 		_last_level = maxi(lvl, _last_level) if _fake.has("levelup") else lvl
 		# Banked: the points of the levels she carried are hers to spend now, on the sheet over the field.
@@ -1122,6 +1133,9 @@ func _read_keys(now: float) -> void:
 		_buttons = script_buttons
 	_move = _gate_guard(_move, now)
 	_ring_hint(now)
+	if not _later_text.is_empty() and now >= _later_at:
+		warn(_later_text)
+		_later_text = ""
 	if _move in [4, 5, 6]:
 		_hero.hero_flip = true
 	elif _move in [1, 2, 8]:
@@ -1661,3 +1675,12 @@ func _ring_hint(now: float) -> void:
 	if place == PLACE_RING and (pressed or stepped_in) and now - _ring_said >= RING_HINT_GAP_S:
 		_ring_said = now
 		warn("NO ONE STRIKES THIS CLOSE TO A SAFE PLACE: STEP OUT TO FIGHT")
+
+
+## The line when a NOVICE (the rules' class 0) reaches the level her chosen class opens at, from `from` to `to`:
+## the field counts the level she came in with, so her class's skills are hers from the next field she enters, once
+## she has banked it. "" for any other level-up.
+static func class_line(rules_class: int, chosen_cls: int, from: int, to: int) -> String:
+	if rules_class != 0 or chosen_cls <= 0 or from >= GameNames.SKILL1_LEVEL or to < GameNames.SKILL1_LEVEL:
+		return ""
+	return "LEVEL %d: BANK AT A WAYSTONE, AND YOU ENTER YOUR NEXT FIELD AS A %s" % [GameNames.SKILL1_LEVEL, GameNames.class_name_of(chosen_cls)]

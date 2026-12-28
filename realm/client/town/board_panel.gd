@@ -43,6 +43,9 @@ func build() -> void:
 	for i in 4:
 		bounty_labels.append(label("", Vector2(460, 316 + i * 24), 13 if i < 3 else 12, UiKit.BONE if i < 3 else UiKit.BONE_DIM, 372))
 	add_button("READ IT AGAIN", "refresh", func() -> void: refresh(), body, Vector2(0, 336), Vector2(200, 34))
+	# Until the realm answers: words, not an empty table (28 Dec: it opened blank).
+	world_label.text = "READING THE BOARD..."
+	bounty_labels[0].text = "READING THE BOARD..."
 	_timer = Timer.new()
 	_timer.wait_time = 5.0
 	_timer.timeout.connect(func() -> void: refresh())
@@ -87,6 +90,9 @@ func show_bounties(m: Dictionary) -> void:
 		l.text = ("DONE: " if done else "") + WorldWire.bounty_line(rows[i])
 		l.add_theme_color_override("font_color", UiKit.GOOD if done else UiKit.BONE)
 	bounty_labels[3].text = "EACH PAYS %s COIN AND %s XP. NEW ONES AT 0:00 UTC." % [GameNames.commas(int(m.get("coin", 0))), GameNames.commas(int(m.get("xp", 0)))] if not rows.is_empty() else ""
+	if rows.is_empty():
+		bounty_labels[0].text = "NONE POSTED. NEW ONES AT 0:00 UTC."
+		bounty_labels[0].add_theme_color_override("font_color", UiKit.BONE_DIM)
 
 
 func _show() -> void:
