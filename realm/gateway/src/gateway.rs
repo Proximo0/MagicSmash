@@ -1100,8 +1100,13 @@ impl Gateway {
     // ---- the outing applier
 
     fn applier(&self, rx: Receiver<HostMsg>) {
+        // A message read past the end of a stop's run of flushes (`stop_run`), handled next.
+        let mut carry: Option<HostMsg> = None;
         loop {
-            let m = rx.recv_timeout(Duration::from_millis(100));
+            let m = match carry.take() {
+                Some(m) => Ok(m),
+                None => rx.recv_timeout(Duration::from_millis(100)),
+            };
             if m.is_ok() {
                 let pause = self.applier_pause_ms.swap(0, Ordering::Relaxed);
                 if pause > 0 {
@@ -1109,6 +1114,11 @@ impl Gateway {
                 }
             }
             match m {
+                Ok(HostMsg::Flush(f)) if self.world.stopping.load(Ordering::Relaxed) => {
+                    let (run, next) = stop_run(f, &rx);
+                    carry = next;
+                    self.apply_side_by_side(run);
+                }
                 Ok(HostMsg::Flush(f)) => self.apply(f),
                 Ok(HostMsg::Kills(b)) => self.roll_kills(b),
                 Ok(HostMsg::Unused { hero, ticket }) => self.unused(hero, ticket),
@@ -1137,6 +1147,25 @@ impl Gateway {
                 Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
             }
         }
+    }
+
+    /// A stop's flushes (every hero in every field at once): each ticket's flushes in their order on one thread,
+    /// different tickets on `BANKERS` threads side by side, so the store's group commit puts many heroes in one
+    /// disk sync. One after another, each hero waited for her own sync (two: her outing and her bestiary), which made
+    /// a stop of 1,000 heroes take 10 s on a disk with 5 ms syncs (the Windows check), half of `STOP_GRACE`.
+    fn apply_side_by_side(&self, run: Vec<Flush>) {
+        let mut by_ticket: Vec<(u64, Vec<Flush>)> = Vec::new();
+        for f in run {
+            match by_ticket.iter_mut().find(|(t, _)| *t == f.ticket) {
+                Some((_, v)) => v.push(f),
+                None => by_ticket.push((f.ticket, vec![f])),
+            }
+        }
+        side_by_side(by_ticket, |(_, flushes)| {
+            for f in flushes {
+                self.apply(f);
+            }
+        });
     }
 
     /// One field host flush into the store, in one `apply_outing`, with a request id made of the ticket and the
@@ -1363,6 +1392,9 @@ impl Gateway {
                 }
             }
         }
+        // Each kept delivery's number is taken under the loot lock; the store writes come after it, different heroes
+        // side by side (`side_by_side`), so a crowd's drops share disk syncs instead of queueing one sync each.
+        let mut deliveries: Vec<(u64, i64, u32, Vec<realm_loot::Found>)> = Vec::new();
         for (ticket, list) in kept {
             let Some(&(_, hero)) = accounts.get(&ticket) else { continue };
             let n = {
@@ -1370,6 +1402,11 @@ impl Gateway {
                 tl.n += 1;
                 tl.n
             };
+            deliveries.push((ticket, hero, n, list));
+        }
+        drop(loot);
+        let found_prismatic = Mutex::new(Vec::new());
+        side_by_side(deliveries, |(ticket, hero, n, list)| {
             let d = deliver(&*self.store, Meta::new(delivery_id(ticket, n), 0, now_ms()), hero, &list);
             for (i, e) in &d.failed {
                 eprintln!("realm-gateway: drop {i} of hero {hero} not kept: {e}");
@@ -1379,11 +1416,11 @@ impl Gateway {
                     && spec.rarity >= realm_loot::tables::PRISMATIC
                     && !d.failed.iter().any(|(j, _)| *j == i)
                 {
-                    prismatic.push((hero, spec.clone()));
+                    found_prismatic.lock().unwrap().push((hero, spec.clone()));
                 }
             }
-        }
-        drop(loot);
+        });
+        prismatic.extend(found_prismatic.into_inner().unwrap());
         for (hero, spec) in prismatic {
             self.prismatic_found(hero, &spec);
         }
@@ -1627,6 +1664,49 @@ impl Gateway {
 /// Tries of a plunder (attempts 0..7 of `plunder_id`); attempt 7 is the give-back.
 pub const PLUNDER_TRIES: u8 = 7;
 
+/// Threads that write different heroes' store changes side by side (`side_by_side`). Each mostly waits for the
+/// store's commit, so many cost little; 8 measured 4 times slower than 32 with 10 ms disk syncs.
+const BANKERS: usize = 32;
+/// The most flushes a stop banks in one run; the rest form the next.
+const STOP_RUN: usize = 4_096;
+
+/// Fewer jobs than this run one after another on the caller's thread (a tick's few drops start no threads).
+const SIDE_BY_SIDE_FROM: usize = 4;
+
+/// Runs `work` on every job, on up to `BANKERS` threads when there are `SIDE_BY_SIDE_FROM` or more, and returns when
+/// all are done. The store groups the commits that arrive together into one transaction and one disk sync.
+pub(crate) fn side_by_side<J: Send>(jobs: Vec<J>, work: impl Fn(J) + Sync) {
+    if jobs.len() < SIDE_BY_SIDE_FROM {
+        jobs.into_iter().for_each(work);
+        return;
+    }
+    let threads = jobs.len().min(BANKERS);
+    let queue = Mutex::new(jobs.into_iter());
+    std::thread::scope(|s| {
+        for _ in 0..threads {
+            s.spawn(|| loop {
+                let next = queue.lock().unwrap().next();
+                let Some(job) = next else { break };
+                work(job);
+            });
+        }
+    });
+}
+
+/// The flushes queued behind `first` while the realm stops, in their order, up to `STOP_RUN`, and the first other
+/// message met (kills, rewards and the rest keep their place after the flushes before them).
+fn stop_run(first: Flush, rx: &Receiver<HostMsg>) -> (Vec<Flush>, Option<HostMsg>) {
+    let mut run = vec![first];
+    while run.len() < STOP_RUN {
+        match rx.try_recv() {
+            Ok(HostMsg::Flush(f)) => run.push(f),
+            Ok(other) => return (run, Some(other)),
+            Err(_) => break,
+        }
+    }
+    (run, None)
+}
+
 /// The store request id of a plundered fall: the victim's ticket, bit 63 (no flush id, which holds a seq and an attempt
 /// in bits 0..43, nor a delivery id, bit 31 and a count, sets it), the attempt in bits 56..59, the flush's number in
 /// bits 16..47 and the fall in bits 0..15.
@@ -1672,6 +1752,43 @@ fn field_points(f: &Flush, unspent: u32, hero: i64) -> [u16; 6] {
         eprintln!("realm-gateway: hero {hero} spent {:?} in the field with {unspent} points; kept {out:?}", f.points);
     }
     out
+}
+
+#[cfg(test)]
+mod stop_tests {
+    use super::*;
+
+    fn flush(ticket: u64, seq: u32) -> Flush {
+        Flush { hero: ticket, ticket, seq, coin: 0, lost_coin: 0, xp: 0, potions: [0; realm_core::tables::POTION_IDS], waystone: None, fell: 0, banked: true, left: None, mark: None, plunders: vec![], plunder_coin: Vec::new(), grave: Default::default(), points: [0; 6] }
+    }
+
+    /// A stop's run takes the flushes queued behind the first, in order, and stops at the first other message, which
+    /// is handed back to be applied next (a kill batch never jumps ahead of the flushes sent before it).
+    #[test]
+    fn a_stop_run_keeps_the_order_and_hands_back_the_first_other_message() {
+        let (tx, rx) = channel();
+        for (t, s) in [(2, 1), (1, 2), (2, 2)] {
+            tx.send(HostMsg::Flush(flush(t, s))).unwrap();
+        }
+        tx.send(HostMsg::Unused { hero: 9, ticket: 9 }).unwrap();
+        tx.send(HostMsg::Flush(flush(3, 1))).unwrap();
+        let (run, next) = stop_run(flush(1, 1), &rx);
+        assert_eq!(run.iter().map(|f| (f.ticket, f.seq)).collect::<Vec<_>>(), [(1, 1), (2, 1), (1, 2), (2, 2)]);
+        assert!(matches!(next, Some(HostMsg::Unused { hero: 9, .. })));
+        assert!(matches!(rx.try_recv(), Ok(HostMsg::Flush(f)) if f.ticket == 3), "the rest wait in the queue");
+    }
+
+    /// Every job runs once, few on the caller's thread, many side by side.
+    #[test]
+    fn side_by_side_runs_every_job_once() {
+        for n in [0usize, 1, SIDE_BY_SIDE_FROM - 1, SIDE_BY_SIDE_FROM, BANKERS * 3 + 1] {
+            let done = Mutex::new(Vec::new());
+            side_by_side((0..n).collect(), |j| done.lock().unwrap().push(j));
+            let mut done = done.into_inner().unwrap();
+            done.sort_unstable();
+            assert_eq!(done, (0..n).collect::<Vec<_>>(), "{n} jobs");
+        }
+    }
 }
 
 #[cfg(test)]
