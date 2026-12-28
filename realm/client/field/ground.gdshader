@@ -196,8 +196,11 @@ float brook_noise(vec2 p) {
 // The ground `c` with a brook over it where one runs at `p` (on the art's pixel grid); `bank` 0 where rock or road
 // stand (the brook runs under them).
 vec3 brook(vec3 c, vec2 p, float bank) {
+	if (bank <= 0.0) {
+		return c;
+	}
 	float n = brook_noise(p) - 0.5;
-	if (abs(n) > BROOK_NEAR || bank <= 0.0) {
+	if (abs(n) > BROOK_NEAR) {
 		return c;
 	}
 	vec2 g = vec2(brook_noise(p + vec2(BROOK_SLOPE_PX, 0.0)) - 0.5 - n, brook_noise(p + vec2(0.0, BROOK_SLOPE_PX)) - 0.5 - n) / BROOK_SLOPE_PX;
