@@ -410,9 +410,8 @@ func _sidecar() -> void:
 		{"tex": ImageTexture.create_from_image(img), "anim": 4, "fps": 8.0, "scale": 0.5, "art": "walk"},
 		{"tex": ImageTexture.create_from_image(img), "anim": 8, "fps": 16.0, "scale": 0.25, "art": "walk", "hover": 10.0}]
 	var b := RealmBatch.new(holder, mixed, 1)
-	var info: PackedVector4Array = b.material.get_shader_parameter("info")
-	_check(info[0].x == 4.0 and info[1].x == 8.0 and info[0].z == 8.0 and info[1].z == 16.0, "one batch holds strips of 4 and 8 frames with their own fps")
-	_check(info[0].w == 0.0 and info[1].w == 10.0, "a floating kind's hover reaches the shader")
+	_check(b.strip_info(0).x == 4.0 and b.strip_info(1).x == 8.0 and b.strip_info(0).z == 8.0 and b.strip_info(1).z == 16.0, "one batch holds strips of 4 and 8 frames with their own fps")
+	_check(b.strip_info(0).w == 0.0 and b.strip_info(1).w == 10.0, "a floating kind's hover reaches the shader")
 	_check(float(FieldArt.entry_for("enemy_carrion_crow").get("hover", 0.0)) > 0.0 and float(FieldArt.entry_for("enemy_plague_rat").get("hover", 1.0)) == 0.0, "the crow's sidecar says it floats, the rat's does not")
 	var shadow_info: PackedVector4Array = b.shadow_material.get_shader_parameter("info") if b.shadow_material != null else PackedVector4Array()
 	_check(b.shadow_material != null and b._shadows.size() == 2 and shadow_info.size() > 1 and shadow_info[1].w == 10.0 and holder.get_child_count() == 4, "a batch with a floating kind sets up its blob shadow")
@@ -428,43 +427,88 @@ func _sidecar() -> void:
 		{"tex": ImageTexture.create_from_image(img), "anim": 8, "fps": 16.0, "scale": 0.25, "art": "walk"}]
 	var holder2 := Node.new()
 	var bs := RealmBatch.new(holder2, with_die, 1, false, true)
-	var sr: PackedVector4Array = bs.material.get_shader_parameter("rects")
-	var sa: PackedVector4Array = bs.material.get_shader_parameter("info")
 	_check(int(bs.material.get_shader_parameter("extra_base")) == 2, "extra strips start after the main entries")
-	_check(sa[2 + 2].x == 2.0 and sr[2 + 2].z == 40.0 and sr[2 + 0].z == 0.0 and sr[2 + 3 + 2].z == 0.0, "a die strip is packed for the kind that has one, none for the rest")
+	_check(bs.strip_info(2 + 2).x == 2.0 and bs.strip_rect(2 + 2).z == 40.0 and bs.strip_rect(2 + 0).z == 0.0 and bs.strip_rect(2 + 3 + 2).z == 0.0, "a die strip is packed for the kind that has one, none for the rest")
 	holder2.free()
 	_atlas()
 
 
-## The atlas the game really builds: the 42 monster kinds and the bosses with their atk, hit and die strips (as
-## realm_client.gd makes the monsters' batch), and the 24 heroes. A side over RealmBatch.ATLAS_SIDE_MAX is a texture
-## some graphics drivers refuse, and then every monster is a black box (the 5,506 x 16,789 px atlas of Dec 2026): new
-## art that no longer fits fails here, not on a player's screen.
+## The atlas the game really builds: the monster kinds and the bosses with their atk, hit and die strips (as
+## realm_client.gd makes the monsters' batch), and the 24 heroes. A side over the limit is a texture some graphics
+## drivers refuse, and then every monster is a black box (the 5,506 x 16,789 px atlas of Dec 2026): new art that no
+## longer fits fails here, not on a player's screen. The monsters' atlas is pages of PAGE_SIDE (more art adds pages);
+## its line says how full the pages are and how many more kinds of a typical size fit before another page is needed.
 func _real_atlas() -> void:
 	var kinds: Array[Dictionary] = FieldArt.monster_entries()
 	var monsters: Array[Dictionary] = kinds.duplicate()
 	monsters.append_array(FieldArt.boss_entries(kinds))
-	var lists: Dictionary = {"monsters": RealmBatch.atlas_strips(monsters, true), "heroes": HeroBatch.pictures()}
-	for name in lists:
-		var all: Array[Dictionary] = []
-		all.assign(lists[name])
-		# The heroes' atlas holds index pictures (HeroBatch), and its strips' places are in a texture, not in the
-		# shader's table of MAX_FRAMES.
-		var sizes: Array[Vector2i] = HeroBatch.sizes_of(all) if name == "heroes" else RealmBatch.atlas_sizes(all)
-		var lay: Dictionary = RealmBatch.layout(sizes)
-		var size: Vector2i = lay["size"]
-		var at: Array[Vector2i] = []
-		at.assign(lay["at"])
-		var texels: int = 0
-		var inside: bool = true
-		var bounds := Rect2i(Vector2i.ZERO, size)
-		for i in sizes.size():
-			texels += sizes[i].x * sizes[i].y
-			inside = inside and (sizes[i] == Vector2i.ZERO or bounds.encloses(Rect2i(at[i], sizes[i])))
-		_check(name == "heroes" or all.size() <= RealmBatch.MAX_FRAMES, "the %s' %d strips fit the shader's table of %d" % [name, all.size(), RealmBatch.MAX_FRAMES])
-		_check(bool(lay["fits"]) and size.x <= RealmBatch.ATLAS_SIDE_MAX and size.y <= RealmBatch.ATLAS_SIDE_MAX, "the %s' real atlas is %d x %d px (%d strips), over %d px a side: page it or cut the art" % [name, size.x, size.y, sizes.size(), RealmBatch.ATLAS_SIDE_MAX])
-		_check(inside, "every real %s strip lies inside the atlas" % name)
-		print("ATLAS %s strips=%d size=%dx%d limit=%d filled=%d%% room_left=%d%%" % [name, sizes.size(), size.x, size.y, RealmBatch.ATLAS_SIDE_MAX, texels * 100 / (size.x * size.y), 100 - texels * 100 / (RealmBatch.ATLAS_SIDE_MAX * RealmBatch.ATLAS_SIDE_MAX)])
+	var mons: Array[Dictionary] = RealmBatch.atlas_strips(monsters, true)
+	var msizes: Array[Vector2i] = RealmBatch.atlas_sizes(mons)
+	var mframes: Array[int] = RealmBatch.atlas_frames(mons)
+	var paged: Dictionary = RealmBatch.best_paged_layout(msizes, mframes)
+	var page: Vector2i = paged["size"]
+	var pat: Array[Vector2i] = []
+	pat.assign(paged["at"])
+	var ppage: PackedInt32Array = paged["page"]
+	var pcols: PackedInt32Array = paged["cols"]
+	var pinside: bool = true
+	var poverlaps: int = 0
+	var blocks: Array[Rect2i] = []
+	for i in msizes.size():
+		var f: int = mframes[i]
+		var fw: int = msizes[i].x / f
+		var block := Rect2i(pat[i], Vector2i(pcols[i] * fw, ((f + pcols[i] - 1) / pcols[i]) * msizes[i].y))
+		blocks.append(block)
+		if msizes[i] == Vector2i.ZERO:
+			continue
+		pinside = pinside and Rect2i(Vector2i.ZERO, page).encloses(block) and ppage[i] >= 0 and ppage[i] < int(paged["pages"])
+		for j in i:
+			if msizes[j] != Vector2i.ZERO and ppage[j] == ppage[i] and blocks[j].intersects(block):
+				poverlaps += 1
+	_check(bool(paged["fits"]) and page.x <= RealmBatch.PAGE_SIDE and page.y <= RealmBatch.PAGE_SIDE, "the monsters' atlas pages are %s, within %d px a side" % [page, RealmBatch.PAGE_SIDE])
+	_check(pinside and poverlaps == 0, "every real monster strip lies inside its page, none overlapping (%d overlaps)" % poverlaps)
+	_check(kinds.size() + FieldArt.BOSS_ART < RealmBatch.STATE_STEP, "the kinds and bosses (%d) stay under STATE_STEP" % (kinds.size() + FieldArt.BOSS_ART))
+	# Room: copies of a typical kind's four strips (the median kind by texels) added until another page is needed.
+	var by_size: Array[int] = []
+	for k in kinds.size():
+		by_size.append(k)
+	var kind_texels := func(k: int) -> int:
+		var t: int = msizes[k].x * msizes[k].y
+		for x in 3:
+			var j: int = monsters.size() + 3 * k + x
+			t += msizes[j].x * msizes[j].y
+		return t
+	by_size.sort_custom(func(x: int, y: int) -> bool: return kind_texels.call(x) < kind_texels.call(y))
+	var mid: int = by_size[by_size.size() / 2]
+	var more: int = 0
+	var grown_sizes: Array[Vector2i] = msizes.duplicate()
+	var grown_frames: Array[int] = mframes.duplicate()
+	while more < 500:
+		for j in [mid, monsters.size() + 3 * mid, monsters.size() + 3 * mid + 1, monsters.size() + 3 * mid + 2]:
+			grown_sizes.append(msizes[j])
+			grown_frames.append(mframes[j])
+		var grown: Dictionary = RealmBatch.paged_layout(grown_sizes, grown_frames, RealmBatch.PAGE_SIDE, page.y)
+		if int(grown["pages"]) > int(paged["pages"]) or (grown["size"] as Vector2i).y > page.y:
+			break
+		more += 1
+	var area: int = int(paged["pages"]) * page.x * page.y
+	print("ATLAS monsters strips=%d pages=%d page=%dx%d page_limit=%d filled=%d%% more_kinds_before_a_new_page=%d (typical kind %d texels) kinds_and_bosses=%d of %d" % [msizes.size(), int(paged["pages"]), page.x, page.y, RealmBatch.PAGE_SIDE, int(paged["used"]) * 100 / area, more, kind_texels.call(mid), kinds.size() + FieldArt.BOSS_ART, RealmBatch.STATE_STEP])
+	# The heroes' atlas (HeroBatch): one texture, its strips' places in a texture, not in the shader's table.
+	var all: Array[Dictionary] = HeroBatch.pictures()
+	var sizes: Array[Vector2i] = HeroBatch.sizes_of(all)
+	var lay: Dictionary = RealmBatch.layout(sizes)
+	var size: Vector2i = lay["size"]
+	var at: Array[Vector2i] = []
+	at.assign(lay["at"])
+	var texels: int = 0
+	var inside: bool = true
+	var bounds := Rect2i(Vector2i.ZERO, size)
+	for i in sizes.size():
+		texels += sizes[i].x * sizes[i].y
+		inside = inside and (sizes[i] == Vector2i.ZERO or bounds.encloses(Rect2i(at[i], sizes[i])))
+	_check(bool(lay["fits"]) and size.x <= RealmBatch.ATLAS_SIDE_MAX and size.y <= RealmBatch.ATLAS_SIDE_MAX, "the heroes' real atlas is %d x %d px (%d strips), over %d px a side: page it or cut the art" % [size.x, size.y, sizes.size(), RealmBatch.ATLAS_SIDE_MAX])
+	_check(inside, "every real hero strip lies inside the atlas")
+	print("ATLAS heroes strips=%d size=%dx%d limit=%d filled=%d%% room_left=%d%%" % [sizes.size(), size.x, size.y, RealmBatch.ATLAS_SIDE_MAX, texels * 100 / (size.x * size.y), 100 - texels * 100 / (RealmBatch.ATLAS_SIDE_MAX * RealmBatch.ATLAS_SIDE_MAX)])
 	# The limit itself: 21 of the widest boss strips (5,504 x 376, a shelf each) are 7,938 px tall and fit, 22 do not.
 	var heavy: Array[Vector2i] = []
 	for i in 21:
@@ -472,6 +516,26 @@ func _real_atlas() -> void:
 	_check(bool(RealmBatch.layout(heavy)["fits"]), "21 of the widest boss strips fit: %s" % RealmBatch.layout(heavy)["size"])
 	heavy.append(Vector2i(5504, 376))
 	_check(not bool(RealmBatch.layout(heavy)["fits"]), "an atlas past the limit says it does not fit: %s" % RealmBatch.layout(heavy)["size"])
+	_paged()
+
+
+## The pages: a boss strip wider than a page wraps into rows of whole frames; more strips than a page holds open a
+## second page; a frame bigger than a page does not fit.
+func _paged() -> void:
+	var wide: Dictionary = RealmBatch.paged_layout([Vector2i(5504, 376)] as Array[Vector2i], [8] as Array[int])
+	_check(bool(wide["fits"]) and (wide["cols"] as PackedInt32Array)[0] == 4 and wide["size"] == Vector2i(4 * 688 + 2, 2 * 376 + 2), "an 8-frame strip of 5,504 px wraps into two rows of 4 frames: %s" % wide["size"])
+	var many: Array[Vector2i] = []
+	var frames: Array[int] = []
+	for i in 30:
+		many.append(Vector2i(4000, 300))
+		frames.append(8)
+	var two: Dictionary = RealmBatch.paged_layout(many, frames)
+	var pg: PackedInt32Array = two["page"]
+	_check(bool(two["fits"]) and int(two["pages"]) == 3 and pg[0] == 0 and pg[29] == 2, "30 strips of 4,000 x 300 take three 4,096 px pages: %d" % int(two["pages"]))
+	var huge: Dictionary = RealmBatch.paged_layout([Vector2i(5000, 10)] as Array[Vector2i], [1] as Array[int])
+	_check(not bool(huge["fits"]), "a single frame wider than a page does not fit")
+	var gaps: Dictionary = RealmBatch.paged_layout([Vector2i(30, 20), Vector2i.ZERO, Vector2i(30, 20)] as Array[Vector2i], [1, 1, 1] as Array[int])
+	_check(gaps["size"] == Vector2i(64, 22) and int(gaps["pages"]) == 1, "a missing strip takes no room on a page: %s" % gaps["size"])
 
 
 ## The atlas is shelves: 42 strips of 8 frames of 150 x 93 fit in one texture, every rect inside it, none overlapping.
@@ -518,11 +582,10 @@ func _atlas() -> void:
 		entries.append({"tex": ImageTexture.create_from_image(img), "anim": 8, "fps": 12.0, "scale": 0.4667, "art": "walk"})
 	var holder := Node.new()
 	var b := RealmBatch.new(holder, entries, 1, false)
-	var anims: PackedVector4Array = b.material.get_shader_parameter("info")
-	var rects: PackedVector4Array = b.material.get_shader_parameter("rects")
-	# Two vec4 arrays of MAX_FRAMES, the veils and a few scalars: a uniform block is promised only 16 KB.
-	_check(RealmBatch.MAX_FRAMES * 16 * 2 + RealmBatch.VEILS * 16 + 256 <= 16384, "the figures' uniforms fit a 16 KB block")
-	_check(anims[41].x == 8.0 and rects[41].z == 150.0 and rects[41].w == 93.0, "the last of 42 strips keeps 8 frames of 150 x 93")
+	# Two vec4 arrays of MAX_FRAMES (the bars' and shadows' tables), the veils and a few scalars: a uniform block is
+	# promised only 16 KB. The figures' own table is a texture.
+	_check(RealmBatch.MAX_FRAMES * 16 * 2 + RealmBatch.VEILS * 16 + 256 <= 16384, "the bars' uniforms fit a 16 KB block")
+	_check(b.strip_info(41).x == 8.0 and b.strip_rect(41).z == 150.0 and b.strip_rect(41).w == 93.0, "the last of 42 strips keeps 8 frames of 150 x 93")
 	_check(float(b.material.get_shader_parameter("bob_stills")) == 0.0, "the monsters' batch does not bob stills")
 	holder.free()
 
