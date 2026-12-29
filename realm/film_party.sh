@@ -7,6 +7,11 @@
 #       [--lantern=PX (a lantern, THE BESET LANTERN, set down PX east of the first hero into the field)]
 #       [--stair=PX (THE DESCENT's crypt stair set down PX east of the first hero into the field)]
 #       [--heroes=1..4 (the party's size: the KNIGHT leads, then the PRIEST, the MAGE, the ARCHER; default 4)]
+#       [--hour=H (the sky's hour, 0..24: 3.6 dawn, 12 noon, 19 dusk, 22 night)] [--weather=clear|rain|storm|fog|wind|snow|ash]
+#       [--director=1 (the view hero frames the shot with the zoom keys: close in the calm, wide for a pack, a boss
+#        or an event; 0 leaves the zoom alone)]
+# --heroes=1 in a field: the lone pilot drinks early, heals in quiet zones, banks at waystones, takes back her
+# gravestone, goes to rites, camps and gathering nodes, and goes out again after a fall.
 # --slow=K: the gateway and every client run under libfaketime at K times the wall's pace (LIBFAKETIME, default the
 # Ubuntu package's path), so a box that draws 6 frames a second at 1920x1080 still films 6/K a second of play: the
 # screen is grabbed at 24 x K frames a second and played back at 24. Every timer, tick, sound and shader slows alike
@@ -21,12 +26,13 @@
 # and Xvfb. Writes DIR/film.mp4 (H.264 + AAC), DIR/<hero>/pilot.json and the logs; prints FILM_PARTY ok|FAIL ...
 set -u
 cd "$(dirname "$0")"
-scene=field; secs=240; view=1; out=/tmp/film_party; disp=:93; port=7731; field=1; monsters=4000; levels=2; seed=7; lead_secs=0; moon_kills=400; slow=1; plan=delve; lantern=; heroes=4; floors=2; stair=
+scene=field; secs=240; view=1; out=/tmp/film_party; disp=:93; port=7731; field=1; monsters=4000; levels=2; seed=7; lead_secs=0; moon_kills=400; slow=1; plan=delve; lantern=; heroes=4; floors=2; stair=; hour=; weather=; director=1
 for a in "$@"; do
 	case "$a" in
 		--scene=*) scene=${a#*=} ;; --secs=*) secs=${a#*=} ;; --view=*) view=${a#*=} ;; --out=*) out=${a#*=} ;;
 		--display=*) disp=${a#*=} ;; --port=*) port=${a#*=} ;; --field=*) field=${a#*=} ;; --monsters=*) monsters=${a#*=} ;;
 		--levels=*) levels=${a#*=} ;; --seed=*) seed=${a#*=} ;; --lead-secs=*) lead_secs=${a#*=} ;; --moon-kills=*) moon_kills=${a#*=} ;; --slow=*) slow=${a#*=} ;; --plan=*) plan=${a#*=} ;; --lantern=*) lantern=${a#*=} ;; --heroes=*) heroes=${a#*=} ;; --floors=*) floors=${a#*=} ;; --stair=*) stair=${a#*=} ;;
+		--hour=*) hour=${a#*=} ;; --weather=*) weather=${a#*=} ;; --director=*) director=${a#*=} ;;
 		*) echo "unknown $a"; exit 2 ;;
 	esac
 done
@@ -77,6 +83,9 @@ for i in $(seq 0 $((heroes - 1))); do
 	args=("${conn[@]}" --floors="$floors" --class="$c" --name="$n" --secs="$secs" --field="$field" --levels="$levels" --seed=$((seed * 10 + i)) --out="$out/${n,,}")
 	if [ "$c" = 1 ]; then args+=(--lead --party="$followers" --plan="$plan"); else args+=(--party="$lead_name"); fi
 	if [ "$c" = "$view" ]; then
+		[ -n "$hour" ] && args+=(--hour="$hour")
+		[ -n "$weather" ] && args+=(--weather="$weather")
+		[ "$director" = 1 ] && args+=(--director)
 		DISPLAY="$disp" "${slowed[@]}" "$GODOT" --path client --rendering-driver opengl3 -s res://tests/pilot.gd -- "${args[@]}" --window="${WINDOW:-1920x1080}" ${VIEW_EXTRA:-} --record="$out/sound.wav" >"$out/${n,,}.log" 2>&1 &
 		view_pid=$!; view_name=${n,,}
 		pids+=($view_pid)
