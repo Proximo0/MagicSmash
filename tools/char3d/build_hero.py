@@ -1993,13 +1993,20 @@ EMOTES = {
                            ("lowerarm_l", (-0.38, -0.45, 0.8)), ("lowerarm_r", (0.38, -0.45, 0.8))]),
 }
 
+
+
+def clip_action(clip):
+    """The pack's clip: "Idle" to the bpy module and newer Blenders, "Idle_Rig" to Blender 4.0's glTF importer."""
+    return bpy.data.actions.get(clip) or bpy.data.actions[clip + "_Rig"]
+
+
 ad = src.animation_data
 meta = {}
 for spec in acts.split(","):
     name, n = spec.split(":")
     name, _, clip = name.partition("=")          # "Walking_R=Running_A": the clip Running_A, written out as Walking_R (a walk strip from another clip)
     n = int(n)
-    a = bpy.data.actions[clip or name]
+    a = clip_action(clip or name)
     ad.action = a
     if getattr(a, "slots", None):
         ad.action_slot = a.slots[0]
@@ -2023,7 +2030,7 @@ for spec in acts.split(","):
         sc.frame_set(int(t), subframe=t - int(t))
         ret.apply()
         if kit.get("hold") and name.startswith(("Walking", "Idle")):      # both hands on the weapon: the arms (and the weapon) from a 2H idle
-            ha = bpy.data.actions[kit["hold"]]
+            ha = clip_action(kit["hold"])
             ad.action = ha
             if getattr(ha, "slots", None):
                 ad.action_slot = ha.slots[0]

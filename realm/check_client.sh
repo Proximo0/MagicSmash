@@ -25,8 +25,8 @@
 # If 2 fails with "the gateway's certificate is not for 127.0.0.1", Godot's mbedtls did not match the dev
 # certificate's IP name: run the shell with --gateway=localhost:PORT and report it.
 set -u
-command -v sccache >/dev/null 2>&1 && export RUSTC_WRAPPER=sccache
 cd "$(dirname "$0")"
+. ./dev/fast_env.sh
 GODOT="${GODOT:-godot}"
 SERVER_PORT="${SERVER_PORT:-7791}"
 RELAY_PORT="${RELAY_PORT:-7792}"
@@ -45,7 +45,7 @@ fail() {
 }
 
 # The native module, with no warnings, copied where realm/client/realm.gdextension looks for it.
-if ! (cd godot && cargo build --release -j"$jobs") >"$work/build.log" 2>&1; then
+if ! (cd godot && hh_cargo build --release -j"$jobs") >"$work/build.log" 2>&1; then
 	grep -A6 -E "^(error|warning)" "$work/build.log" | head -20
 	fail "cargo build (realm/godot)"
 fi
@@ -53,7 +53,7 @@ if grep -q "^warning" "$work/build.log"; then
 	grep -A4 "^warning" "$work/build.log" | head -20
 	fail "build warnings (realm/godot)"
 fi
-if ! (cd godot && cargo test --release -j"$jobs" -q) >"$work/test.log" 2>&1; then
+if ! (cd godot && hh_cargo test --release -j"$jobs" -q) >"$work/test.log" 2>&1; then
 	grep -E "panicked|FAILED|error(\[|:)" "$work/test.log" | head -20
 	fail "cargo test (realm/godot)"
 fi
@@ -61,11 +61,11 @@ cp godot/target/release/librealm_godot.so client/bin/ || fail "copy the module"
 # The look rules (godot/show) on their own, and the dev-only hot swap (feature hot-reload: builds realm-show as its
 # own library and swaps it in, docs/hot_reload.md). After the copy above: a feature build must never be the module
 # that is installed or shipped.
-if ! (cd godot && cargo test --release -j"$jobs" -q -p realm-show && cargo test --release -j"$jobs" -q --features hot-reload show::) >"$work/hot.log" 2>&1; then
+if ! (cd godot && hh_cargo test --release -j"$jobs" -q -p realm-show && hh_cargo test --release -j"$jobs" -q --features hot-reload show::) >"$work/hot.log" 2>&1; then
 	grep -E "panicked|FAILED|error(\[|:)" "$work/hot.log" | head -20
 	fail "cargo test (realm/godot show, hot-reload)"
 fi
-if ! cargo build --release -j"$jobs" >"$work/build.log" 2>&1; then
+if ! hh_cargo build --release -j"$jobs" >"$work/build.log" 2>&1; then
 	grep -A6 -E "^(error|warning)" "$work/build.log" | head -20
 	fail "cargo build (realm)"
 fi

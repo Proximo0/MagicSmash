@@ -3,8 +3,8 @@
 # THE FOOL'S ROAD, a 100 tick one on THE TOWER (walls, spitters, zones), and the dev world save (dev/resume_test.sh).
 # Quiet: failures only, then one summary line.
 set -u
-command -v sccache >/dev/null 2>&1 && export RUSTC_WRAPPER=sccache
 cd "$(dirname "$0")"
+. ./dev/fast_env.sh
 log=$(mktemp)
 # Open files: gateway/tests/world.rs puts 1000 heroes in a field at once (two sockets each and more); the usual
 # soft limit of 1024 fails it with "Too many open files". Raise it as far as the hard limit allows, up to 16384.
@@ -24,10 +24,17 @@ fi
 
 # One compile: the tests build the release libraries and binaries; the build after them only fills in binaries
 # no test target needed (a no-op otherwise) and its warnings are checked with the tests' own.
-if ! cargo test --release -j"$jobs" -q "${skip[@]}" >"$log" 2>&1; then
+# cargo-nextest (Apache-2.0 OR MIT), when installed, runs the tests of all files at once instead of one file after
+# another (674 tests: 607 s against 1065 s on a busy 4-core box). HH_NEXTEST=0 keeps cargo test.
+test=(hh_cargo test --release -j"$jobs" -q)
+if [ "${HH_NEXTEST:-1}" = 1 ] && cargo nextest --version >/dev/null 2>&1; then
+	test=(hh_cargo nextest run --release --build-jobs "$jobs")
+fi
+if ! "${test[@]}" "${skip[@]}" >"$log" 2>&1; then
 	# Each failing test's whole report (its panic, both sides of an assertion and what it printed), up to 60 lines a
 	# test: `grep -A2` kept only "left:" of an assertion's values (27 Dec 2026), and a rare failure must carry its own
-	# diagnosis. Then compile errors, if any.
+	# diagnosis. The first awk reads nextest's report, the second cargo test's. Then compile errors, if any.
+	awk '/^ *(FAIL|TIMEOUT|SIG[A-Z]*) \[/ {on=1; n=0} /^ *(PASS|SLOW|SKIP|LEAK|START) \[|^ *Summary \[|^-{12}/ {on=0} on && n < 60 {print; n++}' "$log" | cut -c1-600 | head -200
 	awk '/^---- .* stdout ----$/ {on=1; n=0} /^failures:$/ {on=0} on && n < 60 {print; n++}' "$log" | cut -c1-600 | head -200
 	grep -A2 -E "error(\[|:)" "$log" | cut -c1-600 | head -40
 	grep -E "FAILED" "$log" | head -20
@@ -35,7 +42,7 @@ if ! cargo test --release -j"$jobs" -q "${skip[@]}" >"$log" 2>&1; then
 	exit 1
 fi
 build_log=$(mktemp)
-if ! cargo build --release -j"$jobs" >"$build_log" 2>&1; then
+if ! hh_cargo build --release -j"$jobs" >"$build_log" 2>&1; then
 	grep -A6 -E "^(error|warning)" "$build_log" | head -20
 	rm -f "$build_log"
 	echo "REALM failed: cargo build"
