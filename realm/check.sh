@@ -25,8 +25,12 @@ fi
 # One compile: the tests build the release libraries and binaries; the build after them only fills in binaries
 # no test target needed (a no-op otherwise) and its warnings are checked with the tests' own.
 if ! cargo test --release -j"$jobs" -q "${skip[@]}" >"$log" 2>&1; then
-	# the two lines after "panicked" hold the assertion's values, the part a red CI run needs to be diagnosed
-	grep -A2 -E "^---- |panicked|FAILED|error(\[|:)" "$log" | cut -c1-600 | head -40
+	# Each failing test's whole report (its panic, both sides of an assertion and what it printed), up to 60 lines a
+	# test: `grep -A2` kept only "left:" of an assertion's values (27 Dec 2026), and a rare failure must carry its own
+	# diagnosis. Then compile errors, if any.
+	awk '/^---- .* stdout ----$/ {on=1; n=0} /^failures:$/ {on=0} on && n < 60 {print; n++}' "$log" | cut -c1-600 | head -200
+	grep -A2 -E "error(\[|:)" "$log" | cut -c1-600 | head -40
+	grep -E "FAILED" "$log" | head -20
 	echo "REALM failed: cargo test"
 	exit 1
 fi
