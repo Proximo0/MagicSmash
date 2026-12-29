@@ -44,6 +44,10 @@ const BOSS_FILL_MAX: float = 0.3
 const BOSS_LATE: float = 0.7
 ## The dark plate under words that matter (a level, a point to spend).
 const WORD_PLATE_ALPHA: float = 0.62
+## Plated words keep below the top row of the HUD (the hour dial, the tide, the coin box): this many canvas px from the
+## top of the screen. A stack that would climb past it is moved down whole (round 6: a level, its point and a kill
+## streak together went under the tide box).
+const WORD_TOP_PX: float = 26.0
 ## Plated words within this many s and px of one another stack WORD_STACK_STEP px apart (world px).
 const WORD_STACK_S: float = 1.2
 const WORD_STACK_PX: float = 120.0
@@ -152,6 +156,8 @@ var sites: PackedFloat32Array = PackedFloat32Array()
 ## Effects alive, by kind, and their count for the HUD.
 var drawn_items: int = 0
 var _items: Array[Dictionary] = []
+## How far down this frame's plated words are moved to stay under the HUD's top row (world px, 0 most frames).
+var _plate_drop: float = 0.0
 ## Circles already filled this draw (x, y, radius): fills that overlap most of one are skipped so alpha never piles up.
 var _filled: PackedVector3Array = PackedVector3Array()
 var _skill_col: Dictionary = {}
@@ -451,7 +457,15 @@ func _draw() -> void:
 				plated.append(it)
 			else:
 				_draw_item(it, age / float(it["life"]), w)
-	# Words that matter (a level, a point to spend) last, on a dark plate, so a crowd's numbers never cover them.
+	# Words that matter (a level, a point to spend) last, on a dark plate, so a crowd's numbers never cover them; kept
+	# under the HUD's top row, the stack moved down together.
+	_plate_drop = 0.0
+	if not plated.is_empty() and is_inside_tree():
+		var top_y: float = (get_canvas_transform().affine_inverse() * Vector2(0.0, WORD_TOP_PX)).y
+		var hh0: float = UiKit.font().get_height(_fs()) * 0.8 + float(_fk())
+		for it in plated:
+			var f0: float = (now - float(it["t"])) / float(it["life"])
+			_plate_drop = maxf(_plate_drop, plate_drop(float(it["y"]) - 26.0 - 18.0 * f0 - hh0, top_y))
 	for it in plated:
 		_draw_item(it, (now - float(it["t"])) / float(it["life"]), w)
 	_items = keep
@@ -606,6 +620,7 @@ func _draw_item(it: Dictionary, f: float, w: float) -> void:
 			var word: String = String(it["c"])
 			var at4: Vector2 = p + Vector2(0, -26.0 - rise)
 			if it.has("plate"):
+				at4.y += _plate_drop
 				var f4: Font = UiKit.font()
 				var one4: float = float(_fk())
 				var ww: float = f4.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, _fs()).x
@@ -625,6 +640,11 @@ func _draw_item(it: Dictionary, f: float, w: float) -> void:
 
 ## A word centred on `at` (its baseline), in the body face with a one-design-pixel shadow (no outline: a pixel
 ## face's outline would be smoothed).
+## How far (world px) a plate whose top is at `plate_top` must move down to stay under `limit` (0 when it is under).
+static func plate_drop(plate_top: float, limit: float) -> float:
+	return maxf(limit - plate_top, 0.0)
+
+
 func _word(at: Vector2, word: String, col: Color, shadow: float = 0.8, big: bool = false) -> void:
 	var f: Font = UiKit.font()
 	# Big: half as large again, in whole steps of the face's crisp size (twice at the smallest step).

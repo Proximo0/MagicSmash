@@ -20,6 +20,11 @@ var banked_at: int = -1
 var grave: Dictionary = {}
 ## Her hero id: her story encounter (FieldTale) is marked, held at the window's edge like her stone.
 var hero_id: int = -1
+## Deer grazing near her (FieldWild.deer_near, round 6): small fawn dots, the wild life the field holds.
+var deer: PackedVector2Array = PackedVector2Array()
+## How far round her deer are shown (field px), and their dot's colour.
+const DEER_PX: float = 1500.0
+const DEER_DOT := Color(0.86, 0.66, 0.42, 0.85)
 
 
 func _init() -> void:
@@ -63,6 +68,10 @@ func _draw() -> void:
 		if clip.has_area():
 			var dst := Rect2(RECT.position + (clip.position - src.position) / src.size.x * RECT.size.x, clip.size / src.size.x * RECT.size.x)
 			draw_texture_rect_region(tex, dst, clip, Color(1, 1, 1, 0.9))
+	for d in deer:
+		var dq: Vector2 = at(d).round()
+		if inside(dq):
+			draw_rect(Rect2(dq, Vector2(1, 1)), DEER_DOT)
 	var sites: PackedFloat32Array = world.get("sites", PackedFloat32Array())
 	if sites.size() >= 30:
 		_mark(Vector2(sites[0], sites[1]), FieldMap.TEXT, 1.5)

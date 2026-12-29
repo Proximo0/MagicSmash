@@ -428,7 +428,7 @@ everything here was judged on 480 x 270 screenshots, not close up). All on the c
 in the simulation, no cost per monster.
 - THE HOUR (`FieldSky`): a shared clock from real UTC seconds, a day every 24 minutes, so every hero anywhere sees the
   same hour. Night (about 8 of the 24 minutes darker than half) lays a deep blue dark over the field (`FieldAir`, at
-  most 62%), opened in warm stepped pools of light round every hero (110 px for her, 70 px for others), every fire,
+  most 54%; 62% until round 6), opened in warm stepped pools of light round every hero (140 px for her, 70 px for others), every fire,
   waystone, shrine, candle, lantern and bright spell (`FieldGlow.lit`, up to 24 a frame); fireflies drift and blink
   in the dark (none on the peaks or at the edge); stars lie in the brooks and ponds. Dawn is rose-gold, dusk an
   ember red. The town (`village_night.gdshader`) follows the same clock: its baked night by night, the picture as
@@ -454,6 +454,31 @@ in the simulation, no cost per monster.
 - Dev and filming: `--hour=H`, `--day-s=N` (a day N s long), `--weather=rain|storm|fog|wind|snow|ash|clear`,
   `--look=dx,dy` (the camera this far from her); the town reads `--hour` too, and HH_HOUR / HH_DAY_S from the
   environment. Tests: `tests/field_test.gd` `_round5`.
+
+Round 6, the world you can hear (28-29 Dec 2026; checked on a 70 s film with the game's own sound, recorded by the
+movie writer with server and client slowed together by libfaketime):
+- NATURE SOUNDS (`FieldNature`, files `audio/nature/*.ogg`, all made by `tools/sfx/nature.py` from noise and
+  oscillators: no outside recordings, so no licence to check). Loops faded in over about 2 s by the hour, the weather
+  and where she stands: light rain, a downpour in a storm (thunder stays `FieldSound`'s and comes only with a storm's
+  lightning), wind, a babbling brook placed at the nearest brook point (looked for on rings round her every 0.25 s, so
+  it swells and pans as she walks to the water, partly drowned by a downpour), and crickets from dusk (not in rain,
+  snow or ash). Calls from a place on the ground, so they pan: a frog croaks when one on screen swells its throat (a
+  share by the hour: some by day, most at dusk and night, all in rain; at most 1.6 a second; 15% the big frog's low
+  croak), a plop when a frog leaps or a fish falls back, songbirds by day (a dawn chorus 3.5 times as busy, hushed by
+  rain and gales, fewer in the marsh and peaks, none at the edge), an owl at night. Everything drops to 45% while she
+  fights; five voices for calls, a call with no free voice is dropped. Levels (`FieldNature.LOOPS`, `CALLS`) sit
+  under the AMBIENCE volume: a night storm alone measured about 11 dB under the whole mix. The hearth's and the
+  edge's ember crackle are half as loud, rarer and duller (`tools/sfx/ambience.py`).
+- BROOKS ON THE MAPS (`FieldMap.brook_mask`, `paint_brooks`): the brook lines are found once per field on a worker
+  thread (the noise on a 256 x 256 grid, about half a second on a slow CPU) and painted into the terrain picture in
+  each field's water colour (never over walls), so the big map and the corner map show the streams.
+- DEER ON THE CORNER MAP (`FieldWild.deer_near`, `FieldMini.deer`): fawn dots for the deer grazing within 1 500 px,
+  looked for four times a second, a deer gone while it runs from someone; new cells worked out 40 at most a time.
+- NIGHT READS BETTER: the night dark at most 54% (was 62%) and her own lamp 140 px (was 110), so monsters coming
+  out of the dark show before they reach her.
+- WORDS UNDER THE HUD: plated words (a level, its point, a kill streak) stacking up over her are moved down together
+  so the top one never goes under the hour dial or the tide box (`FieldFx.plate_drop`, `WORD_TOP_PX`).
+- A bot run's `stats.json` now lists `nature_played` and `nature_gains`. Tests: `tests/field_test.gd` `_nature`.
 
 ## The API between the module and GDScript
 

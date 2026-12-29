@@ -246,6 +246,13 @@ var _clock: FieldClock = FieldClock.new()
 ## The wild life (FieldWild): frogs, reeds, pads, fish, rabbits, deer, sparrows under the figures; flocks and bats over.
 var _wild: FieldWild = FieldWild.new()
 var _wild_over: FieldWild = FieldWild.new()
+## The nature sounds (FieldNature, round 6): rain, wind, the brook, crickets, and the frogs, birds and owls.
+var _nature: FieldNature = FieldNature.new()
+## New wild-life cells the corner map's deer may work out a frame (FieldWild.deer_near).
+const MINI_DEER_CELLS: int = 40
+## And how often the deer are looked for again (s).
+const MINI_DEER_EVERY_S: float = 0.25
+var _mini_deer_t: float = 0.0
 var _mons_rows: PackedFloat32Array = PackedFloat32Array()
 var _art: Dictionary = {}
 
@@ -360,11 +367,13 @@ func _ready() -> void:
 	_world.add_child(_glade_over)
 	_wild_over.over = true
 	_world.add_child(_wild_over)
+	_world.add_child(_nature)
 	_fx_over.z_index = 4
 	_world.add_child(_fx_over)
 	_world.add_child(_camera)
 	_camera.make_current()
 	_sound.muted = _mute
+	_nature.muted = _mute
 	if _mute and Sfx.inst != null:
 		Sfx.inst.silent = true
 	if _mute and Music.inst != null:
@@ -1507,7 +1516,7 @@ func _place(hero: Vector2) -> void:
 	var mh: int = int(_world_info.get("terrain_hash", 0))
 	# The corner map waits for the terrain's hash; the big map asks as it always did.
 	if (_map.visible or (_mini_on and mh != 0)) and _map.needs_terrain(mh):
-		_map.set_terrain(link.terrain_map(), mh)
+		_map.set_terrain(link.terrain_map(), mh, int(_world_info.get("field", 0)))
 	_sites.ground_rgb = _map.cells
 	_mini.visible = _mini_on and not _map.visible
 	if _mini.visible:
@@ -1515,6 +1524,10 @@ func _place(hero: Vector2) -> void:
 		_mini.hero_at = hero
 		_mini.banked_at = _sites.banked_at
 		_mini.grave = grave
+		_mini_deer_t -= get_process_delta_time()
+		if _mini_deer_t <= 0.0:
+			_mini_deer_t = MINI_DEER_EVERY_S
+			_mini.deer = _wild.deer_near(hero, FieldMini.DEER_PX, MINI_DEER_CELLS)
 		_mini.queue_redraw()
 	if _map.visible:
 		_map.world = _world_info
@@ -1658,6 +1671,8 @@ func _scripted() -> void:
 	out["players_in_field"] = link.player_count()
 	out["monsters_in_field"] = link.monster_count()
 	out["sounds_played"] = _sound.played
+	out["nature_played"] = _nature.played
+	out["nature_gains"] = _nature.gains
 	var f := FileAccess.open(_shots_dir.path_join("stats.json"), FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(out, "\t"))
@@ -1851,3 +1866,5 @@ func _sky_step(hero: Vector2) -> void:
 		w.dark = FieldSky.dark(u)
 		w.day_u = u
 		w.queue_redraw()
+	var heard: Array = _wild.take_sounds()
+	_nature.step(get_process_delta_time(), f, u, wx, view.get_center(), heard[0], heard[1], _hud.fighting)

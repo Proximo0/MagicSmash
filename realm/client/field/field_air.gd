@@ -37,7 +37,7 @@ const THUNDER_AFTER_S: Vector2 = Vector2(0.5, 2.0)
 const STORM_FLASH_S: Vector2 = Vector2(18.0, 45.0)
 ## The night: lit pools a frame at most (the shader's array), her own lamp's and another hero's radius (px).
 const SKY_LIGHTS: int = 24
-const LAMP_PX: float = 110.0
+const LAMP_PX: float = 140.0
 const ALLY_LAMP_PX: float = 70.0
 ## Fireflies at night by field (share of 40 px cells holding one): none in the peaks' snow or at the edge.
 const FIREFLIES: Array[float] = [0.25, 0.4, 0.45, 0.0, 0.2, 0.0]

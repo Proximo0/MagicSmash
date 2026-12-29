@@ -34,6 +34,7 @@ func _initialize() -> void:
 	_lantern()
 	_life()
 	_round5()
+	_nature()
 	_descent()
 	var ok: bool = _problems.is_empty()
 	print("FIELD_TEST %s checks=%d%s" % ["ok" if ok else "FAILED", _checks, "" if ok else " problems=\"%s\"" % "; ".join(_problems)])
@@ -1897,3 +1898,115 @@ func _omens() -> void:
 	_check(is_equal_approx(float(rows[1][2]), 61.0 / FieldCurses.CURSE_S), "the curse's bar is the time left")
 	_check(Shell.feat_line({"fkind": WorldWire.FEAT_BLOOD_MOON, "field": 0, "heroes": 0, "name": ""}) == Shell.MOON_LINE, "the Blood Moon's realm line")
 
+
+## The nature sounds (FieldNature, round 6): which loop plays when, the brook found at her side, the calls' rates by
+## the hour and the weather, the frogs' croaks taken from what FieldWild draws, and every file there.
+func _nature() -> void:
+	var clear: PackedFloat32Array = PackedFloat32Array(FieldSky.KINDS[FieldSky.CLEAR])
+	var rain: PackedFloat32Array = PackedFloat32Array(FieldSky.KINDS[FieldSky.RAIN])
+	var storm: PackedFloat32Array = PackedFloat32Array(FieldSky.KINDS[FieldSky.STORM])
+	var gale: PackedFloat32Array = PackedFloat32Array(FieldSky.KINDS[FieldSky.WIND])
+	var noon: Dictionary = FieldNature.mix(0, 0.5, clear, INF, false)
+	_check(float(noon["rain_light"]) == 0.0 and float(noon["rain_heavy"]) == 0.0 and float(noon["night"]) == 0.0 and float(noon["brook"]) == 0.0, "a clear noon far from water: no rain, crickets or brook")
+	_check(float(noon["wind"]) == 0.0, "a clear day's breath of air is the bed's, not a wind")
+	var wet: Dictionary = FieldNature.mix(0, 0.5, rain, INF, false)
+	_check(float(wet["rain_light"]) > 0.8 and float(wet["rain_heavy"]) == 0.0, "rain is the light rain")
+	var st: Dictionary = FieldNature.mix(0, 0.5, storm, INF, false)
+	_check(float(st["rain_heavy"]) > 0.9 and float(st["rain_light"]) < 0.1 and float(st["wind"]) > 0.6, "a storm is the downpour and wind")
+	_check(float(FieldNature.mix(0, 0.5, gale, INF, false)["wind"]) == 1.0, "the windy weather blows at full")
+	_check(float(FieldNature.mix(0, 0.0, clear, INF, false)["night"]) == 1.0, "crickets at midnight on the road")
+	_check(float(FieldNature.mix(3, 0.0, clear, INF, false)["night"]) == 0.0 and float(FieldNature.mix(5, 0.0, clear, INF, false)["night"]) == 0.0, "no crickets in the snow or the ash")
+	_check(float(FieldNature.mix(0, 0.0, rain, INF, false)["night"]) < 0.2, "rain hushes the crickets")
+	_check(float(FieldNature.mix(0, 0.5, clear, 40.0, false)["brook"]) == 1.0 and float(FieldNature.mix(5, 0.5, clear, 40.0, false)["brook"]) == 0.0, "a brook near her sounds, none at the edge")
+	_check(is_equal_approx(float(FieldNature.mix(0, 0.5, rain, 40.0, true)["rain_light"]), float(wet["rain_light"]) * FieldNature.FIGHT_DUCK), "a fight ducks the nature")
+	# The calls.
+	_check(FieldNature.bird_rate(0, 0.5, clear) > 0.1 and FieldNature.bird_rate(0, 0.0, clear) == 0.0, "birds by day, none at night")
+	_check(FieldNature.bird_rate(0, 0.15, clear) > FieldNature.bird_rate(0, 0.5, clear), "the dawn chorus is busier than noon")
+	_check(FieldNature.bird_rate(0, 0.5, rain) < FieldNature.bird_rate(0, 0.5, clear) * 0.3, "rain hushes the birds")
+	_check(FieldNature.bird_rate(5, 0.5, clear) == 0.0, "no songbirds at the world's edge")
+	_check(FieldNature.owl_rate(1, 0.0, clear) > 0.0 and FieldNature.owl_rate(1, 0.5, clear) == 0.0, "owls at night only")
+	_check(FieldNature.frog_odds(0.0, clear) > FieldNature.frog_odds(0.5, clear) and FieldNature.frog_odds(0.5, rain) == 1.0, "frogs call more at night and all in rain")
+	# The brook: from a point beside a brook on the road, the nearest point found is on its middle line, near her.
+	var bank := Vector2.INF
+	for y in range(0, 60000, 37):
+		var q := Vector2(9000.0, float(y))
+		var pr: Vector3 = FieldBrook.probe(0, q)
+		if pr.x != INF and pr.x > 60.0 and pr.x < 120.0:
+			bank = q
+			break
+	_check(bank != Vector2.INF, "a point 60..120 px off a brook on the road")
+	if bank != Vector2.INF:
+		var mid: Vector2 = FieldNature.nearest_brook(0, bank)
+		_check(mid.x != INF and FieldBrook.probe(0, mid).x < 12.0, "the brook found is in the water (%.1f px off its line)" % FieldBrook.probe(0, mid).x)
+		_check(mid.distance_to(bank) < 140.0, "and near her: %.0f px" % mid.distance_to(bank))
+	_check(FieldNature.nearest_brook(5, Vector2(9000, 9000)).x == INF, "no brook at the world's edge")
+	# FieldWild's croaks: one that began between two frames is heard once, and taken once.
+	var wild := FieldWild.new()
+	wild._drawn_at = 10.0
+	_check(wild._crossed(0.01, 0.0, 10.02) and not wild._crossed(0.05, 0.0, 10.02), "a croak that began since the last frame, not one before")
+	wild.croaks.append(Vector2(1, 2))
+	var heard: Array = wild.take_sounds()
+	_check((heard[0] as PackedVector2Array).size() == 1 and wild.croaks.is_empty(), "the croaks are handed over and forgotten")
+	wild.free()
+	# The files, and a call and a frame with sound off (no voice taken, nothing breaks).
+	for n: String in FieldNature.LOOPS:
+		_check(ResourceLoader.exists(FieldNature.DIR + n + ".ogg"), "the %s loop is there" % n)
+	for c: String in FieldNature.CALLS:
+		for f: String in FieldNature.CALLS[c][0]:
+			_check(ResourceLoader.exists(FieldNature.DIR + f + ".ogg"), "the call %s is there" % f)
+	var nat := FieldNature.new()
+	root.add_child(nat)
+	nat.muted = true
+	nat.step(0.1, 0, 0.0, storm, bank if bank != Vector2.INF else Vector2.ZERO, PackedVector2Array([Vector2(5, 5)]), PackedVector2Array(), false)
+	_check(nat.gains.size() == FieldNature.LOOPS.size() and float(nat.gains["rain_heavy"]) > 0.0, "a frame moves the loops toward the weather")
+	nat.call_at("owl", Vector2.ZERO)
+	_check(int(nat.played.get("owl", 0)) == 1, "a call is counted even with sound off")
+	nat.queue_free()
+	# The brooks on the maps (FieldMap.brook_mask, paint_brooks): some cells on the road, each near a brook's line,
+	# none at the world's edge, and walls left as they are.
+	var mask: PackedByteArray = FieldMap.brook_mask(0)
+	var marked: int = 0
+	var far: int = 0
+	var cell_px: float = FieldMap.FIELD_PX / float(FieldMap.BROOK_GRID)
+	for i in mask.size():
+		if mask[i] == 1:
+			marked += 1
+			if marked % 25 == 0:
+				var c := (Vector2(float(i % FieldMap.BROOK_GRID), float(i / FieldMap.BROOK_GRID)) + Vector2(0.5, 0.5)) * cell_px
+				if FieldBrook.probe(0, c).x > cell_px * 1.5:
+					far += 1
+	_check(marked > 200 and marked < mask.size() / 8, "the road's brooks mark %d map cells" % marked)
+	_check(far == 0, "every brook cell sampled is beside a brook's line (%d far)" % far)
+	_check(FieldMap.brook_mask(5).count(1) == 0, "no brooks on the world's edge's map")
+	var rgb := PackedByteArray()
+	rgb.resize(512 * 512 * 3)
+	for i in range(0, rgb.size(), 3):
+		rgb[i] = 26 if i < 512 * 3 * 2 else 90
+		rgb[i + 1] = 24 if i < 512 * 3 * 2 else 90
+		rgb[i + 2] = 30 if i < 512 * 3 * 2 else 90
+	var all := PackedByteArray()
+	all.resize(mask.size())
+	all.fill(1)
+	var painted: PackedByteArray = FieldMap.paint_brooks(rgb, all, 0)
+	_check(painted[0] == 26 and painted[2] == 30 and painted[512 * 3 * 10] != 90, "brooks are painted on ground, not on walls")
+	_check(rgb[512 * 3 * 10] == 90, "the terrain as it came is untouched")
+	# The corner map's deer (FieldWild.deer_near): none before the terrain, a few on open ground within the radius,
+	# new cells worked out only within the budget.
+	var wd := FieldWild.new()
+	wd.field = 0
+	_check(wd.deer_near(Vector2(8000, 8000), 1500.0, 9999).is_empty(), "no deer before the terrain came")
+	var open_rgb := PackedByteArray()
+	open_rgb.resize(512 * 512 * 3)
+	open_rgb.fill(90)
+	wd.ground_rgb = open_rgb
+	wd._cells_field = 0
+	var none_yet: PackedVector2Array = wd.deer_near(Vector2(8000, 8000), 1500.0, 0)
+	var dn: PackedVector2Array = wd.deer_near(Vector2(8000, 8000), 1500.0, 99999)
+	_check(none_yet.is_empty() and dn.size() > 3, "deer come as their cells are worked out (%d)" % dn.size())
+	var inside_r: bool = true
+	for d in dn:
+		inside_r = inside_r and d.distance_to(Vector2(8000, 8000)) <= 1500.0
+	_check(inside_r, "every deer dot is within the radius")
+	wd.free()
+	# Plated words keep under the HUD's top row (FieldFx.plate_drop): a plate above the limit moves down to it.
+	_check(FieldFx.plate_drop(100.0, 80.0) == 0.0 and is_equal_approx(FieldFx.plate_drop(60.0, 80.0), 20.0), "a plated word under the top row stays, one above it moves down to it")
