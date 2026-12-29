@@ -56,6 +56,8 @@ the check a pull request must pass.
   `runner.yml` (the repo is public). Keep *Require approval for all external contributors* on in the repository's
   Actions settings: a fork's pull request can bring its own workflow file, and this is what stops it. The runner also
   refuses any job that is not a push or a manual run.
+- **Blender and Godot**: the setup script finds or downloads Godot 4.7.2, looks for Blender (the `blender` program, or a
+  python with the `bpy` module) and prints a `MISSING:` line for anything it lacks. Run it again after installing.
 - **The speed-ups** (`dev/fast_env.sh`, used by the three check scripts wherever the tools are installed): sccache
   (Apache-2.0), mold (MIT) and, for the tests, cargo-nextest (Apache-2.0 OR MIT), which runs all test files at once
   (`HH_NEXTEST=0` turns that off). Measured 28 Dec 2026 on a busy 4-core cloud box, `CARGO_BUILD_JOBS=2`:
@@ -65,6 +67,38 @@ the check a pull request must pass.
   | run the 674 workspace tests (already built) | 1065 s (`cargo test`) | 607 s (nextest) |
   | build the tests from nothing | 174 s | 136-154 s (sccache, warm); 320 s the first time, filling it |
   | link all 94 programs | 9.0 s (lld) | 8.2 s (mold) |
+
+## Long jobs on the MSI
+
+The same runner takes long jobs (renders, big builds, soak runs): push a branch named `msi-job/<job>` that has a file
+`msi-job.txt` at its root (`.github/workflows/msi-job.yml`). The file holds one line, a committed `.sh` or `.py` under
+`tools/` or `realm/dev/` and its arguments, and optionally `timeout=<minutes>` (default 60, most 350). The script writes
+what should come back into `$HH_JOB_OUT`.
+
+**Start** (the job name is up to you; here `heroes-1`):
+
+```sh
+git fetch origin main && git switch -c msi-job/heroes-1 origin/main
+printf 'realm/dev/msi_jobs/render_heroes.sh human elf dwarf\ntimeout=60\n' > msi-job.txt
+git add msi-job.txt && git commit -m "MSI job: hero sprites" && git push -u origin msi-job/heroes-1
+```
+
+**Watch**: `gh api 'repos/Proximo0/MagicSmash/actions/runs?branch=msi-job/heroes-1' --jq '.workflow_runs[0] | [.status, .conclusion]'`
+
+**Read** the results from the branch `msi-results/heroes-1` (`status.txt`, `log.txt`, `out/`):
+
+```sh
+git fetch origin msi-results/heroes-1
+git show FETCH_HEAD:status.txt          # first line: ok, failed, timeout, cancelled or refused
+mkdir -p /tmp/heroes-1 && git archive FETCH_HEAD | tar -x -C /tmp/heroes-1
+```
+
+- Push again to the same job branch to run it again; a run still going is stopped. Each run adds a commit of its own
+  files to the results branch. Delete both branches once the results are read: they are not to be merged.
+- One runner does one job at a time, so a long job makes the checks of other pushes wait.
+- **The results are public**, like the repository. A file over 50 MB, or past 300 MB in all, is left out.
+- A job is code that runs on the MSI as Curtis's user, with the same rule as the checks: only people who can push can
+  start one. The folder rule keeps jobs to reviewed kinds of script; it does not limit what a pusher can put in one.
 
 ## Run
 

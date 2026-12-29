@@ -3,7 +3,8 @@
 # Run it as your own user (curtis), not as root; it asks for your sudo password where it needs it. Safe to run again.
 # Run it in a terminal (ssh -t for a one-off command), so sudo can ask for your password:
 #   curl -fsSL https://raw.githubusercontent.com/Proximo0/MagicSmash/main/realm/dev/setup_msi_runner.sh | bash
-# It installs sccache, mold and cargo-nextest, finds or installs Rust and Godot 4.7.2, puts a GitHub Actions runner in
+# It installs sccache, mold, cargo-nextest, numpy and Pillow, finds or installs Rust and Godot 4.7.2, looks for Blender
+# (it does not install it) and says at the end what is missing, puts a GitHub Actions runner in
 # ~/actions-runner-hh (labels self-hosted, linux, msi) and starts it as a service that comes back after a restart.
 # It changes no password, sign-in or firewall setting.
 # Optional settings (environment):
@@ -11,6 +12,8 @@
 #   HH_SCCACHE_DIR    build cache folder (default ~/.cache/hh-sccache)
 #   HH_SCCACHE_SIZE   build cache limit (default 40G)
 #   HH_RUNNER_TOKEN   runner registration token (else: gh if signed in, else you are asked)
+#   BLENDER           the Blender program, if it is not on PATH
+#   HH_BPY_PYTHON     a python with the bpy module, to render with that instead of the Blender program
 set -euo pipefail
 
 REPO=Proximo0/MagicSmash
@@ -46,7 +49,7 @@ for a in json.load(sys.stdin)["assets"]:
 
 install_packages() {
 	local want=() p
-	for p in build-essential curl git python3 unzip xvfb xauth; do
+	for p in build-essential curl git python3 python3-numpy python3-pil unzip xvfb xauth; do
 		dpkg -s "$p" >/dev/null 2>&1 || want+=("$p")
 	done
 	have sccache || [ -x "$HOME/.local/bin/sccache" ] || want+=(sccache)
@@ -100,15 +103,52 @@ install_nextest() {
 # Sets godot to a Godot 4.7.2 program: $GODOT, the one on PATH, or a copy of its own in ~/.hh-runner.
 find_godot() {
 	local c
+	godot_from="already here"
 	for c in "${GODOT:-}" "$(command -v godot || true)" "$CONF_DIR/godot-$GODOT_VERSION"; do
 		[ -x "$c" ] || continue
 		case "$("$c" --headless --version 2>/dev/null)" in "$GODOT_VERSION".*) godot="$c"; return 0 ;; esac
 	done
-	say "downloading Godot $GODOT_VERSION (MIT)"
+	say "no Godot $GODOT_VERSION on this PC: downloading it (MIT)"
+	godot_from="was missing, downloaded"
 	fetch_asset godotengine/godot "$GODOT_VERSION-stable" "Godot_v$GODOT_VERSION-stable_linux\\.x86_64\\.zip" "$tmp/godot.zip"
 	unzip -q -o "$tmp/godot.zip" -d "$tmp/godot"
 	godot="$CONF_DIR/godot-$GODOT_VERSION"
 	install -m755 "$tmp/godot/Godot_v$GODOT_VERSION-stable_linux.x86_64" "$godot"
+}
+
+# Sets blender (the program) and bpy_python (a python with the bpy module); either may stay empty. The runner's service
+# does not see this shell's PATH, so what is found here is written into its settings.
+find_blender() {
+	local c
+	blender=""
+	bpy_python=""
+	for c in "${BLENDER:-}" "$(command -v blender || true)" /snap/bin/blender; do
+		[ -n "$c" ] && [ -x "$c" ] && { blender=$c; break; }
+	done
+	for c in "${HH_BPY_PYTHON:-}" "$(command -v python3 || true)"; do
+		[ -n "$c" ] && "$c" -c 'import bpy' >/dev/null 2>&1 && { bpy_python=$c; break; }
+	done
+}
+
+# What the checks and the render jobs need, and what of it is missing.
+report_tools() {
+	local c missing=()
+	say "Godot $GODOT_VERSION: $godot ($godot_from)"
+	if [ -n "$blender" ]; then
+		say "Blender: $blender ($("$blender" --version 2>/dev/null | head -1))"
+		"$blender" -b --factory-startup --python-exit-code 1 --python-expr 'import numpy' >/dev/null 2>&1 ||
+			missing+=("numpy inside Blender (sudo apt-get install python3-numpy; a downloaded Blender brings its own)")
+	elif [ -n "$bpy_python" ]; then
+		say "Blender: the bpy module of $bpy_python"
+	else
+		missing+=("Blender (sudo apt-get install blender, or run this again with BLENDER=/path/to/blender)")
+	fi
+	python3 -c 'import numpy, PIL' >/dev/null 2>&1 || missing+=("numpy and Pillow for python3 (sudo apt-get install python3-numpy python3-pil)")
+	if [ ${#missing[@]} = 0 ]; then
+		say "nothing is missing"
+	else
+		for c in "${missing[@]}"; do echo "MISSING: $c"; done
+	fi
 }
 
 registration_token() {
@@ -165,12 +205,15 @@ write_settings() {
 	chmod 755 "$CONF_DIR/job_started.sh"
 	local env="$RUNNER_DIR/.env"
 	touch "$env"
-	sed -i -E '/^(ACTIONS_RUNNER_HOOK_JOB_STARTED|SCCACHE_DIR|SCCACHE_CACHE_SIZE|GODOT)=/d' "$env"
+	sed -i -E '/^(ACTIONS_RUNNER_HOOK_JOB_STARTED|SCCACHE_DIR|SCCACHE_CACHE_SIZE|GODOT|BLENDER|HH_BPY_PYTHON)=/d' "$env"
 	{
 		echo "ACTIONS_RUNNER_HOOK_JOB_STARTED=$CONF_DIR/job_started.sh"
 		echo "SCCACHE_DIR=$CACHE_DIR"
 		echo "SCCACHE_CACHE_SIZE=$CACHE_SIZE"
 		echo "GODOT=$godot"
+		[ -z "$blender" ] || echo "BLENDER=$blender"
+		# Only when asked for, or when there is no Blender program: the program is what runs otherwise.
+		if [ -n "${HH_BPY_PYTHON:-}" ] || { [ -z "$blender" ] && [ -n "$bpy_python" ]; }; then echo "HH_BPY_PYTHON=$bpy_python"; fi
 	} >>"$env"
 }
 
@@ -202,9 +245,11 @@ main() {
 	install_rust
 	install_nextest
 	find_godot
+	find_blender
 	install_runner
 	write_settings
 	start_service
+	report_tools
 	say "$(sccache --version), $(mold --version | cut -d' ' -f1-2), $(cargo nextest --version | head -1), $(cargo --version), godot $("$godot" --headless --version)"
 	echo "SETUP ok: runner in $RUNNER_DIR (labels self-hosted, linux, msi), build cache $CACHE_DIR (up to $CACHE_SIZE)"
 	echo "One thing to set yourself, once: https://github.com/$REPO/settings/actions"

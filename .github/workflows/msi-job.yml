@@ -1,0 +1,42 @@
+# Long jobs (renders, big builds, soak runs) on Curtis's MSI, started by pushing a branch named msi-job/<job> that holds a
+# file msi-job.txt naming a script under tools/ or realm/dev/ (realm/README.md, "Long jobs on the MSI"). What the script
+# leaves in $HH_JOB_OUT is committed to the branch msi-results/<job>.
+# NEVER add a pull_request (or pull_request_target) trigger here: the repo is public, and a fork's pull request must not
+# reach this machine. A push can only come from someone with write access. The runner also refuses other events itself.
+name: msi-job
+on:
+  push:
+    branches: ["msi-job/**"]
+permissions:
+  contents: write
+# A newer push to the same job branch replaces the older run.
+concurrency:
+  group: msi-job-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  job:
+    if: github.repository == 'Proximo0/MagicSmash' && !github.event.deleted
+    runs-on: [self-hosted, linux, msi]
+    timeout-minutes: 360
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # The workspace is the one runner.yml uses (one runner, one job at a time): keep its build folders.
+      # persist-credentials: false keeps the write token away from the job's script; only the last step gets it.
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+          persist-credentials: false
+      - name: clear all but the build folders
+        run: git clean -ffdxq -e target/
+      - name: run msi-job.txt
+        run: |
+          export PATH="$HOME/.cargo/bin:$HOME/.local/bin:$PATH"
+          rm -rf "$RUNNER_TEMP/msi-job"
+          realm/dev/msi_job.sh msi-job.txt "$RUNNER_TEMP/msi-job"
+      - name: commit the results
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: realm/dev/msi_publish.sh "$RUNNER_TEMP/msi-job" "msi-results/${GITHUB_REF_NAME#msi-job/}"

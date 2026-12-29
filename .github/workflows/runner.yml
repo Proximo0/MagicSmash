@@ -6,8 +6,8 @@
 name: runner
 on:
   push:
-    # "**" is every branch and no tag.
-    branches: ["**"]
+    # "**" is every branch and no tag. Job branches and their results (msi-job.yml) are not checked.
+    branches: ["**", "!msi-job/**", "!msi-results/**"]
     paths: ["realm/**", ".github/workflows/runner.yml"]
   workflow_dispatch:
 permissions:
