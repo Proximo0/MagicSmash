@@ -40,6 +40,32 @@ The native module: `cd godot && cargo build --release`, then copy `godot/target/
 does both. Godot finds the module through `client/.godot/extension_list.cfg`, which the editor or
 `godot --headless --path client --import` writes on the first import.
 
+## Checks on the PC (the MSI)
+
+Every push that touches `realm/` also runs `./check_all.sh` on the MSI (`.github/workflows/runner.yml`, job `msi`):
+24 cores, a build folder kept between runs, and the client check with Godot. `realm.yml` on GitHub's machines is still
+the check a pull request must pass.
+
+- **Read a result**: on the pull request, the check `runner / msi`; open it and then **Summary** for the three check
+  lines, the last line `REALM_CHECK_ALL PASS|FAIL` and the time taken. Its `build cache` step shows sccache's hits.
+- **Set up, once**, in a terminal on the MSI (safe to run again; no clone needed):
+  `curl -fsSL https://raw.githubusercontent.com/Proximo0/MagicSmash/main/realm/dev/setup_msi_runner.sh | bash`
+- **The PC is off or busy**: the run waits in line (GitHub drops it after 24 hours). A newer push to the same branch
+  replaces the older run.
+- **Who can run code there**: anyone who can push to this repository, so never add a `pull_request` trigger to
+  `runner.yml` (the repo is public). Keep *Require approval for all external contributors* on in the repository's
+  Actions settings: a fork's pull request can bring its own workflow file, and this is what stops it. The runner also
+  refuses any job that is not a push or a manual run.
+- **The speed-ups** (`dev/fast_env.sh`, used by the three check scripts wherever the tools are installed): sccache
+  (Apache-2.0), mold (MIT) and, for the tests, cargo-nextest (Apache-2.0 OR MIT), which runs all test files at once
+  (`HH_NEXTEST=0` turns that off). Measured 28 Dec 2026 on a busy 4-core cloud box, `CARGO_BUILD_JOBS=2`:
+
+  | what | without | with |
+  |---|---|---|
+  | run the 674 workspace tests (already built) | 1065 s (`cargo test`) | 607 s (nextest) |
+  | build the tests from nothing | 174 s | 136-154 s (sccache, warm); 320 s the first time, filling it |
+  | link all 94 programs | 9.0 s (lld) | 8.2 s (mold) |
+
 ## Run
 
 ```sh

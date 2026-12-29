@@ -1,45 +1,64 @@
-# Checks that run on Curtis's own PCs (GitHub self-hosted runners), after a merge to main or by hand.
-# Never add a pull_request trigger here: the repo is public, and a fork's pull request must not reach these machines.
+# Horde & Hearth checks on Curtis's own PC, the MSI (GitHub self-hosted runner; set up: realm/dev/setup_msi_runner.sh).
+# Every push to a branch of this repository that touches realm/ runs realm/check_all.sh there; the result shows on the
+# commit and so on its pull request. The required gate is still realm.yml (GitHub's machines).
+# NEVER add a pull_request (or pull_request_target) trigger here: the repo is public, and a fork's pull request must not
+# reach these machines. A push can only come from someone with write access. The runner also refuses other events itself.
 name: runner
-# STOPPED 27 Nov 2026: Horde & Hearth is shelved and the owner asked for his PCs to stop all work, so no merge starts a
-# run on them; by hand only. To run after each merge again, put back under `on:`
-#   push:
-#     branches: [main]
-#     paths: ["realm/**", ".github/workflows/runner.yml"]
 on:
+  push:
+    # "**" is every branch and no tag.
+    branches: ["**"]
+    paths: ["realm/**", ".github/workflows/runner.yml"]
   workflow_dispatch:
 permissions:
   contents: read
-# A run is never cancelled by the next merge (the first one was, 20 minutes in): the running one finishes and GitHub
-# keeps only the newest waiting run, so the PCs always complete a check of a recent main.
+# A newer push to a branch replaces its older run. On main the running check finishes (GitHub keeps the newest waiting).
 concurrency:
   group: runner-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
-  linux-pc:
-    if: github.repository == 'Proximo0/MagicSmash'
-    runs-on: [self-hosted, linux]
+  msi:
+    if: github.repository == 'Proximo0/MagicSmash' && !github.event.deleted
+    runs-on: [self-hosted, linux, msi]
     timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
     steps:
-      # clean: false keeps realm/target between runs: the first Ubuntu run rebuilt everything (32 minutes).
+      # clean: false keeps the three target folders between runs; everything else is cleared by the next step, so one
+      # branch's imported art or built module never leaks into another's check.
       - uses: actions/checkout@v4
         with:
           clean: false
+      - name: clear all but the build folders
+        run: git clean -ffdxq -e target/
       - name: machine
         run: |
+          export PATH="$HOME/.cargo/bin:$HOME/.local/bin:$PATH"
           echo "host=$(hostname) cores=$(nproc) ram_mb=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)"
-          export PATH="$HOME/.cargo/bin:$PATH"
-          cargo --version; command -v godot || echo "godot is not on the runner's PATH"
-      - name: realm/check.sh
+          cargo --version; cargo nextest --version || echo "no cargo-nextest"; sccache --version || echo "no sccache"; mold --version || echo "no mold"
+          "${GODOT:-godot}" --headless --version || echo "::warning::no Godot here: the client check will be skipped"
+      - name: realm/check_all.sh
         run: |
-          export PATH="$HOME/.cargo/bin:$PATH"
-          time realm/check.sh
-      - name: realm/store/check.sh
+          export PATH="$HOME/.cargo/bin:$HOME/.local/bin:$PATH"
+          start=$SECONDS
+          rc=0
+          realm/check_all.sh | tee "$RUNNER_TEMP/check_all.log" || rc=$?
+          {
+            echo "### realm/check_all.sh on $(hostname): $(( (SECONDS - start) / 60 )) min $(( (SECONDS - start) % 60 )) s"
+            echo '```'
+            cat "$RUNNER_TEMP/check_all.log"
+            echo '```'
+          } >>"$GITHUB_STEP_SUMMARY"
+          exit $rc
+      - name: build cache
+        if: always()
         run: |
-          export PATH="$HOME/.cargo/bin:$PATH"
-          time realm/store/check.sh
+          export PATH="$HOME/.local/bin:$PATH"
+          sccache --show-stats || true
   windows-pc:
-    if: github.repository == 'Proximo0/MagicSmash'
+    # By hand only: pushes are checked on Linux.
+    if: github.repository == 'Proximo0/MagicSmash' && github.event_name == 'workflow_dispatch'
     runs-on: [self-hosted, windows]
     timeout-minutes: 60
     defaults:

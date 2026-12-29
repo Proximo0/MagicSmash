@@ -3,8 +3,8 @@
 # THE FOOL'S ROAD, a 100 tick one on THE TOWER (walls, spitters, zones), and the dev world save (dev/resume_test.sh).
 # Quiet: failures only, then one summary line.
 set -u
-command -v sccache >/dev/null 2>&1 && export RUSTC_WRAPPER=sccache
 cd "$(dirname "$0")"
+. ./dev/fast_env.sh
 log=$(mktemp)
 # Open files: gateway/tests/world.rs puts 1000 heroes in a field at once (two sockets each and more); the usual
 # soft limit of 1024 fails it with "Too many open files". Raise it as far as the hard limit allows, up to 16384.
@@ -24,14 +24,22 @@ fi
 
 # One compile: the tests build the release libraries and binaries; the build after them only fills in binaries
 # no test target needed (a no-op otherwise) and its warnings are checked with the tests' own.
-if ! cargo test --release -j"$jobs" -q "${skip[@]}" >"$log" 2>&1; then
+# cargo-nextest (Apache-2.0 OR MIT), when installed, runs the tests of all files at once instead of one file after
+# another (674 tests: 607 s against 1065 s on a busy 4-core box). HH_NEXTEST=0 keeps cargo test.
+test=(hh_cargo test --release -j"$jobs" -q)
+if [ "${HH_NEXTEST:-1}" = 1 ] && cargo nextest --version >/dev/null 2>&1; then
+	test=(hh_cargo nextest run --release --build-jobs "$jobs")
+fi
+if ! "${test[@]}" "${skip[@]}" >"$log" 2>&1; then
+	# nextest's report of a failed test (the lines below are for cargo test's)
+	sed -n '/^ *\(FAIL\|TIMEOUT\|SIG[A-Z]*\) \[/,+40p' "$log" | cut -c1-600 | head -60
 	# the two lines after "panicked" hold the assertion's values, the part a red CI run needs to be diagnosed
 	grep -A2 -E "^---- |panicked|FAILED|error(\[|:)" "$log" | cut -c1-600 | head -40
 	echo "REALM failed: cargo test"
 	exit 1
 fi
 build_log=$(mktemp)
-if ! cargo build --release -j"$jobs" >"$build_log" 2>&1; then
+if ! hh_cargo build --release -j"$jobs" >"$build_log" 2>&1; then
 	grep -A6 -E "^(error|warning)" "$build_log" | head -20
 	rm -f "$build_log"
 	echo "REALM failed: cargo build"
