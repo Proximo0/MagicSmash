@@ -48,11 +48,14 @@ pub const CHARM: u8 = 5;
 pub const SLOT_NAMES: [&str; 6] = ["WEAPON", "HEAD", "BODY", "HANDS", "FEET", "CHARM"];
 /// Weight of each slot in a roll.
 pub const SLOT_WEIGHT: [u32; 6] = [1, 1, 1, 1, 1, 1];
-/// The kinds of base of each slot. The six weapons are the classes' own (dirk, cleaver, staff, longbow, censer, mace).
+/// The kinds of base of each slot, by variant: `realm_core::tables::GEAR_KINDS`' names (a test holds them alike). The
+/// first six weapons are the classes' own (dirk, cleaver, staff, longbow, censer, mace); sword, spear, crossbow and
+/// scythe, the plate, the hood and the great helm came on 29 Dec 2026. Each kind adds a small line of its own
+/// (`realm_core::tables::kind_hundredths`) and its armour weight shows on her (`realm_core::wears`).
 pub const BASE_VARIANTS: [&[&str]; 6] = [
-	&["DIRK", "CLEAVER", "STAFF", "LONGBOW", "CENSER", "MACE"],
-	&["COWL", "HELM", "CROWN"],
-	&["ROBE", "MAIL", "COAT"],
+	&["DIRK", "CLEAVER", "STAFF", "LONGBOW", "CENSER", "MACE", "SWORD", "SPEAR", "CROSSBOW", "SCYTHE"],
+	&["COWL", "HELM", "CROWN", "HOOD", "GREAT HELM"],
+	&["ROBE", "MAIL", "COAT", "PLATE"],
 	&["GLOVES", "GAUNTLETS", "WRAPS"],
 	&["BOOTS", "GREAVES", "SANDALS"],
 	&["TALISMAN", "RING", "AMULET"],

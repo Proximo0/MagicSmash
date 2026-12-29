@@ -58,17 +58,34 @@ pub fn sheet_of(store: &dyn Store, h: &Hero) -> Result<Sheet> {
         mount: stable.mount,
         pet: stable.pet,
         walk_pct: realm_core::tables::WALK_PCT_NORMAL,
+        wears: wears_of(&worn),
     })
 }
 
 /// The gear slot whose item shows on her figure (realm_store `ItemSpec::gear_slot`: BODY).
-const BODY_SLOT: u8 = 2;
+const BODY_SLOT: u8 = realm_core::tables::SLOT_BODY;
+const WEAPON_SLOT: u8 = realm_core::tables::SLOT_WEAPON;
 
 /// Her look as others see her (rules 2, looks): her choices, and the armour she wears on her figure: the tier of her
 /// body armour + 1 (`realm_core::looks::with_worn`; an item's base is slot x 100 + tier x 10 + variant), 0 without.
 pub fn worn_look(h: &Hero, worn: &[realm_store::Item]) -> u32 {
     let tier = worn.iter().find(|it| it.spec.gear_slot == BODY_SLOT).map_or(0, |it| (it.spec.base / 10 % 10) as u8 + 1);
     realm_core::looks::with_worn(realm_core::looks::shown(h.race, h.class, h.look), tier)
+}
+
+/// What shows of her gear on her figure (`realm_core::wears`): the kind of her weapon, the weight of her body armour
+/// (`realm_core::tables::GEAR_KINDS` by the base's variant), and whether either is PRISMATIC.
+pub fn wears_of(worn: &[realm_store::Item]) -> u32 {
+    let kind = |slot: u8| worn.iter().find(|it| it.spec.gear_slot == slot && it.spec.base / 100 == slot as u32);
+    let weapon = kind(WEAPON_SLOT).and_then(|it| realm_core::tables::gear_kind(it.spec.base).map(|_| (it.spec.base % 10) as u8));
+    let body = kind(BODY_SLOT).and_then(|it| realm_core::tables::gear_kind(it.spec.base)).map(|g| g.weight);
+    let prismatic = [WEAPON_SLOT, BODY_SLOT].iter().any(|s| kind(*s).is_some_and(|it| it.spec.rarity == realm_loot::tables::PRISMATIC));
+    realm_core::wears::pack(weapon, body, prismatic)
+}
+
+/// `wears_of` with her worn items read from the store.
+pub fn seen_wears(store: &dyn Store, h: &Hero) -> Result<u32> {
+    Ok(wears_of(&store.items_at(PlaceKind::Worn, h.id)?))
 }
 
 /// `worn_look` with her worn items read from the store.

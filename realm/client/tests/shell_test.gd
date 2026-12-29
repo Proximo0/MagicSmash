@@ -206,7 +206,7 @@ func _unit() -> void:
 	_check(GameNames.socket_cap(0, 60) == 4 and GameNames.socket_cap(0, 9) == 1 and GameNames.socket_cap(5, 60) == 2 and GameNames.socket_cap(2, 25) == 3, "a weapon and a body piece open up to four sockets by item level, the rest two")
 	var prism_item := {"base": 42, "plus": 0, "rarity": GameNames.PRISMATIC, "gear_slot": 0, "level": 60, "lines": [[0, 48], [1, 48]], "sockets": 2, "socketed": [GameNames.gem_kind(0, 5), 0]}
 	var prism_lines: Array[Array] = GameNames.item_lines(prism_item)
-	_check(prism_lines.size() == 6 and int(prism_lines[0][3]) == GameNames.LINE_PRISMATIC and String(prism_lines[1][0]) == "ITEM LEVEL 60  PRISMATIC  WEAPON" and String(prism_lines[4][0]) == "PERFECT RUBY  +14 POWER" and int(prism_lines[5][3]) == GameNames.LINE_EMPTY, "an item's tooltip names its rarity and what each gem adds in it: %s" % str(prism_lines))
+	_check(prism_lines.size() == 7 and int(prism_lines[0][3]) == GameNames.LINE_PRISMATIC and String(prism_lines[1][0]) == "ITEM LEVEL 60  PRISMATIC  WEAPON" and String(prism_lines[2][0]) == "+5 POWER  +3 VITALITY" and String(prism_lines[5][0]) == "PERFECT RUBY  +14 POWER" and int(prism_lines[6][3]) == GameNames.LINE_EMPTY, "an item's tooltip names its rarity, what its kind adds (a STAFF: POWER and VITALITY) and what each gem adds in it: %s" % str(prism_lines))
 	_check(GameNames.rarity_colour(GameNames.PRISMATIC, 0.0) != GameNames.rarity_colour(GameNames.PRISMATIC, 1.0) and GameNames.rarity_colour(4, 0.0) == GameNames.rarity_colour(4, 1.0), "only the prismatic colour turns with time")
 	_check(MerchantPanel.pays_for_stack(GameNames.gem_kind(3, 1)) == 20 and MerchantPanel.pays_for_stack(GameNames.gem_kind(3, 5)) == 5000 and MerchantPanel.pays_for({"level": 60, "rarity": 5, "plus": 0}) == 46250, "the merchant's prices for gems and for a prismatic item")
 	var bm: Dictionary = {"rows": [[4, 2, 4], [0, 1, 1], [7, 0, 8]], "coin": 450, "xp": 1200, "changed": 0}
@@ -449,7 +449,7 @@ func _run() -> void:
 	_check(await _until(func() -> bool: return _shell.base_name == "hero_list"), "HEROES brings the hero list up")
 	await _frames(3)
 	_check(String(_shell.hero.get("name", "")) == "MIRA" and int(_shell.hero["race"]) == 1 and int(_shell.hero["class"]) == 1, "she is an elf knight called MIRA")
-	_check(int(_shell.hero["look"]) == wanted and RealmLooks.shown(1, 1, wanted) == wanted, "her look is kept as she chose it")
+	_check(int(_shell.hero["look"]) & 0xFFFFFFFF == wanted and RealmLooks.shown(1, 1, wanted) == wanted, "her look is kept as she chose it")
 	await _shot("06_heroes")
 
 	# Into the town.

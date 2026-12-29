@@ -15,9 +15,12 @@ const COLS: int = 12
 const NEAR: int = 2
 ## Per hero: [state, age in ticks, faces left, flags (1 hurt, 2 dead), a look's seed or -1 her own].
 ## States 4 and up are the emotes (WAVE at its frame 3, KNEEL held on its last). A sixth number: the armour tier she
-## wears (her metal in its finish).
+## wears (her metal in its finish). A seventh: what shows of her gear, [weapon kind, body weight] (-1 none), so a
+## hero with gear layers draws each armour set and a weapon of another kind.
 const CASES: Array = [[0, 0, false, 0, -1], [1, 3, true, 0, 11], [3, 6, false, 1, 23], [2, 1, true, 0, 37], [1, 5, false, 2, 41], [0, 0, true, 0, 53],
-	[4, 3, false, 0, 61], [9, 40, true, 0, 71], [1, 2, false, 0, 83, 5], [0, 0, true, 1, 97, 3]]
+	[4, 3, false, 0, 61], [9, 40, true, 0, 71], [1, 2, false, 0, 83, 5], [0, 0, true, 1, 97, 3],
+	[1, 4, false, 0, -1, 2, [6, 0]], [2, 2, true, 0, 13, 3, [1, 1]], [3, 3, false, 1, 29, 4, [5, 2]], [1, 1, true, 0, -1, 5, [0, 3]],
+	[0, 0, false, 0, 43, 1, [9, -1]]]
 ## The figures are drawn where their tick put them (no glide left).
 const BLEND: float = 1.0
 ## What the hero shader does to a hurt and a dead hero's colour (figures_hero.gdshader HURT, DEAD).
@@ -42,8 +45,9 @@ func _run(out: String, list: bool) -> void:
 	var n: int = heroes * CASES.size()
 	var rows: int = (n + COLS - 1) / COLS
 	var vp := SubViewport.new()
-	# A little room under the last row: a figure is drawn down past her feet by her picture's clear rows.
-	vp.size = Vector2i(CELL.x * COLS, CELL.y * rows + 24)
+	# A little room under the last row: a figure is drawn down past her feet by her picture's clear rows; and a cell's
+	# width right of the last column, where a fall stood off her feet's middle reaches past the cell.
+	vp.size = Vector2i(CELL.x * COLS + CELL.x, CELL.y * rows + 24)
 	vp.transparent_bg = true
 	vp.disable_3d = true
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
@@ -65,6 +69,8 @@ func _run(out: String, list: bool) -> void:
 		var look: int = RealmLooks.own(race, cls) if int(c[4]) < 0 else RealmLooks.varied(race, cls, int(c[4]) + h)
 		if c.size() > 5:
 			look = RealmLooks.with_worn(look, int(c[5]))
+		if c.size() > 6:
+			look = RealmLooks.with_wears(look, int(c[6][0]), int(c[6][1]), false)
 		var feet := Vector2i((i % COLS) * CELL.x + CELL.x / 2, (i / COLS) * CELL.y + CELL.y - 2)
 		var strip: String = HeroLooks.IDLE if int(c[0]) == 0 else names[int(c[0])]
 		var raw: Dictionary = HeroLooks.raw(cls, race, strip)

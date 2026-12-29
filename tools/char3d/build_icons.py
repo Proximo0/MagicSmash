@@ -279,6 +279,36 @@ def _():
     return c
 
 
+@icon("item_weapon_sword", "gltf sword_1handed.gltf")
+def _():
+    return kk("sword_1handed", deg=-45, scale=0.78)
+
+
+@icon("item_weapon_crossbow", "gltf crossbow_2handed.gltf")
+def _():
+    return kk("crossbow_2handed", deg=-35, scale=0.8)
+
+
+@icon("item_weapon_spear", "draw: long ash shaft, leaf blade, lugs")
+def _():
+    c = Canvas()
+    c.shape(stroke([(4, 28), (22, 10)], 1.8), "wood")
+    c.shape(stroke([(19, 13), (23, 9)], 2.6), "iron", flat=True)
+    c.shape(poly([(22, 10), (25, 4.5), (30, 2), (27.5, 7), (22, 10)]), "steel")
+    c.shape(poly([(21.5, 10.5), (27, 3.5), (30, 2), (22.5, 9.5)]), "steel", flat=True)
+    c.shape(stroke([(3, 29), (6, 26)], 2.6), "leather", flat=True)
+    return c
+
+
+@icon("item_weapon_scythe", "draw: long snath, curved blade, two grips")
+def _():
+    c = Canvas()
+    c.shape(stroke([(9, 30), (17, 3)], 1.8), "wood")
+    c.shape(stroke([(11, 20), (15, 21)], 1.6), "leather", flat=True)
+    c.shape(poly([(17, 3), (24, 3.5), (30, 7), (31, 11), (27, 7.5), (21, 6), (16.5, 6)]), "steel")
+    return c
+
+
 # ---- head
 @icon("item_head_cowl", "draw: plum hood with dark face opening")
 def _():
@@ -310,6 +340,25 @@ def _():
     return c
 
 
+@icon("item_head_hood", "draw: leather hood with a short cape")
+def _():
+    c = Canvas()
+    c.shape(poly([(16, 3), (23, 7), (26, 18), (29, 27), (3, 27), (6, 18), (9, 7)]), "leather")
+    c.shape(ell(16, 15, 5.0, 6.0), "ink", flat=True)
+    c.line([(5, 23), (27, 23)], R["leather"][0], 0.7)
+    return c
+
+
+@icon("item_head_great_helm", "draw: flat-topped steel barrel helm, eye slit, breaths")
+def _():
+    c = Canvas()
+    c.shape(poly([(7, 29), (6, 8), (9, 4), (23, 4), (26, 8), (25, 29)]), "steel")
+    c.shape(rect(6, 13, 26, 15.5), "ink", flat=True)
+    c.shape(rect(15, 4, 17, 29), "iron", flat=True)
+    c.dots([(11, 21), (11, 24), (21, 21), (21, 24)], R["ink"][1], 0.7)
+    return c
+
+
 # ---- body
 @icon("item_body_robe", "draw: long plum robe, gold sash, wide sleeves")
 def _():
@@ -318,6 +367,18 @@ def _():
     c.shape(poly([(12, 4), (16, 11), (20, 4)]), "ink", flat=True)
     c.shape(rect(10, 15, 22, 18), "gold")
     c.shape(rect(15, 18, 17, 28), "gold", flat=True)
+    return c
+
+
+@icon("item_body_plate", "draw: breastplate, round pauldrons, faulds")
+def _():
+    c = Canvas()
+    c.shape(poly([(10, 6), (22, 6), (24, 12), (23, 22), (9, 22), (8, 12)]), "steel")
+    c.shape(many(ell(7, 9, 5.0, 4.0), ell(25, 9, 5.0, 4.0)), "steel")
+    for y in (23, 26):
+        c.shape(rect(9, y, 23, y + 2.6), "iron")
+    c.shape(rect(15, 7, 17, 21), "steel", flat=True)
+    c.line([(10, 13), (22, 13)], R["iron"][0], 0.6)
     return c
 
 

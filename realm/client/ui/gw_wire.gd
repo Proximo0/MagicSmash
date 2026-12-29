@@ -239,7 +239,7 @@ static func create_hero(name: String, race: int, cls: int, look: int, self_found
 	b.put_u8(race)
 	b.put_u8(cls)
 	b.put_u8(1 if self_found else 0)
-	b.put_u32(look)
+	b.put_u32(look & 0xFFFFFFFF)
 	return [T_CREATE_HERO, b.data_array]
 
 
@@ -597,8 +597,14 @@ static func _member(b: StreamPeerBuffer) -> Dictionary:
 	m["class"] = b.get_u8()
 	m["race"] = b.get_u8()
 	m["level"] = b.get_u16()
-	m["look"] = b.get_u32()
+	m["look"] = look_with_wears(b.get_u32(), b.get_u32())
 	return m
+
+
+## Her look as the client carries it: the look's 32 bits, and what shows of her gear (realm_core::wears) above them.
+## RealmLooks reads both halves; anything sent back to the gateway as a look takes only the low 32 bits.
+static func look_with_wears(look: int, wears: int) -> int:
+	return (look & 0xFFFFFFFF) | ((wears & 0xFFFFFFFF) << 32)
 
 
 static func _hero(b: StreamPeerBuffer) -> Dictionary:
@@ -612,7 +618,7 @@ static func _hero(b: StreamPeerBuffer) -> Dictionary:
 	h["job"] = job if job < GameNames.JOBS.size() else GameNames.NO_JOB
 	h["self_found"] = b.get_u8() != 0
 	h["deleted"] = b.get_u8() != 0
-	h["look"] = b.get_u32()
+	h["look"] = look_with_wears(b.get_u32(), b.get_u32())
 	h["level"] = b.get_u16()
 	h["xp"] = b.get_u64()
 	h["unspent"] = b.get_u16()

@@ -40,6 +40,9 @@ pub struct Sheet {
     /// Percent of her walking speed the server grants on top of everything else: 100 for every hero; only a test
     /// server's WALK FAST cheat (the debug menu) raises it. Its own multiplier, apart from SWIFT, skills and mounts.
     pub walk_pct: u16,
+    /// What she wears as it shows on her figure (`crate::wears`): her weapon's kind and her body armour's weight. Only
+    /// drawn: no rule reads it.
+    pub wears: u32,
 }
 
 /// Total class XP needed to reach `level` (1 needs none). `CLASS_XP[L - 1]` is the step from L to L + 1.
@@ -113,6 +116,7 @@ impl Sheet {
             mount: 0,
             pet: 0,
             walk_pct: WALK_PCT_NORMAL,
+            wears: 0,
         }
     }
 

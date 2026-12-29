@@ -20,6 +20,7 @@ use std::net::{ToSocketAddrs, UdpSocket};
 
 mod draw;
 mod frame;
+mod gear;
 mod life;
 mod looks;
 mod show;
@@ -814,6 +815,25 @@ impl RealmLink {
         d.set("quality", i32::from(quality));
         d.set("level", i32::from(GEM_ITEM_LEVEL[quality as usize - 1]));
         let lines: Vec<GString> = gem_lines(gem, quality).iter().map(|l| GString::from(l.as_str())).collect();
+        d.set("lines", &PackedStringArray::from(lines.as_slice()).to_variant());
+        d
+    }
+
+    /// What a piece's kind is and adds of its own (`realm_core::tables::GEAR_KINDS`) at an item level: `name`,
+    /// `weight` (its armour weight's name, "" for a weapon or charm) and `lines` ("+3 POWER", whole points). Empty for a
+    /// base that is no gear.
+    #[func]
+    fn gear_kind_info(base: i32, item_level: i32) -> VarDictionary {
+        let mut d = VarDictionary::new();
+        let Some(g) = u32::try_from(base).ok().and_then(realm_core::tables::gear_kind) else { return d };
+        d.set("name", &GString::from(g.name).to_variant());
+        let weight = realm_core::tables::WEIGHT_NAMES.get(g.weight as usize).copied().unwrap_or("");
+        d.set("weight", &GString::from(weight).to_variant());
+        let h = realm_core::tables::kind_hundredths(base as u32, item_level.clamp(1, 255) as u16);
+        let lines: Vec<GString> = (0..6)
+            .filter(|&s| h[s] >= 50)
+            .map(|s| GString::from(format!("+{} {}", (h[s] + 50) / 100, realm_core::tables::STAT_NAMES[s]).as_str()))
+            .collect();
         d.set("lines", &PackedStringArray::from(lines.as_slice()).to_variant());
         d
     }

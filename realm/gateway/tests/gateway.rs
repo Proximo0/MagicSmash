@@ -272,7 +272,9 @@ fn spends_and_the_smith_are_the_players_own() {
     assert_eq!(ann.call(Req::Equip { hero: h, item: sword }).unwrap(), Resp::Ok);
     let hero = w.store.hero(h).unwrap().unwrap();
     let sheet = realm_gateway::sheet::sheet_of(&*w.store, &hero).unwrap();
-    assert_eq!((sheet.class, sheet.race, sheet.class_level, sheet.points[0], sheet.gear[0], sheet.gear_level), (1, 1, 3, 2, 2, 2));
+    // Its 2 POWER and a CLEAVER's own half line of POWER (half a point at level 2): 3.
+    assert_eq!((sheet.class, sheet.race, sheet.class_level, sheet.points[0], sheet.gear[0], sheet.gear_level), (1, 1, 3, 2, 3, 2));
+    assert_eq!(realm_core::wears::weapon(sheet.wears), Some(realm_core::tables::CLEAVER), "her figure shows the cleaver she wears");
     assert_eq!(sheet.belt[0], (0, 3));
     assert_eq!(ann.call(Req::Unequip { hero: h, item: sword }).unwrap(), Resp::Ok);
     // The smith: a salvage gives embers and removes the item.
@@ -305,9 +307,10 @@ fn the_field_sheet_counts_the_smiths_plus_and_socketed_cards() {
     let worn: Vec<_> = w.store.items_at(PlaceKind::Worn, h).unwrap().into_iter().map(|i| (i.spec, i.socketed)).collect();
     assert_eq!(sheet.gear, realm_loot::gear::gear_stats(&worn), "the field's gear is the loot rules' sum");
     let rule = realm_loot::cards::card_rule(0).unwrap();
-    // 40 x 1.15 = 46 POWER, 20 x 1.15 = 23 VITALITY, a plain TOPAZ in a weapon is 7 HASTE, and the card's points.
+    // 40 x 1.15 = 46 POWER and a CLEAVER's own half line (half a point at level 1), 20 x 1.15 = 23 VITALITY, a plain
+    // TOPAZ in a weapon is 7 HASTE, and the card's points.
     let mut want = [0u16; 6];
-    want[0] = 46;
+    want[0] = 47;
     want[3] = 23;
     want[1] += 7;
     want[rule.stat as usize] += rule.points;
@@ -341,7 +344,8 @@ fn the_field_sheet_counts_the_smiths_plus_and_socketed_cards() {
     let bare = w.store.mint(sys(&w, 6), Dest::bag(h), plain(0), "grant").unwrap().0;
     assert_eq!(ann.call(Req::Equip { hero: h, item: bare }).unwrap(), Resp::Ok);
     let bare_sheet = realm_gateway::sheet::sheet_of(&*w.store, &w.store.hero(h).unwrap().unwrap()).unwrap();
-    assert_eq!(bare_sheet.gear, [40, 0, 0, 20, 0, 0]);
+    // 40 POWER and the CLEAVER's own half line (rounded up to a point), 20 VITALITY.
+    assert_eq!(bare_sheet.gear, [41, 0, 0, 20, 0, 0]);
     assert_ne!(bare_sheet.gear, sheet.gear);
 }
 

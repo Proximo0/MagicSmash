@@ -3,7 +3,7 @@
 use crate::cards::card_rule;
 use crate::rng::Rng;
 use crate::tables::*;
-use realm_core::tables::{gem_effect, GemStat, NBONUS};
+use realm_core::tables::{gem_effect, kind_hundredths, GemStat, NBONUS};
 use realm_store::{ItemSpec, StackClass, StackKind};
 
 /// A base id: `slot x 100 + tier x 10 + variant`.
@@ -118,11 +118,12 @@ pub fn socket_effect(kind: StackKind, gear_slot: u8) -> Option<(GemStat, u16)> {
 	}
 }
 
-/// An item's points per attribute in hundredths: its lines raised 3% a plus, and what sits in its sockets. Total
+/// An item's points per attribute in hundredths: its kind's own line (`realm_core::tables::kind_hundredths`), its
+/// lines raised 3% a plus, and what sits in its sockets. Total
 /// over anything a stored row may hold: a line or socket on an attribute past the six adds nothing, a plus counts
 /// at most `PLUS_MAX`, a socketed kind that is no gem or known card adds nothing (`socket_effect`).
 pub fn item_hundredths(spec: &ItemSpec, socketed: &[Option<StackKind>]) -> [u32; 6] {
-	let mut out = [0u32; 6];
+	let mut out = if spec.base / 100 == spec.gear_slot as u32 { kind_hundredths(spec.base, spec.item_level) } else { [0u32; 6] };
 	let plus = spec.plus.min(PLUS_MAX) as u32;
 	for (stat, pts) in &spec.lines {
 		if let Some(o) = out.get_mut(*stat as usize) {

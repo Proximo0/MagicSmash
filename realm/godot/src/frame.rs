@@ -259,7 +259,7 @@ fn hero_view(h: &Hero, id: u16) -> HeroView {
         grave_coin: h.grave.coin.min(i32::MAX as u32) as i32,
         grave_xp: h.grave.xp.min(i32::MAX as u32) as i32,
         grave_hold: i32::from(h.grave.hold),
-        look: i64::from(realm_core::looks::shown(h.race, h.class, h.sheet.look)),
+        look: crate::looks::carried(realm_core::looks::shown(h.race, h.class, h.sheet.look), h.sheet.wears),
         gather: h.sheet.gather.map(|l| i32::from(l.max(1))),
         points: h.sheet.points.map(i32::from),
         stats: h.stats.map(i32::from),

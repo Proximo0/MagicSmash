@@ -293,6 +293,7 @@ fn hero_info(h: &Hero) -> HeroInfo {
         race: h.race,
         class: h.class,
         look: h.look,
+        wears: 0,
         job: if (p.job as usize) < JOBS.len() { p.job } else { realm_core::tables::NONE },
         class_level: p.class_level,
         class_xp: p.class_xp,
@@ -577,6 +578,7 @@ impl Gateway {
                 for h in self.store.heroes(account, true)? {
                     let mut info = hero_info(&h);
                     info.look = crate::sheet::seen_look(&*self.store, &h)?;
+                    info.wears = crate::sheet::seen_wears(&*self.store, &h)?;
                     out.push(info);
                 }
                 Ok(Resp::Heroes(out))
@@ -757,7 +759,7 @@ impl Gateway {
             locs.insert(hero, Loc::Town { conn: s.conn });
         }
         let look = crate::sheet::seen_look(&*self.store, &h)?;
-        let info = Member { id: 0, name: h.name.clone(), class: h.class, race: h.race, level: h.progress.class_level, look };
+        let info = Member { id: 0, name: h.name.clone(), class: h.class, race: h.race, level: h.progress.class_level, look, wears: crate::sheet::seen_wears(&*self.store, &h)? };
         self.social.attach(hero, account, &h.name, h.class, h.progress.class_level, s.conn, s.out.clone(), crate::social::PLACE_TOWN);
         let (room, me, members) = self.towns.enter(info, s.out.clone());
         let (mount, pet) = crate::stable::chosen(self, hero);

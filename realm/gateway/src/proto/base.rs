@@ -72,6 +72,8 @@ pub struct HeroInfo {
     pub race: u8,
     pub class: u8,
     pub look: u32,
+    /// What shows of her gear (`realm_core::wears`), sent beside her look.
+    pub wears: u32,
     pub job: u8,
     pub class_level: u16,
     pub class_xp: u64,
@@ -93,6 +95,7 @@ impl HeroInfo {
         put_str(w, &self.name);
         w.extend_from_slice(&[self.race, self.class, self.job, self.self_found as u8, self.deleted as u8]);
         put_u32(w, self.look);
+        put_u32(w, self.wears);
         put_u16(w, self.class_level);
         put_u64(w, self.class_xp);
         put_u16(w, self.unspent);
@@ -116,6 +119,7 @@ impl HeroInfo {
         let name = read_str(r)?;
         let (race, class, job, self_found, deleted) = (r.u8()?, r.u8()?, r.u8()?, r.flag()?, r.flag()?);
         let look = r.u32()?;
+        let wears = r.u32()?;
         let (class_level, class_xp, unspent) = (r.u16()?, r.u64()?, r.u16()?);
         let mut stats = [0u16; 6];
         for s in stats.iter_mut() {
@@ -128,7 +132,7 @@ impl HeroInfo {
         }
         let picks = r.u8()?;
         let gather = [r.u64()?, r.u64()?, r.u64()?];
-        Some(HeroInfo { id, name, race, class, look, job, class_level, class_xp, unspent, stats, belt, waystones, picks, gather, self_found, deleted })
+        Some(HeroInfo { id, name, race, class, look, wears, job, class_level, class_xp, unspent, stats, belt, waystones, picks, gather, self_found, deleted })
     }
 }
 
@@ -245,6 +249,8 @@ pub struct Member {
     pub race: u8,
     pub level: u16,
     pub look: u32,
+    /// What shows of her gear (`realm_core::wears`).
+    pub wears: u32,
 }
 
 impl Member {
@@ -254,9 +260,10 @@ impl Member {
         w.extend_from_slice(&[self.class, self.race]);
         put_u16(w, self.level);
         put_u32(w, self.look);
+        put_u32(w, self.wears);
     }
     pub fn read(r: &mut Rd) -> Option<Member> {
-        Some(Member { id: r.u16()?, name: read_str(r)?, class: r.u8()?, race: r.u8()?, level: r.u16()?, look: r.u32()? })
+        Some(Member { id: r.u16()?, name: read_str(r)?, class: r.u8()?, race: r.u8()?, level: r.u16()?, look: r.u32()?, wears: r.u32()? })
     }
 }
 
@@ -653,7 +660,7 @@ pub(super) fn examples() -> (Vec<Req>, Vec<Resp>) {
         Req::Buy { hero: 4, kind: 100, n: 3 },
         Req::Sell { hero: 4, item: 9 },
     ];
-    let hero = HeroInfo { id: 3, name: "Mira".into(), race: 1, class: 2, look: 9, job: 0, class_level: 12, class_xp: 6000, unspent: 2, stats: [1, 2, 3, 4, 0, 0], belt: [100, 0, 105], waystones: [-1, 2, -1, -1, -1, -1], picks: 2, gather: [0, 140, 9_000], self_found: false, deleted: false };
+    let hero = HeroInfo { id: 3, name: "Mira".into(), race: 1, class: 2, look: 9, wears: 0x31, job: 0, class_level: 12, class_xp: 6000, unspent: 2, stats: [1, 2, 3, 4, 0, 0], belt: [100, 0, 105], waystones: [-1, 2, -1, -1, -1, -1], picks: 2, gather: [0, 140, 9_000], self_found: false, deleted: false };
     let inv = Inventory {
         items: vec![
             ItemInfo { id: 5, base: 2, gear_slot: 1, level: 10, rarity: 2, lines: vec![(0, 3), (2, 1)], sockets: 1, kind: 1, tab: 0, slot: 4, plus: 2, socketed: vec![2011] },
@@ -669,14 +676,14 @@ pub(super) fn examples() -> (Vec<Req>, Vec<Resp>) {
         Resp::Login { account: 8 },
         Resp::Heroes(vec![hero]),
         Resp::HeroCreated(11),
-        Resp::Town { room: 2, me: 3, size: 4096, members: vec![Member { id: 3, name: "Mira".into(), class: 2, race: 1, level: 12, look: 9 }] },
+        Resp::Town { room: 2, me: 3, size: 4096, members: vec![Member { id: 3, name: "Mira".into(), class: 2, race: 1, level: 12, look: 9, wears: 0x17 }] },
         Resp::Ticket { host: String::new(), port: 7801, ticket: 0xDEAD_BEEF_1234, field: 1, copy: 0, key: realm_server::TicketKey([7; 16]) },
         Resp::Inventory(inv),
         Resp::Pong,
         Resp::Smith { item: 5, plus: 3, success: true, amount: 120 },
         Resp::Snapshot(TownSnapshot { tick: 77, at: vec![(1, 100, 200, 3, 0), (2, 4000, 5, 0, 0x0284)] }),
         Resp::Chat { from: 1, name: "Bo".into(), text: "hi".into() },
-        Resp::Arrive(Member { id: 4, name: "Zed".into(), class: 1, race: 0, level: 3, look: 0 }),
+        Resp::Arrive(Member { id: 4, name: "Zed".into(), class: 1, race: 0, level: 3, look: 0, wears: 0 }),
         Resp::Depart(4),
         Resp::Outing { hero: 3, coin: 50, xp: 700, levels: 1, potions: 2, left: 1, found: 4, gathered: 2 },
     ];

@@ -41,17 +41,19 @@ pub struct Who {
     /// Her race has this class's headgear drawn.
     pub has_gear: bool,
     pub look: Look,
+    /// The class whose headgear her head shows (`realm_core::wears::helm_class`): her own, or her armour set's.
+    pub helm: u8,
 }
 
 impl Who {
     /// The rows of her head tiles laid over the bare head, in order: face, hair, headgear.
     pub fn head_rows(&self) -> [Option<usize>; 3] {
-        let gear = self.has_gear && !self.look.bare_head;
-        let hides = if gear { GEAR_HIDES[self.class as usize % GEAR_HIDES.len()] } else { 0 };
+        let gear = (self.has_gear || self.helm != self.class) && !self.look.bare_head;
+        let hides = if gear { GEAR_HIDES[self.helm as usize % GEAR_HIDES.len()] } else { 0 };
         [
             (self.look.face > 0 && hides & HIDES_FACE == 0).then(|| TILE_FACE + self.look.face as usize - 1),
             (self.look.hair > 0 && hides & HIDES_HAIR == 0).then(|| TILE_HAIR + self.look.hair as usize - 1),
-            gear.then(|| TILE_GEAR + self.class as usize),
+            gear.then(|| TILE_GEAR + self.helm as usize),
         ]
     }
 }
@@ -95,6 +97,12 @@ pub fn colour(px: [u8; 4], palette: &[u8], who: &Who) -> [u8; 4] {
 /// A strip of `frames` frames (`w` x `h` px in all, an index picture) as her picture in colour. `marks` holds
 /// `MARKS` ints a frame; a strip with fewer marks than frames is drawn without head or cloak there.
 pub fn compose(strip: &[u8], w: usize, h: usize, frames: usize, marks: &[i32], heads: &Tiles, cloaks: &Tiles, palette: &[u8], who: &Who) -> Vec<u8> {
+    compose_geared(strip, w, h, frames, marks, heads, cloaks, palette, who, None)
+}
+
+/// `compose` with what she wears laid on her body first (`crate::gear`).
+#[allow(clippy::too_many_arguments)]
+pub fn compose_geared(strip: &[u8], w: usize, h: usize, frames: usize, marks: &[i32], heads: &Tiles, cloaks: &Tiles, palette: &[u8], who: &Who, gear: Option<&crate::gear::Gear>) -> Vec<u8> {
     let mut out = vec![0u8; w * h * 4];
     if frames == 0 || strip.len() < w * h * 4 {
         return out;
@@ -107,7 +115,10 @@ pub fn compose(strip: &[u8], w: usize, h: usize, frames: usize, marks: &[i32], h
         for y in 0..h {
             for x in 0..fw {
                 let i = (y * w + f * fw + x) * 4;
-                let body = [strip[i], strip[i + 1], strip[i + 2], strip[i + 3]];
+                let mut body = [strip[i], strip[i + 1], strip[i + 2], strip[i + 3]];
+                if let Some(g) = gear {
+                    body = g.layered(body, f, x as i32, y as i32);
+                }
                 let px = figure_pixel(body, x as i32, y as i32, mark, heads, cloaks, who, &rows);
                 out[i..i + 4].copy_from_slice(&colour(px, palette, who));
             }
@@ -129,9 +140,20 @@ fn look_of(f: &[i32]) -> Option<Look> {
     Some(Look { hair: v(0)?, hair_colour: v(1)?, skin: v(2)?, face: v(3)?, bare_head: v(4)? != 0, cloak: v(5)?, cloak_colour: v(6)?, first: v(7)?, second: v(8)?, worn: 0 })
 }
 
-/// A look as GDScript carries it (a u32 in an int) to the core's word; anything else is 0 (a hero's own look).
+/// A look as GDScript carries it (the look's u32 in an int's low 32 bits, what shows of her gear above them:
+/// `GwWire.look_with_wears`) to the core's word; a negative int is 0 (a hero's own look).
 fn word(look: i64) -> u32 {
-    u32::try_from(look).unwrap_or(0)
+    if look < 0 { 0 } else { (look as u64 & 0xFFFF_FFFF) as u32 }
+}
+
+/// What shows of her gear (`realm_core::wears`) in a look as GDScript carries it.
+pub fn wears_word(look: i64) -> u32 {
+    if look < 0 { 0 } else { realm_core::wears::checked((look as u64 >> 32) as u32) }
+}
+
+/// A look word and her gear in one int, as GDScript carries them.
+pub fn carried(look: u32, wears: u32) -> i64 {
+    (u64::from(look) | u64::from(realm_core::wears::checked(wears)) << 32) as i64
 }
 
 /// The looks of heroes, for GDScript: the core's tables and checks (`realm_core::looks`), and `bake`.
@@ -177,6 +199,12 @@ impl RealmLooks {
         PackedInt32Array::from([looks::ROW_FIXED as i32, looks::FIXED_ROWS as i32, looks::ROW_WORN as i32, i32::from(looks::WORN_TIERS)].as_slice())
     }
 
+    /// The class whose headgear shows for each armour set, CLOTH to PLATE (`realm_core::wears::SET_HELM_CLASS`).
+    #[func]
+    fn set_helms() -> PackedInt32Array {
+        PackedInt32Array::from(realm_core::wears::SET_HELM_CLASS.map(i32::from).as_slice())
+    }
+
     /// The armour tier a look shows (0 none, 1..6).
     #[func]
     fn worn(look: i64) -> i32 {
@@ -186,7 +214,7 @@ impl RealmLooks {
     /// A look with the armour of `tier` on (0 none, 1..6: the loot's tier + 1).
     #[func]
     fn with_worn(look: i64, tier: i32) -> i64 {
-        i64::from(looks::with_worn(word(look), tier.clamp(0, 255) as u8))
+        carried(looks::with_worn(word(look), tier.clamp(0, 255) as u8), wears_word(look))
     }
 
     /// The look a race and class come in.
@@ -198,7 +226,24 @@ impl RealmLooks {
     /// The look drawn for a stored value: itself when a hero can wear it, else her race and class's own.
     #[func]
     fn shown(race: i32, class: i32, look: i64) -> i64 {
-        i64::from(looks::shown(race.clamp(0, 255) as u8, class.clamp(0, 255) as u8, word(look)))
+        carried(looks::shown(race.clamp(0, 255) as u8, class.clamp(0, 255) as u8, word(look)), wears_word(look))
+    }
+
+    /// A look with what shows of her gear: her weapon's kind (-1 none, `realm_core::tables::WEAPON_KINDS`), her body
+    /// armour's weight (-1 none, 0 CLOTH .. 3 PLATE), and whether either is PRISMATIC.
+    #[func]
+    fn with_wears(look: i64, weapon: i32, body: i32, prismatic: bool) -> i64 {
+        let k = |v: i32| u8::try_from(v).ok();
+        carried(word(look), realm_core::wears::pack(k(weapon), k(body), prismatic))
+    }
+
+    /// The layers her figure draws for what she wears: [the armour set (0 her class's own outfit, 1 CLOTH .. 4
+    /// PLATE), the weapon (its place in her class's grip list, 0 her own), 1 when PRISMATIC].
+    #[func]
+    fn layers(class: i32, look: i64) -> PackedInt32Array {
+        let w = wears_word(look);
+        let c = class.clamp(0, 255) as u8;
+        PackedInt32Array::from([i32::from(realm_core::wears::set_layer(w)), i32::from(realm_core::wears::weapon_layer(c, w)), i32::from(w & realm_core::wears::PRISMATIC != 0)].as_slice())
     }
 
     /// A look from a seed (townsfolk, the bots of a test): the same for the same seed everywhere.
@@ -235,10 +280,43 @@ impl RealmLooks {
             return PackedByteArray::new();
         }
         let (race, class) = (s[9].min(255) as u8, s[10].min(255) as u8);
-        let who = Who { race, class, has_gear: s[11] != 0, look: Look::unpack(looks::shown(race, class, word(look))) };
+        let who = Who { race, class, has_gear: s[11] != 0, look: Look::unpack(looks::shown(race, class, word(look))), helm: class };
         let heads = Tiles { px: heads.as_slice(), w: s[3], tile: (s[4], s[5]) };
         let cloaks = Tiles { px: cloaks.as_slice(), w: s[6], tile: (s[7], s[8]) };
         PackedByteArray::from(compose(strip.as_slice(), s[0], s[1], s[2], marks.as_slice(), &heads, &cloaks, palette.as_slice(), &who).as_slice())
+    }
+
+    /// `bake` with what she wears laid on her body (`bake_geared_bytes`).
+    #[func]
+    #[allow(clippy::too_many_arguments)]
+    fn bake_geared(strip: PackedByteArray, marks: PackedInt32Array, heads: PackedByteArray, cloaks: PackedByteArray, palette: PackedByteArray, spec: PackedInt32Array, look: i64, gear: PackedByteArray, rects: PackedInt32Array, gear_spec: PackedInt32Array) -> PackedByteArray {
+        PackedByteArray::from(Self::bake_geared_bytes(strip.as_slice(), marks.as_slice(), heads.as_slice(), cloaks.as_slice(), palette.as_slice(), spec.as_slice(), look, gear.as_slice(), rects.as_slice(), gear_spec.as_slice()).as_slice())
+    }
+}
+
+impl RealmLooks {
+    /// `bake` with what she wears laid on: `gear` her gear picture's RGBA8 bytes, `rects` the strip's six ints a layer a
+    /// frame (hero_<race>_<class>_gear.json), `gear_spec` the picture's width, her set layers and her weapon layers.
+    /// Her look's upper half says what she wears (`GwWire.look_with_wears`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn bake_geared_bytes(strip: &[u8], marks: &[i32], heads: &[u8], cloaks: &[u8], palette: &[u8], spec: &[i32], look: i64, gear: &[u8], rects: &[i32], gear_spec: &[i32]) -> Vec<u8> {
+        let s: Vec<usize> = spec.iter().map(|&v| v.max(0) as usize).collect();
+        if s.len() < 12 || s[2] == 0 || strip.len() < s[0] * s[1] * 4 || s[4] == 0 || s[5] == 0 || s[7] == 0 || s[8] == 0 {
+            return Vec::new();
+        }
+        let (race, class) = (s[9].min(255) as u8, s[10].min(255) as u8);
+        let g: Vec<usize> = gear_spec.iter().map(|&v| v.max(0) as usize).collect();
+        let has_layers = g.len() >= 3 && g[0] > 0 && g[1] > 0 && g[2] > 0;
+        // Her set's headgear only on a hero whose strips are drawn by layers (one in her class's baked outfit keeps hers).
+        let helm = if has_layers { realm_core::wears::helm_class(class, wears_word(look)) } else { class };
+        let who = Who { race, class, has_gear: s[11] != 0, look: Look::unpack(looks::shown(race, class, word(look))), helm };
+        let heads = Tiles { px: heads, w: s[3], tile: (s[4], s[5]) };
+        let cloaks = Tiles { px: cloaks, w: s[6], tile: (s[7], s[8]) };
+        let geared = has_layers.then(|| {
+            let layers = g[1] + g[2];
+            crate::gear::Gear { px: gear, w: g[0], rects, layers, pick: crate::gear::pick(class, wears_word(look), g[1], g[2]) }
+        });
+        compose_geared(strip, s[0], s[1], s[2], marks, &heads, &cloaks, palette, &who, geared.as_ref())
     }
 }
 
@@ -293,7 +371,7 @@ mod tests {
         let pal = palette();
         let mut look = default_look(0, 1);
         look.worn = 5;
-        let who = Who { race: 0, class: 1, has_gear: true, look };
+        let who = Who { race: 0, class: 1, has_gear: true, look, helm: 1 };
         let row = |px: [u8; 4]| colour(px, &pal, &who)[0];
         let want = (ROW_WORN + 4 * FIXED_ROWS + 7) as u8;
         assert_eq!(row([(ROW_FIXED + 7) as u8, 0, 0, 255]), want, "a fixed row in the GILDED tier's");
@@ -325,7 +403,7 @@ mod tests {
         look.cloak = 2;
         look.cloak_colour = 6;
         look.bare_head = true;
-        let who = Who { race: 2, class: 1, has_gear: true, look };
+        let who = Who { race: 2, class: 1, has_gear: true, look, helm: 1 };
         let at = |out: &[u8], x: usize, y: usize| -> [u8; 4] { out[(y * w + x) * 4..(y * w + x) * 4 + 4].try_into().unwrap() };
         let out = compose(&strip, w, h, 1, &marks, &heads, &cloaks, &pal, &who);
         let seam = |c: u8| (u32::from(c) * SEAM_PCT / 100) as u8;
