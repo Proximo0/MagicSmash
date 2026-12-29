@@ -33,8 +33,8 @@ KINDS = {
                        coat=(0.17, 0.14, 0.11), dark=(0.3, 0.2, 0.2), eye=(0.9, 0.1, 0.1), boils=True, thin_tail=True),
     "noose_spider": dict(plan="spider", rad=0.3, h=0.42, coat=(0.06, 0.05, 0.07), dark=(0.02, 0.02, 0.03), eye=(1.0, 0.2, 0.1),
                          mark=(0.5, 0.42, 0.2)),
-    "wisp": dict(plan="float", rad=0.2, h=1.0, coat=(0.3, 0.9, 0.8), dark=(0.9, 1.0, 1.0), eye=(0.02, 0.05, 0.05), glow=1.2, tails=3),
-    "marsh_light": dict(plan="float", rad=0.26, h=0.8, coat=(0.5, 0.95, 0.2), dark=(0.95, 1.0, 0.6), eye=(0.03, 0.06, 0.0), glow=1.2, tails=5),
+    "wisp": dict(plan="flame", rad=0.2, h=0.9, coat=(0.12, 0.6, 0.95), dark=(0.85, 1.0, 1.0), eye=(0.01, 0.04, 0.08), glow=1.2),
+    "marsh_light": dict(plan="flame", rad=0.25, h=0.8, coat=(0.35, 0.8, 0.08), dark=(0.9, 1.0, 0.45), eye=(0.02, 0.05, 0.0), glow=1.0, motes=3),
     "void_eye": dict(plan="float", rad=0.42, h=1.2, coat=(0.1, 0.04, 0.14), dark=(0.85, 0.8, 0.75), eye=(0.9, 0.05, 0.3), glow=0.0, tails=6, iris=True),
     "shard": dict(plan="crystal", rad=0.2, h=0.78, coat=(0.1, 0.28, 0.9), dark=(0.28, 0.55, 1.0), eye=(0.45, 0.85, 1.0), amb=0.3),
     "cinderling": dict(plan="imp", rad=0.19, h=0.35, coat=(0.008, 0.008, 0.009), dark=(0.5, 0.4, 0.33), eye=(1.0, 0.85, 0.2), amb=0.25, key=3.0, rim=1.5),
@@ -188,6 +188,52 @@ if PLAN == "spider":                             # eight legs in two alternating
             up_deg = 38 + lift + 30 * lunge * (1 if abs(hip["base"]) < 1.0 else 0) + 20 * splay
             hip.rotation_euler = Euler((math.radians(-up_deg), 0, hip["base"] + math.radians(sw) * (1 if hip["base"] > 0 else -1)), "ZXY")
             knee.rotation_euler = Euler((math.radians(100 - lift * 0.6 + 50 * splay), 0, 0))
+
+elif PLAN == "flame":                            # a living flame: a round bright heart with hollow eyes, tongues that lick up and back
+    part("sphere", "core", body, dark, (0, -R * 0.1, -R * 0.1), (0, 0, 0), (R * 0.72, R * 0.72, R * 0.72))
+    part("sphere", "halo", body, coat, (0, R * 0.12, 0), (0, 0, 0), (R, R, R))
+    hollow = mat("hollow", K["eye"])
+    def front(deg, up, out=1.04):                 # a place on the heart's face, turned toward the side the camera sees
+        a = math.radians(deg)
+        return (math.sin(a) * R * out, R * 0.12 - math.cos(a) * R * out, R * up)
+
+    for k, deg in enumerate((18, 62)):
+        part("sphere", "eye%d" % k, body, hollow, front(deg, 0.12), (0, 0, deg), (R * 0.18, R * 0.12, R * 0.3))
+    part("sphere", "mouth", body, hollow, front(40, -0.42), (0, 0, 40), (R * 0.24, R * 0.1, R * 0.14))
+    tongues = []
+    for i, (tx, ty, tz, lean_, ln_) in enumerate(((0.0, 0.1, 0.7, 10, 2.3), (0.55, 0.4, 0.4, 42, 1.5), (-0.55, 0.4, 0.4, 42, 1.5), (0.0, 0.8, -0.05, 80, 1.9))):
+        tj = joint("tongue%d" % i, body, (tx * R, ty * R, tz * R))
+        part("cone", "tongue_m%d" % i, tj, coat, (0, 0, R * ln_ * 0.5), (0, 0, 0), (R * 0.42, R * 0.42, R * ln_ * 0.6))
+        tongues.append((tj, lean_, i * 1.7))
+    motes = []
+    for i in range(K.get("motes", 0)):
+        mj = joint("mote%d" % i, body, (0, 0, 0))
+        part("sphere", "mote_m%d" % i, mj, dark, (0, 0, 0), (0, 0, 0), (R * 0.2, R * 0.2, R * 0.2))
+        motes.append((mj, 2 * math.pi * i / K["motes"]))
+
+    def pose(action, u):
+        w = 2 * math.pi * u
+        z, y, sc_, lean = H + 0.05 * math.sin(w), 0.0, 1.0, 0.0
+        if action == "Walking_A":
+            z, lean = H + 0.08 * math.sin(w), 18
+        elif action == "Attack":
+            a = math.sin(math.pi * u)
+            y, sc_, lean = -R * 2.2 * a, 1 + 0.35 * a, 30 * a
+        elif action == "Hit_A":
+            a = math.sin(math.pi * u)
+            y, sc_ = R * 1.2 * a, 1 - 0.25 * a
+        elif action == "Death_A":                # gutters, shrinks and sinks to the ground
+            a = min(1.0, u * 1.3)
+            z, sc_ = H - (H - R * 0.3) * a * a, max(0.3, 1 - 0.7 * a)
+        body.location = (0, y, z)
+        body.scale = (sc_, sc_, sc_)
+        body.rotation_euler = Euler((math.radians(-lean), 0, 0))
+        for tj, lean_, ph in tongues:             # each tongue sways and stretches on its own beat
+            tj.rotation_euler = Euler((math.radians(-lean_ - lean + 14 * math.sin(w + ph)), math.radians(10 * math.cos(w * 2 + ph)), 0))
+            tj.scale = (1, 1, 1 + 0.3 * math.sin(w * 2 + ph))
+        for mj, ph in motes:                      # sparks that circle it
+            th = w + ph
+            mj.location = (R * 1.7 * math.cos(th), R * 1.7 * math.sin(th), R * (0.5 * math.sin(2 * th) - 0.5))
 
 elif PLAN == "float":                            # a drifting light or eye with trailing tails; it never touches the ground
     part("sphere", "core", body, dark, (0, 0, 0), (0, 0, 0), (R * 0.6, R * 0.6, R * 0.6))
