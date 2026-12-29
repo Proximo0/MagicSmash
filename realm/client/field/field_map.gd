@@ -34,6 +34,9 @@ const CLOCK_GAP: float = 6.0
 ## frame) and how big the marks grow zoomed in.
 const ZOOMS: Array[float] = [1.0, 2.0, 4.0, 8.0]
 const KEY_PAN_PX: float = 3.0
+## The brooks on the map: cells a side (each FIELD_PX / BROOK_GRID px, two texels), and the walls' colour, left as is.
+const BROOK_GRID: int = 256
+const WALL_RGB := Vector3i(26, 24, 30)
 
 var world: Dictionary = {}
 ## Her hero id (her story encounter is marked).
@@ -49,6 +52,9 @@ var centre: Vector2 = Vector2(FIELD_PX, FIELD_PX) / 2.0
 var follows: bool = true
 var _tex: ImageTexture = null
 var _hash: int = 0
+## The brooks' bake (round 6): the worker task (-1 none) and its [terrain hash, field, mask] once done.
+var _brook_task: int = -1
+var _brook_job: Array = []
 ## The map's own square: what is drawn in it is cut at its edge.
 var _view: Control = Control.new()
 
@@ -65,6 +71,11 @@ func _init() -> void:
 
 
 func _process(_delta: float) -> void:
+	if _brook_task >= 0 and WorkerThreadPool.is_task_completed(_brook_task):
+		WorkerThreadPool.wait_for_task_completion(_brook_task)
+		_brook_task = -1
+		if _brook_job.size() == 3 and int(_brook_job[0]) == _hash and cells.size() == 512 * 512 * 3:
+			_tex = ImageTexture.create_from_image(Image.create_from_data(512, 512, false, Image.FORMAT_RGB8, paint_brooks(cells, _brook_job[2], int(_brook_job[1]))))
 	if visible:
 		_view.queue_redraw()
 
@@ -125,8 +136,10 @@ func needs_terrain(hash: int) -> bool:
 	return hash != _hash or _tex == null
 
 
-## The terrain's picture, rebuilt only when the terrain's hash changes.
-func set_terrain(rgb: PackedByteArray, hash: int) -> void:
+## The terrain's picture, rebuilt only when the terrain's hash changes. In a field with brooks (FieldBrook) their
+## lines are found on a worker thread (about half a second of noise on a slow CPU) and painted in when ready, so the
+## big map and the corner map show the streams; `cells` stays the terrain as it came.
+func set_terrain(rgb: PackedByteArray, hash: int, field: int = -1) -> void:
 	if hash == _hash and _tex != null:
 		return
 	_hash = hash
@@ -134,6 +147,67 @@ func set_terrain(rgb: PackedByteArray, hash: int) -> void:
 	cells = rgb
 	if rgb.size() == 512 * 512 * 3:
 		_tex = ImageTexture.create_from_image(Image.create_from_data(512, 512, false, Image.FORMAT_RGB8, rgb))
+		if FieldBrook.on(field) and _brook_task < 0:
+			_brook_job = []
+			_brook_task = WorkerThreadPool.add_task(_bake_brooks.bind(hash, field))
+
+
+func _bake_brooks(hash: int, field: int) -> void:
+	_brook_job = [hash, field, brook_mask(field)]
+
+
+## Brook cells of `field` on a BROOK_GRID x BROOK_GRID grid over the field (1 where a brook's middle line crosses the
+## cell): the noise is read at the cells' corners and a cell is marked where it passes 0.5 between them.
+static func brook_mask(field: int) -> PackedByteArray:
+	var n: int = BROOK_GRID
+	var out := PackedByteArray()
+	out.resize(n * n)
+	if not FieldBrook.on(field):
+		return out
+	var s: int = FieldBrook.seed_of(field)
+	var step: float = FIELD_PX / float(n)
+	var prev := PackedFloat32Array()
+	var row := PackedFloat32Array()
+	prev.resize(n + 1)
+	row.resize(n + 1)
+	for y in n + 1:
+		for x in n + 1:
+			row[x] = FieldBrook.noise(Vector2(float(x), float(y)) * step, s) - 0.5
+		if y > 0:
+			for x in n:
+				var lo: float = minf(minf(prev[x], prev[x + 1]), minf(row[x], row[x + 1]))
+				var hi: float = maxf(maxf(prev[x], prev[x + 1]), maxf(row[x], row[x + 1]))
+				if lo <= 0.0 and hi >= 0.0:
+					out[(y - 1) * n + x] = 1
+		var t: PackedFloat32Array = prev
+		prev = row
+		row = t
+	return out
+
+
+## `rgb` (512 x 512) with the brook cells of `mask` painted in `field`'s light water, but not over walls.
+static func paint_brooks(rgb: PackedByteArray, mask: PackedByteArray, field: int) -> PackedByteArray:
+	var out: PackedByteArray = rgb.duplicate()
+	var n: int = BROOK_GRID
+	if mask.size() != n * n or rgb.size() != 512 * 512 * 3:
+		return out
+	var k: int = 512 / n
+	var col: Color = (FieldBrook.FIELDS[clampi(field, 0, FieldBrook.FIELDS.size() - 1)][3] as Color).lerp(Color(0.35, 0.6, 0.85), 0.35)
+	var c := PackedByteArray([col.r8, col.g8, col.b8])
+	for i in mask.size():
+		if mask[i] == 0:
+			continue
+		var cx: int = (i % n) * k
+		var cy: int = (i / n) * k
+		for dy in k:
+			for dx in k:
+				var o: int = ((cy + dy) * 512 + cx + dx) * 3
+				if out[o] == WALL_RGB.x and out[o + 1] == WALL_RGB.y and out[o + 2] == WALL_RGB.z:
+					continue
+				out[o] = c[0]
+				out[o + 1] = c[1]
+				out[o + 2] = c[2]
+	return out
 
 
 ## A field px point on the map.

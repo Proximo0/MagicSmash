@@ -40,7 +40,7 @@ uniform float fireflies = 0.0;
 // THE WORLD'S EDGE: the bigger flakes are embers, glowing orange.
 uniform float embers = 0.0;
 const vec3 NIGHT_COL = vec3(0.015, 0.025, 0.075);
-const float NIGHT_A = 0.62;
+const float NIGHT_A = 0.54;
 const vec3 FIRE_WARM = vec3(1.0, 0.62, 0.3);
 
 float air_hash(vec2 p) {

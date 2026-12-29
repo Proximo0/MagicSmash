@@ -79,6 +79,12 @@ var dark: float = 0.0
 var day_u: float = 0.5
 ## Animals drawn in the last frame (tests, the debug line).
 var drawn: int = 0
+## For the sounds (FieldNature, round 6): frogs that began a croak on screen, and animals that went into the water
+## (a frog's leap, a fish falling back), since the caller last took them (`take_sounds`).
+var croaks: PackedVector2Array = PackedVector2Array()
+var plops: PackedVector2Array = PackedVector2Array()
+## When the last frame was drawn (a croak or a fish's fall that came between two frames is heard once).
+var _drawn_at: float = -1.0
 
 var _cells: Dictionary = {}
 var _cells_field: int = -1
@@ -227,6 +233,8 @@ func _draw() -> void:
 		_draw_sky(now)
 		return
 	_build_threats(now)
+	if _drawn_at < 0.0 or now - _drawn_at > 0.5:
+		_drawn_at = now
 	var x0: int = floori((view.position.x - 24.0) / CELL_PX)
 	var y0: int = floori((view.position.y - 24.0) / CELL_PX)
 	var x1: int = floori((view.end.x + 24.0) / CELL_PX)
@@ -256,6 +264,52 @@ func _draw() -> void:
 					SPARROWS:
 						_sparrows(p, s, now)
 				drawn += 1
+	_drawn_at = now
+	# A frame's sounds stay at most a few (a field of frogs on screen is a chorus, not a wall).
+	if croaks.size() > 24:
+		croaks = croaks.slice(croaks.size() - 24)
+
+
+## The deer within `r` px of `at` that are not running from someone (the corner map's dots, round 6). Cells not
+## looked at yet are worked out at most `budget` a call, so walking into new ground costs no hitch; nothing before the
+## terrain came (a cell read without it would never hold deer).
+func deer_near(at: Vector2, r: float, budget: int) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	if ground_rgb.size() != 512 * 512 * 3 or not DEER_FIELDS.has(field) or field != _cells_field:
+		return out
+	var now: float = _now()
+	var x0: int = floori((at.x - r) / CELL_PX)
+	var x1: int = floori((at.x + r) / CELL_PX)
+	var y0: int = floori((at.y - r) / CELL_PX)
+	var y1: int = floori((at.y + r) / CELL_PX)
+	for cy in range(y0, y1 + 1):
+		for cx in range(x0, x1 + 1):
+			if not _cells.has(cx * 100003 + cy):
+				if budget <= 0:
+					continue
+				budget -= 1
+			for a: Array in _cell(cx, cy):
+				if int(a[0]) != DEER:
+					continue
+				var p := Vector2(a[1], a[2])
+				var f: Variant = _fled.get(int(a[3]) * 7 + DEER)
+				if p.distance_to(at) <= r and (f == null or now - float((f as Array)[0]) > GONE_S[DEER]):
+					out.append(p)
+	return out
+
+
+## Hands the sounds since the last call to the caller and forgets them: [croaks, plops].
+func take_sounds() -> Array:
+	var out: Array = [croaks, plops]
+	croaks = PackedVector2Array()
+	plops = PackedVector2Array()
+	return out
+
+
+## True when the repeating clock `u` (fmod of now) passed `mark` since the last frame drawn.
+func _crossed(u: float, mark: float, now: float) -> bool:
+	var gap: float = now - _drawn_at
+	return gap > 0.0 and u >= mark and u - mark < gap
 
 
 ## A ring on the water that opens and fades over 0.6 s from `t0` (nothing before or after).
@@ -301,6 +355,8 @@ func _fish(p: Vector2, s: int, now: float) -> void:
 		draw_rect(Rect2(q + Vector2(1.0 * dir, -1 - tilt), Vector2(1, 1)), Color(1, 1, 1))
 	_splash(p + Vector2(-dir * 7.0, 0), u, 0.8)
 	_splash(p + Vector2(dir * 7.0, 0), u - jump, 1.0)
+	if _crossed(u, jump, now):
+		plops.append(p + Vector2(dir * 7.0, 0))
 
 
 func _reeds(p: Vector2, s: int, now: float) -> void:
@@ -328,6 +384,8 @@ func _frog(p: Vector2, s: int, now: float, to_water: Vector2) -> void:
 		var age: float = now - float(f[0])
 		var leap: float = 0.4
 		var dest: Vector2 = p + (f[1] as Vector2) * 14.0
+		if _crossed(age, leap, now):
+			plops.append(dest)
 		if age < leap:
 			var k: float = age / leap
 			q = (p.lerp(dest, k) + Vector2(0, -sin(k * PI) * 8.0)).round()
@@ -338,6 +396,8 @@ func _frog(p: Vector2, s: int, now: float, to_water: Vector2) -> void:
 	var croak_every: float = 4.0 + float(s % 4)
 	var cu: float = fmod(now + float(s % 61) * 0.21, croak_every)
 	var sac: float = maxf(sin(cu / 0.5 * PI), 0.0) if cu < 1.0 else 0.0
+	if _crossed(cu, 0.0, now):
+		croaks.append(q)
 	var hop_every: float = 9.0 + float(s % 5)
 	var hu: float = fmod(now + float(s % 43) * 0.3, hop_every)
 	if hu < 0.3:

@@ -105,9 +105,11 @@ def clink(rng):
     return out
 
 
-def crackle(rng, secs, rate, size=1.0):
+def crackle(rng, secs, rate, size=1.0, top=2600):
     """Ember pops heard from across the room: `rate` a second, most of them faint, each a short dull tick that
-    dies away (band 400 to 2600 Hz). Not a hiss of raw clicks: that was harsh and it was the whole bed."""
+    dies away (band 400 to `top` Hz). Not a hiss of raw clicks: that was harsh and it was the whole bed.
+    Softened 28 Dec 2026 (Curtis: soften the crackling): the hearth and the edge now pop half as loud, less often,
+    and duller (`top` 1500 Hz)."""
     out = np.zeros(int(secs * SR))
     for t in times(rng, secs, 1.0 / rate, 0.05):
         seg = out[int(t * SR):int(t * SR) + int(rng.uniform(0.008, 0.03) * SR)]
@@ -115,7 +117,7 @@ def crackle(rng, secs, rate, size=1.0):
         if k < 16:
             continue
         seg += rng.uniform(-1, 1, k) * np.exp(-np.arange(k) / (k * rng.uniform(0.12, 0.3))) * rng.uniform(0.2, 1.0) ** 2 * size
-    return biquad(biquad(biquad(out, "hp", 400, 0.7), "lp", 2600, 0.7), "lp", 2600, 0.7)
+    return biquad(biquad(biquad(out, "hp", 400, 0.7), "lp", top, 0.7), "lp", top, 0.7)
 
 
 def hammer(rng):
@@ -179,13 +181,13 @@ def tower(rng, n):
 def edge(rng, n):
     bed = shaped(rng, n, 120, 2200, -1.0) * wander(rng, n, 0.06, 0.7) * 0.3
     bed += shaped(rng, n, 25, 90, -1.0) * lfo(n, 1 / 6.0, 1.0, 0.6) * 0.3
-    bed += crackle(rng, n, 1.5, 0.2)
+    bed += crackle(rng, n, 1.0, 0.1, 1500)
     return bed
 
 
 def town(rng, n):
     # The hearth: a low glow that breathes, with a pop now and then.
-    bed = shaped(rng, n, 70, 700, -2.0) * wander(rng, n, 0.7, 0.45) * 0.1 + crackle(rng, n, 2.5, 0.22)
+    bed = shaped(rng, n, 70, 700, -2.0) * wander(rng, n, 0.7, 0.45) * 0.1 + crackle(rng, n, 1.6, 0.11, 1500)
     bed += shaped(rng, n, 60, 400, -1.0) * 0.12
     murmur = shaped(rng, n, 250, 900, -0.5) * wander(rng, n, 0.6, 0.9) * wander(rng, n, 0.05, 0.6) * 0.08
     bed += murmur
