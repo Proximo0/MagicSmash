@@ -261,17 +261,24 @@ fn rank_of(m: &realm_core::Monsters, i: usize) -> i32 {
 
 /// A hero's colour in the players' buffer: not a tint but her look for figures_hero.gdshader. The renderer keeps
 /// a colour as half floats, which hold eleven bits exactly, so the look's first 28 bits go ten, ten and eight to
-/// red, green and blue as n / 1024, blue's bits 8 and 9 say she is hurt or dead, and alpha is 1 - her worn armour
-/// tier (bits 28..30) / 8.
+/// red, green and blue as n / 1024, blue's bits 8 and 9 say she is hurt or dead, and alpha is 1 - n / 1024 for n her
+/// worn armour tier (bits 28..30) in bits 0..2 and her gear layers (`gear_layers`) from bit 3.
 pub const LOOK_HURT: u32 = 1 << 8;
 pub const LOOK_DEAD: u32 = 1 << 9;
 
-pub fn look_tint(look: u32, hurt: bool, dead: bool) -> [f32; 4] {
+pub fn look_tint(look: u32, gear: u32, hurt: bool, dead: bool) -> [f32; 4] {
     let l = look & ((1 << realm_core::looks::BITS) - 1);
     let flags = if dead { LOOK_DEAD } else if hurt { LOOK_HURT } else { 0 };
-    // The armour tier she wears (bits 28..30) rides in alpha: 1 - tier / 8.
+    // The armour tier she wears (bits 28..30) and her gear layers ride in alpha.
     let worn = (l >> 28) & 7;
-    [(l & 1023) as f32 / 1024.0, (l >> 10 & 1023) as f32 / 1024.0, ((l >> 20 & 255) | flags) as f32 / 1024.0, 1.0 - worn as f32 / 8.0]
+    let a = worn | (gear & 63) << 3;
+    [(l & 1023) as f32 / 1024.0, (l >> 10 & 1023) as f32 / 1024.0, ((l >> 20 & 255) | flags) as f32 / 1024.0, 1.0 - a as f32 / 1024.0]
+}
+
+/// The gear layers the hero shader lays on her (`realm_core::wears`): her armour set's (0 her class's own outfit, 1..4
+/// CLOTH to PLATE) in bits 0..2, her weapon's place in her class's grip list in bits 3..5.
+pub fn gear_layers(class: u8, wears: u32) -> u32 {
+    u32::from(realm_core::wears::set_layer(wears)) | u32::from(realm_core::wears::weapon_layer(class, wears)) << 3
 }
 
 fn put(out: &mut Vec<f32>, x: i32, y: i32, sx: f32, sy: f32, tint: [f32; 4], back: (f32, f32), frame: usize, bob: usize) {
@@ -437,7 +444,7 @@ impl DrawState {
         for &(_, id) in &self.order {
             let i = id as usize;
             let p = &ps[i];
-            let tint = look_tint(realm_core::looks::shown(p.race, p.class, p.sheet.look), p.hurt, !p.alive());
+            let tint = look_tint(realm_core::looks::shown(p.race, p.class, p.sheet.look), gear_layers(p.class, p.sheet.wears), p.hurt, !p.alive());
             let back = self.players.back(i, p.x, p.y);
             let sx = if p.facing_left { -1.0 } else { 1.0 };
             let bob = if p.moving && p.alive() { 1 + i % BOB_SEEDS } else { 0 };
@@ -803,8 +810,21 @@ mod tests {
     /// The look a figure's colour carries, read back as the hero shader reads it.
     fn look_in(c: &[f32]) -> (u32, u32) {
         let (r, g, b) = ((c[8] * 1024.0 + 0.5) as u32, (c[9] * 1024.0 + 0.5) as u32, (c[10] * 1024.0 + 0.5) as u32);
-        let worn = ((1.0 - c[11]) * 8.0 + 0.5) as u32;
+        let worn = ((1.0 - c[11]) * 1024.0 + 0.5) as u32 & 7;
         (r | g << 10 | (b & 255) << 20 | worn << 28, b >> 8)
+    }
+
+    #[test]
+    fn what_she_wears_rides_in_her_colours_alpha() {
+        use realm_core::tables::{CLOTH, SCYTHE, SPEAR};
+        let w = realm_core::wears::pack(Some(SPEAR), Some(CLOTH), false);
+        assert_eq!(gear_layers(6, w), 1 | 1 << 3, "a halberdier in a robe with a spear");
+        assert_eq!(gear_layers(6, realm_core::wears::pack(Some(SCYTHE), None, false)), 2 << 3);
+        let look = realm_core::looks::with_worn(realm_core::looks::default_look(0, 6).pack(), 5);
+        let t = look_tint(look, gear_layers(6, w), false, false);
+        let n = ((1.0 - t[3]) * 1024.0 + 0.5) as u32;
+        assert_eq!((n & 7, n >> 3), (5, 9));
+        assert!((t[3] * 1024.0).fract() == 0.0 && t[3] > 0.0);
     }
 
     #[test]
@@ -814,7 +834,7 @@ mod tests {
         for seed in 0..300 {
             let look = realm_core::looks::with_worn(varied((seed % 5) as u8, (seed % 7) as u8, seed), (seed % 7) as u8);
             for (hurt, dead, flags) in [(false, false, 0), (true, false, 1), (false, true, 2), (true, true, 2)] {
-                let t = look_tint(look, hurt, dead);
+                let t = look_tint(look, 0, hurt, dead);
                 assert!(t[..3].iter().all(|&v| (0.0..1.0).contains(&v) && (v * 1024.0).fract() == 0.0), "{t:?}");
                 assert_eq!(look_in(&[[0.0; 8].as_slice(), t.as_slice()].concat()), (look & ((1 << BITS) - 1), flags));
             }

@@ -44,6 +44,11 @@ static func pictures() -> Array[Dictionary]:
 		var p: Dictionary = HeroLooks.parts(r)
 		out.append({} if p.is_empty() else {"image": p["heads_image"], "size": p["heads_size"]})
 		out.append({} if p.is_empty() else {"image": p["cloaks_image"], "size": p["cloaks_size"]})
+	# Then each hero's gear picture (HeroLooks.gear), class by class, race by race.
+	for c in FieldArt.CLASSES.size():
+		for r in FieldArt.RACES.size():
+			var g: Dictionary = HeroLooks.gear(c, r)
+			out.append({} if g.is_empty() else {"image": g["image"], "size": g["size"]})
 	return out
 
 
@@ -93,8 +98,14 @@ static func figure(at: Vector2, cls: int, race: int, look: int, faces_left: bool
 	var sx: float = -1.0 if faces_left else 1.0
 	var l: int = RealmLooks.shown(race, cls, look)
 	return PackedFloat32Array([sx, 0.0, 0.0, at.x, 0.0, 1.0, 0.0, at.y,
-		float(l & 1023) / 1024.0, float((l >> 10) & 1023) / 1024.0, float(((l >> 20) & 255) | (flags << 8)) / 1024.0, 1.0 - float((l >> 28) & 7) / 8.0,
+		float(l & 1023) / 1024.0, float((l >> 10) & 1023) / 1024.0, float(((l >> 20) & 255) | (flags << 8)) / 1024.0, 1.0 - float(((l >> 28) & 7) | (_gear_bits(cls, l) << 3)) / 1024.0,
 		0.0, 0.0, float(cls * FieldArt.RACES.size() + race + RealmBatch.STATE_STEP * state), float(bob + RealmBatch.BOB_STEP * age)])
+
+
+## Her gear layers in a figure's alpha (draw.rs `gear_layers`): her set's in bits 0..2, her weapon's in bits 3..5.
+static func _gear_bits(cls: int, look: int) -> int:
+	var l: PackedInt32Array = RealmLooks.layers(cls, look)
+	return (l[0] & 7) | ((l[1] & 7) << 3)
 
 
 func _init(parent: Node, z: int) -> void:
@@ -156,6 +167,40 @@ func _init(parent: Node, z: int) -> void:
 				for k in 6:
 					table[at + (HEAD + A_FRAME * f) * 4 + k] = float(marks[f * 6 + k])
 	var table_img := Image.create_from_data(tw, sheets, false, Image.FORMAT_RGBAF, table.to_byte_array())
+	# The gear table (figures_hero.gdshader `gears`): a row a strip; texel 0 her set layers and weapon layers, then two
+	# texels a layer a frame (the cut in the atlas, its top left in the frame).
+	var gw: int = 1 + most * HeroLooks.GEAR_LAYERS * 2
+	var gtab := PackedFloat32Array()
+	gtab.resize(gw * sheets * 4)
+	var first_gear: int = sheets + FieldArt.RACES.size() * 2
+	for h in heroes:
+		var cls: int = h / FieldArt.RACES.size()
+		var race: int = h % FieldArt.RACES.size()
+		var g: Dictionary = HeroLooks.gear(cls, race)
+		if g.is_empty() or first_gear + h >= places.size():
+			continue
+		var at: Vector2i = places[first_gear + h]
+		var gstrips: Dictionary = g["strips"]
+		for s in strips_a_hero:
+			if not gstrips.has(names[s]):
+				continue
+			var base: int = (h * strips_a_hero + s) * gw * 4
+			var layers: int = mini(int(g["sets"]) + int(g["arms"]), HeroLooks.GEAR_LAYERS)
+			gtab[base] = float(g["sets"])
+			gtab[base + 1] = float(g["arms"])
+			var frames: Array = gstrips[names[s]]
+			for f in mini(frames.size(), most):
+				for l in mini((frames[f] as Array).size(), layers):
+					var r: Array = frames[f][l]
+					var t: int = base + (1 + (f * HeroLooks.GEAR_LAYERS + l) * 2) * 4
+					if int(r[2]) > 0:
+						gtab[t] = float(at.x + int(r[0]))
+						gtab[t + 1] = float(at.y + int(r[1]))
+						gtab[t + 2] = float(r[2])
+						gtab[t + 3] = float(r[3])
+						gtab[t + 4] = float(r[4])
+						gtab[t + 5] = float(r[5])
+	var gear_img := Image.create_from_data(gw, sheets, false, Image.FORMAT_RGBAF, gtab.to_byte_array())
 	var lay_ints: PackedInt32Array = RealmLooks.layout()
 	var tile: Array = info.get("tile", [1, 1])
 	var ctile: Array = info.get("cloak_tile", [1, 1])
@@ -165,6 +210,16 @@ func _init(parent: Node, z: int) -> void:
 	material.set_shader_parameter("cloak_tile", Vector2(float(ctile[0]), float(ctile[1])))
 	material.set_shader_parameter("strips_a_hero", strips_a_hero)
 	material.set_shader_parameter("strips", ImageTexture.create_from_image(table_img))
+	material.set_shader_parameter("gears", ImageTexture.create_from_image(gear_img))
+	material.set_shader_parameter("gear_layers", HeroLooks.GEAR_LAYERS)
+	var helms: PackedInt32Array = RealmLooks.set_helms()
+	var helm_rows := Vector4(-1.0, -1.0, -1.0, -1.0)
+	var helm_hides := Vector4.ZERO
+	for k in mini(helms.size(), 4):
+		helm_rows[k] = float(gear_row + helms[k])
+		helm_hides[k] = float(hides[helms[k]]) if helms[k] < hides.size() else 0.0
+	material.set_shader_parameter("set_helm_row", helm_rows)
+	material.set_shader_parameter("set_helm_hides", helm_hides)
 	var pal: Image = HeroLooks.palette_image()
 	if pal != null:
 		material.set_shader_parameter("palette", ImageTexture.create_from_image(pal))

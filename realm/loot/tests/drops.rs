@@ -385,9 +385,10 @@ fn gear_numbers_follow_the_contract() {
 	for l in 1..=60u16 {
 		assert_eq!(line_points(l), realm_core::line_points(l as u8));
 	}
-	// +3% a plus, summed in hundredths
+	// +3% a plus, summed in hundredths (on a charm's base, which has no line of its own: `tests/kinds.rs`)
 	let mut rng = Rng::new(1);
 	let mut s = make_item(&mut rng, 4, 40, RELIC);
+	s.base = base_id(CHARM, 4, 0);
 	let base = item_hundredths(&s, &[]);
 	s.plus = 10;
 	let up = item_hundredths(&s, &[]);

@@ -80,7 +80,7 @@ static func item_icon(gear_slot: int, rarity: int, size: int = 32, base: int = -
 	if base >= 0 and base / 100 == sl:
 		var variants: Array = GameNames.GEAR_VARIANTS[sl]
 		if base % 10 < variants.size():
-			names.append("item_%s_%s" % [slot_name, String(variants[base % 10]).to_lower()])
+			names.append("item_%s_%s" % [slot_name, String(variants[base % 10]).to_lower().replace(" ", "_")])
 	names.append("item_" + slot_name)
 	var col: Color = GameNames.rarity_colour(rarity)
 	for n in names:

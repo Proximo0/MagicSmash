@@ -46,6 +46,9 @@ static var _parts: Dictionary = {}
 static var _raw: Dictionary = {}
 static var _sides: Dictionary = {}
 static var _entries: Dictionary = {}
+static var _gear: Dictionary = {}
+## Set layers and weapon layers a frame at most (gear_post.py: 5 sets; realm_core::tables::MAX_ARMS weapons).
+const GEAR_LAYERS: int = 9
 
 
 ## hero_looks.json: `tile` and `cloak_tile` (px), `buckets`, `rows`, the names of the choices (`hairs`, `faces`,
@@ -140,6 +143,39 @@ static func raw(cls: int, race: int, strip: String) -> Dictionary:
 	return _raw[k]
 
 
+## What a hero can wear laid on her body (tools/char3d/gear_post.py): {image, size, px, sets, arms, strips: {strip:
+## [[[x, y, w, h, dx, dy] a layer] a frame]}}; {} for a hero whose strips still carry her class's own outfit and weapon.
+static func gear(cls: int, race: int) -> Dictionary:
+	var key: String = _key(cls, race)
+	if not _gear.has(key):
+		var d: Dictionary = {}
+		var path: String = "%s/%s_gear.json" % [DIR, key]
+		if FileAccess.file_exists(path):
+			var j: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+			var img: Dictionary = _bytes("%s/%s_gear.png" % [DIR, key])
+			if j is Dictionary and not img.is_empty():
+				var lay: Array = (j as Dictionary).get("layers", [0, 0])
+				d = img
+				d["sets"] = int(lay[0])
+				d["arms"] = int(lay[1])
+				d["strips"] = (j as Dictionary).get("strips", {})
+		_gear[key] = d
+	return _gear[key]
+
+
+## A strip's gear rects as RealmLooks.bake_geared takes them (six ints a layer a frame); empty without.
+static func gear_rects(cls: int, race: int, strip: String) -> PackedInt32Array:
+	var g: Dictionary = gear(cls, race)
+	var out := PackedInt32Array()
+	if g.is_empty() or not (g["strips"] as Dictionary).has(strip):
+		return out
+	for frame: Array in g["strips"][strip]:
+		for r: Array in frame:
+			for v in r:
+				out.append(int(v))
+	return out
+
+
 ## 1 when her race has her class's headgear drawn (a class with a bare head has none).
 static func has_gear(cls: int, race: int) -> bool:
 	var g: Array = (info().get("gear", {}) as Dictionary).get(FieldArt.RACES[clampi(race, 0, FieldArt.RACES.size() - 1)], [])
@@ -158,7 +194,14 @@ static func bake(cls: int, race: int, strip: String, look: int) -> ImageTexture:
 	var ctile: Array = i["cloak_tile"]
 	var spec := PackedInt32Array([size.x, size.y, int(r["frames"]), (p["heads_size"] as Vector2i).x, int(tile[0]), int(tile[1]),
 		(p["cloaks_size"] as Vector2i).x, int(ctile[0]), int(ctile[1]), race, cls, 1 if has_gear(cls, race) else 0])
-	var px: PackedByteArray = RealmLooks.bake(r["px"], r["marks"], p["heads"], p["cloaks"], palette(), spec, look)
+	var px: PackedByteArray
+	var rects: PackedInt32Array = gear_rects(cls, race, strip)
+	if rects.is_empty():
+		px = RealmLooks.bake(r["px"], r["marks"], p["heads"], p["cloaks"], palette(), spec, look)
+	else:
+		var g: Dictionary = gear(cls, race)
+		px = RealmLooks.bake_geared(r["px"], r["marks"], p["heads"], p["cloaks"], palette(), spec, look, g["px"], rects,
+			PackedInt32Array([(g["size"] as Vector2i).x, int(g["sets"]), int(g["arms"])]))
 	if px.size() != size.x * size.y * 4:
 		return null
 	return ImageTexture.create_from_image(Image.create_from_data(size.x, size.y, false, Image.FORMAT_RGBA8, px))

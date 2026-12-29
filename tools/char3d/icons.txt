@@ -12,10 +12,17 @@ item_weapon_staff            gltf staff.gltf
 item_weapon_longbow          draw: wood limb arc, string, nocked arrow
 item_weapon_censer           draw: three chains, gold bowl with lid and holes, smoke
 item_weapon_mace             draw: wood haft, flanged iron head
+item_weapon_sword            gltf sword_1handed.gltf
+item_weapon_crossbow         gltf crossbow_2handed.gltf
+item_weapon_spear            draw: long ash shaft, leaf blade, lugs
+item_weapon_scythe           draw: long snath, curved blade, two grips
 item_head_cowl               draw: plum hood with dark face opening
 item_head_helm               draw: steel helm, visor slit, crest
 item_head_crown              draw: gold circlet, three points, red gem
+item_head_hood               draw: leather hood with a short cape
+item_head_great_helm         draw: flat-topped steel barrel helm, eye slit, breaths
 item_body_robe               draw: long plum robe, gold sash, wide sleeves
+item_body_plate              draw: breastplate, round pauldrons, faulds
 item_body_mail               draw: steel hauberk, ring rows, belt
 item_body_coat               draw: long leather coat, open front, buttons
 item_hands_gloves            draw: leather glove, four fingers, thumb, cuff

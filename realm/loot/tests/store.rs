@@ -662,7 +662,8 @@ fn gear_stats_sum_worn_items_in_hundredths() {
 /// card id past the table) adds nothing.
 #[test]
 fn gear_stats_skip_what_a_malformed_item_holds() {
-	let bad = ItemSpec { base: 1, gear_slot: 0, item_level: 1, rarity: 0, lines: vec![(0, 10), (6, 50), (255, 9)], sockets: 3, plus: 200, bound: false };
+	// (its base a charm's, not its slot's: a base of another slot adds no kind's line)
+	let bad = ItemSpec { base: 500, gear_slot: 0, item_level: 1, rarity: 0, lines: vec![(0, 10), (6, 50), (255, 9)], sockets: 3, plus: 200, bound: false };
 	let socks = vec![Some(StackKind(2009)), Some(StackKind(5000 + 60_000)), Some(StackKind(1))];
 	let g = gear_stats(&[(bad.clone(), socks.clone())]);
 	assert_eq!(g, [13, 0, 0, 0, 0, 0], "10 x (100 + 3 x 10)% on might, the rest skipped");

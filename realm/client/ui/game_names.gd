@@ -40,9 +40,9 @@ const FIELD_KIND_CARDS: int = 42
 const BOSSES: Array[String] = ["THE HARVESTER", "THE HANGING TREE", "MOTHER OF LEECHES", "THE GOAT PROPHET", "THE CHANDELIER", "THE GHOSTWRITER", "THE UNMADE KING", "DEATH, THE PALE RIDER"]
 const FIELD_MATERIALS: Array[String] = ["PLAGUE LINEN", "GALLOWS OAK", "BOG IRON", "RUNE SLATE", "STAINED GLASS", "ASH GLASS"]
 const GEAR_VARIANTS: Array = [
-	["DIRK", "CLEAVER", "STAFF", "LONGBOW", "CENSER", "MACE"],
-	["COWL", "HELM", "CROWN"],
-	["ROBE", "MAIL", "COAT"],
+	["DIRK", "CLEAVER", "STAFF", "LONGBOW", "CENSER", "MACE", "SWORD", "SPEAR", "CROSSBOW", "SCYTHE"],
+	["COWL", "HELM", "CROWN", "HOOD", "GREAT HELM"],
+	["ROBE", "MAIL", "COAT", "PLATE"],
 	["GLOVES", "GAUNTLETS", "WRAPS"],
 	["BOOTS", "GREAVES", "SANDALS"],
 	["TALISMAN", "RING", "AMULET"]]
@@ -311,6 +311,8 @@ const LINE_SOCKET: int = 2
 const LINE_EMPTY: int = 3
 ## What an item adds, in its tooltip: a cold blue, apart from the bone of the words around it.
 const STAT_LINE: Color = Color(0.62, 0.76, 1.0)
+## What a piece's kind adds of its own and its armour weight: a dimmer blue, under the item level.
+const KIND_LINE: Color = Color(0.5, 0.6, 0.78)
 ## The widest a tooltip's sentence runs before it wraps (canvas px).
 const TIP_WIDTH: float = 250.0
 
@@ -323,6 +325,13 @@ static func item_lines(it: Dictionary) -> Array[Array]:
 	var out: Array[Array] = [
 		[item_name(it), 15, rarity_colour(rarity), LINE_PRISMATIC if rarity >= PRISMATIC else LINE_PLAIN],
 		["ITEM LEVEL %d  %s  %s" % [int(it["level"]), RARITIES[rarity], SLOTS[gear_slot]], 11, UiKit.BONE_DIM, LINE_PLAIN]]
+	# What its kind adds of its own (a SWORD's POWER and HASTE, a PLATE's ARMOUR), and its armour weight.
+	var kind: Dictionary = RealmLink.gear_kind_info(int(it["base"]), int(it["level"])) if int(it["base"]) / 100 == gear_slot else {}
+	if not kind.is_empty():
+		var w: String = String(kind["weight"])
+		var own: String = "  ".join(kind["lines"] as PackedStringArray)
+		if w != "" or own != "":
+			out.append([("%s  " % w if w != "" else "") + own, 11, KIND_LINE, LINE_PLAIN])
 	var plus: int = int(it.get("plus", 0))
 	for l in it["lines"]:
 		out.append(["+%d %s" % [int(l[1]) * (100 + 3 * plus) / 100, STATS[clampi(int(l[0]), 0, 5)]], 13, STAT_LINE, LINE_PLAIN])

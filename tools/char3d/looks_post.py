@@ -478,6 +478,9 @@ class Art:
         row = np.where(row == P.MARK["dye_a"], P.ROW_DYE + look["dye_a"], row)
         row = np.where(row == P.MARK["dye_b"], P.ROW_DYE + look["dye_b"], row)
         row = np.where(row == P.MARK["cloak"], P.ROW_DYE + look["cloak_colour"], row)
+        if look.get("worn", 0):                  # her metal in her armour tier's finish (realm_core::looks palette_row)
+            fixed = (row >= P.ROW_FIXED) & (row < P.ROW_FIXED + P.FIXED_ROWS)
+            row = np.where(fixed, P.ROW_WORN + (look["worn"] - 1) * P.FIXED_ROWS + row - P.ROW_FIXED, row)
         c = self.pal[row, px[:, 1] >> 5].astype(np.float32)
         c = np.where((px[:, 2:3] & P.SEAM) > 0, c * P.LINE, c)
         out = np.zeros((len(px), 4), np.uint8)
@@ -492,12 +495,28 @@ class Art:
         n = len(side["look"][strip]) // 6
         fw = img.shape[1] // n
         body = img[:, i * fw:(i + 1) * fw].copy()
+        gear_path = self.art / (key + "_gear.json")
+        if gear_path.exists():                   # what she wears laid on her body (gear_post.py; realm/godot/src/gear.rs)
+            import gear_post  # noqa: E402
+            g = json.loads(gear_path.read_text())
+            gimg = np.asarray(Image.open(self.art / (key + "_gear.png")).convert("RGBA"))
+            sets, arms = g["layers"]
+            rects = g["strips"].get(strip)
+            if rects:
+                for layer in (min(look.get("set", 0), sets - 1), sets + (look.get("arm", 0) if look.get("arm", 0) < arms else 0)):
+                    gx, gy, w_, h_, dx, dy = rects[i][layer]
+                    if w_:
+                        cutp = np.zeros_like(body)
+                        cutp[dy:dy + h_, dx:dx + w_] = gimg[gy:gy + h_, gx:gx + w_]
+                        body = gear_post.over(body, cutp)
         hx, hy, hb, bx, by, bb = side["look"][strip][i * 6:i * 6 + 6]
         heads, cloaks = self.race_parts(race)
         L = self.looks
         tw, th = L["tile"]
         cw, ch = L["cloak_tile"]
         ci = CLASSES.index(cls)
+        if look.get("set", 0) and gear_path.exists():   # her armour set's headgear (realm_core::wears SET_HELM_CLASS)
+            ci = [2, 3, 6, 1][look["set"] - 1]
         gear = look.get("gear", 1) and L["gear"][race][ci]
         hides = L["gear_hides"][ci] if gear else 0
         tile = heads[0:th, hb * tw:(hb + 1) * tw].copy()

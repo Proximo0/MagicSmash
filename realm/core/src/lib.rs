@@ -27,6 +27,7 @@ mod geo;
 mod grave;
 mod hero;
 pub mod looks;
+pub mod wears;
 mod mods;
 mod monster;
 mod night;

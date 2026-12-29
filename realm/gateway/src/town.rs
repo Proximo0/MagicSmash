@@ -301,7 +301,7 @@ mod tests {
     use std::sync::mpsc::{channel, Receiver};
 
     fn member(name: &str) -> Member {
-        Member { id: 0, name: name.into(), class: 1, race: 0, level: 5, look: 0 }
+        Member { id: 0, name: name.into(), class: 1, race: 0, level: 5, look: 0, wears: 0 }
     }
 
     fn drain(rx: &Receiver<Vec<u8>>) -> Vec<Resp> {

@@ -8,8 +8,13 @@
 // the head is turned in that frame; her cloak a tile behind the body.
 // Instance data: custom.xy the offset back to the previous tick's spot, custom.z hero + STATE_STEP * state, custom.w
 // bob + BOB_STEP * age in ticks (as figures.gdshader); the colour is not a tint but her look: red and green ten bits
-// each over 1024, blue eight bits and the flags hurt (256) and dead (512) over 1024, alpha
-// 1 - her worn armour tier / 8 (draw.rs `look_tint`).
+// each over 1024, blue eight bits and the flags hurt (256) and dead (512) over 1024, alpha 1 - n / 1024 for n her
+// worn armour tier in bits 0..2, her armour set's layer in bits 3..5 and her weapon's in bits 6..8 (draw.rs
+// `look_tint`, `gear_layers`).
+// What she wears is laid on her body before her head (realm/godot/src/gear.rs does the same on the CPU): her set's
+// layer, then her weapon's, each a cut of her gear picture in the atlas (`gears`: a row a strip as `strips`; texel 0
+// her set layers and weapon layers, then two texels a layer a frame: the cut's top left in the atlas and size, its
+// top left in the frame). A hero without gear layers has 0 set layers: her body is drawn as it is.
 // States: 0 walk, 1 atk, 2 hit, 3 die, 4.. an emote (its age is the frame to draw). A walk of age 1 is a hero in the
 // saddle: still, placed by the link at the mount's saddle from the frame's bottom edge (no drop for her feet).
 shader_type canvas_item;
@@ -50,6 +55,14 @@ uniform vec2 cloak_tile = vec2(40.0, 48.0);
 // Strips a hero: her states, then the frame she stands in (the last).
 uniform int strips_a_hero = 13;
 uniform sampler2D strips : filter_nearest;
+uniform sampler2D gears : filter_nearest;
+// Layers a frame in `gears` (HeroBatch.GEAR_LAYERS) and the outline's palette row (a layer's bare outline over her
+// body is a seam on it).
+uniform int gear_layers = 9;
+const float ROW_OUTLINE = 1.0;
+// The head tile row of each armour set's headgear and what it hides (realm_core::wears SET_HELM_CLASS), CLOTH to PLATE.
+uniform vec4 set_helm_row = vec4(-1.0);
+uniform vec4 set_helm_hides = vec4(0.0);
 uniform sampler2D palette : filter_nearest;
 
 // The pixel of the frame being drawn, in texels.
@@ -68,6 +81,10 @@ varying flat float pal_cloak;
 // The first row of her worn armour tier's fixed rows (under 0: her outfit's own).
 varying flat float worn_base;
 varying flat vec4 tint;
+// Her set's and her weapon's cut in the atlas (w 0: none), and each one's top left in the frame.
+varying flat vec4 gear_set;
+varying flat vec4 gear_arm;
+varying flat vec4 gear_at;
 
 void vertex() {
 	float zc = INSTANCE_CUSTOM.z + 0.5;
@@ -142,15 +159,56 @@ void vertex() {
 	} else if ((lb & 256) != 0) {
 		tint = vec4(HURT, 1.0);
 	}
-	// Alpha is not a fade but the armour tier she wears: 1 - tier / 8 (draw.rs `look_tint`).
-	int worn = int((1.0 - COLOR.a) * 8.0 + 0.5);
+	// Alpha is not a fade but the armour tier she wears and her gear layers (draw.rs `look_tint`).
+	int na = int((1.0 - COLOR.a) * 1024.0 + 0.5);
+	int worn = na & 7;
+	vec4 gl = texelFetch(gears, ivec2(0, row), 0);
+	gear_set = vec4(0.0);
+	gear_arm = vec4(0.0);
+	gear_at = vec4(0.0);
+	if (gl.x > 0.5) {
+		int ls = min((na >> 3) & 7, int(gl.x + 0.5) - 1);
+		int lw = (na >> 6) & 7;
+		lw = int(gl.x + 0.5) + (float(lw) < gl.y ? lw : 0);
+		int at = 1 + (int(step_x) * gear_layers) * 2;
+		gear_set = texelFetch(gears, ivec2(at + ls * 2, row), 0);
+		gear_arm = texelFetch(gears, ivec2(at + lw * 2, row), 0);
+		gear_at = vec4(texelFetch(gears, ivec2(at + ls * 2 + 1, row), 0).xy, texelFetch(gears, ivec2(at + lw * 2 + 1, row), 0).xy);
+		if (ls > 0 && set_helm_row[ls - 1] >= 0.0) {
+			// Her set's headgear in place of her class's (her look's bare head still goes without).
+			bool helm = bare == 0;
+			int hz = helm ? int(set_helm_hides[ls - 1] + 0.5) : 0;
+			rows = vec3(
+				(face > 0 && (hz & 2) == 0) ? tile_face + float(face - 1) : -1.0,
+				(hair > 0 && (hz & 1) == 0) ? tile_hair + float(hair - 1) : -1.0,
+				helm ? set_helm_row[ls - 1] : -1.0);
+		}
+	}
 	worn_base = worn > 0 ? row_worn + float(worn - 1) * fixed_rows : -1.0;
 	COLOR = vec4(1.0);
+}
+
+// `body` with a gear layer's pixel laid on: its pixel wins, its bare outline over her body is a seam on it.
+vec4 lay(sampler2D atlas, vec4 body, ivec2 p, vec4 cut, vec2 at) {
+	ivec2 t = p - ivec2(at);
+	if (cut.z < 0.5 || t.x < 0 || t.y < 0 || t.x >= int(cut.z) || t.y >= int(cut.w)) {
+		return body;
+	}
+	vec4 g = texelFetch(atlas, ivec2(cut.xy) + t, 0);
+	if (g.a < 0.5) {
+		return body;
+	}
+	if (abs(g.r * 255.0 - ROW_OUTLINE) < 0.5 && body.a > 0.5 && abs(body.r * 255.0 - ROW_OUTLINE) > 0.5) {
+		float bits = floor(body.b * 255.0 + 0.5);
+		return vec4(body.rg, (mod(bits, 128.0) + 128.0) / 255.0, body.a);
+	}
+	return g;
 }
 
 void fragment() {
 	ivec2 p = clamp(ivec2(floor(px)), ivec2(0), ivec2(frame.zw) - ivec2(1));
 	vec4 body = texelFetch(TEXTURE, ivec2(frame.xy) + p, 0);
+	body = lay(TEXTURE, lay(TEXTURE, body, p, gear_set, gear_at.xy), p, gear_arm, gear_at.zw);
 	vec4 c = body;
 	ivec2 t = p - ivec2(head.xy);
 	if (t.x >= 0 && t.y >= 0 && t.x < int(head_tile.x) && t.y < int(head_tile.y)) {

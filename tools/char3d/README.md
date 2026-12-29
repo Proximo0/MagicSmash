@@ -62,6 +62,35 @@ looks"). The heroes' files in `realm/client/art` are made by this route only; `i
   orc:mage:atk:hair=3,face=2,cloak=1` composes the named heroes' strips as the game does. Count arms, hands, legs
   and feet, and check that no head floats.
 
+## Gear layers: what she wears shows on her (`gear_build.sh`, 29 Dec 2026)
+
+Curtis asked for "better weapons, armor types that show on the character". A hero with gear layers is drawn as her body
+alone (her race's body in her class's base colours and her shield; no outfit, no weapon), then the layer of the armour
+set she wears, then the layer of her weapon, each rendered with the same poses and frames as the body and the body as a
+holdout (`gear_layers.py`), so they fit her in every frame. Sets (`gear_sets.py`): 0 her class's own outfit, then
+CLOTH (hooded robe, mantle, cuffs), LEATHER (jerkin, bracers, collar, hood), MAIL (hauberk, surcoat and skirt in her
+first colour, kettle hat), PLATE (plate, big pauldrons, knee cops, great helm). The helm is the head tile of a class that
+has it (`realm_core::wears::SET_HELM_CLASS`). Weapons: each class's grip list (`gear_sets.py ARMS`, the core's
+`CLASS_ARMS`), the first its kit's own.
+
+1. `PY=<python with bpy> gear_build.sh render <bodies dir> <KayKit Characters/gltf dir> <raw root> [race ...]`: per race x
+   class, `gbase_*` (LAYER=base), `gset_*_<k>` (LAYER=set, SET=...), `gwpn_*_<j>` (LAYER=weapon, WEAPON=...). About 10
+   minutes a hero on two busy cloud cores at SAMPLES=8 (the 4 x 4 shrink averages the noise away). Bodies: the
+   `station-results` glbs (`render.sh` getbody), the halfling's from `reshape_body.py`.
+2. `gear_build.sh import <raw root> realm/client/art`: `gear_post.py` shrinks them, finds where her strips already in the
+   game sit by laying her own look (base + set 0 + weapon 0) on them (it must agree with 90% of the strip's pixels;
+   0.997 and up when the bodies are the ones the strips were made from), writes her body alone over the strips and
+   `hero_<race>_<class>_gear.png` + `.json`. Head and cloak marks, frame sizes and feet stay as they were.
+3. Look: `looks_post.py sheet <art> out.png human:knight:walk:set=4,arm=2,worn=3` (set 0..4, arm the weapon layer, worn
+   the armour tier's finish). Count arms, hands, legs and feet.
+- Run the import on the strips as they were made (git's): it writes her body alone over them, so a second run on its
+  own output no longer fits (or fits wrongly). Copy them out of git first when redoing a hero.
+- Her strips are cut to her own weapon's reach and keep their size, so a longer kind would be cut off at the frame:
+  the import prints `clipped <hero> <strip> <frame> <layer>: <n> px past the frame`; hold that kind smaller for that
+  class in `gear_sets.py ARM_FIT` and render the layer again (delete its `gwpn_*` dir). Nothing may be printed.
+- The emote strips keep her class's outfit and weapon baked in until they are rendered with layers (`EMOTES=1`).
+- A hero without a gear picture is drawn as before; the game decides per hero.
+
 ## Monsters (monsters.txt)
 
 `build_monsters.sh <human body glb> <KayKit Characters/gltf dir> <out dir> <name> [name ...]` renders the named rows

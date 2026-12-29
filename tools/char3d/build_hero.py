@@ -729,6 +729,13 @@ KITS = {
     ),
 }
 kit = KITS[kit_name]
+_own = KITS[kit_name]                             # her class's own robe sets her stride in every gear layer (moving_extras.py ROBE)
+ROBE_STRIDE = ("skirt" in _own["extras"] and _own.get("skirt_to", 1.0) <= 0.35 and not _own.get("nolegs") and not _own.get("choir"))
+if E("SET"):                                      # an armour set (gear_sets.py) in place of the kit's own dress; its poses and weapons kept
+    import gear_sets  # noqa: E402
+    _set = gear_sets.sets(globals())[E("SET")]
+    kit = dict(kit, **{k_: v_ for k_, v_ in _set.items() if k_ not in ("head", "hides")})
+    kit["extras"] = list(_set["extras"]) + list(_set["head"])
 if E("NOHOLD"):
     kit = dict(kit, hold=None)
 
@@ -1844,6 +1851,8 @@ def _shield(name, w, h, round_=False):
 
 
 MESHES = dict(EXTRA_MESHES, **{"halberd": _halberd, "heater": lambda: _shield("heater", 0.82, 1.0), "roundel": lambda: _shield("roundel", 0.46, 0.46, True), "hammer": _hammer, "shovel": _shovel, "scythe": _scythe, "crook": _crook, "spade": _spade, "mace": _mace, "tower": _tower, "crystalstaff": _crystalstaff, "censerstaff": _censerstaff})
+if PARTS == "body":                              # gear layers: the body alone, an armour set's layer or a weapon's (gear_layers.py)
+    exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "gear_layers.py")).read(), "gear_layers.py", "exec"), globals())
 held = []                                        # (the pack's weapon on its own rig, our copy, hand bone, palm point, scale)
 for name, ob in weap.items():
     bone, scale = kit["weapons"][name][:2]
@@ -1995,6 +2004,8 @@ EMOTES = {
 
 ad = src.animation_data
 meta = {}
+if PARTS == "body":
+    gear_layer_setup()
 for spec in acts.split(","):
     name, n = spec.split(":")
     name, _, clip = name.partition("=")          # "Walking_R=Running_A": the clip Running_A, written out as Walking_R (a walk strip from another clip)
@@ -2031,7 +2042,8 @@ for spec in acts.split(","):
             sc.frame_set(int(th), subframe=th - int(th))
             ret.apply_only({"upperarm_l", "lowerarm_l", "hand_l", "upperarm_r", "lowerarm_r", "hand_r"})
         curl_fingers()
-        if ROBE and name.startswith("Walking"):    # a long robe strides shorter than a runner in hose: the legs part way back to standing
+        if (ROBE_STRIDE if E("SET") else ROBE) and name.startswith("Walking"):    # a long robe strides shorter than a runner in hose: the legs part way back to standing
+            # (a gear set keeps the stride of her class's own outfit, so all her layers share one pose)
             for bn_ in ("thigh_l", "thigh_r", "calf_l", "calf_r", "foot_l", "foot_r"):
                 pb_ = dst.pose.bones[bn_]
                 loc_, rot_, sc_ = pb_.matrix_basis.decompose()
@@ -2091,7 +2103,7 @@ for spec in acts.split(","):
         sc.render.filepath = os.path.join(out, "%s_%02d_id.png" % (name, i))
         bpy.ops.render.render(write_still=True)
         id_mode(False)
-        if PARTS == "body":
+        if PARTS == "body" and LAYER in ("", "base"):    # a gear layer needs no anchors nor head pass: the body's are its own
             parts_frame(name, i)
     meta[name] = n
 json.dump(meta, open(os.path.join(out, "meta.json"), "w"))
