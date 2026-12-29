@@ -186,3 +186,10 @@ planned at pony scale and drawn 1.4x (`MK`) so its saddle sits at a rider's hip;
 two-bone legs. Each writes `<key>_walk.png` (8 frames), `<key>.png` (standing), a pet's `<key>_idle.png` (4 frames)
 and `<key>_walk.json` (frames, fps, the heroes' scale 0.4667, a mount's saddle place each frame and standing, the
 PALE STEED's veil, the MARSH LIGHT's glow). Nothing outside is read: all drawn here.
+
+## Parts that move (`moving_extras.py`, 29 Dec 2026)
+Rebuilt on every frame once the pose is set, so they cannot drift from the body:
+- a robe (any kit with `skirt_to` of 0.35 or less, and legs): rings from the waist to the hem, each drawn round both
+  legs; such a kit also strides at 0.65 of the clip's swing;
+- `wings`: an arm, coverts and flight feathers that beat over the walk, rise for an attack and fold at death;
+- `longbow`: a stave in the left hand, string and arrow drawn by the right one in a `Shoot` clip.

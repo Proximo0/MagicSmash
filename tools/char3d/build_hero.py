@@ -14,7 +14,7 @@ import sys
 
 import bpy
 import bmesh  # noqa: E402 (after bpy)
-from mathutils import Matrix, Vector
+from mathutils import Matrix, Vector, Quaternion
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import retarget as rt  # noqa: E402
@@ -523,7 +523,7 @@ KITS = {
     # ---- the tower's humanoids (field 4) ----
     "bloat": dict(
         skin={"*": (0.22, 0.26, 0.18), "belly": (0.3, 0.33, 0.2), "chest": (0.26, 0.3, 0.2), "head": (0.34, 0.37, 0.27), "hand": (0.2, 0.23, 0.16)},
-        bulk={"spine_01": 1.15, "spine_02": 1.4, "neck_01": 0.35, "head": 1.05},
+        bulk={"spine_01": 1.15, "spine_02": 1.4, "neck_01": 0.55, "head": 2.0},
         shells=[
             (["hips", "thigh"], 0.04, (0.1, 0.09, 0.07), 0.0, "kilt"),
             (["calf"], 0.02, (0.16, 0.18, 0.12), 0.0, None),
@@ -614,16 +614,18 @@ KITS = {
     # ---- the bands (14 Dec 2026): ranged, ambusher, charger, swarmer, summoner, tank; their own parts in band_extras.py ----
     "skeleton_archer": dict(
         skin={"*": (0.6, 0.56, 0.45), "chest": (0.62, 0.58, 0.47), "belly": (0.08, 0.06, 0.05), "head": (0.68, 0.64, 0.52)},
-        bulk={"head": 1.22, "spine_01": (0.55, 1, 0.6), "spine_02": (0.88, 1, 0.9), "upperarm_l": (0.5, 1, 0.5), "upperarm_r": (0.5, 1, 0.5),
-              "lowerarm_l": (0.5, 1, 0.5), "lowerarm_r": (0.5, 1, 0.5), "thigh_l": (0.5, 1, 0.5), "thigh_r": (0.5, 1, 0.5),
-              "calf_l": (0.55, 1, 0.55), "calf_r": (0.55, 1, 0.55)},
+        bulk={"head": 1.22, "spine_01": (0.55, 1, 0.6), "spine_02": (0.88, 1, 0.9), "upperarm_l": (0.72, 1, 0.72), "upperarm_r": (0.72, 1, 0.72),
+              "lowerarm_l": (0.72, 1, 0.72), "lowerarm_r": (0.72, 1, 0.72), "thigh_l": (0.72, 1, 0.72), "thigh_r": (0.72, 1, 0.72),
+              "calf_l": (0.74, 1, 0.74), "calf_r": (0.74, 1, 0.74)},
         shells=[
             (["hips"], 0.03, (0.24, 0.07, 0.05), 0.0, "kilt"),
             (["belly"], 0.04, LEATHER_D, 0.0, "belt"),
         ],
-        extras=["skull", "ribcage", "quiver", "bonejoints"], ribgap=(0.04, 0.03, 0.03), bonec=(0.72, 0.68, 0.55), bonec2=(0.5, 0.46, 0.36), teeth=(0.8, 0.76, 0.62),
+        extras=["skull", "ribcage", "quiver", "bonejoints", "longbow"],
+        aim={"2H_Ranged_Shoot": [("upperarm_l", (0.12, -1.0, -0.02)), ("lowerarm_l", (0.02, -1.0, 0.02)),
+                                 ("upperarm_r", (-0.75, 0.3, -0.05)), ("lowerarm_r", (0.7, -0.7, 0.12))]}, ribgap=(0.04, 0.03, 0.03), bonec=(0.72, 0.68, 0.55), bonec2=(0.5, 0.46, 0.36), teeth=(0.8, 0.76, 0.62),
         rib_w=0.95, eye=(1.0, 0.35, 0.12),
-        weapons={"2H_Crossbow": ("hand_r", (0.55, 0.55, 0.55))},
+        weapons={},
     ),
     "brigand": dict(
         skin={"*": (0.09, 0.08, 0.06), "head": SKIN, "neck": SKIN, "hand": LEATHER_D},
@@ -727,6 +729,8 @@ KITS = {
     ),
 }
 kit = KITS[kit_name]
+_own = KITS[kit_name]                             # her class's own robe sets her stride in every gear layer (moving_extras.py ROBE)
+ROBE_STRIDE = ("skirt" in _own["extras"] and _own.get("skirt_to", 1.0) <= 0.35 and not _own.get("nolegs") and not _own.get("choir"))
 if E("SET"):                                      # an armour set (gear_sets.py) in place of the kit's own dress; its poses and weapons kept
     import gear_sets  # noqa: E402
     _set = gear_sets.sets(globals())[E("SET")]
@@ -1072,14 +1076,6 @@ if "quiver" in ex:
     hang(o, "spine_03", trs(Vector((-0.07 * S, back_y + 0.05 * S, marks["chest"] - 0.02 * S)), (0, 28, 0), (0.05 * S, 0.05 * S, 0.24 * S)))
     o = prim("cone", "arrows", BONE, 0.0, r2=0.9)
     hang(o, "spine_03", trs(Vector((-0.2 * S, back_y + 0.05 * S, marks["chest"] + 0.23 * S)), (0, 28, 0), (0.04 * S, 0.04 * S, 0.05 * S)))
-if "wings" in ex:                               # two feathered wings from the shoulder blades, swept up and back
-    back_y = max((body.matrix_world @ v.co).y for v, r in zip(body.data.vertices, regs) if r == "chest")
-    top = bw("neck_01").z - 0.06 * S
-    for sg in (1, -1):
-        for part, col, sc, rot, off in (("wing", kit["wing"], (0.3, 0.06, 0.6), (30, sg * 40, sg * 20), (0.28, 0.16, 0.22)),
-                                        ("wingtip", kit["wing_tip"], (0.2, 0.05, 0.6), (30, sg * 95, sg * 20), (0.75, 0.3, 0.02))):
-            o = prim("cone", "%s%d" % (part, sg), col)
-            hang(o, "spine_03", trs(Vector((sg * off[0] * S, back_y + off[1] * S, top + off[2] * S)), rot, tuple(k * S for k in sc)))
 if "halo" in ex:                                # a dull gold disc standing behind the head
     lo, hi = bbox(["head"])
     c, half = (lo + hi) / 2, (hi - lo) / 2
@@ -1564,6 +1560,7 @@ if "coffin" in ex:                               # the brute: the body is a tall
         o = prim("cube", nm, trim)
         hang(o, "pelvis", Matrix.Translation(at(c_[0] * S, -dep - 0.02 * S, c_[1] * S)) @ Rz.to_4x4() @ Matrix.Diagonal((sc_[0] * S, 0.018 * S, sc_[1] * S, 1)))
 
+exec(compile(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "moving_extras.py")).read(), "moving_extras.py", "exec"), globals())
 if kit.get("nolegs"):                            # a robed, floating boss: no legs under the robe (they would only poke through it)
     bm = bmesh.new()
     bm.from_mesh(body.data)
@@ -1974,6 +1971,7 @@ if PARTS in ("heads", "cloaks"):
     sys.exit(0)
 if E("STILL"):
     place_weapons()
+    place_moving("Idle", 0, 4)
     sc.render.resolution_x = sc.render.resolution_y = 900
     for nm, yaw in (("front", 0), ("side", -70), ("back", 180)):
         pivot.rotation_euler = (0, 0, -math.radians(yaw))
@@ -2044,6 +2042,12 @@ for spec in acts.split(","):
             sc.frame_set(int(th), subframe=th - int(th))
             ret.apply_only({"upperarm_l", "lowerarm_l", "hand_l", "upperarm_r", "lowerarm_r", "hand_r"})
         curl_fingers()
+        if (ROBE_STRIDE if E("SET") else ROBE) and name.startswith("Walking"):    # a long robe strides shorter than a runner in hose: the legs part way back to standing
+            # (a gear set keeps the stride of her class's own outfit, so all her layers share one pose)
+            for bn_ in ("thigh_l", "thigh_r", "calf_l", "calf_r", "foot_l", "foot_r"):
+                pb_ = dst.pose.bones[bn_]
+                loc_, rot_, sc_ = pb_.matrix_basis.decompose()
+                pb_.matrix_basis = Matrix.LocRotScale(loc_, Quaternion().slerp(rot_, 0.65), sc_)
         for bn_, deg_ in kit.get("pose", {}).items():     # an arm raised: turned about its own joint, about the world x axis
             vl.update()
             pb_ = dst.pose.bones[bn_]
@@ -2092,6 +2096,7 @@ for spec in acts.split(","):
         place_weapons()
         vl.update()
         place_dangle()
+        place_moving(name, i, n)
         sc.render.filepath = os.path.join(out, "%s_%02d.png" % (name, i))
         bpy.ops.render.render(write_still=True)
         id_mode(True)

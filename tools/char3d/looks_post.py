@@ -4,6 +4,7 @@
     looks_post.py buckets <raw root> <buckets.json>         every way a head and a chest are turned in the body frames,
                                                             thinned to a list (kept; new turns are added at its end)
     looks_post.py import  <raw root> <buckets.json> <art>   strips, tiles, palette and sidecars into realm/client/art
+    looks_post.py patch   <raw root> <art> class ...   new body strips for these classes only (the head kept)
     looks_post.py sheet   <art> <out.png> [race class ...]  a contact sheet of looks, composed as the game composes them
 
 Raw root: body_<race>_<class>/ (PARTS=body), heads_<race>_<class>/ (PARTS=heads; the first class of a race has the
@@ -378,6 +379,81 @@ def cmd_import(root, buckets_path, art):
         n_heroes, len(races), looks["tile"][0], looks["tile"][1], nb, looks["cloak_tile"][0], looks["cloak_tile"][1], nc, len(pal.rows)))
 
 
+# ---- re-render some classes' bodies without rendering everything
+
+def _offset(old, new, rows):
+    """where in the full frame `new` the picture `old` was cut from: (x0, y0, share of pixels that agree)."""
+    h, w = old.shape[:2]
+    pad = max(h, w)
+    big = np.zeros((new.shape[0] + 2 * pad, new.shape[1] + 2 * pad), np.int32)
+    big[pad:pad + new.shape[0], pad:pad + new.shape[1]] = np.where(new[..., 3] > 0, new[..., 0].astype(np.int32) + 1, 0)
+    want = np.where(old[..., 3] > 0, old[..., 0].astype(np.int32) + 1, 0)[:rows]
+    wins = np.lib.stride_tricks.sliding_window_view(big, want.shape)
+    best = (0, 0, -1)
+    for y in range(wins.shape[0]):
+        hits = (wins[y] == want).sum((1, 2))
+        x = int(hits.argmax())
+        if hits[x] > best[2]:
+            best = (x - pad, y - pad, int(hits[x]))
+    return best[0], best[1], best[2] / want.size
+
+
+def cmd_patch(root, art, classes):
+    """Writes anew the body strips of these classes from <root>/body_* and emote_*, leaving every head and cloak
+    tile alone: each strip is cut where the old one was cut (found by laying the old picture, whose head and chest
+    have not moved, on the new one), grown if the new figure needs more room, and the tiles' places in the frame
+    moved by as much. For a change to what is below the chest (a robe, legs)."""
+    here = Path(__file__).resolve().parent
+    pal = Palette(here / "hero_palette.json")
+    kept = len(pal.rows)
+    for race in P.RACES:
+        for cls in classes:
+            dirs = [d for d in (root / ("body_%s_%s" % (race, cls)), root / ("emote_%s_%s" % (race, cls))) if d.exists()]
+            if not dirs:
+                continue
+            key = "hero_%s_%s" % (race, cls)
+            side = json.loads((art / (key + "_walk.json")).read_text())
+            sizes, worst = [], 1.0
+            for d in dirs:
+                st = RawSet(d, pal)
+                meta = json.loads((d / "meta.json").read_text())
+                st.learn(["%s_%02d" % (a, i) for a, n in meta.items() for i in range(n)])
+                for a, n in meta.items():
+                    name = strip_name(a)
+                    if not name:
+                        continue
+                    path = art / ("%s_%s.png" % (key, name) if name != "idle" else key + ".png")
+                    old = np.array(Image.open(path).convert("RGBA"))
+                    w = old.shape[1] // n
+                    frames = [st.finish("%s_%02d" % (a, i), hf=True) for i in range(n)]
+                    x0, y0, score = _offset(old[:, :w], frames[0], old.shape[0] // 2)
+                    worst = min(worst, score)
+                    ext = None
+                    for f in frames:
+                        ext = union(ext, bbox(f))
+                    centre, y1 = x0 + w // 2, y0 + old.shape[0]
+                    if ext[3] > y1:
+                        print("%s %s: %d px of the new figure fall under the old bottom line" % (key, name, ext[3] - y1))
+                    half = max(w // 2, centre - ext[0] + PAD, ext[2] - centre + PAD)
+                    nx0, nx1, ny0 = centre - half, centre + half, min(y0, max(ext[1] - PAD, 0))
+                    img = np.zeros((y1 - ny0, (nx1 - nx0) * n, 4), np.uint8)
+                    for i, f in enumerate(frames):
+                        lx, hx = max(nx0, 0), min(nx1, f.shape[1])
+                        ly, hy = max(ny0, 0), min(y1, f.shape[0])
+                        img[ly - ny0:hy - ny0, i * (nx1 - nx0) + lx - nx0:i * (nx1 - nx0) + hx - nx0] = f[ly:hy, lx:hx]
+                    look = side["look"][name]
+                    for i in range(len(look) // 6):
+                        look[6 * i] += x0 - nx0
+                        look[6 * i + 1] += y0 - ny0
+                        look[6 * i + 3] += x0 - nx0
+                        look[6 * i + 4] += y0 - ny0
+                    Image.fromarray(img).save(path)
+                    sizes.append("%s:%dx%d" % (name, nx1 - nx0, y1 - ny0))
+            (art / (key + "_walk.json")).write_text(json.dumps(side) + "\n")
+            print(key, "agree %.3f" % worst, " ".join(sizes))
+    if len(pal.rows) != kept:
+        raise SystemExit("new materials: run the whole import instead")
+
 # ---- the game's composition, for contact sheets (realm/godot/src/looks.rs does the same)
 
 class Art:
@@ -512,6 +588,8 @@ if __name__ == "__main__":
         cmd_buckets(Path(sys.argv[2]), Path(sys.argv[3]))
     elif len(sys.argv) >= 5 and sys.argv[1] == "import":
         cmd_import(Path(sys.argv[2]), Path(sys.argv[3]), Path(sys.argv[4]))
+    elif len(sys.argv) >= 5 and sys.argv[1] == "patch":
+        cmd_patch(Path(sys.argv[2]), Path(sys.argv[3]), sys.argv[4:])
     elif len(sys.argv) >= 4 and sys.argv[1] == "sheet":
         cmd_sheet(Path(sys.argv[2]), Path(sys.argv[3]), sys.argv[4:])
     else:
