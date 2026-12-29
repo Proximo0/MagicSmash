@@ -10,12 +10,18 @@
 #   realm/dev/hot_loop.sh log           the game's last 30 log lines
 #   realm/dev/hot_loop.sh rust          after a Rust edit: when only the look rules changed (realm/godot/show), builds
 #                                       that small library and swaps it into the running game, no relaunch; when the
-#                                       fixed layer changed (realm/godot/src, realm/core, realm/server), relaunches
+#                                       server or the core changed, does `server` (below); when only the module's own
+#                                       code changed (realm/godot/src), relaunches the game
+#   realm/dev/hot_loop.sh server        after a server-side Rust edit (realm/server, realm/core): rebuilds realm-server,
+#                                       saves the running world, restarts the server on it; the game joins again by
+#                                       itself, same hero, same place. When the client's copy of the simulation changed
+#                                       too (realm/core, realm/godot/src, the protocol files of realm/server), the game
+#                                       is relaunched as well, and still takes back its hero in the same world
 #   realm/dev/hot_loop.sh rust-relaunch rebuild the whole module (realm/godot), install it, relaunch the game
-#   realm/dev/hot_loop.sh stop
+#   realm/dev/hot_loop.sh stop          (the server saves its world first: HOT_KEEP_WORLD=1 start picks it up again)
 # The game runs a module built with `--features hot-reload` (start builds and installs it; release builds and exports
 # never have it). What is hot and what is not: docs/hot_reload.md.
-# Env: HOT_DIR (state, default /tmp/hh_hot), HH_HOT_SHOTS (pictures, default $HOT_DIR/shots), GODOT (godot),
+# Env: HOT_KEEP_WORLD=1 (start on the world the last server saved, not a fresh one), HOT_DIR (state, default /tmp/hh_hot), HH_HOT_SHOTS (pictures, default $HOT_DIR/shots), GODOT (godot),
 #      HOT_PORT (7795), HOT_SERVER_ARGS (more realm-server flags, e.g. "--level=4" for a NOVICE hero, "--field=2").
 #      No DISPLAY: runs under xvfb-run. Prints one line per command: HOT_LOOP ... | HOT_SHOT ...
 set -u
@@ -26,6 +32,10 @@ shots="${HH_HOT_SHOTS:-$dir/shots}"
 port="${HOT_PORT:-7795}"
 mkdir -p "$dir" "$shots"
 log="$dir/game.log"
+slog="$dir/server.log"
+server_bin="$realm/target/release/realm-server"
+# The dev world save the local server writes (on `quit` in world.sav.cmd, and on stop) and a restart loads back.
+world="$dir/world.sav"
 
 die() { echo "HOT_LOOP failed: $1"; exit 1; }
 alive() { [ -f "$dir/$1.pid" ] && kill -0 "$(cat "$dir/$1.pid")" 2>/dev/null; }
@@ -61,11 +71,117 @@ install_module() {
 	touch "$module" # newer than the sources it was built from (fixed_changed)
 }
 
-# True when a source of the fixed layer (the module itself, the core, the server's client) is newer than bin/'s
-# module: that needs a relaunch, the hot look rules alone do not.
+# The realm/server files the module compiles into the client's own simulation (the protocol, the lockstep, the
+# prediction): a change there, like one in realm/core, means the client must be rebuilt and relaunched too.
+shared_server() {
+	local f
+	for f in client lockstep predict wire mac lib world; do echo "$realm/server/src/$f.rs"; done
+	echo "$realm/server/Cargo.toml"
+}
+
+# True when a source of the fixed layer (the module itself, the core, the server files it shares) is newer than
+# bin/'s module: that needs a relaunch of the game, the hot look rules alone do not.
 fixed_changed() {
 	[ -f "$module" ] || return 0
-	[ -n "$(find "$godot_dir/src" "$godot_dir/Cargo.toml" "$realm/core" "$realm/server" \( -name '*.rs' -o -name Cargo.toml \) -newer "$module" -print -quit 2>/dev/null)" ]
+	# shellcheck disable=SC2046 # one path per line, none with spaces
+	[ -n "$(find "$godot_dir/src" "$godot_dir/Cargo.toml" "$realm/core" $(shared_server) \( -name '*.rs' -o -name Cargo.toml \) -newer "$module" -print -quit 2>/dev/null)" ]
+}
+
+# True when a source of the running realm-server (realm/server, realm/core) is newer than its binary.
+server_changed() {
+	[ -x "$server_bin" ] || return 0
+	[ -n "$(find "$realm/server" "$realm/core" \( -name '*.rs' -o -name Cargo.toml \) -newer "$server_bin" -print -quit 2>/dev/null)" ]
+}
+
+# Starts the local realm-server in the background. $1 = resume: on the world saved in $world (else a fresh one).
+# It writes its world to $world on `quit` in $world.cmd and when it stops.
+start_server() {
+	local more=()
+	[ "${1:-}" = resume ] && more=(--resume="$world")
+	[ -x "$server_bin" ] || (cd "$realm" && cargo build --release -q --bin realm-server) || die "cargo build realm-server"
+	rm -f "$world.cmd"
+	# shellcheck disable=SC2046 # the saved server flags, one per line
+	"$server_bin" --port="$port" --bots=40 --monsters=2000 --threads=1 $(cat "$dir/server_args" 2>/dev/null) --save="$world" "${more[@]}" >>"$slog" 2>&1 &
+	echo $! >"$dir/server.pid"
+}
+
+# Asks the server to save its world and stop; prints its HOT_SAVE line. Once the save is on disk (a new file renamed
+# into place) the process is killed: its own teardown takes 1.5 s and holds the port. No save in 15 s: killed anyway.
+stop_server() {
+	alive server || { rm -f "$dir/server.pid"; return 0; }
+	local pid t=0 from line=""
+	pid=$(cat "$dir/server.pid")
+	from=$(wc -l <"$slog")
+	echo quit >"$world.cmd.new" && mv -f "$world.cmd.new" "$world.cmd"
+	while kill -0 "$pid" 2>/dev/null && [ "$t" -lt 150 ]; do
+		line=$(tail -n +"$((from + 1))" "$slog" | grep -m1 "^HOT_SAVE")
+		[ -n "$line" ] && break
+		sleep 0.02
+		t=$((t + 1))
+	done
+	[ -z "$line" ] && line=$(tail -n +"$((from + 1))" "$slog" | grep -m1 "^HOT_SAVE")
+	[ -z "$line" ] && echo "HOT_LOOP the server did not save its world in 15 s; stopped it (world not saved)"
+	kill -9 "$pid" 2>/dev/null
+	while kill -0 "$pid" 2>/dev/null; do sleep 0.02; done
+	rm -f "$dir/server.pid" "$world.cmd"
+	[ -n "$line" ] && echo "$line"
+	return 0
+}
+
+# Waits for a line matching $2 in file $1 after line $3 (at most $4 s); prints it.
+wait_line() {
+	local file="$1" pat="$2" from="$3" secs="${4:-30}" t=0 line
+	while [ "$t" -lt $((secs * 20)) ]; do
+		line=$(tail -n +"$((from + 1))" "$file" 2>/dev/null | grep -m1 -E "$pat")
+		[ -n "$line" ] && { echo "$line"; return 0; }
+		sleep 0.05
+		t=$((t + 1))
+	done
+	return 1
+}
+
+# The server-side hot restart: build, save the world, restart the server on it, the game joins again.
+server_restart() {
+	local t0="$1" relaunch_game=0 t1 t2 t3 n from line
+	fixed_changed && relaunch_game=1
+	(cd "$realm" && cargo build --release -q --bin realm-server) >"$dir/rust.log" 2>&1 || {
+		grep -A8 -E "^error" "$dir/rust.log" | head -30
+		die "cargo build realm-server; the server and the game keep running the old code"
+	}
+	if [ "$relaunch_game" = 1 ]; then
+		(cd "$godot_dir" && cargo build --release -q --features hot-reload) >>"$dir/rust.log" 2>&1 || {
+			grep -A8 -E "^error" "$dir/rust.log" | head -30
+			die "cargo build (realm/godot); the server and the game keep running the old code"
+		}
+	fi
+	t1=$(date +%s.%N)
+	from=$(wc -l <"$slog")
+	stop_server
+	start_server resume
+	line=$(wait_line "$slog" "^HOT_RESUME" "$from" 30) || die "the new server did not start (realm/dev/hot_loop.sh log; $slog)"
+	echo "$line"
+	t2=$(date +%s.%N)
+	if [ "$relaunch_game" = 1 ]; then
+		echo "HOT_LOOP server: the client's simulation changed too (realm/core, realm/godot/src or a shared realm/server file); relaunching the game on the kept world"
+		stop_game
+		install_module
+		mode=$(cat "$dir/mode" 2>/dev/null || echo field)
+		mapfile -t args <"$dir/args"
+		extra=()
+		for a in "${args[@]}"; do case "$a" in --server=* | --mute) ;; *) extra+=("$a") ;; esac; done
+		start_game "$mode" "${extra[@]}"
+		sleep "${HOT_SETTLE:-3}"
+	else
+		n=$(wc -l <"$log")
+		echo relink >"$shots/relink"
+		wait_line "$log" "^HOT_RELINK joined" "$n" 30 || die "the game did not join the restarted server in 30 s (realm/dev/hot_loop.sh log)"
+		sleep 0.3
+	fi
+	t3=$(date +%s.%N)
+	n=$(wc -l <"$log")
+	echo "server" >"$shots/shoot"
+	wait_shot "$n" | tail -1
+	echo "HOT_LOOP server restarted compile_secs=$(echo "$t1 - $t0" | bc) save_resume_secs=$(echo "$t2 - $t1" | bc) rejoin_secs=$(echo "$t3 - $t2" | bc) secs=$(echo "$(date +%s.%N) - $t0" | bc) game_relaunched=$relaunch_game"
 }
 
 relaunch() {
@@ -91,10 +207,10 @@ start_game() {
 	local args=(--mute "$@")
 	if [ "$mode" = field ]; then
 		if ! alive server; then
-			[ -x "$realm/target/release/realm-server" ] || (cd "$realm" && cargo build --release -q --bin realm-server) || die "cargo build realm-server"
 			# shellcheck disable=SC2086 # HOT_SERVER_ARGS is a list of flags
-			"$realm/target/release/realm-server" --port="$port" --bots=40 --monsters=2000 --threads=1 ${HOT_SERVER_ARGS:-} >"$dir/server.log" 2>&1 &
-			echo $! >"$dir/server.pid"
+			printf '%s\n' ${HOT_SERVER_ARGS:-} >"$dir/server_args"
+			: >"$slog"
+			if [ "${HOT_KEEP_WORLD:-0}" = 1 ]; then start_server resume; else rm -f "$world" && start_server; fi
 			sleep 0.5
 		fi
 		args=(--server=127.0.0.1:"$port" "${args[@]}")
@@ -156,8 +272,13 @@ log)
 rust)
 	t0=$(date +%s.%N)
 	alive game || die "no game running (start first)"
+	if alive server && server_changed; then
+		echo "HOT_LOOP rust: the server or the core changed, restarting the server on the saved world (hot_loop.sh server)"
+		server_restart "$t0"
+		exit 0
+	fi
 	if fixed_changed; then
-		echo "HOT_LOOP rust: the fixed layer changed (realm/godot/src, core or server), relaunching"
+		echo "HOT_LOOP rust: the module's own code changed (realm/godot/src), relaunching the game"
 		relaunch "$t0"
 		exit 0
 	fi
@@ -177,18 +298,23 @@ rust)
 	t2=$(date +%s.%N)
 	echo "HOT_LOOP rust swapped compile_secs=$(echo "$t1 - $t0" | bc) swap_shot_secs=$(echo "$t2 - $t1" | bc) secs=$(echo "$t2 - $t0" | bc)"
 	;;
+server)
+	t0=$(date +%s.%N)
+	alive server || die "no local server running (start field first)"
+	alive game || die "no game running (start field first)"
+	server_restart "$t0"
+	;;
 rust-relaunch)
 	alive game || die "no game running (start first)"
 	relaunch "$(date +%s.%N)"
 	;;
 stop)
 	stop_game
-	if alive server; then kill "$(cat "$dir/server.pid")"; fi
-	rm -f "$dir/server.pid"
+	stop_server
 	echo "HOT_LOOP stopped"
 	;;
 *)
-	sed -n '2,19p' "$0"
+	sed -n '2,27p' "$0"
 	exit 2
 	;;
 esac

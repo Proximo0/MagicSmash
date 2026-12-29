@@ -62,7 +62,7 @@ pub struct Sim {
     pub field: Field,
     pub ls: Lockstep,
     pub bots: Vec<Bot>,
-    rng: u64,
+    pub(crate) rng: u64,
     /// Encoded B records of the last ticks.
     pub history: VecDeque<(u32, Vec<u8>)>,
     pub tick_time: u16,
@@ -83,7 +83,12 @@ impl Sim {
             Some((v, seals)) => Field::open_vault(v, seals, opts.seed, cfg),
             None => Field::open(opts.field, opts.seed, cfg),
         };
-        Sim { opts: opts.clone(), field, ls: Lockstep::default(), bots: Vec::new(), rng: opts.seed ^ 0xB07, history: VecDeque::new(), tick_time: 0, next_clock: None, next_wars: Vec::new(), next_moon: None, next_spends: Vec::new() }
+        Sim::new_with(opts, field, Lockstep::default())
+    }
+
+    /// A simulation of a field already made (a dev resume, `resume.rs`): no bots yet, an empty history.
+    pub fn new_with(opts: &SimOpts, field: Field, ls: Lockstep) -> Sim {
+        Sim { opts: opts.clone(), field, ls, bots: Vec::new(), rng: opts.seed ^ 0xB07, history: VecDeque::new(), tick_time: 0, next_clock: None, next_wars: Vec::new(), next_moon: None, next_spends: Vec::new() }
     }
 
     /// Ids the next joins will get: the lowest free slots after this tick's leaves.

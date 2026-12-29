@@ -13,6 +13,7 @@ mod probe;
 pub mod predict;
 pub mod realm_clock;
 pub mod report;
+pub mod resume;
 pub mod sim;
 pub mod snap;
 pub mod stats;

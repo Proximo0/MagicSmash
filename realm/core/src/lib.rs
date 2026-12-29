@@ -41,6 +41,8 @@ mod wirefuzz;
 mod sheet;
 mod spawn;
 mod state;
+/// The state codec's format version (a dev world save names it: `realm-server --resume`).
+pub use state::STATE_VERSION;
 pub mod tables;
 mod terrain;
 mod terrain_gen;

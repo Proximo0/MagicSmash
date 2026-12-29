@@ -1,6 +1,6 @@
 #!/bin/bash
 # realm check: the tests, then a 10 second (200 tick) --bench smoke with the in-process protocol B follower on
-# THE FOOL'S ROAD, and a 100 tick one on THE TOWER (walls, spitters, zones).
+# THE FOOL'S ROAD, a 100 tick one on THE TOWER (walls, spitters, zones), and the dev world save (dev/resume_test.sh).
 # Quiet: failures only, then one summary line.
 set -u
 command -v sccache >/dev/null 2>&1 && export RUSTC_WRAPPER=sccache
@@ -73,4 +73,11 @@ if [[ "$thash" != ok* ]]; then
 	exit 1
 fi
 ttick=$(echo "$row" | awk -F'|' '{print $2}' | xargs)
-echo "REALM ok tests=$tests bench 300x8000 tick_ms=$tick follower=$hash tower_tick_ms=$ttick tower_follower=$thash"
+
+# The dev world save (realm-server --save / --resume, hot_loop.sh server): save, restart, the same world back.
+if ! dev/resume_test.sh >"$log" 2>&1; then
+	tail -8 "$log"
+	echo "REALM failed: dev world save (dev/resume_test.sh)"
+	exit 1
+fi
+echo "REALM ok tests=$tests bench 300x8000 tick_ms=$tick follower=$hash tower_tick_ms=$ttick tower_follower=$thash resume=ok"

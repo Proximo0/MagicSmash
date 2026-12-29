@@ -13,6 +13,8 @@ extends Node
 ## - Rust look rules (realm/godot/show): when the file HH_HOT_SHOTS/swap_rust appears (realm/dev/hot_loop.sh rust
 ##   writes it after building), it holds a realm-show library's path; RealmLink.hot_swap_rust loads it and the field
 ##   draws with the new rules from the worker's next frame. Needs a module built with `--features hot-reload`.
+## - the local server restarting under the game (realm/dev/hot_loop.sh server): the child node dev/relink.gd joins the
+##   field again, as the same hero in the kept world.
 ## After each reload, and when the file HH_HOT_SHOTS/shoot appears, it saves a screenshot of the window as
 ## HH_HOT_SHOTS/NNN_<name>.png (default user://hot_shots) and prints one line:
 ##   HOT_RELOAD ok|failed path=res://... ms=N        (failed: the old script keeps running; Godot printed why)
@@ -49,6 +51,10 @@ func _ready() -> void:
 		if f.ends_with(".png") and f.substr(0, 3).is_valid_int():
 			_shot_n = maxi(_shot_n, int(f.substr(0, 3)))
 	_scan("res://", _times)
+	# The field joins again by itself when hot_loop.sh restarts the local server (dev/relink.gd).
+	var relink: Node = (load("res://dev/relink.gd") as GDScript).new()
+	relink.name = "Relink"
+	add_child(relink)
 	print("HOT_RELOAD watching files=%d shots=%s" % [_times.size(), _shots_dir])
 
 
