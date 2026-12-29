@@ -31,10 +31,13 @@ if [ "${HH_NEXTEST:-1}" = 1 ] && cargo nextest --version >/dev/null 2>&1; then
 	test=(hh_cargo nextest run --release --build-jobs "$jobs")
 fi
 if ! "${test[@]}" "${skip[@]}" >"$log" 2>&1; then
-	# nextest's report of a failed test (the lines below are for cargo test's)
-	sed -n '/^ *\(FAIL\|TIMEOUT\|SIG[A-Z]*\) \[/,+40p' "$log" | cut -c1-600 | head -60
-	# the two lines after "panicked" hold the assertion's values, the part a red CI run needs to be diagnosed
-	grep -A2 -E "^---- |panicked|FAILED|error(\[|:)" "$log" | cut -c1-600 | head -40
+	# Each failing test's whole report (its panic, both sides of an assertion and what it printed), up to 60 lines a
+	# test: `grep -A2` kept only "left:" of an assertion's values (27 Dec 2026), and a rare failure must carry its own
+	# diagnosis. The first awk reads nextest's report, the second cargo test's. Then compile errors, if any.
+	awk '/^ *(FAIL|TIMEOUT|SIG[A-Z]*) \[/ {on=1; n=0} /^ *(PASS|SLOW|SKIP|LEAK|START) \[|^ *Summary \[|^-{12}/ {on=0} on && n < 60 {print; n++}' "$log" | cut -c1-600 | head -200
+	awk '/^---- .* stdout ----$/ {on=1; n=0} /^failures:$/ {on=0} on && n < 60 {print; n++}' "$log" | cut -c1-600 | head -200
+	grep -A2 -E "error(\[|:)" "$log" | cut -c1-600 | head -40
+	grep -E "FAILED" "$log" | head -20
 	echo "REALM failed: cargo test"
 	exit 1
 fi

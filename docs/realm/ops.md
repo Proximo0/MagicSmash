@@ -343,6 +343,28 @@ players would and support each other, and they should be using my inputs and a f
   spots are pushed out of every neutral ring (no one strikes there, rules 6.1). Everyone dodges a drawn warning
   sideways (one in eight missed), kites under 40%, drinks under 40%. A decision reaches the hands 150 to 250 ms
   later; headings are the 8 move keys with a slip now and then.
+- **Alone** (`--mode=solo`, or `film_party.sh --heroes=1`; 29 Dec 2026, for deep runs on film): nobody raises
+  her, so she drinks under 55%, kites when hurt even as a tank, and with no draught left under 30% walks into the
+  nearest quiet zone (monsters stay out) until she is back over 85%. With 1,200 coin carried she banks at the
+  nearest waystone (interact held until the BANK, then let go); with `--climb=F` and her level at the next field's
+  first, she holds on (the second hold walks her home) and takes the gate to the next field, up to F. After a fall
+  she walks back to her gravestone and holds interact to take it back. Between legs of the delve she goes to the
+  field's rite (inside its circle, on the thickest knot), to a camp (a captain at most 3 levels over hers) and to a
+  gathering node in a calm spot (interact held). Her defensive skills come early (PROVOKE, RALLY at 60%), her
+  strikes on packs of two and on a boss. Monster bolts (fx SHOT) flying at her and circles about to land are dodged
+  like drawn warnings. Home again (a fall in a vault, the way up), she restocks and takes the gate again.
+- **Director** (`--director`, on for the filmed hero in `film_party.sh`, `--director=0` turns it off): the shot's
+  framing by the zoom keys a player has: zoom 1 (close) after 5 s of calm, zoom 2 (wide) for 14 or more monsters
+  within 200 px, a boss, or a rite or lantern being fought within 500 px; at most one change in 8 s (a `frame` row
+  each). The sky and the weather are the client's own flags, passed by `film_party.sh --hour=H --weather=NAME`
+  (3.6 dawn, 12 noon, 19 dusk, 22 night; clear, rain, storm, fog, wind, snow, ash).
+- **How far a lone pilot gets:** `realm/pilot_bench.sh [--seeds=1,2,3,4,5] [--secs=240] [--mode=solo|descent]
+  [--field=1] [--fields=1,2] [--levels=2] [--extra="--climb=2"]`: a fresh dev gateway per seed and the pilot
+  headless; one `PILOT_BENCH_ROW` a seed (kills, downs, falls, share of field time on her feet, coin carried and
+  banked, level, nearest to the heart, hardest field, crypt floors cleared, dodges, shots dodged, havens, rites,
+  camps, nodes) and `PILOT_BENCH runs= ...` (means). `CLIENT=DIR` runs another copy of the client (an old
+  `pilot.gd` to compare with). The pilot's clock is the wall's: on a busy box she thinks slower, so compare runs
+  made under the same load.
 - **Data:** `pilot.json` per hero: damage taken and by what (the warning that landed, else the nearest monster),
   healing received, potions, downs (where, what stood near), raises given and taken, skills pressed, dodges, legs
   of the delve with their times, the shrine, chests, frames a second in the field; a row per event with wall time.

@@ -144,7 +144,7 @@ if "ghosttail" in ex:                            # no legs: the shroud narrows b
         q_ = pts[1] + Vector((math.cos(a_) * 0.13 * S, math.sin(a_) * 0.1 * S, 0.06 * S))
         seg("grag%d" % k, "pelvis", q_, q_ + Vector((math.cos(a_) * 0.04, 0.05 + 0.03 * (k % 2), -0.2 - 0.05 * (k % 3))) * S, 0.05 * S, 0.004 * S, kit["shroud"])
 
-if kit.get("glow"):                              # a thing that is its own light: every unlit surface glows a little in its own colour
+if isinstance(kit.get("glow"), float):                              # a thing that is its own light: every unlit surface glows a little in its own colour
     for m_ in bpy.data.materials:
         b_ = m_.node_tree.nodes.get("Principled BSDF") if m_.use_nodes else None
         if b_ and b_.inputs["Emission Strength"].default_value == 0.0:

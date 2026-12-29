@@ -11,7 +11,7 @@ use realm_gateway::proto::*;
 use realm_gateway::world::copies::CopyRules;
 use realm_gateway::world::week::{run_week, WeekOpts};
 use realm_gateway::social::wire::SReq;
-use realm_gateway::world::wire::{WReq, WResp, GRAVE_ASKED, GRAVE_FELL, GRAVE_TAKEN};
+use realm_gateway::world::wire::{WReq, WResp, GRAVE_ASKED, GRAVE_FELL, GRAVE_LOST, GRAVE_TAKEN};
 use realm_gateway::world::WorldConfig;
 use realm_server::bots::dir_toward;
 use realm_server::client::LockstepClient;
@@ -104,6 +104,12 @@ fn coin(r: &Realm, h: i64) -> u64 {
     r.store.stacks(Owner::bag(h)).unwrap().iter().find(|s| s.0 == StackKind(1)).map_or(0, |s| s.1)
 }
 
+/// Her coin wherever a store change can have put it: her bag, her gravestone (a fall moves the whole bag there) and
+/// her mail (a full bag spills there when she takes the stone back).
+fn held_coin(r: &Realm, h: i64) -> u64 {
+    [PlaceKind::Bag, PlaceKind::Grave, PlaceKind::Mail].into_iter().map(|kind| r.store.stack(Owner { kind, id: h }, StackKind::COIN).unwrap()).sum()
+}
+
 #[test]
 fn a_compressed_week_of_bot_play_loses_and_doubles_nothing() {
     // Hosts at 250 Hz and a vault every sixth session of a leader keep the run near a minute and a half of CPU.
@@ -188,8 +194,19 @@ fn a_player_in_a_closing_copy_is_moved_over_the_wire_with_her_haul() {
     assert_eq!(out.moves, 1, "{out:?}");
     assert_eq!(out.fresh_keys, 1, "the new copy admitted her with a fresh key, sent over TLS: {out:?}");
     assert!(out.left == 0 || out.left == 1, "she left by the gate or a waystone after the move: {out:?}");
-    assert_eq!(coin(&r, hp), out.coin, "what was reported banked is in her bag");
     let s = r.gw.world.stats();
+    // What she banked is hers: in her bag, or at her gravestone if she fell after a bank (a fall moves her whole bag
+    // there, rules 7). The bag alone was 0 on CI (27 Dec 2026) for a bot the starved box let die after banking. Only
+    // a stone whose time ran out (15 minutes of host ticks, 90 s here) destroys coin.
+    let pushes: Vec<u8> = p.pushes.iter().filter_map(|r| match r { Resp::WorldPush(WResp::Grave { why, .. }) => Some(*why), _ => None }).collect();
+    let held = held_coin(&r, hp);
+    let why = format!("banked {} held {held} (bag {}): {out:?} {s:?} grave pushes {pushes:?}", out.coin, coin(&r, hp));
+    println!("{why}");
+    if pushes.contains(&GRAVE_LOST) {
+        assert!(held <= out.coin, "{why}");
+    } else {
+        assert_eq!(held, out.coin, "what was reported banked is in her bag or at her stone: {why}");
+    }
     assert!(s.merges >= 1 && s.moved >= 1, "{s:?}");
     assert!(wait_until(STALL_SECS, || r.gw.host_loads().len() == 1), "the closed copy is gone: {:?}", r.gw.host_loads());
     let _ = a.call(Req::World(WReq::Recall { hero: ha }));
@@ -614,7 +631,11 @@ fn stop_a_crowd(name: &str, heroes: usize, fight: Duration) {
             }
         };
         assert_eq!(left, 4, "hero {h} left by the shutdown");
-        assert_eq!(coin(&r, *h), coin_told, "hero {h}: her whole haul is in her bag");
+        // Hers in her bag, or at her gravestone for a hero who fell after banking on the way (the same accounting as
+        // the closing copy's test above); a stone whose time ran out during a slow set-up destroyed what it held.
+        let lost = c.pushes.iter().any(|p| matches!(p, Resp::WorldPush(WResp::Grave { why: GRAVE_LOST, .. })));
+        let held = held_coin(&r, *h);
+        assert!(held == coin_told || (lost && held < coin_told), "hero {h}: her whole haul is hers: banked {coin_told} held {held} (bag {}) stone lost {lost}", coin(&r, *h));
         total += coin_told;
         banked_on_the_way += on_the_way as usize;
     }

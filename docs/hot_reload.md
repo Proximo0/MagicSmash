@@ -219,6 +219,33 @@ Rust tries, 27 Dec 2026 (pictures in the project files, `hh-hot-reload/rust/`): 
 three undone with one more swap (1.26 s). The same x100 change by relaunch: 11.6 s. Most of the 0.9 s after the
 compile is the picture itself on this software renderer (a plain `shot` takes 0.5 to 0.8 s).
 
+## Screenshot checks: what went missing (`realm/dev/shots.sh`)
+
+```
+realm/dev/shots.sh                        # build, film every scene into /tmp/hh_shots (about 30 s once built)
+realm/dev/shots.sh --base=origin/main     # the same, plus origin/main beside it and what changed (about 1 minute)
+realm/dev/shots.sh --only=peaks_snow_icy_brook,town_day --no-build
+```
+
+Look at `sheet.png` (every scene, labelled) and `compare.png` (before and after, changed scenes first). The scenes:
+a brook with frogs and reeds by day, night with fireflies, a night storm and dawn fog in THE MOON MARSH; rain, and
+monsters round the hero, on THE FOOL'S ROAD; dusk in THE HANGED WOOD; snow and an icy brook on THE HERMIT'S PEAKS;
+ash at THE WORLD'S EDGE; the town by day. Add one with a row in `realm/client/tests/scene_shots.gd`.
+
+It runs next to the hot loop (its own game and servers), so nothing needs stopping. Every pull request that touches
+`realm/` runs it (the `shots` job in `.github/workflows/realm.yml`): the table is in the job summary and the pictures
+in the `realm-shots` artifact.
+
+A scene is listed as changed when more than 2% of its pixels differ, its number of colours moved by more than a
+quarter, or the game drew 30% fewer animals, monsters or town pictures. Two runs of one build differ by less than 1%.
+Turning the brooks off shows as 5 to 7%, a night that stays light as 12%. It fails only for a missing, blank or black
+picture, a crash, or a script, shader or GL error. What it cannot see: something smaller than 2% of the picture that
+the game does not count (one frog among thirty, a few raindrops). Lightning is held off in the pictures, and the sky's
+clock is pinned to the same moment every run.
+
+The hours: the game's day has dawn from about hour 2.6 to 4.6, day to 18, dusk to 20, then night, so `--hour=6` is
+already full day.
+
 ## Windows
 
 `hot_reload.gd` works the same on Windows (set `HH_HOT_RELOAD=1` and start

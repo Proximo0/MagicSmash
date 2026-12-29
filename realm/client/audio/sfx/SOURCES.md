@@ -7,6 +7,8 @@ so there is no third-party licence on the sounds themselves; the same tool at th
 |---|---|---|
 | `bx_*.wav` (42 files) | `tools/sfx/bfxr_sfx.mjs`: layers rendered by the bfxr2 synth, then our own low-pass, soft saturation and room | `node tools/sfx/bfxr_sfx.mjs` |
 | every other `.wav` | `tools/sfx/sfx.py` (numpy synthesis, ours) | `python3 tools/sfx/sfx.py` |
+| `../nature/*.ogg` (rain, wind, brook, crickets, frogs, plop, birds, owls; 28 Dec 2026) | `tools/sfx/nature.py` (numpy synthesis from noise and oscillators, ours; no outside recording or sample) | `python3 tools/sfx/nature.py` |
+| `../ambience/amb_*.ogg` | `tools/sfx/ambience.py` (numpy synthesis, ours) | `python3 tools/sfx/ambience.py` |
 
 ## The bfxr files
 

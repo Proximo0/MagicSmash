@@ -61,6 +61,27 @@ const REPATH_S: float = 3.0
 ## THE BESET LANTERN on her map within LANTERN_GO_PX: the leader goes to it and lights it, then holds it, cutting
 ## down what comes within LANTERN_GUARD_PX of the flame and else standing by it.
 const LANTERN_GO_PX: float = 2500.0
+## A lone pilot (no party: nobody raises her, nobody holds the line): she drinks earlier, backs into a quiet zone
+## (monsters do not walk in) to get her health back, banks her haul at a waystone, takes her gravestone back, and
+## goes to the field's rite, camps and gathering nodes, as a careful solo player does.
+const SOLO_POTION_UNDER: float = 0.55
+const HAVEN_UNDER: float = 0.3
+const HAVEN_LEAVE: float = 0.85
+const HAVEN_GO_PX: float = 2200.0
+const BANK_COIN: int = 1200
+const BANK_GO_PX: float = 2200.0
+const BANK_STONE_PX: float = 30.0
+const RITE_GO_PX: float = 2000.0
+const CAMP_GO_PX: float = 1600.0
+const NODE_GO_PX: float = 700.0
+const NODE_PX: float = 24.0
+## Monster bolts (fx SHOT, radius 0) are dodged when their next second's path passes this close.
+const SHOT_LINE_PX: float = 22.0
+const SHOT_LOOK_TICKS: float = 20.0
+const BOSS_BACK_PX: float = 240.0
+const DIRECT_HOLD_S: float = 8.0
+const DIRECT_CALM_S: float = 5.0
+const DIRECT_WIDE_N: int = 14
 const LANTERN_GUARD_PX: float = 110.0
 ## Roles by class (GameNames.CLASSES): NOVICE, KNIGHT, MAGE, ARCHER, PRIEST, PALADIN, HALBERDIER.
 const ROLE_OF: Array[String] = ["damage", "tank", "damage", "damage", "healer", "tank", "tank"]
@@ -81,6 +102,13 @@ var _levels: int = 2
 var _gear_rarity: int = 2
 var _geared: bool = false
 var _want_field: int = 1
+## The hardest field a lone pilot walks on to (--climb, default --field: she stays): after an outing with no fall,
+## once her level has reached the next field's first level, the gate's next field is hers.
+var _climb: int = -1
+## --director (the filmed hero): she frames the shot as a streamer does, with the zoom keys (1 close, 2 wide):
+## close in the calm (the ground, the water, the beasts), wide for a big pack, a boss, a rite or a lantern.
+var _director: bool = false
+var _fell_this_outing: bool = false
 var _mode: String = "party"
 ## The leader's first errand: delve (the quiet zones in turn, detours as they come) or shrine (the nearest curse shrine).
 var _plan: String = "delve"
@@ -98,7 +126,12 @@ var _stat: Dictionary = {
 	"damage_taken": 0, "healed": 0, "potions": 0, "downs": 0, "raised_by_ally": 0, "raises_given": 0,
 	"kills": 0, "skills": {}, "dodges": 0, "missed_warnings": 0, "regroups_called": 0, "hit_by": {},
 	"damage_seen": 0, "secs_fighting": 0.0, "secs_low": 0.0, "shrines": 0, "chests": 0, "legs": [],
-	"field_secs": 0.0, "kites": 0, "lowest_pct": 100}
+	"field_secs": 0.0, "kites": 0, "lowest_pct": 100,
+	# How deep she got (pilot_bench.sh): falls (not raised in time), seconds down, coin carried at the end and banked,
+	# her level, her nearest to a field's heart, the hardest field she stood in, crypt floors cleared.
+	"falls": 0, "secs_down": 0.0, "coin_end": 0, "coin_banked": 0, "level_end": 0, "heart_px_min": 99999, "field_max": -1,
+	"floors_cleared": 0, "floor_max": 0, "lanterns_held": 0, "lanterns_lost": 0, "banks": 0, "town_trips": 0,
+	"shots_dodged": 0, "havens": 0, "rites": 0, "camps": 0, "nodes": 0, "graves_taken": 0}
 
 
 func _initialize() -> void:
@@ -124,6 +157,10 @@ func _initialize() -> void:
 				_mode = v
 			"plan":
 				_plan = v
+			"director":
+				_director = true
+			"climb":
+				_climb = clampi(int(v), 0, 5)
 			"floors":
 				_floors = clampi(int(v), 1, 10)
 			"window":
@@ -133,6 +170,8 @@ func _initialize() -> void:
 			"record":
 				_record = v
 	_role = ROLE_OF[_cls]
+	if _climb < 0:
+		_climb = _want_field
 	super._initialize()
 
 
@@ -194,9 +233,37 @@ func _run() -> void:
 				await _wait_town()
 				await _stock_belt(_shell.base as TownScreen)
 				await _form_party()
+			elif not _over() and (_mode == "solo" or _mode == "descent"):
+				# Home again (a fall, a bank and home, the way up): restock and go back out, as a player would.
+				var home: Callable = func() -> bool: return _shell.in_field or (_shell.base is TownScreen and _town_ready(_shell.base as TownScreen))
+				if await _until(home, 45.0) and not _shell.in_field:
+					stat_town_trip()
+					await _wait_town()
+					await _stock_belt(_shell.base as TownScreen)
+					_choose_field()
+					for _try in 3:
+						if _shell.in_field or _over():
+							break
+						await _until(home, 20.0)
+						if _shell.base is TownScreen:
+							await _solo_gate()
 			continue
 		await _wait(0.5)
 	_finish()
+
+
+func stat_town_trip() -> void:
+	_stat["town_trips"] = int(_stat["town_trips"]) + 1
+	_row("town_trip", {"fell": _fell_this_outing})
+
+
+## The next field once she is strong for it (--climb): no fall last time, and her level at its first level.
+func _choose_field() -> void:
+	var lv: int = int(_shell.hero.get("level", 1))
+	if not _fell_this_outing and _want_field < _climb and lv >= GameNames.FIELD_LEVELS[_want_field + 1].x:
+		_want_field += 1
+		_row("climb", {"field": _want_field, "level": lv})
+	_fell_this_outing = false
 
 
 ## Her hero chosen by class, her name typed on the board (the party knows her by it).
@@ -464,6 +531,9 @@ func _pilot_field(c: RealmClient) -> void:
 		last_us = us
 	_release_all()
 	_row("field_out", {"secs": snappedf(_team.now() - _team.t_in, 0.1)})
+	# Each outing's field time counts (it used to be the last outing's only).
+	_team.close()
+	_team = null
 
 
 ## Her own ears: the Master bus recorded (the game's sound as she hears it), saved when she stops.
@@ -587,6 +657,19 @@ class Team extends RefCounted:
 	var boss_told: bool = false
 	var boss_up: bool = false
 	var boss_read_t: float = -100.0
+	## Keys her hands hold down until a decision lets go (the waystone's and the gravestone's holds, a node's work).
+	var held: Dictionary = {}
+	var haven: bool = false
+	var bank_fail_t: float = -100.0
+	var stone_t: float = -1.0
+	var going_home: bool = false
+	var nodes_done: Dictionary = {}
+	var camps_done: Array[Vector2] = []
+	var rite_counted: Vector2 = Vector2(-1, -1)
+	var backing_off: bool = false
+	var zoom_key: int = KEY_1
+	var zoom_t: float = -100.0
+	var calm_since: float = -1.0
 
 	func now() -> float:
 		return p._elapsed()
@@ -630,6 +713,15 @@ class Team extends RefCounted:
 				stat_add("healed", h - hp)
 		hp = h
 		p._stat["lowest_pct"] = mini(int(p._stat["lowest_pct"]), int(frac * 100.0))
+		p._stat["coin_end"] = int(info.get("coin", 0))
+		p._stat["level_end"] = maxi(int(p._stat["level_end"]), int(info.get("level", 0)))
+		if not p._shell.in_trial and c._world_info.get("descent", PackedFloat32Array()).size() < 19:
+			p._stat["field_max"] = maxi(int(p._stat["field_max"]), int(c._world_info.get("field", -1)))
+			var hs: Vector2 = _site(1)
+			if hs.x >= 0.0:
+				p._stat["heart_px_min"] = mini(int(p._stat["heart_px_min"]), int(at.distance_to(hs)))
+		if not alive:
+			stat_add("secs_down", dt)
 		if frac < 0.35 and alive:
 			stat_add("secs_low", dt)
 		if was and not alive:
@@ -647,11 +739,16 @@ class Team extends RefCounted:
 		if not alive:
 			p._release_all()
 			due.clear()
+			held.clear()
+			haven = false
+			stone_t = -1.0
 			return
 		if t - think_t >= THINK_EVERY:
 			think_t = t + p._rng.randf_range(-0.04, 0.04)
 			_see()
 			_decide(info, t)
+			if p._director:
+				_direct(t)
 		_hands(t)
 
 	## The red flash of a hit on a hero she sees: who is taking hits now (a player reads it as health going).
@@ -769,7 +866,12 @@ class Team extends RefCounted:
 		var by: String = ""
 		for w in warn:
 			if int(w["left"]) <= 2 and _threat(w, 1.0):
-				by = "%s (%s)" % [_kind_name(int(w["kind"])), _stage_name(int(w["stage"]))]
+				# A boss's ring and a monster's shot carry no caster kind (the boss is on the HUD; a shot's thrower is
+				# often off screen).
+				if w.has("shot") or w.has("circle") or not w.has("kind"):
+					by = "a monster's bolt" if w.has("shot") else ("a thrown or bursting circle" if w.has("circle") else "the boss's blow")
+				else:
+					by = "%s (%s)" % [_kind_name(int(w.get("kind", -1))), _stage_name(int(w["stage"]))]
 		if by.is_empty():
 			var best: float = 90.0
 			for f in foes:
@@ -821,10 +923,19 @@ class Team extends RefCounted:
 					p._row("raise_given", {"who": ev[i + 1]})
 			elif rank == 4 and ev[i + 1] == me:
 				stat_add("potions", 1)
+			elif rank == 7 and ev[i + 1] == me:
+				stat_add("falls", 1)
+				p._fell_this_outing = true
+				p._row("fallen", {"coin": ev[i + 2], "xp": ev[i + 3]})
+			elif rank == 8 and ev[i + 1] == me:
+				stat_add("banks", 1)
+				stat_add("coin_banked", ev[i + 2])
+				p._row("banked", {"coin": ev[i + 2], "waystone": ev[i + 3], "xp": ev[i + 4]})
 			elif rank == 0 and ev[i + 1] == me:
 				p._row("blessed", {"shrine": ev[i + 2]})
 			elif rank == FieldDescent.EV_DESCENT:
 				p._row("descent", {"state": ev[i + 2], "floor": ev[i + 3], "n": ev[i + 4], "mine": ev[i + 1] == me})
+				p._stat["floor_max"] = maxi(int(p._stat["floor_max"]), ev[i + 3])
 				if ev[i + 2] == FieldDescent.CLEARED:
 					stat_add("floors_cleared", 1)
 			elif rank == FieldLantern.EV_LANTERN:
@@ -849,6 +960,23 @@ class Team extends RefCounted:
 			if not (stage in POINT_STAGES or stage in LINE_STAGES):
 				continue
 			warn.append({"from": Vector2(fx[i + 1], fx[i + 2]), "to": Vector2(fx[i + 6], fx[i + 7]), "stage": stage, "kind": code / 32, "left": int(fx[i + 4])})
+		# Monster shots (fx SHOT): a bolt flying at her (a line along its next second) or a circle about to strike.
+		for i in range(0, fx.size() - 7, 8):
+			if int(fx[i]) != 7:
+				continue
+			var sp := Vector2(fx[i + 1], fx[i + 2])
+			if sp.distance_to(at) > 400.0:
+				continue
+			if fx[i + 3] > 0.0:
+				warn.append({"from": sp, "to": sp, "stage": BOSS_STAGE, "r": fx[i + 3], "left": int(fx[i + 4]), "id": "c%d:%d" % [int(sp.x / 16.0), int(sp.y / 16.0)], "circle": true})
+			else:
+				var v := Vector2(fx[i + 5], fx[i + 6])
+				if v.length() < 0.5 or v.dot(at - sp) <= 0.0:
+					continue
+				var tip: Vector2 = sp + v * SHOT_LOOK_TICKS
+				var q: Vector2 = Geometry2D.get_closest_point_to_segment(at, sp, tip)
+				if at.distance_to(q) < SHOT_LINE_PX:
+					warn.append({"from": sp, "to": sp + v * SHOT_LOOK_TICKS / 1.4, "stage": LINE_STAGES[0], "left": int(sp.distance_to(at) / v.length()), "id": "b%d" % int(rad_to_deg(v.angle()) / 10.0), "shot": true})
 		# A boss's strike winding up (FieldFx.FX_BOSS): the ring it will strike, drawn at its reach.
 		for i in range(0, fx.size() - 7, 8):
 			if int(fx[i]) != FieldFx.FX_BOSS or fx[i + 4] >= fx[i + 5]:
@@ -928,7 +1056,7 @@ class Team extends RefCounted:
 		var threat: Dictionary = {}
 		for w in warn:
 			if _threat(w, 1.0):
-				var id: String = "%d:%d:%d" % [int(w["stage"]), int((w["to"] as Vector2).x), int((w["to"] as Vector2).y)]
+				var id: String = String(w["id"]) if w.has("id") else "%d:%d:%d" % [int(w["stage"]), int((w["to"] as Vector2).x), int((w["to"] as Vector2).y)]
 				if not warn_seen.has(id):
 					warn_seen[id] = t
 					if p._rng.randf() < MISS_WARNING:
@@ -952,6 +1080,8 @@ class Team extends RefCounted:
 				dodge_dir = side_n if side_n.dot(at - to) >= 0.0 else -side_n
 			dodge_until = maxf(dodge_until, t) + DODGE_S
 			stat_add("dodges", 1)
+			if threat.has("shot") or threat.has("circle"):
+				stat_add("shots_dodged", 1)
 		# 2. Where her role puts her.
 		near_now = near_n
 		var target: Vector2 = _role_goal(t, nearest, nd)
@@ -960,7 +1090,7 @@ class Team extends RefCounted:
 		elif target.x >= 0.0 and target.distance_to(at) > 14.0:
 			move = _route(target, t) - at
 		# Kiting: hurt with a monster on her, she backs off toward the party.
-		if frac < 0.4 and close_n > 0 and t >= dodge_until and p._role != "tank":
+		if frac < 0.4 and close_n > 0 and t >= dodge_until and (p._role != "tank" or (_alone() and not haven)):
 			if not kiting:
 				kiting = true
 				stat_add("kites", 1)
@@ -980,7 +1110,7 @@ class Team extends RefCounted:
 		want_move = _heading(move)
 		# 3. Skills by role, a potion when low.
 		_skills(info, keys, nd, near_n, close_n)
-		if frac < 0.4 and t - potion_t > 4.0:
+		if frac < (SOLO_POTION_UNDER if _alone() else 0.4) and t - potion_t > 4.0:
 			var belt: PackedInt32Array = info.get("belt", PackedInt32Array())
 			for slot in 3:
 				if belt.size() > slot * 3 + 2 and belt[slot * 3] >= 0 and belt[slot * 3 + 1] > 0 and belt[slot * 3 + 2] == 0:
@@ -1114,14 +1244,35 @@ class Team extends RefCounted:
 		# turns and fights it (at her reach from the biggest foe she sees), instead of walking on and outpacing it.
 		if (p._mode == "trial" or p._mode == "descent") and boss_up:
 			var big: Vector2 = Vector2(-1, -1)
+			# The boss where its bar says it is (the HUD's boss row); else the nearest big figure.
+			var bd: Variant = c._world_info.get("boss", null)
+			if bd is Dictionary and (bd as Dictionary).has("x"):
+				big = Vector2(float((bd as Dictionary)["x"]), float((bd as Dictionary)["y"]))
+				if big.distance_to(at) > 900.0:
+					big = Vector2(-1, -1)
 			for f in foes:
-				if bool(f["big"]) and (big.x < 0.0 or (f["at"] as Vector2).distance_to(at) < big.distance_to(at)):
+				if big.x < 0.0 and bool(f["big"]):
+					big = f["at"]
+				elif bool(f["big"]) and big.distance_to(at) > 900.0 and (f["at"] as Vector2).distance_to(at) < big.distance_to(at):
 					big = f["at"]
 			why = "T1"
 			if big.x < 0.0:
 				return at
+			# Alone and hurt: off the boss (out past its blows) until a draught or her regeneration has her back
+			# over 60%; she fights what follows her there. Nobody would raise her at its feet.
+			if _alone() and (frac < 0.45 or (backing_off and frac < 0.6)):
+				if not backing_off:
+					backing_off = true
+					p._row("boss_back_off", {"hp": int(frac * 100.0)})
+				why = "T2"
+				return big + (at - big).normalized() * BOSS_BACK_PX if at.distance_to(big) > 2.0 else at + Vector2(BOSS_BACK_PX, 0)
+			backing_off = false
 			var reach: float = REACH_OF[p._cls]
 			return big + (at - big).normalized() * maxf(reach * 0.8, 30.0)
+		if _alone() and p._mode == "solo":
+			var sg: Vector2 = _solo_goal(t, nd)
+			if sg.x >= 0.0:
+				return sg
 		var far: bool = false
 		var n_seen: int = 0
 		for a in allies:
@@ -1262,6 +1413,8 @@ class Team extends RefCounted:
 	func _pick_task(t: float, shrine_only: bool = false) -> void:
 		var w: Dictionary = c._world_info
 		task_t = t
+		if _alone() and not shrine_only and p._mode == "solo" and _pick_solo_task(w):
+			return
 		var cu: PackedFloat32Array = w.get("curses", PackedFloat32Array())
 		var near_s: Vector2 = Vector2(-1, -1)
 		for i in range(0, cu.size() - 4, 5):
@@ -1299,6 +1452,8 @@ class Team extends RefCounted:
 			p._row("task_gave_up", {"task": task})
 			task = "delve"
 			return Vector2(-1, -1)
+		if task in ["rite", "camp", "node"]:
+			return _solo_task_goal(t, w)
 		match task:
 			"shrine":
 				var cu: PackedFloat32Array = w.get("curses", PackedFloat32Array())
@@ -1356,6 +1511,241 @@ class Team extends RefCounted:
 						return s3
 				rares_done.append(task_at.snapped(Vector2(200, 200)))
 				p._row("rare_gone")
+				task = "delve"
+		return Vector2(-1, -1)
+
+	# ---- the director (--director): the shot's framing, by the zoom keys a player has
+
+	func _direct(t: float) -> void:
+		if near_now == 0:
+			if calm_since < 0.0:
+				calm_since = t
+		else:
+			calm_since = -1.0
+		var w: Dictionary = c._world_info
+		var r: PackedFloat32Array = w.get("rite", PackedFloat32Array())
+		var l: PackedFloat32Array = w.get("lantern", PackedFloat32Array())
+		var event: bool = (r.size() >= 6 and int(r[2]) == 2 and Vector2(r[0], r[1]).distance_to(at) < 500.0) \
+			or (l.size() >= 3 and int(l[2]) == 2 and Vector2(l[0], l[1]).distance_to(at) < 500.0)
+		var want: int = zoom_key
+		if boss_up or event or near_now >= DIRECT_WIDE_N:
+			want = KEY_2
+		elif calm_since >= 0.0 and t - calm_since > DIRECT_CALM_S:
+			want = KEY_1
+		if want == zoom_key or t - zoom_t < DIRECT_HOLD_S:
+			return
+		zoom_key = want
+		zoom_t = t
+		p._tap(want)
+		p._row("frame", {"zoom": 1 if want == KEY_1 else 2, "foes_200": near_now, "boss": boss_up, "event": event})
+
+	# ---- alone (no party): what a careful solo player does besides fighting
+
+	func _alone() -> bool:
+		return p._party_names.is_empty() and p._mode != "trial"
+
+	func _potion_ready(info: Dictionary) -> bool:
+		var belt: PackedInt32Array = info.get("belt", PackedInt32Array())
+		for slot in 3:
+			if belt.size() > slot * 3 + 2 and belt[slot * 3] >= 0 and belt[slot * 3 + 1] > 0 and belt[slot * 3 + 2] == 0:
+				return true
+		return false
+
+	func _nearest_quiet(r: float) -> Vector2:
+		var q: PackedFloat32Array = c._world_info.get("quiet", PackedFloat32Array())
+		var best: Vector2 = Vector2(-1, -1)
+		for i in range(0, q.size() - 3, 4):
+			var z := Vector2(q[i], q[i + 1])
+			if z.distance_to(at) < r and (best.x < 0.0 or z.distance_to(at) < best.distance_to(at)):
+				best = z
+		return best
+
+	func _in_quiet() -> bool:
+		var q: PackedFloat32Array = c._world_info.get("quiet", PackedFloat32Array())
+		for i in range(0, q.size() - 3, 4):
+			if Vector2(q[i], q[i + 1]).distance_to(at) < q[i + 2] * 0.7:
+				return true
+		return false
+
+	## The seven waystones are sites 2 to 8.
+	func _nearest_stone() -> Vector2:
+		var best: Vector2 = Vector2(-1, -1)
+		for i in range(2, 9):
+			var w: Vector2 = _site(i)
+			if w.x >= 0.0 and (best.x < 0.0 or w.distance_to(at) < best.distance_to(at)):
+				best = w
+		return best
+
+	## Before the delve: her gravestone, a quiet zone to heal in, the waystone to bank at (and home, to climb).
+	func _solo_goal(t: float, nd: float) -> Vector2:
+		var info: Dictionary = c._info
+		var field: int = int(c._world_info.get("field", -1))
+		# Her gravestone in this field: walk to it and hold interact (rules 7: a steady hold takes it back).
+		var g: Dictionary = FieldGrave.mine(info, field)
+		if not g.is_empty() and bool(g["here"]) and (nd > 90.0 or frac > 0.6):
+			var ga: Vector2 = g["at"]
+			why = "S1"
+			if ga.distance_to(at) < 26.0:
+				extra["interact"] = "hold"
+				if not task.begins_with("grave"):
+					task = "grave"
+					p._row("grave_hold", {"coin": int(g["coin"])})
+				return at
+			return ga
+		if task == "grave":
+			task = "delve"
+			stat_add("graves_taken", 1)
+			p._row("grave_taken")
+		# Low with nothing to drink: into the nearest quiet zone (monsters stay out) until she is well again.
+		if not haven and frac < HAVEN_UNDER and not _potion_ready(info):
+			var z0: Vector2 = _nearest_quiet(HAVEN_GO_PX)
+			if z0.x >= 0.0:
+				haven = true
+				stat_add("havens", 1)
+				p._row("haven", {"x": int(z0.x), "y": int(z0.y), "hp": int(frac * 100.0)})
+		if haven:
+			if frac >= HAVEN_LEAVE:
+				haven = false
+				p._row("haven_out", {"hp": int(frac * 100.0)})
+			else:
+				var z: Vector2 = _nearest_quiet(HAVEN_GO_PX)
+				if z.x >= 0.0:
+					why = "S2"
+					return z if not _in_quiet() else at
+				haven = false
+		# Her haul to the nearest waystone once it is worth it (rules 7: banked, it is never lost to a fall).
+		var coin: int = int(info.get("coin", 0))
+		if (coin >= BANK_COIN or stone_t >= 0.0 or going_home) and t - bank_fail_t > 30.0 and frac > 0.45:
+			var w: Vector2 = _nearest_stone()
+			if w.x >= 0.0 and w.distance_to(at) < BANK_GO_PX:
+				why = "S3"
+				if w.distance_to(at) > BANK_STONE_PX:
+					return w
+				if stone_t < 0.0:
+					stone_t = t
+					p._row("bank_hold", {"coin": coin})
+				if bool(info.get("banked", false)) and not going_home:
+					# Banked. Strong enough for the next field: hold on (a second hold walks her home), else on.
+					var lv: int = int(info.get("level", 0))
+					if field < p._climb and field + 1 < GameNames.FIELD_LEVELS.size() and lv >= GameNames.FIELD_LEVELS[field + 1].x and frac > 0.7:
+						going_home = true
+						stone_t = t
+						p._row("home_to_climb", {"level": lv})
+					else:
+						stone_t = -1.0
+						return Vector2(-1, -1)
+				if t - stone_t > 12.0:
+					# Hurt keeps pausing the hold: fight on and try later.
+					bank_fail_t = t
+					stone_t = -1.0
+					going_home = false
+					p._row("bank_failed")
+					return Vector2(-1, -1)
+				extra["interact"] = "hold"
+				return at
+		return Vector2(-1, -1)
+
+	## The rite (it pays every hero in it), a camp to break, a gathering node in a calm spot. True: one is chosen.
+	func _pick_solo_task(w: Dictionary) -> bool:
+		var r: PackedFloat32Array = w.get("rite", PackedFloat32Array())
+		if r.size() >= 6 and int(r[2]) in [1, 2] and Vector2(r[0], r[1]).distance_to(at) < RITE_GO_PX:
+			task = "rite"
+			task_at = Vector2(r[0], r[1])
+			p._row("to_rite", {"x": int(r[0]), "y": int(r[1]), "state": int(r[2])})
+			return true
+		var cp: PackedFloat32Array = w.get("camps", PackedFloat32Array())
+		for i in range(0, cp.size() - 7, 8):
+			var ca := Vector2(cp[i], cp[i + 1])
+			if int(cp[i + 2]) in [1, 2] and ca.distance_to(at) < CAMP_GO_PX and not camps_done.has(ca) and int(cp[i + 7]) <= int(c._info.get("level", 0)) + 3:
+				task = "camp"
+				task_at = ca
+				p._row("to_camp", {"x": int(ca.x), "y": int(ca.y), "level": int(cp[i + 7])})
+				return true
+		if near_now == 0:
+			var nn: PackedFloat32Array = w.get("nodes", PackedFloat32Array())
+			var best: int = -1
+			for i in range(0, nn.size() - 10, 11):
+				var na := Vector2(nn[i], nn[i + 1])
+				if int(nn[i + 3]) == 0 and int(nn[i + 5]) < 0 and na.distance_to(at) < NODE_GO_PX and now() - float(nodes_done.get(i, -1000.0)) > 200.0:
+					if best < 0 or na.distance_to(at) < Vector2(nn[best], nn[best + 1]).distance_to(at):
+						best = i
+			if best >= 0:
+				task = "node"
+				task_at = Vector2(nn[best], nn[best + 1])
+				p._row("to_node", {"x": int(task_at.x), "y": int(task_at.y), "kind": int(nn[best + 2])})
+				return true
+		return false
+
+	func _solo_task_goal(t: float, w: Dictionary) -> Vector2:
+		if t - task_t > (60.0 if task == "node" else 180.0):
+			p._row("task_gave_up", {"task": task})
+			task = "delve"
+			return Vector2(-1, -1)
+		match task:
+			"rite":
+				var r: PackedFloat32Array = w.get("rite", PackedFloat32Array())
+				if r.size() < 6 or not int(r[2]) in [1, 2]:
+					p._row("rite_over")
+					task = "delve"
+					return Vector2(-1, -1)
+				var ra := Vector2(r[0], r[1])
+				if int(r[2]) == 2 and rite_counted.distance_to(ra) > 1.0:
+					rite_counted = ra
+					stat_add("rites", 1)
+					p._row("rite_begun", {"goal": int(r[5])})
+				# Inside the circle, on the thickest knot in it (every death inside counts).
+				var tg: Vector2 = Vector2(-1, -1)
+				var best_n: int = 0
+				for f in foes:
+					var m: Vector2 = f["at"]
+					if m.distance_to(ra) < 260.0:
+						var n: int = _crowd(m, 80.0)
+						if n > best_n:
+							best_n = n
+							tg = m
+				return tg if tg.x >= 0.0 and frac > 0.4 else ra
+			"camp":
+				var cp: PackedFloat32Array = w.get("camps", PackedFloat32Array())
+				for i in range(0, cp.size() - 7, 8):
+					var ca := Vector2(cp[i], cp[i + 1])
+					if ca.distance_to(task_at) > 8.0:
+						continue
+					var st: int = int(cp[i + 2])
+					if st == 2 and cp[i + 5] > 0.0:
+						return Vector2(cp[i + 3], cp[i + 4]) if frac > 0.4 else Vector2(-1, -1)
+					if st == 1:
+						return ca
+					# Broken (or gone back to waiting): done.
+					if not camps_done.has(task_at):
+						camps_done.append(task_at)
+						stat_add("camps", 1)
+						p._row("camp_done", {"state": st})
+					task = "delve"
+					return Vector2(-1, -1)
+				camps_done.append(task_at)
+				task = "delve"
+			"node":
+				var nn: PackedFloat32Array = w.get("nodes", PackedFloat32Array())
+				for i in range(0, nn.size() - 10, 11):
+					var na := Vector2(nn[i], nn[i + 1])
+					if na.distance_to(task_at) > 4.0:
+						continue
+					var who: int = int(nn[i + 5])
+					if int(nn[i + 3]) != 0 or (who >= 0 and who != c.link.hero_id()):
+						nodes_done[i] = now()
+						if int(nn[i + 3]) != 0 and who < 0:
+							stat_add("nodes", 1)
+							p._row("node_done")
+						task = "delve"
+						return Vector2(-1, -1)
+					if near_now > 2:
+						# Company: fight it off here, then the node (walking on would bring her back to it later).
+						var tk: Vector2 = _lead_target(at)
+						return tk if tk.x >= 0.0 else at
+					if na.distance_to(at) > NODE_PX:
+						return na
+					extra["interact"] = "hold"
+					return at
 				task = "delve"
 		return Vector2(-1, -1)
 
@@ -1430,10 +1820,24 @@ class Team extends RefCounted:
 					use = frac < 0.5
 				_:
 					use = near_n >= 3
+			if not use and _alone():
+				use = _alone_skill(nm, nd, near_n, close_n)
 			if use:
 				keys[["skill1", "skill2", "ult"][slot]] = "tap"
 				var su: Dictionary = p._stat["skills"]
 				su[nm] = int(su.get(nm, 0)) + 1
+
+	## Alone, nobody else draws the horde or heals her: her defences early, her strikes on smaller packs and the boss.
+	func _alone_skill(nm: String, nd: float, near_n: int, close_n: int) -> bool:
+		var boss_near: bool = boss_up and nd < 200.0
+		match nm:
+			"PROVOKE", "RAMPART", "AEGIS", "STAND FAST":
+				return (near_n >= 3 and frac < 0.8) or boss_near
+			"SANCTUARY", "RALLY", "SECOND WIND", "CONSECRATE", "HALLOWED GROUND":
+				return frac < 0.6
+			"CHARGE", "TUMBLE":
+				return frac > 0.5 and (boss_near or (near_n >= 3 and nd < 160.0))
+		return near_n >= 2 or close_n >= 1 or boss_near
 
 	# ---- the hands, a reaction time behind the eyes
 
@@ -1447,8 +1851,16 @@ class Team extends RefCounted:
 			else:
 				p._steer(mv.x, mv.y)
 			var keys: Dictionary = d["keys"]
+			for k in held.keys():
+				if String(keys.get(k, "")) != "hold":
+					p._release(ShellSettings.key(String(k)))
+					held.erase(k)
 			for k in keys:
-				if k == "emote":
+				if String(keys[k]) == "hold":
+					if not held.has(k):
+						held[k] = true
+						p._press(ShellSettings.key(String(k)))
+				elif k == "emote":
 					p._tap(int(keys[k]))
 				else:
 					p._tap(ShellSettings.key(String(k)))
