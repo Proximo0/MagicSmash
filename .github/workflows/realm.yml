@@ -401,6 +401,53 @@ jobs:
       - name: realm/check_client.sh
         run: xvfb-run -a realm/check_client.sh
 
+  # Screenshot checks (realm/dev/shots.sh, docs/hot_reload.md): pictures of a fixed list of scenes (water, weather,
+  # day and night, animals, monsters, the town) from this change and from the commit before it, with what differs in
+  # the job summary. It fails only for a missing, blank or black picture or a game that crashed or logged a script,
+  # shader or GL error; a scene that changed a lot is listed, never failed. It runs on pushes to main too, which is
+  # what fills its build cache for the pull requests.
+  shots:
+    needs: [changes]
+    if: needs.changes.outputs.realm == 'true' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GODOT_VERSION: "4.7.2"
+      GODOT: godot
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The commit before (a pull request's base: the first parent of its merge commit) is filmed too.
+          fetch-depth: 2
+      - name: Rust ${{ env.RUST_TOOLCHAIN }}
+        run: rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal && rustup default "$RUST_TOOLCHAIN"
+      - uses: Swatinem/rust-cache@v2.7.8
+        with:
+          workspaces: |
+            realm
+            realm/godot
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: ./.github/actions/setup-godot
+      - name: Xvfb, Mesa and Pillow
+        run: |
+          if ! command -v xvfb-run >/dev/null 2>&1 || ! python3 -c "import PIL" 2>/dev/null; then
+            sudo apt-get update -q && sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri python3-pil
+          fi
+      - name: realm/dev/shots.sh
+        env:
+          CARGO_BUILD_JOBS: "4"
+        run: realm/dev/shots.sh --out="$RUNNER_TEMP/shots" --base=HEAD^1
+      - name: What changed, in the job summary
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/shots/report.md" ]; then cat "$RUNNER_TEMP/shots/report.md" >> "$GITHUB_STEP_SUMMARY"; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: realm-shots
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: ignore
+
   client-windows:
     needs: [windows]
     runs-on: ubuntu-24.04
